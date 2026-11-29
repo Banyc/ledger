@@ -1,0 +1,19 @@
+def Le(a, b) = a < b || a = b
+
+lemma Le_refl(a):
+  prove: Le(a, a)
+  proof:
+    1. a = a by eq_refl
+    2. a < a || a = a by or_intro_r(1)
+
+lemma Zero_le_one:
+  prove: Le(0, 1)
+  proof:
+    1. 0 < 1 by arith
+    2. 0 < 1 || 0 = 1 by or_intro_l(1)
+
+lemma One_le_two:
+  prove: Le(1, 2)
+  proof:
+    1. 1 < 2 by arith
+    2. 1 < 2 || 1 = 2 by or_intro_l(1)

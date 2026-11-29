@@ -9,6 +9,23 @@ use crate::term::Term;
 pub enum Decl {
     Def(Def),
     Lemma(Lemma),
+    Module(Name),
+    Use(Path),
+}
+
+/// Where a `use` path starts, as Rust writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Crate,
+    This,
+    Up(u32),
+}
+
+/// A path a `use` line names: the module, then the symbol.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Path {
+    pub start: Start,
+    pub segments: Vec<Name>,
 }
 
 /// A macro. Unfolded by the checker, never proved, so a `Def` cannot introduce an assumption.
@@ -255,6 +272,8 @@ impl Display for Decl {
                     Body::Term(term) => term.to_string(),
                 }
             ),
+            Decl::Module(name) => write!(f, "mod {name};"),
+            Decl::Use(path) => write!(f, "use {path};"),
             Decl::Lemma(lemma) => {
                 writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
                 for given in &lemma.given {
@@ -370,4 +389,41 @@ fn write_refs(f: &mut Formatter<'_>, refs: &[Ref]) -> fmt::Result {
     }
     let list: Vec<String> = refs.iter().map(Ref::to_string).collect();
     write!(f, "({})", list.join(", "))
+}
+
+impl Display for Path {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self.start {
+            Start::Crate => write!(f, "crate")?,
+            Start::This => write!(f, "self")?,
+            Start::Up(0) => write!(f, "self")?,
+            Start::Up(times) => {
+                write!(f, "super")?;
+                for _ in 1..times {
+                    write!(f, "::super")?;
+                }
+            }
+        }
+        for segment in &self.segments {
+            write!(f, "::{segment}")?;
+        }
+        Ok(())
+    }
+}
+
+/// A file, as the printer writes it: what the file proves first, then the names it uses, because a
+/// reader who stops early should have seen the subject.
+pub fn render(declarations: &[Decl]) -> String {
+    let mut text = String::new();
+    let subjects = declarations
+        .iter()
+        .filter(|declaration| matches!(declaration, Decl::Def(_) | Decl::Lemma(_)));
+    let names = declarations
+        .iter()
+        .filter(|declaration| matches!(declaration, Decl::Module(_) | Decl::Use(_)));
+    for declaration in subjects.chain(names) {
+        text.push_str(&declaration.to_string());
+        text.push('\n');
+    }
+    text
 }

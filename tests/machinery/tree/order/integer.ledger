@@ -1,0 +1,10 @@
+def Divides(a, b) = some c in Z: b = a * c
+
+lemma Three_divides_eighteen:
+  prove: Divides(3, 18)
+  proof:
+    1. 6 in Z by z_in
+    2. 18 = 3 * 6 by arith
+    3. Divides(3, 18) by some_intro(1, 2) [6]
+
+use super::Nonneg;

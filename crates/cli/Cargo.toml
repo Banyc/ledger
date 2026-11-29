@@ -12,4 +12,5 @@ path = "src/main.rs"
 ast.workspace = true
 parse.workspace = true
 kernel.workspace = true
+modules.workspace = true
 clap = { version = "4.6", features = ["derive"] }

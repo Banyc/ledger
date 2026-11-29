@@ -1,0 +1,14 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Nonneg_has_least:
+  prove: some m in Nonneg: all n in Nonneg: m < n || m = n
+  proof:
+    1. 0 in Z by z_in
+    2. 0 < 0 || 0 = 0 by arith
+    3. 0 in Nonneg by comprehend_in(1, 2)
+    4. all v in Nonneg: 0 < v || 0 = v by all_intro
+      5. v in Nonneg by intro
+      6. v in Z && (0 < v || 0 = v) by comprehend_out(5)
+      7. 0 < v || 0 = v by and_elim_r(6)
+      end
+    8. some m in Nonneg: all n in Nonneg: m < n || m = n by well_ordering(3, 4) [Nonneg]

@@ -1,0 +1,3 @@
+def Root = {n in Z: 0 = 0}
+
+mod absent;

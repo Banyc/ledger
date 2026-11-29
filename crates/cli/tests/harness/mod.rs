@@ -1,0 +1,52 @@
+//! What every integration test needs: run the binary, and walk a directory of fixtures.
+#![allow(dead_code)] // each test binary links the whole harness and uses part of it.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn run(arguments: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_ledger"))
+        .args(arguments)
+        .output()
+        .expect("the binary runs");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    (output.status.code().unwrap_or(-1), text)
+}
+
+/// Every fixture under `tests/<directory>`, in path order.
+pub fn fixtures(directory: &str) -> Vec<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let mut found = Vec::new();
+    walk(&root.join(directory), &mut found);
+    found.sort();
+    found
+}
+
+/// A path under `tests/`, for the fixtures that need a whole tree.
+pub fn tree(name: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    root.join(name).display().to_string()
+}
+
+pub fn library(name: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    root.join("lib").join(name).display().to_string()
+}
+
+fn walk(directory: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path: PathBuf = entry.path();
+        if path.is_dir() {
+            walk(&path, found);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "ledger")
+        {
+            found.push(path.display().to_string());
+        }
+    }
+}

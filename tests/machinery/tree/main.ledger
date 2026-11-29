@@ -1,0 +1,13 @@
+def Root = {n in Z: 0 = 0}
+
+lemma Root_member:
+  prove: 0 in Root
+  proof:
+    1. 0 in Z by z_in
+    2. 0 = 0 by eq_refl
+    3. 0 in Root by comprehend_in(1, 2)
+
+mod order;
+mod ring;
+use crate::order::Nonneg;
+use self::ring::Ring;

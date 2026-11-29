@@ -31,7 +31,15 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
         env: Env::default(),
         sorts: Sorts::default(),
     };
-    let names: Vec<Name> = declarations.iter().map(declaration_name).collect();
+    // `mod` and `use` say where files are, not what follows, so the replay never sees them.
+    let declarations: Vec<&Decl> = declarations
+        .iter()
+        .filter(|declaration| matches!(declaration, Decl::Def(_) | Decl::Lemma(_)))
+        .collect();
+    let names: Vec<Name> = declarations
+        .iter()
+        .map(|declaration| declaration_name(declaration))
+        .collect();
     let known: BTreeMap<Name, usize> = names
         .iter()
         .enumerate()
@@ -64,6 +72,7 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
         .map(|declaration| match declaration {
             Decl::Def(_) => Kind::Def,
             Decl::Lemma(_) => Kind::Lemma,
+            Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
     let order = schedule(&uses, &names, &kinds, &mut refused);
@@ -114,7 +123,7 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
             unit: names[index].clone(),
             path: Vec::new(),
         };
-        results[index] = Some(checker.declaration(&declarations[index], &site));
+        results[index] = Some(checker.declaration(declarations[index], &site));
     }
 
     declarations
@@ -125,6 +134,7 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
             kind: match declaration {
                 Decl::Def(_) => Kind::Def,
                 Decl::Lemma(_) => Kind::Lemma,
+                Decl::Module(_) | Decl::Use(_) => Kind::Def,
             },
             result: results[index].clone().unwrap_or(Ok(())),
         })
@@ -205,6 +215,7 @@ impl Checker {
                 self.definition(def, &scope, site)
             }
             Decl::Lemma(lemma) => self.lemma(lemma),
+            Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
 
@@ -786,6 +797,8 @@ fn declaration_name(declaration: &Decl) -> String {
     match declaration {
         Decl::Def(def) => def.name.clone(),
         Decl::Lemma(lemma) => lemma.name.clone(),
+        Decl::Module(name) => format!("mod {name}"),
+        Decl::Use(path) => format!("use {path}"),
     }
 }
 
@@ -878,6 +891,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
             let cited = jumps(&lemma.proof, named);
             named.extend(cited);
         }
+        Decl::Module(_) | Decl::Use(_) => {}
     }
 }
 

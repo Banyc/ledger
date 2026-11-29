@@ -1,5 +1,6 @@
 use ast::{
-    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Proof, Ref, Rule, Step, Value,
+    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Path, Proof, Ref, Rule, Start,
+    Step, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -44,6 +45,16 @@ pub struct ParseError {
 fn declaration(input: &mut &str) -> ModalResult<Decl> {
     if keyword(input, "def").is_ok() {
         return Ok(Decl::Def(definition(input)?));
+    }
+    if keyword(input, "mod").is_ok() {
+        let name = ident(input)?;
+        symbol(input, ";")?;
+        return Ok(Decl::Module(name));
+    }
+    if keyword(input, "use").is_ok() {
+        let path = use_path(input)?;
+        symbol(input, ";")?;
+        return Ok(Decl::Use(path));
     }
     keyword(input, "lemma")?;
     lemma_body(input)
@@ -268,4 +279,30 @@ fn reference(input: &mut &str) -> ModalResult<Ref> {
         return Ok(Ref::Given(decimal(input)?));
     }
     Ok(Ref::Step(decimal(input)?))
+}
+
+/// `crate::a::B`, `self::a::B`, `super::B`, `super::super::a::B`.
+fn use_path(input: &mut &str) -> ModalResult<Path> {
+    let start = if keyword(input, "crate").is_ok() {
+        symbol(input, "::")?;
+        Start::Crate
+    } else if keyword(input, "self").is_ok() {
+        symbol(input, "::")?;
+        Start::This
+    } else {
+        let mut times = 0;
+        while keyword(input, "super").is_ok() {
+            symbol(input, "::")?;
+            times += 1;
+        }
+        if times == 0 {
+            return crate::lexeme::refuse();
+        }
+        Start::Up(times)
+    };
+    let mut segments = vec![ident(input)?];
+    while symbol(input, "::").is_ok() {
+        segments.push(ident(input)?);
+    }
+    Ok(Path { start, segments })
 }

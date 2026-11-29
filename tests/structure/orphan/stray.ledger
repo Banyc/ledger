@@ -1,0 +1,1 @@
+def Stray = {n in Z: 0 = 0}

@@ -1,0 +1,3 @@
+def Ring = {n in Z: 0 = 0}
+
+use crate::order::integer::Divides;

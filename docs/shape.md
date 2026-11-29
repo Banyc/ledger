@@ -11,6 +11,7 @@ and the rows it read. The rule list is closed and small. Everything a user think
 | `ast` | the wire language: terms, formulas, declarations, steps | nothing | the parser, the kernel |
 | `parse` | the surface grammar (winnow) | `ast` | the kernel |
 | `kernel` | sorts, substitution, the rule list, the replay; `rules/` holds one function per rule | `ast` | `parse` |
+| `modules` | where a module lives, and what a `use` path names | nothing | everything else |
 | `cli` | argument parsing (clap) and printing | all three | — |
 
 The kernel cannot see the parser, so no rule can be checked by looking at source text: a rule reads
@@ -212,12 +213,14 @@ already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writabl
 of the product and of relation composition. Both are `.ledger` files, not Rust.
 
 ## 5. Surface
-## 5. Surface
 
 ```text
 file          := decl*
 decl          := "def" name params? "=" formula
                | "lemma" name params? ":" premise* "prove" ":" formula "proof" ":" proof
+               | "mod" name ";"
+               | "use" path ";"
+path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
 params        := "(" (param ("," param)*)? ")"
@@ -257,19 +260,66 @@ Three statements about the addressing, which is where a proof script is easy to 
   names it on both lines: `6. ... by some_elim(5)` above, `7. k in Nonneg && !P(k) by witness(5)`
   below. Neither line has to be read through the other, and the two citations must agree.
 
-## 6. Command line
+## 6. Modules
+
+`mod` and `use` say where the files are and what each one may name. They are the only declarations
+that are not statements, so the replay never sees them and `check` stays per file.
+
+```text
+     …the proof…
+mod order;
+use crate::order::Nonneg;
+```
+
+The printer puts them last (`ast::render`), because a reader who stops early has come for the proof.
+The parser accepts them anywhere.
+
+| `mod name;` in `dir/x.ledger` | finds |
+| --- | --- |
+| the crate root `main.ledger` | `name.ledger` or `name/mod.ledger`, beside it |
+| a module file `a/b.ledger` | `a/b/name.ledger` or `a/b/name/mod.ledger` |
+| a directory module `a/mod.ledger` | `a/name.ledger` or `a/name/mod.ledger` |
+
+`ledger structure <root>` prints the tree, one line per module, with what each imports under it:
+
+```console
+$ ledger structure tests/machinery/tree/main.ledger
+crate = main.ledger
+  Nonneg = crate::order::Nonneg
+  Ring = crate::ring::Ring
+crate::order = order.ledger
+  Root = crate::Root
+crate::ring = ring.ledger
+  Divides = crate::order::integer::Divides
+crate::order::integer = order/integer.ledger
+  Nonneg = crate::order::Nonneg
+```
+
+A `use` path starts at `crate::`, `self::`, or `super::` (repeated for each step up), and ends at a
+symbol its module declares. The last segment is the symbol; the rest is the module. The tree refuses
+what cannot be a tree: a `mod` whose file is missing, a file no `mod` reaches, two files for one
+module, a `use` that names nothing, one that walks above the root, and one that binds a name the file
+already has.
+
+`layout` is the crate that decides all of this, and it knows nothing else: it takes paths and the
+names each file declares, and answers which module each file is and what each `use` names. No
+parser, no checker, no files of its own.
+
+
+## 7. Command line
 
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger show <file>` | print the parsed declarations | `0`, `2` |
+| `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
+| `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
 output of this verb.
 
-## 7. What the build refuses
+## 8. What the build refuses
 
 Each of these is a refusal with a message, not a silent pass:
 
@@ -279,6 +329,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
+| a `mod` whose file is missing | `finds neither` |
+| a file no `mod` reaches | `no `mod` reaches this file` |
+| two files for one module | `finds both` |
+| a `use` naming nothing, or walking above the root | `declares no X`, `walks above the crate root` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
 | a block-owning step naming no fact, or two | `<rule> names the fact it eliminates, and this line names n` |
 | the step and its opening line naming different facts | `the step eliminates `X`, and this line names `Y`` |
@@ -302,7 +356,7 @@ A comprehension is entered and left only by `comprehend_in` and `comprehend_out`
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
 `t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares.
 
-## 8. Checks
+## 9. Checks
 
 `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo nextest run --test-threads 50`, then `ax comments .` and `ax gate`.
@@ -312,23 +366,16 @@ prose: a rule is carried by the closed `Rule` enum (the compiler refuses an unna
 `well_sorted` (the type refuses an ill-sorted statement), and by the tests below. The one exception
 is the external facts — winnow's and clap's behaviour — which carry a citation line.
 
-Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
+Tests are classes, in files named after the question they answer:
 
-| class | fixture | expected |
+| file | what it holds | expected |
 | --- | --- | --- |
-| a proved file | `file.ledger` | exit `0`, `0 refused` |
-| the library itself | `lib/order.ledger` | exit `0` |
-| the derived induction | `lib/induction.ledger` | exit `0` |
-| a local name, and its leak | `lets.ledger`, `leak.ledger` | exit `0`, then exit `1` |
-| a statement alias and an integer alias | `aliases.ledger` | exit `0` |
-| a use site before its declaration | `forward.ledger` | exit `0`, five checked` |
-| every rule, once | `rules.ledger` | exit `0`, three checked |
-| a cycle of declarations | `cycle.ledger` | exit `1` |
-| a set definition | `sets.ledger` | exit `0`, four checked |
-| a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |
-| the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |
-| a false step | `tampered.ledger` | exit `1`, the oracle named |
-| a step out of order | `numbering.ledger` | exit `1`, both numbers named |
-| a block under the wrong rule | `unsupported.ledger` | exit `1`, the rule named |
-| a macro that mentions itself | `recursive.ledger` | exit `1` |
-| an unreadable operand | absent path | exit `2` |
+| `crates/cli/tests/notes.rs` | one fixture per subsection of the note, under `tests/notes/` | every fixture exits `0` |
+| `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
+| `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
+| `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
+| `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
+| `crates/parse/tests/roundtrip.rs` | every `.ledger` the tree holds | the printed form is stable and parses |
+
+The three directory tests walk their tree instead of listing it, so a new fixture is covered by
+putting it in the right directory.

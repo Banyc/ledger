@@ -5,6 +5,7 @@ use ast::Decl;
 use clap::{Parser, Subcommand};
 
 mod output;
+mod structure;
 
 #[derive(Parser)]
 #[command(
@@ -27,11 +28,27 @@ enum Command {
         file: std::path::PathBuf,
     },
     Rules,
+    Structure {
+        root: std::path::PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
+        Command::Structure { root } => match structure::run(&root) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(structure::Failure::Refused(errors)) => {
+                for error in errors {
+                    eprintln!("{error}");
+                }
+                ExitCode::from(1)
+            }
+            Err(structure::Failure::Unreadable(message)) => fail(&message),
+        },
         Command::Rules => {
             for rule in ast::Rule::ALL {
                 println!("{:<16} blocks: {}", rule.spelling(), rule.blocks());
@@ -83,12 +100,7 @@ fn read(path: &Path) -> Result<Vec<Decl>, String> {
 }
 
 fn render(declarations: &[Decl]) -> String {
-    let mut text = String::new();
-    for declaration in declarations {
-        text.push_str(&declaration.to_string());
-        text.push('\n');
-    }
-    text
+    ast::render(declarations)
 }
 
 fn fail(message: &str) -> ExitCode {

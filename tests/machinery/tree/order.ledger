@@ -1,0 +1,11 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Zero_in:
+  prove: 0 in Nonneg
+  proof:
+    1. 0 in Z by z_in
+    2. 0 < 0 || 0 = 0 by arith
+    3. 0 in Nonneg by comprehend_in(1, 2)
+
+mod integer;
+use super::Root;

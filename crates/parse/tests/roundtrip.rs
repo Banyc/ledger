@@ -1,45 +1,67 @@
-use std::path::Path;
+//! The printer writes a canonical form: every fixture's printed form parses, and prints the same again.
+
+use std::path::{Path, PathBuf};
 
 fn round(source: &str) -> Result<(), String> {
     let first = parse::parse_file(source).map_err(|error| format!("{error:?}"))?;
-    let printed: Vec<String> = first.iter().map(ToString::to_string).collect();
-    let again = parse::parse_file(&printed.join("\n")).map_err(|error| format!("{error:?}"))?;
-    if first != again {
-        return Err("the printed form parses to a different tree".to_owned());
+    let printed = ast::render(&first);
+    let again = parse::parse_file(&printed).map_err(|error| format!("{printed:?}: {error:?}"))?;
+    let reprinted = ast::render(&again);
+    if printed != reprinted {
+        return Err(format!(
+            "printing is not stable:\n{printed}\n---\n{reprinted}"
+        ));
     }
     Ok(())
 }
 
-fn files() -> Vec<String> {
+/// Every `.ledger` file the tree holds, so a new fixture is covered without a list to edit.
+fn fixtures() -> Vec<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    ["lib/order.ledger", "lib/induction.ledger"]
-        .iter()
-        .map(|name| root.join(name).display().to_string())
-        .chain(
-            [
-                "file",
-                "numbering",
-                "recursive",
-                "tampered",
-                "unsupported",
-                "entailment",
-            ]
-            .iter()
-            .map(|name| {
-                root.join(format!("tests/corpus/{name}.ledger"))
-                    .display()
-                    .to_string()
-            }),
-        )
-        .collect()
+    let mut found = Vec::new();
+    for directory in ["lib", "tests"] {
+        walk(&root.join(directory), &mut found);
+    }
+    found.sort();
+    found
+}
+
+fn walk(directory: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path: PathBuf = entry.path();
+        if path.is_dir() {
+            walk(&path, found);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "ledger")
+        {
+            found.push(path.display().to_string());
+        }
+    }
 }
 
 #[test]
 fn every_fixture_prints_a_form_that_parses_back() {
-    for file in files() {
+    let files = fixtures();
+    assert!(!files.is_empty(), "the tree holds no fixture");
+    for file in files {
         let source = std::fs::read_to_string(&file).expect("the fixture is in the tree");
         if let Err(reason) = round(&source) {
             panic!("{file}: {reason}");
         }
     }
+}
+
+#[test]
+fn a_use_written_first_prints_last() {
+    let source = "use crate::order::Le;\n\ndef Le_here = 0 = 0\n";
+    let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
+    assert!(printed.starts_with("def Le_here"), "{printed}");
+    assert!(
+        printed.trim_end().ends_with("use crate::order::Le;"),
+        "{printed}"
+    );
 }
