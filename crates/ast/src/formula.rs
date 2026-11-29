@@ -156,6 +156,7 @@ impl Atom {
             Atom::Eq(lhs, rhs) => format!("{lhs} = {rhs}"),
             Atom::Lt(lhs, rhs) => format!("{lhs} < {rhs}"),
             Atom::In(lhs, rhs) => format!("{lhs} in {rhs}"),
+            Atom::Call(name, args) if args.is_empty() => name.clone(),
             Atom::Call(name, args) => {
                 let list: Vec<String> = args.iter().map(Term::to_string).collect();
                 format!("{name}({})", list.join(", "))

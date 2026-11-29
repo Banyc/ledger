@@ -1,0 +1,6 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Not_a_statement(A):
+  prove: 0 = 0
+  proof:
+    1. A by hypothesis(1)

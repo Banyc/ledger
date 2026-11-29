@@ -85,7 +85,7 @@ fn relation(input: &mut &str) -> ModalResult<Formula> {
         return Ok(Formula::Atom(atom));
     }
     let lhs = term(input)?;
-    let atom = alt((
+    let relation = opt(alt((
         |i: &mut &str| {
             symbol(i, "=")?;
             Ok(Atom::Eq(lhs.clone(), term(i)?))
@@ -98,9 +98,15 @@ fn relation(input: &mut &str) -> ModalResult<Formula> {
             keyword(i, "in")?;
             Ok(Atom::In(lhs.clone(), term(i)?))
         },
-    ))
+    )))
     .parse_next(input)?;
-    Ok(Formula::Atom(atom))
+    match relation {
+        Some(atom) => Ok(Formula::Atom(atom)),
+        None => match lhs {
+            Term::Var(name) => Ok(Formula::Atom(Atom::Call(name, Vec::new()))),
+            _ => refuse(),
+        },
+    }
 }
 
 /// `|`, `&`, `+`, `-` share one left-associative level; `*` binds tighter.

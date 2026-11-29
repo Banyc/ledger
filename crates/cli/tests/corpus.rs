@@ -133,3 +133,16 @@ fn a_local_name_is_a_macro_for_its_proof_only() {
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("F is not in scope"), "{text}");
 }
+
+#[test]
+fn a_definition_may_name_a_statement_or_an_integer() {
+    let (code, text) = run(&["check", &fixture("aliases.ledger")]);
+    assert_eq!(code, 0, "{text}");
+}
+
+#[test]
+fn a_value_is_not_a_statement() {
+    let (code, text) = run(&["check", &fixture("set_as_statement.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("A names a value, not a statement"), "{text}");
+}

@@ -208,15 +208,12 @@ impl Checker {
         }
         match &def.body {
             Body::Formula(body) => {
-                self.env.normalize(body).map_err(refused)?;
-                well_sorted(body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
+                let body = self.env.normalize(body).map_err(refused)?;
+                well_sorted(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
             }
             Body::Term(body) => {
                 let body = self.env.normalize_term(body).map_err(refused)?;
-                let sort = sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
-                if matches!(self.sorts.find(&sort), Sort::Int) {
-                    return Err(refused(format!("def {} is an integer", def.name)));
-                }
+                sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
             }
         }
         self.env
@@ -963,7 +960,14 @@ impl Checker {
                 )));
             };
             let mut fresh = Fresh::default();
-            match (param, &argument.value) {
+            let value = match (&argument.value, param) {
+                (
+                    ast::Value::Formula(Formula::Atom(Atom::Call(bare, args))),
+                    ast::Param::Value(_),
+                ) if args.is_empty() => ast::Value::Term(Term::Var(bare.clone())),
+                (value, _) => value.clone(),
+            };
+            match (param, &value) {
                 (ast::Param::Value(name), ast::Value::Term(term)) => {
                     given = given
                         .iter()

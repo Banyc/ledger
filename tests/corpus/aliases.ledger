@@ -1,0 +1,16 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Named(P/1):
+  prove: (all n in Nonneg: P(n)) => (all n in Nonneg: P(n))
+  proof:
+    let G = all n in Nonneg: P(n)
+    1. G => G by imply_intro
+      2. G by suppose
+      3. all n in Nonneg: P(n) by hypothesis(2)
+      end
+
+lemma Named_integer:
+  prove: 0 + 1 = 1
+  proof:
+    let one = 0 + 1
+    1. one = 1 by arith

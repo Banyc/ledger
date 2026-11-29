@@ -56,14 +56,17 @@ read, which is why `arith` cannot be turned into a set-theoretic fallacy.
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
-| `N`, `N(t, ...)` | a `def` whose body is a set | that body's sort |
+| `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 
 `-` is one operator with one meaning per sort: integer subtraction on `Int`, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
 
-`N` is a set the file defines, and `def N = {n in Z: 0 < n}` is how the library names one. A `def`
-body is either a statement or a set; the parser tries the statement first, and a body that is neither
-is refused at the definition.
+`N` is a name the file gives to a set — `def N = {n in Z: 0 < n}` in the library, `let F = ...` inside a
+proof — and `m` may name an integer the same way, so `m = l - 1` is written once instead of at every
+use. A `def` body is a statement, a set, or an integer; the parser tries the statement first.
+
+A bare name in statement position is the nullary application of a definition, which is how a proof
+names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
 ### 2.3 Formulas
 
@@ -142,7 +145,7 @@ in the table above is a defect in this design, not a missing feature.
 | construct | cost | why it is safe |
 | --- | --- | --- |
 | `def f(x) = F` | none | a macro, over a statement or a set: unfolded before any comparison, so it adds no assumption; a body that mentions `f` is refused, and a name a `def` owns cannot also be a bound variable |
-| `let F = ...` in a `proof` or a block | none | the same macro, scoped to the block that declares it: it is gone at that block's `end`, so it neither leaks into a later lemma nor shadows a name already in scope |
+| `let F = ...` in a `proof` or a block | none | the same macro, scoped to the block that declares it: a set, an integer, or a statement, gone at that block's `end`, so it neither leaks into a later lemma nor shadows a name already in scope |
 | `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; declared only after it checks, so a lemma cannot cite itself |
 | `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution |
 
@@ -171,8 +174,8 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-fifty statements, where `def Nonneg = {n in Z: 0 < n || 0 = n}` and `let F = {n in Nonneg: !P(n)}` names the
-counterexample set once.
+fifty statements, where `let G = all n in Nonneg: P(n)` names the goal, `let F = {n in Nonneg: !P(n)}`
+the counterexamples, and `let m = l - 1` the predecessor of the least counterexample.
 
 | step | rule that carries it |
 | --- | --- |
@@ -266,10 +269,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
+| a value written where a statement belongs | `<name> names a value, not a statement` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
 | a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
-| a `let` body that is an integer | `def <name> is an integer` |
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
@@ -296,6 +299,7 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | the library itself | `lib/order.ledger` | exit `0` |
 | the derived induction | `lib/induction.ledger` | exit `0` |
 | a local name, and its leak | `lets.ledger`, `leak.ledger` | exit `0`, then exit `1` |
+| a statement alias and an integer alias | `aliases.ledger` | exit `0` |
 | a set definition | `sets.ledger` | exit `0`, four checked |
 | a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |
 | the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |

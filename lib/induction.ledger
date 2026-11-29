@@ -5,9 +5,10 @@ lemma Induction(P/1):
   given 2: all n in Nonneg: P(n) => P(n + 1)
   prove: all n in Nonneg: P(n)
   proof:
+    let G = all n in Nonneg: P(n)
     let F = {n in Nonneg: !P(n)}
-    3. !!(all n in Nonneg: P(n)) by not_intro
-      4. !(all n in Nonneg: P(n)) by suppose
+    3. !!G by not_intro
+      4. !G by suppose
       5. some n in Nonneg: !P(n) by duality(4)
       6. !(F = {}) by some_elim(5)
         7. k in Nonneg && !P(k) by witness(5)
@@ -38,20 +39,21 @@ lemma Induction(P/1):
         29. l in Z && (0 < l || 0 = l) by comprehend_out(28)
         30. 0 < l || 0 = l by and_elim_r(29)
         31. false by or_elim(30)
+          let m = l - 1
           32. 0 < l by suppose(30)
-          33. 0 < l - 1 || 0 = l - 1 by arith(32)
-          34. l - 1 in Z by z_in
-          35. l - 1 in Nonneg by comprehend_in(34, 33)
-          36. !!P(l - 1) by not_intro
-            37. !P(l - 1) by suppose
-            38. l - 1 in F by comprehend_in(35, 37)
-            39. l < l - 1 || l = l - 1 by all_elim(25, 38) [l - 1]
+          33. 0 < m || 0 = m by arith(32)
+          34. m in Z by z_in
+          35. m in Nonneg by comprehend_in(34, 33)
+          36. !!P(m) by not_intro
+            37. !P(m) by suppose
+            38. m in F by comprehend_in(35, 37)
+            39. l < m || l = m by all_elim(25, 38) [m]
             40. false by arith(39)
             end
-          41. P(l - 1) by classical(36)
-          42. P(l - 1) => P(l - 1 + 1) by all_elim(2, 35) [l - 1]
-          43. P(l - 1 + 1) by modus_ponens(41, 42)
-          44. l - 1 + 1 = l by arith
+          41. P(m) by classical(36)
+          42. P(m) => P(m + 1) by all_elim(2, 35) [m]
+          43. P(m + 1) by modus_ponens(41, 42)
+          44. m + 1 = l by arith
           45. P(l) by eq_subst(44, 43)
           46. false by not_elim(27, 45)
           end
@@ -61,4 +63,4 @@ lemma Induction(P/1):
           end
         end
       end
-    50. all n in Nonneg: P(n) by classical(3)
+    50. G by classical(3)

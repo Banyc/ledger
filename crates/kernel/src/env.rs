@@ -157,7 +157,12 @@ impl Env {
         match formula {
             Formula::Atom(Atom::Call(name, args)) => {
                 let Some(def) = self.def(name) else {
-                    return Ok(formula.clone());
+                    return Ok(Formula::Atom(Atom::Call(
+                        name.clone(),
+                        args.iter()
+                            .map(|arg| self.normalize_term(arg))
+                            .collect::<Result<_, _>>()?,
+                    )));
                 };
                 let Body::Formula(body) = self.unfold(name, args, &def.body.clone())? else {
                     return Err(format!("{name} is a set, not a statement"));
@@ -362,6 +367,13 @@ fn well_sorted_atom(
             }
             if env.defines(name) {
                 return Err(format!("{name} is a macro and was not unfolded"));
+            }
+            if let Some(sort) = scope.sort(name) {
+                let kind = match sorts.find(sort) {
+                    Sort::Var(_) => format!("{name} names a value, not a statement"),
+                    found => format!("{name} is a {found}, not a statement"),
+                };
+                return Err(kind);
             }
             Ok(())
         }

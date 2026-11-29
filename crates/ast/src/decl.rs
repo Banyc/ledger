@@ -319,6 +319,9 @@ fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Resu
         )?;
         if let Justification::Block { blocks, .. } = &step.justification {
             for block in blocks {
+                for local in &block.locals {
+                    writeln!(f, "{pad}  let {}", local)?;
+                }
                 write_steps(f, &block.steps, depth + 1)?;
                 writeln!(f, "{pad}  end")?;
             }
