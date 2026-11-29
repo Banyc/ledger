@@ -56,9 +56,14 @@ read, which is why `arith` cannot be turned into a set-theoretic fallacy.
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
+| `N`, `N(t, ...)` | a `def` whose body is a set | that body's sort |
 
 `-` is one operator with one meaning per sort: integer subtraction on `Int`, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
+
+`N` is a set the file defines, and `def N = {n in Z: 0 < n}` is how the library names one. A `def`
+body is either a statement or a set; the parser tries the statement first, and a body that is neither
+is refused at the definition.
 
 ### 2.3 Formulas
 
@@ -125,7 +130,7 @@ in the table above is a defect in this design, not a missing feature.
 
 | construct | cost | why it is safe |
 | --- | --- | --- |
-| `def f(x) = F` | none | a macro: unfolded by `normalize` before any comparison, so it adds no assumption; a body that mentions `f` is refused |
+| `def f(x) = F` | none | a macro, over a statement or a set: unfolded before any comparison, so it adds no assumption; a body that mentions `f` is refused, and a name a `def` owns cannot also be a bound variable |
 | `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; declared only after it checks, so a lemma cannot cite itself |
 | `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution |
 
@@ -140,10 +145,11 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 
 ## 4. The library
 
-`lib/order.ledger`, checked by `ledger check lib/order.ledger`:
+`lib/order.ledger` and `lib/induction.ledger`, checked by `ledger check lib/*.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
+| `Nonneg` | def (set) | — |
 | `Subset(A, B)` | def | — |
 | `Le(a, b)` | def | — |
 | `Subset_refl(A)` | lemma | `all_intro`, `hypothesis` |
@@ -152,8 +158,8 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 | `Le_zero_zero` | lemma | `eq_refl`, `or_intro_r` |
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
-takes `P(0)` and `all n in Z>=0: P(n) => P(n + 1)`, and reaches `all n in Z>=0: P(n)` in
-thirty-eight steps.
+takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
+forty-nine statements, where `def Nonneg = {n in Z: 0 < n || 0 = n}`.
 
 | step | rule that carries it |
 | --- | --- |
@@ -244,6 +250,9 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
+| a binder named after a `def` | `<name> names a definition and cannot also be bound` |
+| a set `def` used as a statement | `<name> is a set, not a statement` |
+| a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
 
 `t in {}` is `false`, so an empty set is refutable by having the membership in hand. A comprehension
 is entered and left only by `comprehend_in` and `comprehend_out`: no rewrite happens behind the
@@ -266,6 +275,9 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | a proved file | `file.ledger` | exit `0`, `0 refused` |
 | the library itself | `lib/order.ledger` | exit `0` |
 | the derived induction | `lib/induction.ledger` | exit `0` |
+| a set definition | `sets.ledger` | exit `0`, four checked |
+| a binder named after a definition | `shadowing.ledger` | exit `1` |
+| the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |
 | a false step | `tampered.ledger` | exit `1`, the oracle named |
 | a step out of order | `numbering.ledger` | exit `1`, both numbers named |
 | a block under the wrong rule | `unsupported.ledger` | exit `1`, the rule named |

@@ -92,8 +92,8 @@ impl Formula {
         match self {
             Formula::Atom(atom) => atom.text(),
             Formula::Not(inner) => format!("!{}", inner.atom_text()),
-            Formula::And(lhs, rhs) => format!("{} && {}", lhs.conj_text(), rhs.conj_text()),
-            Formula::Or(lhs, rhs) => format!("{} || {}", lhs.conj_text(), rhs.conj_text()),
+            Formula::And(lhs, rhs) => format!("{} && {}", lhs.conj_text(), rhs.conj_rhs_text()),
+            Formula::Or(lhs, rhs) => format!("{} || {}", lhs.disj_text(), rhs.disj_rhs_text()),
             Formula::Imply(lhs, rhs) => format!("{} => {}", lhs.conj_text(), rhs.text()),
             Formula::All(bind) => format!("all {bind}"),
             Formula::Some(bind) => format!("some {bind}"),
@@ -102,8 +102,31 @@ impl Formula {
 
     fn conj_text(&self) -> String {
         match self {
+            Formula::All(_) | Formula::Some(_) | Formula::Imply(..) | Formula::Or(..) => {
+                format!("({})", self.text())
+            }
+            _ => self.text(),
+        }
+    }
+
+    fn disj_text(&self) -> String {
+        match self {
             Formula::All(_) | Formula::Some(_) | Formula::Imply(..) => format!("({})", self.text()),
             _ => self.text(),
+        }
+    }
+
+    fn conj_rhs_text(&self) -> String {
+        match self {
+            Formula::And(..) => format!("({})", self.text()),
+            _ => self.conj_text(),
+        }
+    }
+
+    fn disj_rhs_text(&self) -> String {
+        match self {
+            Formula::Or(..) => format!("({})", self.text()),
+            _ => self.disj_text(),
         }
     }
 

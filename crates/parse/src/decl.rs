@@ -1,6 +1,6 @@
 use ast::{
-    Argument, Block, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref, Rule,
-    Step, Value,
+    Argument, Block, Body, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref,
+    Rule, Step, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -54,11 +54,15 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
     symbol(input, "=")?;
-    Ok(Decl::Def(Def {
-        name,
-        params,
-        body: formula(input)?,
-    }))
+    let before = *input;
+    let body = match formula(input) {
+        Ok(formula) => Body::Formula(formula),
+        Err(_) => {
+            *input = before;
+            Body::Term(term(input)?)
+        }
+    };
+    Ok(Decl::Def(Def { name, params, body }))
 }
 
 fn lemma_body(input: &mut &str) -> ModalResult<Decl> {

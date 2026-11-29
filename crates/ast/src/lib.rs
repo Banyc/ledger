@@ -7,8 +7,8 @@ pub mod formula;
 pub mod term;
 
 pub use decl::{
-    Argument, Block, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref, Rule,
-    Step, Value,
+    Argument, Block, Body, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref,
+    Rule, Step, Value,
 };
 pub use formula::{Atom, Bind, Formula};
 pub use term::Term;

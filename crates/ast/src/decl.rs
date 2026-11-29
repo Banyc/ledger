@@ -16,7 +16,13 @@ pub enum Decl {
 pub struct Def {
     pub name: Name,
     pub params: Vec<Param>,
-    pub body: Formula,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Body {
+    Formula(Formula),
+    Term(Term),
 }
 
 /// A lemma: a statement with parameters, premises, and a proof the checker replays.
@@ -250,13 +256,15 @@ impl Display for Decl {
         match self {
             Decl::Def(def) => write!(
                 f,
-                "def {}({}) = {}",
-                def.name,
-                params_text(&def.params),
-                def.body
+                "def {} = {}",
+                header(&def.name, &def.params),
+                match &def.body {
+                    Body::Formula(formula) => formula.to_string(),
+                    Body::Term(term) => term.to_string(),
+                }
             ),
             Decl::Lemma(lemma) => {
-                writeln!(f, "lemma {}({}):", lemma.name, params_text(&lemma.params))?;
+                writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
                 for given in &lemma.given {
                     writeln!(f, "  given {}: {}", given.number, given.formula)?;
                 }
@@ -265,6 +273,13 @@ impl Display for Decl {
             }
         }
     }
+}
+
+fn header(name: &str, params: &[Param]) -> String {
+    if params.is_empty() {
+        return name.to_owned();
+    }
+    format!("{name}({})", params_text(params))
 }
 
 fn params_text(params: &[Param]) -> String {

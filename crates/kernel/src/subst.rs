@@ -14,6 +14,11 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
         Term::Var(name) => {
             free.insert(name.clone());
         }
+        Term::Call(_, args) => {
+            for arg in args {
+                collect_term(arg, free);
+            }
+        }
         Term::Int(_) | Term::Ints | Term::Empty => {}
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
             collect_term(a, free);
@@ -110,6 +115,12 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
     match term {
         Term::Var(name) if name == hole => to.clone(),
         Term::Var(name) => Term::Var(name.clone()),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| subst_term(arg, hole, to, fresh))
+                .collect(),
+        ),
         Term::Int(value) => Term::Int(*value),
         Term::Ints => Term::Ints,
         Term::Empty => Term::Empty,
@@ -341,6 +352,12 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
         return to.clone();
     }
     match term {
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| replace_in_term(arg, from, to, fresh))
+                .collect(),
+        ),
         Term::Add(a, b) => Term::Add(
             replace_in_term(a, from, to, fresh).boxed(),
             replace_in_term(b, from, to, fresh).boxed(),
@@ -366,5 +383,35 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
         other => other.clone(),
+    }
+}
+
+/// Every name a term mentions, bound or free, so a macro cannot reach itself through a set.
+pub fn term_names(term: &Term) -> BTreeSet<Name> {
+    match term {
+        Term::Var(name) => [name.clone()].into_iter().collect(),
+        Term::Call(name, args) => {
+            let mut names: BTreeSet<Name> = [name.clone()].into_iter().collect();
+            for arg in args {
+                names.extend(term_names(arg));
+            }
+            names
+        }
+        Term::Int(_) | Term::Ints | Term::Empty => BTreeSet::new(),
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b) => {
+            let mut names = term_names(a);
+            names.extend(term_names(b));
+            names
+        }
+        Term::Power(inner) => term_names(inner),
+        Term::Comprehend(bind) => {
+            let mut names = term_names(&bind.set);
+            names.extend(free_vars(&bind.body));
+            names
+        }
     }
 }

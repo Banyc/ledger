@@ -79,3 +79,17 @@ fn arith_refuses_what_the_premises_do_not_entail() {
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("arith does not decide `1 < l`"), "{text}");
 }
+
+#[test]
+fn a_set_definition_is_a_macro() {
+    let (code, text) = run(&["check", &fixture("sets.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("4 checked"), "{text}");
+}
+
+#[test]
+fn a_binder_may_not_take_a_definition_s_name() {
+    let (code, text) = run(&["check", &fixture("shadowing.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("cannot also be bound"), "{text}");
+}

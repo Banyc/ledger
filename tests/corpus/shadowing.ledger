@@ -1,0 +1,9 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Shadow:
+  prove: all Nonneg in Z: 0 = 0
+  proof:
+    1. all Nonneg in Z: 0 = 0 by all_intro
+      2. intro Nonneg in Z
+      3. 0 = 0 by eq_refl
+      end

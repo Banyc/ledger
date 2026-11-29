@@ -1,48 +1,48 @@
-def Nonneg(n) = 0 < n || 0 = n
+def Nonneg = {n in Z: 0 < n || 0 = n}
 
 lemma Induction(P/1):
   given 1: P(0)
-  given 2: all n in {n in Z: Nonneg(n)}: P(n) => P(n + 1)
-  prove: all n in {n in Z: Nonneg(n)}: P(n)
+  given 2: all n in Nonneg: P(n) => P(n + 1)
+  prove: all n in Nonneg: P(n)
   proof:
-    3. !!(all n in {n in Z: Nonneg(n)}: P(n)) by not_intro
-      4. suppose !(all n in {n in Z: Nonneg(n)}: P(n))
-      5. some n in {n in Z: Nonneg(n)}: !P(n) by duality(4)
-      6. !({n in {n in Z: Nonneg(n)}: !P(n)} = {}) by some_elim(5)
-        7. witness k in {n in Z: Nonneg(n)} from 5
-        8. k in {n in Z: Nonneg(n)} by and_elim_l(7)
+    3. !!(all n in Nonneg: P(n)) by not_intro
+      4. suppose !(all n in Nonneg: P(n))
+      5. some n in Nonneg: !P(n) by duality(4)
+      6. !({n in Nonneg: !P(n)} = {}) by some_elim(5)
+        7. witness k in Nonneg from 5
+        8. k in Nonneg by and_elim_l(7)
         9. !P(k) by and_elim_r(7)
-        10. k in {n in {n in Z: Nonneg(n)}: !P(n)} by comprehend_in(8, 9)
-        11. !({n in {n in Z: Nonneg(n)}: !P(n)} = {}) by not_intro
-          12. suppose {n in {n in Z: Nonneg(n)}: !P(n)} = {}
+        10. k in {n in Nonneg: !P(n)} by comprehend_in(8, 9)
+        11. !({n in Nonneg: !P(n)} = {}) by not_intro
+          12. suppose {n in Nonneg: !P(n)} = {}
           13. k in {} by eq_subst(12, 10)
           end
         end
-      14. all v in {n in {n in Z: Nonneg(n)}: !P(n)}: 0 < v || 0 = v by all_intro
-        15. intro v in {n in {n in Z: Nonneg(n)}: !P(n)}
-        16. v in {n in Z: Nonneg(n)} && !P(v) by comprehend_out(15)
-        17. v in {n in Z: Nonneg(n)} by and_elim_l(16)
-        18. v in Z && Nonneg(v) by comprehend_out(17)
+      14. all v in {n in Nonneg: !P(n)}: 0 < v || 0 = v by all_intro
+        15. intro v in {n in Nonneg: !P(n)}
+        16. v in Nonneg && !P(v) by comprehend_out(15)
+        17. v in Nonneg by and_elim_l(16)
+        18. v in Z && (0 < v || 0 = v) by comprehend_out(17)
         19. 0 < v || 0 = v by and_elim_r(18)
         end
-      20. some m in {n in {n in Z: Nonneg(n)}: !P(n)}: all n in {n in {n in Z: Nonneg(n)}: !P(n)}: m < n || m = n by well_ordering(6, 14) [{n in {n in Z: Nonneg(n)}: !P(n)}]
+      20. some m in {n in Nonneg: !P(n)}: all n in {n in Nonneg: !P(n)}: m < n || m = n by well_ordering(6, 14) [{n in Nonneg: !P(n)}]
       21. false by some_elim(20)
-        22. witness l in {n in {n in Z: Nonneg(n)}: !P(n)} from 20
-        23. l in {n in {n in Z: Nonneg(n)}: !P(n)} by and_elim_l(22)
-        24. all n in {n in {n in Z: Nonneg(n)}: !P(n)}: l < n || l = n by and_elim_r(22)
-        25. l in {n in Z: Nonneg(n)} && !P(l) by comprehend_out(23)
+        22. witness l in {n in Nonneg: !P(n)} from 20
+        23. l in {n in Nonneg: !P(n)} by and_elim_l(22)
+        24. all n in {n in Nonneg: !P(n)}: l < n || l = n by and_elim_r(22)
+        25. l in Nonneg && !P(l) by comprehend_out(23)
         26. !P(l) by and_elim_r(25)
-        27. l in {n in Z: Nonneg(n)} by and_elim_l(25)
-        28. l in Z && Nonneg(l) by comprehend_out(27)
+        27. l in Nonneg by and_elim_l(25)
+        28. l in Z && (0 < l || 0 = l) by comprehend_out(27)
         29. 0 < l || 0 = l by and_elim_r(28)
         30. false by or_elim(29)
           31. suppose 0 < l
           32. 0 < l - 1 || 0 = l - 1 by arith(31)
           33. l - 1 in Z by z_in
-          34. l - 1 in {n in Z: Nonneg(n)} by comprehend_in(33, 32)
+          34. l - 1 in Nonneg by comprehend_in(33, 32)
           35. !!P(l - 1) by not_intro
             36. suppose !P(l - 1)
-            37. l - 1 in {n in {n in Z: Nonneg(n)}: !P(n)} by comprehend_in(34, 36)
+            37. l - 1 in {n in Nonneg: !P(n)} by comprehend_in(34, 36)
             38. l < l - 1 || l = l - 1 by all_elim(24, 37) [l - 1]
             39. false by arith(38)
             end
@@ -59,4 +59,4 @@ lemma Induction(P/1):
           end
         end
       end
-    49. all n in {n in Z: Nonneg(n)}: P(n) by classical(3)
+    49. all n in Nonneg: P(n) by classical(3)

@@ -174,7 +174,17 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         Ok(value) => return Ok(Term::Int(value)),
         Err(_) => *input = before,
     }
-    Ok(Term::Var(ident(input)?))
+    let name = ident(input)?;
+    let arguments = opt(delimited(
+        |i: &mut &str| symbol(i, "("),
+        comma_list(term),
+        |i: &mut &str| symbol(i, ")"),
+    ))
+    .parse_next(input)?;
+    Ok(match arguments {
+        Some(arguments) => Term::Call(name, arguments),
+        None => Term::Var(name),
+    })
 }
 
 /// A `,`-separated list, including the empty one.

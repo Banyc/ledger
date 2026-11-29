@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, Term};
-use ast::{Block, Decl, Formula, Justification, Lemma, Opening, Proof, Ref, Rule, Step};
+use ast::{
+    Atom, Bind, Block, Body, Decl, Formula, Justification, Lemma, Opening, Proof, Ref, Rule, Step,
+    Term,
+};
 
 use crate::arith;
 use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
@@ -82,10 +84,6 @@ impl Checker {
                     unit: def.name.clone(),
                     path: Vec::new(),
                 };
-                self.env.normalize(&def.body).map_err(|reason| Refusal {
-                    site: site.clone(),
-                    reason,
-                })?;
                 let mut scope = Scope::default();
                 for param in &def.params {
                     if let ast::Param::Value(name) = param {
@@ -93,8 +91,25 @@ impl Checker {
                         scope.bind(name.clone(), sort);
                     }
                 }
-                well_sorted(&def.body, &scope, &self.env, &mut self.sorts)
-                    .map_err(|reason| Refusal { site, reason })?;
+                let refused = |reason: String| Refusal {
+                    site: site.clone(),
+                    reason,
+                };
+                match &def.body {
+                    Body::Formula(body) => {
+                        self.env.normalize(body).map_err(refused)?;
+                        well_sorted(body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
+                    }
+                    Body::Term(body) => {
+                        let body = self.env.normalize_term(body).map_err(refused)?;
+                        let sort =
+                            sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
+                        let sort = self.sorts.find(&sort);
+                        if matches!(sort, Sort::Int) {
+                            return Err(refused(format!("def {} is an integer", def.name)));
+                        }
+                    }
+                }
                 Ok(declaration_name(declaration))
             }
             Decl::Lemma(lemma) => {
@@ -152,6 +167,11 @@ impl Checker {
             site: site.clone(),
             reason,
         };
+        if let Some(name) = shadowing(formula, &self.env) {
+            return Err(refused(format!(
+                "{name} names a definition and cannot also be bound"
+            )));
+        }
         let normalized = self.env.normalize(formula).map_err(refused)?;
         well_sorted(&normalized, scope, &self.env, &mut self.sorts).map_err(refused)?;
         Ok(normalized)
@@ -852,5 +872,71 @@ fn dual_of(formula: &Formula) -> Option<Formula> {
         Formula::All(bind) => Some(Formula::Not(Formula::Some(negated(bind)).boxed())),
         Formula::Some(bind) => Some(Formula::Not(Formula::All(negated(bind)).boxed())),
         _ => None,
+    }
+}
+
+/// A name a definition owns cannot also be a bound variable: the macro would win.
+fn shadowing(formula: &Formula, env: &Env) -> Option<String> {
+    let mut found = None;
+    walk_shadowing(formula, env, &mut found);
+    found
+}
+
+fn walk_shadowing(formula: &Formula, env: &Env, found: &mut Option<String>) {
+    if found.is_some() {
+        return;
+    }
+    match formula {
+        Formula::Atom(Atom::Eq(a, b))
+        | Formula::Atom(Atom::Lt(a, b))
+        | Formula::Atom(Atom::In(a, b)) => {
+            walk_term(a, env, found);
+            walk_term(b, env, found);
+        }
+        Formula::Atom(Atom::Call(_, args)) => {
+            for arg in args {
+                walk_term(arg, env, found);
+            }
+        }
+        Formula::Atom(Atom::Falsum) => {}
+        Formula::Not(inner) => walk_shadowing(inner, env, found),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            walk_shadowing(a, env, found);
+            walk_shadowing(b, env, found);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            if env.defines(&bind.var) {
+                *found = Some(bind.var.clone());
+            }
+            walk_term(&bind.set, env, found);
+            walk_shadowing(&bind.body, env, found);
+        }
+    }
+}
+
+fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
+    match term {
+        Term::Comprehend(bind) => {
+            if env.defines(&bind.var) {
+                *found = Some(bind.var.clone());
+            }
+            walk_term(&bind.set, env, found);
+            walk_shadowing(&bind.body, env, found);
+        }
+        Term::Call(_, args) => {
+            for arg in args {
+                walk_term(arg, env, found);
+            }
+        }
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b) => {
+            walk_term(a, env, found);
+            walk_term(b, env, found);
+        }
+        Term::Power(inner) => walk_term(inner, env, found),
+        Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => {}
     }
 }

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, Decl, Def, Formula, Lemma, Name, Param, Term};
+use ast::{Atom, Bind, Body, Decl, Def, Formula, Lemma, Name, Param, Term};
 
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, substitute, substitute_term};
@@ -34,11 +34,21 @@ impl Env {
                         def.name
                     ));
                 }
-                if crate::subst::mentions(&def.body, &def.name) {
-                    return Err(format!("def {} mentions itself", def.name));
-                }
                 let mut resolved = def.clone();
-                resolved.body = self.normalize(&def.body)?;
+                resolved.body = match &def.body {
+                    Body::Formula(body) => {
+                        if crate::subst::mentions(body, &def.name) {
+                            return Err(format!("def {} mentions itself", def.name));
+                        }
+                        Body::Formula(self.normalize(body)?)
+                    }
+                    Body::Term(body) => {
+                        if crate::subst::term_names(body).contains(&def.name) {
+                            return Err(format!("def {} mentions itself", def.name));
+                        }
+                        Body::Term(self.normalize_term(body)?)
+                    }
+                };
                 self.defs.insert(def.name.clone(), resolved);
                 Ok(())
             }
@@ -60,8 +70,40 @@ impl Env {
         }
     }
 
+    pub fn defines(&self, name: &str) -> bool {
+        self.defs.contains_key(name)
+    }
+
     pub fn lemma(&self, name: &str) -> Option<&Signature> {
         self.lemmas.get(name)
+    }
+
+    /// A definition's body with its parameters replaced by the arguments given.
+    fn unfold(&self, name: &str, args: &[Term], body: &Body) -> Result<Body, String> {
+        let Some(def) = self.defs.get(name) else {
+            return Err(format!("{name} is not defined"));
+        };
+        if def.params.len() != args.len() {
+            return Err(format!(
+                "def {name} takes {} arguments, not {}",
+                def.params.len(),
+                args.len()
+            ));
+        }
+        let mut fresh = Fresh::default();
+        let mut taken = body.clone();
+        for (param, arg) in def.params.iter().zip(args) {
+            let Param::Value(variable) = param else {
+                return Err(format!("def {name}: a macro takes values only"));
+            };
+            taken = match taken {
+                Body::Formula(formula) => {
+                    Body::Formula(substitute(&formula, variable, arg, &mut fresh))
+                }
+                Body::Term(term) => Body::Term(substitute_term(&term, variable, arg, &mut fresh)),
+            };
+        }
+        Ok(taken)
     }
 
     /// Unfold every definition, so a statement never compares a macro against its body.
@@ -71,21 +113,9 @@ impl Env {
                 let Some(def) = self.defs.get(name) else {
                     return Ok(formula.clone());
                 };
-                if def.params.len() != args.len() {
-                    return Err(format!(
-                        "def {name} takes {} arguments, not {}",
-                        def.params.len(),
-                        args.len()
-                    ));
-                }
-                let mut fresh = Fresh::default();
-                let mut body = def.body.clone();
-                for (param, arg) in def.params.iter().zip(args) {
-                    let Param::Value(variable) = param else {
-                        return Err(format!("def {name}: a macro takes values only"));
-                    };
-                    body = substitute(&body, variable, arg, &mut fresh);
-                }
+                let Body::Formula(body) = self.unfold(name, args, &def.body.clone())? else {
+                    return Err(format!("{name} is a set, not a statement"));
+                };
                 self.normalize(&body)
             }
             Formula::Atom(Atom::In(_, set)) if *set == Term::Empty => Ok(Formula::falsum()),
@@ -133,7 +163,24 @@ impl Env {
 
     pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
         Ok(match term {
-            Term::Var(name) => Term::Var(name.clone()),
+            Term::Var(name) => match self.defs.get(name) {
+                Some(def) => {
+                    let Body::Term(body) = self.unfold(name, &[], &def.body.clone())? else {
+                        return Err(format!("{name} is a statement, not a set"));
+                    };
+                    self.normalize_term(&body)?
+                }
+                None => Term::Var(name.clone()),
+            },
+            Term::Call(name, args) => {
+                let Some(def) = self.defs.get(name) else {
+                    return Err(format!("{name} is not a set"));
+                };
+                let Body::Term(body) = self.unfold(name, args, &def.body.clone())? else {
+                    return Err(format!("{name} is a statement, not a set"));
+                };
+                self.normalize_term(&body)?
+            }
             Term::Int(value) => Term::Int(*value),
             Term::Ints => Term::Ints,
             Term::Empty => Term::Empty,
@@ -174,6 +221,7 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
             .sort(name)
             .cloned()
             .ok_or_else(|| format!("{name} is not in scope"))?,
+        Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
         Term::Ints => Sort::Set(Box::new(Sort::Int)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) => {
