@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
     Atom, Bind, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term,
+    Value,
 };
 
 use crate::arith;
@@ -24,22 +25,155 @@ pub struct Report {
     pub result: Result<(), Refusal>,
 }
 
-/// Replay every declaration in order. A declaration may cite only what came before it.
+/// Replay every declaration. A use site may come before what it uses: the order below is the
+/// dependency order, and only a declaration that reaches itself is refused for the order.
 pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
     };
-    let mut reports = Vec::new();
-    for declaration in declarations {
-        let (name, kind) = match declaration {
-            Decl::Def(def) => (def.name.clone(), Kind::Def),
-            Decl::Lemma(lemma) => (lemma.name.clone(), Kind::Lemma),
-        };
-        let result = checker.declaration(declaration);
-        reports.push(Report { name, kind, result });
+    let names: Vec<Name> = declarations.iter().map(declaration_name).collect();
+    let known: BTreeMap<Name, usize> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (name.clone(), index))
+        .collect();
+
+    let mut refused: Vec<Option<String>> = vec![None; declarations.len()];
+    for (index, declaration) in declarations.iter().enumerate() {
+        if let Decl::Lemma(lemma) = declaration
+            && let Err(reason) = checker.env.register_lemma(lemma)
+        {
+            refused[index] = Some(reason);
+        }
     }
-    reports
+
+    let uses: Vec<BTreeSet<usize>> = declarations
+        .iter()
+        .map(|declaration| {
+            let mut named = BTreeSet::new();
+            collect_names(declaration, &mut named);
+            named
+                .iter()
+                .filter_map(|name| known.get(name).copied())
+                .collect()
+        })
+        .collect();
+
+    let kinds: Vec<Kind> = declarations
+        .iter()
+        .map(|declaration| match declaration {
+            Decl::Def(_) => Kind::Def,
+            Decl::Lemma(_) => Kind::Lemma,
+        })
+        .collect();
+    let order = schedule(&uses, &names, &kinds, &mut refused);
+    let mut results: Vec<Option<Result<(), Refusal>>> = refused
+        .iter()
+        .map(|reason| {
+            reason.clone().map(|reason| {
+                Err(Refusal {
+                    site: Site {
+                        unit: String::new(),
+                        path: Vec::new(),
+                    },
+                    reason,
+                })
+            })
+        })
+        .collect();
+    for (index, result) in results.iter_mut().enumerate() {
+        if let Some(Err(refusal)) = result {
+            *result = Some(Err(Refusal {
+                site: Site {
+                    unit: names[index].clone(),
+                    path: Vec::new(),
+                },
+                reason: refusal.reason.clone(),
+            }));
+        }
+    }
+
+    for index in order {
+        if results[index].is_some() {
+            continue;
+        }
+        let broken = uses[index]
+            .iter()
+            .find(|used| matches!(results[**used], Some(Err(_))));
+        if let Some(used) = broken {
+            results[index] = Some(Err(Refusal {
+                site: Site {
+                    unit: names[index].clone(),
+                    path: Vec::new(),
+                },
+                reason: format!("depends on {}, which was refused", names[*used]),
+            }));
+            continue;
+        }
+        let site = Site {
+            unit: names[index].clone(),
+            path: Vec::new(),
+        };
+        results[index] = Some(checker.declaration(&declarations[index], &site));
+    }
+
+    declarations
+        .iter()
+        .enumerate()
+        .map(|(index, declaration)| Report {
+            name: names[index].clone(),
+            kind: match declaration {
+                Decl::Def(_) => Kind::Def,
+                Decl::Lemma(_) => Kind::Lemma,
+            },
+            result: results[index].clone().unwrap_or(Ok(())),
+        })
+        .collect()
+}
+
+/// Dependency order, dropping every declaration that sits on a cycle.
+fn schedule(
+    uses: &[BTreeSet<usize>],
+    names: &[Name],
+    kinds: &[Kind],
+    refused: &mut [Option<String>],
+) -> Vec<usize> {
+    let mut pending: BTreeSet<usize> = (0..uses.len()).collect();
+    let mut order = Vec::new();
+    loop {
+        let ready: Vec<usize> = pending
+            .iter()
+            .copied()
+            .filter(|index| uses[*index].iter().all(|used| !pending.contains(used)))
+            .collect();
+        if ready.is_empty() {
+            break;
+        }
+        for index in ready {
+            pending.remove(&index);
+            order.push(index);
+        }
+    }
+    for index in pending {
+        refused[index] = Some(if uses[index].contains(&index) {
+            match kinds[index] {
+                Kind::Def => format!("{} mentions itself", names[index]),
+                Kind::Lemma => format!("{} cites itself", names[index]),
+            }
+        } else if reaches(uses, index) {
+            format!(
+                "{} refers to itself through another declaration",
+                names[index]
+            )
+        } else {
+            format!(
+                "{} depends on a declaration that refers to itself",
+                names[index]
+            )
+        });
+    }
+    order
 }
 
 struct Frame {
@@ -65,29 +199,13 @@ struct Checker {
 }
 
 impl Checker {
-    fn declaration(&mut self, declaration: &Decl) -> Result<(), Refusal> {
-        self.check(declaration)?;
-        if let Decl::Lemma(lemma) = declaration {
-            self.env.declare_lemma(lemma);
-        }
-        Ok(())
-    }
-
-    fn check(&mut self, declaration: &Decl) -> Result<String, Refusal> {
+    fn declaration(&mut self, declaration: &Decl, site: &Site) -> Result<(), Refusal> {
         match declaration {
             Decl::Def(def) => {
-                let site = Site {
-                    unit: def.name.clone(),
-                    path: Vec::new(),
-                };
                 let scope = Scope::default();
-                self.definition(def, &scope, &site)?;
-                Ok(declaration_name(declaration))
+                self.definition(def, &scope, site)
             }
-            Decl::Lemma(lemma) => {
-                self.lemma(lemma)?;
-                Ok(declaration_name(declaration))
-            }
+            Decl::Lemma(lemma) => self.lemma(lemma),
         }
     }
 
@@ -1164,4 +1282,127 @@ impl Expectation {
     fn cites(&self) -> bool {
         matches!(self, Expectation::Witness | Expectation::OrCase { .. })
     }
+}
+
+/// Every name a declaration mentions, so the order can put a definition before its use.
+fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
+    match declaration {
+        Decl::Def(def) => match &def.body {
+            Body::Formula(body) => collect_formula(body, named),
+            Body::Term(term) => collect_term(term, named),
+        },
+        Decl::Lemma(lemma) => {
+            for given in &lemma.given {
+                collect_formula(&given.formula, named);
+            }
+            collect_formula(&lemma.prove, named);
+            let cited = jumps(&lemma.proof, named);
+            named.extend(cited);
+        }
+    }
+}
+
+fn jumps(proof: &Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
+    let mut cited = BTreeSet::new();
+    for local in &proof.locals {
+        collect_names(&Decl::Def(local.clone()), named);
+    }
+    for step in &proof.steps {
+        collect_formula(&step.statement, named);
+        match &step.justification {
+            Justification::Rule { terms, .. } => {
+                for term in terms {
+                    collect_term(term, named);
+                }
+            }
+            Justification::Cite {
+                lemma, arguments, ..
+            } => {
+                cited.insert(lemma.clone());
+                for argument in arguments {
+                    match &argument.value {
+                        Value::Term(term) => collect_term(term, named),
+                        Value::Formula(formula) => collect_formula(formula, named),
+                    }
+                }
+            }
+            Justification::Block { blocks, .. } => {
+                for block in blocks {
+                    cited.extend(jumps(block, named));
+                }
+            }
+        }
+    }
+    cited
+}
+
+fn collect_formula(formula: &Formula, named: &mut BTreeSet<Name>) {
+    match formula {
+        Formula::Atom(Atom::Eq(a, b))
+        | Formula::Atom(Atom::Lt(a, b))
+        | Formula::Atom(Atom::In(a, b)) => {
+            collect_term(a, named);
+            collect_term(b, named);
+        }
+        Formula::Atom(Atom::Call(called, args)) => {
+            named.insert(called.clone());
+            for arg in args {
+                collect_term(arg, named);
+            }
+        }
+        Formula::Atom(Atom::Falsum) => {}
+        Formula::Not(inner) => collect_formula(inner, named),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            collect_formula(a, named);
+            collect_formula(b, named);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            collect_term(&bind.set, named);
+            collect_formula(&bind.body, named);
+        }
+    }
+}
+
+fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            named.insert(name.clone());
+        }
+        Term::Call(called, args) => {
+            named.insert(called.clone());
+            for arg in args {
+                collect_term(arg, named);
+            }
+        }
+        Term::Comprehend(bind) => {
+            collect_term(&bind.set, named);
+            collect_formula(&bind.body, named);
+        }
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b) => {
+            collect_term(a, named);
+            collect_term(b, named);
+        }
+        Term::Power(inner) => collect_term(inner, named),
+        Term::Int(_) | Term::Ints | Term::Empty => {}
+    }
+}
+
+/// Whether the declaration reaches itself through the order it depends on.
+fn reaches(uses: &[BTreeSet<usize>], start: usize) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<usize> = uses[start].iter().copied().collect();
+    while let Some(index) = stack.pop() {
+        if index == start {
+            return true;
+        }
+        if !seen.insert(index) {
+            continue;
+        }
+        stack.extend(uses[index].iter().copied());
+    }
+    false
 }

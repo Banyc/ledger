@@ -1,16 +1,5 @@
 def Nonneg = {n in Z: 0 < n || 0 = n}
 
-lemma Nonneg_of_subset(P/1):
-  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
-  proof:
-    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by all_intro
-      2. v in {n in Nonneg: P(n)} by intro
-      3. v in Nonneg && P(v) by comprehend_out(2)
-      4. v in Nonneg by and_elim_l(3)
-      5. v in Z && (0 < v || 0 = v) by comprehend_out(4)
-      6. 0 < v || 0 = v by and_elim_r(5)
-      end
-
 lemma Induction(P/1):
   given 1: P(0)
   given 2: all n in Nonneg: P(n) => P(n + 1)
@@ -69,3 +58,14 @@ lemma Induction(P/1):
         end
       end
     45. G by classical(3)
+
+lemma Nonneg_of_subset(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by all_intro
+      2. v in {n in Nonneg: P(n)} by intro
+      3. v in Nonneg && P(v) by comprehend_out(2)
+      4. v in Nonneg by and_elim_l(3)
+      5. v in Z && (0 < v || 0 = v) by comprehend_out(4)
+      6. 0 < v || 0 = v by and_elim_r(5)
+      end

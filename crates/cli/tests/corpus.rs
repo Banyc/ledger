@@ -146,3 +146,21 @@ fn a_value_is_not_a_statement() {
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("A names a value, not a statement"), "{text}");
 }
+
+#[test]
+fn a_use_site_may_come_first() {
+    let (code, text) = run(&["check", &fixture("forward.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("5 checked"), "{text}");
+}
+
+#[test]
+fn a_declaration_that_reaches_itself_is_refused() {
+    let (code, text) = run(&["check", &fixture("cycle.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("P refers to itself"), "{text}");
+    assert!(
+        text.contains("C depends on a declaration that refers to itself"),
+        "{text}"
+    );
+}

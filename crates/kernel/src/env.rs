@@ -87,8 +87,11 @@ impl Env {
         self.scoped.pop();
     }
 
-    /// A checked lemma becomes citable: its statement, without its proof.
-    pub fn declare_lemma(&mut self, lemma: &Lemma) {
+    /// Every lemma becomes citable before any proof is checked, so a use site may come first.
+    pub fn register_lemma(&mut self, lemma: &Lemma) -> Result<(), String> {
+        if self.lemmas.contains_key(&lemma.name) {
+            return Err(format!("{} is declared twice", lemma.name));
+        }
         self.lemmas.insert(
             lemma.name.clone(),
             Signature {
@@ -101,6 +104,7 @@ impl Env {
                 prove: lemma.prove.clone(),
             },
         );
+        Ok(())
     }
 
     pub fn defines(&self, name: &str) -> bool {

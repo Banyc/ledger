@@ -1,0 +1,18 @@
+def P = Q
+
+def Q = P
+
+lemma A(P/1):
+  prove: all n in Z: P(n) => P(n)
+  proof:
+    1. all n in Z: P(n) => P(n) by B()
+
+lemma B(P/1):
+  prove: all n in Z: P(n) => P(n)
+  proof:
+    1. all n in Z: P(n) => P(n) by A()
+
+lemma C:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by A(P = 0 = 0)

@@ -146,7 +146,7 @@ in the table above is a defect in this design, not a missing feature.
 | --- | --- | --- |
 | `def f(x) = F` | none | a macro, over a statement or a set: unfolded before any comparison, so it adds no assumption; a body that mentions `f` is refused, and a name a `def` owns cannot also be a bound variable |
 | `let F = ...` in a `proof` or a block | none | the same macro, scoped to the block that declares it: a set, an integer, or a statement, gone at that block's `end`, so it neither leaks into a later lemma nor shadows a name already in scope |
-| `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; declared only after it checks, so a lemma cannot cite itself |
+| `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; every lemma is citable before it is checked, and the schedule refuses any declaration that reaches itself |
 | `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution |
 
 Two parameters kinds. `Param::Value` is a set or integer the caller supplies as a term.
@@ -155,8 +155,12 @@ one free variable — that variable is the hole filled by the applied term. This
 induction statable at all: `P` is a meta-level parameter, so `P(n)` is substitutable, while no rule
 ever quantifies over a predicate as a value.
 
-Order is the dependency graph: a declaration may cite only earlier declarations. Recursion in `def`
-is refused rather than analysed, and a lemma cannot be used before it is proved.
+Order is free: a use site may come before the declaration it uses, so a file reads from the claim a
+reader wants first and the machinery sits below it. The checker establishes declarations in
+dependency order, which a file never shows: it refuses a declaration that reaches itself
+(`P refers to itself through another declaration`), and every declaration that depends on a refused
+one (`C depends on a declaration that refers to itself`). Recursion is therefore refused rather than
+analysed, and a citation cannot launder a proof that was never accepted.
 
 ## 4. The library
 
@@ -259,7 +263,7 @@ Each of these is a refusal with a message, not a silent pass:
 
 | input | refusal |
 | --- | --- |
-| a `def` that mentions itself | `def R mentions itself` |
+| a `def` that mentions itself | `R mentions itself` |
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
@@ -273,6 +277,8 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
+| a declaration that reaches itself | `<name> refers to itself through another declaration` |
+| a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
 | a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
@@ -303,6 +309,8 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | the derived induction | `lib/induction.ledger` | exit `0` |
 | a local name, and its leak | `lets.ledger`, `leak.ledger` | exit `0`, then exit `1` |
 | a statement alias and an integer alias | `aliases.ledger` | exit `0` |
+| a use site before its declaration | `forward.ledger` | exit `0`, five checked |
+| a cycle of declarations | `cycle.ledger` | exit `1` |
 | a set definition | `sets.ledger` | exit `0`, four checked |
 | a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |
 | the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |

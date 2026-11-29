@@ -1,0 +1,27 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Uses(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    let F = {n in Nonneg: P(n)}
+    1. all v in F: 0 < v || 0 = v by Nonneg_of_subset(P = P(n))
+
+def Late = {n in Z: 0 = 0}
+
+lemma Uses_late:
+  prove: 0 in Late
+  proof:
+    1. 0 in Z by z_in
+    2. 0 = 0 by eq_refl
+    3. 0 in Late by comprehend_in(1, 2)
+
+lemma Nonneg_of_subset(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by all_intro
+      2. v in {n in Nonneg: P(n)} by intro
+      3. v in Nonneg && P(v) by comprehend_out(2)
+      4. v in Nonneg by and_elim_l(3)
+      5. v in Z && (0 < v || 0 = v) by comprehend_out(4)
+      6. 0 < v || 0 = v by and_elim_r(5)
+      end
