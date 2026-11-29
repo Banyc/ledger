@@ -1,6 +1,11 @@
 # What `check --audit` reports: the primitives a lemma's own proof reads, and `none` when it reads
 # none. The ids here are the three in the registry, one lemma each.
 
+lemma Two_adds_up:
+  prove: 1 + 1 = 2
+  proof:
+    1. 1 + 1 = 2 by arith
+
 lemma Half_lt_one:
   prove: 1/2 < 1/1
   proof:

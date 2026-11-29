@@ -20,13 +20,15 @@ fn the_audit_prints_each_lemma_and_the_primitives_it_reads() {
     assert_eq!(
         text,
         format!(
-            "{file}: ok   lemma Half_lt_one\n\
+            "{file}: ok   lemma Two_adds_up\n\
+             {file}: audit lemma Two_adds_up: arith\n\
+             {file}: ok   lemma Half_lt_one\n\
              {file}: audit lemma Half_lt_one: rat_arith\n\
              {file}: ok   lemma Equality_is_reflexive\n\
              {file}: audit lemma Equality_is_reflexive: none\n\
              {file}: ok   lemma Least_of_element\n\
              {file}: audit lemma Least_of_element: well_ordering\n\
-             {file}: 3 checked, 0 refused\n"
+             {file}: 4 checked, 0 refused\n"
         )
     );
 }

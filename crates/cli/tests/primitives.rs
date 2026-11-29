@@ -2,7 +2,7 @@
 
 mod harness;
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use harness::run;
@@ -18,35 +18,44 @@ fn design() -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-/// The first column of every table row under `heading`, read as a primitive id.
-fn documented(text: &str, heading: &str) -> BTreeSet<String> {
+/// The id and the kind of every table row under `heading`, read as a primitive.
+fn documented(text: &str, heading: &str) -> BTreeMap<String, String> {
     let start = text
         .lines()
         .position(|line| line.starts_with(heading))
         .unwrap_or_else(|| panic!("the design has no section `{heading}`"));
-    let ids: BTreeSet<String> = text
+    let rows: BTreeMap<String, String> = text
         .lines()
         .skip(start + 1)
         .take_while(|line| !line.starts_with('#'))
         .filter_map(|line| line.strip_prefix("| `"))
-        .filter_map(|row| row.split('`').next())
-        .map(ToOwned::to_owned)
+        .filter_map(|row| {
+            let (id, rest) = row.split_once("` | `")?;
+            let (kind, _) = rest.split_once('`')?;
+            Some((id.to_owned(), kind.to_owned()))
+        })
         .collect();
-    assert!(!ids.is_empty(), "`{heading}` has no table row");
-    ids
+    assert!(!rows.is_empty(), "`{heading}` has no table row");
+    rows
 }
 
-/// The ids `ledger primitives` prints, which is the enum and nothing else.
-fn printed() -> BTreeSet<String> {
+/// The ids and kinds `ledger primitives` prints, which is the enum and nothing else.
+fn printed() -> BTreeMap<String, String> {
     let (code, text) = run(&["primitives"]);
     assert_eq!(code, 0, "{text}");
-    let ids: BTreeSet<String> = text
+    let rows: BTreeMap<String, String> = text
         .lines()
-        .filter_map(|line| line.split_whitespace().next())
-        .map(ToOwned::to_owned)
+        .filter_map(|line| {
+            let (id, rest) = line.split_once(' ')?;
+            let (kind, _) = rest
+                .trim_start()
+                .strip_prefix("kind: ")?
+                .split_once(" reads:")?;
+            Some((id.to_owned(), kind.trim_end().to_owned()))
+        })
         .collect();
-    assert!(!ids.is_empty(), "{text}");
-    ids
+    assert_eq!(rows.len(), text.lines().count(), "{text}");
+    rows
 }
 
 #[test]
