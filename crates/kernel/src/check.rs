@@ -639,9 +639,17 @@ impl Checker {
                     .ok_or_else(|| "well_ordering needs the set in `[...]`".to_owned())?
                     .clone();
                 let set = self.env.normalize_term(&set)?;
-                let empty = Formula::Atom(Atom::Eq(set.clone(), Term::Empty));
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                self.same(&Formula::Not(empty.boxed()), &fact, "the set is nonempty")?;
+                let inhabitant = frame.fact(atmosphere(0)?)?.clone();
+                let Formula::Atom(Atom::In(_, inside)) = &inhabitant else {
+                    return Err(format!(
+                        "well_ordering needs an element of `{set}`, not `{inhabitant}`"
+                    ));
+                };
+                if *inside != set {
+                    return Err(format!(
+                        "well_ordering takes an element of `{set}` and this one is in `{inside}`"
+                    ));
+                }
                 let bounded = frame.fact(atmosphere(1)?)?.clone();
                 let Formula::All(inside) = &bounded else {
                     return Err(format!(

@@ -164,9 +164,21 @@ fn step(input: &mut &str) -> ModalResult<Step> {
     };
     let mut blocks = Vec::with_capacity(nested);
     for _ in 0..nested {
-        let proof = proof(input)?;
-        keyword(input, "end")?;
-        blocks.push(proof);
+        let before = *input;
+        match proof(input) {
+            Ok(proof) if proof.steps.is_empty() && proof.locals.is_empty() => {
+                *input = before;
+                break;
+            }
+            Ok(proof) => {
+                keyword(input, "end")?;
+                blocks.push(proof);
+            }
+            Err(_) => {
+                *input = before;
+                break;
+            }
+        }
     }
     let justification = match base {
         Justification::Rule { rule, refs, .. } if nested > 0 => {

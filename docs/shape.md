@@ -109,7 +109,7 @@ Thirty rules, and each one either reads statements or replays a nested proof.
 | `classical` | `!!P` | `P` |
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `z_in` | — | `t in Z` |
-| `well_ordering` | `!(a = {})`, `all v in a: 0 < v \|\| 0 = v` | `some m in a: all n in a: m < n \|\| m = n` |
+| `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
 | `witness` | the `some` fact it eliminates | the witness is in that set, and the body holds at it |
@@ -122,7 +122,9 @@ the pair when they name different facts. When it comes from the step's own formu
 `!P`, `all x in a: F(x)`), neither line names one.
 
 `well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
-than assumed. Every other entry is a rule of inference, so the trusted base is the rule list plus
+than assumed. It asks for an element rather than for `!(a = {})`, because an element is what an
+elimination hands over — `well_ordering(10, 11) [F]` cites `k in F` directly and the nonemptiness
+argument disappears. Every other entry is a rule of inference, so the trusted base is the rule list plus
 this one axiom.
 
 ### 2.5 What the language cannot derive
@@ -176,29 +178,29 @@ analysed, and a citation cannot launder a proof that was never accepted.
 | `Zero_lt_one`, `One_lt_two` | lemma | `arith` |
 | `Le_zero_zero` | lemma | `eq_refl`, `or_intro_r` |
 | `Nonneg_of_subset(P/1)` | lemma | `all_intro`, `comprehend_out`, `and_elim` |
-| `Nonempty(P/1)` | lemma | `some_elim`, `not_intro`, `empty_elim` |
 | `Positive(P/1, l)` | lemma | `arith`, `not_intro`, `classical`, `all_elim` |
 | `Zero(P/1, l)` | lemma | `eq_subst`, `not_elim` |
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-twenty-three statements, and the four lemmas below it hold what a reader may choose to skip:
-`Nonempty` the witness that `F` is not empty, `Nonneg_of_subset` the six statements that turn
-`v in F` into `0 < v || 0 = v`, and `Positive` and `Zero` the two branches of `0 < l || 0 = l`. A
-set parameter would not unfold, so each states the comprehension shape it needs.
+twenty-seven statements, and the three lemmas below it hold what a reader may choose to skip:
+`Nonneg_of_subset` the six statements that turn `v in F` into `0 < v || 0 = v`, and `Positive` and
+`Zero` the two branches of `0 < l || 0 = l`. A set parameter would not unfold, so each states the
+comprehension shape it needs. The witness `k` and its two projections are what the elimination hands over; `well_ordering` takes
+`k in F` itself, so no nonemptiness statement is needed.
 
 | the spine | what it establishes | where the detail sits |
 | --- | --- | --- |
-| `3. !!G by not_intro` … `23. G by classical(3)` | the goal, by refuting its refutation | — |
+| `3. !!G by not_intro` … `27. G by classical(3)` | the goal, by refuting its refutation | — |
 | `5. some n in Nonneg: !P(n) by duality(4)` | a counterexample exists | — |
-| `6. !(F = {}) by Nonempty(5, P = P(n))` | the counterexample set is not empty | `lemma Nonempty` |
-| `7. all v in F: 0 < v \|\| 0 = v by Nonneg_of_subset(P = !P(n))` | `F` sits inside `Nonneg` | `lemma Nonneg_of_subset` |
-| `8. some b in F: … by well_ordering(6, 7) [F]` | a least counterexample exists | the one axiom |
-| `18. false by or_elim(17)` | the split on `0 < l \|\| 0 = l` | `lemma Positive`, `lemma Zero` |
+| `10. k in F by comprehend_in(8, 9)` | one counterexample, named | — |
+| `11. all v in F: 0 < v \|\| 0 = v by Nonneg_of_subset(P = !P(n))` | `F` sits inside `Nonneg` | `lemma Nonneg_of_subset` |
+| `12. some b in F: … by well_ordering(10, 11) [F]` | a least counterexample exists | the one axiom |
+| `22. false by or_elim(21)` | the split on `0 < l \|\| 0 = l` | `lemma Positive`, `lemma Zero` |
 
-A reader who trusts `Nonempty`, `Positive`, and `Zero` reads twenty-three statements and stops. Anyone
-who does not turns the page and finds the same argument at the top of a lemma, with the hypothesis it
-assumed promoted to a `given`.
+A reader who trusts `Positive` and `Zero` reads twenty-seven statements and stops. Anyone who does not
+turns the page and finds the branch argument at the top of a lemma, with the hypothesis it assumed
+promoted to a `given`.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
