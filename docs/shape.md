@@ -302,11 +302,11 @@ midpoint.
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
 `assumptions/riemann.ledger` is the closed derivation, and the one place its trust is written: ten
-imports attribute ten statements to Lean and to the sections of the paper, and `Riemann_hypothesis`
-composes them by `and_intro` and `modus_ponens` alone. Its audit line is those ten ids and no `given`
-premise, so the kernel decides nothing and supplies no premise there. What the line cannot show is
-whether an attributed formula is the statement it cites (§2.5, §10); a proof of the Riemann
-hypothesis is not here.
+`imported` primitives attribute ten statements to Lean and to the sections of the paper, and
+`Riemann_hypothesis` composes them by `and_intro` and `modus_ponens` alone. Its audit line is those
+ten ids and no `given` premise, so the kernel decides nothing and supplies no premise there. What
+the line cannot show is whether an attributed formula is the statement it cites, which is the
+author's claim (§2.5, §10); a proof of the Riemann hypothesis is not here.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition

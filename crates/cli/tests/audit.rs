@@ -114,8 +114,8 @@ fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
     );
 }
 
-/// The closed derivation's trust: the ten imports it attributes, and no primitive and no premise
-/// of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
+/// The closed derivation's trust: the ten imports it attributes, and no built-in primitive and no
+/// premise of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
 #[test]
 fn the_closed_derivation_names_its_ten_attributions() {
     let file = assumption("riemann.ledger");
