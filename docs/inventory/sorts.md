@@ -8,10 +8,10 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 ## Decisions
 
 - Two sorts join `Int`: `Rat`, ordered; `Complex`, not ordered.
-- A numeral `0` is polymorphic over the three; every other term carries one sort.
-- `p/q` (optional sign, digits, `q >= 1`, reduced) is a `Rat` literal and the only one.
-- `i` and `a i` are `Complex` literals; `a` is a `Rat` literal or a numeral.
-- `+ - *` act on all three sorts; `-` on a set stays set difference.
+- No coercion of any kind: each sort writes its own literals, and no term changes sort.
+- `p/q` (optional sign, digits, `q >= 1`, reduced) is the `Rat` literal and the only one.
+- `i` and `a i` are `Complex` literals, with `a` a `Rat` literal; `1/1 + 2/1 i` is a complex number.
+- A numeral stays `Int` and is not a `Rat`: `0/1 < 1/2`, not `0 < 1/2`.
 - `/` is a literal separator and never an operator; a quotient of two variables is written `(1/2) * x`.
 - `arith` decides `Int`, and unifies `Int` with every term it reads, as it does now.
 - `rat_arith` decides `Rat` by the same algorithm, and `Complex` by its two coordinates, equality only.
