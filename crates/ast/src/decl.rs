@@ -156,6 +156,18 @@ pub enum Rule {
     Witness,
 }
 
+/// The stable, lowercase id a primitive is known by: the spelling of the one rule that reads it, so
+/// a line cites the primitive exactly as it cites the rule. The field is private, and
+/// `Rule::primitive` is its only constructor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PrimitiveId(&'static str);
+
+impl Display for PrimitiveId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
 impl Rule {
     /// Every rule, in the order the documentation lists them.
     pub const ALL: [Rule; 31] = [
@@ -236,6 +248,42 @@ impl Rule {
     /// Whether the owning step names the fact its block eliminates.
     pub fn cites(self) -> bool {
         matches!(self, Rule::SomeElim | Rule::OrElim)
+    }
+
+    /// The primitive the rule reads, and `None` when the rule is an inference. Total: a new rule
+    /// does not compile until it is classified here.
+    pub fn primitive(self) -> Option<PrimitiveId> {
+        match self {
+            Rule::Arith | Rule::RatArith | Rule::WellOrdering => Some(PrimitiveId(self.spelling())),
+            Rule::Hypothesis
+            | Rule::ModusPonens
+            | Rule::ImplyIntro
+            | Rule::AndIntro
+            | Rule::AndElimL
+            | Rule::AndElimR
+            | Rule::OrIntroL
+            | Rule::OrIntroR
+            | Rule::OrElim
+            | Rule::AllIntro
+            | Rule::AllElim
+            | Rule::SomeIntro
+            | Rule::SomeElim
+            | Rule::NotIntro
+            | Rule::NotElim
+            | Rule::ExFalso
+            | Rule::EqRefl
+            | Rule::SetExt
+            | Rule::ZIn
+            | Rule::Duality
+            | Rule::EqSubst
+            | Rule::Classical
+            | Rule::ComprehendIn
+            | Rule::ComprehendOut
+            | Rule::EmptyElim
+            | Rule::Suppose
+            | Rule::Intro
+            | Rule::Witness => None,
+        }
     }
 
     /// How many nested proofs the rule reads.

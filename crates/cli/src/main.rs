@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use ast::Decl;
 use clap::{Parser, Subcommand};
+use kernel::primitives::Primitive;
 
 mod output;
 mod structure;
@@ -23,11 +24,14 @@ enum Command {
         files: Vec<std::path::PathBuf>,
         #[arg(long)]
         quiet: bool,
+        #[arg(long)]
+        audit: bool,
     },
     Show {
         file: std::path::PathBuf,
     },
     Rules,
+    Primitives,
     Structure {
         root: std::path::PathBuf,
     },
@@ -55,6 +59,19 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Command::Primitives => {
+            for primitive in Primitive::ALL {
+                let sorts: Vec<String> =
+                    primitive.sorts().iter().map(ToString::to_string).collect();
+                println!(
+                    "{:<16} kind: {:<8} reads: {}",
+                    primitive.id(),
+                    primitive.kind(),
+                    sorts.join(", ")
+                );
+            }
+            ExitCode::SUCCESS
+        }
         Command::Show { file } => match read(&file).map(|declarations| render(&declarations)) {
             Ok(text) => {
                 print!("{text}");
@@ -62,13 +79,23 @@ fn main() -> ExitCode {
             }
             Err(message) => fail(&message),
         },
-        Command::Check { files, quiet } => {
+        Command::Check {
+            files,
+            quiet,
+            audit,
+        } => {
             let mut refused = false;
             for file in &files {
                 match read(file) {
                     Ok(declarations) => {
                         let reports = kernel::check_file(&declarations);
-                        refused |= output::print(&file.display().to_string(), &reports, quiet);
+                        refused |= output::print(
+                            &file.display().to_string(),
+                            &reports,
+                            &declarations,
+                            quiet,
+                            audit,
+                        );
                     }
                     Err(message) => {
                         eprintln!("{message}");
