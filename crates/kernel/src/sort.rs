@@ -138,7 +138,7 @@ impl Sorts {
             Sort::Int | Sort::Rat => Ok(()),
             Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
             Sort::Complex => Ok(()),
-            other => Err(format!("{other} is not a number")),
+            Sort::Set(_) => Err(format!("{found} is not a number")),
         }
     }
 }

@@ -216,9 +216,9 @@ fn difference<S: Scalar>(left: &Term, right: &Term) -> Option<Linear<S>> {
 /// Reading an atom as a constraint, in both of the directions that keep it convex.
 fn atom_shape<S: Scalar>(atom: &Atom) -> Option<(Shape, Linear<S>)> {
     match atom {
-        Atom::Lt(left, right) => Some((Shape::Less, difference(left, right)?)),
         Atom::Eq(left, right) => Some((Shape::Equal, difference(left, right)?)),
-        _ => None,
+        Atom::Lt(left, right) => Some((Shape::Less, difference(left, right)?)),
+        Atom::In(..) | Atom::Call(..) | Atom::Falsum => None,
     }
 }
 
@@ -227,7 +227,7 @@ fn formula_shape<S: Scalar>(formula: &Formula) -> Option<(Shape, Linear<S>)> {
         Formula::Atom(atom) => atom_shape(atom),
         Formula::Not(inner) => match formula_shape(inner)? {
             (Shape::Less, form) => Some((Shape::AtMost, form.scale(&S::one().checked_neg()?)?)),
-            _ => None,
+            (Shape::AtMost | Shape::Equal, _) => None,
         },
         Formula::Or(left, right) => match (formula_shape(left)?, formula_shape(right)?) {
             ((Shape::Less, first), (Shape::Equal, second)) if first == second => {
@@ -248,7 +248,7 @@ fn formula_shape<S: Scalar>(formula: &Formula) -> Option<(Shape, Linear<S>)> {
             }
             _ => None,
         },
-        _ => None,
+        Formula::And(..) | Formula::Imply(..) | Formula::All(_) | Formula::Some(_) => None,
     }
 }
 

@@ -243,7 +243,32 @@ impl Rule {
         match self {
             Rule::OrElim => 2,
             Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim => 1,
-            _ => 0,
+            Rule::Hypothesis
+            | Rule::ModusPonens
+            | Rule::AndIntro
+            | Rule::AndElimL
+            | Rule::AndElimR
+            | Rule::OrIntroL
+            | Rule::OrIntroR
+            | Rule::AllElim
+            | Rule::SomeIntro
+            | Rule::NotElim
+            | Rule::ExFalso
+            | Rule::EqRefl
+            | Rule::SetExt
+            | Rule::Arith
+            | Rule::RatArith
+            | Rule::WellOrdering
+            | Rule::ZIn
+            | Rule::Duality
+            | Rule::EqSubst
+            | Rule::Classical
+            | Rule::ComprehendIn
+            | Rule::ComprehendOut
+            | Rule::EmptyElim
+            | Rule::Suppose
+            | Rule::Intro
+            | Rule::Witness => 0,
         }
     }
 }
