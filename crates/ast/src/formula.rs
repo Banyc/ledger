@@ -91,7 +91,7 @@ impl Formula {
     fn text(&self) -> String {
         match self {
             Formula::Atom(atom) => atom.text(),
-            Formula::Not(inner) => format!("!{}", inner.atom_text()),
+            Formula::Not(inner) => format!("!{}", inner.negated_text()),
             Formula::And(lhs, rhs) => format!("{} && {}", lhs.conj_text(), rhs.conj_rhs_text()),
             Formula::Or(lhs, rhs) => format!("{} || {}", lhs.disj_text(), rhs.disj_rhs_text()),
             Formula::Imply(lhs, rhs) => format!("{} => {}", lhs.conj_text(), rhs.text()),
@@ -130,9 +130,9 @@ impl Formula {
         }
     }
 
-    fn atom_text(&self) -> String {
+    fn negated_text(&self) -> String {
         match self {
-            Formula::Atom(_) => self.text(),
+            Formula::Atom(Atom::Falsum | Atom::Call(..)) => self.text(),
             _ => format!("({})", self.text()),
         }
     }
