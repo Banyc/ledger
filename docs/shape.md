@@ -171,11 +171,14 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 | `Subset_id(A)` | lemma | citation of `Subset_refl` |
 | `Zero_lt_one`, `One_lt_two` | lemma | `arith` |
 | `Le_zero_zero` | lemma | `eq_refl`, `or_intro_r` |
+| `Nonneg_of_subset(P/1)` | lemma | `all_intro`, `comprehend_out`, `and_elim` |
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-fifty statements, where `let G = all n in Nonneg: P(n)` names the goal, `let F = {n in Nonneg: !P(n)}`
-the counterexamples, and `let m = l - 1` the predecessor of the least counterexample.
+forty-five statements, where `let G = all n in Nonneg: P(n)` names the goal, `let F = {n in Nonneg: !P(n)}`
+the counterexamples, and `let m = l - 1` the predecessor of the least counterexample. The six
+statements that turn `v in F` into `0 < v || 0 = v` are `lemma Nonneg_of_subset(P/1)`, cited in one
+line: a set parameter would not unfold, so the lemma states the comprehension shape.
 
 | step | rule that carries it |
 | --- | --- |

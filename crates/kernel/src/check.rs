@@ -543,27 +543,35 @@ impl Checker {
                     Formula::Atom(Atom::Eq(zero, own)).boxed(),
                 );
                 self.same(&floor, &inside.body, "the set inside Z>=0")?;
-                let bound = "m".to_owned();
-                let other = "n".to_owned();
-                let least = Formula::All(Bind {
-                    var: other.clone(),
-                    set: set.clone(),
-                    body: Formula::Or(
-                        Formula::Atom(Atom::Lt(Term::Var(bound.clone()), Term::Var(other.clone())))
-                            .boxed(),
-                        Formula::Atom(Atom::Eq(Term::Var(bound.clone()), Term::Var(other))).boxed(),
-                    )
-                    .boxed(),
-                });
-                self.same(
-                    &Formula::Some(Bind {
-                        var: bound,
-                        set,
-                        body: least.boxed(),
-                    }),
-                    statement,
-                    "the least element",
-                )
+                let Formula::Some(least) = statement else {
+                    return Err(format!(
+                        "well_ordering concludes `some m in {set}: …`, not `{statement}`"
+                    ));
+                };
+                if least.set != set {
+                    return Err(format!(
+                        "well_ordering concludes over `{set}` and states `{}`",
+                        least.set
+                    ));
+                }
+                let Formula::All(floor) = least.body.as_ref() else {
+                    return Err(format!(
+                        "well_ordering concludes a least element, and `{statement}` is not one"
+                    ));
+                };
+                if floor.set != set {
+                    return Err(format!(
+                        "well_ordering compares inside `{set}` and states `{}`",
+                        floor.set
+                    ));
+                }
+                let bound = Term::Var(least.var.clone());
+                let other = Term::Var(floor.var.clone());
+                let comparison = Formula::Or(
+                    Formula::Atom(Atom::Lt(bound.clone(), other.clone())).boxed(),
+                    Formula::Atom(Atom::Eq(bound, other)).boxed(),
+                );
+                self.same(&comparison, &floor.body, "the least element's comparison")
             }
             Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
                 Err(format!("{rule} reads a nested proof"))

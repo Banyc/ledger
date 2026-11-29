@@ -242,7 +242,9 @@ pub fn mentions(formula: &Formula, name: &str) -> bool {
         Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
             mentions(a, name) || mentions(b, name)
         }
-        Formula::All(bind) | Formula::Some(bind) => mentions(&bind.body, name),
+        Formula::All(bind) | Formula::Some(bind) => {
+            mentions(&bind.body, name) || mentions_term(&bind.set, name)
+        }
     }
 }
 
@@ -271,14 +273,53 @@ fn walk_predicate(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fre
         ),
         Formula::All(bind) => Formula::All(Bind {
             var: bind.var.clone(),
-            set: bind.set.clone(),
+            set: walk_predicate_term(&bind.set, name, body, fresh),
             body: walk_predicate(&bind.body, name, body, fresh).boxed(),
         }),
         Formula::Some(bind) => Formula::Some(Bind {
             var: bind.var.clone(),
-            set: bind.set.clone(),
+            set: walk_predicate_term(&bind.set, name, body, fresh),
             body: walk_predicate(&bind.body, name, body, fresh).boxed(),
         }),
+    }
+}
+
+/// A term with every application of the predicate parameter rewritten.
+fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) -> Term {
+    match term {
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(Bind {
+            var: bind.var.clone(),
+            set: walk_predicate_term(&bind.set, name, body, fresh),
+            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+        })),
+        Term::Call(called, args) => Term::Call(
+            called.clone(),
+            args.iter()
+                .map(|arg| walk_predicate_term(arg, name, body, fresh))
+                .collect(),
+        ),
+        Term::Add(a, b) => Term::Add(
+            walk_predicate_term(a, name, body, fresh).boxed(),
+            walk_predicate_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            walk_predicate_term(a, name, body, fresh).boxed(),
+            walk_predicate_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            walk_predicate_term(a, name, body, fresh).boxed(),
+            walk_predicate_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            walk_predicate_term(a, name, body, fresh).boxed(),
+            walk_predicate_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            walk_predicate_term(a, name, body, fresh).boxed(),
+            walk_predicate_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(walk_predicate_term(inner, name, body, fresh).boxed()),
+        Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => term.clone(),
     }
 }
 
@@ -413,5 +454,22 @@ pub fn term_names(term: &Term) -> BTreeSet<Name> {
             names.extend(free_vars(&bind.body));
             names
         }
+    }
+}
+
+/// Whether the term applies `name` anywhere, a comprehension's body included.
+fn mentions_term(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Comprehend(bind) => mentions(&bind.body, name) || mentions_term(&bind.set, name),
+        Term::Call(called, args) => {
+            called == name || args.iter().any(|arg| mentions_term(arg, name))
+        }
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
+        Term::Power(inner) => mentions_term(inner, name),
+        Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => false,
     }
 }

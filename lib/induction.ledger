@@ -1,5 +1,16 @@
 def Nonneg = {n in Z: 0 < n || 0 = n}
 
+lemma Nonneg_of_subset(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by all_intro
+      2. v in {n in Nonneg: P(n)} by intro
+      3. v in Nonneg && P(v) by comprehend_out(2)
+      4. v in Nonneg by and_elim_l(3)
+      5. v in Z && (0 < v || 0 = v) by comprehend_out(4)
+      6. 0 < v || 0 = v by and_elim_r(5)
+      end
+
 lemma Induction(P/1):
   given 1: P(0)
   given 2: all n in Nonneg: P(n) => P(n + 1)
@@ -21,46 +32,40 @@ lemma Induction(P/1):
           14. false by empty_elim(13)
           end
         end
-      15. all v in F: 0 < v || 0 = v by all_intro
-        16. v in F by intro
-        17. v in Nonneg && !P(v) by comprehend_out(16)
-        18. v in Nonneg by and_elim_l(17)
-        19. v in Z && (0 < v || 0 = v) by comprehend_out(18)
-        20. 0 < v || 0 = v by and_elim_r(19)
-        end
-      21. some m in F: all n in F: m < n || m = n by well_ordering(6, 15) [F]
-      22. false by some_elim(21)
-        23. l in F && all n in F: l < n || l = n by witness(21)
-        24. l in F by and_elim_l(23)
-        25. all n in F: l < n || l = n by and_elim_r(23)
-        26. l in Nonneg && !P(l) by comprehend_out(24)
-        27. !P(l) by and_elim_r(26)
-        28. l in Nonneg by and_elim_l(26)
-        29. l in Z && (0 < l || 0 = l) by comprehend_out(28)
-        30. 0 < l || 0 = l by and_elim_r(29)
-        31. false by or_elim(30)
+      15. all v in F: 0 < v || 0 = v by Nonneg_of_subset(P = !P(n))
+      16. some b in F: all n in F: b < n || b = n by well_ordering(6, 15) [F]
+      17. false by some_elim(16)
+        18. l in F && all n in F: l < n || l = n by witness(16)
+        19. l in F by and_elim_l(18)
+        20. all n in F: l < n || l = n by and_elim_r(18)
+        21. l in Nonneg && !P(l) by comprehend_out(19)
+        22. !P(l) by and_elim_r(21)
+        23. l in Nonneg by and_elim_l(21)
+        24. l in Z && (0 < l || 0 = l) by comprehend_out(23)
+        25. 0 < l || 0 = l by and_elim_r(24)
+        26. false by or_elim(25)
           let m = l - 1
-          32. 0 < l by suppose(30)
-          33. 0 < m || 0 = m by arith(32)
-          34. m in Z by z_in
-          35. m in Nonneg by comprehend_in(34, 33)
-          36. !!P(m) by not_intro
-            37. !P(m) by suppose
-            38. m in F by comprehend_in(35, 37)
-            39. l < m || l = m by all_elim(25, 38) [m]
-            40. false by arith(39)
+          27. 0 < l by suppose(25)
+          28. 0 < m || 0 = m by arith(27)
+          29. m in Z by z_in
+          30. m in Nonneg by comprehend_in(29, 28)
+          31. !!P(m) by not_intro
+            32. !P(m) by suppose
+            33. m in F by comprehend_in(30, 32)
+            34. l < m || l = m by all_elim(20, 33) [m]
+            35. false by arith(34)
             end
-          41. P(m) by classical(36)
-          42. P(m) => P(m + 1) by all_elim(2, 35) [m]
-          43. P(m + 1) by modus_ponens(41, 42)
-          44. m + 1 = l by arith
-          45. P(l) by eq_subst(44, 43)
-          46. false by not_elim(27, 45)
+          36. P(m) by classical(31)
+          37. P(m) => P(m + 1) by all_elim(2, 30) [m]
+          38. P(m + 1) by modus_ponens(36, 37)
+          39. m + 1 = l by arith
+          40. P(l) by eq_subst(39, 38)
+          41. false by not_elim(22, 40)
           end
-          47. 0 = l by suppose(30)
-          48. !P(0) by eq_subst(47, 27)
-          49. false by not_elim(1, 48)
+          42. 0 = l by suppose(25)
+          43. !P(0) by eq_subst(42, 22)
+          44. false by not_elim(1, 43)
           end
         end
       end
-    50. G by classical(3)
+    45. G by classical(3)
