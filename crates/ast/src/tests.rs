@@ -83,15 +83,12 @@ fn a_rename_reaches_a_comprehensions_body() {
 
 #[test]
 fn a_binders_set_is_outside_the_binder() {
-    let statement = all(
-        "w",
-        comprehension("z", eq(var("x"), var("z"))),
-        eq(var("w"), Term::Int(0)),
-    );
-    let expected = all(
-        "w",
-        comprehension("z", eq(var("y"), var("z"))),
-        eq(var("w"), Term::Int(0)),
-    );
-    assert_eq!(statement.rename("x", &name("y")), expected);
+    let set = comprehension("z", eq(var("x"), var("z")));
+    let moved = comprehension("z", eq(var("y"), var("z")));
+    let unshadowed = all("w", set.clone(), eq(var("w"), Term::Int(0)));
+    let expected = all("w", moved.clone(), eq(var("w"), Term::Int(0)));
+    assert_eq!(unshadowed.rename("x", &name("y")), expected);
+    let shadowed = all("x", set, eq(var("x"), Term::Int(0)));
+    let expected = all("x", moved, eq(var("x"), Term::Int(0)));
+    assert_eq!(shadowed.rename("x", &name("y")), expected);
 }
