@@ -355,7 +355,7 @@ parser, no checker, no files of its own.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it read | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it read and the `given` premises it rests on, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger primitives` | print the primitive enum: id, kind, and the sorts each reads | `0` |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
@@ -445,7 +445,7 @@ Soundness rests on three things, each of which can be argued but none of which i
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
 - every primitive id below is trusted, and a proof that cites one is worth exactly that much.
 
-The primitive table is the audit surface, and it is the enum of §2.5 with one row per id and no
+The primitive table is the audit's primitives, and it is the enum of §2.5 with one row per id and no
 others. A test pins the two together — a row without an id and an id without a row both fail — so
 the correspondence is a test, not care on the next edit.
 
@@ -479,7 +479,9 @@ argument that the semantics matches the mathematics one has in mind, and any pro
 a `decision` is trusted to accept only what follows from the premises it reads, and to refuse rather
 than guess, while `well_ordering` is trusted without argument at all. `ledger` says "this follows
 from these by these rules and these primitives", which is a smaller claim than "this is true", and
-`ledger check --audit` prints that second list.
+`ledger check --audit` prints that second list. A lemma whose audit names no primitive is not thereby
+unassuming: the line lists the `given` premises it rests on, and only a lemma with neither prints
+`nothing`.
 
 ### 10.1 Direction
 
