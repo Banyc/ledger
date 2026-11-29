@@ -1,0 +1,3 @@
+# A symbol is part of the trusted base, and the trusted base grows only under `assumptions/`.
+
+symbol zeta : Complex -> Complex

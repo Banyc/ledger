@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, Term};
+use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, SortName, Symbol, Term};
 
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term};
@@ -13,12 +13,41 @@ pub struct Signature {
     pub prove: Formula,
 }
 
-/// Every declaration read so far. A definition is a macro, so nothing here is an assumption.
+/// A symbol's signature as the kernel holds it: the sort of each argument, and the sort of the
+/// value the whole application has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SymbolSignature {
+    pub arguments: Vec<Sort>,
+    pub result: Sort,
+}
+
+impl SymbolSignature {
+    fn of(symbol: &Symbol) -> SymbolSignature {
+        SymbolSignature {
+            arguments: symbol.arguments.iter().map(sort_of_name).collect(),
+            result: sort_of_name(&symbol.result),
+        }
+    }
+}
+
+/// The kernel sort a signature's name denotes.
+pub(crate) fn sort_of_name(name: &SortName) -> Sort {
+    match name {
+        SortName::Int => Sort::Int,
+        SortName::Rat => Sort::Rat,
+        SortName::Real => Sort::Real,
+        SortName::Complex => Sort::Complex,
+    }
+}
+
+/// Every declaration read so far. A definition is a macro, so nothing here is an assumption; a
+/// symbol is trusted, so its signature is recorded whole.
 #[derive(Default)]
 pub struct Env {
     defs: BTreeMap<Name, Def>,
     scoped: Vec<BTreeMap<Name, Def>>,
     lemmas: BTreeMap<Name, Signature>,
+    symbols: BTreeMap<Name, SymbolSignature>,
 }
 
 impl Env {
@@ -48,10 +77,11 @@ impl Env {
         Ok(())
     }
 
-    /// Refuse a name already carried by a definition, a lemma, or a variable in scope.
+    /// Refuse a name already carried by a definition, a lemma, a symbol, or a variable in scope.
     fn refuse_reused(&self, name: &str, bound: &[Name]) -> Result<(), String> {
         if self.defines(name)
             || self.lemmas.contains_key(name)
+            || self.symbols.contains_key(name)
             || bound.iter().any(|held| held == name)
         {
             return Err(format!(
@@ -59,6 +89,29 @@ impl Env {
             ));
         }
         Ok(())
+    }
+
+    /// Record a symbol's signature. A symbol is a name no declaration may reuse, and its signature
+    /// is all there is to it: nothing in the tree justifies a symbol, so nothing is unfolded.
+    pub fn declare_symbol(&mut self, symbol: &Symbol) -> Result<(), String> {
+        let name = &symbol.name;
+        if self.defines(name) || self.lemmas.contains_key(name) || self.symbols.contains_key(name) {
+            return Err(format!(
+                "{name} is already a name, so it cannot be declared as a symbol"
+            ));
+        }
+        self.symbols
+            .insert(name.clone(), SymbolSignature::of(symbol));
+        Ok(())
+    }
+
+    /// The signature a symbol was declared with, and `None` for a name that is not one.
+    pub fn symbol(&self, name: &str) -> Option<&SymbolSignature> {
+        self.symbols.get(name)
+    }
+
+    pub fn is_symbol(&self, name: &str) -> bool {
+        self.symbols.contains_key(name)
     }
 
     /// A definition's body with every earlier definition unfolded.
@@ -91,6 +144,12 @@ impl Env {
     pub fn register_lemma(&mut self, lemma: &Lemma) -> Result<(), String> {
         if self.lemmas.contains_key(&lemma.name) {
             return Err(format!("{} is declared twice", lemma.name));
+        }
+        if self.defines(&lemma.name) || self.symbols.contains_key(&lemma.name) {
+            return Err(format!(
+                "{} is already a name, so it cannot be declared as a lemma",
+                lemma.name
+            ));
         }
         self.lemmas.insert(
             lemma.name.clone(),
@@ -228,10 +287,19 @@ impl Env {
                     };
                     self.normalize_term(&body)?
                 }
+                None if self.is_symbol(name) => Term::Apply(name.clone(), Vec::new()),
                 None => Term::Var(name.clone()),
             },
             Term::Call(name, args) => {
                 let Some(def) = self.def(name) else {
+                    if self.is_symbol(name) {
+                        return Ok(Term::Apply(
+                            name.clone(),
+                            args.iter()
+                                .map(|arg| self.normalize_term(arg))
+                                .collect::<Result<_, _>>()?,
+                        ));
+                    }
                     return Err(format!("{name} is not a set"));
                 };
                 let Body::Term(body) = self.unfold(name, args, &def.body.clone())? else {
@@ -239,6 +307,12 @@ impl Env {
                 };
                 self.normalize_term(&body)?
             }
+            Term::Apply(name, args) => Term::Apply(
+                name.clone(),
+                args.iter()
+                    .map(|arg| self.normalize_term(arg))
+                    .collect::<Result<_, _>>()?,
+            ),
             Term::Int(value) => Term::Int(*value),
             Term::Rat(value) => Term::Rat(*value),
             Term::Imag(value) => Term::Imag(*value),
@@ -288,6 +362,30 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
             .cloned()
             .ok_or_else(|| format!("{name} is not in scope"))?,
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
+        Term::Apply(name, args) => {
+            let Some(signature) = env.symbol(name) else {
+                return Err(format!("{name} is not a symbol"));
+            };
+            if signature.arguments.len() != args.len() {
+                return Err(format!(
+                    "symbol {name} takes {} arguments, not {}",
+                    signature.arguments.len(),
+                    args.len()
+                ));
+            }
+            for (index, (argument, wanted)) in args.iter().zip(&signature.arguments).enumerate() {
+                let found = sort_of(argument, scope, env, sorts)?;
+                let found = sorts.find(&found);
+                sorts.unify(&found, wanted).map_err(|_| {
+                    format!(
+                        "symbol {name} argument {position} has sort {found}, and its signature says \
+                         {wanted}",
+                        position = index + 1,
+                    )
+                })?;
+            }
+            signature.result.clone()
+        }
         Term::Ints => Sort::Set(Box::new(Sort::Int)),
         Term::Rats => Sort::Set(Box::new(Sort::Rat)),
         Term::Reals => Sort::Set(Box::new(Sort::Real)),
@@ -375,6 +473,11 @@ fn well_sorted_atom(
         Atom::Call(name, args) => {
             for arg in args {
                 sort_of(arg, scope, env, sorts)?;
+            }
+            if env.is_symbol(name) {
+                return Err(format!(
+                    "{name} is a symbol, and its application is a term, not a statement"
+                ));
             }
             if env.defines(name) {
                 return Err(format!("{name} is a macro and was not unfolded"));

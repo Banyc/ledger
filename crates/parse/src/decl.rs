@@ -1,6 +1,6 @@
 use ast::{
-    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Path, Proof, Ref, Rule, Start,
-    Step, Value,
+    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Path, Proof, Ref, Rule,
+    SortName, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -56,8 +56,42 @@ fn declaration(input: &mut &str) -> ModalResult<Decl> {
         symbol(input, ";")?;
         return Ok(Decl::Use(path));
     }
+    if keyword(input, "symbol").is_ok() {
+        return Ok(Decl::Symbol(symbol_declaration(input)?));
+    }
     keyword(input, "lemma")?;
     lemma_body(input)
+}
+
+/// `symbol zeta : Complex -> Complex`: the name, then the sorts it takes and the sort it returns,
+/// the arrow between them. One sort and no arrow is a symbol of no arguments.
+fn symbol_declaration(input: &mut &str) -> ModalResult<Symbol> {
+    let name = ident(input)?;
+    symbol(input, ":")?;
+    let mut sorts = vec![sort_name(input)?];
+    while symbol(input, "->").is_ok() {
+        sorts.push(sort_name(input)?);
+    }
+    let result = sorts.pop().expect("the first sort is already read");
+    Ok(Symbol {
+        name,
+        arguments: sorts,
+        result,
+    })
+}
+
+fn sort_name(input: &mut &str) -> ModalResult<SortName> {
+    for (word, sort) in [
+        ("Int", SortName::Int),
+        ("Rat", SortName::Rat),
+        ("Real", SortName::Real),
+        ("Complex", SortName::Complex),
+    ] {
+        if keyword(input, word).is_ok() {
+            return Ok(sort);
+        }
+    }
+    crate::lexeme::refuse()
 }
 
 fn definition(input: &mut &str) -> ModalResult<Def> {

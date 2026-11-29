@@ -14,7 +14,7 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
         Term::Var(name) => {
             free.insert(name.clone());
         }
-        Term::Call(_, args) => {
+        Term::Call(_, args) | Term::Apply(_, args) => {
             for arg in args {
                 collect_term(arg, free);
             }
@@ -237,6 +237,12 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
                 .map(|arg| subst_term(arg, hole, to, fresh))
                 .collect(),
         ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| subst_term(arg, hole, to, fresh))
+                .collect(),
+        ),
         Term::Int(value) => Term::Int(*value),
         Term::Rat(value) => Term::Rat(*value),
         Term::Imag(value) => Term::Imag(*value),
@@ -437,6 +443,12 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
                 .map(|arg| walk_predicate_term(arg, name, body, fresh))
                 .collect(),
         ),
+        Term::Apply(called, args) => Term::Apply(
+            called.clone(),
+            args.iter()
+                .map(|arg| walk_predicate_term(arg, name, body, fresh))
+                .collect(),
+        ),
         Term::Add(a, b) => Term::Add(
             walk_predicate_term(a, name, body, fresh).boxed(),
             walk_predicate_term(b, name, body, fresh).boxed(),
@@ -546,6 +558,12 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
                 .map(|arg| replace_in_term(arg, from, to, fresh))
                 .collect(),
         ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| replace_in_term(arg, from, to, fresh))
+                .collect(),
+        ),
         Term::Add(a, b) => Term::Add(
             replace_in_term(a, from, to, fresh).boxed(),
             replace_in_term(b, from, to, fresh).boxed(),
@@ -642,6 +660,12 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
                 mention_term(arg, names);
             }
         }
+        Term::Apply(called, args) => {
+            names.insert(called.clone());
+            for arg in args {
+                mention_term(arg, names);
+            }
+        }
         Term::Int(_)
         | Term::Rat(_)
         | Term::Imag(_)
@@ -668,6 +692,9 @@ fn mentions_term(term: &Term, name: &str) -> bool {
     match term {
         Term::Comprehend(bind) => mentions(&bind.body, name) || mentions_term(&bind.set, name),
         Term::Call(called, args) => {
+            called == name || args.iter().any(|arg| mentions_term(arg, name))
+        }
+        Term::Apply(called, args) => {
             called == name || args.iter().any(|arg| mentions_term(arg, name))
         }
         Term::Add(a, b)
@@ -755,6 +782,12 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             }))
         }
         Term::Call(called, args) => Term::Call(
+            called.clone(),
+            args.iter()
+                .map(|arg| walk_atom_term(arg, name, body, fresh))
+                .collect(),
+        ),
+        Term::Apply(called, args) => Term::Apply(
             called.clone(),
             args.iter()
                 .map(|arg| walk_atom_term(arg, name, body, fresh))

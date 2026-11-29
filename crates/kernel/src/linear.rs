@@ -92,6 +92,7 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Rat(_)
         | Term::Imag(_)
         | Term::Call(..)
+        | Term::Apply(..)
         | Term::Ints
         | Term::Rats
         | Term::Reals

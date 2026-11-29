@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use ast::Decl;
 use clap::{Parser, Subcommand};
-use kernel::primitives::Primitive;
+use kernel::primitives::{self, Primitive};
 
 mod output;
 mod structure;
@@ -31,7 +31,9 @@ enum Command {
         file: std::path::PathBuf,
     },
     Rules,
-    Primitives,
+    Primitives {
+        files: Vec<std::path::PathBuf>,
+    },
     Structure {
         root: std::path::PathBuf,
     },
@@ -59,7 +61,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Command::Primitives => {
+        Command::Primitives { files } => {
             for primitive in Primitive::ALL {
                 let sorts: Vec<String> =
                     primitive.sorts().iter().map(ToString::to_string).collect();
@@ -69,6 +71,22 @@ fn main() -> ExitCode {
                     primitive.kind(),
                     sorts.join(", ")
                 );
+            }
+            for file in &files {
+                let declarations = match read(file) {
+                    Ok(declarations) => declarations,
+                    Err(message) => return fail(&message),
+                };
+                for declared in primitives::declared(&declarations) {
+                    let sorts: Vec<String> =
+                        declared.sorts.iter().map(ToString::to_string).collect();
+                    println!(
+                        "{:<16} kind: {:<8} reads: {}",
+                        declared.id,
+                        declared.kind,
+                        sorts.join(", ")
+                    );
+                }
             }
             ExitCode::SUCCESS
         }
@@ -88,7 +106,7 @@ fn main() -> ExitCode {
             for file in &files {
                 match read(file) {
                     Ok(declarations) => {
-                        let reports = kernel::check_file(&declarations);
+                        let reports = kernel::check_file(&declarations, file);
                         refused |= output::print(
                             &file.display().to_string(),
                             &reports,

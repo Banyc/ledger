@@ -34,6 +34,7 @@ impl Scalar for Rational {
             Term::Rat(ratio) => Some(Rational(*ratio)),
             Term::Imag(_)
             | Term::Call(..)
+            | Term::Apply(..)
             | Term::Var(_)
             | Term::Ints
             | Term::Rats

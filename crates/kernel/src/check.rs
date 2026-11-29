@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term, Value,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Symbol,
+    Term, Value,
 };
 
 use crate::env::{Env, Signature, bind_params, reads_real, sort_of, well_sorted};
@@ -15,6 +17,7 @@ use crate::subst::{Fresh, Instantiation, free_vars, instantiate, substitute};
 pub enum Kind {
     Def,
     Lemma,
+    Symbol,
 }
 
 /// One declaration, checked or refused.
@@ -24,17 +27,19 @@ pub struct Report {
     pub result: Result<(), Refusal>,
 }
 
-/// Replay every declaration. A use site may come before what it uses: the order below is the
-/// dependency order, and only a declaration that reaches itself is refused for the order.
-pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
+/// Replay every declaration in dependency order: a use site may come before what it uses, and only a
+/// declaration that reaches itself is refused for the order. `origin` is the file, where a symbol,
+/// being trusted, may be declared; `mod` and `use` are not replayed, so the loop skips them.
+pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
     };
-    // `mod` and `use` say where files are, not what follows, so the replay never sees them.
     let declarations: Vec<&Decl> = declarations
         .iter()
-        .filter(|declaration| matches!(declaration, Decl::Def(_) | Decl::Lemma(_)))
+        .filter(|declaration| {
+            matches!(declaration, Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_))
+        })
         .collect();
     let names: Vec<Name> = declarations
         .iter()
@@ -47,6 +52,11 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
         .collect();
 
     let mut refused: Vec<Option<String>> = vec![None; declarations.len()];
+    for (index, declaration) in declarations.iter().enumerate() {
+        if let Decl::Symbol(symbol) = declaration {
+            refused[index] = declare(&mut checker.env, symbol, origin).err();
+        }
+    }
     for (index, declaration) in declarations.iter().enumerate() {
         if let Decl::Lemma(lemma) = declaration
             && let Err(reason) = checker.env.register_lemma(lemma)
@@ -72,6 +82,7 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
         .map(|declaration| match declaration {
             Decl::Def(_) => Kind::Def,
             Decl::Lemma(_) => Kind::Lemma,
+            Decl::Symbol(_) => Kind::Symbol,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -134,6 +145,7 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
             kind: match declaration {
                 Decl::Def(_) => Kind::Def,
                 Decl::Lemma(_) => Kind::Lemma,
+                Decl::Symbol(_) => Kind::Symbol,
                 Decl::Module(_) | Decl::Use(_) => Kind::Def,
             },
             result: results[index].clone().unwrap_or(Ok(())),
@@ -169,6 +181,9 @@ fn schedule(
             match kinds[index] {
                 Kind::Def => format!("{} mentions itself", names[index]),
                 Kind::Lemma => format!("{} cites itself", names[index]),
+                // A signature holds no term, so a symbol depends on nothing and cannot be held
+                // back here.
+                Kind::Symbol => unreachable!("a symbol is never pending"),
             }
         } else if reaches(uses, index) {
             format!(
@@ -215,6 +230,7 @@ impl Checker {
                 self.definition(def, &scope, site)
             }
             Decl::Lemma(lemma) => self.lemma(lemma),
+            Decl::Symbol(_) => Ok(()),
             Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
@@ -262,15 +278,15 @@ impl Checker {
         Ok(())
     }
 
-    /// A name a definition owns may not be bound by anything: the macro would win.
+    /// A name a definition or a symbol owns may not be bound by anything: the owner would win.
     fn owned(&self, name: &str, site: &Site) -> Result<(), Refusal> {
-        if !self.env.defines(name) {
-            return Ok(());
+        if let Some(reason) = claimed(&self.env, name) {
+            return Err(Refusal {
+                site: site.clone(),
+                reason,
+            });
         }
-        Err(Refusal {
-            site: site.clone(),
-            reason: format!("{name} names a definition and cannot also be bound"),
-        })
+        Ok(())
     }
 
     fn statement(
@@ -283,10 +299,8 @@ impl Checker {
             site: site.clone(),
             reason,
         };
-        if let Some(name) = shadowing(formula, &self.env) {
-            return Err(refused(format!(
-                "{name} names a definition and cannot also be bound"
-            )));
+        if let Some(reason) = shadowing(formula, &self.env) {
+            return Err(refused(reason));
         }
         let normalized = self.env.normalize(formula).map_err(refused)?;
         well_sorted(&normalized, scope, &self.env, &mut self.sorts).map_err(refused)?;
@@ -820,9 +834,39 @@ fn declaration_name(declaration: &Decl) -> String {
     match declaration {
         Decl::Def(def) => def.name.clone(),
         Decl::Lemma(lemma) => lemma.name.clone(),
+        Decl::Symbol(symbol) => symbol.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
+}
+
+/// Declare a symbol, if the file is one that may declare it. A symbol is trusted to denote a
+/// function of its signature, so the trusted base grows only where the assumptions are stated.
+fn declare(env: &mut Env, symbol: &Symbol, origin: &Path) -> Result<(), String> {
+    if !under_assumptions(origin) {
+        return Err("a symbol may be declared only in a file under `assumptions/`".to_owned());
+    }
+    env.declare_symbol(symbol)
+}
+
+/// Whether a path is under an `assumptions` directory, at any depth.
+fn under_assumptions(origin: &Path) -> bool {
+    origin
+        .components()
+        .any(|component| component.as_os_str() == "assumptions")
+}
+
+/// Why a declaration already owns a name, so a binder may not claim it.
+fn claimed(env: &Env, name: &str) -> Option<String> {
+    if env.defines(name) {
+        return Some(format!(
+            "{name} names a definition and cannot also be bound"
+        ));
+    }
+    if env.is_symbol(name) {
+        return Some(format!("{name} is a symbol, and cannot also be bound"));
+    }
+    None
 }
 
 /// A name a definition owns cannot also be a bound variable: the macro would win.
@@ -855,8 +899,8 @@ fn walk_shadowing(formula: &Formula, env: &Env, found: &mut Option<String>) {
             walk_shadowing(b, env, found);
         }
         Formula::All(bind) | Formula::Some(bind) => {
-            if env.defines(&bind.var) {
-                *found = Some(bind.var.clone());
+            if found.is_none() {
+                *found = claimed(env, &bind.var);
             }
             walk_term(&bind.set, env, found);
             walk_shadowing(&bind.body, env, found);
@@ -867,13 +911,18 @@ fn walk_shadowing(formula: &Formula, env: &Env, found: &mut Option<String>) {
 fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
     match term {
         Term::Comprehend(bind) => {
-            if env.defines(&bind.var) {
-                *found = Some(bind.var.clone());
+            if found.is_none() {
+                *found = claimed(env, &bind.var);
             }
             walk_term(&bind.set, env, found);
             walk_shadowing(&bind.body, env, found);
         }
         Term::Call(_, args) => {
+            for arg in args {
+                walk_term(arg, env, found);
+            }
+        }
+        Term::Apply(_, args) => {
             for arg in args {
                 walk_term(arg, env, found);
             }
@@ -922,7 +971,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
             let cited = jumps(&lemma.proof, named);
             named.extend(cited);
         }
-        Decl::Module(_) | Decl::Use(_) => {}
+        Decl::Symbol(_) | Decl::Module(_) | Decl::Use(_) => {}
     }
 }
 
@@ -993,6 +1042,12 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             named.insert(name.clone());
         }
         Term::Call(called, args) => {
+            named.insert(called.clone());
+            for arg in args {
+                collect_term(arg, named);
+            }
+        }
+        Term::Apply(called, args) => {
             named.insert(called.clone());
             for arg in args {
                 collect_term(arg, named);

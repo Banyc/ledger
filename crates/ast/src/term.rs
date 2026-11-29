@@ -90,12 +90,13 @@ impl Display for Ratio {
     }
 }
 
-/// A term: a number (`Int`, or the literals `p/q` and `a i`), a variable, or a set.
+/// A term: a number, a variable, a set, or an application — `Call` a definition's, unfolded before
+/// anything compares, `Apply` a symbol's, checked against its signature and never unfolded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
-    /// A definition applied to arguments: the set a `def` names.
     Call(Name, Vec<Term>),
+    Apply(Name, Vec<Term>),
     Int(i64),
     Rat(Ratio),
     Imag(Ratio),
@@ -128,6 +129,10 @@ impl Term {
             Term::Var(held) if held == name => Term::Var(to.clone()),
             Term::Var(held) => Term::Var(held.clone()),
             Term::Call(called, args) => Term::Call(
+                called.clone(),
+                args.iter().map(|arg| arg.rename(name, to)).collect(),
+            ),
+            Term::Apply(called, args) => Term::Apply(
                 called.clone(),
                 args.iter().map(|arg| arg.rename(name, to)).collect(),
             ),
@@ -175,7 +180,7 @@ impl Term {
     fn text(&self) -> String {
         match self {
             Term::Var(name) => name.clone(),
-            Term::Call(name, args) => {
+            Term::Call(name, args) | Term::Apply(name, args) => {
                 let list: Vec<String> = args.iter().map(Term::to_string).collect();
                 format!("{name}({})", list.join(", "))
             }
@@ -210,8 +215,14 @@ fn binary(term: &Term) -> String {
         | Term::Complexes
         | Term::Empty
         | Term::Power(_)
-        | Term::Call(..) => term.text(),
-        _ => format!("({})", term.text()),
+        | Term::Call(..)
+        | Term::Apply(..) => term.text(),
+        Term::Add(..)
+        | Term::Sub(..)
+        | Term::Mul(..)
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Comprehend(_) => format!("({})", term.text()),
     }
 }
 
@@ -227,7 +238,11 @@ fn atom(term: &Term) -> String {
         | Term::Complexes
         | Term::Empty
         | Term::Comprehend(_)
-        | Term::Power(_) => term.text(),
-        _ => format!("({})", term.text()),
+        | Term::Power(_)
+        | Term::Call(..)
+        | Term::Apply(..) => term.text(),
+        Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {
+            format!("({})", term.text())
+        }
     }
 }

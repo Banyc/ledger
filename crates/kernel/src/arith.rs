@@ -19,6 +19,7 @@ impl Scalar for i64 {
             Term::Rat(_)
             | Term::Imag(_)
             | Term::Call(..)
+            | Term::Apply(..)
             | Term::Var(_)
             | Term::Ints
             | Term::Rats

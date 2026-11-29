@@ -1,0 +1,39 @@
+# A symbol is trusted to denote a function of its signature, so it may be declared here and only
+# here. Its application is a term: it sorts against the signature, it prints as one, and every
+# substitution reaches its arguments.
+
+symbol zeta : Complex -> Complex
+
+lemma The_application_is_a_term(w):
+  prove: zeta(w) = zeta(w)
+  proof:
+    1. zeta(w) = zeta(w) by eq_refl
+
+lemma The_substitution_reaches_the_argument(w, v):
+  given 1: w = v
+  given 2: zeta(w) = 0/1
+  prove: zeta(v) = 0/1
+  proof:
+    3. zeta(v) = 0/1 by eq_subst(1, 2)
+
+lemma The_argument_sorts_against_the_signature:
+  prove: all x in Complex: zeta(x) = zeta(x)
+  proof:
+    1. all x in Complex: zeta(x) = zeta(x) by all_intro
+      2. x in Complex by intro
+      3. zeta(x) = zeta(x) by eq_refl
+      end
+
+lemma The_instantiated_argument_is_substituted:
+  given 1: all x in Complex: zeta(x) = zeta(x)
+  given 2: i in Complex
+  prove: zeta(i) = zeta(i)
+  proof:
+    3. zeta(i) = zeta(i) by all_elim(1, 2) [i]
+
+symbol Zero_dimensional : Complex
+
+lemma A_symbol_of_no_arguments_applies:
+  prove: Zero_dimensional = Zero_dimensional
+  proof:
+    1. Zero_dimensional = Zero_dimensional by eq_refl

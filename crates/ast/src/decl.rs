@@ -9,8 +9,55 @@ use crate::term::Term;
 pub enum Decl {
     Def(Def),
     Lemma(Lemma),
+    Symbol(Symbol),
     Module(Name),
     Use(Path),
+}
+
+/// The name of a number sort in a symbol's signature. A signature is over the number sorts only: a
+/// symbol denotes a function of numbers, and nothing else is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SortName {
+    Int,
+    Rat,
+    Real,
+    Complex,
+}
+
+impl Display for SortName {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            SortName::Int => f.pad("Int"),
+            SortName::Rat => f.pad("Rat"),
+            SortName::Real => f.pad("Real"),
+            SortName::Complex => f.pad("Complex"),
+        }
+    }
+}
+
+/// A function symbol: a name and the number sorts it takes and returns. It is trusted to denote a
+/// function of exactly this signature, so it is part of the trusted base and is never unfolded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Symbol {
+    pub name: Name,
+    pub arguments: Vec<SortName>,
+    pub result: SortName,
+}
+
+impl Symbol {
+    /// The sorts a use of the symbol must match, the result last.
+    pub fn sorts(&self) -> Vec<SortName> {
+        let mut sorts = self.arguments.clone();
+        sorts.push(self.result);
+        sorts
+    }
+}
+
+impl Display for Symbol {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let sorts: Vec<String> = self.sorts().iter().map(ToString::to_string).collect();
+        write!(f, "symbol {} : {}", self.name, sorts.join(" -> "))
+    }
 }
 
 /// Where a `use` path starts, as Rust writes it.
@@ -350,6 +397,7 @@ impl Display for Decl {
             ),
             Decl::Module(name) => write!(f, "mod {name};"),
             Decl::Use(path) => write!(f, "use {path};"),
+            Decl::Symbol(symbol) => write!(f, "{symbol}"),
             Decl::Lemma(lemma) => {
                 writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
                 for given in &lemma.given {
@@ -491,9 +539,9 @@ impl Display for Path {
 /// reader who stops early should have seen the subject.
 pub fn render(declarations: &[Decl]) -> String {
     let mut text = String::new();
-    let subjects = declarations
-        .iter()
-        .filter(|declaration| matches!(declaration, Decl::Def(_) | Decl::Lemma(_)));
+    let subjects = declarations.iter().filter(|declaration| {
+        matches!(declaration, Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_))
+    });
     let names = declarations
         .iter()
         .filter(|declaration| matches!(declaration, Decl::Module(_) | Decl::Use(_)));

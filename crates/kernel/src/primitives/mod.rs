@@ -7,16 +7,18 @@ mod well_ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
-use ast::{Justification, Lemma, Name, PrimitiveId, Proof, Rule};
+use ast::{Decl, Justification, Lemma, Name, PrimitiveId, Proof, Rule, Symbol};
 
 use crate::sort::Sort;
 
 /// What a primitive is. A `decision` can be wrong by being incomplete, an `axiom` cannot be wrong
-/// by being silent, and the two are trusted differently.
+/// by being silent, and the two are trusted differently; a `symbol` is trusted to denote a function
+/// of its signature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Decision,
     Axiom,
+    Symbol,
 }
 
 impl Display for Kind {
@@ -24,6 +26,7 @@ impl Display for Kind {
         match self {
             Kind::Decision => f.pad("decision"),
             Kind::Axiom => f.pad("axiom"),
+            Kind::Symbol => f.pad("symbol"),
         }
     }
 }
@@ -79,6 +82,39 @@ impl Primitive {
     }
 }
 
+/// A symbol a file declares: the enum's dynamic counterpart, with the declared name as its id and
+/// the signature as what it reads.
+pub struct Declared {
+    pub id: Name,
+    pub kind: Kind,
+    /// The sorts an application must match, the result last.
+    pub sorts: Vec<Sort>,
+}
+
+/// Every symbol the declarations declare, in name order.
+pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
+    let mut found: Vec<Declared> = declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Decl::Symbol(symbol) => Some(Declared {
+                id: symbol.name.clone(),
+                kind: Kind::Symbol,
+                sorts: sorts_of(symbol),
+            }),
+            Decl::Def(_) | Decl::Lemma(_) | Decl::Module(_) | Decl::Use(_) => None,
+        })
+        .collect();
+    found.sort_by(|left, right| left.id.cmp(&right.id));
+    found
+}
+
+fn sorts_of(symbol: &Symbol) -> Vec<Sort> {
+    symbol
+        .sorts()
+        .iter()
+        .map(crate::env::sort_of_name)
+        .collect()
+}
 /// The primitives the proof's own steps read, in id order; what a citation carries is `stood_on`.
 pub fn read_by(proof: &Proof) -> BTreeSet<PrimitiveId> {
     let mut read = BTreeSet::new();

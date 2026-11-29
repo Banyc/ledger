@@ -78,6 +78,7 @@ fn real_part(term: &Term) -> Option<Term> {
         Term::Sub(a, b) => Some(Term::Sub(real_part(a)?.boxed(), real_part(b)?.boxed())),
         Term::Mul(a, b) => scaled(a, b, Axis::Real),
         Term::Call(..)
+        | Term::Apply(..)
         | Term::Ints
         | Term::Rats
         | Term::Reals
@@ -106,6 +107,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         )),
         Term::Mul(a, b) => scaled(a, b, Axis::Imaginary),
         Term::Call(..)
+        | Term::Apply(..)
         | Term::Ints
         | Term::Rats
         | Term::Reals
@@ -170,6 +172,7 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         Term::Rat(ratio) => Some((*ratio, Ratio::ZERO)),
         Term::Imag(ratio) => Some((Ratio::ZERO, *ratio)),
         Term::Call(..)
+        | Term::Apply(..)
         | Term::Var(_)
         | Term::Ints
         | Term::Rats
@@ -206,7 +209,7 @@ fn writes_imaginary(formula: &Formula) -> bool {
 fn has_unit(term: &Term) -> bool {
     match term {
         Term::Imag(_) => true,
-        Term::Call(_, args) => args.iter().any(has_unit),
+        Term::Call(_, args) | Term::Apply(_, args) => args.iter().any(has_unit),
         Term::Add(a, b)
         | Term::Sub(a, b)
         | Term::Mul(a, b)

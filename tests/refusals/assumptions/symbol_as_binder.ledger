@@ -1,0 +1,12 @@
+# A symbol's name is the trusted base's, so a binder may not claim it: the symbol would win and the
+# quantifier would say nothing about the variable it names.
+
+symbol Zero_dimensional : Complex
+
+lemma No_binder_takes_a_symbols_name:
+  prove: all Zero_dimensional in Complex: Zero_dimensional = Zero_dimensional
+  proof:
+    1. all Zero_dimensional in Complex: Zero_dimensional = Zero_dimensional by all_intro
+      2. Zero_dimensional in Complex by intro
+      3. Zero_dimensional = Zero_dimensional by eq_refl
+      end

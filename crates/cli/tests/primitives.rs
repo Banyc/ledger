@@ -59,6 +59,36 @@ fn printed() -> BTreeMap<String, String> {
 }
 
 #[test]
+fn a_file_adds_the_symbols_it_declares_to_the_enum() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/machinery/assumptions/symbol.ledger")
+        .display()
+        .to_string();
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let symbol = text
+        .lines()
+        .find(|line| line.starts_with("zeta"))
+        .unwrap_or_else(|| panic!("the declared symbol is missing: {text}"));
+    assert!(symbol.contains("kind: symbol"), "{symbol}");
+    assert!(symbol.contains("reads: Complex, Complex"), "{symbol}");
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.contains("kind: decision") || line.contains("kind: axiom"))
+            .count(),
+        3,
+        "{text}"
+    );
+}
+
+#[test]
+fn the_registry_alone_holds_no_symbol() {
+    let (code, text) = run(&["primitives"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("kind: symbol"), "{text}");
+}
+
+#[test]
 fn the_printed_registry_is_the_documented_trusted_base() {
     let text = design();
     let printed = printed();

@@ -59,7 +59,9 @@ fn bind(input: &mut &str) -> ModalResult<Bind> {
     })
 }
 
-/// A predicate application stands alone: a call is a statement, never an operand of a relation.
+/// A relationship over terms, or a call standing on its own. A call is written `P(t, ...)` and so is
+/// a symbol's application, so one shape is read and the two are told apart where the name is known:
+/// a relation makes a call an operand, and no relation leaves it the statement it is.
 fn relation(input: &mut &str) -> ModalResult<Formula> {
     if keyword(input, "false").is_ok() {
         return Ok(Formula::falsum());
@@ -72,17 +74,6 @@ fn relation(input: &mut &str) -> ModalResult<Formula> {
     .parse_next(input)?;
     if let Some(inner) = grouped {
         return Ok(inner);
-    }
-    let call = opt(|i: &mut &str| {
-        let name = ident(i)?;
-        symbol(i, "(")?;
-        let arguments = comma_list(term)(i)?;
-        symbol(i, ")")?;
-        Ok(Atom::Call(name, arguments))
-    })
-    .parse_next(input)?;
-    if let Some(atom) = call {
-        return Ok(Formula::Atom(atom));
     }
     let lhs = term(input)?;
     let relation = opt(alt((
@@ -104,6 +95,7 @@ fn relation(input: &mut &str) -> ModalResult<Formula> {
         Some(atom) => Ok(Formula::Atom(atom)),
         None => match lhs {
             Term::Var(name) => Ok(Formula::Atom(Atom::Call(name, Vec::new()))),
+            Term::Call(name, arguments) => Ok(Formula::Atom(Atom::Call(name, arguments))),
             _ => refuse(),
         },
     }

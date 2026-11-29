@@ -1,0 +1,8 @@
+# A symbol denotes a number, so its application is a term: a line that states one states nothing.
+
+symbol zeta : Complex -> Complex
+
+lemma A_symbol_is_not_a_statement(w):
+  prove: zeta(w)
+  proof:
+    1. zeta(w) by eq_refl

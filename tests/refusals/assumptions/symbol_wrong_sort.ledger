@@ -1,0 +1,9 @@
+# An application must match the signature exactly: the tower widens an operator's operands, never a
+# symbol's argument.
+
+symbol zeta : Complex -> Complex
+
+lemma One_is_not_a_complex:
+  prove: zeta(1) = zeta(1)
+  proof:
+    1. zeta(1) = zeta(1) by eq_refl

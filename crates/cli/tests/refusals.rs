@@ -54,6 +54,22 @@ fn each_refusal_names_its_reason() {
             "only a zero- or one-argument predicate can be instantiated, not 2",
         ),
         (
+            "symbol_outside",
+            "a symbol may be declared only in a file under `assumptions/`",
+        ),
+        (
+            "symbol_wrong_sort",
+            "symbol zeta argument 1 has sort Int, and its signature says Complex",
+        ),
+        (
+            "symbol_as_statement",
+            "zeta is a symbol, and its application is a term, not a statement",
+        ),
+        (
+            "symbol_as_binder",
+            "Zero_dimensional is a symbol, and cannot also be bound",
+        ),
+        (
             "capture",
             "the instance is `all v#0 in Z: all u in {z in Z: v#0 = z}: v#0 + v#0 = u`",
         ),
