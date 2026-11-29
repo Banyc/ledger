@@ -469,6 +469,7 @@ Each of these is a refusal with a message, not a silent pass:
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
 | `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is a sort for stating, not deciding` |
+| `well_ordering` on a set whose element sort is not `Int` | `well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>` |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
 | a declaration that reaches itself | `<name> refers to itself through another declaration` |
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
