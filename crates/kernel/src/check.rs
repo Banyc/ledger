@@ -254,10 +254,19 @@ impl Checker {
             unit: lemma.name.clone(),
             path: Vec::new(),
         };
+        let mut declared = BTreeSet::new();
         for param in &lemma.params {
-            if let ast::Param::Value(name) = param {
-                self.owned(name, &site)?;
+            let name = match param {
+                ast::Param::Value(name) => name,
+                ast::Param::Predicate { name, .. } => name,
+            };
+            if !declared.insert(name.clone()) {
+                return Err(Refusal {
+                    site: site.clone(),
+                    reason: format!("{name} is a parameter twice, and a name is one thing"),
+                });
             }
+            self.owned(name, &site)?;
         }
         let scope = bind_params(lemma, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
@@ -447,6 +456,19 @@ impl Checker {
             site: site.clone(),
             reason,
         };
+        let gated = match &step.justification {
+            Justification::Cite { .. } => None,
+            Justification::Rule { rule, refs, terms } => {
+                Some((*rule, terms.as_slice(), refs.as_slice()))
+            }
+            Justification::Block { rule, refs, .. } => {
+                Some((*rule, &[] as &[Term], refs.as_slice()))
+            }
+        };
+        if let Some((rule, terms, refs)) = gated {
+            self.read_by_primitive(rule, terms, refs, statement, frame)
+                .map_err(refused)?;
+        }
         match &step.justification {
             Justification::Cite {
                 lemma,
@@ -479,32 +501,33 @@ impl Checker {
             .iter()
             .map(|term| self.env.normalize_term(term))
             .collect::<Result<_, _>>()?;
-        self.read_by_primitive(rule, &terms, &premises, statement, &frame.scope)?;
         rules::check(rule, &premises, &terms, statement)
     }
 
     /// No primitive reads a sort its declaration does not name. The registry is the authority: a rule
-    /// is gated by naming a primitive's id, and the gate reads the sorts that primitive declares, so
-    /// a rule added with a primitive is gated without anything here naming it.
+    /// naming a primitive's id is gated by the sorts that primitive declares, whichever dispatcher
+    /// runs it, so a rule added with a primitive is gated without anything here naming it.
     fn read_by_primitive(
         &mut self,
         rule: Rule,
         terms: &[Term],
-        premises: &[Formula],
+        refs: &[Ref],
         statement: &Formula,
-        scope: &Scope,
+        frame: &Frame,
     ) -> Result<(), String> {
         let Some(primitive) = crate::primitives::Primitive::reads(rule) else {
             return Ok(());
         };
         let declared = primitive.sorts();
         for term in terms {
-            self.read_term(rule, &declared, term, scope)?;
+            let term = self.env.normalize_term(term)?;
+            self.read_term(rule, &declared, &term, &frame.scope)?;
         }
-        for formula in premises.iter().chain([statement]) {
-            self.read_formula(rule, &declared, formula, scope)?;
+        for reference in refs {
+            let premise = frame.fact(reference)?.clone();
+            self.read_formula(rule, &declared, &premise, &frame.scope)?;
         }
-        Ok(())
+        self.read_formula(rule, &declared, statement, &frame.scope)
     }
 
     /// A term is one the primitive reads when its sort is what the declaration names, or a sort the

@@ -1,0 +1,11 @@
+# A parameter is a binding, and a binding cannot hold a name a definition already owns: `Short/1`
+# would otherwise silently retype every `Short` this lemma writes.
+
+def Short = all n in Z: 0 = 0
+
+lemma The_parameter_cannot_take_the_name(Short/1):
+  prove: Short(0) => Short(0)
+  proof:
+    1. Short(0) => Short(0) by imply_intro
+      2. Short(0) by suppose
+      end

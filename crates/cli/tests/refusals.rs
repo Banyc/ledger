@@ -53,6 +53,14 @@ fn each_refusal_names_its_reason() {
              application is not a statement",
         ),
         (
+            "parameter_shadows_a_definition",
+            "Short names a definition and cannot also be bound",
+        ),
+        (
+            "parameter_twice",
+            "P is a parameter twice, and a name is one thing",
+        ),
+        (
             "real_constraint",
             "arith does not read Real: a real is a sort for stating, not deciding",
         ),

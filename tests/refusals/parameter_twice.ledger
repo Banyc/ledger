@@ -1,0 +1,9 @@
+# A lemma's parameters are names, and the table that answers an application holds one entry per
+# name: a second `P/2` would overwrite the `P/1` the lemma declared and answer at the wrong arity.
+
+lemma The_parameters_are_distinct(P/1, P/2):
+  prove: P(0) => P(0)
+  proof:
+    1. P(0) => P(0) by imply_intro
+      2. P(0) by suppose
+      end
