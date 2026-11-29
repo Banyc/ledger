@@ -271,7 +271,8 @@ impl Env {
     }
 }
 
-/// The sort of a term, unifying what the term's shape forces.
+/// The sort of a term: `+`, `-`, and `*` embed a number into the wider number, and every other
+/// shape unifies what it forces.
 pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
     Ok(match term {
         Term::Int(_) => Sort::Int,
@@ -289,16 +290,14 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &b)?;
-            let found = sorts.find(&a);
+            let found = sorts.embed(&a, &b)?;
             sorts.numeric(&found, false)?;
             found
         }
         Term::Sub(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &b)?;
-            sorts.find(&a)
+            sorts.embed(&a, &b)?
         }
         Term::Union(a, b) | Term::Inter(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;

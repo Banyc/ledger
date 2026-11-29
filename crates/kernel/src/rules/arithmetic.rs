@@ -65,10 +65,12 @@ fn split(formula: &Formula) -> Option<(Formula, Formula)> {
     ))
 }
 
-/// The real coordinate of a complex term; a `Rat` is its own, and a product needs a constant.
+/// The real coordinate of a complex term; an `Int` or `Rat` is its own, and a product needs a
+/// constant.
 fn real_part(term: &Term) -> Option<Term> {
     let zero = || Term::Rat(Ratio::ZERO);
     match term {
+        Term::Int(value) => Some(Term::Rat(embedded(*value))),
         Term::Rat(_) => Some(term.clone()),
         Term::Imag(_) => Some(zero()),
         Term::Var(_) => Some(term.clone()),
@@ -82,7 +84,7 @@ fn real_part(term: &Term) -> Option<Term> {
 fn imaginary_part(term: &Term) -> Option<Term> {
     let zero = || Term::Rat(Ratio::ZERO);
     match term {
-        Term::Rat(_) => Some(zero()),
+        Term::Int(_) | Term::Rat(_) => Some(zero()),
         Term::Imag(ratio) => Some(Term::Rat(*ratio)),
         Term::Var(_) => Some(term.clone()),
         Term::Add(a, b) => Some(Term::Add(
@@ -124,10 +126,16 @@ fn scaled(left: &Term, right: &Term, real: bool) -> Option<Term> {
 
 fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
     match term {
+        Term::Int(value) => Some((embedded(*value), Ratio::ZERO)),
         Term::Rat(ratio) => Some((*ratio, Ratio::ZERO)),
         Term::Imag(ratio) => Some((Ratio::ZERO, *ratio)),
         _ => None,
     }
+}
+
+/// An `Int` as the `Rat` it embeds to, the constant a `Complex` expression reads at that leaf.
+fn embedded(value: i64) -> Ratio {
+    Ratio::new(i128::from(value), 1).expect("a denominator of one is never zero")
 }
 
 fn writes_imaginary(formula: &Formula) -> bool {

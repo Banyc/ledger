@@ -13,3 +13,28 @@ lemma Shifting_a_given_point(z):
   prove: z + 1/2 i = 3/2 i
   proof:
     2. z + 1/2 i = 3/2 i by rat_arith(1)
+
+lemma The_parts_add:
+  prove: 1/1 + 2/1 i = 1/1 + 2/1 i
+  proof:
+    1. 1/1 + 2/1 i = 1/1 + 2/1 i by rat_arith
+
+lemma An_integer_leaf_is_real:
+  prove: 1 + 2/1 i = 1/1 + 2/1 i
+  proof:
+    1. 1 + 2/1 i = 1/1 + 2/1 i by rat_arith
+
+lemma A_real_summand_embeds:
+  prove: (1/1 + 1/1 i) + 1/1 = 2/1 + 1/1 i
+  proof:
+    1. (1/1 + 1/1 i) + 1/1 = 2/1 + 1/1 i by rat_arith
+
+lemma A_real_subtrahend_embeds:
+  prove: 2/1 - 1/1 i = 2/1 - 1/1 i
+  proof:
+    1. 2/1 - 1/1 i = 2/1 - 1/1 i by rat_arith
+
+lemma A_real_factor_embeds:
+  prove: (1/1 + 1/1 i) * 2/1 = 2/1 + 2/1 i
+  proof:
+    1. (1/1 + 1/1 i) * 2/1 = 2/1 + 2/1 i by rat_arith

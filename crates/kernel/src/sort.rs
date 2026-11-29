@@ -15,6 +15,28 @@ pub enum Sort {
     Var(u32),
 }
 
+impl Sort {
+    /// How far up the number tower a sort sits, or `None` when it is not a number.
+    fn rank(&self) -> Option<u8> {
+        match self {
+            Sort::Int => Some(0),
+            Sort::Rat => Some(1),
+            Sort::Complex => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The wider of two number sorts, embedding the narrower: `Int < Rat < Complex`. `None` unless
+    /// both are numbers, so a caller that must not embed keeps unifying instead.
+    fn wider(&self, other: &Sort) -> Option<Sort> {
+        match self.rank()?.max(other.rank()?) {
+            0 => Some(Sort::Int),
+            1 => Some(Sort::Rat),
+            _ => Some(Sort::Complex),
+        }
+    }
+}
+
 impl Display for Sort {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -89,6 +111,19 @@ impl Sorts {
             (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
         }
+    }
+
+    /// The sort of a number operator: the wider of its operands, with the narrower embedded. A
+    /// pair that is not two numbers still unifies, so `-` keeps meaning set difference and a set
+    /// never meets a number.
+    pub fn embed(&mut self, left: &Sort, right: &Sort) -> Result<Sort, String> {
+        let left = self.find(left);
+        let right = self.find(right);
+        if let Some(wider) = left.wider(&right) {
+            return Ok(wider);
+        }
+        self.unify(&left, &right)?;
+        Ok(self.find(&left))
     }
 
     /// Force `sort` to be a number: `Int`, `Rat`, or `Complex`. `<` asks for the ordered ones, and
