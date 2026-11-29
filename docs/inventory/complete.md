@@ -32,3 +32,10 @@ looks at says "assumes nothing" about a file that assumes all of analysis.
 
 - A function symbol for `zeta`, a real sort, and a limit. Each is a primitive with its own claim, and together they are the next train's subject, not this one's.
 - Any statement that the Riemann hypothesis has been proved here. What is checked is a composition whose givens are the analysis.
+
+## Status
+
+- V1, V2, V3 landed: the audit counts premises and citation chains, `lib/riemann.ledger` is the composition, the note keeps only its two factorizations.
+- Found in review and fixed: a lemma whose trust arrives through a citation printed `nothing`; three live instances, `Half_between`, `Induction`, and one nobody reported. `Subset_id` prints `nothing` still, and now it is true: rules alone.
+- Not propagated by design: a citing proof supplies the premises itself, so `Induction` reports `arith, well_ordering` and no given.
+- Open: `zeta` as a term needs a function symbol, a `Real` sort and a limit, three primitives with three claims. Everything upstream of that is in place.
