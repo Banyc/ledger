@@ -1,0 +1,6 @@
+lemma A_product_of_two_rationals(x, y):
+  given 1: 0/1 < x
+  given 2: 0/1 < y
+  prove: x * y < x
+  proof:
+    3. x * y < x by rat_arith(1, 2)

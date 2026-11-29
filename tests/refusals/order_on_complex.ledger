@@ -1,0 +1,5 @@
+lemma No_order_on_the_complex_plane(z, w):
+  given 1: z = 1/1 i
+  prove: z < w
+  proof:
+    2. z < w by rat_arith(1)

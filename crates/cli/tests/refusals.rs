@@ -39,6 +39,8 @@ fn each_refusal_names_its_reason() {
             "open_proposition",
             "must be a statement with no free variables",
         ),
+        ("order_on_complex", "Complex is not ordered"),
+        ("product_of_variables", "rat_arith does not decide"),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
