@@ -74,6 +74,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
+| `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -93,11 +94,23 @@ use. A `def` body is a statement, a set, or an integer; the parser tries the sta
 A bare name in statement position is the nullary application of a definition, which is how a proof
 names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
+A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
+of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
+the last are the arguments and the last is the result, and every one of them is a number sort — a
+symbol denotes a function of numbers, and nothing else is one. An application sorts **exactly**
+against the signature: the tower widens an operator's operands and never a symbol's argument, so
+`zeta(1)` is refused rather than read as `zeta(1/1)`, and the refusal names the position the wrong
+argument sits in. Nothing unfolds a symbol — it is not a macro but a name whose only content is its
+signature — and every substitution and rename reaches its arguments the way it reaches a call's.
+
 ### 2.3 Formulas
 
 `false`, `!F`, `F && G`, `F || G`, `F => G`, `all x in a: F`, `some x in a: F`, and the three
 atoms `a = b`, `a < b`, `a in b`. A call `P(t, ...)` is a statement on its own — it is either a
-`schema` parameter of the enclosing lemma or a `def` already unfolded.
+`schema` parameter of the enclosing lemma or a `def` already unfolded. It is also how a symbol's
+application is written, so one shape is read and the name settles the reading: with a relation the
+call is the statement, and a `symbol` makes it a term, so a line that holds `zeta(w)` alone states
+nothing.
 
 `all x in a: F` is `∀x. x ∈ a ⇒ F`, so a block opened by `intro x in a` receives `x in a` as an
 assumption, and `all_elim` asks for the instance's membership as a premise. Without the two, the
@@ -166,9 +179,10 @@ element rather than for `!(a = {})`, because an element is what an elimination h
 
 ### 2.5 What the language cannot derive: the trusted base
 
-A primitive is a named thing with an id and a kind, held as one value of a closed enum in
-`kernel/src/primitives`; that enum is the only list of them, `ledger primitives` prints it, and §10
-has one row per id. Every primitive is one of two kinds, and the kind is part of the enum:
+A primitive is a named thing with an id and a kind. Two of the three kinds are held as one value of
+a closed enum in `kernel/src/primitives`: that enum is the only list of the built-in ones,
+`ledger primitives` prints it, and §10 has one row per id. Every built-in primitive is one of two
+kinds, and the kind is part of the enum:
 
 | id | kind | sorts it reads | claim |
 | --- | --- | --- | --- |
@@ -184,6 +198,13 @@ and the premises a decision is asked about, are written by the user.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.
+
+A `symbol` is the third kind, and the only one a file holds rather than the enum: it is trusted to
+denote a function of exactly the signature it is declared with, and nothing in the tree justifies
+that. So it is part of the trusted base, and it may be declared only in a file whose path has an
+`assumptions/` component — the directory is the whole of the rule, and a symbol declared anywhere
+else is refused. `ledger primitives <files...>` prints the enum and then every symbol those files
+declare, since a list that stops at the enum would leave out the one kind the user adds.
 
 Reading — parsing, printing, and the check that a script is a script — is trusted too, and is not a
 primitive: reading is not a fact about numbers or sets, so no `.ledger` file can justify it, and no
@@ -274,8 +295,11 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 file          := decl*
 decl          := "def" name params? "=" formula
                | "lemma" name params? ":" premise* "prove" ":" formula "proof" ":" proof
+               | "symbol" name ":" signature
                | "mod" name ";"
                | "use" path ";"
+signature     := sort ("->" sort)*      -- the result last, the arguments before it
+sort          := "Int" | "Rat" | "Real" | "Complex"
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
@@ -303,7 +327,11 @@ product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
                | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex"
                | ratio | "i" | ratio "i" | integer | name
+               | call                 -- a `def` or a `symbol` applied, in term position
 ```
+
+`call` is one production for two readings, and the symbol table picks: `zeta(w)` in term position is
+a symbol's application (§2.2) and `P(w)` on a line is a statement (§2.3).
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
@@ -369,15 +397,16 @@ parser, no checker, no files of its own.
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own and every cited lemma's -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger primitives` | print the primitive enum: id, kind, and the sorts each reads | `0` |
+| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol` it declares, with its signature as the sorts it reads | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
-output of this verb. `ledger primitives` reads the primitive enum the same way, so the trusted base
-has one list and this verb prints it rather than restating it.
+output of this verb. `ledger primitives` reads the primitive enum the same way, so the three
+built-in primitives have one list and this verb prints it rather than restating it. A `symbol` is not
+in that enum — a file declares it — so `files` is read and each symbol is printed beside the enum.
 
 ## 8. What the build refuses
 
@@ -387,7 +416,7 @@ Each of these is a refusal with a message, not a silent pass:
 | --- | --- |
 | a `def` that mentions itself | `R mentions itself` |
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
-| arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
+| arity above one for a predicate argument | `only a zero- or one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
 | a `mod` whose file is missing | `finds neither` |
 | a file no `mod` reaches | `no `mod` reaches this file` |
@@ -415,6 +444,11 @@ Each of these is a refusal with a message, not a silent pass:
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
+| a `symbol` declared outside a file under `assumptions/` | `a symbol may be declared only in a file under `assumptions/`` |
+| a `symbol` applied at the wrong sort | `symbol zeta argument 1 has sort Int, and its signature says Complex` |
+| a `symbol` applied to the wrong number of arguments | `symbol zeta takes n arguments, not m` |
+| a `symbol` written where a statement belongs | `<name> is a symbol, and its application is a term, not a statement` |
+| a symbol's name claimed as a binder, parameter, or witness | `<name> is a symbol, and cannot also be bound` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
@@ -437,6 +471,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
+| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is three ids with no symbol among them, a file's symbols are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
 | `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
@@ -468,6 +503,12 @@ the correspondence is a test, not care on the next edit.
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
+
+`ledger primitives <files...>` prints more than that table, and the difference is the point: a
+`symbol` is a third kind and not a value of the enum, so the verb prints one only when a file
+supplies it, and the table keeps its three rows. No audit line names a symbol, because no rule reads
+one: what a lemma that applies `zeta` assumes is that `zeta` denotes a function of its signature —
+checked as a sort (§2.2), and declared only where the trusted base is declared (§2.5).
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
