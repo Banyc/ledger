@@ -57,3 +57,9 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - Multi-variable linear constraints: the solver keeps `arith`'s one-variable rule, so a midpoint between two variables refuses. Widening it is a new algorithm — Fourier–Motzkin or simplex — not a port of the existing one.
 - Coercions other than the numeral, real algebraic numbers, order on `Complex`.
 - `Set Rat` and `Set Complex` come from the existing `Set` constructor and need no item.
+
+## Status
+
+- S1, S2, S3, S4, S5, S6 landed on `main`: eight commits, three review passes, the third `SOUND`.
+- S7 queued: `Formula::rename` renames a binder and not the terms under it.
+- Found and fixed while landing, each with a fixture: `arith` accepted `x = 0 ⊢ y = 0`; a `Complex` variable's two coordinates shared one name; `walk_atom_term` had no `Term::Call` arm; `rat_arith` refused `1 + 1/2 = 3/2`; `Rule::blocks` answered `_ => 0` past two block arities.
