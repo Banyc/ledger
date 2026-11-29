@@ -98,6 +98,28 @@ fn a_file_adds_the_imports_it_declares_to_the_enum() {
 }
 
 #[test]
+fn a_file_adds_the_predicates_it_declares_to_the_enum() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/machinery/assumptions/predicate.ledger")
+        .display()
+        .to_string();
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let predicate = text
+        .lines()
+        .find(|line| line.starts_with("Short"))
+        .unwrap_or_else(|| panic!("the declared predicate is missing: {text}"));
+    assert!(predicate.contains("kind: symbol"), "{predicate}");
+    assert!(predicate.contains("reads: Complex"), "{predicate}");
+    let nullary = text
+        .lines()
+        .find(|line| line.starts_with("Rh"))
+        .unwrap_or_else(|| panic!("the nullary predicate is missing: {text}"));
+    assert!(nullary.contains("kind: symbol"), "{nullary}");
+    assert!(nullary.contains("reads: nothing"), "{nullary}");
+}
+
+#[test]
 fn the_registry_alone_holds_no_symbol() {
     let (code, text) = run(&["primitives"]);
     assert_eq!(code, 0, "{text}");

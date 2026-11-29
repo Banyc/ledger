@@ -15,14 +15,21 @@ pub fn print(
     let subjects: Vec<&Decl> = declarations
         .iter()
         .filter(|declaration| {
-            matches!(declaration, Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_))
+            matches!(
+                declaration,
+                Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
+            )
         })
         .collect();
     let lemmas: BTreeMap<&str, &Lemma> = declarations
         .iter()
         .filter_map(|declaration| match declaration {
             Decl::Lemma(lemma) => Some((lemma.name.as_str(), lemma)),
-            Decl::Def(_) | Decl::Symbol(_) | Decl::Module(_) | Decl::Use(_) => None,
+            Decl::Def(_)
+            | Decl::Symbol(_)
+            | Decl::Predicate(_)
+            | Decl::Module(_)
+            | Decl::Use(_) => None,
         })
         .collect();
     for (report, declaration) in reports.iter().zip(&subjects) {

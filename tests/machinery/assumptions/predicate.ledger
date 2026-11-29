@@ -1,0 +1,40 @@
+# A predicate is trusted to denote a relation of its signature, so it may be declared here and only
+# here. Its application is a statement, not a term: it sorts its arguments against the signature, it
+# prints as a statement, and an import may state one.
+
+predicate Short : Complex
+
+predicate Rh
+
+lemma The_predicate_implies_itself:
+  prove: all s in Complex: Short(s) => Short(s)
+  proof:
+    1. all s in Complex: Short(s) => Short(s) by all_intro
+      2. s in Complex by intro
+      3. Short(s) => Short(s) by imply_intro
+        4. Short(s) by suppose
+        end
+      end
+
+lemma The_quantified_predicate_instantiates:
+  given 1: all s in Complex: Short(s) => Short(s)
+  given 2: i in Complex
+  prove: Short(i) => Short(i)
+  proof:
+    3. Short(i) => Short(i) by all_elim(1, 2) [i]
+
+lemma The_nullary_predicate_is_a_statement:
+  prove: Rh => Rh
+  proof:
+    1. Rh => Rh by imply_intro
+      2. Rh by suppose
+      end
+
+lemma The_import_states_the_predicate:
+  prove: Short(i)
+  source: lean:Mathlib.NumberTheory.LSeries.RiemannZeta
+
+lemma The_import_is_cited:
+  prove: Short(i)
+  proof:
+    1. Short(i) by The_import_states_the_predicate()

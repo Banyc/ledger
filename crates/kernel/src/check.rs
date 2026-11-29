@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Proof, Ref, Rule, Step,
-    Symbol, Term, Value,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Predicate, Proof, Ref,
+    Rule, Step, Symbol, Term, Value,
 };
 
 use crate::env::{Env, Signature, bind_params, reads_real, sort_of, well_sorted};
@@ -38,7 +38,10 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
     let declarations: Vec<&Decl> = declarations
         .iter()
         .filter(|declaration| {
-            matches!(declaration, Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_))
+            matches!(
+                declaration,
+                Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
+            )
         })
         .collect();
     let names: Vec<Name> = declarations
@@ -56,6 +59,9 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
         match declaration {
             Decl::Symbol(symbol) => {
                 refused[index] = declare(&mut checker.env, symbol, origin).err();
+            }
+            Decl::Predicate(predicate) => {
+                refused[index] = declare_predicate(&mut checker.env, predicate, origin).err();
             }
             Decl::Lemma(lemma) => {
                 if let LemmaBody::Import(_) = &lemma.body {
@@ -90,7 +96,7 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
         .map(|declaration| match declaration {
             Decl::Def(_) => Kind::Def,
             Decl::Lemma(_) => Kind::Lemma,
-            Decl::Symbol(_) => Kind::Symbol,
+            Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -153,7 +159,7 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
             kind: match declaration {
                 Decl::Def(_) => Kind::Def,
                 Decl::Lemma(_) => Kind::Lemma,
-                Decl::Symbol(_) => Kind::Symbol,
+                Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
                 Decl::Module(_) | Decl::Use(_) => Kind::Def,
             },
             result: results[index].clone().unwrap_or(Ok(())),
@@ -238,7 +244,7 @@ impl Checker {
                 self.definition(def, &scope, site)
             }
             Decl::Lemma(lemma) => self.lemma(lemma),
-            Decl::Symbol(_) => Ok(()),
+            Decl::Symbol(_) | Decl::Predicate(_) => Ok(()),
             Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
@@ -859,6 +865,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Def(def) => def.name.clone(),
         Decl::Lemma(lemma) => lemma.name.clone(),
         Decl::Symbol(symbol) => symbol.name.clone(),
+        Decl::Predicate(predicate) => predicate.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -869,6 +876,12 @@ fn declaration_name(declaration: &Decl) -> String {
 fn declare(env: &mut Env, symbol: &Symbol, origin: &Path) -> Result<(), String> {
     trusted_base_only(origin, "a symbol")?;
     env.declare_symbol(symbol)
+}
+
+/// Declare a predicate, under the same rule: it is trusted to denote a relation of its signature.
+fn declare_predicate(env: &mut Env, predicate: &Predicate, origin: &Path) -> Result<(), String> {
+    trusted_base_only(origin, "a predicate")?;
+    env.declare_predicate(predicate)
 }
 
 /// Why a name in the trusted base -- a symbol, an import -- may be declared here, or may not: the
@@ -898,6 +911,9 @@ fn claimed(env: &Env, name: &str) -> Option<String> {
     }
     if env.is_symbol(name) {
         return Some(format!("{name} is a symbol, and cannot also be bound"));
+    }
+    if env.predicate(name).is_some() {
+        return Some(format!("{name} is a predicate, and cannot also be bound"));
     }
     None
 }
@@ -1009,7 +1025,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 LemmaBody::Import(_) => {}
             }
         }
-        Decl::Symbol(_) | Decl::Module(_) | Decl::Use(_) => {}
+        Decl::Symbol(_) | Decl::Predicate(_) | Decl::Module(_) | Decl::Use(_) => {}
     }
 }
 

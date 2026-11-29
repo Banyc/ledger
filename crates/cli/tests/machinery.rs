@@ -20,6 +20,14 @@ fn import_fixture() -> String {
         .expect("tests/machinery/assumptions holds the import fixture")
 }
 
+/// The one fixture that declares a predicate, which only a file under `assumptions/` may do.
+fn predicate_fixture() -> String {
+    fixtures("machinery")
+        .into_iter()
+        .find(|file| file.ends_with("assumptions/predicate.ledger"))
+        .expect("tests/machinery/assumptions holds the predicate fixture")
+}
+
 /// The shown text is read again under a directory that may declare what it declares, so a
 /// declaration survives printing it.
 fn round_trip(shown: &str, name: &str) -> String {
@@ -70,6 +78,26 @@ fn an_import_prints_its_source_and_prints_back() {
         "{shown}"
     );
     let text = round_trip(&shown, "import");
+    assert!(text.contains("ok   lemma The_import_is_cited"), "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+}
+
+#[test]
+fn a_predicate_application_is_a_statement_and_prints_back() {
+    let file = predicate_fixture();
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   symbol Short"), "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+
+    let (code, shown) = run(&["show", &file]);
+    assert_eq!(code, 0, "{shown}");
+    assert!(shown.contains("predicate Short : Complex\n"), "{shown}");
+    assert!(shown.contains("predicate Rh\n"), "{shown}");
+
+    // The shown text is read again under a directory that may declare what it declares, so the
+    // declaration and every application round-trip through the printer.
+    let text = round_trip(&shown, "predicate");
     assert!(text.contains("ok   lemma The_import_is_cited"), "{text}");
     assert!(text.contains("0 refused"), "{text}");
 }

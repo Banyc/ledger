@@ -74,6 +74,14 @@ fn each_refusal_names_its_reason() {
             "symbol zeta argument 1 has sort Int, and its signature says Complex",
         ),
         (
+            "predicate_outside",
+            "a predicate may be declared only in a file under `assumptions/`",
+        ),
+        (
+            "predicate_wrong_sort",
+            "predicate Short argument 1 has sort Int, and its signature says Complex",
+        ),
+        (
             "symbol_as_statement",
             "zeta is a symbol, and its application is a term, not a statement",
         ),

@@ -10,6 +10,7 @@ pub enum Decl {
     Def(Def),
     Lemma(Lemma),
     Symbol(Symbol),
+    Predicate(Predicate),
     Module(Name),
     Use(Path),
 }
@@ -57,6 +58,24 @@ impl Display for Symbol {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let sorts: Vec<String> = self.sorts().iter().map(ToString::to_string).collect();
         write!(f, "symbol {} : {}", self.name, sorts.join(" -> "))
+    }
+}
+
+/// An uninterpreted predicate: a name and the number sorts its arguments have. It is trusted to
+/// denote a relation of exactly this signature, so an application is a statement and never a term.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Predicate {
+    pub name: Name,
+    pub arguments: Vec<SortName>,
+}
+
+impl Display for Predicate {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        if self.arguments.is_empty() {
+            return write!(f, "predicate {}", self.name);
+        }
+        let sorts: Vec<String> = self.arguments.iter().map(ToString::to_string).collect();
+        write!(f, "predicate {} : {}", self.name, sorts.join(" -> "))
     }
 }
 
@@ -440,6 +459,7 @@ impl Display for Decl {
             Decl::Module(name) => write!(f, "mod {name};"),
             Decl::Use(path) => write!(f, "use {path};"),
             Decl::Symbol(symbol) => write!(f, "{symbol}"),
+            Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Lemma(lemma) => {
                 writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
                 for given in &lemma.given {
@@ -589,7 +609,10 @@ impl Display for Path {
 pub fn render(declarations: &[Decl]) -> String {
     let mut text = String::new();
     let subjects = declarations.iter().filter(|declaration| {
-        matches!(declaration, Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_))
+        matches!(
+            declaration,
+            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
+        )
     });
     let names = declarations
         .iter()

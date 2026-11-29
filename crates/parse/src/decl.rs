@@ -1,6 +1,6 @@
 use ast::{
-    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Param, Path, Proof,
-    Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Param, Path,
+    Predicate, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -59,6 +59,9 @@ fn declaration(input: &mut &str) -> ModalResult<Decl> {
     if keyword(input, "symbol").is_ok() {
         return Ok(Decl::Symbol(symbol_declaration(input)?));
     }
+    if keyword(input, "predicate").is_ok() {
+        return Ok(Decl::Predicate(predicate_declaration(input)?));
+    }
     keyword(input, "lemma")?;
     lemma_body(input)
 }
@@ -78,6 +81,20 @@ fn symbol_declaration(input: &mut &str) -> ModalResult<Symbol> {
         arguments: sorts,
         result,
     })
+}
+
+/// `predicate Short : Complex -> Int`, or `predicate Rh` for one of no arguments. Every sort is an
+/// argument: a predicate forms a statement and has no result, so there is no sort after the last.
+fn predicate_declaration(input: &mut &str) -> ModalResult<Predicate> {
+    let name = ident(input)?;
+    let mut arguments = Vec::new();
+    if symbol(input, ":").is_ok() {
+        arguments.push(sort_name(input)?);
+        while symbol(input, "->").is_ok() {
+            arguments.push(sort_name(input)?);
+        }
+    }
+    Ok(Predicate { name, arguments })
 }
 
 fn sort_name(input: &mut &str) -> ModalResult<SortName> {

@@ -1,0 +1,7 @@
+# A predicate's argument sorts exactly against the signature, and the refusal names the position.
+
+predicate Short : Complex
+
+lemma The_argument_sorts_against_the_signature:
+  prove: Short(1)
+  source: lean:Mathlib.NumberTheory.LSeries.RiemannZeta

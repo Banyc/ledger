@@ -58,6 +58,7 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
             Decl::Def(def) => provides.push(def.name.clone()),
             Decl::Lemma(lemma) => provides.push(lemma.name.clone()),
             Decl::Symbol(symbol) => provides.push(symbol.name.clone()),
+            Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(named(path)),
         }

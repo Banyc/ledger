@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, SortName, Symbol, Term};
+use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, Predicate, SortName, Symbol, Term};
 
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term};
@@ -48,6 +48,7 @@ pub struct Env {
     scoped: Vec<BTreeMap<Name, Def>>,
     lemmas: BTreeMap<Name, Signature>,
     symbols: BTreeMap<Name, SymbolSignature>,
+    predicates: BTreeMap<Name, Vec<Sort>>,
 }
 
 impl Env {
@@ -82,6 +83,7 @@ impl Env {
         if self.defines(name)
             || self.lemmas.contains_key(name)
             || self.symbols.contains_key(name)
+            || self.predicates.contains_key(name)
             || bound.iter().any(|held| held == name)
         {
             return Err(format!(
@@ -95,7 +97,11 @@ impl Env {
     /// is all there is to it: nothing in the tree justifies a symbol, so nothing is unfolded.
     pub fn declare_symbol(&mut self, symbol: &Symbol) -> Result<(), String> {
         let name = &symbol.name;
-        if self.defines(name) || self.lemmas.contains_key(name) || self.symbols.contains_key(name) {
+        if self.defines(name)
+            || self.lemmas.contains_key(name)
+            || self.symbols.contains_key(name)
+            || self.predicates.contains_key(name)
+        {
             return Err(format!(
                 "{name} is already a name, so it cannot be declared as a symbol"
             ));
@@ -103,6 +109,29 @@ impl Env {
         self.symbols
             .insert(name.clone(), SymbolSignature::of(symbol));
         Ok(())
+    }
+
+    /// Record a predicate's signature. A predicate is trusted to denote a relation of its signature,
+    /// so it is part of the trusted base like a symbol, and its application is a statement.
+    pub fn declare_predicate(&mut self, predicate: &Predicate) -> Result<(), String> {
+        let name = &predicate.name;
+        if self.defines(name)
+            || self.lemmas.contains_key(name)
+            || self.symbols.contains_key(name)
+            || self.predicates.contains_key(name)
+        {
+            return Err(format!(
+                "{name} is already a name, so it cannot be declared as a predicate"
+            ));
+        }
+        let arguments = predicate.arguments.iter().map(sort_of_name).collect();
+        self.predicates.insert(name.clone(), arguments);
+        Ok(())
+    }
+
+    /// The signature a predicate was declared with, and `None` for a name that is not one.
+    pub fn predicate(&self, name: &str) -> Option<&[Sort]> {
+        self.predicates.get(name).map(Vec::as_slice)
     }
 
     /// The signature a symbol was declared with, and `None` for a name that is not one.
@@ -145,7 +174,10 @@ impl Env {
         if self.lemmas.contains_key(&lemma.name) {
             return Err(format!("{} is declared twice", lemma.name));
         }
-        if self.defines(&lemma.name) || self.symbols.contains_key(&lemma.name) {
+        if self.defines(&lemma.name)
+            || self.symbols.contains_key(&lemma.name)
+            || self.predicates.contains_key(&lemma.name)
+        {
             return Err(format!(
                 "{} is already a name, so it cannot be declared as a lemma",
                 lemma.name
@@ -471,6 +503,27 @@ fn well_sorted_atom(
             sorts.unify(&a, &element)
         }
         Atom::Call(name, args) => {
+            if let Some(signature) = env.predicate(name) {
+                if signature.len() != args.len() {
+                    return Err(format!(
+                        "predicate {name} takes {} arguments, not {}",
+                        signature.len(),
+                        args.len()
+                    ));
+                }
+                for (index, (argument, wanted)) in args.iter().zip(signature).enumerate() {
+                    let found = sort_of(argument, scope, env, sorts)?;
+                    let found = sorts.find(&found);
+                    sorts.unify(&found, wanted).map_err(|_| {
+                        format!(
+                            "predicate {name} argument {position} has sort {found}, and its \
+                             signature says {wanted}",
+                            position = index + 1,
+                        )
+                    })?;
+                }
+                return Ok(());
+            }
             for arg in args {
                 sort_of(arg, scope, env, sorts)?;
             }

@@ -7,13 +7,13 @@ mod well_ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
-use ast::{Decl, Justification, Lemma, LemmaBody, Name, PrimitiveId, Proof, Rule, Symbol};
+use ast::{Decl, Justification, Lemma, LemmaBody, Name, PrimitiveId, Proof, Rule, SortName};
 
 use crate::sort::Sort;
 
 /// What a primitive is. A `decision` can be wrong by being incomplete, an `axiom` cannot be wrong
-/// by being silent, and the two are trusted differently; a `symbol` is trusted to denote a function
-/// of its signature; an `imported` is trusted to be the statement the system it names makes.
+/// by being silent, and the two are trusted differently; a `symbol` denotes a function or a relation
+/// of its signature; an `imported` is the statement the system it names makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Decision,
@@ -84,8 +84,8 @@ impl Primitive {
     }
 }
 
-/// A name a file adds to the enum: a symbol, whose id is its name and whose signature is what it
-/// reads, or an import, whose id is its name and which reads no sort because it is a statement.
+/// A name a file adds to the enum: a symbol, whose signature is the sorts it reads; a predicate,
+/// whose arguments' sorts are; or an import, which reads no sort because it is a statement.
 pub struct Declared {
     pub id: Name,
     pub kind: Kind,
@@ -93,7 +93,7 @@ pub struct Declared {
     pub sorts: Vec<Sort>,
 }
 
-/// Every symbol and import the declarations declare, in name order.
+/// Every symbol, predicate and import the declarations declare, in name order.
 pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
     let mut found: Vec<Declared> = declarations
         .iter()
@@ -101,7 +101,12 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
             Decl::Symbol(symbol) => Some(Declared {
                 id: symbol.name.clone(),
                 kind: Kind::Symbol,
-                sorts: sorts_of(symbol),
+                sorts: sorts_of(&symbol.sorts()),
+            }),
+            Decl::Predicate(predicate) => Some(Declared {
+                id: predicate.name.clone(),
+                kind: Kind::Symbol,
+                sorts: sorts_of(&predicate.arguments),
             }),
             Decl::Lemma(lemma) => match &lemma.body {
                 LemmaBody::Import(_) => Some(Declared {
@@ -118,12 +123,8 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
     found
 }
 
-fn sorts_of(symbol: &Symbol) -> Vec<Sort> {
-    symbol
-        .sorts()
-        .iter()
-        .map(crate::env::sort_of_name)
-        .collect()
+fn sorts_of(names: &[SortName]) -> Vec<Sort> {
+    names.iter().map(crate::env::sort_of_name).collect()
 }
 /// The primitives the proof's own steps read, in id order; what a citation carries is `stood_on`.
 pub fn read_by(proof: &Proof) -> BTreeSet<PrimitiveId> {
