@@ -88,8 +88,8 @@ fn a_set_definition_is_a_macro() {
 }
 
 #[test]
-fn a_binder_may_not_take_a_definition_s_name() {
+fn a_name_a_definition_owns_may_not_be_bound() {
     let (code, text) = run(&["check", &fixture("shadowing.ledger")]);
     assert_eq!(code, 1, "{text}");
-    assert!(text.contains("cannot also be bound"), "{text}");
+    assert_eq!(text.matches("cannot also be bound").count(), 3, "{text}");
 }

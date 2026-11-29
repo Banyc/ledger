@@ -250,7 +250,7 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
-| a binder named after a `def` | `<name> names a definition and cannot also be bound` |
+| a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
 
@@ -276,7 +276,7 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | the library itself | `lib/order.ledger` | exit `0` |
 | the derived induction | `lib/induction.ledger` | exit `0` |
 | a set definition | `sets.ledger` | exit `0`, four checked |
-| a binder named after a definition | `shadowing.ledger` | exit `1` |
+| a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |
 | the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |
 | a false step | `tampered.ledger` | exit `1`, the oracle named |
 | a step out of order | `numbering.ledger` | exit `1`, both numbers named |

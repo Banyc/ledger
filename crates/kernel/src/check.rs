@@ -84,6 +84,11 @@ impl Checker {
                     unit: def.name.clone(),
                     path: Vec::new(),
                 };
+                for param in &def.params {
+                    if let ast::Param::Value(name) = param {
+                        self.owned(name, &site)?;
+                    }
+                }
                 let mut scope = Scope::default();
                 for param in &def.params {
                     if let ast::Param::Value(name) = param {
@@ -124,6 +129,11 @@ impl Checker {
             unit: lemma.name.clone(),
             path: Vec::new(),
         };
+        for param in &lemma.params {
+            if let ast::Param::Value(name) = param {
+                self.owned(name, &site)?;
+            }
+        }
         let scope = bind_params(lemma, &mut self.sorts);
         let mut visible = BTreeMap::new();
         for (index, given) in lemma.given.iter().enumerate() {
@@ -155,6 +165,17 @@ impl Checker {
             });
         }
         Ok(())
+    }
+
+    /// A name a definition owns may not be bound by anything: the macro would win.
+    fn owned(&self, name: &str, site: &Site) -> Result<(), Refusal> {
+        if !self.env.defines(name) {
+            return Ok(());
+        }
+        Err(Refusal {
+            site: site.clone(),
+            reason: format!("{name} names a definition and cannot also be bound"),
+        })
     }
 
     fn statement(
@@ -656,6 +677,7 @@ impl Checker {
                 let Formula::Some(bind) = frame.fact(reference).map_err(refused)?.clone() else {
                     return Err(refused("some_elim needs a `some` fact".to_owned()));
                 };
+                self.owned(var, site)?;
                 let set = self.env.normalize_term(set).map_err(refused)?;
                 if bind.set != set {
                     return Err(refused(format!(
