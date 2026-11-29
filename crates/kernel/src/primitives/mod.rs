@@ -22,8 +22,8 @@ pub enum Kind {
 impl Display for Kind {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Kind::Decision => write!(f, "decision"),
-            Kind::Axiom => write!(f, "axiom"),
+            Kind::Decision => f.pad("decision"),
+            Kind::Axiom => f.pad("axiom"),
         }
     }
 }
