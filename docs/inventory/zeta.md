@@ -21,7 +21,7 @@ declared. This train adds them and rewrites the zeta file over terms.
 - `ledger primitives [files...]` prints the built-in enum, and with files it also
   prints every symbol those files declare.
 - No `axiom` declaration form. A fact imported from the literature stays a `given`
-  premise, audited by statement; a symbol is the only new trusted thing.
+  premise, audited by statement, unless it is an import under W4.
 
 ## Items
 
@@ -30,6 +30,16 @@ declared. This train adds them and rewrites the zeta file over terms.
 | W1 | the `Real` sort, the four-sort tower, no oracle | `crates/ast/src/{term,sort?}.rs`, `crates/parse/src/{lexeme,formula}.rs`, `crates/kernel/src/{sort,env,linear,subst}.rs`, `crates/cli/tests/` | spine |
 | W2 | function symbols: declaration, signature, application, substitution | `crates/ast/src/{term,decl}.rs`, `crates/parse/src/{decl,formula}.rs`, `crates/kernel/src/{env,subst,check}.rs`, `crates/cli/src/{main,output}.rs` | spine |
 | W3 | `assumptions/zeta.ledger` and `lib/zeta.ledger` over terms | `assumptions/zeta.ledger` new, `lib/zeta.ledger`, `crates/cli/tests/machinery.rs` | library |
+| W4 | the external-check primitive: a lemma with a `source` and no proof | `crates/ast/src/decl.rs`, `crates/parse/src/{lexeme,decl}.rs`, `crates/kernel/src/{check,primitives/*}.rs`, `crates/cli/src/{main,output}.rs`, `crates/cli/tests/` | spine |
+| W5 | the design records `Real` and the import | `docs/shape.md` | docs |
+
+## The import, in full
+
+- A **import** is a `lemma` with a `source:` line and no `proof:` block, and it may be declared only in a file under `assumptions/`.
+- The source is `<system>:<identifier>` and nothing else: no free prose, so the citation is greppable and falsifiable.
+- An import is a primitive of kind `imported`, listed by `ledger primitives <files>` and named by `--audit` in every lemma whose citation chain reaches it.
+- What the kernel checks is the *shape*: the source parses, the file is under `assumptions/`, the formula is well sorted, and the audit names it. What it does not check is fidelity — that the formula is verbatim the cited declaration's statement. That is the author's claim and it is the one thing in this design a reader must verify outside the tree.
+- An import is not an axiom and is not called one: an axiom is a claim ledger makes on its own authority, an import is a claim it attributes. The two are different kinds and the audit prints them differently.
 
 ## Queue
 
