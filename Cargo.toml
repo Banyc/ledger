@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/ast", "crates/parse", "crates/kernel", "crates/cli"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+ast = { path = "crates/ast" }
+parse = { path = "crates/parse" }
+kernel = { path = "crates/kernel" }
+winnow = "1.0.5"

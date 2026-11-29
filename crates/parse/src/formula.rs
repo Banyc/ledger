@@ -1,0 +1,196 @@
+use ast::{Atom, Bind, Formula, Term};
+use winnow::combinator::{alt, delimited, opt};
+use winnow::{ModalResult, Parser};
+
+use crate::lexeme::{ident, integer, keyword, refuse, symbol};
+
+/// A statement: `=>` is the loosest connective and right-associative.
+pub fn formula(input: &mut &str) -> ModalResult<Formula> {
+    let lhs = disjunction(input)?;
+    if keyword(input, "=>").is_err() {
+        return Ok(lhs);
+    }
+    let rhs = formula(input)?;
+    Ok(Formula::Imply(lhs.boxed(), rhs.boxed()))
+}
+
+fn conjunction(input: &mut &str) -> ModalResult<Formula> {
+    let mut lhs = unary(input)?;
+    while keyword(input, "&&").is_ok() {
+        let rhs = unary(input)?;
+        lhs = Formula::And(lhs.boxed(), rhs.boxed());
+    }
+    Ok(lhs)
+}
+
+fn disjunction(input: &mut &str) -> ModalResult<Formula> {
+    let mut lhs = conjunction(input)?;
+    while keyword(input, "||").is_ok() {
+        let rhs = conjunction(input)?;
+        lhs = Formula::Or(lhs.boxed(), rhs.boxed());
+    }
+    Ok(lhs)
+}
+
+fn unary(input: &mut &str) -> ModalResult<Formula> {
+    if keyword(input, "!").is_ok() {
+        let inner = unary(input)?;
+        return Ok(Formula::Not(inner.boxed()));
+    }
+    if keyword(input, "all").is_ok() {
+        return Ok(Formula::All(bind(input)?));
+    }
+    if keyword(input, "some").is_ok() {
+        return Ok(Formula::Some(bind(input)?));
+    }
+    relation(input)
+}
+
+fn bind(input: &mut &str) -> ModalResult<Bind> {
+    let var = ident(input)?;
+    keyword(input, "in")?;
+    let set = term(input)?;
+    symbol(input, ":")?;
+    let body = formula(input)?;
+    Ok(Bind {
+        var,
+        set,
+        body: body.boxed(),
+    })
+}
+
+/// A predicate application stands alone: a call is a statement, never an operand of a relation.
+fn relation(input: &mut &str) -> ModalResult<Formula> {
+    if keyword(input, "false").is_ok() {
+        return Ok(Formula::falsum());
+    }
+    let grouped = opt(delimited(
+        |i: &mut &str| symbol(i, "("),
+        formula,
+        |i: &mut &str| symbol(i, ")"),
+    ))
+    .parse_next(input)?;
+    if let Some(inner) = grouped {
+        return Ok(inner);
+    }
+    let call = opt(|i: &mut &str| {
+        let name = ident(i)?;
+        symbol(i, "(")?;
+        let arguments = comma_list(term)(i)?;
+        symbol(i, ")")?;
+        Ok(Atom::Call(name, arguments))
+    })
+    .parse_next(input)?;
+    if let Some(atom) = call {
+        return Ok(Formula::Atom(atom));
+    }
+    let lhs = term(input)?;
+    let atom = alt((
+        |i: &mut &str| {
+            symbol(i, "=")?;
+            Ok(Atom::Eq(lhs.clone(), term(i)?))
+        },
+        |i: &mut &str| {
+            symbol(i, "<")?;
+            Ok(Atom::Lt(lhs.clone(), term(i)?))
+        },
+        |i: &mut &str| {
+            keyword(i, "in")?;
+            Ok(Atom::In(lhs.clone(), term(i)?))
+        },
+    ))
+    .parse_next(input)?;
+    Ok(Formula::Atom(atom))
+}
+
+/// `|`, `&`, `+`, `-` share one left-associative level; `*` binds tighter.
+pub fn term(input: &mut &str) -> ModalResult<Term> {
+    let mut lhs = product(input)?;
+    loop {
+        let before = *input;
+        let step: ModalResult<Term> = alt((
+            |i: &mut &str| {
+                symbol(i, "|")?;
+                Ok(Term::Union(lhs.clone().boxed(), product(i)?.boxed()))
+            },
+            |i: &mut &str| {
+                symbol(i, "&")?;
+                Ok(Term::Inter(lhs.clone().boxed(), product(i)?.boxed()))
+            },
+            |i: &mut &str| {
+                symbol(i, "+")?;
+                Ok(Term::Add(lhs.clone().boxed(), product(i)?.boxed()))
+            },
+            |i: &mut &str| {
+                symbol(i, "-")?;
+                Ok(Term::Sub(lhs.clone().boxed(), product(i)?.boxed()))
+            },
+        ))
+        .parse_next(input);
+        match step {
+            Ok(step) => lhs = step,
+            Err(_) => {
+                *input = before;
+                break;
+            }
+        }
+    }
+    Ok(lhs)
+}
+
+fn product(input: &mut &str) -> ModalResult<Term> {
+    let mut lhs = atom(input)?;
+    while symbol(input, "*").is_ok() {
+        lhs = Term::Mul(lhs.boxed(), atom(input)?.boxed());
+    }
+    Ok(lhs)
+}
+
+fn atom(input: &mut &str) -> ModalResult<Term> {
+    if symbol(input, "{}").is_ok() {
+        return Ok(Term::Empty);
+    }
+    if symbol(input, "{").is_ok() {
+        let bind = bind(input)?;
+        symbol(input, "}")?;
+        return Ok(Term::Comprehend(Box::new(bind)));
+    }
+    if keyword(input, "power_set").is_ok() {
+        symbol(input, "(")?;
+        let inner = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Power(inner.boxed()));
+    }
+    if symbol(input, "(").is_ok() {
+        let inner = term(input)?;
+        symbol(input, ")")?;
+        return Ok(inner);
+    }
+    if keyword(input, "Z").is_ok() {
+        return Ok(Term::Ints);
+    }
+    let before = *input;
+    match integer(input) {
+        Ok(value) => return Ok(Term::Int(value)),
+        Err(_) => *input = before,
+    }
+    Ok(Term::Var(ident(input)?))
+}
+
+/// A `,`-separated list, including the empty one.
+pub fn comma_list<T>(
+    item: impl Fn(&mut &str) -> ModalResult<T>,
+) -> impl Fn(&mut &str) -> ModalResult<Vec<T>> {
+    let _ = refuse::<T>;
+    move |input: &mut &str| {
+        let first = match item(input) {
+            Ok(value) => value,
+            Err(_) => return Ok(Vec::new()),
+        };
+        let mut values = vec![first];
+        while symbol(input, ",").is_ok() {
+            values.push(item(input)?);
+        }
+        Ok(values)
+    }
+}

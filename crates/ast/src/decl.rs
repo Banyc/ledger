@@ -1,0 +1,342 @@
+use std::fmt::{self, Display, Formatter};
+
+use crate::Name;
+use crate::formula::Formula;
+use crate::term::Term;
+
+/// A top-level item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decl {
+    Def(Def),
+    Lemma(Lemma),
+}
+
+/// A macro. Unfolded by the checker, never proved, so a `Def` cannot introduce an assumption.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Def {
+    pub name: Name,
+    pub params: Vec<Param>,
+    pub body: Formula,
+}
+
+/// A lemma: a statement with parameters, premises, and a proof the checker replays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lemma {
+    pub name: Name,
+    pub params: Vec<Param>,
+    pub given: Vec<Given>,
+    pub prove: Formula,
+    pub proof: Proof,
+}
+
+/// A parameter is a set or integer the caller supplies, or a predicate the caller supplies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Param {
+    Value(Name),
+    Predicate { name: Name, arity: usize },
+}
+
+/// A premise of a lemma, numbered from one so a step cites it the same way it cites a step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Given {
+    pub number: u32,
+    pub formula: Formula,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proof {
+    pub steps: Vec<Step>,
+}
+
+/// One line of a proof: a statement, and the reason it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub number: u32,
+    pub statement: Formula,
+    pub justification: Justification,
+}
+
+/// A step's reason. The three forms are a rule over earlier statements, an instance of a lemma, or
+/// a rule that reads a nested proof.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Justification {
+    Rule {
+        rule: Rule,
+        refs: Vec<Ref>,
+        terms: Vec<Term>,
+    },
+    Cite {
+        lemma: Name,
+        refs: Vec<Ref>,
+        arguments: Vec<Argument>,
+    },
+    Block {
+        rule: Rule,
+        refs: Vec<Ref>,
+        blocks: Vec<Block>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Argument {
+    pub param: Name,
+    pub value: Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    Term(Term),
+    Formula(Formula),
+}
+
+/// A nested proof under a binding it cannot see outside of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub opening: Opening,
+    pub proof: Proof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opening {
+    /// A fresh variable of the set's sort: `all_intro`.
+    Intro { var: Name, set: Term },
+    /// A fresh variable and the formula it satisfies, from a `some` statement: `some_elim`.
+    Witness { var: Name, set: Term, from: Ref },
+    /// A formula assumed: `imply_intro`, `not_intro`, and one branch of `or_elim`.
+    Suppose(Formula),
+}
+
+/// A statement in scope: a premise of the lemma, or an earlier step of the current block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ref {
+    Given(u32),
+    Assumed(u32),
+    Step(u32),
+}
+
+/// The kernel's closed rule list. A name outside this list cannot appear in a justification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Rule {
+    Hypothesis,
+    ModusPonens,
+    ImplyIntro,
+    AndIntro,
+    AndElimL,
+    AndElimR,
+    OrIntroL,
+    OrIntroR,
+    OrElim,
+    AllIntro,
+    AllElim,
+    SomeIntro,
+    SomeElim,
+    NotIntro,
+    NotElim,
+    ExFalso,
+    EqRefl,
+    SetExt,
+    Arith,
+    WellOrdering,
+}
+
+impl Rule {
+    /// Every rule, in the order the documentation lists them.
+    pub const ALL: [Rule; 20] = [
+        Rule::Hypothesis,
+        Rule::ModusPonens,
+        Rule::ImplyIntro,
+        Rule::AndIntro,
+        Rule::AndElimL,
+        Rule::AndElimR,
+        Rule::OrIntroL,
+        Rule::OrIntroR,
+        Rule::OrElim,
+        Rule::AllIntro,
+        Rule::AllElim,
+        Rule::SomeIntro,
+        Rule::SomeElim,
+        Rule::NotIntro,
+        Rule::NotElim,
+        Rule::ExFalso,
+        Rule::EqRefl,
+        Rule::SetExt,
+        Rule::Arith,
+        Rule::WellOrdering,
+    ];
+
+    /// The one spelling of a rule, shared by the parser and the printer.
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Rule::Hypothesis => "hypothesis",
+            Rule::ModusPonens => "modus_ponens",
+            Rule::ImplyIntro => "imply_intro",
+            Rule::AndIntro => "and_intro",
+            Rule::AndElimL => "and_elim_l",
+            Rule::AndElimR => "and_elim_r",
+            Rule::OrIntroL => "or_intro_l",
+            Rule::OrIntroR => "or_intro_r",
+            Rule::OrElim => "or_elim",
+            Rule::AllIntro => "all_intro",
+            Rule::AllElim => "all_elim",
+            Rule::SomeIntro => "some_intro",
+            Rule::SomeElim => "some_elim",
+            Rule::NotIntro => "not_intro",
+            Rule::NotElim => "not_elim",
+            Rule::ExFalso => "ex_falso",
+            Rule::EqRefl => "eq_refl",
+            Rule::SetExt => "set_ext",
+            Rule::Arith => "arith",
+            Rule::WellOrdering => "well_ordering",
+        }
+    }
+
+    pub fn of_spelling(name: &str) -> Option<Rule> {
+        Rule::ALL.into_iter().find(|rule| rule.spelling() == name)
+    }
+
+    /// The rules a justification must carry a nested proof for.
+    pub fn opens_block(self) -> bool {
+        matches!(
+            self,
+            Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim
+        )
+    }
+
+    /// How many nested proofs the rule reads.
+    pub fn blocks(self) -> usize {
+        match self {
+            Rule::OrElim => 2,
+            Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim => 1,
+            _ => 0,
+        }
+    }
+}
+
+impl Display for Rule {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.spelling())
+    }
+}
+
+impl Display for Ref {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Ref::Given(number) => write!(f, "given {number}"),
+            Ref::Assumed(number) => write!(f, "assumed {number}"),
+            Ref::Step(number) => write!(f, "{number}"),
+        }
+    }
+}
+
+impl Display for Decl {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Decl::Def(def) => write!(
+                f,
+                "def {}({}) = {}",
+                def.name,
+                params_text(&def.params),
+                def.body
+            ),
+            Decl::Lemma(lemma) => {
+                writeln!(f, "lemma {}({}):", lemma.name, params_text(&lemma.params))?;
+                for given in &lemma.given {
+                    writeln!(f, "  given {}: {}", given.number, given.formula)?;
+                }
+                writeln!(f, "  prove: {}", lemma.prove)?;
+                write!(f, "  {}", lemma.proof)
+            }
+        }
+    }
+}
+
+fn params_text(params: &[Param]) -> String {
+    let list: Vec<String> = params
+        .iter()
+        .map(|param| match param {
+            Param::Value(name) => name.clone(),
+            Param::Predicate { name, arity } => format!("{name}/{arity}"),
+        })
+        .collect();
+    list.join(", ")
+}
+
+impl Display for Proof {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        writeln!(f, "proof:")?;
+        write_steps(f, &self.steps, 1)
+    }
+}
+
+fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Result {
+    let pad = "  ".repeat(depth);
+    for step in steps {
+        writeln!(
+            f,
+            "{pad}{}. {} by {}",
+            step.number, step.statement, step.justification
+        )?;
+        if let Justification::Block { blocks, .. } = &step.justification {
+            for block in blocks {
+                writeln!(f, "{pad}  [{}]", block.opening)?;
+                write_steps(f, &block.proof.steps, depth + 1)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Display for Justification {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Justification::Rule { rule, refs, terms } => {
+                write!(f, "{rule}")?;
+                write_refs(f, refs)?;
+                for term in terms {
+                    write!(f, " [{term}]")?;
+                }
+                Ok(())
+            }
+            Justification::Cite {
+                lemma,
+                refs,
+                arguments,
+            } => {
+                write_refs(f, refs)?;
+                let list: Vec<String> = arguments
+                    .iter()
+                    .map(|argument| {
+                        let value = match &argument.value {
+                            Value::Term(term) => term.to_string(),
+                            Value::Formula(formula) => formula.to_string(),
+                        };
+                        format!("{} = {value}", argument.param)
+                    })
+                    .collect();
+                write!(f, "{lemma}({})", list.join(", "))
+            }
+            Justification::Block { rule, refs, .. } => {
+                write!(f, "{rule}")?;
+                write_refs(f, refs)
+            }
+        }
+    }
+}
+
+fn write_refs(f: &mut Formatter<'_>, refs: &[Ref]) -> fmt::Result {
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let list: Vec<String> = refs.iter().map(Ref::to_string).collect();
+    write!(f, "({})", list.join(", "))
+}
+
+impl Display for Opening {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Opening::Intro { var, set } => write!(f, "intro {var} in {set}"),
+            Opening::Witness { var, set, from } => write!(f, "witness {var} in {set} from {from}"),
+            Opening::Suppose(formula) => write!(f, "suppose {formula}"),
+        }
+    }
+}

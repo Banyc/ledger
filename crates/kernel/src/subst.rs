@@ -1,0 +1,272 @@
+use std::collections::BTreeSet;
+
+use ast::{Atom, Bind, Formula, Name, Term};
+
+/// The free variables of a term, so a substitution can tell whether it would capture one.
+pub fn term_vars(term: &Term) -> BTreeSet<Name> {
+    let mut free = BTreeSet::new();
+    collect_term(term, &mut free);
+    free
+}
+
+fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            free.insert(name.clone());
+        }
+        Term::Int(_) | Term::Ints | Term::Empty => {}
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            collect_term(a, free);
+            collect_term(b, free);
+        }
+        Term::Comprehend(bind) => collect_bind(bind, free),
+        Term::Union(a, b) | Term::Inter(a, b) => {
+            collect_term(a, free);
+            collect_term(b, free);
+        }
+        Term::Power(inner) => collect_term(inner, free),
+    }
+}
+
+pub fn free_vars(formula: &Formula) -> BTreeSet<Name> {
+    let mut free = BTreeSet::new();
+    collect(formula, &mut free);
+    free
+}
+
+fn collect(formula: &Formula, free: &mut BTreeSet<Name>) {
+    match formula {
+        Formula::Atom(atom) => collect_atom(atom, free),
+        Formula::Not(inner) => collect(inner, free),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            collect(a, free);
+            collect(b, free);
+        }
+        Formula::All(bind) | Formula::Some(bind) => collect_bind(bind, free),
+    }
+}
+
+fn collect_bind(bind: &Bind, free: &mut BTreeSet<Name>) {
+    collect_term(&bind.set, free);
+    let mut inner = BTreeSet::new();
+    collect(&bind.body, &mut inner);
+    inner.remove(&bind.var);
+    free.extend(inner);
+}
+
+fn collect_atom(atom: &Atom, free: &mut BTreeSet<Name>) {
+    match atom {
+        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+            collect_term(a, free);
+            collect_term(b, free);
+        }
+        Atom::Call(_, args) => {
+            for arg in args {
+                collect_term(arg, free);
+            }
+        }
+        Atom::Falsum => {}
+    }
+}
+
+/// Every name the substitution engine may invent, so a bound name never collides with one.
+#[derive(Default)]
+pub struct Fresh {
+    used: BTreeSet<Name>,
+}
+
+impl Fresh {
+    pub fn seed(&mut self, names: impl IntoIterator<Item = Name>) {
+        self.used.extend(names);
+    }
+
+    fn next(&mut self, base: &str) -> Name {
+        let mut index = 0;
+        loop {
+            let candidate = format!("{base}#{index}");
+            if self.used.insert(candidate.clone()) {
+                return candidate;
+            }
+            index += 1;
+        }
+    }
+}
+
+/// Replace the free variable `hole` by `to`, renaming bound variables that would capture a name
+/// of `to`.
+pub fn substitute(formula: &Formula, hole: &str, to: &Term, fresh: &mut Fresh) -> Formula {
+    fresh.seed(term_vars(to));
+    fresh.seed(free_vars(formula));
+    subst_formula(formula, hole, to, fresh)
+}
+
+pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
+    fresh.seed(term_vars(to));
+    fresh.seed(term_vars(term));
+    subst_term(term, hole, to, fresh)
+}
+
+fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
+    match term {
+        Term::Var(name) if name == hole => to.clone(),
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Int(value) => Term::Int(*value),
+        Term::Ints => Term::Ints,
+        Term::Empty => Term::Empty,
+        Term::Add(a, b) => Term::Add(
+            subst_term(a, hole, to, fresh).boxed(),
+            subst_term(b, hole, to, fresh).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            subst_term(a, hole, to, fresh).boxed(),
+            subst_term(b, hole, to, fresh).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            subst_term(a, hole, to, fresh).boxed(),
+            subst_term(b, hole, to, fresh).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            subst_term(a, hole, to, fresh).boxed(),
+            subst_term(b, hole, to, fresh).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            subst_term(a, hole, to, fresh).boxed(),
+            subst_term(b, hole, to, fresh).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(subst_term(inner, hole, to, fresh).boxed()),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(subst_bind(bind, hole, to, fresh))),
+    }
+}
+
+fn subst_bind(bind: &Bind, hole: &str, to: &Term, fresh: &mut Fresh) -> Bind {
+    let set = subst_term(&bind.set, hole, to, fresh);
+    if bind.var == hole {
+        return Bind {
+            var: bind.var.clone(),
+            set,
+            body: bind.body.clone(),
+        };
+    }
+    let mut var = bind.var.clone();
+    let mut body = bind.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    Bind {
+        var,
+        set,
+        body: subst_formula(&body, hole, to, fresh).boxed(),
+    }
+}
+
+fn subst_formula(formula: &Formula, hole: &str, to: &Term, fresh: &mut Fresh) -> Formula {
+    match formula {
+        Formula::Atom(atom) => Formula::Atom(subst_atom(atom, hole, to, fresh)),
+        Formula::Not(inner) => Formula::Not(subst_formula(inner, hole, to, fresh).boxed()),
+        Formula::And(a, b) => Formula::And(
+            subst_formula(a, hole, to, fresh).boxed(),
+            subst_formula(b, hole, to, fresh).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            subst_formula(a, hole, to, fresh).boxed(),
+            subst_formula(b, hole, to, fresh).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            subst_formula(a, hole, to, fresh).boxed(),
+            subst_formula(b, hole, to, fresh).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(subst_bind(bind, hole, to, fresh)),
+        Formula::Some(bind) => Formula::Some(subst_bind(bind, hole, to, fresh)),
+    }
+}
+
+fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
+    match atom {
+        Atom::Eq(a, b) => Atom::Eq(
+            subst_term(a, hole, to, fresh),
+            subst_term(b, hole, to, fresh),
+        ),
+        Atom::Lt(a, b) => Atom::Lt(
+            subst_term(a, hole, to, fresh),
+            subst_term(b, hole, to, fresh),
+        ),
+        Atom::In(a, b) => Atom::In(
+            subst_term(a, hole, to, fresh),
+            subst_term(b, hole, to, fresh),
+        ),
+        Atom::Call(name, args) => Atom::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| subst_term(arg, hole, to, fresh))
+                .collect(),
+        ),
+        Atom::Falsum => Atom::Falsum,
+    }
+}
+
+/// Replace every `name(args)` by `body`, with `arg` in the place of the body's one free variable.
+pub fn substitute_predicate(
+    formula: &Formula,
+    name: &str,
+    body: &Formula,
+    fresh: &mut Fresh,
+) -> Result<Formula, String> {
+    if mentions(formula, name) && free_vars(body).len() != 1 {
+        return Err(format!(
+            "the argument for {name} must have exactly one free variable, not {}",
+            free_vars(body).len()
+        ));
+    }
+    Ok(walk_predicate(formula, name, body, fresh))
+}
+
+/// Whether the formula applies `name` to arguments.
+pub fn mentions(formula: &Formula, name: &str) -> bool {
+    match formula {
+        Formula::Atom(Atom::Call(called, _)) => called == name,
+        Formula::Atom(_) => false,
+        Formula::Not(inner) => mentions(inner, name),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            mentions(a, name) || mentions(b, name)
+        }
+        Formula::All(bind) | Formula::Some(bind) => mentions(&bind.body, name),
+    }
+}
+
+fn walk_predicate(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
+    match formula {
+        Formula::Atom(Atom::Call(called, args)) if called == name && args.len() == 1 => {
+            let hole = free_vars(body)
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| "x".to_owned());
+            substitute(body, &hole, &args[0], fresh)
+        }
+        Formula::Atom(_) => formula.clone(),
+        Formula::Not(inner) => Formula::Not(walk_predicate(inner, name, body, fresh).boxed()),
+        Formula::And(a, b) => Formula::And(
+            walk_predicate(a, name, body, fresh).boxed(),
+            walk_predicate(b, name, body, fresh).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            walk_predicate(a, name, body, fresh).boxed(),
+            walk_predicate(b, name, body, fresh).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            walk_predicate(a, name, body, fresh).boxed(),
+            walk_predicate(b, name, body, fresh).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(Bind {
+            var: bind.var.clone(),
+            set: bind.set.clone(),
+            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+        }),
+        Formula::Some(bind) => Formula::Some(Bind {
+            var: bind.var.clone(),
+            set: bind.set.clone(),
+            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+        }),
+    }
+}

@@ -1,0 +1,4 @@
+lemma Out_of_order:
+  prove: 0 < 1
+  proof:
+    2. 0 < 1 by arith

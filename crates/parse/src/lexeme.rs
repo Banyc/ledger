@@ -1,0 +1,123 @@
+use winnow::ModalResult;
+use winnow::error::{ContextError, ErrMode};
+
+/// The one refusal every parser here raises: no consumption, no commitment, so an enclosing
+/// alternative can try another shape at the same offset.
+pub fn refuse<T>() -> ModalResult<T> {
+    Err(ErrMode::Backtrack(ContextError::new()))
+}
+
+/// Words that cannot be an identifier, so the grammar never needs a lookahead for them.
+pub const KEYWORDS: [&str; 19] = [
+    "def",
+    "lemma",
+    "given",
+    "prove",
+    "proof",
+    "by",
+    "end",
+    "intro",
+    "suppose",
+    "witness",
+    "assumed",
+    "from",
+    "all",
+    "some",
+    "in",
+    "false",
+    "true",
+    "power_set",
+    "Z",
+];
+
+/// Skip whitespace and `#` comments.
+pub fn ws(input: &mut &str) -> ModalResult<()> {
+    loop {
+        let rest = input.trim_start();
+        *input = rest;
+        match rest.strip_prefix('#') {
+            Some(after) => {
+                let end = after.find('\n').unwrap_or(after.len());
+                *input = &after[end..];
+            }
+            None => return Ok(()),
+        }
+    }
+}
+
+fn boundary(rest: &str) -> bool {
+    rest.chars()
+        .next()
+        .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+}
+
+/// A word with a boundary after it.
+pub fn keyword(input: &mut &str, word: &str) -> ModalResult<()> {
+    ws(input)?;
+    match input.strip_prefix(word) {
+        Some(rest) if boundary(rest) => {
+            *input = rest;
+            Ok(())
+        }
+        _ => refuse(),
+    }
+}
+
+/// Punctuation: no boundary check, since symbols are never a prefix of an identifier.
+pub fn symbol(input: &mut &str, text: &str) -> ModalResult<()> {
+    ws(input)?;
+    match input.strip_prefix(text) {
+        Some(rest) => {
+            *input = rest;
+            Ok(())
+        }
+        None => refuse(),
+    }
+}
+
+pub fn ident(input: &mut &str) -> ModalResult<String> {
+    ws(input)?;
+    let taken: String = input
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    let starts = taken
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_');
+    if !starts || KEYWORDS.contains(&taken.as_str()) {
+        return refuse();
+    }
+    *input = &input[taken.len()..];
+    Ok(taken)
+}
+
+pub fn decimal(input: &mut &str) -> ModalResult<u32> {
+    ws(input)?;
+    let digits: String = input.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return refuse();
+    }
+    let value = digits
+        .parse()
+        .map_err(|_| ErrMode::Cut(ContextError::new()))?;
+    *input = &input[digits.len()..];
+    Ok(value)
+}
+
+pub fn integer(input: &mut &str) -> ModalResult<i64> {
+    ws(input)?;
+    let negative = input.strip_prefix('-').is_some();
+    if negative {
+        *input = &input[1..];
+    }
+    let digits: String = input.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return refuse();
+    }
+    let value: i64 = digits
+        .parse()
+        .map_err(|_| ErrMode::Cut(ContextError::new()))?;
+    *input = &input[digits.len()..];
+    Ok(if negative { -value } else { value })
+}

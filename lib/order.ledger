@@ -1,0 +1,32 @@
+def Subset(A, B) = all x in A: x in B
+
+def Le(a, b) = a < b || a = b
+
+lemma Subset_refl(A):
+  prove: Subset(A, A)
+  proof:
+    1. all x in A: x in A by all_intro
+      intro x in A
+      1. x in A by hypothesis(assumed 1)
+      end
+
+lemma Subset_id(A):
+  prove: Subset(A, A)
+  proof:
+    1. Subset(A, A) by Subset_refl(A = A)
+
+lemma Zero_lt_one:
+  prove: 0 < 1
+  proof:
+    1. 0 < 1 by arith
+
+lemma One_lt_two:
+  prove: 1 < 1 + 1
+  proof:
+    1. 1 < 1 + 1 by arith
+
+lemma Le_zero_zero:
+  prove: Le(0, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 < 0 || 0 = 0 by or_intro_r(1)

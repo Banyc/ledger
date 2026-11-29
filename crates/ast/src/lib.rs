@@ -1,0 +1,17 @@
+//! The wire language: what a `.ledger` source says, before anything is sorted or checked. A name
+//! is a `String`; a step's number is the number the file wrote. The kernel is the only reader that
+//! validates, so a node here may describe an ill-sorted statement.
+
+pub mod decl;
+pub mod formula;
+pub mod term;
+
+pub use decl::{
+    Argument, Block, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref, Rule,
+    Step, Value,
+};
+pub use formula::{Atom, Bind, Formula};
+pub use term::Term;
+
+/// An identifier as written. Interning is a parser concern, not a wire-format one.
+pub type Name = String;

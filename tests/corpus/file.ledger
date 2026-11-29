@@ -1,0 +1,22 @@
+def Subset(A, B) = all x in A: x in B
+
+lemma Subset_refl(A):
+  prove: Subset(A, A)
+  proof:
+    1. all x in A: x in A by all_intro
+      intro x in A
+      1. x in A by hypothesis(assumed 1)
+      end
+
+lemma Same_set(A):
+  prove: A = A
+  proof:
+    1. all x in A: x in A by all_intro
+      intro x in A
+      1. x in A by hypothesis(assumed 1)
+      end
+    2. all x in A: x in A by all_intro
+      intro x in A
+      1. x in A by hypothesis(assumed 1)
+      end
+    3. A = A by set_ext(1, 2)

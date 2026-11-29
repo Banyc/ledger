@@ -1,0 +1,66 @@
+use std::process::Command;
+
+fn run(arguments: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_ledger"))
+        .args(arguments)
+        .output()
+        .expect("the binary runs");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    (output.status.code().unwrap_or(-1), text)
+}
+
+fn fixture(name: &str) -> String {
+    format!("{}/../../tests/corpus/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+fn library() -> String {
+    format!("{}/../../lib/order.ledger", env!("CARGO_MANIFEST_DIR"))
+}
+
+#[test]
+fn a_proved_file_is_accepted() {
+    let (code, text) = run(&["check", &fixture("file.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+}
+
+#[test]
+fn the_library_checks() {
+    let (code, text) = run(&["check", &library()]);
+    assert_eq!(code, 0, "{text}");
+}
+
+#[test]
+fn a_false_step_is_refused() {
+    let (code, text) = run(&["check", &fixture("tampered.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("arith does not decide"), "{text}");
+}
+
+#[test]
+fn a_step_out_of_order_is_refused() {
+    let (code, text) = run(&["check", &fixture("numbering.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("step 0 comes before step 2"), "{text}");
+}
+
+#[test]
+fn a_block_on_a_rule_that_reads_none_is_refused() {
+    let (code, text) = run(&["check", &fixture("unsupported.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("and_intro reads no nested proof"), "{text}");
+}
+
+#[test]
+fn a_missing_file_exits_through_the_platform() {
+    let (code, text) = run(&["check", &fixture("absent.ledger")]);
+    assert_eq!(code, 2, "{text}");
+}
+
+#[test]
+fn a_macro_that_mentions_itself_is_refused() {
+    let (code, text) = run(&["check", &fixture("recursive.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("mentions itself"), "{text}");
+}
