@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ast::{Atom, Bind, Term};
 use ast::{Block, Decl, Formula, Justification, Lemma, Opening, Proof, Ref, Rule, Step};
 
@@ -5,7 +7,7 @@ use crate::arith;
 use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, free_vars, substitute, substitute_predicate};
+use crate::subst::{Fresh, free_vars, replace_term, substitute, substitute_predicate};
 
 /// Which declaration a report is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,25 +44,21 @@ pub fn check_file(declarations: &[Decl]) -> Vec<Report> {
 struct Frame {
     scope: Scope,
     steps: Vec<Formula>,
-    outer: Vec<Formula>,
+    visible: BTreeMap<u32, Formula>,
     assumed: Vec<Formula>,
 }
 
 impl Frame {
     fn fact(&self, reference: &Ref) -> Result<&Formula, String> {
         match reference {
-            Ref::Given(number) => self
-                .outer
-                .get(*number as usize - 1)
-                .ok_or_else(|| format!("given {number} is not in scope")),
             Ref::Assumed(number) => self
                 .assumed
                 .get(*number as usize - 1)
                 .ok_or_else(|| format!("assumption {number} is not in scope")),
-            Ref::Step(number) => self
-                .steps
-                .get(*number as usize - 1)
-                .ok_or_else(|| format!("step {number} is not in scope yet")),
+            Ref::Given(number) | Ref::Step(number) => self
+                .visible
+                .get(number)
+                .ok_or_else(|| format!("step {number} is not in scope")),
         }
     }
 }
@@ -117,19 +115,26 @@ impl Checker {
             path: Vec::new(),
         };
         let scope = bind_params(lemma, &mut self.sorts);
-        let mut outer = Vec::new();
-        for given in &lemma.given {
+        let mut visible = BTreeMap::new();
+        for (index, given) in lemma.given.iter().enumerate() {
+            if given.number as usize != index + 1 {
+                return Err(Refusal {
+                    site: site.clone(),
+                    reason: format!("premise {} comes before premise {}", index, given.number),
+                });
+            }
             let formula = self.statement(&given.formula, &scope, &site)?;
-            outer.push(formula);
+            visible.insert(given.number, formula);
         }
+        let mut next = lemma.given.len() as u32 + 1;
         let goal = self.statement(&lemma.prove, &scope, &site)?;
         let mut frame = Frame {
             scope,
             steps: Vec::new(),
-            outer,
+            visible,
             assumed: Vec::new(),
         };
-        self.replay(&lemma.proof, &mut frame, &site)?;
+        self.replay(&lemma.proof, &mut frame, &mut next, &site)?;
         let reached = frame.steps.last().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
@@ -158,7 +163,13 @@ impl Checker {
         Ok(normalized)
     }
 
-    fn replay(&mut self, proof: &Proof, frame: &mut Frame, site: &Site) -> Result<(), Refusal> {
+    fn replay(
+        &mut self,
+        proof: &Proof,
+        frame: &mut Frame,
+        next: &mut u32,
+        site: &Site,
+    ) -> Result<(), Refusal> {
         for step in &proof.steps {
             let here = Site {
                 unit: site.unit.clone(),
@@ -168,15 +179,20 @@ impl Checker {
                     path
                 },
             };
-            let count = frame.steps.len() as u32;
-            if step.number != count + 1 {
+            if step.number != *next {
                 return Err(Refusal {
                     site: here,
-                    reason: format!("step {count} comes before step {}", step.number),
+                    reason: format!(
+                        "step {number} comes where step {} belongs",
+                        *next,
+                        number = step.number
+                    ),
                 });
             }
+            *next += 1;
             let statement = self.statement(&step.statement, &frame.scope, &here)?;
-            self.justify(step, &statement, frame, &here)?;
+            self.justify(step, &statement, frame, next, &here)?;
+            frame.visible.insert(step.number, statement.clone());
             frame.steps.push(statement);
         }
         Ok(())
@@ -187,6 +203,7 @@ impl Checker {
         step: &Step,
         statement: &Formula,
         frame: &Frame,
+        next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
         let refused = |reason: String| Refusal {
@@ -199,8 +216,8 @@ impl Checker {
                 refs,
                 arguments,
             } => self.cite(lemma, refs, arguments, statement, frame, site),
-            Justification::Block { rule, refs, blocks } => {
-                self.block_rule(*rule, refs, blocks, statement, frame, site)
+            Justification::Block { rule, .. } => {
+                self.block_rule(*rule, step, statement, frame, next, site)
             }
             Justification::Rule { rule, refs, terms } => self
                 .plain_rule(*rule, refs, terms, statement, frame)
@@ -221,6 +238,88 @@ impl Checker {
                 .ok_or_else(|| format!("{rule} needs a reference at position {}", index + 1))
         };
         match rule {
+            Rule::ZIn => match statement {
+                Formula::Atom(Atom::In(_, set)) if *set == Term::Ints => Ok(()),
+                _ => Err("z_in concludes `t in Z`".to_owned()),
+            },
+            Rule::Duality => {
+                let fact = frame.fact(atmosphere(0)?)?.clone();
+                let dual = dual_of(&fact)
+                    .ok_or_else(|| format!("duality needs a quantified fact, not `{fact}`"))?;
+                self.same(&dual, statement, "the dual of the cited fact")
+            }
+            Rule::EqSubst => {
+                let equality = frame.fact(atmosphere(0)?)?.clone();
+                let subject = frame.fact(atmosphere(1)?)?.clone();
+                let Formula::Atom(Atom::Eq(left, right)) = equality else {
+                    return Err(format!("eq_subst needs an equality, not `{equality}`"));
+                };
+                let mut fresh = Fresh::default();
+                let forwards = replace_term(&subject, &left, &right, &mut fresh);
+                let mut fresh = Fresh::default();
+                let backwards = replace_term(&subject, &right, &left, &mut fresh);
+                let replaced = if self.env.normalize(&forwards)? == *statement {
+                    forwards
+                } else {
+                    backwards
+                };
+                self.same(
+                    &replaced,
+                    statement,
+                    "the statement with the equal term replaced",
+                )
+            }
+            Rule::Classical => {
+                let fact = frame.fact(atmosphere(0)?)?.clone();
+                let Formula::Not(inner) = &fact else {
+                    return Err(format!("classical needs a double negation, not `{fact}`"));
+                };
+                let Formula::Not(core) = inner.as_ref() else {
+                    return Err(format!("classical needs a double negation, not `{fact}`"));
+                };
+                self.same(core, statement, "the statement under two negations")
+            }
+            Rule::ComprehendIn => {
+                let Formula::Atom(Atom::In(element, set)) = statement else {
+                    return Err("comprehend_in concludes `t in {x in a: F}`".to_owned());
+                };
+                let Term::Comprehend(bind) = set else {
+                    return Err(format!("comprehend_in needs a comprehension, not `{set}`"));
+                };
+                let inside = frame.fact(atmosphere(0)?)?.clone();
+                self.same(
+                    &Formula::Atom(Atom::In(element.clone(), bind.set.clone())),
+                    &inside,
+                    "the element is in the underlying set",
+                )?;
+                let mut fresh = Fresh::default();
+                let condition = substitute(&bind.body, &bind.var, element, &mut fresh);
+                self.same(
+                    &condition,
+                    &frame.fact(atmosphere(1)?)?.clone(),
+                    "the condition",
+                )
+            }
+            Rule::ComprehendOut => {
+                let fact = frame.fact(atmosphere(0)?)?.clone();
+                let Formula::Atom(Atom::In(element, set)) = fact else {
+                    return Err(format!("comprehend_out needs `t in {{..}}`, not `{fact}`"));
+                };
+                let Term::Comprehend(bind) = &set else {
+                    return Err(format!("comprehend_out needs a comprehension, not `{set}`"));
+                };
+                let mut fresh = Fresh::default();
+                let condition = substitute(&bind.body, &bind.var, &element, &mut fresh);
+                let both = Formula::And(
+                    Formula::Atom(Atom::In(element, bind.set.clone())).boxed(),
+                    condition.boxed(),
+                );
+                self.same(
+                    &both,
+                    statement,
+                    "the underlying membership and the condition",
+                )
+            }
             Rule::Hypothesis => {
                 let fact = frame.fact(atmosphere(0)?)?;
                 self.same(fact, statement, "the cited fact")?;
@@ -302,7 +401,13 @@ impl Checker {
                     .first()
                     .ok_or_else(|| "some_intro needs a witness in `[...]`".to_owned())?
                     .clone();
-                let fact = frame.fact(atmosphere(0)?)?.clone();
+                let inside = frame.fact(atmosphere(0)?)?.clone();
+                self.same(
+                    &Formula::Atom(Atom::In(witness.clone(), bind.set.clone())),
+                    &inside,
+                    "the witness is in the set",
+                )?;
+                let fact = frame.fact(atmosphere(1)?)?.clone();
                 let mut fresh = Fresh::default();
                 let instance = substitute(&bind.body, &bind.var, &witness, &mut fresh);
                 self.same(&instance, &fact, "the instance the witness satisfies")
@@ -327,11 +432,16 @@ impl Checker {
                 _ => Err("eq_refl states `t = t` for one term `t`".to_owned()),
             },
             Rule::Arith => {
-                if arith::valid(statement) {
+                let hypotheses = refs
+                    .iter()
+                    .map(|reference| frame.fact(reference).cloned())
+                    .collect::<Result<Vec<_>, _>>()?;
+                if arith::entails(&hypotheses, statement) {
                     Ok(())
                 } else {
                     Err(format!(
-                        "arith does not decide `{statement}`: the difference must cancel to a constant"
+                        "arith does not decide `{statement}` from {hypotheses_len} premise(s)",
+                        hypotheses_len = hypotheses.len()
                     ))
                 }
             }
@@ -340,9 +450,29 @@ impl Checker {
                     .first()
                     .ok_or_else(|| "well_ordering needs the set in `[...]`".to_owned())?
                     .clone();
+                let set = self.env.normalize_term(&set)?;
                 let empty = Formula::Atom(Atom::Eq(set.clone(), Term::Empty));
                 let fact = frame.fact(atmosphere(0)?)?.clone();
                 self.same(&Formula::Not(empty.boxed()), &fact, "the set is nonempty")?;
+                let bounded = frame.fact(atmosphere(1)?)?.clone();
+                let Formula::All(inside) = &bounded else {
+                    return Err(format!(
+                        "well_ordering needs `all v in {set}: 0 < v || 0 = v`, not `{bounded}`"
+                    ));
+                };
+                if inside.set != set {
+                    return Err(format!(
+                        "well_ordering bounds `{set}` and the premise ranges over `{}`",
+                        inside.set
+                    ));
+                }
+                let own = Term::Var(inside.var.clone());
+                let zero = Term::Int(0);
+                let floor = Formula::Or(
+                    Formula::Atom(Atom::Lt(zero.clone(), own.clone())).boxed(),
+                    Formula::Atom(Atom::Eq(zero, own)).boxed(),
+                );
+                self.same(&floor, &inside.body, "the set inside Z>=0")?;
                 let bound = "m".to_owned();
                 let other = "n".to_owned();
                 let least = Formula::All(Bind {
@@ -398,12 +528,21 @@ impl Checker {
     fn block_rule(
         &mut self,
         rule: Rule,
-        refs: &[Ref],
-        blocks: &[Block],
+        step: &Step,
         statement: &Formula,
         frame: &Frame,
+        next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
+        let (refs, blocks) = match &step.justification {
+            Justification::Block { refs, blocks, .. } => (refs.as_slice(), blocks.as_slice()),
+            _ => {
+                return Err(Refusal {
+                    site: site.clone(),
+                    reason: format!("{rule} reads a nested proof"),
+                });
+            }
+        };
         let refused = |reason: String| Refusal {
             site: site.clone(),
             reason,
@@ -422,6 +561,7 @@ impl Checker {
                     frame,
                     frame.scope.clone(),
                     vec![assumed.clone()],
+                    next,
                     site,
                 )?;
                 self.same(
@@ -444,6 +584,7 @@ impl Checker {
                     frame,
                     frame.scope.clone(),
                     vec![assumed.clone()],
+                    next,
                     site,
                 )?;
                 self.same(
@@ -464,19 +605,20 @@ impl Checker {
                         "all_intro opens with `intro <x> in <set>`".to_owned(),
                     ));
                 };
+                let set = self.env.normalize_term(set).map_err(refused)?;
                 let Formula::All(bind) = statement else {
                     return Err(refused("all_intro concludes an `all` statement".to_owned()));
                 };
-                if bind.var != *var || bind.set != *set {
+                if bind.set != set {
                     return Err(refused(format!(
                         "all_intro introduces `{var} in {set}` and states `{bind}`"
                     )));
                 }
-                let element = self.element(set, &frame.scope, site)?;
+                let element = self.element(&set, &frame.scope, site)?;
                 let mut child = frame.scope.clone();
                 child.bind(var.clone(), element);
                 let membership = Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()));
-                let reached = self.nested(block, frame, child, vec![membership], site)?;
+                let reached = self.nested(block, frame, child, vec![membership], next, site)?;
                 self.same(&reached, &bind.body, "the body at the introduced variable")
                     .map_err(refused)
             }
@@ -500,15 +642,21 @@ impl Checker {
                 let Formula::Some(bind) = frame.fact(reference).map_err(refused)?.clone() else {
                     return Err(refused("some_elim needs a `some` fact".to_owned()));
                 };
-                if bind.var != *var || bind.set != *set {
+                let set = self.env.normalize_term(set).map_err(refused)?;
+                if bind.set != set {
                     return Err(refused(format!(
                         "some_elim introduces `{var} in {set}` and the fact binds `{bind}`"
                     )));
                 }
-                let element = self.element(set, &frame.scope, site)?;
+                let element = self.element(&set, &frame.scope, site)?;
                 let mut child = frame.scope.clone();
                 child.bind(var.clone(), element);
-                let reached = self.nested(block, frame, child, vec![(*bind.body).clone()], site)?;
+                let membership = Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()));
+                let mut fresh = Fresh::default();
+                let instance =
+                    substitute(&bind.body, &bind.var, &Term::Var(var.clone()), &mut fresh);
+                let reached =
+                    self.nested(block, frame, child, vec![membership, instance], next, site)?;
                 if escapes(statement, std::slice::from_ref(var)) {
                     return Err(refused(format!(
                         "the goal `{statement}` mentions the witness {var}"
@@ -537,7 +685,7 @@ impl Checker {
                     self.same(&assumed, &side, "the case's assumption")
                         .map_err(refused)?;
                     let reached =
-                        self.nested(block, frame, frame.scope.clone(), vec![assumed], site)?;
+                        self.nested(block, frame, frame.scope.clone(), vec![assumed], next, site)?;
                     self.same(&reached, statement, "the goal in this case")
                         .map_err(refused)?;
                 }
@@ -563,19 +711,25 @@ impl Checker {
         frame: &Frame,
         scope: Scope,
         extra: Vec<Formula>,
+        next: &mut u32,
         site: &Site,
     ) -> Result<Formula, Refusal> {
-        let mut outer = frame.outer.clone();
-        outer.extend(frame.steps.clone());
-        let mut assumed = extra;
+        let mut assumed = extra
+            .iter()
+            .map(|formula| self.env.normalize(formula))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })?;
         assumed.extend(frame.assumed.clone());
         let mut child = Frame {
             scope,
             steps: Vec::new(),
-            outer,
+            visible: frame.visible.clone(),
             assumed,
         };
-        self.replay(&block.proof, &mut child, site)?;
+        self.replay(&block.proof, &mut child, next, site)?;
         child.steps.last().cloned().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the nested proof has no steps".to_owned(),
@@ -661,6 +815,8 @@ impl Checker {
     }
 
     fn same(&self, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
+        let left = self.env.normalize(left)?;
+        let right = self.env.normalize(right)?;
         if left == right {
             return Ok(());
         }
@@ -678,5 +834,24 @@ fn declaration_name(declaration: &Decl) -> String {
     match declaration {
         Decl::Def(def) => def.name.clone(),
         Decl::Lemma(lemma) => lemma.name.clone(),
+    }
+}
+
+/// The other witness of a quantifier: `!(all x in a: F)` is `some x in a: !F` and back.
+fn dual_of(formula: &Formula) -> Option<Formula> {
+    let negated = |bind: &Bind| Bind {
+        var: bind.var.clone(),
+        set: bind.set.clone(),
+        body: Formula::Not(bind.body.clone()).boxed(),
+    };
+    match formula {
+        Formula::Not(inner) => match inner.as_ref() {
+            Formula::All(bind) => Some(Formula::Some(negated(bind))),
+            Formula::Some(bind) => Some(Formula::All(negated(bind))),
+            _ => None,
+        },
+        Formula::All(bind) => Some(Formula::Not(Formula::Some(negated(bind)).boxed())),
+        Formula::Some(bind) => Some(Formula::Not(Formula::All(negated(bind)).boxed())),
+        _ => None,
     }
 }

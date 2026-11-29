@@ -88,6 +88,7 @@ impl Env {
                 }
                 self.normalize(&body)
             }
+            Formula::Atom(Atom::In(_, set)) if *set == Term::Empty => Ok(Formula::falsum()),
             Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom)?)),
             Formula::Not(inner) => Ok(Formula::Not(self.normalize(inner)?.boxed())),
             Formula::And(a, b) => Ok(Formula::And(

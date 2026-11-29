@@ -73,7 +73,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Twenty rules, and each one either reads statements or replays a nested proof.
+Twenty-six rules, and each one either reads statements or replays a nested proof.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -86,15 +86,21 @@ Twenty rules, and each one either reads statements or replays a nested proof.
 | `or_elim` | `P \|\| Q`, two blocks `suppose P` / `suppose Q`, each ending at `G` | `G` |
 | `all_intro` | block `intro x in a` ending at `F(x)` | `all x in a: F(x)` |
 | `all_elim` | `all x in a: F(x)`, `t in a`, instance `t` | `F(t)` |
-| `some_intro` | `F(t)`, witness `t` | `some x in a: F(x)` |
+| `some_intro` | `t in a`, `F(t)`, witness `t` | `some x in a: F(x)` |
 | `some_elim` | `some x in a: F(x)`, block `witness x in a from n` ending at `G` | `G`, if `G` omits `x` |
 | `not_intro` | block `suppose P` ending at `false` | `!P` |
 | `not_elim` | `P`, `!P` | `false` |
 | `ex_falso` | `false` | any statement |
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
-| `arith` | — | a linear fact that cancels to a constant |
-| `well_ordering` | `!(a = {})`, the set `a` | `some m in a: all n in a: m < n \|\| m = n` |
+| `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
+| `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
+| `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
+| `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
+| `classical` | `!!P` | `P` |
+| `arith` | constraints on one integer | a constraint the premises entail |
+| `z_in` | — | `t in Z` |
+| `well_ordering` | `!(a = {})`, `all v in a: 0 < v \|\| 0 = v` | `some m in a: all n in a: m < n \|\| m = n` |
 
 `well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
 than assumed. Every other entry is a rule of inference, so the trusted base is the rule list plus
@@ -104,10 +110,11 @@ this one axiom.
 
 Two kinds of justification are not theorems and so are not in the language:
 
-- **Computation.** `arith` decides `a < b` and `a = b` by cancelling the difference to a constant.
-  It is an oracle, not a lemma: no finite proof of "this difference is a negative constant" is
-  shorter than the cancellation, and the cancellation is code. `arith` is therefore a primitive, and
-  the statement it decides is written out by the user.
+- **Computation.** `arith` reads each premise and the goal as a constraint on one integer and
+  decides whether the premise interval entails the goal. It is an oracle, not a lemma: a proof of
+  "these bounds leave no integer above `k`" is the bound arithmetic itself, and that arithmetic is
+  code. It is therefore a primitive, and the statement, and the premises it uses, are written by the
+  user.
 - **Syntax.** Parsing, printing, and the check that a script is a script. Reading is not a fact
   about numbers or sets, so no `.ledger` file can justify it.
 
@@ -144,18 +151,25 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 | `Zero_lt_one`, `One_lt_two` | lemma | `arith` |
 | `Le_zero_zero` | lemma | `eq_refl`, `or_intro_r` |
 
-The next entry is `Induction`, and it needs two rules the table does not yet have, for reasons that
-belong to the derivation and not to the build:
+`lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
+takes `P(0)` and `all n in Z>=0: P(n) => P(n + 1)`, and reaches `all n in Z>=0: P(n)` in
+thirty-eight steps.
 
-| needed | statement | why induction needs it |
-| --- | --- | --- |
-| duality | `!(all x in a: F) = (some x in a: !F)` | the proof's last move is `!some n in N: !P(n)`, and the goal is `all n in N: P(n)` |
-| congruence | `a = b && F[a] => F[b]` | replacing `l` by `l - 1` inside `P`, and `0` by `l` inside `P(0)`, are the two substitutions the contradiction turns on |
+| step | rule that carries it |
+| --- | --- |
+| `!G` becomes `some n in Z>=0: !P(n)` | `duality` |
+| the counterexample set is nonempty | `comprehend_in`, `eq_subst` on `F = {}`, `not_intro`, `some_elim` |
+| it lies inside `Z>=0`, so it has a least element | `all_intro`, `comprehend_out`, `well_ordering` |
+| `l != 0`, from `P(0)` and `!P(l)` | `or_elim`, `eq_subst`, `not_elim` |
+| `P(l - 1)`, or `l - 1` is a smaller counterexample | `arith`, `comprehend_in`, `all_elim`, `not_intro`, `classical` |
+| `P(l)` from the induction step, against `!P(l)` | `all_elim`, `modus_ponens`, `eq_subst`, `not_elim` |
+| `P(n)` for all `n`, from `!(!G)` | `classical` |
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
 of the product and of relation composition. Both are `.ledger` files, not Rust.
 
+## 5. Surface
 ## 5. Surface
 
 ```text
@@ -190,14 +204,14 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
-- A step's number is written by the file and required to be `1..=n` in order. The checker refuses a
-  gap, so the number a reference names and the number printed are one fact.
-- `given n` is the n-th premise of the enclosed lemma: stable, because premises are fixed before the
-  proof starts.
+- One counter runs over the whole lemma: the premises take `1..=k`, and every step, at any depth,
+  takes the next number. The number is written by the file and required to equal the counter, so the
+  number a reference names and the number printed are one fact.
+- `n` names step `n`, wherever it sits. A step is in scope inside the blocks that enclose it and in
+  the blocks they enclose, and nowhere else, so a reference across sibling blocks is refused.
 - `assumed n` is the n-th assumption of the enclosed blocks, counted from the innermost block
   outward. A block's own `intro`/`suppose`/`witness` is therefore always `assumed 1`, and adding an
   earlier step never renumbers it.
-- `n` is the n-th step of the current block. An outer step is reachable as `given (premises + n)`.
 
 ## 6. Command line
 
@@ -220,17 +234,17 @@ Each of these is a refusal with a message, not a silent pass:
 | a `def` that mentions itself | `def R mentions itself` |
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
-| a step numbered out of order | `step n comes before step m` |
+| a step numbered out of order | `step n comes where step m belongs` |
 | a block under a rule that reads none | `<rule> reads no nested proof` |
 | a witness escaping its block | `the goal ... mentions the witness x` |
-| `arith` on a difference that keeps a variable | `the difference must cancel to a constant` |
+| `arith` on a difference that keeps two variables | `arith does not decide ...` |
+| `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
 
-Membership in a comprehension, `t in {x in a: F}`, is **not** reduced to `t in a && F[x := t]` in
-this build. The consequence is concrete: `0 in {n in Z: Le(0, n)}` cannot be proved yet, and the
-useful subset of `Z` (`{n in Z: Le(0, n)}`) is therefore not in the library. The reduction is one
-line of `normalize` and removes no rule; until it lands, a comprehension is a term nothing can enter.
+`t in {}` is `false`, so an empty set is refutable by having the membership in hand. A comprehension
+is entered and left only by `comprehend_in` and `comprehend_out`: no rewrite happens behind the
+user's back, so the `t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares.
 
 ## 8. Checks
 
@@ -248,6 +262,7 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | --- | --- | --- |
 | a proved file | `file.ledger` | exit `0`, `0 refused` |
 | the library itself | `lib/order.ledger` | exit `0` |
+| the derived induction | `lib/induction.ledger` | exit `0` |
 | a false step | `tampered.ledger` | exit `1`, the oracle named |
 | a step out of order | `numbering.ledger` | exit `1`, both numbers named |
 | a block under the wrong rule | `unsupported.ledger` | exit `1`, the rule named |

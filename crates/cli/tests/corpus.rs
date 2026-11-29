@@ -42,7 +42,7 @@ fn a_false_step_is_refused() {
 fn a_step_out_of_order_is_refused() {
     let (code, text) = run(&["check", &fixture("numbering.ledger")]);
     assert_eq!(code, 1, "{text}");
-    assert!(text.contains("step 0 comes before step 2"), "{text}");
+    assert!(text.contains("step 2 comes where step 1 belongs"), "{text}");
 }
 
 #[test]
@@ -63,4 +63,19 @@ fn a_macro_that_mentions_itself_is_refused() {
     let (code, text) = run(&["check", &fixture("recursive.ledger")]);
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("mentions itself"), "{text}");
+}
+
+#[test]
+fn a_derived_induction_checks() {
+    let path = format!("{}/../../lib/induction.ledger", env!("CARGO_MANIFEST_DIR"));
+    let (code, text) = run(&["check", &path]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Induction"), "{text}");
+}
+
+#[test]
+fn arith_refuses_what_the_premises_do_not_entail() {
+    let (code, text) = run(&["check", &fixture("entailment.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("arith does not decide `1 < l`"), "{text}");
 }

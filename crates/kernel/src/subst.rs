@@ -270,3 +270,101 @@ fn walk_predicate(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fre
         }),
     }
 }
+
+/// Replace every occurrence of the term `from` by `to`, renaming bound variables that would
+/// capture a name of `to`.
+pub fn replace_term(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) -> Formula {
+    fresh.seed(term_vars(to));
+    fresh.seed(free_vars(formula));
+    walk_replace(formula, from, to, fresh)
+}
+
+fn walk_replace(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) -> Formula {
+    match formula {
+        Formula::Atom(atom) => Formula::Atom(match atom {
+            Atom::Eq(a, b) => Atom::Eq(
+                replace_in_term(a, from, to, fresh),
+                replace_in_term(b, from, to, fresh),
+            ),
+            Atom::Lt(a, b) => Atom::Lt(
+                replace_in_term(a, from, to, fresh),
+                replace_in_term(b, from, to, fresh),
+            ),
+            Atom::In(a, b) => Atom::In(
+                replace_in_term(a, from, to, fresh),
+                replace_in_term(b, from, to, fresh),
+            ),
+            Atom::Call(name, args) => Atom::Call(
+                name.clone(),
+                args.iter()
+                    .map(|arg| replace_in_term(arg, from, to, fresh))
+                    .collect(),
+            ),
+            Atom::Falsum => Atom::Falsum,
+        }),
+        Formula::Not(inner) => Formula::Not(walk_replace(inner, from, to, fresh).boxed()),
+        Formula::And(a, b) => Formula::And(
+            walk_replace(a, from, to, fresh).boxed(),
+            walk_replace(b, from, to, fresh).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            walk_replace(a, from, to, fresh).boxed(),
+            walk_replace(b, from, to, fresh).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            walk_replace(a, from, to, fresh).boxed(),
+            walk_replace(b, from, to, fresh).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(replace_in_bind(bind, from, to, fresh)),
+        Formula::Some(bind) => Formula::Some(replace_in_bind(bind, from, to, fresh)),
+    }
+}
+
+fn replace_in_bind(bind: &Bind, from: &Term, to: &Term, fresh: &mut Fresh) -> Bind {
+    let set = replace_in_term(&bind.set, from, to, fresh);
+    let mut var = bind.var.clone();
+    let mut body = bind.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    Bind {
+        var,
+        set,
+        body: walk_replace(&body, from, to, fresh).boxed(),
+    }
+}
+
+fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Term {
+    if term == from {
+        return to.clone();
+    }
+    match term {
+        Term::Add(a, b) => Term::Add(
+            replace_in_term(a, from, to, fresh).boxed(),
+            replace_in_term(b, from, to, fresh).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            replace_in_term(a, from, to, fresh).boxed(),
+            replace_in_term(b, from, to, fresh).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            replace_in_term(a, from, to, fresh).boxed(),
+            replace_in_term(b, from, to, fresh).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            replace_in_term(a, from, to, fresh).boxed(),
+            replace_in_term(b, from, to, fresh).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            replace_in_term(a, from, to, fresh).boxed(),
+            replace_in_term(b, from, to, fresh).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(replace_in_term(inner, from, to, fresh).boxed()),
+        Term::Comprehend(bind) => {
+            Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
+        }
+        other => other.clone(),
+    }
+}

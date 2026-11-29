@@ -1,0 +1,5 @@
+lemma Too_strong(l):
+  given 1: 0 < l
+  prove: 1 < l
+  proof:
+    2. 1 < l by arith(1)

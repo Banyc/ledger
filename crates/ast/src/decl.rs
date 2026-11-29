@@ -137,11 +137,17 @@ pub enum Rule {
     SetExt,
     Arith,
     WellOrdering,
+    ZIn,
+    Duality,
+    EqSubst,
+    Classical,
+    ComprehendIn,
+    ComprehendOut,
 }
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 20] = [
+    pub const ALL: [Rule; 26] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -162,6 +168,12 @@ impl Rule {
         Rule::SetExt,
         Rule::Arith,
         Rule::WellOrdering,
+        Rule::ZIn,
+        Rule::Duality,
+        Rule::EqSubst,
+        Rule::Classical,
+        Rule::ComprehendIn,
+        Rule::ComprehendOut,
     ];
 
     /// The one spelling of a rule, shared by the parser and the printer.
@@ -187,6 +199,12 @@ impl Rule {
             Rule::SetExt => "set_ext",
             Rule::Arith => "arith",
             Rule::WellOrdering => "well_ordering",
+            Rule::ZIn => "z_in",
+            Rule::Duality => "duality",
+            Rule::EqSubst => "eq_subst",
+            Rule::Classical => "classical",
+            Rule::ComprehendIn => "comprehend_in",
+            Rule::ComprehendOut => "comprehend_out",
         }
     }
 

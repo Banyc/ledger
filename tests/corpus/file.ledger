@@ -5,7 +5,7 @@ lemma Subset_refl(A):
   proof:
     1. all x in A: x in A by all_intro
       intro x in A
-      1. x in A by hypothesis(assumed 1)
+      2. x in A by hypothesis(assumed 1)
       end
 
 lemma Same_set(A):
@@ -13,10 +13,10 @@ lemma Same_set(A):
   proof:
     1. all x in A: x in A by all_intro
       intro x in A
-      1. x in A by hypothesis(assumed 1)
+      2. x in A by hypothesis(assumed 1)
       end
-    2. all x in A: x in A by all_intro
+    3. all x in A: x in A by all_intro
       intro x in A
-      1. x in A by hypothesis(assumed 1)
+      4. x in A by hypothesis(assumed 1)
       end
-    3. A = A by set_ext(1, 2)
+    5. A = A by set_ext(1, 3)

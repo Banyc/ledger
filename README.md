@@ -5,14 +5,13 @@ produced it and the rows it read. The rule list is closed, and every convenience
 induction, transitive closure — is a `.ledger` file proved by that list.
 
 - `docs/shape.md` — the design: layers, primitives, the derivation policy, the refusals
-- `lib/order.ledger` — the derived library
+- `lib/order.ledger`, `lib/induction.ledger` — the derived library
 - `crates/` — `ast` (wire), `parse` (winnow), `kernel` (sorts, substitution, rules, replay), `cli` (clap)
 
 ```console
-$ cargo run -p cli -- check lib/order.ledger
-lib/order.ledger: ok   def   Subset
-…
+$ cargo run -p cli -- check lib/order.ledger lib/induction.ledger
 lib/order.ledger: 7 checked, 0 refused
+lib/induction.ledger: 2 checked, 0 refused
 ```
 
 ```text

@@ -7,7 +7,7 @@ use crate::lexeme::{ident, integer, keyword, refuse, symbol};
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
     let lhs = disjunction(input)?;
-    if keyword(input, "=>").is_err() {
+    if symbol(input, "=>").is_err() {
         return Ok(lhs);
     }
     let rhs = formula(input)?;
@@ -16,7 +16,7 @@ pub fn formula(input: &mut &str) -> ModalResult<Formula> {
 
 fn conjunction(input: &mut &str) -> ModalResult<Formula> {
     let mut lhs = unary(input)?;
-    while keyword(input, "&&").is_ok() {
+    while symbol(input, "&&").is_ok() {
         let rhs = unary(input)?;
         lhs = Formula::And(lhs.boxed(), rhs.boxed());
     }
@@ -25,7 +25,7 @@ fn conjunction(input: &mut &str) -> ModalResult<Formula> {
 
 fn disjunction(input: &mut &str) -> ModalResult<Formula> {
     let mut lhs = conjunction(input)?;
-    while keyword(input, "||").is_ok() {
+    while symbol(input, "||").is_ok() {
         let rhs = conjunction(input)?;
         lhs = Formula::Or(lhs.boxed(), rhs.boxed());
     }
@@ -33,7 +33,7 @@ fn disjunction(input: &mut &str) -> ModalResult<Formula> {
 }
 
 fn unary(input: &mut &str) -> ModalResult<Formula> {
-    if keyword(input, "!").is_ok() {
+    if symbol(input, "!").is_ok() {
         let inner = unary(input)?;
         return Ok(Formula::Not(inner.boxed()));
     }

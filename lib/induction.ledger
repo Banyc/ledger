@@ -1,0 +1,60 @@
+def Nonneg(n) = 0 < n || 0 = n
+
+lemma Induction(P/1):
+  given 1: P(0)
+  given 2: all n in {n in Z: Nonneg(n)}: P(n) => P(n + 1)
+  prove: all n in {n in Z: Nonneg(n)}: P(n)
+  proof:
+    3. !!(all n in {n in Z: Nonneg(n)}: P(n)) by not_intro
+      suppose !(all n in {n in Z: Nonneg(n)}: P(n))
+      4. some n in {n in Z: Nonneg(n)}: !P(n) by duality(assumed 1)
+      5. !({n in {n in Z: Nonneg(n)}: !P(n)} = {}) by some_elim(4)
+        witness k in {n in Z: Nonneg(n)} from 4
+        6. k in {n in {n in Z: Nonneg(n)}: !P(n)} by comprehend_in(assumed 1, assumed 2)
+        7. !({n in {n in Z: Nonneg(n)}: !P(n)} = {}) by not_intro
+          suppose {n in {n in Z: Nonneg(n)}: !P(n)} = {}
+          8. k in {} by eq_subst(assumed 1, 6)
+          end
+        end
+      9. all v in {n in {n in Z: Nonneg(n)}: !P(n)}: 0 < v || 0 = v by all_intro
+        intro v in {n in {n in Z: Nonneg(n)}: !P(n)}
+        10. v in {n in Z: Nonneg(n)} && !P(v) by comprehend_out(assumed 1)
+        11. v in {n in Z: Nonneg(n)} by and_elim_l(10)
+        12. v in Z && Nonneg(v) by comprehend_out(11)
+        13. 0 < v || 0 = v by and_elim_r(12)
+        end
+      14. some m in {n in {n in Z: Nonneg(n)}: !P(n)}: all n in {n in {n in Z: Nonneg(n)}: !P(n)}: m < n || m = n by well_ordering(5, 9) [{n in {n in Z: Nonneg(n)}: !P(n)}]
+      15. false by some_elim(14)
+        witness l in {n in {n in Z: Nonneg(n)}: !P(n)} from 14
+        16. l in {n in {n in Z: Nonneg(n)}: !P(n)} by hypothesis(assumed 1)
+        17. all n in {n in {n in Z: Nonneg(n)}: !P(n)}: l < n || l = n by hypothesis(assumed 2)
+        18. l in {n in Z: Nonneg(n)} && !P(l) by comprehend_out(16)
+        19. !P(l) by and_elim_r(18)
+        20. l in {n in Z: Nonneg(n)} by and_elim_l(18)
+        21. l in Z && Nonneg(l) by comprehend_out(20)
+        22. 0 < l || 0 = l by and_elim_r(21)
+        23. false by or_elim(22)
+          suppose 0 < l
+          24. 0 < l - 1 || 0 = l - 1 by arith(assumed 1)
+          25. l - 1 in Z by z_in
+          26. l - 1 in {n in Z: Nonneg(n)} by comprehend_in(25, 24)
+          27. !!P(l - 1) by not_intro
+            suppose !P(l - 1)
+            28. l - 1 in {n in {n in Z: Nonneg(n)}: !P(n)} by comprehend_in(26, assumed 1)
+            29. l < l - 1 || l = l - 1 by all_elim(17, 28) [l - 1]
+            30. false by arith(29)
+            end
+          31. P(l - 1) by classical(27)
+          32. P(l - 1) => P(l - 1 + 1) by all_elim(2, 26) [l - 1]
+          33. P(l - 1 + 1) by modus_ponens(31, 32)
+          34. l - 1 + 1 = l by arith
+          35. P(l) by eq_subst(34, 33)
+          36. false by not_elim(19, 35)
+          end
+          suppose 0 = l
+          37. !P(0) by eq_subst(assumed 1, 19)
+          38. false by not_elim(1, 37)
+          end
+        end
+      end
+    39. all n in {n in Z: Nonneg(n)}: P(n) by classical(3)
