@@ -30,6 +30,13 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 | S4 | the design records the extension | `docs/shape.md` | docs |
 | S5 | `Rat` and `Complex` as set constants, as `Z` is | `crates/ast/src/{term,lib}.rs`, `crates/parse/src/{lexeme,formula}.rs`, `crates/kernel/src/{sort,env,subst}.rs` | spine |
 | S6 | the number tower: `+ - *` embed the narrower operand | `crates/kernel/src/{sort,env,linear}.rs`, `tests/notes/arithmetic/complex.ledger` | spine |
+| S7 | `Formula::rename` renames a binder and not the terms under it | `crates/ast/src/formula.rs`, `tests/refusals/`, `crates/cli/tests/refusals.rs` | spine |
+
+## S7, found by the first pass
+
+- `Formula::rename` walks binders and leaves term occurrences alone, so a rename taken to avoid capture can leave a term naming the bound variable it was meant to free.
+- Capture avoidance that misses a term is unsound in the same way `walk_atom_term` was: nothing in the surface shows it, and a proof that relies on it reads correctly.
+- It predates this train and is not caused by it; it is in the inventory because a defect found is worked, not filed.
 
 ## S6, and why it is not optional
 
