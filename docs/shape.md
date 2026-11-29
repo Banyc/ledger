@@ -179,7 +179,7 @@ element rather than for `!(a = {})`, because an element is what an elimination h
 
 ### 2.5 What the language cannot derive: the trusted base
 
-A primitive is a named thing with an id and a kind. Two of the three kinds are held as one value of
+A primitive is a named thing with an id and a kind. Two of the four kinds are held as one value of
 a closed enum in `kernel/src/primitives`: that enum is the only list of the built-in ones,
 `ledger primitives` prints it, and §10 has one row per id. Every built-in primitive is one of two
 kinds, and the kind is part of the enum:
@@ -199,12 +199,19 @@ and the premises a decision is asked about, are written by the user.
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.
 
-A `symbol` is the third kind, and the only one a file holds rather than the enum: it is trusted to
-denote a function of exactly the signature it is declared with, and nothing in the tree justifies
-that. So it is part of the trusted base, and it may be declared only in a file whose path has an
-`assumptions/` component — the directory is the whole of the rule, and a symbol declared anywhere
-else is refused. `ledger primitives <files...>` prints the enum and then every symbol those files
-declare, since a list that stops at the enum would leave out the one kind the user adds.
+A `symbol` is the third kind, and a file's rather than the enum's: it is trusted to denote a
+function of exactly the signature it is declared with, and nothing in the tree justifies that. So it
+is part of the trusted base, and it may be declared only in a file whose path has an `assumptions/`
+component — the directory is the whole of the rule, and a symbol declared anywhere else is refused.
+
+An `imported` is the fourth kind, and it is a `lemma` whose tail is a `source:` clause rather than a
+`proof:` block: the statement is attributed to another system instead of derived here, and nothing
+in this tree justifies it. Its id is the name it was declared under, so it is cited like any lemma —
+`by Euler_product()` — and it is confined to `assumptions/` by the same check as a symbol. An axiom
+is a claim `ledger` makes on its own authority; an import is one it attributes, so the two are
+different kinds and the audit keeps their ids apart. `ledger primitives <files...>` prints the enum
+and then every symbol and import those files declare, since a list that stops at the enum would
+leave out the kinds a file adds.
 
 Reading — parsing, printing, and the check that a script is a script — is trusted too, and is not a
 primitive: reading is not a fact about numbers or sets, so no `.ledger` file can justify it, and no
@@ -294,10 +301,12 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 ```text
 file          := decl*
 decl          := "def" name params? "=" formula
-               | "lemma" name params? ":" premise* "prove" ":" formula "proof" ":" proof
+               | "lemma" name params? ":" premise* "prove" ":" formula
+                 ("proof" ":" proof | "source" ":" source)
                | "symbol" name ":" signature
                | "mod" name ";"
                | "use" path ";"
+source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex"
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
@@ -332,6 +341,12 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
 
 `call` is one production for two readings, and the symbol table picks: `zeta(w)` in term position is
 a symbol's application (§2.2) and `P(w)` on a line is a statement (§2.3).
+
+A lemma's tail is one of the two clauses, never both and never neither. The `source` is one token,
+`<system>:<identifier>`: the system a name, then a colon, then a non-empty identifier that holds no
+second colon. One token is the whole rule, so a citation is greppable and checkable against the
+system it names, and free prose after it does not parse. The clause may stand before or after
+`prove:`.
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
@@ -396,8 +411,8 @@ parser, no checker, no files of its own.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own and every cited lemma's -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol` it declares, with its signature as the sorts it reads | `0`, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol` and import it declares: a symbol with its signature as the sorts it reads, an import with `nothing` | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
@@ -405,8 +420,9 @@ parser, no checker, no files of its own.
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
 output of this verb. `ledger primitives` reads the primitive enum the same way, so the three
-built-in primitives have one list and this verb prints it rather than restating it. A `symbol` is not
-in that enum — a file declares it — so `files` is read and each symbol is printed beside the enum.
+built-in primitives have one list and this verb prints it rather than restating it. A `symbol` and an
+import are not in that enum — a file declares them — so `files` is read and each is printed beside
+the enum, the import's id being the name it was declared under.
 
 ## 8. What the build refuses
 
@@ -449,6 +465,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a `symbol` applied to the wrong number of arguments | `symbol zeta takes n arguments, not m` |
 | a `symbol` written where a statement belongs | `<name> is a symbol, and its application is a term, not a statement` |
 | a symbol's name claimed as a binder, parameter, or witness | `<name> is a symbol, and cannot also be bound` |
+| an import declared outside a file under `assumptions/` | `an import may be declared only in a file under `assumptions/`` |
+| a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
+| a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
@@ -494,9 +513,9 @@ Soundness rests on three things, each of which can be argued but none of which i
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
 - every primitive id below is trusted, and a proof that cites one is worth exactly that much.
 
-The primitive table is the audit's primitives, and it is the enum of §2.5 with one row per id and no
-others. A test pins the two together — a row without an id and an id without a row both fail — so
-the correspondence is a test, not care on the next edit.
+The primitive table is the audit's built-in primitives, and it is the enum of §2.5 with one row per
+id and no others. A test pins the two together — a row without an id and an id without a row both
+fail — so the correspondence is a test, not care on the next edit.
 
 | id | kind | what is trusted, and where |
 | --- | --- | --- |
@@ -505,10 +524,18 @@ the correspondence is a test, not care on the next edit.
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
-`symbol` is a third kind and not a value of the enum, so the verb prints one only when a file
-supplies it, and the table keeps its three rows. No audit line names a symbol, because no rule reads
-one: what a lemma that applies `zeta` assumes is that `zeta` denotes a function of its signature —
-checked as a sort (§2.2), and declared only where the trusted base is declared (§2.5).
+`symbol` and an `imported` are kinds a file supplies and not values of the enum, so the verb prints
+them only when a file supplies them, and the table keeps its three rows. An audit line names an
+import, because a citation reaches it exactly as it reaches a lemma: `stood_on` walks the chain and
+the import's id is the name it was declared under. An audit line never names a symbol, because no
+rule reads one: what a lemma that applies `zeta` assumes is that `zeta` denotes a function of its
+signature — checked as a sort (§2.2), and declared only where the trusted base is declared (§2.5).
+
+An import's fidelity is not among the things the audit checks. The kernel settles the shape: the
+source is one `<system>:<identifier>` token, the file sits under `assumptions/`, and the statement is
+well sorted. It never reads the cited declaration. That the formula is verbatim that declaration's
+statement is the author's claim, and it is the one thing in this design a reader must verify outside
+the tree.
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
