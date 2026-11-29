@@ -4,7 +4,7 @@ lemma Subset_refl(A):
   prove: Subset(A, A)
   proof:
     1. all x in A: x in A by all_intro
-      2. intro x in A
+      2. x in A by intro
       3. x in A by hypothesis(2)
       end
 
@@ -12,11 +12,11 @@ lemma Same_set(A):
   prove: A = A
   proof:
     1. all x in A: x in A by all_intro
-      2. intro x in A
+      2. x in A by intro
       3. x in A by hypothesis(2)
       end
     4. all x in A: x in A by all_intro
-      5. intro x in A
+      5. x in A by intro
       6. x in A by hypothesis(5)
       end
     7. A = A by set_ext(1, 4)

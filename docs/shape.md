@@ -78,22 +78,22 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Twenty-six rules, and each one either reads statements or replays a nested proof.
+Twenty-nine rules, and each one either reads statements or replays a nested proof.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
 | `hypothesis` | a fact in scope | that fact |
 | `modus_ponens` | `P`, `P => Q` | `Q` |
-| `imply_intro` | block `suppose P`, ending at `Q` | `P => Q` |
+| `imply_intro` | block opening on `P`, ending at `Q` | `P => Q` |
 | `and_intro` | `P`, `Q` | `P && Q` |
 | `and_elim_l`, `and_elim_r` | `P && Q` | `P`, `Q` |
 | `or_intro_l`, `or_intro_r` | `P`, `Q` | `P \|\| Q` |
-| `or_elim` | `P \|\| Q`, two blocks `suppose P` / `suppose Q`, each ending at `G` | `G` |
-| `all_intro` | block `intro x in a` ending at `F(x)` | `all x in a: F(x)`; the block opens on `x in a` |
+| `or_elim` | `P \|\| Q`, two blocks opening on `P` and on `Q`, both ending at `G` | `G` |
+| `all_intro` | block opening on `x in a`, ending at `F(x)` | `all x in a: F(x)` |
 | `all_elim` | `all x in a: F(x)`, `t in a`, instance `t` | `F(t)` |
 | `some_intro` | `t in a`, `F(t)`, witness `t` | `some x in a: F(x)` |
-| `some_elim` | `some x in a: F(x)`, block `witness x in a from n` ending at `G` | `G`, if `G` omits `x`; the block opens on `x in a && F(x)` |
-| `not_intro` | block `suppose P` ending at `false` | `!P` |
+| `some_elim` | `some x in a: F(x)`, block opening on `x' in a && F(x')`, ending at `G` | `G`, if `G` omits `x'` |
+| `not_intro` | block opening on `P`, ending at `false` | `!P` |
 | `not_elim` | `P`, `!P` | `false` |
 | `ex_falso` | `false` | any statement |
 | `eq_refl` | — | `t = t` |
@@ -106,6 +106,13 @@ Twenty-six rules, and each one either reads statements or replays a nested proof
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `z_in` | — | `t in Z` |
 | `well_ordering` | `!(a = {})`, `all v in a: 0 < v \|\| 0 = v` | `some m in a: all n in a: m < n \|\| m = n` |
+| `suppose` | — | what the enclosing block assumes |
+| `intro` | — | the introduced variable is in the enclosing `all`'s set |
+| `witness` | — | the witness is in the `some`'s set, and the body holds at it |
+
+The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
+numbered step, its rule says which assumption it states, and its formula states the assumption in
+full. A block's last line states what the block concludes.
 
 `well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
 than assumed. Every other entry is a rule of inference, so the trusted base is the rule list plus
@@ -186,10 +193,9 @@ decl          := "def" name params? "=" formula
 params        := "(" (param ("," param)*)? ")"
 param         := name | name "/" decimal
 premise       := "given" decimal ":" formula
-step          := decimal "." formula "by" justification block*
-block         := decimal "." ("intro" name "in" term
-               | "suppose" formula
-               | "witness" name "in" term "from" ref) step* "end"
+step          := decimal "." formula "by" justification blocks
+blocks        := ("steps end")*      -- exactly as many as the rule reads
+steps         := step*
 justification := rule ("(" refs ")")? ("[" term "]")*
                | name "(" refs ")"
                | name "(" argument ("," argument)* ")"
@@ -212,15 +218,14 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
 - One counter runs over the whole lemma: the premises take `1..=k`, and every statement, at any
-  depth, takes the next number — a step, and a block's opening line alike. The number is written by
-  the file and required to equal the counter, so the number a reference names and the number printed
-  are one fact.
+  depth, takes the next number. The number is written by the file and required to equal the counter,
+  so the number a reference names and the number printed are one fact.
 - `n` names statement `n`, wherever it sits. A statement is in scope inside the blocks that enclose
   it and in the blocks they enclose, and nowhere else, so a reference across sibling blocks is
   refused.
-- An opening line is a statement, and it is the only way a block introduces anything: `suppose F`
-  states `F`, `intro x in a` states `x in a`, and `witness x in a from n` states `x in a && F(x)`,
-  the two things `some_elim` gives. A conjunction is split with `and_elim`, as anywhere else.
+- Every line is `formula by rule`, a block's first line included. That line states the assumption in
+  full, so `and_elim_l(7)` can be read off the page: `7. k in Nonneg && !P(k) by witness` hands over
+  the conjunction, and the next two lines take its halves.
 
 ## 6. Command line
 
@@ -244,8 +249,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
-| a block under a rule that reads none | `<rule> reads no nested proof` |
+| a header rule outside a block | `<rule> opens a block, and no block is here` |
+| a block whose first line names another rule | `the block opens on `<A>`, and this line says `<B>`` |
 | a witness escaping its block | `the goal ... mentions the witness x` |
+| a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |

@@ -1,0 +1,4 @@
+lemma No_block:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by suppose

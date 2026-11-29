@@ -4,7 +4,7 @@ lemma Bound(P/1):
   prove: all Nonneg in Z: 0 = 0
   proof:
     1. all Nonneg in Z: 0 = 0 by all_intro
-      2. intro Nonneg in Z
+      2. Nonneg in Z by intro
       3. 0 = 0 by eq_refl
       end
 
@@ -15,12 +15,4 @@ lemma Parameter(Nonneg):
     2. 0 < 0 || 0 = 0 by arith
     3. 0 in Nonneg by comprehend_in(1, 2)
 
-lemma Witnessed(P/1):
-  given 1: some n in Nonneg: P(n)
-  prove: false
-  proof:
-    2. some n in Nonneg: P(n) by hypothesis(1)
-    3. false by some_elim(2)
-      4. witness Nonneg in Nonneg from 2
-      5. Nonneg in Nonneg && P(Nonneg) by hypothesis(4)
-      end
+def Above(Nonneg) = all x in Nonneg: 0 = 0

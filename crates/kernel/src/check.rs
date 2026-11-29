@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use ast::{
-    Atom, Bind, Block, Body, Decl, Formula, Justification, Lemma, Opening, Proof, Ref, Rule, Step,
-    Term,
+    Atom, Bind, Body, Decl, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term,
 };
 
 use crate::arith;
@@ -153,7 +152,7 @@ impl Checker {
             steps: Vec::new(),
             visible,
         };
-        self.replay(&lemma.proof, &mut frame, &mut next, &site)?;
+        self.replay(&lemma.proof.steps, &mut frame, &mut next, &site)?;
         let reached = frame.steps.last().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
@@ -200,12 +199,12 @@ impl Checker {
 
     fn replay(
         &mut self,
-        proof: &Proof,
+        steps: &[Step],
         frame: &mut Frame,
         next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
-        for step in &proof.steps {
+        for step in steps {
             let here = Site {
                 unit: site.unit.clone(),
                 path: {
@@ -533,6 +532,9 @@ impl Checker {
             Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
                 Err(format!("{rule} reads a nested proof"))
             }
+            Rule::Suppose | Rule::Intro | Rule::Witness => {
+                Err(format!("{rule} opens a block, and no block is here"))
+            }
             Rule::SetExt => {
                 let first = frame.fact(atmosphere(0)?)?.clone();
                 let second = frame.fact(atmosphere(1)?)?.clone();
@@ -587,118 +589,104 @@ impl Checker {
                 let [block] = blocks else {
                     return Err(refused("imply_intro reads one nested proof".to_owned()));
                 };
-                let Opening::Suppose(assumed) = &block.opening else {
-                    return Err(refused("imply_intro opens with `suppose`".to_owned()));
+                let Formula::Imply(antecedent, consequent) = statement else {
+                    return Err(refused("imply_intro concludes an implication".to_owned()));
                 };
-                let assumed = self.statement(assumed, &frame.scope, site)?;
-                let reached = self.nested(
+                let header = Header::Suppose((**antecedent).clone());
+                self.nested(
                     block,
                     frame,
-                    frame.scope.clone(),
-                    assumed.clone(),
+                    Opening {
+                        scope: frame.scope.clone(),
+                        header,
+                        conclusion: (**consequent).clone(),
+                    },
                     next,
                     site,
-                )?;
-                self.same(
-                    &Formula::Imply(assumed.boxed(), reached.boxed()),
-                    statement,
-                    "the implication",
                 )
-                .map_err(refused)
             }
             Rule::NotIntro => {
                 let [block] = blocks else {
                     return Err(refused("not_intro reads one nested proof".to_owned()));
                 };
-                let Opening::Suppose(assumed) = &block.opening else {
-                    return Err(refused("not_intro opens with `suppose`".to_owned()));
+                let Formula::Not(core) = statement else {
+                    return Err(refused("not_intro concludes a negation".to_owned()));
                 };
-                let assumed = self.statement(assumed, &frame.scope, site)?;
-                let reached = self.nested(
+                let header = Header::Suppose((**core).clone());
+                self.nested(
                     block,
                     frame,
-                    frame.scope.clone(),
-                    assumed.clone(),
+                    Opening {
+                        scope: frame.scope.clone(),
+                        header,
+                        conclusion: Formula::falsum(),
+                    },
                     next,
                     site,
-                )?;
-                self.same(
-                    &Formula::falsum(),
-                    &reached,
-                    "false at the end of the block",
                 )
-                .map_err(refused)?;
-                self.same(&Formula::Not(assumed.boxed()), statement, "the negation")
-                    .map_err(refused)
             }
             Rule::AllIntro => {
                 let [block] = blocks else {
                     return Err(refused("all_intro reads one nested proof".to_owned()));
                 };
-                let Opening::Intro { var, set } = &block.opening else {
-                    return Err(refused(
-                        "all_intro opens with `intro <x> in <set>`".to_owned(),
-                    ));
-                };
-                let set = self.env.normalize_term(set).map_err(refused)?;
                 let Formula::All(bind) = statement else {
                     return Err(refused("all_intro concludes an `all` statement".to_owned()));
                 };
-                if bind.set != set {
-                    return Err(refused(format!(
-                        "all_intro introduces `{var} in {set}` and states `{bind}`"
-                    )));
-                }
+                let set = self.env.normalize_term(&bind.set).map_err(refused)?;
                 let element = self.element(&set, &frame.scope, site)?;
                 let mut child = frame.scope.clone();
-                child.bind(var.clone(), element);
-                let membership = Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()));
-                let reached = self.nested(block, frame, child, membership, next, site)?;
-                self.same(&reached, &bind.body, "the body at the introduced variable")
-                    .map_err(refused)
+                child.bind(bind.var.clone(), element);
+                let header = Header::Intro {
+                    var: bind.var.clone(),
+                    set,
+                };
+                self.nested(
+                    block,
+                    frame,
+                    Opening {
+                        scope: child,
+                        header,
+                        conclusion: (*bind.body).clone(),
+                    },
+                    next,
+                    site,
+                )
             }
             Rule::SomeElim => {
                 let [block] = blocks else {
                     return Err(refused("some_elim reads one nested proof".to_owned()));
                 };
-                let Opening::Witness { var, set, from } = &block.opening else {
-                    return Err(refused(
-                        "some_elim opens with `witness <x> in <set> from <ref>`".to_owned(),
-                    ));
-                };
                 let reference = refs.first().ok_or_else(|| {
                     refused("some_elim cites the `some` fact in `(...)`".to_owned())
                 })?;
-                if reference != from {
-                    return Err(refused(
-                        "some_elim's opening must name the reference it cites".to_owned(),
-                    ));
-                }
                 let Formula::Some(bind) = frame.fact(reference).map_err(refused)?.clone() else {
                     return Err(refused("some_elim needs a `some` fact".to_owned()));
                 };
-                self.owned(var, site)?;
-                let set = self.env.normalize_term(set).map_err(refused)?;
-                if bind.set != set {
-                    return Err(refused(format!(
-                        "some_elim introduces `{var} in {set}` and the fact binds `{bind}`"
-                    )));
-                }
+                let set = self.env.normalize_term(&bind.set).map_err(refused)?;
                 let element = self.element(&set, &frame.scope, site)?;
-                let mut child = frame.scope.clone();
-                child.bind(var.clone(), element);
-                let membership = Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()));
-                let mut fresh = Fresh::default();
-                let instance =
-                    substitute(&bind.body, &bind.var, &Term::Var(var.clone()), &mut fresh);
-                let joined = Formula::And(membership.boxed(), instance.boxed());
-                let reached = self.nested(block, frame, child, joined, next, site)?;
-                if escapes(statement, std::slice::from_ref(var)) {
+                let header = Header::Witness {
+                    var: bind.var.clone(),
+                    set: set.clone(),
+                    body: (*bind.body).clone(),
+                    element,
+                };
+                if escapes(statement, std::slice::from_ref(&bind.var)) {
                     return Err(refused(format!(
-                        "the goal `{statement}` mentions the witness {var}"
+                        "the goal `{statement}` mentions the witness {}",
+                        bind.var
                     )));
                 }
-                self.same(&reached, statement, "the goal").map_err(refused)
+                self.nested(
+                    block,
+                    frame,
+                    Opening {
+                        scope: frame.scope.clone(),
+                        header,
+                        conclusion: statement.clone(),
+                    },
+                    next,
+                    site,
+                )
             }
             Rule::OrElim => {
                 let [left, right] = blocks else {
@@ -712,18 +700,18 @@ impl Checker {
                     return Err(refused("or_elim needs a `||` fact".to_owned()));
                 };
                 for (block, side) in [(left, first), (right, second)] {
-                    let Opening::Suppose(assumed) = &block.opening else {
-                        return Err(refused(
-                            "each or_elim block opens with `suppose`".to_owned(),
-                        ));
-                    };
-                    let assumed = self.statement(assumed, &frame.scope, site)?;
-                    self.same(&assumed, &side, "the case's assumption")
-                        .map_err(refused)?;
-                    let reached =
-                        self.nested(block, frame, frame.scope.clone(), assumed, next, site)?;
-                    self.same(&reached, statement, "the goal in this case")
-                        .map_err(refused)?;
+                    let header = Header::Suppose(*side);
+                    self.nested(
+                        block,
+                        frame,
+                        Opening {
+                            scope: frame.scope.clone(),
+                            header,
+                            conclusion: statement.clone(),
+                        },
+                        next,
+                        site,
+                    )?;
                 }
                 Ok(())
             }
@@ -740,42 +728,112 @@ impl Checker {
         self.sorts.as_set(&sort).map_err(refused)
     }
 
-    /// Replay a block: the opening takes the next number, and its statement joins the frame.
+    /// Replay a block: its first line states what the block assumes, and its last line states what
+    /// the block concludes.
     fn nested(
         &mut self,
-        block: &Block,
+        block: &Proof,
         frame: &Frame,
-        scope: Scope,
-        assumption: Formula,
+        opening: Opening,
         next: &mut u32,
         site: &Site,
-    ) -> Result<Formula, Refusal> {
+    ) -> Result<(), Refusal> {
+        let Opening {
+            mut scope,
+            header,
+            conclusion,
+        } = opening;
         let refused = |reason: String| Refusal {
             site: site.clone(),
             reason,
         };
-        if block.number != *next {
+        let Some(first) = block.steps.first() else {
+            return Err(refused("the nested proof has no steps".to_owned()));
+        };
+        if first.number != *next {
             return Err(refused(format!(
                 "the block opens at {number}, where {next} belongs",
-                number = block.number
+                number = first.number
             )));
         }
+        let witness = match &header {
+            Header::Witness {
+                var,
+                set,
+                body,
+                element,
+            } => {
+                let name = self
+                    .witness_name(&first.statement, &scope)
+                    .map_err(refused)?;
+                self.owned(&name, site)?;
+                scope.bind(name.clone(), element.clone());
+                Some((name, var.clone(), set.clone(), body.clone()))
+            }
+            _ => None,
+        };
+        let statement = self.statement(&first.statement, &scope, site)?;
+        if let Justification::Rule { rule, .. } = &first.justification {
+            if *rule != header.rule() {
+                return Err(refused(format!(
+                    "the block opens on `{}`, and this line says `{rule}`",
+                    header.rule()
+                )));
+            }
+        } else {
+            return Err(refused(format!("the block opens on `{}`", header.rule())));
+        }
+        let expected = match (&header, &witness) {
+            (Header::Suppose(assumed), _) => assumed.clone(),
+            (Header::Intro { var, set }, _) => {
+                Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()))
+            }
+            (Header::Witness { .. }, Some((name, var, set, body))) => {
+                let mut fresh = Fresh::default();
+                let instance = substitute(body, var, &Term::Var(name.clone()), &mut fresh);
+                Formula::And(
+                    Formula::Atom(Atom::In(Term::Var(name.clone()), set.clone())).boxed(),
+                    instance.boxed(),
+                )
+            }
+            (Header::Witness { .. }, None) => {
+                return Err(refused("the block names no witness".to_owned()));
+            }
+        };
+        self.same(&expected, &statement, "what the block assumes")
+            .map_err(refused)?;
         *next += 1;
-        let assumption = self.statement(&assumption, &scope, site)?;
         let mut visible = frame.visible.clone();
-        visible.insert(block.number, assumption);
+        visible.insert(first.number, statement.clone());
         let mut child = Frame {
             scope,
-            steps: Vec::new(),
+            steps: vec![statement],
             visible,
         };
-        self.replay(&block.proof, &mut child, next, site)?;
-        child
-            .steps
-            .last()
-            .cloned()
-            .ok_or_else(|| refused("the nested proof has no steps".to_owned()))
+        self.replay(&block.steps[1..], &mut child, next, site)?;
+        let reached = child.steps.last().cloned().ok_or_else(|| Refusal {
+            site: site.clone(),
+            reason: "the nested proof has no steps".to_owned(),
+        })?;
+        self.same(&reached, &conclusion, "what the block concludes")
+            .map_err(refused)
     }
+
+    /// The one name in the opening statement that the block introduces.
+    fn witness_name(&self, statement: &Formula, scope: &Scope) -> Result<Name, String> {
+        let named: Vec<Name> = free_vars(statement)
+            .into_iter()
+            .filter(|name| scope.sort(name).is_none() && !self.env.defines(name))
+            .collect();
+        match named.as_slice() {
+            [one] => Ok(one.clone()),
+            _ => Err(format!(
+                "`{statement}` must name exactly one fresh variable, and names {}",
+                named.len()
+            )),
+        }
+    }
+
     fn cite(
         &mut self,
         lemma: &str,
@@ -961,4 +1019,36 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         Term::Power(inner) => walk_term(inner, env, found),
         Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => {}
     }
+}
+
+/// What a block's first line must state, and which rule states it.
+enum Header {
+    Suppose(Formula),
+    Intro {
+        var: Name,
+        set: Term,
+    },
+    Witness {
+        var: Name,
+        set: Term,
+        body: Formula,
+        element: Sort,
+    },
+}
+
+impl Header {
+    fn rule(&self) -> Rule {
+        match self {
+            Header::Suppose(_) => Rule::Suppose,
+            Header::Intro { .. } => Rule::Intro,
+            Header::Witness { .. } => Rule::Witness,
+        }
+    }
+}
+
+/// What a block opens with and where it must end: the two facts the enclosing step fixes.
+struct Opening {
+    scope: Scope,
+    header: Header,
+    conclusion: Formula,
 }

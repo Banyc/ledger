@@ -120,3 +120,21 @@ pub fn integer(input: &mut &str) -> ModalResult<i64> {
     *input = &input[digits.len()..];
     Ok(if negative { -value } else { value })
 }
+
+/// An identifier-shaped word, keywords included: a rule's spelling is a keyword.
+pub fn word(input: &mut &str) -> ModalResult<String> {
+    ws(input)?;
+    let taken: String = input
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    if !taken
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_')
+    {
+        return refuse();
+    }
+    *input = &input[taken.len()..];
+    Ok(taken)
+}

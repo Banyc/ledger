@@ -1,12 +1,11 @@
 use ast::{
-    Argument, Block, Body, Decl, Def, Given, Justification, Lemma, Opening, Param, Proof, Ref,
-    Rule, Step, Value,
+    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Proof, Ref, Rule, Step, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
-use crate::lexeme::{decimal, ident, keyword, symbol, ws};
+use crate::lexeme::{decimal, ident, keyword, symbol, word, ws};
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
@@ -138,39 +137,23 @@ fn step(input: &mut &str) -> ModalResult<Step> {
     let statement = formula(input)?;
     keyword(input, "by")?;
     let base = justification(input)?;
-    let mut blocks = Vec::new();
-    loop {
-        let before = *input;
-        match block(input) {
-            Ok(block) => blocks.push(block),
-            Err(_) => {
-                *input = before;
-                break;
-            }
-        }
+    let nested = match &base {
+        Justification::Rule { rule, .. } => rule.blocks(),
+        _ => 0,
+    };
+    let mut blocks = Vec::with_capacity(nested);
+    for _ in 0..nested {
+        let proof = Proof {
+            steps: steps(input)?,
+        };
+        keyword(input, "end")?;
+        blocks.push(proof);
     }
-    let justification = match (base, blocks.is_empty()) {
-        (justification, true) => justification,
-        (Justification::Rule { rule, refs, terms }, false) if terms.is_empty() => {
+    let justification = match base {
+        Justification::Rule { rule, refs, .. } if nested > 0 => {
             Justification::Block { rule, refs, blocks }
         }
-        (
-            Justification::Block {
-                rule,
-                refs,
-                blocks: held,
-            },
-            false,
-        ) => {
-            let mut merged = held;
-            merged.extend(blocks);
-            Justification::Block {
-                rule,
-                refs,
-                blocks: merged,
-            }
-        }
-        _ => return crate::lexeme::refuse(),
+        other => other,
     };
     Ok(Step {
         number,
@@ -179,43 +162,8 @@ fn step(input: &mut &str) -> ModalResult<Step> {
     })
 }
 
-fn block(input: &mut &str) -> ModalResult<Block> {
-    let number = decimal(input)?;
-    symbol(input, ".")?;
-    let opening = if keyword(input, "intro").is_ok() {
-        let var = ident(input)?;
-        keyword(input, "in")?;
-        Opening::Intro {
-            var,
-            set: term(input)?,
-        }
-    } else if keyword(input, "witness").is_ok() {
-        let var = ident(input)?;
-        keyword(input, "in")?;
-        let set = term(input)?;
-        keyword(input, "from")?;
-        Opening::Witness {
-            var,
-            set,
-            from: reference(input)?,
-        }
-    } else {
-        keyword(input, "suppose")?;
-        Opening::Suppose(formula(input)?)
-    };
-    let proof = Proof {
-        steps: steps(input)?,
-    };
-    keyword(input, "end")?;
-    Ok(Block {
-        number,
-        opening,
-        proof,
-    })
-}
-
 fn justification(input: &mut &str) -> ModalResult<Justification> {
-    let name = ident(input)?;
+    let name = word(input)?;
     if let Some(rule) = Rule::of_spelling(&name) {
         let refs = match symbol(input, "(") {
             Ok(()) => {

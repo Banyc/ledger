@@ -6,20 +6,20 @@ lemma Induction(P/1):
   prove: all n in Nonneg: P(n)
   proof:
     3. !!(all n in Nonneg: P(n)) by not_intro
-      4. suppose !(all n in Nonneg: P(n))
+      4. !(all n in Nonneg: P(n)) by suppose
       5. some n in Nonneg: !P(n) by duality(4)
       6. !({n in Nonneg: !P(n)} = {}) by some_elim(5)
-        7. witness k in Nonneg from 5
+        7. k in Nonneg && !P(k) by witness
         8. k in Nonneg by and_elim_l(7)
         9. !P(k) by and_elim_r(7)
         10. k in {n in Nonneg: !P(n)} by comprehend_in(8, 9)
         11. !({n in Nonneg: !P(n)} = {}) by not_intro
-          12. suppose {n in Nonneg: !P(n)} = {}
+          12. {n in Nonneg: !P(n)} = {} by suppose
           13. k in {} by eq_subst(12, 10)
           end
         end
       14. all v in {n in Nonneg: !P(n)}: 0 < v || 0 = v by all_intro
-        15. intro v in {n in Nonneg: !P(n)}
+        15. v in {n in Nonneg: !P(n)} by intro
         16. v in Nonneg && !P(v) by comprehend_out(15)
         17. v in Nonneg by and_elim_l(16)
         18. v in Z && (0 < v || 0 = v) by comprehend_out(17)
@@ -27,7 +27,7 @@ lemma Induction(P/1):
         end
       20. some m in {n in Nonneg: !P(n)}: all n in {n in Nonneg: !P(n)}: m < n || m = n by well_ordering(6, 14) [{n in Nonneg: !P(n)}]
       21. false by some_elim(20)
-        22. witness l in {n in Nonneg: !P(n)} from 20
+        22. l in {n in Nonneg: !P(n)} && all n in {n in Nonneg: !P(n)}: l < n || l = n by witness
         23. l in {n in Nonneg: !P(n)} by and_elim_l(22)
         24. all n in {n in Nonneg: !P(n)}: l < n || l = n by and_elim_r(22)
         25. l in Nonneg && !P(l) by comprehend_out(23)
@@ -36,12 +36,12 @@ lemma Induction(P/1):
         28. l in Z && (0 < l || 0 = l) by comprehend_out(27)
         29. 0 < l || 0 = l by and_elim_r(28)
         30. false by or_elim(29)
-          31. suppose 0 < l
+          31. 0 < l by suppose
           32. 0 < l - 1 || 0 = l - 1 by arith(31)
           33. l - 1 in Z by z_in
           34. l - 1 in Nonneg by comprehend_in(33, 32)
           35. !!P(l - 1) by not_intro
-            36. suppose !P(l - 1)
+            36. !P(l - 1) by suppose
             37. l - 1 in {n in Nonneg: !P(n)} by comprehend_in(34, 36)
             38. l < l - 1 || l = l - 1 by all_elim(24, 37) [l - 1]
             39. false by arith(38)
@@ -53,7 +53,7 @@ lemma Induction(P/1):
           44. P(l) by eq_subst(43, 42)
           45. false by not_elim(26, 44)
           end
-          46. suppose 0 = l
+          46. 0 = l by suppose
           47. !P(0) by eq_subst(46, 26)
           48. false by not_elim(1, 47)
           end

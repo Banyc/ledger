@@ -79,7 +79,7 @@ pub enum Justification {
     Block {
         rule: Rule,
         refs: Vec<Ref>,
-        blocks: Vec<Block>,
+        blocks: Vec<Proof>,
     },
 }
 
@@ -93,24 +93,6 @@ pub struct Argument {
 pub enum Value {
     Term(Term),
     Formula(Formula),
-}
-
-/// A nested proof under a binding it cannot see outside of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Block {
-    pub number: u32,
-    pub opening: Opening,
-    pub proof: Proof,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Opening {
-    /// A fresh variable of the set's sort: `all_intro`.
-    Intro { var: Name, set: Term },
-    /// A fresh variable, the set it came from, and the statement it satisfies: `some_elim`.
-    Witness { var: Name, set: Term, from: Ref },
-    /// A formula assumed: `imply_intro`, `not_intro`, and one branch of `or_elim`.
-    Suppose(Formula),
 }
 
 /// A statement in scope: a premise of the lemma, or an earlier step of the current block.
@@ -149,11 +131,14 @@ pub enum Rule {
     Classical,
     ComprehendIn,
     ComprehendOut,
+    Suppose,
+    Intro,
+    Witness,
 }
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 29] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -180,6 +165,9 @@ impl Rule {
         Rule::Classical,
         Rule::ComprehendIn,
         Rule::ComprehendOut,
+        Rule::Suppose,
+        Rule::Intro,
+        Rule::Witness,
     ];
 
     /// The one spelling of a rule, shared by the parser and the printer.
@@ -211,19 +199,14 @@ impl Rule {
             Rule::Classical => "classical",
             Rule::ComprehendIn => "comprehend_in",
             Rule::ComprehendOut => "comprehend_out",
+            Rule::Suppose => "suppose",
+            Rule::Intro => "intro",
+            Rule::Witness => "witness",
         }
     }
 
     pub fn of_spelling(name: &str) -> Option<Rule> {
         Rule::ALL.into_iter().find(|rule| rule.spelling() == name)
-    }
-
-    /// The rules a justification must carry a nested proof for.
-    pub fn opens_block(self) -> bool {
-        matches!(
-            self,
-            Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim
-        )
     }
 
     /// How many nested proofs the rule reads.
@@ -310,8 +293,7 @@ fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Resu
         )?;
         if let Justification::Block { blocks, .. } = &step.justification {
             for block in blocks {
-                writeln!(f, "{pad}  {}. {}", block.number, block.opening)?;
-                write_steps(f, &block.proof.steps, depth + 2)?;
+                write_steps(f, &block.steps, depth + 1)?;
                 writeln!(f, "{pad}  end")?;
             }
         }
@@ -362,14 +344,4 @@ fn write_refs(f: &mut Formatter<'_>, refs: &[Ref]) -> fmt::Result {
     }
     let list: Vec<String> = refs.iter().map(Ref::to_string).collect();
     write!(f, "({})", list.join(", "))
-}
-
-impl Display for Opening {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            Opening::Intro { var, set } => write!(f, "intro {var} in {set}"),
-            Opening::Witness { var, set, from } => write!(f, "witness {var} in {set} from {from}"),
-            Opening::Suppose(formula) => write!(f, "suppose {formula}"),
-        }
-    }
 }

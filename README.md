@@ -20,7 +20,7 @@ lemma Subset_refl(A):
   prove: Subset(A, A)
   proof:
     1. all x in A: x in A by all_intro
-      2. intro x in A
+      2. x in A by intro
       3. x in A by hypothesis(2)
       end
 ```

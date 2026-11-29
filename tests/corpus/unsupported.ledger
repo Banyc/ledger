@@ -1,7 +1,7 @@
-lemma Opening_the_wrong_way:
-  prove: 0 < 1
+lemma Wrong_header:
+  prove: all x in Z: 0 = 0
   proof:
-    1. 0 < 1 by and_intro
-      2. intro x in Z
-      3. 0 < 1 by arith
+    1. all x in Z: 0 = 0 by all_intro
+      2. 0 = 0 by suppose
+      3. 0 = 0 by eq_refl
       end
