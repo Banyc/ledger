@@ -40,10 +40,21 @@ impl Sort {
     /// The wider of two number sorts, embedding the narrower: `Int < Rat < Real < Complex`. `None`
     /// unless both are numbers, so a caller that must not embed keeps unifying instead.
     fn wider(&self, other: &Sort) -> Option<Sort> {
-        if self.rank()? >= other.rank()? {
+        if self.at_most(other) {
+            Some(other.clone())
+        } else if other.at_most(self) {
             Some(self.clone())
         } else {
-            Some(other.clone())
+            None
+        }
+    }
+
+    /// Whether `self` sits at or below `other` on the tower: the narrower embeds into the wider, and
+    /// two sorts off the tower do not compare.
+    pub fn at_most(&self, other: &Sort) -> bool {
+        match (self.rank(), other.rank()) {
+            (Some(mine), Some(theirs)) => mine <= theirs,
+            _ => false,
         }
     }
 }
@@ -107,6 +118,18 @@ impl Sorts {
             return Err(format!("{sort} is not a set"));
         };
         Ok(self.find(&element))
+    }
+
+    /// Whether two sorts could unify, without binding either: a caller that must not pin a
+    /// parameter's sort asks this instead of `unify`.
+    pub fn compatible(&mut self, left: &Sort, right: &Sort) -> bool {
+        let left = self.find(left);
+        let right = self.find(right);
+        match (left, right) {
+            (Sort::Var(_), _) | (_, Sort::Var(_)) => true,
+            (Sort::Set(a), Sort::Set(b)) => self.compatible(&a, &b),
+            (a, b) => a == b,
+        }
     }
 
     pub fn unify(&mut self, left: &Sort, right: &Sort) -> Result<(), String> {

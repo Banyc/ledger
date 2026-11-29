@@ -6,7 +6,7 @@ use ast::{
     Rule, Step, Symbol, Term, Value,
 };
 
-use crate::env::{Env, Signature, bind_params, reads_real, sort_of, well_sorted};
+use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
 use crate::rules;
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
@@ -260,6 +260,13 @@ impl Checker {
             }
         }
         let scope = bind_params(lemma, &mut self.sorts);
+        self.env.open_parameters(&lemma.params);
+        let checked = self.lemma_body(lemma, scope, site);
+        self.env.close_parameters();
+        checked
+    }
+
+    fn lemma_body(&mut self, lemma: &Lemma, scope: Scope, site: Site) -> Result<(), Refusal> {
         let mut visible = BTreeMap::new();
         for (index, given) in lemma.given.iter().enumerate() {
             if given.number as usize != index + 1 {
@@ -472,49 +479,144 @@ impl Checker {
             .iter()
             .map(|term| self.env.normalize_term(term))
             .collect::<Result<_, _>>()?;
-        if matches!(rule, Rule::Arith | Rule::RatArith) {
-            self.refuse_real(rule, &premises, statement, &frame.scope)?;
-        }
-        if rule == Rule::WellOrdering {
-            self.refuse_outside_z(&terms, &frame.scope)?;
-        }
+        self.read_by_primitive(rule, &terms, &premises, statement, &frame.scope)?;
         rules::check(rule, &premises, &terms, statement)
     }
 
-    /// The axiom reads `Set Int`, and nothing else: a least element of the positive rationals or of
-    /// the positive reals does not exist, so a set of either sort is refused rather than ordered.
-    fn refuse_outside_z(&mut self, terms: &[Term], scope: &Scope) -> Result<(), String> {
-        let Some(set) = terms.first() else {
-            return Ok(());
-        };
-        let found = sort_of(set, scope, &self.env, &mut self.sorts)?;
-        let wanted = crate::primitives::Primitive::WellOrdering
-            .sorts()
-            .into_iter()
-            .next()
-            .expect("the axiom reads one sort, its set");
-        self.sorts
-            .unify(&found, &wanted)
-            .map_err(|_| format!("well_ordering reads {wanted}, and {set} is a {found}"))
-    }
-
-    /// Neither oracle reads `Real`: a decision asked about a real refuses, and says why, rather
-    /// than reading the name as a number it can decide.
-    fn refuse_real(
+    /// No primitive reads a sort its declaration does not name. The registry is the authority: a rule
+    /// is gated by naming a primitive's id, and the gate reads the sorts that primitive declares, so
+    /// a rule added with a primitive is gated without anything here naming it.
+    fn read_by_primitive(
         &mut self,
         rule: Rule,
+        terms: &[Term],
         premises: &[Formula],
         statement: &Formula,
         scope: &Scope,
     ) -> Result<(), String> {
+        let Some(primitive) = crate::primitives::Primitive::reads(rule) else {
+            return Ok(());
+        };
+        let declared = primitive.sorts();
+        for term in terms {
+            self.read_term(rule, &declared, term, scope)?;
+        }
         for formula in premises.iter().chain([statement]) {
-            if reads_real(formula, scope, &self.env, &mut self.sorts)? {
-                return Err(format!(
-                    "{rule} does not read Real: a real is a sort for stating, not deciding"
-                ));
-            }
+            self.read_formula(rule, &declared, formula, scope)?;
         }
         Ok(())
+    }
+
+    /// A term is one the primitive reads when its sort is what the declaration names, or a sort the
+    /// tower embeds into it, or the element sort of a declared set; and when no part of it walks
+    /// `Real`, which `Real` being opaque is what no declaration covers.
+    fn read_sort(
+        &mut self,
+        rule: Rule,
+        declared: &[Sort],
+        term: &Term,
+        scope: &Scope,
+    ) -> Result<(), String> {
+        let found = sort_of(term, scope, &self.env, &mut self.sorts)?;
+        let found = self.sorts.find(&found);
+        if reads(&mut self.sorts, &found, declared) {
+            return Ok(());
+        }
+        if found == Sort::Real {
+            return Err(format!(
+                "{rule} does not read Real: a real is a sort for stating, not deciding"
+            ));
+        }
+        let names: Vec<String> = declared.iter().map(ToString::to_string).collect();
+        Err(format!(
+            "{rule} reads {}, and {term} is a {found}",
+            names.join(", ")
+        ))
+    }
+
+    fn read_term(
+        &mut self,
+        rule: Rule,
+        declared: &[Sort],
+        term: &Term,
+        scope: &Scope,
+    ) -> Result<(), String> {
+        self.read_sort(rule, declared, term, scope)?;
+        match term {
+            Term::Add(a, b)
+            | Term::Sub(a, b)
+            | Term::Mul(a, b)
+            | Term::Union(a, b)
+            | Term::Inter(a, b) => {
+                self.read_term(rule, declared, a, scope)?;
+                self.read_term(rule, declared, b, scope)
+            }
+            Term::Power(inner) => self.read_term(rule, declared, inner, scope),
+            Term::Call(_, args) | Term::Apply(_, args) => {
+                for argument in args {
+                    self.read_term(rule, declared, argument, scope)?;
+                }
+                Ok(())
+            }
+            Term::Comprehend(bind) => {
+                self.read_term(rule, declared, &bind.set, scope)?;
+                let element = self.element_sort(&bind.set, scope)?;
+                let mut inner = scope.clone();
+                inner.bind(bind.var.clone(), element);
+                self.read_formula(rule, declared, &bind.body, &inner)
+            }
+            Term::Var(_)
+            | Term::Int(_)
+            | Term::Rat(_)
+            | Term::Imag(_)
+            | Term::Ints
+            | Term::Rats
+            | Term::Reals
+            | Term::Complexes
+            | Term::Empty => Ok(()),
+        }
+    }
+
+    fn read_formula(
+        &mut self,
+        rule: Rule,
+        declared: &[Sort],
+        formula: &Formula,
+        scope: &Scope,
+    ) -> Result<(), String> {
+        match formula {
+            Formula::Atom(atom) => match atom {
+                Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+                    self.read_term(rule, declared, a, scope)?;
+                    self.read_term(rule, declared, b, scope)
+                }
+                Atom::Call(_, args) => {
+                    for argument in args {
+                        self.read_term(rule, declared, argument, scope)?;
+                    }
+                    Ok(())
+                }
+                Atom::Falsum => Ok(()),
+            },
+            Formula::Not(inner) => self.read_formula(rule, declared, inner, scope),
+            Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+                self.read_formula(rule, declared, a, scope)?;
+                self.read_formula(rule, declared, b, scope)
+            }
+            Formula::All(bind) | Formula::Some(bind) => {
+                self.read_term(rule, declared, &bind.set, scope)?;
+                let element = self.element_sort(&bind.set, scope)?;
+                let mut inner = scope.clone();
+                inner.bind(bind.var.clone(), element);
+                self.read_formula(rule, declared, &bind.body, &inner)
+            }
+        }
+    }
+
+    /// The element sort of a set term, for the variable a quantifier or a comprehension binds.
+    fn element_sort(&mut self, set: &Term, scope: &Scope) -> Result<Sort, String> {
+        let sort = sort_of(set, scope, &self.env, &mut self.sorts)?;
+        self.sorts.as_set(&sort)
     }
 
     /// A block rule fixes what each nested proof opens with and where it ends.
@@ -872,6 +974,20 @@ impl Checker {
         }
         Err(format!("{what} is `{left}`, and the step says `{right}`"))
     }
+}
+
+/// Whether a primitive declaring `declared` reads a term of this sort: one the tower embeds into a
+/// declared sort, or an element of a declared set, and none that walks `Real`, which no declaration
+/// covers.
+fn reads(sorts: &mut Sorts, found: &Sort, declared: &[Sort]) -> bool {
+    if found.has_real() {
+        return false;
+    }
+    declared.iter().any(|one| {
+        sorts.compatible(found, one)
+            || found.at_most(one)
+            || matches!(one, Sort::Set(element) if sorts.compatible(found, element))
+    })
 }
 
 /// Names a statement cannot mention, used to keep a witness out of the conclusion.

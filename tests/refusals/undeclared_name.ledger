@@ -1,0 +1,7 @@
+# An application of a name in no table is not a statement: `Short` is not a declared predicate, a
+# symbol, a macro, or a lemma parameter, so nothing here says what `Short(0)` means.
+
+lemma No_table_holds_this_name:
+  prove: Short(0)
+  proof:
+    1. Short(0) by hypothesis(1)

@@ -42,7 +42,16 @@ fn each_refusal_names_its_reason() {
         ("order_on_complex", "Complex is not ordered"),
         ("product_of_variables", "rat_arith does not decide"),
         ("two_variables", "arith does not decide"),
-        ("arith_on_rational", "arith does not decide"),
+        ("arith_on_rational", "arith reads Int, and 0/1 is a Rat"),
+        (
+            "arith_on_a_set",
+            "arith reads Int, and {n in Z: 0 < n || 0 = n} is a Set<Int>",
+        ),
+        (
+            "undeclared_name",
+            "Short is in no table: not a predicate, a symbol, a macro, or a lemma parameter, so its \
+             application is not a statement",
+        ),
         (
             "real_constraint",
             "arith does not read Real: a real is a sort for stating, not deciding",

@@ -49,6 +49,8 @@ pub struct Env {
     lemmas: BTreeMap<Name, Signature>,
     symbols: BTreeMap<Name, SymbolSignature>,
     predicates: BTreeMap<Name, Vec<Sort>>,
+    /// The predicate parameters of the lemma being checked: a name and its arity.
+    parameters: Vec<BTreeMap<Name, usize>>,
 }
 
 impl Env {
@@ -132,6 +134,31 @@ impl Env {
     /// The signature a predicate was declared with, and `None` for a name that is not one.
     pub fn predicate(&self, name: &str) -> Option<&[Sort]> {
         self.predicates.get(name).map(Vec::as_slice)
+    }
+
+    /// A lemma's predicate parameters become names an application may use, for as long as that
+    /// lemma's statements and proof are checked.
+    pub fn open_parameters(&mut self, params: &[Param]) {
+        let table = params
+            .iter()
+            .filter_map(|param| match param {
+                Param::Predicate { name, arity } => Some((name.clone(), *arity)),
+                Param::Value(_) => None,
+            })
+            .collect();
+        self.parameters.push(table);
+    }
+
+    pub fn close_parameters(&mut self) {
+        self.parameters.pop();
+    }
+
+    /// The arity a lemma's predicate parameter takes, and `None` for a name that is not one.
+    pub fn parameter(&self, name: &str) -> Option<usize> {
+        self.parameters
+            .iter()
+            .rev()
+            .find_map(|table| table.get(name).copied())
     }
 
     /// The signature a symbol was declared with, and `None` for a name that is not one.
@@ -503,6 +530,18 @@ fn well_sorted_atom(
             sorts.unify(&a, &element)
         }
         Atom::Call(name, args) => {
+            if let Some(arity) = env.parameter(name) {
+                if arity != args.len() {
+                    return Err(format!(
+                        "parameter {name} takes {arity} arguments, not {}",
+                        args.len()
+                    ));
+                }
+                for argument in args {
+                    sort_of(argument, scope, env, sorts)?;
+                }
+                return Ok(());
+            }
             if let Some(signature) = env.predicate(name) {
                 if signature.len() != args.len() {
                     return Err(format!(
@@ -542,107 +581,12 @@ fn well_sorted_atom(
                 };
                 return Err(kind);
             }
-            Ok(())
+            Err(format!(
+                "{name} is in no table: not a predicate, a symbol, a macro, or a lemma parameter, so \
+                 its application is not a statement"
+            ))
         }
         Atom::Falsum => Ok(()),
-    }
-}
-
-/// Whether a statement's terms walk the sort `Real`. Neither arithmetic oracle reads it: a real is
-/// a sort for stating, not deciding, so a decision asked about a constraint on one refuses.
-pub fn reads_real(
-    formula: &Formula,
-    scope: &Scope,
-    env: &Env,
-    sorts: &mut Sorts,
-) -> Result<bool, String> {
-    match formula {
-        Formula::Atom(atom) => reads_real_atom(atom, scope, env, sorts),
-        Formula::Not(inner) => reads_real(inner, scope, env, sorts),
-        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            if reads_real(a, scope, env, sorts)? {
-                return Ok(true);
-            }
-            reads_real(b, scope, env, sorts)
-        }
-        Formula::All(bind) | Formula::Some(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts)?;
-            let element = sorts.as_set(&set)?;
-            if element.has_real() {
-                return Ok(true);
-            }
-            let mut inner = scope.clone();
-            inner.bind(bind.var.clone(), element);
-            reads_real(&bind.body, &inner, env, sorts)
-        }
-    }
-}
-
-fn reads_real_atom(
-    atom: &Atom,
-    scope: &Scope,
-    env: &Env,
-    sorts: &mut Sorts,
-) -> Result<bool, String> {
-    match atom {
-        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
-            Ok(real_term(a, scope, env, sorts)? || real_term(b, scope, env, sorts)?)
-        }
-        Atom::Call(_, args) => {
-            for arg in args {
-                if real_term(arg, scope, env, sorts)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-        Atom::Falsum => Ok(false),
-    }
-}
-
-/// Whether a term is of sort `Real`, is built from it, or holds one: the tower embeds a `Real` into
-/// a `Complex`, so the sort a term ends at can hide the sort it read.
-fn real_term(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<bool, String> {
-    let found = sort_of(term, scope, env, sorts)?;
-    if sorts.find(&found).has_real() {
-        return Ok(true);
-    }
-    match term {
-        Term::Add(a, b)
-        | Term::Sub(a, b)
-        | Term::Mul(a, b)
-        | Term::Union(a, b)
-        | Term::Inter(a, b) => {
-            Ok(real_term(a, scope, env, sorts)? || real_term(b, scope, env, sorts)?)
-        }
-        Term::Power(inner) => real_term(inner, scope, env, sorts),
-        Term::Call(_, args) | Term::Apply(_, args) => {
-            for arg in args {
-                if real_term(arg, scope, env, sorts)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-        Term::Comprehend(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts)?;
-            let element = sorts.as_set(&set)?;
-            if element.has_real() {
-                return Ok(true);
-            }
-            let mut inner = scope.clone();
-            inner.bind(bind.var.clone(), element);
-            reads_real(&bind.body, &inner, env, sorts)
-        }
-        Term::Var(_)
-        | Term::Int(_)
-        | Term::Rat(_)
-        | Term::Imag(_)
-        | Term::Ints
-        | Term::Rats
-        | Term::Reals
-        | Term::Complexes
-        | Term::Empty => Ok(false),
     }
 }
 

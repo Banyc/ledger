@@ -74,6 +74,15 @@ impl Primitive {
         }
     }
 
+    /// The primitive a rule reads, and `None` when the rule is an inference: the registry, not a
+    /// list of rules, decides which rules are gated by a declaration.
+    pub fn reads(rule: Rule) -> Option<Primitive> {
+        let id = rule.primitive()?;
+        Primitive::ALL
+            .into_iter()
+            .find(|primitive| primitive.id() == id)
+    }
+
     /// The sorts the primitive reads, which is what `well_sorted` must have settled first.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
