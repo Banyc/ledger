@@ -28,11 +28,21 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 | S2 | fixtures: rational and complex proofs, the two refusals | `tests/notes/arithmetic/*.ledger`, `tests/refusals/*.ledger`, `crates/cli/tests/refusals.rs` | fixtures |
 | S3 | the rational library: order facts and the midpoint | `lib/rational.ledger` | library |
 | S4 | the design records the extension | `docs/shape.md` | docs |
+| S5 | `Rat` and `Complex` as set constants, as `Z` is | `crates/ast/src/{term,lib}.rs`, `crates/parse/src/{lexeme,formula}.rs`, `crates/kernel/src/{sort,env,subst}.rs` | spine |
+| S6 | the number tower: `+ - *` embed the narrower operand | `crates/kernel/src/{sort,env,linear}.rs`, `tests/notes/arithmetic/complex.ledger` | spine |
+
+## S6, and why it is not optional
+
+- S2 found `1/1 + 2/1 i` refused as `Rat is not Complex`, so no complex number with a real part could be written.
+- The decimals above say each sort writes its own literals and no term changes sort; that sentence is what S6 revises, and it is false until the tower exists.
+- `Int < Rat < Complex` is a tower, not a coercion: `+ - *` are the only places a sort is chosen rather than checked.
+- Everywhere else a sort is still unified, so a `Rat` cannot reach a `Set` or a `Complex` a `Rat` except through those three operators.
 
 ## Queue
 
 - S1 first: it is a hub, every crate's source is in it.
 - S2, S3, S4 after S1, in parallel: their files are disjoint from each other.
+- S5 and S6 are found by S2 and S3 and land after them; S6 follows S5 because both write `kernel/src/env.rs`.
 
 ## Not in this inventory
 
