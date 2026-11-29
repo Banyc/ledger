@@ -1,0 +1,98 @@
+//! One function per rule: each reads premises and terms the replay has already unfolded, and nothing
+//! else, so what a rule cannot see it cannot depend on.
+
+mod arithmetic;
+mod blocks;
+mod connectives;
+mod equality;
+mod order;
+mod quantifiers;
+mod sets;
+mod structure;
+
+pub use blocks::{Expectation, Side, conclusion, expectations};
+
+use ast::{Formula, Rule, Term};
+
+/// The statements a rule reads, in the order its citation names them, and the terms it carries.
+pub struct Facts<'a> {
+    rule: Rule,
+    refs: &'a [Formula],
+    terms: &'a [Term],
+}
+
+impl Facts<'_> {
+    /// The statement at `index` of the citation.
+    pub fn reference(&self, index: usize) -> Result<&Formula, String> {
+        self.refs
+            .get(index)
+            .ok_or_else(|| format!("{} needs a reference at position {}", self.rule, index + 1))
+    }
+
+    /// The term at `index` of the `[...]` list.
+    pub fn term(&self, index: usize) -> Result<&Term, String> {
+        self.terms
+            .get(index)
+            .ok_or_else(|| format!("{} needs a term at position {}", self.rule, index + 1))
+    }
+
+    pub fn premises(&self) -> &[Formula] {
+        self.refs
+    }
+
+    pub fn count(&self) -> usize {
+        self.refs.len()
+    }
+
+    pub fn terms(&self) -> &[Term] {
+        self.terms
+    }
+}
+
+/// Whether the statement follows from the premises, under the named rule.
+pub fn check(
+    rule: Rule,
+    refs: &[Formula],
+    terms: &[Term],
+    statement: &Formula,
+) -> Result<(), String> {
+    let facts = Facts { rule, refs, terms };
+    match rule {
+        Rule::Hypothesis => structure::hypothesis(&facts, statement),
+        Rule::Duality => structure::duality(&facts, statement),
+        Rule::Classical => structure::classical(&facts, statement),
+        Rule::ExFalso => structure::ex_falso(&facts, statement),
+        Rule::ModusPonens => connectives::modus_ponens(&facts, statement),
+        Rule::AndIntro => connectives::and_intro(&facts, statement),
+        Rule::AndElimL => connectives::and_elim_l(&facts, statement),
+        Rule::AndElimR => connectives::and_elim_r(&facts, statement),
+        Rule::OrIntroL => connectives::or_intro_l(&facts, statement),
+        Rule::OrIntroR => connectives::or_intro_r(&facts, statement),
+        Rule::NotElim => connectives::not_elim(&facts, statement),
+        Rule::AllElim => quantifiers::all_elim(&facts, statement),
+        Rule::SomeIntro => quantifiers::some_intro(&facts, statement),
+        Rule::EqRefl => equality::eq_refl(&facts, statement),
+        Rule::EqSubst => equality::eq_subst(&facts, statement),
+        Rule::SetExt => equality::set_ext(&facts, statement),
+        Rule::ComprehendIn => sets::comprehend_in(&facts, statement),
+        Rule::ComprehendOut => sets::comprehend_out(&facts, statement),
+        Rule::EmptyElim => sets::empty_elim(&facts, statement),
+        Rule::ZIn => sets::z_in(&facts, statement),
+        Rule::Arith => arithmetic::arith(&facts, statement),
+        Rule::WellOrdering => order::well_ordering(&facts, statement),
+        Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
+            Err(format!("{rule} reads a nested proof"))
+        }
+        Rule::Suppose | Rule::Intro | Rule::Witness => {
+            Err(format!("{rule} opens a block, and no block is here"))
+        }
+    }
+}
+
+/// The one message shape: what the rule built, and what the step says.
+pub fn same(left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
+    if left == right {
+        return Ok(());
+    }
+    Err(format!("{what} is `{left}`, and the step says `{right}`"))
+}

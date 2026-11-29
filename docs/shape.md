@@ -10,11 +10,16 @@ and the rows it read. The rule list is closed and small. Everything a user think
 | --- | --- | --- | --- |
 | `ast` | the wire language: terms, formulas, declarations, steps | nothing | the parser, the kernel |
 | `parse` | the surface grammar (winnow) | `ast` | the kernel |
-| `kernel` | sorts, substitution, the rule list, the replay | `ast` | `parse` |
+| `kernel` | sorts, substitution, the rule list, the replay; `rules/` holds one function per rule | `ast` | `parse` |
 | `cli` | argument parsing (clap) and printing | all three | — |
 
 The kernel cannot see the parser, so no rule can be checked by looking at source text: a rule reads
 statements only. That is the property that keeps `def` from being a proof shortcut.
+
+Each rule is one function in `kernel/rules/`: it is handed the premises and terms already unfolded,
+and it returns whether the statement follows, or which part disagrees. A rule takes no context and
+no environment, so what it cannot see it cannot depend on — and it can be read, and doubted, on its
+own.
 
 There is one AST, not two. A second "core" type would need a second printer and a second
 substitution engine, and the two would drift; the validated layer is a *judgement* (`normalize` then
@@ -316,7 +321,8 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | the derived induction | `lib/induction.ledger` | exit `0` |
 | a local name, and its leak | `lets.ledger`, `leak.ledger` | exit `0`, then exit `1` |
 | a statement alias and an integer alias | `aliases.ledger` | exit `0` |
-| a use site before its declaration | `forward.ledger` | exit `0`, five checked |
+| a use site before its declaration | `forward.ledger` | exit `0`, five checked` |
+| every rule, once | `rules.ledger` | exit `0`, three checked |
 | a cycle of declarations | `cycle.ledger` | exit `1` |
 | a set definition | `sets.ledger` | exit `0`, four checked |
 | a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |

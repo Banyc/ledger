@@ -4,6 +4,7 @@
 pub mod arith;
 pub mod check;
 pub mod env;
+pub mod rules;
 pub mod site;
 pub mod sort;
 pub mod subst;

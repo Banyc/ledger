@@ -164,3 +164,10 @@ fn a_declaration_that_reaches_itself_is_refused() {
         "{text}"
     );
 }
+
+#[test]
+fn every_rule_has_a_line_that_uses_it() {
+    let (code, text) = run(&["check", &fixture("rules.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("3 checked"), "{text}");
+}

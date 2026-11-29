@@ -1,15 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term,
-    Value,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term, Value,
 };
 
-use crate::arith;
 use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
+use crate::rules;
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, free_vars, replace_term, substitute, substitute_predicate};
+use crate::subst::{Fresh, free_vars, substitute, substitute_predicate};
 
 /// Which declaration a report is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +400,7 @@ impl Checker {
         }
     }
 
+    /// Every plain rule reads resolved premises and unfolded terms, and nothing else.
     fn plain_rule(
         &mut self,
         rule: Rule,
@@ -409,329 +409,18 @@ impl Checker {
         statement: &Formula,
         frame: &Frame,
     ) -> Result<(), String> {
-        let atmosphere = |index: usize| {
-            refs.get(index)
-                .ok_or_else(|| format!("{rule} needs a reference at position {}", index + 1))
-        };
-        match rule {
-            Rule::ZIn => match statement {
-                Formula::Atom(Atom::In(_, set)) if *set == Term::Ints => Ok(()),
-                _ => Err("z_in concludes `t in Z`".to_owned()),
-            },
-            Rule::Duality => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                let dual = dual_of(&fact)
-                    .ok_or_else(|| format!("duality needs a quantified fact, not `{fact}`"))?;
-                self.same(&dual, statement, "the dual of the cited fact")
-            }
-            Rule::EqSubst => {
-                let equality = frame.fact(atmosphere(0)?)?.clone();
-                let subject = frame.fact(atmosphere(1)?)?.clone();
-                let Formula::Atom(Atom::Eq(left, right)) = equality else {
-                    return Err(format!("eq_subst needs an equality, not `{equality}`"));
-                };
-                let mut fresh = Fresh::default();
-                let forwards = replace_term(&subject, &left, &right, &mut fresh);
-                let mut fresh = Fresh::default();
-                let backwards = replace_term(&subject, &right, &left, &mut fresh);
-                let replaced = if self.env.normalize(&forwards)? == *statement {
-                    forwards
-                } else {
-                    backwards
-                };
-                self.same(
-                    &replaced,
-                    statement,
-                    "the statement with the equal term replaced",
-                )
-            }
-            Rule::Classical => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                let Formula::Not(inner) = &fact else {
-                    return Err(format!("classical needs a double negation, not `{fact}`"));
-                };
-                let Formula::Not(core) = inner.as_ref() else {
-                    return Err(format!("classical needs a double negation, not `{fact}`"));
-                };
-                self.same(core, statement, "the statement under two negations")
-            }
-            Rule::EmptyElim => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                let Formula::Atom(Atom::In(_, set)) = &fact else {
-                    return Err(format!("empty_elim needs a membership, not `{fact}`"));
-                };
-                if *set != Term::Empty {
-                    return Err(format!(
-                        "empty_elim needs a membership in `{{}}`, not `{fact}`"
-                    ));
-                }
-                self.same(&Formula::falsum(), statement, "false")
-            }
-            Rule::ComprehendIn => {
-                let Formula::Atom(Atom::In(element, set)) = statement else {
-                    return Err("comprehend_in concludes `t in {x in a: F}`".to_owned());
-                };
-                let Term::Comprehend(bind) = set else {
-                    return Err(format!("comprehend_in needs a comprehension, not `{set}`"));
-                };
-                let inside = frame.fact(atmosphere(0)?)?.clone();
-                self.same(
-                    &Formula::Atom(Atom::In(element.clone(), bind.set.clone())),
-                    &inside,
-                    "the element is in the underlying set",
-                )?;
-                let mut fresh = Fresh::default();
-                let condition = substitute(&bind.body, &bind.var, element, &mut fresh);
-                self.same(
-                    &condition,
-                    &frame.fact(atmosphere(1)?)?.clone(),
-                    "the condition",
-                )
-            }
-            Rule::ComprehendOut => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                let Formula::Atom(Atom::In(element, set)) = fact else {
-                    return Err(format!("comprehend_out needs `t in {{..}}`, not `{fact}`"));
-                };
-                let Term::Comprehend(bind) = &set else {
-                    return Err(format!("comprehend_out needs a comprehension, not `{set}`"));
-                };
-                let mut fresh = Fresh::default();
-                let condition = substitute(&bind.body, &bind.var, &element, &mut fresh);
-                let both = Formula::And(
-                    Formula::Atom(Atom::In(element, bind.set.clone())).boxed(),
-                    condition.boxed(),
-                );
-                self.same(
-                    &both,
-                    statement,
-                    "the underlying membership and the condition",
-                )
-            }
-            Rule::Hypothesis => {
-                let fact = frame.fact(atmosphere(0)?)?;
-                self.same(fact, statement, "the cited fact")?;
-                Ok(())
-            }
-            Rule::ModusPonens => {
-                let first = frame.fact(atmosphere(0)?)?.clone();
-                let second = frame.fact(atmosphere(1)?)?.clone();
-                for (left, right) in [(&first, &second), (&second, &first)] {
-                    if let Formula::Imply(antecedent, consequent) = left
-                        && **antecedent == *right
-                        && **consequent == *statement
-                    {
-                        return Ok(());
-                    }
-                }
-                Err(format!(
-                    "modus_ponens finds no `{statement}` in `{first}` and `{second}`"
-                ))
-            }
-            Rule::AndIntro => {
-                let left = frame.fact(atmosphere(0)?)?.clone();
-                let right = frame.fact(atmosphere(1)?)?.clone();
-                self.same(
-                    &Formula::And(left.boxed(), right.boxed()),
-                    statement,
-                    "and_intro of the two cited facts",
-                )
-            }
-            Rule::AndElimL => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                match fact {
-                    Formula::And(left, _) => self.same(&left, statement, "the left side"),
-                    other => Err(format!("and_elim_l needs a conjunction, not `{other}`")),
-                }
-            }
-            Rule::AndElimR => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                match fact {
-                    Formula::And(_, right) => self.same(&right, statement, "the right side"),
-                    other => Err(format!("and_elim_r needs a conjunction, not `{other}`")),
-                }
-            }
-            Rule::OrIntroL => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                match statement {
-                    Formula::Or(left, _) => self.same(left, &fact, "the left side"),
-                    _ => Err("or_intro_l needs an `||` statement".to_owned()),
-                }
-            }
-            Rule::OrIntroR => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                match statement {
-                    Formula::Or(_, right) => self.same(right, &fact, "the right side"),
-                    _ => Err("or_intro_r needs an `||` statement".to_owned()),
-                }
-            }
-            Rule::AllElim => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                let membership = frame.fact(atmosphere(1)?)?.clone();
-                let witness = terms
-                    .first()
-                    .ok_or_else(|| "all_elim needs an instance in `[...]`".to_owned())?
-                    .clone();
-                let Formula::All(bind) = fact else {
-                    return Err("all_elim needs an `all` fact".to_owned());
-                };
-                let needed = Formula::Atom(Atom::In(witness.clone(), bind.set.clone()));
-                self.same(&needed, &membership, "the instance's membership")?;
-                let mut fresh = Fresh::default();
-                let instance = substitute(&bind.body, &bind.var, &witness, &mut fresh);
-                self.same(&instance, statement, "the instance")
-            }
-            Rule::SomeIntro => {
-                let Formula::Some(bind) = statement else {
-                    return Err("some_intro needs a `some` statement".to_owned());
-                };
-                let witness = terms
-                    .first()
-                    .ok_or_else(|| "some_intro needs a witness in `[...]`".to_owned())?
-                    .clone();
-                let inside = frame.fact(atmosphere(0)?)?.clone();
-                self.same(
-                    &Formula::Atom(Atom::In(witness.clone(), bind.set.clone())),
-                    &inside,
-                    "the witness is in the set",
-                )?;
-                let fact = frame.fact(atmosphere(1)?)?.clone();
-                let mut fresh = Fresh::default();
-                let instance = substitute(&bind.body, &bind.var, &witness, &mut fresh);
-                self.same(&instance, &fact, "the instance the witness satisfies")
-            }
-            Rule::NotElim => {
-                let first = frame.fact(atmosphere(0)?)?.clone();
-                let second = frame.fact(atmosphere(1)?)?.clone();
-                let negated = |left: &Formula, right: &Formula| matches!(left, Formula::Not(inner) if **inner == *right);
-                if !negated(&first, &second) && !negated(&second, &first) {
-                    return Err(format!(
-                        "not_elim needs a statement and its negation, not `{first}` and `{second}`"
-                    ));
-                }
-                self.same(&Formula::falsum(), statement, "false")
-            }
-            Rule::ExFalso => {
-                let fact = frame.fact(atmosphere(0)?)?.clone();
-                self.same(&Formula::falsum(), &fact, "false")
-            }
-            Rule::EqRefl => match statement {
-                Formula::Atom(Atom::Eq(left, right)) if left == right => Ok(()),
-                _ => Err("eq_refl states `t = t` for one term `t`".to_owned()),
-            },
-            Rule::Arith => {
-                let hypotheses = refs
-                    .iter()
-                    .map(|reference| frame.fact(reference).cloned())
-                    .collect::<Result<Vec<_>, _>>()?;
-                if arith::entails(&hypotheses, statement) {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "arith does not decide `{statement}` from {hypotheses_len} premise(s)",
-                        hypotheses_len = hypotheses.len()
-                    ))
-                }
-            }
-            Rule::WellOrdering => {
-                let set = terms
-                    .first()
-                    .ok_or_else(|| "well_ordering needs the set in `[...]`".to_owned())?
-                    .clone();
-                let set = self.env.normalize_term(&set)?;
-                let inhabitant = frame.fact(atmosphere(0)?)?.clone();
-                let Formula::Atom(Atom::In(_, inside)) = &inhabitant else {
-                    return Err(format!(
-                        "well_ordering needs an element of `{set}`, not `{inhabitant}`"
-                    ));
-                };
-                if *inside != set {
-                    return Err(format!(
-                        "well_ordering takes an element of `{set}` and this one is in `{inside}`"
-                    ));
-                }
-                let bounded = frame.fact(atmosphere(1)?)?.clone();
-                let Formula::All(inside) = &bounded else {
-                    return Err(format!(
-                        "well_ordering needs `all v in {set}: 0 < v || 0 = v`, not `{bounded}`"
-                    ));
-                };
-                if inside.set != set {
-                    return Err(format!(
-                        "well_ordering bounds `{set}` and the premise ranges over `{}`",
-                        inside.set
-                    ));
-                }
-                let own = Term::Var(inside.var.clone());
-                let zero = Term::Int(0);
-                let floor = Formula::Or(
-                    Formula::Atom(Atom::Lt(zero.clone(), own.clone())).boxed(),
-                    Formula::Atom(Atom::Eq(zero, own)).boxed(),
-                );
-                self.same(&floor, &inside.body, "the set inside Z>=0")?;
-                let Formula::Some(least) = statement else {
-                    return Err(format!(
-                        "well_ordering concludes `some m in {set}: …`, not `{statement}`"
-                    ));
-                };
-                if least.set != set {
-                    return Err(format!(
-                        "well_ordering concludes over `{set}` and states `{}`",
-                        least.set
-                    ));
-                }
-                let Formula::All(floor) = least.body.as_ref() else {
-                    return Err(format!(
-                        "well_ordering concludes a least element, and `{statement}` is not one"
-                    ));
-                };
-                if floor.set != set {
-                    return Err(format!(
-                        "well_ordering compares inside `{set}` and states `{}`",
-                        floor.set
-                    ));
-                }
-                let bound = Term::Var(least.var.clone());
-                let other = Term::Var(floor.var.clone());
-                let comparison = Formula::Or(
-                    Formula::Atom(Atom::Lt(bound.clone(), other.clone())).boxed(),
-                    Formula::Atom(Atom::Eq(bound, other)).boxed(),
-                );
-                self.same(&comparison, &floor.body, "the least element's comparison")
-            }
-            Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
-                Err(format!("{rule} reads a nested proof"))
-            }
-            Rule::Suppose | Rule::Intro | Rule::Witness => {
-                Err(format!("{rule} opens a block, and no block is here"))
-            }
-            Rule::SetExt => {
-                let first = frame.fact(atmosphere(0)?)?.clone();
-                let second = frame.fact(atmosphere(1)?)?.clone();
-                let (Formula::All(left), Formula::All(right)) = (&first, &second) else {
-                    return Err(format!(
-                        "set_ext needs two `all` facts, not `{first}` and `{second}`"
-                    ));
-                };
-                let mut fresh = Fresh::default();
-                let renamed = substitute(
-                    &right.body,
-                    &right.var,
-                    &Term::Var(left.var.clone()),
-                    &mut fresh,
-                );
-                let inside =
-                    Formula::Atom(Atom::In(Term::Var(left.var.clone()), right.set.clone()));
-                self.same(&inside, &left.body, "membership in the second set")?;
-                let outside =
-                    Formula::Atom(Atom::In(Term::Var(left.var.clone()), left.set.clone()));
-                self.same(&renamed, &outside, "membership in the first set")?;
-                let equality = Formula::Atom(Atom::Eq(left.set.clone(), right.set.clone()));
-                self.same(statement, &equality, "the equality of the two sets")
-            }
-        }
+        let premises: Vec<Formula> = refs
+            .iter()
+            .map(|reference| frame.fact(reference).cloned())
+            .collect::<Result<_, _>>()?;
+        let terms: Vec<Term> = terms
+            .iter()
+            .map(|term| self.env.normalize_term(term))
+            .collect::<Result<_, _>>()?;
+        rules::check(rule, &premises, &terms, statement)
     }
 
+    /// A block rule fixes what each nested proof opens with and where it ends.
     fn block_rule(
         &mut self,
         rule: Rule,
@@ -758,7 +447,7 @@ impl Checker {
             (false, []) => None,
             (false, _) => {
                 return Err(refused(format!(
-                    "{rule} takes nothing but a block, and this line names {} fact(s)",
+                    "{rule} takes nothing but a block, and this line names {}",
                     refs.len()
                 )));
             }
@@ -770,113 +459,40 @@ impl Checker {
                 )));
             }
         };
-        match rule {
-            Rule::ImplyIntro => {
-                let [block] = blocks else {
-                    return Err(refused("imply_intro reads one nested proof".to_owned()));
-                };
-                let Formula::Imply(antecedent, consequent) = statement else {
-                    return Err(refused("imply_intro concludes an implication".to_owned()));
-                };
-                self.nested(
-                    block,
-                    frame,
-                    Opening {
-                        scope: frame.scope.clone(),
-                        expectation: Expectation::FromStatement((**antecedent).clone()),
-                        cited: None,
-                        conclusion: (**consequent).clone(),
-                    },
-                    next,
-                    site,
-                )
-            }
-            Rule::NotIntro => {
-                let [block] = blocks else {
-                    return Err(refused("not_intro reads one nested proof".to_owned()));
-                };
-                let Formula::Not(core) = statement else {
-                    return Err(refused("not_intro concludes a negation".to_owned()));
-                };
-                self.nested(
-                    block,
-                    frame,
-                    Opening {
-                        scope: frame.scope.clone(),
-                        expectation: Expectation::FromStatement((**core).clone()),
-                        cited: None,
-                        conclusion: Formula::falsum(),
-                    },
-                    next,
-                    site,
-                )
-            }
-            Rule::AllIntro => {
-                let [block] = blocks else {
-                    return Err(refused("all_intro reads one nested proof".to_owned()));
-                };
-                let Formula::All(bind) = statement else {
-                    return Err(refused("all_intro concludes an `all` statement".to_owned()));
-                };
-                let set = self.env.normalize_term(&bind.set).map_err(refused)?;
-                let element = self.element(&set, &frame.scope, site)?;
-                let mut child = frame.scope.clone();
-                child.bind(bind.var.clone(), element);
-                self.nested(
-                    block,
-                    frame,
-                    Opening {
-                        scope: child,
-                        expectation: Expectation::Intro {
-                            var: bind.var.clone(),
-                            set,
-                        },
-                        cited: None,
-                        conclusion: (*bind.body).clone(),
-                    },
-                    next,
-                    site,
-                )
-            }
-            Rule::SomeElim => {
-                let [block] = blocks else {
-                    return Err(refused("some_elim reads one nested proof".to_owned()));
-                };
-                self.nested(
-                    block,
-                    frame,
-                    Opening {
-                        scope: frame.scope.clone(),
-                        expectation: Expectation::Witness,
-                        cited: cited.clone(),
-                        conclusion: statement.clone(),
-                    },
-                    next,
-                    site,
-                )
-            }
-            Rule::OrElim => {
-                let [left, right] = blocks else {
-                    return Err(refused("or_elim reads two nested proofs".to_owned()));
-                };
-                for (block, side) in [(left, Side::Left), (right, Side::Right)] {
-                    self.nested(
-                        block,
-                        frame,
-                        Opening {
-                            scope: frame.scope.clone(),
-                            expectation: Expectation::OrCase { side },
-                            cited: cited.clone(),
-                            conclusion: statement.clone(),
-                        },
-                        next,
-                        site,
-                    )?;
-                }
-                Ok(())
-            }
-            other => Err(refused(format!("{other} reads no nested proof"))),
+        let openings = rules::expectations(rule, statement).map_err(refused)?;
+        let conclusion = rules::conclusion(rule, statement).map_err(refused)?;
+        if openings.len() != blocks.len() {
+            return Err(refused(format!(
+                "{rule} reads {count} nested proof(s), and {here} are here",
+                count = openings.len(),
+                here = blocks.len()
+            )));
         }
+        for (block, expectation) in blocks.iter().zip(openings) {
+            let mut scope = frame.scope.clone();
+            let expectation = match expectation {
+                rules::Expectation::Intro { var, set } => {
+                    let set = self.env.normalize_term(&set).map_err(refused)?;
+                    let element = self.element(&set, &frame.scope, site)?;
+                    scope.bind(var.clone(), element);
+                    rules::Expectation::Intro { var, set }
+                }
+                other => other,
+            };
+            self.nested(
+                block,
+                frame,
+                Opening {
+                    scope,
+                    expectation,
+                    cited: cited.clone(),
+                    conclusion: conclusion.clone(),
+                },
+                next,
+                site,
+            )?;
+        }
+        Ok(())
     }
 
     fn element(&mut self, set: &Term, scope: &Scope, site: &Site) -> Result<Sort, Refusal> {
@@ -973,7 +589,7 @@ impl Checker {
             )));
         }
         let introduced = match (&expectation, &named) {
-            (Expectation::Witness, Some(Formula::Some(bind))) => {
+            (rules::Expectation::Witness, Some(Formula::Some(bind))) => {
                 let name = self
                     .witness_name(&first.statement, &scope)
                     .map_err(refused)?;
@@ -987,7 +603,7 @@ impl Checker {
                     (*bind.body).clone(),
                 ))
             }
-            (Expectation::Witness, _) => {
+            (rules::Expectation::Witness, _) => {
                 return Err(refused(
                     "`witness` names a `some` fact, and this one is not".to_owned(),
                 ));
@@ -1003,11 +619,11 @@ impl Checker {
         }
         let statement = self.statement(&first.statement, &scope, site)?;
         let expected = match (&expectation, &introduced, &named) {
-            (Expectation::FromStatement(assumed), _, _) => assumed.clone(),
-            (Expectation::Intro { var, set }, _, _) => {
+            (rules::Expectation::FromStatement(assumed), _, _) => assumed.clone(),
+            (rules::Expectation::Intro { var, set }, _, _) => {
                 Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()))
             }
-            (Expectation::Witness, Some((name, var, set, body)), _) => {
+            (rules::Expectation::Witness, Some((name, var, set, body)), _) => {
                 let mut fresh = Fresh::default();
                 let instance = substitute(body, var, &Term::Var(name.clone()), &mut fresh);
                 Formula::And(
@@ -1015,14 +631,16 @@ impl Checker {
                     instance.boxed(),
                 )
             }
-            (Expectation::Witness, None, _) => {
+            (rules::Expectation::Witness, None, _) => {
                 return Err(refused("the block names no witness".to_owned()));
             }
-            (Expectation::OrCase { side }, _, Some(Formula::Or(left, right))) => match side {
-                Side::Left => (**left).clone(),
-                Side::Right => (**right).clone(),
-            },
-            (Expectation::OrCase { .. }, _, _) => {
+            (rules::Expectation::OrCase { side }, _, Some(Formula::Or(left, right))) => {
+                match side {
+                    rules::Side::Left => (**left).clone(),
+                    rules::Side::Right => (**right).clone(),
+                }
+            }
+            (rules::Expectation::OrCase { .. }, _, _) => {
                 return Err(refused(
                     "an `or_elim` branch names a `||` fact, and this one is not".to_owned(),
                 ));
@@ -1171,25 +789,6 @@ fn declaration_name(declaration: &Decl) -> String {
     }
 }
 
-/// The other witness of a quantifier: `!(all x in a: F)` is `some x in a: !F` and back.
-fn dual_of(formula: &Formula) -> Option<Formula> {
-    let negated = |bind: &Bind| Bind {
-        var: bind.var.clone(),
-        set: bind.set.clone(),
-        body: Formula::Not(bind.body.clone()).boxed(),
-    };
-    match formula {
-        Formula::Not(inner) => match inner.as_ref() {
-            Formula::All(bind) => Some(Formula::Some(negated(bind))),
-            Formula::Some(bind) => Some(Formula::All(negated(bind))),
-            _ => None,
-        },
-        Formula::All(bind) => Some(Formula::Not(Formula::Some(negated(bind)).boxed())),
-        Formula::Some(bind) => Some(Formula::Not(Formula::All(negated(bind)).boxed())),
-        _ => None,
-    }
-}
-
 /// A name a definition owns cannot also be a bound variable: the macro would win.
 fn shadowing(formula: &Formula, env: &Env) -> Option<String> {
     let mut found = None;
@@ -1259,37 +858,9 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
 /// What a block opens with and where it must end: the two facts the enclosing step fixes.
 struct Opening {
     scope: Scope,
-    expectation: Expectation,
+    expectation: rules::Expectation,
     cited: Option<Formula>,
     conclusion: Formula,
-}
-
-/// Where a block's assumption comes from, and whether its opening line cites a fact.
-enum Expectation {
-    FromStatement(Formula),
-    Intro { var: Name, set: Term },
-    Witness,
-    OrCase { side: Side },
-}
-
-enum Side {
-    Left,
-    Right,
-}
-
-impl Expectation {
-    fn rule(&self) -> Rule {
-        match self {
-            Expectation::FromStatement(_) | Expectation::OrCase { .. } => Rule::Suppose,
-            Expectation::Intro { .. } => Rule::Intro,
-            Expectation::Witness => Rule::Witness,
-        }
-    }
-
-    /// Whether the opening line names the fact it eliminates.
-    fn cites(&self) -> bool {
-        matches!(self, Expectation::Witness | Expectation::OrCase { .. })
-    }
 }
 
 /// Every name a declaration mentions, so the order can put a definition before its use.

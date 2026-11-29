@@ -1,0 +1,18 @@
+lemma Some_intro(A, t):
+  given 1: t in A
+  given 2: t = t
+  prove: some x in A: x = x
+  proof:
+    3. some x in A: x = x by some_intro(1, 2) [t]
+
+lemma Or_intro_l(P/1):
+  given 1: P(0)
+  prove: P(0) || P(1)
+  proof:
+    2. P(0) || P(1) by or_intro_l(1)
+
+lemma Ex_falso(P/1):
+  given 1: false
+  prove: P(0)
+  proof:
+    2. P(0) by ex_falso(1)
