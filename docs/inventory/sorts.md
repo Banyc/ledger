@@ -1,0 +1,41 @@
+# Inventory: sorts beyond `Int`
+
+Adds `Rat` and `Complex` to the kernel and changes no verdict it gives today.
+The existing kernel is threaded where it must be — a sort variant, a term
+variant, a rule spelling, a delegation line — and holds nothing else: the
+arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
+
+## Decisions
+
+- Two sorts join `Int`: `Rat`, ordered; `Complex`, not ordered.
+- A numeral `0` is polymorphic over the three; every other term carries one sort.
+- `p/q` (optional sign, digits, `q >= 1`, reduced) is a `Rat` literal and the only one.
+- `i` and `a i` are `Complex` literals; `a` is a `Rat` literal or a numeral.
+- `+ - *` act on all three sorts; `-` on a set stays set difference.
+- `/` is a literal separator and never an operator; a quotient of two variables is written `(1/2) * x`.
+- `arith` decides `Int`, and unifies `Int` with every term it reads, as it does now.
+- `rat_arith` decides `Rat` by the same algorithm, and `Complex` by its two coordinates, equality only.
+- One authority: `kernel/src/linear.rs` holds the solver, generic in a checked scalar; `arith` and `rat_arith` are instantiations, not copies.
+- A product of two non-constant terms refuses, as `arith` refuses it now.
+- Checked overflow refuses the step, in both scalars.
+- `x < y` over `Complex` is refused by `well_sorted`, not by the oracle.
+
+## Items
+
+| id | item | expected files | cluster |
+| --- | --- | --- | --- |
+| S1 | rat and complex sorts, literals, `rat_arith`, generic solver | `crates/ast/src/{term,decl,formula}.rs`, `crates/parse/src/{lexeme,formula,decl}.rs`, `crates/kernel/src/{sort,env,subst,check,lib,arith,rules/mod,rules/arithmetic}.rs`, `crates/kernel/src/{linear,rational}.rs` new | spine |
+| S2 | fixtures: rational and complex proofs, the two refusals | `tests/notes/arithmetic/*.ledger`, `tests/refusals/*.ledger`, `crates/cli/tests/refusals.rs` | fixtures |
+| S3 | the rational library: order facts and the midpoint | `lib/rational.ledger` | library |
+| S4 | the design records the extension | `docs/shape.md` | docs |
+
+## Queue
+
+- S1 first: it is a hub, every crate's source is in it.
+- S2, S3, S4 after S1, in parallel: their files are disjoint from each other.
+
+## Not in this inventory
+
+- Series, the Euler product, `zeta`, and any analysis beyond linear arithmetic: each needs new primitives, and a primitive is a soundness claim, not a feature.
+- Coercions other than the numeral, real algebraic numbers, order on `Complex`.
+- `Set Rat` and `Set Complex` come from the existing `Set` constructor and need no item.
