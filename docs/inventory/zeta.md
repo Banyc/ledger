@@ -55,3 +55,17 @@ declared. This train adds them and rewrites the zeta file over terms.
 ## Open from earlier trains
 
 - `§2.5`'s "sorts it reads" column and `Primitive::sorts()` are unpinned.
+
+## W10, found while scoping W3
+
+- An import must `prove:` a formula. The five steps of the outline are not formulas of this
+  language: there is no infinite product, no `Re s > 1` on a term, no analytic vocabulary.
+- So a closed `Riemann_hypothesis` needs an **uninterpreted predicate**: `predicate Short : Complex`
+  is a formula-forming symbol, declared under `assumptions/`, kind `symbol`.
+- An uninterpreted predicate is how a theorem with no vocabulary here is stated at all, and the
+  import is what attributes its proof. Without it the composition stays parametric, which is honest
+  but is not what "closed, with an audit line naming the imports" means.
+- Files are checked alone: a symbol or import is visible only in the file that declares it, so the
+  closed derivation and its imports are one file, under `assumptions/`.
+- Consequence for W3: `assumptions/riemann.ledger` holds the imports and the composition and is the
+  single authority for it; `lib/riemann.ledger` does not survive as a second copy.
