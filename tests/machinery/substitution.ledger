@@ -33,3 +33,13 @@ lemma Cross(P/1, Q/1):
   prove: Q(0) || P(0)
   proof:
     3. Q(0) || P(0) by Pair(1, 2, Q = P(n), P = Q(n))
+
+def Binder(B) = all A in B: A in B
+
+def Reach(A) = Binder(A) && A = A
+
+lemma Reach_kept(C):
+  given 1: Reach(C)
+  prove: C = C
+  proof:
+    2. C = C by and_elim_r(1)

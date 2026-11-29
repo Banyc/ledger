@@ -106,14 +106,14 @@ impl Fresh {
 /// Replace the free variable `hole` by `to`, renaming bound variables that would capture a name
 /// of `to`.
 pub fn substitute(formula: &Formula, hole: &str, to: &Term, fresh: &mut Fresh) -> Formula {
-    fresh.seed(term_vars(to));
-    fresh.seed(free_vars(formula));
+    fresh.seed(term_names(to));
+    fresh.seed(formula_names(formula));
     subst_formula(formula, hole, to, fresh)
 }
 
 pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
-    fresh.seed(term_vars(to));
-    fresh.seed(term_vars(term));
+    fresh.seed(term_names(to));
+    fresh.seed(term_names(term));
     subst_term(term, hole, to, fresh)
 }
 
@@ -127,8 +127,8 @@ impl Instantiation {
     /// Every name the argument mentions, so the name a formal takes cannot collide with one.
     fn seed(&self, fresh: &mut Fresh) {
         match self {
-            Instantiation::Value(term) => fresh.seed(term_vars(term)),
-            Instantiation::Predicate { body, .. } => fresh.seed(free_vars(body)),
+            Instantiation::Value(term) => fresh.seed(term_names(term)),
+            Instantiation::Predicate { body, .. } => fresh.seed(formula_names(body)),
         }
     }
 }
@@ -188,7 +188,7 @@ pub fn instantiate(
     params: &[(&str, Instantiation)],
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
-    fresh.seed(free_vars(formula));
+    fresh.seed(formula_names(formula));
     for (_, argument) in params {
         argument.seed(fresh);
     }
@@ -213,9 +213,9 @@ pub fn instantiate_term(
     params: &[(&str, &Term)],
     fresh: &mut Fresh,
 ) -> Result<Term, String> {
-    fresh.seed(term_vars(term));
+    fresh.seed(term_names(term));
     for (_, argument) in params {
-        fresh.seed(term_vars(argument));
+        fresh.seed(term_names(argument));
     }
     instantiate_each(
         term,
@@ -469,8 +469,8 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
 /// Replace every occurrence of the term `from` by `to`, renaming bound variables that would
 /// capture a name of `to`.
 pub fn replace_term(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) -> Formula {
-    fresh.seed(term_vars(to));
-    fresh.seed(free_vars(formula));
+    fresh.seed(term_names(to));
+    fresh.seed(formula_names(formula));
     walk_replace(formula, from, to, fresh)
 }
 
@@ -577,16 +577,65 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
     }
 }
 
-/// Every name a term mentions, bound or free, so a macro cannot reach itself through a set.
+/// Every name a term mentions, bound or free, so a macro cannot reach itself through a set and a
+/// name the engine invents meets no binder.
 pub fn term_names(term: &Term) -> BTreeSet<Name> {
-    match term {
-        Term::Var(name) => [name.clone()].into_iter().collect(),
-        Term::Call(name, args) => {
-            let mut names: BTreeSet<Name> = [name.clone()].into_iter().collect();
+    let mut names = BTreeSet::new();
+    mention_term(term, &mut names);
+    names
+}
+
+/// Every name a formula mentions, bound or free, a binder's own variable included.
+pub fn formula_names(formula: &Formula) -> BTreeSet<Name> {
+    let mut names = BTreeSet::new();
+    mention(formula, &mut names);
+    names
+}
+
+fn mention(formula: &Formula, names: &mut BTreeSet<Name>) {
+    match formula {
+        Formula::Atom(atom) => mention_atom(atom, names),
+        Formula::Not(inner) => mention(inner, names),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            mention(a, names);
+            mention(b, names);
+        }
+        Formula::All(bind) | Formula::Some(bind) => mention_bind(bind, names),
+    }
+}
+
+fn mention_bind(bind: &Bind, names: &mut BTreeSet<Name>) {
+    names.insert(bind.var.clone());
+    mention_term(&bind.set, names);
+    mention(&bind.body, names);
+}
+
+fn mention_atom(atom: &Atom, names: &mut BTreeSet<Name>) {
+    match atom {
+        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+            mention_term(a, names);
+            mention_term(b, names);
+        }
+        Atom::Call(called, args) => {
+            names.insert(called.clone());
             for arg in args {
-                names.extend(term_names(arg));
+                mention_term(arg, names);
             }
-            names
+        }
+        Atom::Falsum => {}
+    }
+}
+
+fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            names.insert(name.clone());
+        }
+        Term::Call(called, args) => {
+            names.insert(called.clone());
+            for arg in args {
+                mention_term(arg, names);
+            }
         }
         Term::Int(_)
         | Term::Rat(_)
@@ -594,22 +643,17 @@ pub fn term_names(term: &Term) -> BTreeSet<Name> {
         | Term::Ints
         | Term::Rats
         | Term::Complexes
-        | Term::Empty => BTreeSet::new(),
+        | Term::Empty => {}
         Term::Add(a, b)
         | Term::Sub(a, b)
         | Term::Mul(a, b)
         | Term::Union(a, b)
         | Term::Inter(a, b) => {
-            let mut names = term_names(a);
-            names.extend(term_names(b));
-            names
+            mention_term(a, names);
+            mention_term(b, names);
         }
-        Term::Power(inner) => term_names(inner),
-        Term::Comprehend(bind) => {
-            let mut names = term_names(&bind.set);
-            names.extend(free_vars(&bind.body));
-            names
-        }
+        Term::Power(inner) => mention_term(inner, names),
+        Term::Comprehend(bind) => mention_bind(bind, names),
     }
 }
 
@@ -639,8 +683,8 @@ fn mentions_term(term: &Term, name: &str) -> bool {
 
 /// Replace `name` applied to nothing by the whole body, which has no free variables to capture.
 fn replace_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
-    fresh.seed(free_vars(body));
-    fresh.seed(free_vars(formula));
+    fresh.seed(formula_names(body));
+    fresh.seed(formula_names(formula));
     walk_atom(formula, name, body, fresh)
 }
 
