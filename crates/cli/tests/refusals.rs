@@ -37,7 +37,7 @@ fn each_refusal_names_its_reason() {
         ("overflow", "arith does not decide"),
         (
             "open_proposition",
-            "must be a statement with no free variables",
+            "the argument for P must be a statement with no free variables, not 1",
         ),
         ("order_on_complex", "Complex is not ordered"),
         ("product_of_variables", "rat_arith does not decide"),

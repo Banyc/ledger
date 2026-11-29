@@ -151,8 +151,8 @@ fn rename_formal(
     let applied = Formula::Atom(Atom::Call(to.clone(), vec![Term::Var(APPLIED.to_owned())]));
     let bare = Formula::Atom(Atom::Call(to.clone(), Vec::new()));
     match arity {
-        0 => substitute_predicate(formula, formal, 0, &bare, fresh),
-        arity => substitute_predicate(formula, formal, *arity, &applied, fresh),
+        0 => substitute_predicate(formula, formal, formal, 0, &bare, fresh),
+        arity => substitute_predicate(formula, formal, formal, *arity, &applied, fresh),
     }
 }
 
@@ -161,12 +161,14 @@ fn rename_formal(
 /// Every formal is first renamed to a name no argument and no binder can mention, and only then do
 /// the arguments go in; no formal survives the renaming, so the order the parameters are given in
 /// cannot change the result, and an argument that names a formal is not rewritten by another one.
+/// The replace step is handed the parameter's name as the source wrote it beside the placeholder
+/// the renaming gave it, so a refusal can name the parameter the file declares.
 fn instantiate_each<T, A>(
     body: &T,
     params: &[(&str, A)],
     fresh: &mut Fresh,
     rename: impl Fn(&T, &str, &A, &Name, &mut Fresh) -> Result<T, String>,
-    replace: impl Fn(&T, &str, &A, &mut Fresh) -> Result<T, String>,
+    replace: impl Fn(&T, &str, &Name, &A, &mut Fresh) -> Result<T, String>,
 ) -> Result<T, String>
 where
     T: Clone,
@@ -176,8 +178,8 @@ where
     for ((formal, argument), fresh_name) in params.iter().zip(&formals) {
         taken = rename(&taken, formal, argument, fresh_name, fresh)?;
     }
-    for ((_, argument), fresh_name) in params.iter().zip(&formals) {
-        taken = replace(&taken, fresh_name, argument, fresh)?;
+    for ((formal, argument), fresh_name) in params.iter().zip(&formals) {
+        taken = replace(&taken, formal, fresh_name, argument, fresh)?;
     }
     Ok(taken)
 }
@@ -197,12 +199,12 @@ pub fn instantiate(
         params,
         fresh,
         rename_formal,
-        |body, formal, argument, fresh| match argument {
-            Instantiation::Value(term) => Ok(substitute(body, formal, term, fresh)),
+        |body, written, fresh_name, argument, fresh| match argument {
+            Instantiation::Value(term) => Ok(substitute(body, fresh_name, term, fresh)),
             Instantiation::Predicate {
                 arity,
                 body: applied,
-            } => substitute_predicate(body, formal, *arity, applied, fresh),
+            } => substitute_predicate(body, fresh_name, written, *arity, applied, fresh),
         },
     )
 }
@@ -222,7 +224,9 @@ pub fn instantiate_term(
         params,
         fresh,
         |body, formal, _, to, _| Ok(body.rename(formal, to)),
-        |body, formal, argument, fresh| Ok(substitute_term(body, formal, argument, fresh)),
+        |body, _, fresh_name, argument, fresh| {
+            Ok(substitute_term(body, fresh_name, argument, fresh))
+        },
     )
 }
 
@@ -338,10 +342,13 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
 
 /// Replace every application of the predicate parameter `name` by `body`: arity one takes the
 /// argument as the body's one free variable, arity zero takes the body whole and renames the
-/// target's binders that would capture one of its names.
+/// target's binders that would capture one of its names. `written` is the parameter's name in the
+/// source, so a refusal names the parameter the file declares rather than the placeholder the
+/// renaming picked for it.
 pub fn substitute_predicate(
     formula: &Formula,
     name: &str,
+    written: &str,
     arity: usize,
     body: &Formula,
     fresh: &mut Fresh,
@@ -350,13 +357,13 @@ pub fn substitute_predicate(
     match arity {
         0 if free != 0 => {
             return Err(format!(
-                "the argument for {name} must be a statement with no free variables, not {free}"
+                "the argument for {written} must be a statement with no free variables, not {free}"
             ));
         }
         0 => return Ok(replace_atom(formula, name, body, fresh)),
         1 if free != 1 => {
             return Err(format!(
-                "the argument for {name} must have exactly one free variable, not {free}"
+                "the argument for {written} must have exactly one free variable, not {free}"
             ));
         }
         1 => {}
