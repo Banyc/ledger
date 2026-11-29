@@ -33,18 +33,19 @@ does.
 
 ### 2.1 Sorts
 
-There are three number sorts and one constructor:
+There are four number sorts and one constructor:
 
 | sort | denotes |
 | --- | --- |
 | `Int` | an integer, ordered |
 | `Rat` | a rational number, ordered |
+| `Real` | a real number, ordered |
 | `Complex` | a complex number, not ordered |
 | `Set T` | a set whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
-`Int` and `Rat` are the ordered sorts and `Complex` is not: `<` unifies both its sides with
-an ordered sort, so `x < y` over `Complex` is no formula at all.
+`Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
+into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
@@ -64,6 +65,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `x` | a name in scope | as bound |
 | `Z` | — | `Set Int` |
 | `Rat` | — | `Set Rat` |
+| `Real` | — | `Set Real` |
 | `Complex` | — | `Set Complex` |
 | `{}` | — | `Set ?n` |
 | `a + b`, `a * b` | operands of number sorts | the wider of the two |
@@ -77,12 +79,12 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
 
 `/` is a literal separator and never an operator: `x / y` is not a term, and a quotient of two
-variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1 < 1/2` is the
-rational fact and `0 < 1/2` is not a formula. `+`, `-`, and `*` are the only places a sort widens:
-`1 + 1/2` is a `Rat`, because `Int < Rat < Complex` and a term written in the narrower sort embeds
-into the wider one. `<` does not widen — it unifies both its sides — so the order on `Rat` never
-quietly reads an `Int` as a rational. Each sort still writes its own literals: the widening is in the
-sort the term has, not in a rewritten term.
+variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1 < 1/2` and
+`0 < 1/2` are two ways of writing the same rational fact: `<` embeds the `Int` into the `Rat` it is
+compared with. `+`, `-`, `*`, `=` and `<` are the places a sort widens: `1 + 1/2` is a `Rat`, because
+`Int < Rat < Real < Complex` and a term written in the narrower sort embeds into the wider one.
+Membership and the set operators still unify instead, so a `Rat` never reaches a `Set`. A literal
+keeps its own spelling: the widening is in the sort the term has, not in a rewritten term.
 
 `N` is a name the file gives to a set — `def N = {n in Z: 0 < n}` in the library, `let F = ...` inside a
 proof — and `m` may name an integer the same way, so `m = l - 1` is written once instead of at every
@@ -146,6 +148,10 @@ because a line cites it the same way it cites a rule.
 scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is a copy of the other.
 Only the literals their scalar reads and the verdict they offer over `Complex` tell them apart:
 `rat_arith` reads a numeral as the rational it embeds, and `arith` reads no rational literal.
+Neither reads `Real`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, and a constraint
+whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort for
+stating, not deciding`, `rat_arith` saying the same of itself. `Real` exists so that analysis can be
+*stated*; a decision procedure over reals is a separate claim this design has not made.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
@@ -295,7 +301,7 @@ call          := name "(" (term ("," term)*)? ")"
 term          := product (("|" | "&" | "+" | "-") product)*
 product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
-               | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Complex"
+               | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex"
                | ratio | "i" | ratio "i" | integer | name
 ```
 
@@ -399,6 +405,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
+| `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is a sort for stating, not deciding` |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
 | a declaration that reaches itself | `<name> refers to itself through another declaration` |
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
