@@ -18,6 +18,7 @@ fn the_library_checks() {
         "check",
         &library("order.ledger"),
         &library("induction.ledger"),
+        &library("rational.ledger"),
     ]);
     assert_eq!(code, 0, "{text}");
 }
