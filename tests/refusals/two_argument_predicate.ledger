@@ -1,0 +1,11 @@
+lemma Pair(R/2):
+  given 1: R(0, 0)
+  prove: R(0, 0)
+  proof:
+    2. R(0, 0) by hypothesis(1)
+
+lemma Use(R/2):
+  given 1: R(0, 0)
+  prove: R(0, 0)
+  proof:
+    2. R(0, 0) by Pair(1, R = R(n, m))

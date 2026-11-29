@@ -46,6 +46,10 @@ fn each_refusal_names_its_reason() {
         ("complex_axes", "rat_arith does not decide"),
         ("negation_overflow", "arith does not decide"),
         (
+            "two_argument_predicate",
+            "only a zero- or one-argument predicate can be instantiated, not 2",
+        ),
+        (
             "capture",
             "the instance is `all v#0 in Z: all u in {z in Z: v#0 = z}: v#0 + v#0 = u`",
         ),
