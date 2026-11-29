@@ -6,6 +6,9 @@ pub mod decl;
 pub mod formula;
 pub mod term;
 
+#[cfg(test)]
+mod tests;
+
 pub use decl::{
     Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Path, Proof, Ref, Rule, Start,
     Step, Value, render,

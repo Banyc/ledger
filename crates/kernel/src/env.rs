@@ -398,8 +398,3 @@ pub fn bind_params(lemma: &Lemma, sorts: &mut Sorts) -> Scope {
     }
     scope
 }
-
-/// `t` with `name` replaced, keeping the term's own shape.
-pub fn rename_term(term: &Term, name: &str, to: &Term, fresh: &mut Fresh) -> Term {
-    substitute_term(term, name, to, fresh)
-}

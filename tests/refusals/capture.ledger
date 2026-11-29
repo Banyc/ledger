@@ -1,0 +1,6 @@
+lemma Capture(v):
+  given 1: v in Z
+  given 2: all y in Z: all v in Z: all u in {z in Z: v = z}: v + v = u
+  prove: all u in Z: v + v = u
+  proof:
+    3. all u in Z: v + v = u by all_elim(2, 1) [v]

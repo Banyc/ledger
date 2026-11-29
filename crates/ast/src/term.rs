@@ -118,6 +118,49 @@ impl Term {
     pub fn boxed(self) -> Box<Term> {
         Box::new(self)
     }
+
+    /// The term with the free variable `name` renamed to `to`, skipping both a binder named
+    /// `name` (it shadows the occurrence) and a binder named `to` (it would capture it). A
+    /// comprehension's binder is a binder.
+    pub fn rename(&self, name: &str, to: &Name) -> Term {
+        match self {
+            Term::Var(held) if held == name => Term::Var(to.clone()),
+            Term::Var(held) => Term::Var(held.clone()),
+            Term::Call(called, args) => Term::Call(
+                called.clone(),
+                args.iter().map(|arg| arg.rename(name, to)).collect(),
+            ),
+            Term::Int(value) => Term::Int(*value),
+            Term::Rat(value) => Term::Rat(*value),
+            Term::Imag(value) => Term::Imag(*value),
+            Term::Ints => Term::Ints,
+            Term::Rats => Term::Rats,
+            Term::Complexes => Term::Complexes,
+            Term::Empty => Term::Empty,
+            Term::Add(left, right) => Term::Add(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
+            Term::Mul(left, right) => Term::Mul(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
+            Term::Sub(left, right) => Term::Sub(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
+            Term::Union(left, right) => Term::Union(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
+            Term::Inter(left, right) => Term::Inter(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
+            Term::Power(inner) => Term::Power(inner.rename(name, to).boxed()),
+            Term::Comprehend(bind) => Term::Comprehend(Box::new(bind.rename(name, to))),
+        }
+    }
 }
 
 impl Display for Term {

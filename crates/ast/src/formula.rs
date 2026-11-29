@@ -43,10 +43,11 @@ impl Formula {
     }
 
     /// The formula with the free variable `name` renamed to `to`, skipping both a binder named
-    /// `name` (it shadows the occurrence) and a binder named `to` (it would capture it).
+    /// `name` (it shadows the occurrence) and a binder named `to` (it would capture it). Terms are
+    /// walked too, a comprehension's binder by the same two rules.
     pub fn rename(&self, name: &str, to: &Name) -> Formula {
         match self {
-            Formula::Atom(_) => self.clone(),
+            Formula::Atom(atom) => Formula::Atom(atom.rename(name, to)),
             Formula::Not(inner) => Formula::Not(inner.rename(name, to).boxed()),
             Formula::And(lhs, rhs) => {
                 Formula::And(lhs.rename(name, to).boxed(), rhs.rename(name, to).boxed())
@@ -64,19 +65,35 @@ impl Formula {
 }
 
 impl Bind {
-    fn rename(&self, name: &str, to: &Name) -> Bind {
+    pub(crate) fn rename(&self, name: &str, to: &Name) -> Bind {
+        let set = self.set.rename(name, to);
         if self.var == name || self.var == *to {
             Bind {
                 var: self.var.clone(),
-                set: self.set.clone(),
+                set,
                 body: self.body.clone(),
             }
         } else {
             Bind {
                 var: self.var.clone(),
-                set: self.set.clone(),
+                set,
                 body: self.body.rename(name, to).boxed(),
             }
+        }
+    }
+}
+
+impl Atom {
+    fn rename(&self, name: &str, to: &Name) -> Atom {
+        match self {
+            Atom::Eq(left, right) => Atom::Eq(left.rename(name, to), right.rename(name, to)),
+            Atom::Lt(left, right) => Atom::Lt(left.rename(name, to), right.rename(name, to)),
+            Atom::In(left, right) => Atom::In(left.rename(name, to), right.rename(name, to)),
+            Atom::Call(called, args) => Atom::Call(
+                called.clone(),
+                args.iter().map(|arg| arg.rename(name, to)).collect(),
+            ),
+            Atom::Falsum => Atom::Falsum,
         }
     }
 }

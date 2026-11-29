@@ -45,6 +45,10 @@ fn each_refusal_names_its_reason() {
         ("arith_on_rational", "arith does not decide"),
         ("complex_axes", "rat_arith does not decide"),
         ("negation_overflow", "arith does not decide"),
+        (
+            "capture",
+            "the instance is `all v#0 in Z: all u in {z in Z: v#0 = z}: v#0 + v#0 = u`",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
