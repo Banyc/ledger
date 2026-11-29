@@ -239,6 +239,8 @@ impl Env {
             Term::Rat(value) => Term::Rat(*value),
             Term::Imag(value) => Term::Imag(*value),
             Term::Ints => Term::Ints,
+            Term::Rats => Term::Rats,
+            Term::Complexes => Term::Complexes,
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
                 self.normalize_term(a)?.boxed(),
@@ -281,6 +283,8 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
             .ok_or_else(|| format!("{name} is not in scope"))?,
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
         Term::Ints => Sort::Set(Box::new(Sort::Int)),
+        Term::Rats => Sort::Set(Box::new(Sort::Rat)),
+        Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;

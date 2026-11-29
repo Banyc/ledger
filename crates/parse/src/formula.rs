@@ -175,6 +175,12 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
     if keyword(input, "Z").is_ok() {
         return Ok(Term::Ints);
     }
+    if keyword(input, "Rat").is_ok() {
+        return Ok(Term::Rats);
+    }
+    if keyword(input, "Complex").is_ok() {
+        return Ok(Term::Complexes);
+    }
     if keyword(input, "i").is_ok() {
         return Ok(Term::Imag(Ratio::ONE));
     }

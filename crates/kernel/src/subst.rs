@@ -19,7 +19,13 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
                 collect_term(arg, free);
             }
         }
-        Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => {}
+        Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => {}
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
             collect_term(a, free);
             collect_term(b, free);
@@ -125,6 +131,8 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
         Term::Rat(value) => Term::Rat(*value),
         Term::Imag(value) => Term::Imag(*value),
         Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Complexes => Term::Complexes,
         Term::Empty => Term::Empty,
         Term::Add(a, b) => Term::Add(
             subst_term(a, hole, to, fresh).boxed(),
@@ -338,9 +346,14 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             walk_predicate_term(b, name, body, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(walk_predicate_term(inner, name, body, fresh).boxed()),
-        Term::Var(_) | Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => {
-            term.clone()
-        }
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => term.clone(),
     }
 }
 
@@ -459,7 +472,13 @@ pub fn term_names(term: &Term) -> BTreeSet<Name> {
             }
             names
         }
-        Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => BTreeSet::new(),
+        Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => BTreeSet::new(),
         Term::Add(a, b)
         | Term::Sub(a, b)
         | Term::Mul(a, b)
@@ -491,9 +510,14 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Union(a, b)
         | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
         Term::Power(inner) => mentions_term(inner, name),
-        Term::Var(_) | Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => {
-            false
-        }
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => false,
     }
 }
 

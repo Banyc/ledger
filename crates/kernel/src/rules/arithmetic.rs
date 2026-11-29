@@ -158,6 +158,12 @@ fn has_unit(term: &Term) -> bool {
         | Term::Inter(a, b) => has_unit(a) || has_unit(b),
         Term::Power(inner) => has_unit(inner),
         Term::Comprehend(bind) => has_unit(&bind.set) || writes_imaginary(&bind.body),
-        Term::Var(_) | Term::Int(_) | Term::Rat(_) | Term::Ints | Term::Empty => false,
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => false,
     }
 }

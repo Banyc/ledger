@@ -68,6 +68,16 @@ fn the_new_literals_print_a_form_that_parses_back() {
 }
 
 #[test]
+fn the_number_sets_print_a_form_that_parses_back() {
+    let source = "def R = Rat\n\ndef C = Complex\n\ndef S = power_set(Z)\n";
+    round(source).expect("the number sets round trip");
+    let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
+    for term in ["def R = Rat", "def C = Complex", "power_set(Z)"] {
+        assert!(printed.contains(term), "{term} is missing from {printed}");
+    }
+}
+
+#[test]
 fn a_use_written_first_prints_last() {
     let source = "use crate::order::Le;\n\ndef Le_here = 0 = 0\n";
     let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
