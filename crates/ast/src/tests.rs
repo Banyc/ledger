@@ -20,6 +20,10 @@ fn all(variable: &str, set: Term, body: Formula) -> Formula {
     Formula::All(bind(variable, set, body))
 }
 
+fn some(variable: &str, set: Term, body: Formula) -> Formula {
+    Formula::Some(bind(variable, set, body))
+}
+
 /// The term `{variable in Z: body}`.
 fn comprehension(variable: &str, body: Formula) -> Term {
     Term::Comprehend(Box::new(bind(variable, Term::Ints, body)))
@@ -91,4 +95,47 @@ fn a_binders_set_is_outside_the_binder() {
     let shadowed = all("x", set, eq(var("x"), Term::Int(0)));
     let expected = all("x", moved, eq(var("x"), Term::Int(0)));
     assert_eq!(shadowed.rename("x", &name("y")), expected);
+}
+
+#[test]
+fn a_rename_reaches_every_term_operand() {
+    let shape = |variable: &str| {
+        let held = || var(variable);
+        Term::Sub(
+            Term::Union(
+                held().boxed(),
+                Term::Inter(held().boxed(), Term::Power(held().boxed()).boxed()).boxed(),
+            )
+            .boxed(),
+            Term::Mul(
+                Term::Add(held().boxed(), held().boxed()).boxed(),
+                held().boxed(),
+            )
+            .boxed(),
+        )
+    };
+    let statement = eq(Term::Call(name("f"), vec![var("x")]), shape("x"));
+    let expected = eq(Term::Call(name("f"), vec![var("y")]), shape("y"));
+    assert_eq!(statement.rename("x", &name("y")), expected);
+}
+
+#[test]
+fn a_rename_reaches_every_formula_operand() {
+    let less = |variable: &str| Formula::Atom(Atom::Lt(var(variable), var(variable)));
+    let member = |variable: &str| Formula::Atom(Atom::In(var(variable), var(variable)));
+    let shape = |variable: &str| {
+        Formula::Imply(
+            Formula::Not(less(variable).boxed()).boxed(),
+            Formula::Or(
+                Formula::And(
+                    member(variable).boxed(),
+                    eq(var(variable), var(variable)).boxed(),
+                )
+                .boxed(),
+                some("z", Term::Ints, eq(var(variable), var("z"))).boxed(),
+            )
+            .boxed(),
+        )
+    };
+    assert_eq!(shape("x").rename("x", &name("y")), shape("y"));
 }
