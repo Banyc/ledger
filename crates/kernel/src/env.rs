@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, Body, Decl, Def, Formula, Lemma, Name, Param, Term};
+use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, Term};
 
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, substitute, substitute_term};
@@ -17,61 +17,107 @@ pub struct Signature {
 #[derive(Default)]
 pub struct Env {
     defs: BTreeMap<Name, Def>,
+    scoped: Vec<BTreeMap<Name, Def>>,
     lemmas: BTreeMap<Name, Signature>,
 }
 
 impl Env {
-    pub fn declare(&mut self, declaration: &Decl) -> Result<(), String> {
-        match declaration {
-            Decl::Def(def) => {
-                if def
-                    .params
-                    .iter()
-                    .any(|param| matches!(param, Param::Predicate { .. }))
-                {
-                    return Err(format!(
-                        "def {}: a predicate parameter belongs to a lemma, not a macro",
-                        def.name
-                    ));
-                }
-                let mut resolved = def.clone();
-                resolved.body = match &def.body {
-                    Body::Formula(body) => {
-                        if crate::subst::mentions(body, &def.name) {
-                            return Err(format!("def {} mentions itself", def.name));
-                        }
-                        Body::Formula(self.normalize(body)?)
-                    }
-                    Body::Term(body) => {
-                        if crate::subst::term_names(body).contains(&def.name) {
-                            return Err(format!("def {} mentions itself", def.name));
-                        }
-                        Body::Term(self.normalize_term(body)?)
-                    }
-                };
-                self.defs.insert(def.name.clone(), resolved);
-                Ok(())
+    /// A definition may name this tree's statements and sets, and nothing may reuse its name.
+    pub fn define(&mut self, def: &Def, bound: &[Name]) -> Result<(), String> {
+        if def
+            .params
+            .iter()
+            .any(|param| matches!(param, Param::Predicate { .. }))
+        {
+            return Err(format!(
+                "def {}: a predicate parameter belongs to a lemma, not a macro",
+                def.name
+            ));
+        }
+        self.refuse_reused(&def.name, bound)?;
+        let mut resolved = def.clone();
+        resolved.body = self.resolve_body(def)?;
+        match self.scoped.last_mut() {
+            Some(scope) => {
+                scope.insert(def.name.clone(), resolved);
             }
-            Decl::Lemma(lemma) => {
-                self.lemmas.insert(
-                    lemma.name.clone(),
-                    Signature {
-                        params: lemma.params.clone(),
-                        given: lemma
-                            .given
-                            .iter()
-                            .map(|given| given.formula.clone())
-                            .collect(),
-                        prove: lemma.prove.clone(),
-                    },
-                );
-                Ok(())
+            None => {
+                self.defs.insert(def.name.clone(), resolved);
             }
         }
+        Ok(())
+    }
+
+    /// Refuse a name already carried by a definition, a lemma, or a variable in scope.
+    fn refuse_reused(&self, name: &str, bound: &[Name]) -> Result<(), String> {
+        if self.defines(name)
+            || self.lemmas.contains_key(name)
+            || bound.iter().any(|held| held == name)
+        {
+            return Err(format!(
+                "{name} is already a name, so it cannot be defined again"
+            ));
+        }
+        Ok(())
+    }
+
+    /// A definition's body with every earlier definition unfolded.
+    fn resolve_body(&self, def: &Def) -> Result<Body, String> {
+        Ok(match &def.body {
+            Body::Formula(body) => {
+                if crate::subst::mentions(body, &def.name) {
+                    return Err(format!("def {} mentions itself", def.name));
+                }
+                Body::Formula(self.normalize(body)?)
+            }
+            Body::Term(body) => {
+                if crate::subst::term_names(body).contains(&def.name) {
+                    return Err(format!("def {} mentions itself", def.name));
+                }
+                Body::Term(self.normalize_term(body)?)
+            }
+        })
+    }
+
+    pub fn open_scope(&mut self) {
+        self.scoped.push(BTreeMap::new());
+    }
+
+    pub fn close_scope(&mut self) {
+        self.scoped.pop();
+    }
+
+    /// A checked lemma becomes citable: its statement, without its proof.
+    pub fn declare_lemma(&mut self, lemma: &Lemma) {
+        self.lemmas.insert(
+            lemma.name.clone(),
+            Signature {
+                params: lemma.params.clone(),
+                given: lemma
+                    .given
+                    .iter()
+                    .map(|given| given.formula.clone())
+                    .collect(),
+                prove: lemma.prove.clone(),
+            },
+        );
     }
 
     pub fn defines(&self, name: &str) -> bool {
         self.defs.contains_key(name)
+            || self
+                .scoped
+                .iter()
+                .rev()
+                .any(|scope| scope.contains_key(name))
+    }
+
+    fn def(&self, name: &str) -> Option<&Def> {
+        self.scoped
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
+            .or_else(|| self.defs.get(name))
     }
 
     pub fn lemma(&self, name: &str) -> Option<&Signature> {
@@ -80,7 +126,7 @@ impl Env {
 
     /// A definition's body with its parameters replaced by the arguments given.
     fn unfold(&self, name: &str, args: &[Term], body: &Body) -> Result<Body, String> {
-        let Some(def) = self.defs.get(name) else {
+        let Some(def) = self.def(name) else {
             return Err(format!("{name} is not defined"));
         };
         if def.params.len() != args.len() {
@@ -110,7 +156,7 @@ impl Env {
     pub fn normalize(&self, formula: &Formula) -> Result<Formula, String> {
         match formula {
             Formula::Atom(Atom::Call(name, args)) => {
-                let Some(def) = self.defs.get(name) else {
+                let Some(def) = self.def(name) else {
                     return Ok(formula.clone());
                 };
                 let Body::Formula(body) = self.unfold(name, args, &def.body.clone())? else {
@@ -118,7 +164,6 @@ impl Env {
                 };
                 self.normalize(&body)
             }
-            Formula::Atom(Atom::In(_, set)) if *set == Term::Empty => Ok(Formula::falsum()),
             Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom)?)),
             Formula::Not(inner) => Ok(Formula::Not(self.normalize(inner)?.boxed())),
             Formula::And(a, b) => Ok(Formula::And(
@@ -163,7 +208,7 @@ impl Env {
 
     pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
         Ok(match term {
-            Term::Var(name) => match self.defs.get(name) {
+            Term::Var(name) => match self.def(name) {
                 Some(def) => {
                     let Body::Term(body) = self.unfold(name, &[], &def.body.clone())? else {
                         return Err(format!("{name} is a statement, not a set"));
@@ -173,7 +218,7 @@ impl Env {
                 None => Term::Var(name.clone()),
             },
             Term::Call(name, args) => {
-                let Some(def) = self.defs.get(name) else {
+                let Some(def) = self.def(name) else {
                     return Err(format!("{name} is not a set"));
                 };
                 let Body::Term(body) = self.unfold(name, args, &def.body.clone())? else {
@@ -315,7 +360,7 @@ fn well_sorted_atom(
             for arg in args {
                 sort_of(arg, scope, env, sorts)?;
             }
-            if env.defs.contains_key(name) {
+            if env.defines(name) {
                 return Err(format!("{name} is a macro and was not unfolded"));
             }
             Ok(())

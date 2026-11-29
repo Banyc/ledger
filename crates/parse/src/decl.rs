@@ -43,13 +43,13 @@ pub struct ParseError {
 
 fn declaration(input: &mut &str) -> ModalResult<Decl> {
     if keyword(input, "def").is_ok() {
-        return definition(input);
+        return Ok(Decl::Def(definition(input)?));
     }
     keyword(input, "lemma")?;
     lemma_body(input)
 }
 
-fn definition(input: &mut &str) -> ModalResult<Decl> {
+fn definition(input: &mut &str) -> ModalResult<Def> {
     let name = ident(input)?;
     let params = parameters(input)?;
     symbol(input, "=")?;
@@ -61,7 +61,7 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
             Body::Term(term(input)?)
         }
     };
-    Ok(Decl::Def(Def { name, params, body }))
+    Ok(Def { name, params, body })
 }
 
 fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
@@ -84,9 +84,7 @@ fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
         params,
         given,
         prove,
-        proof: Proof {
-            steps: steps(input)?,
-        },
+        proof: proof(input)?,
     }))
 }
 
@@ -122,6 +120,29 @@ fn premise(input: &mut &str) -> ModalResult<Given> {
     })
 }
 
+fn proof(input: &mut &str) -> ModalResult<Proof> {
+    let mut locals = Vec::new();
+    loop {
+        let before = *input;
+        match local(input) {
+            Ok(def) => locals.push(def),
+            Err(_) => {
+                *input = before;
+                break;
+            }
+        }
+    }
+    Ok(Proof {
+        locals,
+        steps: steps(input)?,
+    })
+}
+
+fn local(input: &mut &str) -> ModalResult<Def> {
+    keyword(input, "let")?;
+    definition(input)
+}
+
 fn steps(input: &mut &str) -> ModalResult<Vec<Step>> {
     repeat(0.., step)
         .fold(Vec::new, |mut all: Vec<Step>, next| {
@@ -143,9 +164,7 @@ fn step(input: &mut &str) -> ModalResult<Step> {
     };
     let mut blocks = Vec::with_capacity(nested);
     for _ in 0..nested {
-        let proof = Proof {
-            steps: steps(input)?,
-        };
+        let proof = proof(input)?;
         keyword(input, "end")?;
         blocks.push(proof);
     }

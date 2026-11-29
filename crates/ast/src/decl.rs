@@ -51,6 +51,7 @@ pub struct Given {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proof {
+    pub locals: Vec<Def>,
     pub steps: Vec<Step>,
 }
 
@@ -131,6 +132,7 @@ pub enum Rule {
     Classical,
     ComprehendIn,
     ComprehendOut,
+    EmptyElim,
     Suppose,
     Intro,
     Witness,
@@ -138,7 +140,7 @@ pub enum Rule {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 29] = [
+    pub const ALL: [Rule; 30] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -165,6 +167,7 @@ impl Rule {
         Rule::Classical,
         Rule::ComprehendIn,
         Rule::ComprehendOut,
+        Rule::EmptyElim,
         Rule::Suppose,
         Rule::Intro,
         Rule::Witness,
@@ -199,6 +202,7 @@ impl Rule {
             Rule::Classical => "classical",
             Rule::ComprehendIn => "comprehend_in",
             Rule::ComprehendOut => "comprehend_out",
+            Rule::EmptyElim => "empty_elim",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -284,7 +288,24 @@ fn params_text(params: &[Param]) -> String {
 impl Display for Proof {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         writeln!(f, "proof:")?;
+        for local in &self.locals {
+            writeln!(f, "  let {}", local)?;
+        }
         write_steps(f, &self.steps, 1)
+    }
+}
+
+impl Display for Def {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} = {}",
+            header(&self.name, &self.params),
+            match &self.body {
+                Body::Formula(formula) => formula.to_string(),
+                Body::Term(term) => term.to_string(),
+            }
+        )
     }
 }
 

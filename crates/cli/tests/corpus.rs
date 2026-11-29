@@ -124,3 +124,12 @@ fn a_block_names_its_fact_on_its_opening_line() {
         "{text}"
     );
 }
+
+#[test]
+fn a_local_name_is_a_macro_for_its_proof_only() {
+    let (code, text) = run(&["check", &fixture("lets.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = run(&["check", &fixture("leak.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("F is not in scope"), "{text}");
+}

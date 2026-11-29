@@ -1,0 +1,10 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Inside:
+  prove: 0 in {n in Nonneg: 0 < n || 0 = n}
+  proof:
+    let S = {n in Nonneg: 0 < n || 0 = n}
+    1. 0 in Z by z_in
+    2. 0 < 0 || 0 = 0 by arith
+    3. 0 in Nonneg by comprehend_in(1, 2)
+    4. 0 in S by comprehend_in(3, 2)

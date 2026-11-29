@@ -78,7 +78,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Twenty-nine rules, and each one either reads statements or replays a nested proof.
+Thirty rules, and each one either reads statements or replays a nested proof.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -100,6 +100,7 @@ Twenty-nine rules, and each one either reads statements or replays a nested proo
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
+| `empty_elim` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
 | `classical` | `!!P` | `P` |
@@ -141,6 +142,7 @@ in the table above is a defect in this design, not a missing feature.
 | construct | cost | why it is safe |
 | --- | --- | --- |
 | `def f(x) = F` | none | a macro, over a statement or a set: unfolded before any comparison, so it adds no assumption; a body that mentions `f` is refused, and a name a `def` owns cannot also be a bound variable |
+| `let F = ...` in a `proof` or a block | none | the same macro, scoped to the block that declares it: it is gone at that block's `end`, so it neither leaks into a later lemma nor shadows a name already in scope |
 | `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; declared only after it checks, so a lemma cannot cite itself |
 | `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution |
 
@@ -169,7 +171,8 @@ is refused rather than analysed, and a lemma cannot be used before it is proved.
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-forty-nine statements, where `def Nonneg = {n in Z: 0 < n || 0 = n}`.
+fifty statements, where `def Nonneg = {n in Z: 0 < n || 0 = n}` and `let F = {n in Nonneg: !P(n)}` names the
+counterexample set once.
 
 | step | rule that carries it |
 | --- | --- |
@@ -192,7 +195,9 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 ```text
 file          := decl*
 decl          := "def" name params? "=" formula
-               | "lemma" name params? ":" premise* "prove" ":" formula "proof" ":" step*
+               | "lemma" name params? ":" premise* "prove" ":" formula "proof" ":" proof
+proof         := let* step*
+let           := "let" name params? "=" (formula | term)
 params        := "(" (param ("," param)*)? ")"
 param         := name | name "/" decimal
 premise       := "given" decimal ":" formula
@@ -263,13 +268,15 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
+| a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
+| a `let` body that is an integer | `def <name> is an integer` |
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
 
-`t in {}` is `false`, so an empty set is refutable by having the membership in hand. A comprehension
-is entered and left only by `comprehend_in` and `comprehend_out`: no rewrite happens behind the
-user's back, so the `t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares.
+A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
+`{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
+`t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares.
 
 ## 8. Checks
 
@@ -288,6 +295,7 @@ Tests are classes, not examples (`crates/cli/tests/corpus.rs`):
 | a proved file | `file.ledger` | exit `0`, `0 refused` |
 | the library itself | `lib/order.ledger` | exit `0` |
 | the derived induction | `lib/induction.ledger` | exit `0` |
+| a local name, and its leak | `lets.ledger`, `leak.ledger` | exit `0`, then exit `1` |
 | a set definition | `sets.ledger` | exit `0`, four checked |
 | a name a `def` owns, bound three ways | `shadowing.ledger` | exit `1`, three refusals |
 | the printer agreeing with the parser | `parse::roundtrip` | every fixture reparses to the same tree |

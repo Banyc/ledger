@@ -1,0 +1,10 @@
+lemma Defines:
+  prove: 0 = 0
+  proof:
+    let F = {n in Z: 0 = 0}
+    1. 0 = 0 by eq_refl
+
+lemma Uses:
+  prove: 0 in F
+  proof:
+    1. 0 in Z by z_in

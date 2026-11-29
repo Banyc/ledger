@@ -1,14 +1,7 @@
-/// Where a block.s assumption comes from, and whether its opening line cites a fact.
-enum Expectation {
-    FromStatement(Formula),
-    Intro { var: Name, set: Term },
-    Witness,
-    OrCase { side: Side },
-}
 use std::collections::BTreeMap;
 
 use ast::{
-    Atom, Bind, Body, Decl, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term,
+    Atom, Bind, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term,
 };
 
 use crate::arith;
@@ -73,14 +66,11 @@ struct Checker {
 
 impl Checker {
     fn declaration(&mut self, declaration: &Decl) -> Result<(), Refusal> {
-        let checked = self.check(declaration)?;
-        let site = Site {
-            unit: checked,
-            path: Vec::new(),
-        };
-        self.env
-            .declare(declaration)
-            .map_err(|reason| Refusal { site, reason })
+        self.check(declaration)?;
+        if let Decl::Lemma(lemma) = declaration {
+            self.env.declare_lemma(lemma);
+        }
+        Ok(())
     }
 
     fn check(&mut self, declaration: &Decl) -> Result<String, Refusal> {
@@ -90,37 +80,8 @@ impl Checker {
                     unit: def.name.clone(),
                     path: Vec::new(),
                 };
-                for param in &def.params {
-                    if let ast::Param::Value(name) = param {
-                        self.owned(name, &site)?;
-                    }
-                }
-                let mut scope = Scope::default();
-                for param in &def.params {
-                    if let ast::Param::Value(name) = param {
-                        let sort = self.sorts.fresh();
-                        scope.bind(name.clone(), sort);
-                    }
-                }
-                let refused = |reason: String| Refusal {
-                    site: site.clone(),
-                    reason,
-                };
-                match &def.body {
-                    Body::Formula(body) => {
-                        self.env.normalize(body).map_err(refused)?;
-                        well_sorted(body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
-                    }
-                    Body::Term(body) => {
-                        let body = self.env.normalize_term(body).map_err(refused)?;
-                        let sort =
-                            sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
-                        let sort = self.sorts.find(&sort);
-                        if matches!(sort, Sort::Int) {
-                            return Err(refused(format!("def {} is an integer", def.name)));
-                        }
-                    }
-                }
+                let scope = Scope::default();
+                self.definition(def, &scope, &site)?;
                 Ok(declaration_name(declaration))
             }
             Decl::Lemma(lemma) => {
@@ -159,7 +120,7 @@ impl Checker {
             steps: Vec::new(),
             visible,
         };
-        self.replay(&lemma.proof.steps, &mut frame, &mut next, &site)?;
+        self.replay(&lemma.proof, &mut frame, &mut next, &site)?;
         let reached = frame.steps.last().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
@@ -205,6 +166,65 @@ impl Checker {
     }
 
     fn replay(
+        &mut self,
+        proof: &Proof,
+        frame: &mut Frame,
+        next: &mut u32,
+        site: &Site,
+    ) -> Result<(), Refusal> {
+        self.env.open_scope();
+        let played = self
+            .definition_list(&proof.locals, frame, site)
+            .and_then(|()| self.play(&proof.steps, frame, next, site));
+        self.env.close_scope();
+        played
+    }
+
+    /// A proof's local names: macros, scoped to the block that declares them.
+    fn definition_list(
+        &mut self,
+        locals: &[Def],
+        frame: &Frame,
+        site: &Site,
+    ) -> Result<(), Refusal> {
+        for local in locals {
+            self.definition(local, &frame.scope, site)?;
+        }
+        Ok(())
+    }
+
+    fn definition(&mut self, def: &Def, outer: &Scope, site: &Site) -> Result<(), Refusal> {
+        let refused = |reason: String| Refusal {
+            site: site.clone(),
+            reason,
+        };
+        let mut scope = outer.clone();
+        for param in &def.params {
+            if let ast::Param::Value(name) = param {
+                self.owned(name, site)?;
+                let sort = self.sorts.fresh();
+                scope.bind(name.clone(), sort);
+            }
+        }
+        match &def.body {
+            Body::Formula(body) => {
+                self.env.normalize(body).map_err(refused)?;
+                well_sorted(body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
+            }
+            Body::Term(body) => {
+                let body = self.env.normalize_term(body).map_err(refused)?;
+                let sort = sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
+                if matches!(self.sorts.find(&sort), Sort::Int) {
+                    return Err(refused(format!("def {} is an integer", def.name)));
+                }
+            }
+        }
+        self.env
+            .define(def, &outer.names().into_iter().collect::<Vec<_>>())
+            .map_err(refused)
+    }
+
+    fn play(
         &mut self,
         steps: &[Step],
         frame: &mut Frame,
@@ -319,6 +339,18 @@ impl Checker {
                     return Err(format!("classical needs a double negation, not `{fact}`"));
                 };
                 self.same(core, statement, "the statement under two negations")
+            }
+            Rule::EmptyElim => {
+                let fact = frame.fact(atmosphere(0)?)?.clone();
+                let Formula::Atom(Atom::In(_, set)) = &fact else {
+                    return Err(format!("empty_elim needs a membership, not `{fact}`"));
+                };
+                if *set != Term::Empty {
+                    return Err(format!(
+                        "empty_elim needs a membership in `{{}}`, not `{fact}`"
+                    ));
+                }
+                self.same(&Formula::falsum(), statement, "false")
             }
             Rule::ComprehendIn => {
                 let Formula::Atom(Atom::In(element, set)) = statement else {
@@ -735,12 +767,27 @@ impl Checker {
         next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
+        self.env.open_scope();
+        let nested = self.nested_scoped(block, frame, opening, next, site);
+        self.env.close_scope();
+        nested
+    }
+
+    fn nested_scoped(
+        &mut self,
+        block: &Proof,
+        frame: &Frame,
+        opening: Opening,
+        next: &mut u32,
+        site: &Site,
+    ) -> Result<(), Refusal> {
         let Opening {
             mut scope,
             expectation,
             cited: parent,
             conclusion,
         } = opening;
+        self.definition_list(&block.locals, frame, site)?;
         let refused = |reason: String| Refusal {
             site: site.clone(),
             reason,
@@ -860,7 +907,7 @@ impl Checker {
             steps: vec![statement],
             visible,
         };
-        self.replay(&block.steps[1..], &mut child, next, site)?;
+        self.play(&block.steps[1..], &mut child, next, site)?;
         let reached = child.steps.last().cloned().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the nested proof has no steps".to_owned(),
@@ -1077,6 +1124,14 @@ struct Opening {
     expectation: Expectation,
     cited: Option<Formula>,
     conclusion: Formula,
+}
+
+/// Where a block's assumption comes from, and whether its opening line cites a fact.
+enum Expectation {
+    FromStatement(Formula),
+    Intro { var: Name, set: Term },
+    Witness,
+    OrCase { side: Side },
 }
 
 enum Side {
