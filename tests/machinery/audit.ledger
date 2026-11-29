@@ -1,6 +1,7 @@
-# What `check --audit` reports: the primitives a lemma's own proof reads and the `given` premises it
-# rests on, and `nothing` when it has neither. The ids are the three in the registry, one lemma each;
-# the last two lemmas pin the cases a primitive id cannot carry.
+# What `check --audit` reports: the primitives a lemma's proof stands on -- its own and those of
+# every lemma it cites -- and the `given` premises it rests on, and `nothing` when it has neither.
+# The ids are the three in the registry, one lemma each; the last four pin the cases an id cannot
+# carry: premises, and a trust that arrives only through a citation, once removed and twice.
 
 lemma Two_adds_up:
   prove: 1 + 1 = 2
@@ -36,3 +37,13 @@ lemma Half_of_positive(x):
   prove: 0/1 < x + 1/1
   proof:
     2. 0/1 < x + 1/1 by rat_arith(1)
+
+lemma Half_lt_one_cited:
+  prove: 1/2 < 1/1
+  proof:
+    1. 1/2 < 1/1 by Half_lt_one()
+
+lemma Half_lt_one_cited_twice:
+  prove: 1/2 < 1/1
+  proof:
+    1. 1/2 < 1/1 by Half_lt_one_cited()

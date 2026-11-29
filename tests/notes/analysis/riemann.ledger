@@ -4,10 +4,10 @@
 # formalized in Lean; the shorter Lean development of Sernau and collaborators
 # is what Rubinstein outlines. `Riemann_hypothesis` there is the single authority
 # for the five steps and for what they rest on: a second copy of the composition
-# here would be the same derivation pinned twice. What the library file cannot
-# hold is arithmetic on the construction's modulus, since it names none of these
-# numbers; so the two factorizations stay here, where they are checked and where
-# no lemma of the chain repeats them.
+# here would be the same derivation pinned twice. The arithmetic on the
+# construction's modulus has no place in that file, which names none of these
+# numbers; so the two factorizations stay here, checked, and no lemma of the chain
+# repeats them.
 
 # The modulus is 1680 times a factor the construction does not use: both editions
 # of the Lean proof compile with 1680 in place of 18480, and 5040 = 7! must divide

@@ -4,10 +4,10 @@ mod linear_int;
 mod linear_rat;
 mod well_ordering;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
-use ast::{Justification, PrimitiveId, Proof, Rule};
+use ast::{Justification, Lemma, Name, PrimitiveId, Proof, Rule};
 
 use crate::sort::Sort;
 
@@ -79,11 +79,54 @@ impl Primitive {
     }
 }
 
-/// The primitives the proof's own steps read, in id order: a citation's trust is its own lemma's.
+/// The primitives the proof's own steps read, in id order; what a citation carries is `stood_on`.
 pub fn read_by(proof: &Proof) -> BTreeSet<PrimitiveId> {
     let mut read = BTreeSet::new();
     collect(proof, &mut read);
     read
+}
+
+/// The primitives a lemma stands on: what its own proof reads, and through a citation what the cited
+/// lemma stands on, to the end of the chain. A premise stops at the lemma that declares it, so only a
+/// lemma with no primitive here and no premise of its own stands on nothing.
+pub fn stood_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> BTreeSet<PrimitiveId> {
+    let mut read = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    stand(lemma, known, &mut seen, &mut read);
+    read
+}
+
+fn stand(
+    lemma: &Lemma,
+    known: &BTreeMap<&str, &Lemma>,
+    seen: &mut BTreeSet<Name>,
+    read: &mut BTreeSet<PrimitiveId>,
+) {
+    if !seen.insert(lemma.name.clone()) {
+        return;
+    }
+    read.extend(read_by(&lemma.proof));
+    let mut cited = BTreeSet::new();
+    cited_by(&lemma.proof, &mut cited);
+    for name in cited {
+        if let Some(next) = known.get(name.as_str()) {
+            stand(next, known, seen, read);
+        }
+    }
+}
+
+/// The lemmas a proof cites, at any depth of nesting, in name order.
+fn cited_by(proof: &Proof, cited: &mut BTreeSet<Name>) {
+    for step in &proof.steps {
+        if let Justification::Cite { lemma, .. } = &step.justification {
+            cited.insert(lemma.clone());
+        }
+        if let Justification::Block { blocks, .. } = &step.justification {
+            for block in blocks {
+                cited_by(block, cited);
+            }
+        }
+    }
 }
 
 fn collect(proof: &Proof, read: &mut BTreeSet<PrimitiveId>) {

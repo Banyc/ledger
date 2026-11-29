@@ -212,7 +212,8 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 ## 4. The library
 
-`lib/order.ledger` and `lib/induction.ledger`, checked by `ledger check lib/*.ledger`:
+`lib/*.ledger` is checked by one test that names each file (`crates/cli/tests/machinery.rs`). The
+spine, `lib/order.ledger` and `lib/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -250,6 +251,12 @@ promoted to a `given`.
 
 `lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
+
+`lib/zeta.ledger` and `lib/riemann.ledger` state what an analysis would rest on, and prove nothing
+about it: `No_zero_with_real_part_above_one` and `Riemann_hypothesis` reach their conclusions by
+`modus_ponens` from `given` premises alone, so their audit lines are the whole of what they rest on.
+No primitive appears on either line, so the kernel decides and assumes nothing there; the analysis is
+the premises, and a proof of the Riemann hypothesis is not here.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
@@ -355,7 +362,7 @@ parser, no checker, no files of its own.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it read and the `given` premises it rests on, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own and every cited lemma's -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger primitives` | print the primitive enum: id, kind, and the sorts each reads | `0` |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
@@ -480,8 +487,9 @@ a `decision` is trusted to accept only what follows from the premises it reads, 
 than guess, while `well_ordering` is trusted without argument at all. `ledger` says "this follows
 from these by these rules and these primitives", which is a smaller claim than "this is true", and
 `ledger check --audit` prints that second list. A lemma whose audit names no primitive is not thereby
-unassuming: the line lists the `given` premises it rests on, and only a lemma with neither prints
-`nothing`.
+unassuming: the line lists the `given` premises it rests on, and a citation carries the cited lemma's
+primitives with it, so only a lemma with no primitive anywhere in its citation chain and no premise of
+its own prints `nothing`.
 
 ### 10.1 Direction
 

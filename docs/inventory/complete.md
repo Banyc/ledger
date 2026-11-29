@@ -3,13 +3,13 @@
 `tests/notes/analysis/riemann.ledger` composes the five steps of the 2026 proof into
 `Riemann_hypothesis`, and `lib/zeta.ledger` states what a zero-free region would rest
 on. Both are honest and both are unfinished in the same way: a lemma that restates on
-five `given` premises audits as reading **no primitive**, so the one number a reader
+only `given` premises audits as reading **no primitive**, so the one number a reader
 looks at says "assumes nothing" about a file that assumes all of analysis.
 
 ## Decisions
 
 - The audit counts a lemma's premises as well as its primitives: a lemma with `given` steps reports them by their statement, and a lemma with neither says `nothing`.
-- The count is the audit's whole job. A lemma that reads no primitive but rests on five givens must never print `none` again.
+- The count is the audit's whole job. A lemma that reads no primitive but rests on `given` premises must never print `none` again.
 - The chain moves from a note to the library: `lib/riemann.ledger` carries the composition, and `tests/notes/analysis/riemann.ledger` cites it rather than restating it.
 - `Riemann_hypothesis` is a lemma whose conclusion is conditional on its givens, and no file, comment, or document may write it as an unconditional proof of the Riemann hypothesis.
 - The analytic givens stay givens. Turning the Euler product into an axiom primitive would move the same trust into the registry and make the audit look cleaner while the system got no stronger; it is refused.

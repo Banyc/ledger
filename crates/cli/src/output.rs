@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Decl, Lemma, PrimitiveId};
 use kernel::{Kind, Report, primitives};
@@ -16,6 +16,13 @@ pub fn print(
         .iter()
         .filter(|declaration| matches!(declaration, Decl::Def(_) | Decl::Lemma(_)))
         .collect();
+    let lemmas: BTreeMap<&str, &Lemma> = declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Decl::Lemma(lemma) => Some((lemma.name.as_str(), lemma)),
+            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => None,
+        })
+        .collect();
     for (report, declaration) in reports.iter().zip(&subjects) {
         match &report.result {
             Ok(()) => {
@@ -29,7 +36,11 @@ pub fn print(
             }
         }
         if audit && let Decl::Lemma(lemma) = declaration {
-            println!("{file}: audit lemma {}: {}", lemma.name, stands_on(lemma));
+            println!(
+                "{file}: audit lemma {}: {}",
+                lemma.name,
+                stands_on(lemma, &lemmas)
+            );
         }
     }
     if !quiet {
@@ -43,11 +54,11 @@ pub fn print(
     refused
 }
 
-/// What a lemma stands on: the primitives its own proof reads, then its own `given` premises by
-/// statement, in the order the file declares them; a citation's givens stay on the cited lemma's
-/// line. Neither at all prints `nothing`, so only a closed proof reads as assuming nothing.
-fn stands_on(lemma: &Lemma) -> String {
-    let read: BTreeSet<PrimitiveId> = primitives::read_by(&lemma.proof);
+/// What a lemma stands on: the primitives its proof stands on -- its own and those of every lemma it
+/// cites -- then its own `given` premises by statement, in declaration order. A cited lemma's premises
+/// stay on its line, discharged at the citation, so `nothing` means rules alone.
+fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> String {
+    let read: BTreeSet<PrimitiveId> = primitives::stood_on(lemma, known);
     let mut parts: Vec<String> = read.iter().map(ToString::to_string).collect();
     if !lemma.given.is_empty() {
         let givens: Vec<String> = lemma
