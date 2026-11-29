@@ -381,3 +381,31 @@ Tests are classes, in files named after the question they answer:
 
 The three directory tests walk their tree instead of listing it, so a new fixture is covered by
 putting it in the right directory.
+## 10. Soundness
+
+The claim the build supports is narrow and checkable: **a rule's function takes premises and a
+statement and accepts only what follows from them**, and the replay hands it nothing else. That is
+what `kernel/rules/` makes true by construction — no context, no environment, no `&mut self` — and
+what the refusals fixtures keep true in practice.
+
+Soundness rests on four things, each of which can be argued but none of which is proved here:
+
+| relied on | where |
+| --- | --- |
+| each rule accepts only its inference | `kernel/rules/*`, one function per rule |
+| `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were an integer | `kernel/sort.rs`, `kernel/env.rs` |
+| `arith` decides a constraint exactly, so its interval is an over-approximation never a clamp | `kernel/arith.rs`, checked arithmetic throughout |
+| `well_ordering` is an axiom: a subset of `Z>=0` with an element has a least one | `kernel/rules/order.rs` |
+
+Three defects found by asking this question, each fixed with a fixture to keep it fixed:
+
+- a `let` named like the variable an `intro` line introduced, so the generalization was of a constant
+  (`x names a definition and cannot also be bound`);
+- arithmetic overflow, which panicked in a debug build and would have wrapped in a release one
+  (`arith does not decide`);
+- a zero-argument predicate instantiated with an open formula, which required renaming to stay
+  sound; it is now refused (`must be a statement with no free variables`).
+
+What is *not* here: a formal semantics and a soundness proof, an independent checker, and any
+argument that the semantics matches the mathematics one has in mind. `ledger` says
+"this follows from these by these rules", which is a smaller claim than "this is true".

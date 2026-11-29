@@ -30,6 +30,15 @@ fn each_refusal_names_its_reason() {
         ("shadowing", "names a definition and cannot also be bound"),
         ("set_as_statement", "names a value, not a statement"),
         ("leak", "is not in scope"),
+        (
+            "shadowed_intro",
+            "names a definition and cannot also be bound",
+        ),
+        ("overflow", "arith does not decide"),
+        (
+            "open_proposition",
+            "must be a statement with no free variables",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

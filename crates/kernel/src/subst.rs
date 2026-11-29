@@ -229,6 +229,11 @@ pub fn substitute_predicate(
 ) -> Result<Formula, String> {
     let free = free_vars(body).len();
     match arity {
+        0 if free != 0 => {
+            return Err(format!(
+                "the argument for {name} must be a statement with no free variables, not {free}"
+            ));
+        }
         0 => return Ok(replace_atom(formula, name, body, fresh)),
         1 if free != 1 => {
             return Err(format!(
@@ -486,7 +491,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
     }
 }
 
-/// Replace `name` applied to nothing by the whole body, renaming binders that would capture it.
+/// Replace `name` applied to nothing by the whole body, which has no free variables to capture.
 fn replace_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
     fresh.seed(free_vars(body));
     fresh.seed(free_vars(formula));

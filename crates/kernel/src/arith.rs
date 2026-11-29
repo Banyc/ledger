@@ -10,31 +10,34 @@ struct Linear {
 }
 
 impl Linear {
-    fn scale(&self, factor: i64) -> Linear {
-        Linear {
+    /// Every operation is checked: an overflow refuses the step, because a wrapped constant is a
+    /// verdict about a different number.
+    fn scale(&self, factor: i64) -> Option<Linear> {
+        Some(Linear {
             coefficients: self
                 .coefficients
                 .iter()
-                .map(|(name, coefficient)| (name.clone(), coefficient * factor))
-                .collect(),
-            constant: self.constant * factor,
-        }
+                .map(|(name, coefficient)| Some((name.clone(), coefficient.checked_mul(factor)?)))
+                .collect::<Option<_>>()?,
+            constant: self.constant.checked_mul(factor)?,
+        })
     }
 
-    fn add(&self, other: &Linear) -> Linear {
+    fn add(&self, other: &Linear) -> Option<Linear> {
         let mut coefficients = self.coefficients.clone();
         for (name, coefficient) in &other.coefficients {
-            *coefficients.entry(name.clone()).or_insert(0) += coefficient;
+            let held = coefficients.entry(name.clone()).or_insert(0);
+            *held = held.checked_add(*coefficient)?;
         }
         coefficients.retain(|_, coefficient| *coefficient != 0);
-        Linear {
+        Some(Linear {
             coefficients,
-            constant: self.constant + other.constant,
-        }
+            constant: self.constant.checked_add(other.constant)?,
+        })
     }
 
-    fn sub(&self, other: &Linear) -> Linear {
-        self.add(&other.scale(-1))
+    fn sub(&self, other: &Linear) -> Option<Linear> {
+        self.add(&other.scale(-1)?)
     }
 }
 
@@ -48,11 +51,11 @@ fn linear(term: &Term) -> Option<Linear> {
             coefficients: [(name.clone(), 1)].into_iter().collect(),
             constant: 0,
         }),
-        Term::Add(a, b) => Some(linear(a)?.add(&linear(b)?)),
-        Term::Sub(a, b) => Some(linear(a)?.sub(&linear(b)?)),
+        Term::Add(a, b) => linear(a)?.add(&linear(b)?),
+        Term::Sub(a, b) => linear(a)?.sub(&linear(b)?),
         Term::Mul(a, b) => match (linear(a)?, linear(b)?) {
-            (left, right) if right.coefficients.is_empty() => Some(left.scale(right.constant)),
-            (left, right) if left.coefficients.is_empty() => Some(right.scale(left.constant)),
+            (left, right) if right.coefficients.is_empty() => left.scale(right.constant),
+            (left, right) if left.coefficients.is_empty() => right.scale(left.constant),
             _ => None,
         },
         _ => None,
@@ -61,7 +64,7 @@ fn linear(term: &Term) -> Option<Linear> {
 
 /// `left - right`, when it is linear in at most one variable.
 fn difference(left: &Term, right: &Term) -> Option<Linear> {
-    let form = linear(left)?.sub(&linear(right)?);
+    let form = linear(left)?.sub(&linear(right)?)?;
     match form.coefficients.len() {
         0 | 1 => Some(form),
         _ => None,
@@ -138,7 +141,7 @@ fn formula_shape(formula: &Formula) -> Option<(Shape, Linear)> {
     match formula {
         Formula::Atom(atom) => atom_shape(atom),
         Formula::Not(inner) => match formula_shape(inner)? {
-            (Shape::Less, form) => Some((Shape::AtMost, form.scale(-1))),
+            (Shape::Less, form) => Some((Shape::AtMost, form.scale(-1)?)),
             _ => None,
         },
         Formula::Or(left, right) => match (formula_shape(left)?, formula_shape(right)?) {
@@ -148,10 +151,14 @@ fn formula_shape(formula: &Formula) -> Option<(Shape, Linear)> {
             ((Shape::Equal, first), (Shape::Less, second)) if first == second => {
                 Some((Shape::AtMost, first))
             }
-            ((Shape::Less, first), (Shape::Equal, second)) if first == second.scale(-1) => {
+            ((Shape::Less, first), (Shape::Equal, second))
+                if Some(first.clone()) == second.scale(-1) =>
+            {
                 Some((Shape::AtMost, first))
             }
-            ((Shape::Equal, first), (Shape::Less, second)) if first == second.scale(-1) => {
+            ((Shape::Equal, first), (Shape::Less, second))
+                if Some(first.clone()) == second.scale(-1) =>
+            {
                 Some((Shape::AtMost, first))
             }
             _ => None,

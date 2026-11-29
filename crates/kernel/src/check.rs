@@ -550,6 +550,9 @@ impl Checker {
             site: site.clone(),
             reason,
         };
+        if let rules::Expectation::Intro { var, .. } = &expectation {
+            self.owned(var, site)?;
+        }
         let Some(first) = block.steps.first() else {
             return Err(refused("the nested proof has no steps".to_owned()));
         };

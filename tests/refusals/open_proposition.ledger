@@ -1,0 +1,10 @@
+lemma Fix(P/0):
+  given 1: all x in Z: P
+  prove: all x in Z: P
+  proof:
+    2. all x in Z: P by hypothesis(1)
+
+lemma Open:
+  prove: all x in Z: x = x
+  proof:
+    1. all x in Z: x = x by Fix(1, P = x = x)

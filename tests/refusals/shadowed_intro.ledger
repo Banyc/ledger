@@ -1,0 +1,9 @@
+lemma Shadowed(P/1):
+  given 1: P(0)
+  prove: all x in Z: P(x)
+  proof:
+    2. all x in Z: P(x) by all_intro
+      let x = 0
+      3. x in Z by intro
+      4. P(x) by hypothesis(1)
+      end
