@@ -30,8 +30,16 @@ pub fn tree(name: &str) -> String {
 }
 
 pub fn library(name: &str) -> String {
+    at("lib", name)
+}
+
+pub fn assumption(name: &str) -> String {
+    at("assumptions", name)
+}
+
+fn at(directory: &str, name: &str) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    root.join("lib").join(name).display().to_string()
+    root.join(directory).join(name).display().to_string()
 }
 
 fn walk(directory: &Path, found: &mut Vec<String>) {

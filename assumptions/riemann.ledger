@@ -1,0 +1,87 @@
+# The 2026 reduction of the Riemann hypothesis, closed: ten attributed facts, composed into `Rh`.
+#
+# Alpoege announced the proof on 20 November 2026, found with Claude and formalized in Lean; the
+# shorter development of Sernau and collaborators is what Rubinstein outlines. Its objects -- zeta,
+# Dirichlet L-functions, theta lifts, Gram determinants -- are not objects of this language, so
+# every step is a nullary predicate, and an import attributes each one to the system that proves it:
+# Lean for the analytic theorems, and the outline's own sections for the reductions it makes itself.
+# Every step is checked by the rule it names, and `Riemann_hypothesis`'s audit line names ten
+# attributed facts and no primitive. The composition is proved here and nothing else is: each
+# import's fidelity to the statement it cites is the author's claim, checked outside the tree, and
+# no step decides or assumes anything.
+
+predicate Short
+predicate Enough
+predicate Long
+predicate Deduction
+predicate Bound
+predicate Zero_density
+predicate Twist_free
+predicate Criterion_met
+predicate One_sided
+predicate Rh
+
+lemma Theorem_A:
+  prove: Short
+  source: lean:Alpoege.RH.Short
+
+lemma Theorem_B:
+  prove: Enough
+  source: lean:Alpoege.RH.Enough
+
+lemma Theorem_C:
+  prove: Long
+  source: lean:Alpoege.RH.Long
+
+lemma Zero_density_estimate:
+  prove: Zero_density
+  source: lean:Alpoege.RH.ZeroDensity
+
+lemma Landau_criterion:
+  prove: Criterion_met => One_sided
+  source: lean:Alpoege.RH.LandauCriterion
+
+lemma Main_inequality_from_ABC:
+  prove: (Short && Enough) && Long => Deduction
+  source: paper:Rubinstein2026.9
+
+lemma One_sided_bound_from_M:
+  prove: Deduction => Bound
+  source: paper:Rubinstein2026.10
+
+lemma Twist_from_zero_density:
+  prove: Zero_density => Twist_free
+  source: paper:Rubinstein2026.4.1
+
+lemma Criterion_hypotheses_from_twist_and_bound:
+  prove: Twist_free && Bound => Criterion_met
+  source: paper:Rubinstein2026.3.2
+
+lemma Hypothesis_from_one_sided:
+  prove: One_sided => Rh
+  source: paper:Rubinstein2026.1.1
+
+lemma Riemann_hypothesis:
+  prove: Rh
+  proof:
+    1. Short by Theorem_A()                                     # Theorem A
+    2. Enough by Theorem_B()                                    # Theorem B
+    3. Long by Theorem_C()                                      # Theorem C
+    4. Short && Enough by and_intro(1, 2)
+    5. Short && Enough && Long by and_intro(4, 3)
+    6. (Short && Enough) && Long => Deduction by Main_inequality_from_ABC()
+                                                                # (M) from A, B, C, Section 9
+    7. Deduction by modus_ponens(5, 6)
+    8. Deduction => Bound by One_sided_bound_from_M()           # the one-sided bound, Section 10
+    9. Bound by modus_ponens(7, 8)
+    10. Zero_density by Zero_density_estimate()                 # the zero-density estimate
+    11. Zero_density => Twist_free by Twist_from_zero_density()  # the twist it yields, Theorem 4.1
+    12. Twist_free by modus_ponens(10, 11)
+    13. Twist_free && Bound by and_intro(12, 9)
+    14. Twist_free && Bound => Criterion_met by Criterion_hypotheses_from_twist_and_bound()
+                                                                # the criterion from twist and bound
+    15. Criterion_met by modus_ponens(13, 14)
+    16. Criterion_met => One_sided by Landau_criterion()        # Landau's criterion
+    17. One_sided by modus_ponens(15, 16)
+    18. One_sided => Rh by Hypothesis_from_one_sided()          # Lemma 1.1: the hypothesis
+    19. Rh by modus_ponens(17, 18)

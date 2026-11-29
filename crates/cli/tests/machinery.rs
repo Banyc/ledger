@@ -110,7 +110,6 @@ fn the_library_checks() {
         &library("induction.ledger"),
         &library("rational.ledger"),
         &library("zeta.ledger"),
-        &library("riemann.ledger"),
     ]);
     assert_eq!(code, 0, "{text}");
 }

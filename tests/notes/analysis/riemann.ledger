@@ -1,4 +1,4 @@
-# The modulus facts of the 2026 proof, whose composition lives in `lib/riemann.ledger`.
+# The modulus facts of the 2026 proof, whose composition lives in `assumptions/riemann.ledger`.
 #
 # The proof is Alpoege's, announced 20 November 2026, found with Claude and
 # formalized in Lean; the shorter Lean development of Sernau and collaborators

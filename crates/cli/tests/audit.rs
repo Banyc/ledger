@@ -4,7 +4,7 @@
 
 mod harness;
 
-use harness::{fixtures, library, run};
+use harness::{assumption, fixtures, library, run};
 
 fn audit_fixture() -> String {
     fixtures("machinery")
@@ -79,5 +79,43 @@ fn the_zeta_reduction_stands_on_its_five_givens() {
              Product_value_nonzero; Product_value_nonzero => No_zero_above_one\n"
         )),
         "{text}"
+    );
+}
+
+/// The closed derivation's trust: the ten imports it attributes, and no primitive and no premise
+/// of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
+#[test]
+fn the_closed_derivation_names_its_ten_attributions() {
+    let file = assumption("riemann.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+    let line = text
+        .lines()
+        .find(|line| line.contains("audit lemma Riemann_hypothesis: "))
+        .unwrap_or_else(|| panic!("the closed derivation is audited: {text}"));
+    assert!(!line.contains("given: "), "{text}");
+    let named: std::collections::BTreeSet<&str> = line
+        .rsplit_once("Riemann_hypothesis: ")
+        .expect("the audit names the lemma before its ids")
+        .1
+        .split(", ")
+        .collect();
+    let attributed = [
+        "Criterion_hypotheses_from_twist_and_bound",
+        "Hypothesis_from_one_sided",
+        "Landau_criterion",
+        "Main_inequality_from_ABC",
+        "One_sided_bound_from_M",
+        "Theorem_A",
+        "Theorem_B",
+        "Theorem_C",
+        "Twist_from_zero_density",
+        "Zero_density_estimate",
+    ];
+    assert_eq!(
+        named,
+        attributed.into_iter().collect(),
+        "the closed derivation attributes ten facts and nothing else: {text}"
     );
 }
