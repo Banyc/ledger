@@ -1,0 +1,4 @@
+lemma A_zero_product_is_zero(x):
+  prove: 0 * x = 0
+  proof:
+    1. 0 * x = 0 by arith

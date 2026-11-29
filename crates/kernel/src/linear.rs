@@ -332,14 +332,34 @@ fn within<S: Scalar>(interval: &Interval<S>, shape: Shape, form: &Linear<S>) -> 
     }
 }
 
+/// Whether `form` constrains the one variable the step decides about: the first constraint names
+/// it, and a constraint on any other variable is outside what one interval can answer.
+fn same_axis<S: Scalar>(axis: &mut Option<String>, form: &Linear<S>) -> bool {
+    match split(form).0 {
+        None => true,
+        Some((name, _)) => match axis {
+            Some(held) => *held == name,
+            None => {
+                *axis = Some(name);
+                true
+            }
+        },
+    }
+}
+
 /// Decide a constraint on one variable from constraints as premises, in the scalar's own domain:
-/// `0 < l` entails `0 < l - 1 || 0 = l - 1` over the integers.
+/// `0 < l` entails `0 < l - 1 || 0 = l - 1` over the integers. The variable is the goal's, so a
+/// premise about a different one is refused rather than read as if the two were one.
 pub fn entails<S: Scalar>(hypotheses: &[Formula], goal: &Formula) -> bool {
     let mut interval = Interval::<S>::everything();
+    let mut axis = None;
     for hypothesis in hypotheses {
         let Some((shape, form)) = formula_shape(hypothesis) else {
             return false;
         };
+        if !same_axis(&mut axis, &form) {
+            return false;
+        }
         let Some(narrowed) = narrow(interval, shape, &form) else {
             return false;
         };
@@ -352,7 +372,7 @@ pub fn entails<S: Scalar>(hypotheses: &[Formula], goal: &Formula) -> bool {
         return interval.is_empty();
     }
     match formula_shape(goal) {
-        Some((shape, form)) => within(&interval, shape, &form),
+        Some((shape, form)) => same_axis(&mut axis, &form) && within(&interval, shape, &form),
         None => false,
     }
 }

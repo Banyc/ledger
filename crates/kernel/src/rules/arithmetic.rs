@@ -73,7 +73,7 @@ fn real_part(term: &Term) -> Option<Term> {
         Term::Int(value) => Some(Term::Rat(embedded(*value))),
         Term::Rat(_) => Some(term.clone()),
         Term::Imag(_) => Some(zero()),
-        Term::Var(_) => Some(term.clone()),
+        Term::Var(name) => Some(Term::Var(coordinate(name, "re"))),
         Term::Add(a, b) => Some(Term::Add(real_part(a)?.boxed(), real_part(b)?.boxed())),
         Term::Sub(a, b) => Some(Term::Sub(real_part(a)?.boxed(), real_part(b)?.boxed())),
         Term::Mul(a, b) => scaled(a, b, true),
@@ -86,7 +86,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
     match term {
         Term::Int(_) | Term::Rat(_) => Some(zero()),
         Term::Imag(ratio) => Some(Term::Rat(*ratio)),
-        Term::Var(_) => Some(term.clone()),
+        Term::Var(name) => Some(Term::Var(coordinate(name, "im"))),
         Term::Add(a, b) => Some(Term::Add(
             imaginary_part(a)?.boxed(),
             imaginary_part(b)?.boxed(),
@@ -122,6 +122,12 @@ fn scaled(left: &Term, right: &Term, real: bool) -> Option<Term> {
             times(constant_imaginary, other_real).boxed(),
         )
     })
+}
+
+/// The name one coordinate of a variable takes in the solver: no written name can spell `#`, so the
+/// two coordinates of one variable never meet, and a product that swaps them reads two unknowns.
+fn coordinate(name: &str, axis: &str) -> String {
+    format!("{name}#{axis}")
 }
 
 fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {

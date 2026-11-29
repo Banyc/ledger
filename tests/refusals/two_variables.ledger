@@ -1,0 +1,5 @@
+lemma Two_variables_are_not_one(x, y):
+  given 1: x = 0
+  prove: y = 0
+  proof:
+    2. y = 0 by arith(1)

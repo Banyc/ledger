@@ -1,0 +1,5 @@
+lemma Negating_the_minimum(x):
+  given 1: -9223372036854775807 - 1 < x
+  prove: x = x
+  proof:
+    2. x = x by arith(1)

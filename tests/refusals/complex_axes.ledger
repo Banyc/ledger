@@ -1,0 +1,5 @@
+lemma A_product_does_not_swap_the_coordinates(z):
+  given 1: z * i = 1/1 i
+  prove: z = 1/1 i
+  proof:
+    2. z = 1/1 i by rat_arith(1)

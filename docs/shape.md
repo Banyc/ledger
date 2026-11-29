@@ -63,9 +63,11 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `i`, `a i` | the imaginary unit, and a rational literal written before it | `Complex` |
 | `x` | a name in scope | as bound |
 | `Z` | — | `Set Int` |
+| `Rat` | — | `Set Rat` |
+| `Complex` | — | `Set Complex` |
 | `{}` | — | `Set ?n` |
-| `a + b`, `a * b` | operands of one number sort | that sort |
-| `a - b` | two operands of one sort | that sort |
+| `a + b`, `a * b` | operands of number sorts | the wider of the two |
+| `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
@@ -76,9 +78,11 @@ The elaboration decides which by the sort it unified, so the surface needs no se
 
 `/` is a literal separator and never an operator: `x / y` is not a term, and a quotient of two
 variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1 < 1/2` is the
-rational fact and `0 < 1/2` is not a formula. Nothing coerces between the three sorts, because a
-coercion is a sort mechanism the kernel does not need: each sort writes its own literals, and no
-term changes sort.
+rational fact and `0 < 1/2` is not a formula. `+`, `-`, and `*` are the only places a sort widens:
+`1 + 1/2` is a `Rat`, because `Int < Rat < Complex` and a term written in the narrower sort embeds
+into the wider one. `<` does not widen — it unifies both its sides — so the order on `Rat` never
+quietly reads an `Int` as a rational. Each sort still writes its own literals: the widening is in the
+sort the term has, not in a rewritten term.
 
 `N` is a name the file gives to a set — `def N = {n in Z: 0 < n}` in the library, `let F = ...` inside a
 proof — and `m` may name an integer the same way, so `m = l - 1` is written once instead of at every
@@ -270,7 +274,8 @@ call          := name "(" (term ("," term)*)? ")"
 term          := product (("|" | "&" | "+" | "-") product)*
 product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
-               | "power_set(" term ")" | "(" term ")" | "Z" | integer | name
+               | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Complex"
+               | ratio | "i" | ratio "i" | integer | name
 ```
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
@@ -369,6 +374,7 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
+| `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
 | a declaration that reaches itself | `<name> refers to itself through another declaration` |
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
@@ -402,6 +408,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
+| `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
 | `crates/parse/tests/roundtrip.rs` | every `.ledger` the tree holds | the printed form is stable and parses |
 
 The three directory tests walk their tree instead of listing it, so a new fixture is covered by
@@ -419,17 +426,24 @@ Soundness rests on four things, each of which can be argued but none of which is
 | --- | --- |
 | each rule accepts only its inference | `kernel/rules/*`, one function per rule |
 | `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were an integer | `kernel/sort.rs`, `kernel/env.rs` |
-| `arith` and `rat_arith` decide a constraint exactly, so the interval is an over-approximation never a clamp, and every coefficient is checked so a step that would overflow is refused rather than wrapped | `kernel/linear.rs`, `kernel/arith.rs`, `kernel/rational.rs` |
+| `arith` and `rat_arith` decide a constraint on one variable exactly, so the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused | `kernel/linear.rs`, `kernel/arith.rs`, `kernel/rational.rs`, `kernel/rules/arithmetic.rs` |
 | `well_ordering` is an axiom: a subset of `Z>=0` with an element has a least one | `kernel/rules/order.rs` |
 
-Three defects found by asking this question, each fixed with a fixture to keep it fixed:
+Five defects found by asking this question, each fixed with a fixture to keep it fixed:
 
 - a `let` named like the variable an `intro` line introduced, so the generalization was of a constant
   (`x names a definition and cannot also be bound`);
-- arithmetic overflow, which panicked in a debug build and would have wrapped in a release one
-  (`arith does not decide`);
+- arithmetic overflow, and the negation of `i64::MIN`, which panicked in a debug build and would have
+  wrapped in a release one (`arith does not decide`); a zero coefficient, which divided by zero and
+  panicked, now decides (`A_zero_product_is_zero`);
 - a zero-argument predicate instantiated with an open formula, which required renaming to stay
   sound; it is now refused (`must be a statement with no free variables`).
+- the linear solver discarded the name of the one variable it decides about, so `x = 0` proved
+  `y = 0`; the axis is the goal's, and a constraint on another variable is refused
+  (`arith does not decide`).
+- the complex reading gave a variable's two coordinates one name, so the false `z = 1/1 i` followed
+  from `z * i = 1/1 i`; each coordinate is its own unknown, and that step is refused
+  (`rat_arith does not decide`).
 
 What is *not* here: a formal semantics and a soundness proof, an independent checker, and any
 argument that the semantics matches the mathematics one has in mind. `ledger` says

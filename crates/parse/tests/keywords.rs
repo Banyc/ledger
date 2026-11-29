@@ -1,0 +1,20 @@
+//! `i` names the imaginary unit, so a declaration cannot bind it as a variable.
+
+/// A declaration that binds `i` is not a declaration the parser accepts, and `i` still parses as
+/// the term it names.
+#[test]
+fn the_unit_is_a_keyword_and_not_a_name() {
+    for source in [
+        "def i = 0\n",
+        "lemma L(i):\n  prove: i = i\n  proof:\n    1. i = i by eq_refl\n",
+        "lemma L(x):\n  prove: x = x\n  proof:\n    i. x = x by eq_refl\n",
+    ] {
+        let error = parse::parse_file(source).expect_err("`i` is a literal, not a name");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{source:?}: {error:?}"
+        );
+    }
+    let file = parse::parse_file("def Unit = i\n").expect("`i` parses as the unit");
+    assert!(ast::render(&file).contains("def Unit = 1/1 i"));
+}

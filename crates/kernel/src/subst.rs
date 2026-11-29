@@ -457,7 +457,14 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
         Term::Comprehend(bind) => {
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
-        other => other.clone(),
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => term.clone(),
     }
 }
 
@@ -587,6 +594,12 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 body: walk_atom(&inner, name, body, fresh).boxed(),
             }))
         }
+        Term::Call(called, args) => Term::Call(
+            called.clone(),
+            args.iter()
+                .map(|arg| walk_atom_term(arg, name, body, fresh))
+                .collect(),
+        ),
         Term::Power(inner) => Term::Power(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Add(a, b) => Term::Add(
             walk_atom_term(a, name, body, fresh).boxed(),
@@ -608,6 +621,13 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(a, name, body, fresh).boxed(),
             walk_atom_term(b, name, body, fresh).boxed(),
         ),
-        other => other.clone(),
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty => term.clone(),
     }
 }

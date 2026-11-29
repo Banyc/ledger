@@ -39,3 +39,8 @@ lemma An_integer_fact(n):
   prove: 0 < n + 1
   proof:
     2. 0 < n + 1 by arith(1)
+
+lemma A_zero_product_is_zero(q):
+  prove: 0/1 * q = 0/1
+  proof:
+    1. 0/1 * q = 0/1 by rat_arith
