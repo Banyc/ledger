@@ -63,3 +63,4 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S1, S2, S3, S4, S5, S6 landed on `main`: eight commits, three review passes, the third `SOUND`.
 - S7 queued: `Formula::rename` renames a binder and not the terms under it.
 - Found and fixed while landing, each with a fixture: `arith` accepted `x = 0 ⊢ y = 0`; a `Complex` variable's two coordinates shared one name; `walk_atom_term` had no `Term::Call` arm; `rat_arith` refused `1 + 1/2 = 3/2`; `Rule::blocks` answered `_ => 0` past two block arities.
+- S7 landed: `Formula::rename` reaches term occurrences and a comprehension's binder is a binder; 49 mutations over `ast`, 48 killed, one provably equivalent.
