@@ -37,5 +37,6 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 ## Not in this inventory
 
 - Series, the Euler product, `zeta`, and any analysis beyond linear arithmetic: each needs new primitives, and a primitive is a soundness claim, not a feature.
+- Multi-variable linear constraints: the solver keeps `arith`'s one-variable rule, so a midpoint between two variables refuses. Widening it is a new algorithm — Fourier–Motzkin or simplex — not a port of the existing one.
 - Coercions other than the numeral, real algebraic numbers, order on `Complex`.
 - `Set Rat` and `Set Complex` come from the existing `Set` constructor and need no item.
