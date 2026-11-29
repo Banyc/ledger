@@ -101,14 +101,15 @@ fn a_binders_set_is_outside_the_binder() {
 fn a_rename_reaches_every_term_operand() {
     let shape = |variable: &str| {
         let held = || var(variable);
+        let powered = || Term::Power(held().boxed());
         Term::Sub(
             Term::Union(
                 held().boxed(),
-                Term::Inter(held().boxed(), Term::Power(held().boxed()).boxed()).boxed(),
+                Term::Inter(held().boxed(), powered().boxed()).boxed(),
             )
             .boxed(),
             Term::Mul(
-                Term::Add(held().boxed(), held().boxed()).boxed(),
+                Term::Add(held().boxed(), powered().boxed()).boxed(),
                 held().boxed(),
             )
             .boxed(),
@@ -121,15 +122,17 @@ fn a_rename_reaches_every_term_operand() {
 
 #[test]
 fn a_rename_reaches_every_formula_operand() {
-    let less = |variable: &str| Formula::Atom(Atom::Lt(var(variable), var(variable)));
-    let member = |variable: &str| Formula::Atom(Atom::In(var(variable), var(variable)));
+    let less =
+        |variable: &str| Formula::Atom(Atom::Lt(var(variable), Term::Power(var(variable).boxed())));
+    let member =
+        |variable: &str| Formula::Atom(Atom::In(var(variable), Term::Power(var(variable).boxed())));
     let shape = |variable: &str| {
         Formula::Imply(
             Formula::Not(less(variable).boxed()).boxed(),
             Formula::Or(
                 Formula::And(
                     member(variable).boxed(),
-                    eq(var(variable), var(variable)).boxed(),
+                    eq(var(variable), Term::Power(var(variable).boxed())).boxed(),
                 )
                 .boxed(),
                 some("z", Term::Ints, eq(var(variable), var("z"))).boxed(),
