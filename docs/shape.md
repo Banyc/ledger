@@ -106,6 +106,10 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 Thirty-one rules, and each one either reads statements or replays a nested proof.
 
+A primitive is not a rule: the rows below for the two arithmetic oracles and for the order axiom are
+not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled here
+because a line cites it the same way it cites a rule.
+
 | rule | premises | conclusion |
 | --- | --- | --- |
 | `hypothesis` | a fact in scope | that fact |
@@ -150,28 +154,37 @@ full. When the assumption comes from a fact, both lines name that fact — `some
 the pair when they name different facts. When it comes from the step's own formula (`P => Q`,
 `!P`, `all x in a: F(x)`), neither line names one.
 
-`well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
-than assumed. It asks for an element rather than for `!(a = {})`, because an element is what an
-elimination hands over — `well_ordering(10, 11) [F]` cites `k in F` directly and the nonemptiness
-argument disappears. Every other entry is a rule of inference, so the trusted base is the rule list plus
-this one axiom.
+`well_ordering` is the axiom, and induction is derived from it rather than assumed. It asks for an
+element rather than for `!(a = {})`, because an element is what an elimination hands over —
+`well_ordering(10, 11) [F]` cites `k in F` directly and the nonemptiness argument disappears.
 
-### 2.5 What the language cannot derive
+### 2.5 What the language cannot derive: the trusted base
 
-Two kinds of justification are not theorems and so are not in the language:
+A primitive is a named thing with an id and a kind, held as one value of a closed enum in
+`kernel/src/primitives`; that enum is the only list of them, `ledger primitives` prints it, and §10
+has one row per id. Every primitive is one of two kinds, and the kind is part of the enum:
 
-- **Computation.** `arith` reads each premise and the goal as a constraint on one integer and
-  decides whether the premise interval entails the goal. `rat_arith` is an oracle in the same sense
-  and out of the same solver: it reads a rational constraint the same way, and over `Complex` it
-  reads the two coordinates and decides an equality and nothing else. Neither is a lemma: a proof of
-  "these bounds leave no integer above `k`" is the bound arithmetic itself, and that arithmetic is
-  code. Each is therefore a primitive, and the statement, and the premises it uses, are written by
-  the user.
-- **Syntax.** Parsing, printing, and the check that a script is a script. Reading is not a fact
-  about numbers or sets, so no `.ledger` file can justify it.
+| id | kind | sorts it reads | claim |
+| --- | --- | --- | --- |
+| `arith` | `decision` | one `Int` | the goal's constraint follows from the premises' constraints |
+| `rat_arith` | `decision` | one `Rat`, or two `Rat` coordinates of a `Complex` | the goal's constraint follows from the premises' constraints, and over `Complex` an equality does too |
+| `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
+
+A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
+sorts name and refuses the rest, so a gap costs a proof and not the claim. Neither arithmetic oracle
+is a lemma — a proof of "these bounds leave no integer above `k`" is the bound arithmetic itself,
+and that arithmetic is code — and §2.4 says what each decides and §10 where it lives. The statement,
+and the premises a decision is asked about, are written by the user.
+
+An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
+is the one such value.
+
+Reading — parsing, printing, and the check that a script is a script — is trusted too, and is not a
+primitive: reading is not a fact about numbers or sets, so no `.ledger` file can justify it, and no
+step can cite it.
 
 Everything else must be derived. A rule whose justification is a theorem and whose statement is not
-in the table above is a defect in this design, not a missing feature.
+in the rule table in §2.4 is a defect in this design, not a missing feature.
 
 ## 3. Deriving
 
@@ -214,7 +227,7 @@ analysed, and a citation cannot launder a proof that was never accepted.
 | `Positive(P/1, l)` | lemma | `arith`, `not_intro`, `classical`, `all_elim` |
 | `Zero(P/1, l)` | lemma | `eq_subst`, `not_elim` |
 
-`lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
+`lib/induction.ledger` is the derivation the axiom `well_ordering` exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
 twenty-seven statements, and the three lemmas below it hold what a reader may choose to skip:
 `Nonneg_of_subset` the six statements that turn `v in F` into `0 < v || 0 = v`, and `Positive` and
@@ -228,7 +241,7 @@ comprehension shape it needs. The witness `k` and its two projections are what t
 | `5. some n in Nonneg: !P(n) by duality(4)` | a counterexample exists | — |
 | `10. k in F by comprehend_in(8, 9)` | one counterexample, named | — |
 | `11. all v in F: 0 < v \|\| 0 = v by Nonneg_of_subset(P = !P(n))` | `F` sits inside `Nonneg` | `lemma Nonneg_of_subset` |
-| `12. some b in F: … by well_ordering(10, 11) [F]` | a least counterexample exists | the one axiom |
+| `12. some b in F: … by well_ordering(10, 11) [F]` | a least counterexample exists | the axiom `well_ordering` |
 | `22. false by or_elim(21)` | the split on `0 < l \|\| 0 = l` | `lemma Positive`, `lemma Zero` |
 
 A reader who trusts `Positive` and `Zero` reads twenty-seven statements and stops. Anyone who does not
@@ -342,13 +355,16 @@ parser, no checker, no files of its own.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it read | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger primitives` | print the primitive enum: id, kind, and the sorts each reads | `0` |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
-output of this verb.
+output of this verb. `ledger primitives` reads the primitive enum the same way, so the trusted base
+has one list and this verb prints it rather than restating it.
 
 ## 8. What the build refuses
 
@@ -421,14 +437,23 @@ statement and accepts only what follows from them**, and the replay hands it not
 what `kernel/rules/` makes true by construction — no context, no environment, no `&mut self` — and
 what the refusals fixtures keep true in practice.
 
-Soundness rests on four things, each of which can be argued but none of which is proved here:
+Soundness rests on three things, each of which can be argued but none of which is proved here:
 
-| relied on | where |
-| --- | --- |
-| each rule accepts only its inference | `kernel/rules/*`, one function per rule |
-| `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were an integer | `kernel/sort.rs`, `kernel/env.rs` |
-| `arith` and `rat_arith` decide a constraint on one variable exactly, so the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused | `kernel/linear.rs`, `kernel/arith.rs`, `kernel/rational.rs`, `kernel/rules/arithmetic.rs` |
-| `well_ordering` is an axiom: a subset of `Z>=0` with an element has a least one | `kernel/rules/order.rs` |
+- each rule accepts only its inference, which `kernel/rules/*` makes true by construction, one
+  function per rule;
+- `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were
+  an integer (`kernel/sort.rs`, `kernel/env.rs`);
+- every primitive id below is trusted, and a proof that cites one is worth exactly that much.
+
+The primitive table is the audit surface, and it is the enum of §2.5 with one row per id and no
+others. A test pins the two together — a row without an id and an id without a row both fail — so
+the correspondence is a test, not care on the next edit.
+
+| id | kind | what is trusted, and where |
+| --- | --- | --- |
+| `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
+| `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
+| `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
@@ -449,9 +474,12 @@ Six defects found by asking this question, each fixed with a fixture to keep it 
   built named `v` under a binder now called `v#0`; every term occurrence is walked, and a
   comprehension's binder by the same two rules (`tests/refusals/capture.ledger`).
 
-What is *not* here: a formal semantics and a soundness proof, an independent checker, and any
-argument that the semantics matches the mathematics one has in mind. `ledger` says
-"this follows from these by these rules", which is a smaller claim than "this is true".
+What is *not* here: a formal semantics and a soundness proof, an independent checker, any
+argument that the semantics matches the mathematics one has in mind, and any proof of a primitive:
+a `decision` is trusted to accept only what follows from the premises it reads, and to refuse rather
+than guess, while `well_ordering` is trusted without argument at all. `ledger` says "this follows
+from these by these rules and these primitives", which is a smaller claim than "this is true", and
+`ledger check --audit` prints that second list.
 
 ### 10.1 Direction
 
