@@ -142,6 +142,7 @@ pub enum Rule {
     EqRefl,
     SetExt,
     Arith,
+    RatArith,
     WellOrdering,
     ZIn,
     Duality,
@@ -157,7 +158,7 @@ pub enum Rule {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 30] = [
+    pub const ALL: [Rule; 31] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -177,6 +178,7 @@ impl Rule {
         Rule::EqRefl,
         Rule::SetExt,
         Rule::Arith,
+        Rule::RatArith,
         Rule::WellOrdering,
         Rule::ZIn,
         Rule::Duality,
@@ -212,6 +214,7 @@ impl Rule {
             Rule::EqRefl => "eq_refl",
             Rule::SetExt => "set_ext",
             Rule::Arith => "arith",
+            Rule::RatArith => "rat_arith",
             Rule::WellOrdering => "well_ordering",
             Rule::ZIn => "z_in",
             Rule::Duality => "duality",

@@ -11,7 +11,7 @@ pub use decl::{
     Step, Value, render,
 };
 pub use formula::{Atom, Bind, Formula};
-pub use term::Term;
+pub use term::{Ratio, Term};
 
 /// An identifier as written. Interning is a parser concern, not a wire-format one.
 pub type Name = String;

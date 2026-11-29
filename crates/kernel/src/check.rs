@@ -864,7 +864,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
             walk_term(b, env, found);
         }
         Term::Power(inner) => walk_term(inner, env, found),
-        Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => {}
+        Term::Var(_) | Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => {}
     }
 }
 
@@ -980,7 +980,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(b, named);
         }
         Term::Power(inner) => collect_term(inner, named),
-        Term::Int(_) | Term::Ints | Term::Empty => {}
+        Term::Int(_) | Term::Rat(_) | Term::Imag(_) | Term::Ints | Term::Empty => {}
     }
 }
 

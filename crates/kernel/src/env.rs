@@ -236,6 +236,8 @@ impl Env {
                 self.normalize_term(&body)?
             }
             Term::Int(value) => Term::Int(*value),
+            Term::Rat(value) => Term::Rat(*value),
+            Term::Imag(value) => Term::Imag(*value),
             Term::Ints => Term::Ints,
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
@@ -271,6 +273,8 @@ impl Env {
 pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
     Ok(match term {
         Term::Int(_) => Sort::Int,
+        Term::Rat(_) => Sort::Rat,
+        Term::Imag(_) => Sort::Complex,
         Term::Var(name) => scope
             .sort(name)
             .cloned()
@@ -278,25 +282,19 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
         Term::Ints => Sort::Set(Box::new(Sort::Int)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
-        Term::Add(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &Sort::Int)?;
-            sorts.unify(&b, &Sort::Int)?;
-            Sort::Int
+            sorts.unify(&a, &b)?;
+            let found = sorts.find(&a);
+            sorts.numeric(&found, false)?;
+            found
         }
         Term::Sub(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
             sorts.unify(&a, &b)?;
             sorts.find(&a)
-        }
-        Term::Mul(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &Sort::Int)?;
-            sorts.unify(&b, &Sort::Int)?;
-            Sort::Int
         }
         Term::Union(a, b) | Term::Inter(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
@@ -356,8 +354,9 @@ fn well_sorted_atom(
         Atom::Lt(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &Sort::Int)?;
-            sorts.unify(&b, &Sort::Int)
+            sorts.unify(&a, &b)?;
+            let found = sorts.find(&a);
+            sorts.numeric(&found, true)
         }
         Atom::In(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;

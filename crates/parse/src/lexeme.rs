@@ -1,6 +1,8 @@
 use winnow::ModalResult;
 use winnow::error::{ContextError, ErrMode};
 
+use ast::Ratio;
+
 /// The one refusal every parser here raises: no consumption, no commitment, so an enclosing
 /// alternative can try another shape at the same offset.
 pub fn refuse<T>() -> ModalResult<T> {
@@ -8,7 +10,7 @@ pub fn refuse<T>() -> ModalResult<T> {
 }
 
 /// Words that cannot be an identifier, so the grammar never needs a lookahead for them.
-pub const KEYWORDS: [&str; 23] = [
+pub const KEYWORDS: [&str; 24] = [
     "def",
     "lemma",
     "given",
@@ -32,6 +34,7 @@ pub const KEYWORDS: [&str; 23] = [
     "true",
     "power_set",
     "Z",
+    "i",
 ];
 
 /// Skip whitespace and `#` comments.
@@ -124,6 +127,37 @@ pub fn integer(input: &mut &str) -> ModalResult<i64> {
         .map_err(|_| ErrMode::Cut(ContextError::new()))?;
     *input = &input[digits.len()..];
     Ok(if negative { -value } else { value })
+}
+
+/// A rational literal: an optional sign, digits, `/`, and a positive denominator. One token, so
+/// `/` is never an operator.
+pub fn ratio(input: &mut &str) -> ModalResult<Ratio> {
+    ws(input)?;
+    let negative = input.strip_prefix('-').is_some();
+    if negative {
+        *input = &input[1..];
+    }
+    let digits = |input: &mut &str| -> ModalResult<i128> {
+        let taken: String = input.chars().take_while(char::is_ascii_digit).collect();
+        if taken.is_empty() {
+            return refuse();
+        }
+        let value = taken
+            .parse()
+            .map_err(|_| ErrMode::Cut(ContextError::new()))?;
+        *input = &input[taken.len()..];
+        Ok(value)
+    };
+    let numerator = digits(input)?;
+    if symbol(input, "/").is_err() {
+        return refuse();
+    }
+    let denominator = digits(input)?;
+    let value = if negative { -numerator } else { numerator };
+    match Ratio::new(value, denominator) {
+        Some(ratio) => Ok(ratio),
+        None => refuse(),
+    }
 }
 
 /// An identifier-shaped word, keywords included: a rule's spelling is a keyword.

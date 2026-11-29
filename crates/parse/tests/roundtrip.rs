@@ -55,6 +55,18 @@ fn every_fixture_prints_a_form_that_parses_back() {
     }
 }
 
+/// The rational and imaginary literals are one token each, reduce, and print a form that parses
+/// back: `2/4` is the same term as `1/2`, and `i` alone is `1/1 i`.
+#[test]
+fn the_new_literals_print_a_form_that_parses_back() {
+    let source = "def Half = 2/4\n\ndef Neg = -1/2\n\ndef Both = 1/2 + 3/4 i\n\ndef Unit = i\n";
+    round(source).expect("the new literals round trip");
+    let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
+    for term in ["1/2", "-1/2", "1/2 + 3/4 i", "1/1 i"] {
+        assert!(printed.contains(term), "{term} is missing from {printed}");
+    }
+}
+
 #[test]
 fn a_use_written_first_prints_last() {
     let source = "use crate::order::Le;\n\ndef Le_here = 0 = 0\n";

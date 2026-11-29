@@ -1,8 +1,8 @@
-use ast::{Atom, Bind, Formula, Term};
+use ast::{Atom, Bind, Formula, Ratio, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
-use crate::lexeme::{ident, integer, keyword, refuse, symbol};
+use crate::lexeme::{ident, integer, keyword, ratio, refuse, symbol};
 
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
@@ -174,6 +174,20 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
     }
     if keyword(input, "Z").is_ok() {
         return Ok(Term::Ints);
+    }
+    if keyword(input, "i").is_ok() {
+        return Ok(Term::Imag(Ratio::ONE));
+    }
+    let before = *input;
+    match ratio(input) {
+        Ok(value) => {
+            return Ok(if keyword(input, "i").is_ok() {
+                Term::Imag(value)
+            } else {
+                Term::Rat(value)
+            });
+        }
+        Err(_) => *input = before,
     }
     let before = *input;
     match integer(input) {

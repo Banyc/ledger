@@ -1,15 +1,99 @@
+use std::cmp::Ordering;
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
 use crate::formula::Bind;
 
-/// A term: an integer, a variable, or a set.
+/// A rational literal: `num/den`, reduced, with a positive denominator. The one form a `Rat`
+/// constant takes, so `2/4` and `1/2` are the same term.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ratio {
+    num: i128,
+    den: i128,
+}
+
+impl Ratio {
+    pub const ZERO: Ratio = Ratio { num: 0, den: 1 };
+    pub const ONE: Ratio = Ratio { num: 1, den: 1 };
+
+    /// The literal `num/den`, reduced, or `None` when the denominator is zero.
+    pub fn new(num: i128, den: i128) -> Option<Ratio> {
+        if den == 0 {
+            return None;
+        }
+        let sign = if den < 0 { -1 } else { 1 };
+        let (num, den) = (num.checked_mul(sign)?, den.checked_mul(sign)?);
+        let divisor = gcd(num.unsigned_abs(), den.unsigned_abs()) as i128;
+        Some(Ratio {
+            num: num / divisor,
+            den: den / divisor,
+        })
+    }
+
+    pub fn num(&self) -> i128 {
+        self.num
+    }
+
+    pub fn den(&self) -> i128 {
+        self.den
+    }
+}
+
+fn gcd(mut left: u128, mut right: u128) -> u128 {
+    while right != 0 {
+        let next = left % right;
+        left = right;
+        right = next;
+    }
+    left.max(1)
+}
+
+impl Ord for Ratio {
+    fn cmp(&self, other: &Ratio) -> Ordering {
+        compare(self.num, self.den, other.num, other.den)
+    }
+}
+
+impl PartialOrd for Ratio {
+    fn partial_cmp(&self, other: &Ratio) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Compare `left_num/left_den` and `right_num/right_den` without ever multiplying them together,
+/// so no comparison can overflow.
+fn compare(left_num: i128, left_den: i128, right_num: i128, right_den: i128) -> Ordering {
+    let (left_whole, left_rest) = (left_num.div_euclid(left_den), left_num.rem_euclid(left_den));
+    let (right_whole, right_rest) = (
+        right_num.div_euclid(right_den),
+        right_num.rem_euclid(right_den),
+    );
+    if left_whole != right_whole {
+        return left_whole.cmp(&right_whole);
+    }
+    match (left_rest, right_rest) {
+        (0, 0) => Ordering::Equal,
+        (0, _) => Ordering::Less,
+        (_, 0) => Ordering::Greater,
+        _ => compare(left_den, left_rest, right_den, right_rest).reverse(),
+    }
+}
+
+impl Display for Ratio {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.num, self.den)
+    }
+}
+
+/// A term: a number (`Int`, or the literals `p/q` and `a i`), a variable, or a set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
     /// A definition applied to arguments: the set a `def` names.
     Call(Name, Vec<Term>),
     Int(i64),
+    Rat(Ratio),
+    Imag(Ratio),
     Add(Box<Term>, Box<Term>),
     Mul(Box<Term>, Box<Term>),
     /// The set of all integers. A constant, never a variable, so `Z` cannot be shadowed.
@@ -44,6 +128,8 @@ impl Term {
                 format!("{name}({})", list.join(", "))
             }
             Term::Int(value) => value.to_string(),
+            Term::Rat(ratio) => ratio.to_string(),
+            Term::Imag(ratio) => format!("{ratio} i"),
             Term::Add(lhs, rhs) => format!("{} + {}", binary(lhs), binary(rhs)),
             Term::Mul(lhs, rhs) => format!("{} * {}", atom(lhs), atom(rhs)),
             Term::Ints => "Z".to_owned(),
@@ -61,6 +147,8 @@ fn binary(term: &Term) -> String {
     match term {
         Term::Var(_)
         | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
         | Term::Ints
         | Term::Empty
         | Term::Power(_)
@@ -73,6 +161,8 @@ fn atom(term: &Term) -> String {
     match term {
         Term::Var(_)
         | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
         | Term::Ints
         | Term::Empty
         | Term::Comprehend(_)

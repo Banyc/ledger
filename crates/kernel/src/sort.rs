@@ -3,10 +3,13 @@ use std::fmt::{self, Display, Formatter};
 
 use ast::Name;
 
-/// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack.
+/// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack. `Rat` is
+/// exact, and `Complex`, whose two coordinates are `Rat`, is not ordered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
+    Rat,
+    Complex,
     Set(Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
     Var(u32),
@@ -16,6 +19,8 @@ impl Display for Sort {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Sort::Int => write!(f, "Int"),
+            Sort::Rat => write!(f, "Rat"),
+            Sort::Complex => write!(f, "Complex"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Var(index) => write!(f, "?{index}"),
         }
@@ -79,8 +84,26 @@ impl Sorts {
                 Ok(())
             }
             (Sort::Int, Sort::Int) => Ok(()),
+            (Sort::Rat, Sort::Rat) => Ok(()),
+            (Sort::Complex, Sort::Complex) => Ok(()),
             (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
+        }
+    }
+
+    /// Force `sort` to be a number: `Int`, `Rat`, or `Complex`. `<` asks for the ordered ones, and
+    /// an unsolved sort becomes `Int`, so a bare parameter keeps the sort it always had.
+    pub fn numeric(&mut self, sort: &Sort, ordered: bool) -> Result<(), String> {
+        let found = self.find(sort);
+        match found {
+            Sort::Var(index) => {
+                *self.slot(index as usize) = Some(Sort::Int);
+                Ok(())
+            }
+            Sort::Int | Sort::Rat => Ok(()),
+            Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
+            Sort::Complex => Ok(()),
+            other => Err(format!("{other} is not a number")),
         }
     }
 }

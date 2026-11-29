@@ -79,6 +79,7 @@ pub fn check(
         Rule::EmptyElim => sets::empty_elim(&facts, statement),
         Rule::ZIn => sets::z_in(&facts, statement),
         Rule::Arith => arithmetic::arith(&facts, statement),
+        Rule::RatArith => arithmetic::rat_arith(&facts, statement),
         Rule::WellOrdering => order::well_ordering(&facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
