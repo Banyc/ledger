@@ -345,7 +345,7 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
 /// target's binders that would capture one of its names. `written` is the parameter's name in the
 /// source, so a refusal names the parameter the file declares rather than the placeholder the
 /// renaming picked for it.
-pub fn substitute_predicate(
+fn substitute_predicate(
     formula: &Formula,
     name: &str,
     written: &str,
