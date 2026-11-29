@@ -1,0 +1,27 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma No_citation(P/1):
+  given 1: some n in Nonneg: P(n)
+  prove: false
+  proof:
+    2. some n in Nonneg: P(n) by hypothesis(1)
+    3. false by some_elim
+      4. k in Nonneg && P(k) by witness
+      end
+
+lemma Extra_citation(P/1):
+  prove: 0 = 0 => 0 = 0
+  proof:
+    1. 0 = 0 => 0 = 0 by imply_intro
+      2. 0 = 0 by suppose(1)
+      3. 0 = 0 by eq_refl
+      end
+
+lemma Cited_above(P/1):
+  given 1: some n in Nonneg: P(n)
+  prove: false
+  proof:
+    2. some n in Nonneg: P(n) by hypothesis(1)
+    3. false by some_elim(2)
+      4. k in Nonneg && P(k) by witness(2)
+      end

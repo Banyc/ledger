@@ -106,3 +106,21 @@ fn a_header_rule_outside_a_block_is_refused() {
         "{text}"
     );
 }
+
+#[test]
+fn a_block_names_its_fact_on_its_opening_line() {
+    let (code, text) = run(&["check", &fixture("naming.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("`witness` names the fact it eliminates"),
+        "{text}"
+    );
+    assert!(
+        text.contains("`suppose` takes the assumption from the enclosing step"),
+        "{text}"
+    );
+    assert!(
+        text.contains("some_elim names the fact it eliminates on the block's opening line"),
+        "{text}"
+    );
+}

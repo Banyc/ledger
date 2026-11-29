@@ -88,11 +88,11 @@ Twenty-nine rules, and each one either reads statements or replays a nested proo
 | `and_intro` | `P`, `Q` | `P && Q` |
 | `and_elim_l`, `and_elim_r` | `P && Q` | `P`, `Q` |
 | `or_intro_l`, `or_intro_r` | `P`, `Q` | `P \|\| Q` |
-| `or_elim` | `P \|\| Q`, two blocks opening on `P` and on `Q`, both ending at `G` | `G` |
+| `or_elim` | two blocks, opening on `P` and on `Q` by citing the `P \|\| Q` fact, both ending at `G` | `G` |
 | `all_intro` | block opening on `x in a`, ending at `F(x)` | `all x in a: F(x)` |
 | `all_elim` | `all x in a: F(x)`, `t in a`, instance `t` | `F(t)` |
 | `some_intro` | `t in a`, `F(t)`, witness `t` | `some x in a: F(x)` |
-| `some_elim` | `some x in a: F(x)`, block opening on `x' in a && F(x')`, ending at `G` | `G`, if `G` omits `x'` |
+| `some_elim` | block opening on `x' in a && F(x')` by citing `some x in a: F(x)`, ending at `G` | `G`, if `G` omits `x'` |
 | `not_intro` | block opening on `P`, ending at `false` | `!P` |
 | `not_elim` | `P`, `!P` | `false` |
 | `ex_falso` | `false` | any statement |
@@ -106,13 +106,14 @@ Twenty-nine rules, and each one either reads statements or replays a nested proo
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `z_in` | — | `t in Z` |
 | `well_ordering` | `!(a = {})`, `all v in a: 0 < v \|\| 0 = v` | `some m in a: all n in a: m < n \|\| m = n` |
-| `suppose` | — | what the enclosing block assumes |
+| `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
-| `witness` | — | the witness is in the `some`'s set, and the body holds at it |
+| `witness` | the `some` fact it eliminates | the witness is in that set, and the body holds at it |
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
-full. A block's last line states what the block concludes.
+full. When the assumption needs a fact, that line names it — `witness(5)` and, in an `or_elim`
+branch, `suppose(21)` — and the step that owns the block names no fact at all.
 
 `well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
 than assumed. Every other entry is a rule of inference, so the trusted base is the rule list plus
@@ -223,9 +224,9 @@ Three statements about the addressing, which is where a proof script is easy to 
 - `n` names statement `n`, wherever it sits. A statement is in scope inside the blocks that enclose
   it and in the blocks they enclose, and nowhere else, so a reference across sibling blocks is
   refused.
-- Every line is `formula by rule`, a block's first line included. That line states the assumption in
-  full, so `and_elim_l(7)` can be read off the page: `7. k in Nonneg && !P(k) by witness` hands over
-  the conjunction, and the next two lines take its halves.
+- Every line is `formula by rule`, a block's first line included, and the citation sits on the line
+  that uses it: `7. k in Nonneg && !P(k) by witness(5)` names the `some` it eliminates, so the two
+  lines below it (`and_elim_l(7)`, `and_elim_r(7)`) can be read off the page.
 
 ## 6. Command line
 
@@ -250,6 +251,7 @@ Each of these is a refusal with a message, not a silent pass:
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
+| a fact named on both the step and its opening line | `<rule> names the fact it eliminates on the block.s opening line, not here` |
 | a block whose first line names another rule | `the block opens on `<A>`, and this line says `<B>`` |
 | a witness escaping its block | `the goal ... mentions the witness x` |
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |

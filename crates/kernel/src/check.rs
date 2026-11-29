@@ -1,3 +1,10 @@
+/// Where a block.s assumption comes from, and whether its opening line cites a fact.
+enum Expectation {
+    FromStatement(Formula),
+    Intro { var: Name, set: Term },
+    Witness,
+    OrCase { side: Side },
+}
 use std::collections::BTreeMap;
 
 use ast::{
@@ -584,6 +591,11 @@ impl Checker {
             site: site.clone(),
             reason,
         };
+        if !refs.is_empty() {
+            return Err(refused(format!(
+                "{rule} names the fact it eliminates on the block\'s opening line, not here"
+            )));
+        }
         match rule {
             Rule::ImplyIntro => {
                 let [block] = blocks else {
@@ -592,13 +604,12 @@ impl Checker {
                 let Formula::Imply(antecedent, consequent) = statement else {
                     return Err(refused("imply_intro concludes an implication".to_owned()));
                 };
-                let header = Header::Suppose((**antecedent).clone());
                 self.nested(
                     block,
                     frame,
                     Opening {
                         scope: frame.scope.clone(),
-                        header,
+                        expectation: Expectation::FromStatement((**antecedent).clone()),
                         conclusion: (**consequent).clone(),
                     },
                     next,
@@ -612,13 +623,12 @@ impl Checker {
                 let Formula::Not(core) = statement else {
                     return Err(refused("not_intro concludes a negation".to_owned()));
                 };
-                let header = Header::Suppose((**core).clone());
                 self.nested(
                     block,
                     frame,
                     Opening {
                         scope: frame.scope.clone(),
-                        header,
+                        expectation: Expectation::FromStatement((**core).clone()),
                         conclusion: Formula::falsum(),
                     },
                     next,
@@ -636,16 +646,15 @@ impl Checker {
                 let element = self.element(&set, &frame.scope, site)?;
                 let mut child = frame.scope.clone();
                 child.bind(bind.var.clone(), element);
-                let header = Header::Intro {
-                    var: bind.var.clone(),
-                    set,
-                };
                 self.nested(
                     block,
                     frame,
                     Opening {
                         scope: child,
-                        header,
+                        expectation: Expectation::Intro {
+                            var: bind.var.clone(),
+                            set,
+                        },
                         conclusion: (*bind.body).clone(),
                     },
                     next,
@@ -656,32 +665,12 @@ impl Checker {
                 let [block] = blocks else {
                     return Err(refused("some_elim reads one nested proof".to_owned()));
                 };
-                let reference = refs.first().ok_or_else(|| {
-                    refused("some_elim cites the `some` fact in `(...)`".to_owned())
-                })?;
-                let Formula::Some(bind) = frame.fact(reference).map_err(refused)?.clone() else {
-                    return Err(refused("some_elim needs a `some` fact".to_owned()));
-                };
-                let set = self.env.normalize_term(&bind.set).map_err(refused)?;
-                let element = self.element(&set, &frame.scope, site)?;
-                let header = Header::Witness {
-                    var: bind.var.clone(),
-                    set: set.clone(),
-                    body: (*bind.body).clone(),
-                    element,
-                };
-                if escapes(statement, std::slice::from_ref(&bind.var)) {
-                    return Err(refused(format!(
-                        "the goal `{statement}` mentions the witness {}",
-                        bind.var
-                    )));
-                }
                 self.nested(
                     block,
                     frame,
                     Opening {
                         scope: frame.scope.clone(),
-                        header,
+                        expectation: Expectation::Witness,
                         conclusion: statement.clone(),
                     },
                     next,
@@ -692,21 +681,13 @@ impl Checker {
                 let [left, right] = blocks else {
                     return Err(refused("or_elim reads two nested proofs".to_owned()));
                 };
-                let reference = refs
-                    .first()
-                    .ok_or_else(|| refused("or_elim cites the `||` fact in `(...)`".to_owned()))?;
-                let Formula::Or(first, second) = frame.fact(reference).map_err(refused)?.clone()
-                else {
-                    return Err(refused("or_elim needs a `||` fact".to_owned()));
-                };
-                for (block, side) in [(left, first), (right, second)] {
-                    let header = Header::Suppose(*side);
+                for (block, side) in [(left, Side::Left), (right, Side::Right)] {
                     self.nested(
                         block,
                         frame,
                         Opening {
                             scope: frame.scope.clone(),
-                            header,
+                            expectation: Expectation::OrCase { side },
                             conclusion: statement.clone(),
                         },
                         next,
@@ -740,7 +721,7 @@ impl Checker {
     ) -> Result<(), Refusal> {
         let Opening {
             mut scope,
-            header,
+            expectation,
             conclusion,
         } = opening;
         let refused = |reason: String| Refusal {
@@ -756,39 +737,75 @@ impl Checker {
                 number = first.number
             )));
         }
-        let witness = match &header {
-            Header::Witness {
-                var,
-                set,
-                body,
-                element,
-            } => {
+        let (rule, refs) = match &first.justification {
+            Justification::Rule { rule, refs, .. } => (*rule, refs.as_slice()),
+            _ => {
+                return Err(refused(format!(
+                    "the block opens with `{}`, which takes no nested proof",
+                    expectation.rule()
+                )));
+            }
+        };
+        if rule != expectation.rule() {
+            return Err(refused(format!(
+                "the block opens on `{}`, and this line says `{rule}`",
+                expectation.rule()
+            )));
+        }
+        let cited = match (expectation.cites(), refs) {
+            (false, []) => None,
+            (false, _) => {
+                return Err(refused(format!(
+                    "`{}` takes the assumption from the enclosing step, and this line names {}",
+                    expectation.rule(),
+                    refs.len()
+                )));
+            }
+            (true, [one]) => Some(frame.fact(one).map_err(refused)?.clone()),
+            (true, _) => {
+                return Err(refused(format!(
+                    "`{}` names the fact it eliminates, and this line names {}",
+                    expectation.rule(),
+                    refs.len()
+                )));
+            }
+        };
+        let introduced = match (&expectation, &cited) {
+            (Expectation::Witness, Some(Formula::Some(bind))) => {
                 let name = self
                     .witness_name(&first.statement, &scope)
                     .map_err(refused)?;
                 self.owned(&name, site)?;
-                scope.bind(name.clone(), element.clone());
-                Some((name, var.clone(), set.clone(), body.clone()))
+                let element = self.element(&bind.set, &frame.scope, site)?;
+                scope.bind(name.clone(), element);
+                Some((
+                    name,
+                    bind.var.clone(),
+                    bind.set.clone(),
+                    (*bind.body).clone(),
+                ))
+            }
+            (Expectation::Witness, _) => {
+                return Err(refused(
+                    "`witness` names a `some` fact, and this one is not".to_owned(),
+                ));
             }
             _ => None,
         };
-        let statement = self.statement(&first.statement, &scope, site)?;
-        if let Justification::Rule { rule, .. } = &first.justification {
-            if *rule != header.rule() {
-                return Err(refused(format!(
-                    "the block opens on `{}`, and this line says `{rule}`",
-                    header.rule()
-                )));
-            }
-        } else {
-            return Err(refused(format!("the block opens on `{}`", header.rule())));
+        if let Some((name, ..)) = &introduced
+            && escapes(&conclusion, std::slice::from_ref(name))
+        {
+            return Err(refused(format!(
+                "the block concludes `{conclusion}`, which mentions the witness {name}"
+            )));
         }
-        let expected = match (&header, &witness) {
-            (Header::Suppose(assumed), _) => assumed.clone(),
-            (Header::Intro { var, set }, _) => {
+        let statement = self.statement(&first.statement, &scope, site)?;
+        let expected = match (&expectation, &introduced, &cited) {
+            (Expectation::FromStatement(assumed), _, _) => assumed.clone(),
+            (Expectation::Intro { var, set }, _, _) => {
                 Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()))
             }
-            (Header::Witness { .. }, Some((name, var, set, body))) => {
+            (Expectation::Witness, Some((name, var, set, body)), _) => {
                 let mut fresh = Fresh::default();
                 let instance = substitute(body, var, &Term::Var(name.clone()), &mut fresh);
                 Formula::And(
@@ -796,8 +813,17 @@ impl Checker {
                     instance.boxed(),
                 )
             }
-            (Header::Witness { .. }, None) => {
+            (Expectation::Witness, None, _) => {
                 return Err(refused("the block names no witness".to_owned()));
+            }
+            (Expectation::OrCase { side }, _, Some(Formula::Or(left, right))) => match side {
+                Side::Left => (**left).clone(),
+                Side::Right => (**right).clone(),
+            },
+            (Expectation::OrCase { .. }, _, _) => {
+                return Err(refused(
+                    "an `or_elim` branch names a `||` fact, and this one is not".to_owned(),
+                ));
             }
         };
         self.same(&expected, &statement, "what the block assumes")
@@ -1021,34 +1047,29 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
     }
 }
 
-/// What a block's first line must state, and which rule states it.
-enum Header {
-    Suppose(Formula),
-    Intro {
-        var: Name,
-        set: Term,
-    },
-    Witness {
-        var: Name,
-        set: Term,
-        body: Formula,
-        element: Sort,
-    },
-}
-
-impl Header {
-    fn rule(&self) -> Rule {
-        match self {
-            Header::Suppose(_) => Rule::Suppose,
-            Header::Intro { .. } => Rule::Intro,
-            Header::Witness { .. } => Rule::Witness,
-        }
-    }
-}
-
 /// What a block opens with and where it must end: the two facts the enclosing step fixes.
 struct Opening {
     scope: Scope,
-    header: Header,
+    expectation: Expectation,
     conclusion: Formula,
+}
+
+enum Side {
+    Left,
+    Right,
+}
+
+impl Expectation {
+    fn rule(&self) -> Rule {
+        match self {
+            Expectation::FromStatement(_) | Expectation::OrCase { .. } => Rule::Suppose,
+            Expectation::Intro { .. } => Rule::Intro,
+            Expectation::Witness => Rule::Witness,
+        }
+    }
+
+    /// Whether the opening line names the fact it eliminates.
+    fn cites(&self) -> bool {
+        matches!(self, Expectation::Witness | Expectation::OrCase { .. })
+    }
 }
