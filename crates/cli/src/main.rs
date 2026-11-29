@@ -63,14 +63,9 @@ fn main() -> ExitCode {
         }
         Command::Primitives { files } => {
             for primitive in Primitive::ALL {
-                let sorts: Vec<String> =
+                let reads: Vec<String> =
                     primitive.sorts().iter().map(ToString::to_string).collect();
-                println!(
-                    "{:<16} kind: {:<8} reads: {}",
-                    primitive.id(),
-                    primitive.kind(),
-                    sorts.join(", ")
-                );
+                line(&primitive.id().to_string(), primitive.kind(), &reads);
             }
             for file in &files {
                 let declarations = match read(file) {
@@ -78,14 +73,9 @@ fn main() -> ExitCode {
                     Err(message) => return fail(&message),
                 };
                 for declared in primitives::declared(&declarations) {
-                    let sorts: Vec<String> =
+                    let reads: Vec<String> =
                         declared.sorts.iter().map(ToString::to_string).collect();
-                    println!(
-                        "{:<16} kind: {:<8} reads: {}",
-                        declared.id,
-                        declared.kind,
-                        sorts.join(", ")
-                    );
+                    line(&declared.id, declared.kind, &reads);
                 }
             }
             ExitCode::SUCCESS
@@ -128,6 +118,17 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+/// One line of the trusted base, in the shape both halves of it print: the enum, then what a file
+/// adds. An import reads no sort, since it is a statement rather than a function.
+fn line(id: &str, kind: impl std::fmt::Display, reads: &[String]) {
+    let reads = if reads.is_empty() {
+        "nothing".to_owned()
+    } else {
+        reads.join(", ")
+    };
+    println!("{id:<16} kind: {kind:<8} reads: {reads}");
 }
 
 fn read(path: &Path) -> Result<Vec<Decl>, String> {

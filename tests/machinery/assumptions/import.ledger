@@ -1,0 +1,14 @@
+# An import is a lemma with a `source:` line and no `proof:` block: the statement is attributed to
+# another system rather than proved here. The kernel checks the shape -- the source is one token, the
+# file is under `assumptions/`, the statement is well sorted -- and never the fidelity, which is the
+# author's claim. An import is cited exactly like a lemma, and the audit names it in every lemma
+# whose citation chain reaches it.
+
+lemma Euler_product:
+  prove: 1 + 1 = 2
+  source: lean:Mathlib.Data.Nat.Basic
+
+lemma The_import_is_cited:
+  prove: 1 + 1 = 2
+  proof:
+    1. 1 + 1 = 2 by Euler_product()

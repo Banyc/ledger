@@ -82,6 +82,22 @@ fn a_file_adds_the_symbols_it_declares_to_the_enum() {
 }
 
 #[test]
+fn a_file_adds_the_imports_it_declares_to_the_enum() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/machinery/assumptions/import.ledger")
+        .display()
+        .to_string();
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let imported = text
+        .lines()
+        .find(|line| line.starts_with("Euler_product"))
+        .unwrap_or_else(|| panic!("the declared import is missing: {text}"));
+    assert!(imported.contains("kind: imported"), "{imported}");
+    assert!(imported.contains("reads: nothing"), "{imported}");
+}
+
+#[test]
 fn the_registry_alone_holds_no_symbol() {
     let (code, text) = run(&["primitives"]);
     assert_eq!(code, 0, "{text}");

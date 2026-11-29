@@ -12,6 +12,28 @@ fn symbol_fixture() -> String {
         .expect("tests/machinery/assumptions holds the symbol fixture")
 }
 
+/// The one fixture that imports a claim, which only a file under `assumptions/` may do.
+fn import_fixture() -> String {
+    fixtures("machinery")
+        .into_iter()
+        .find(|file| file.ends_with("assumptions/import.ledger"))
+        .expect("tests/machinery/assumptions holds the import fixture")
+}
+
+/// The shown text is read again under a directory that may declare what it declares, so a
+/// declaration survives printing it.
+fn round_trip(shown: &str, name: &str) -> String {
+    let scratch = std::env::temp_dir().join(format!("ledger-{name}-{}", std::process::id()));
+    let directory = scratch.join("assumptions");
+    std::fs::create_dir_all(&directory).expect("a scratch directory");
+    let written = directory.join(format!("{name}.ledger"));
+    std::fs::write(&written, shown).expect("the shown text is written");
+    let (code, text) = run(&["check", &written.display().to_string()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 0, "{text}");
+    text
+}
+
 #[test]
 fn every_machinery_fixture_checks() {
     for file in fixtures("machinery") {
@@ -33,15 +55,22 @@ fn a_symbol_application_is_a_term_and_prints_back() {
 
     // The shown text is read again, so the application round-trips through the printer as a term
     // and the declaration survives printing it.
-    let scratch = std::env::temp_dir().join(format!("ledger-round-trip-{}", std::process::id()));
-    let directory = scratch.join("assumptions");
-    std::fs::create_dir_all(&directory).expect("a scratch directory");
-    let written = directory.join("round_trip.ledger");
-    std::fs::write(&written, &shown).expect("the shown text is written");
-    let (code, text) = run(&["check", &written.display().to_string()]);
-    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
-    assert_eq!(code, 0, "{text}");
+    let text = round_trip(&shown, "symbol");
     assert!(text.contains("ok   symbol zeta"), "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+}
+
+#[test]
+fn an_import_prints_its_source_and_prints_back() {
+    let file = import_fixture();
+    let (code, shown) = run(&["show", &file]);
+    assert_eq!(code, 0, "{shown}");
+    assert!(
+        shown.contains("  source: lean:Mathlib.Data.Nat.Basic\n"),
+        "{shown}"
+    );
+    let text = round_trip(&shown, "import");
+    assert!(text.contains("ok   lemma The_import_is_cited"), "{text}");
     assert!(text.contains("0 refused"), "{text}");
 }
 

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Symbol,
-    Term, Value,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Proof, Ref, Rule, Step,
+    Symbol, Term, Value,
 };
 
 use crate::env::{Env, Signature, bind_params, reads_real, sort_of, well_sorted};
@@ -53,8 +53,16 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
 
     let mut refused: Vec<Option<String>> = vec![None; declarations.len()];
     for (index, declaration) in declarations.iter().enumerate() {
-        if let Decl::Symbol(symbol) = declaration {
-            refused[index] = declare(&mut checker.env, symbol, origin).err();
+        match declaration {
+            Decl::Symbol(symbol) => {
+                refused[index] = declare(&mut checker.env, symbol, origin).err();
+            }
+            Decl::Lemma(lemma) => {
+                if let LemmaBody::Import(_) = &lemma.body {
+                    refused[index] = trusted_base_only(origin, "an import").err();
+                }
+            }
+            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     for (index, declaration) in declarations.iter().enumerate() {
@@ -259,12 +267,28 @@ impl Checker {
         }
         let mut next = lemma.given.len() as u32 + 1;
         let goal = self.statement(&lemma.prove, &scope, &site)?;
+        let proof = match &lemma.body {
+            // An import is attributed, not asserted: the kernel settles the shape and never that the
+            // statement is the one the source names, so fidelity is the author's claim and the one
+            // thing here a reader checks outside the tree.
+            LemmaBody::Import(_) => return Ok(()),
+            LemmaBody::Both { .. } => {
+                return Err(Refusal {
+                    site,
+                    reason: format!(
+                        "{} carries both a proof and a source, and a lemma is one or the other",
+                        lemma.name
+                    ),
+                });
+            }
+            LemmaBody::Proof(proof) => proof,
+        };
         let mut frame = Frame {
             scope,
             steps: Vec::new(),
             visible,
         };
-        self.replay(&lemma.proof, &mut frame, &mut next, &site)?;
+        self.replay(proof, &mut frame, &mut next, &site)?;
         let reached = frame.steps.last().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
@@ -843,10 +867,19 @@ fn declaration_name(declaration: &Decl) -> String {
 /// Declare a symbol, if the file is one that may declare it. A symbol is trusted to denote a
 /// function of its signature, so the trusted base grows only where the assumptions are stated.
 fn declare(env: &mut Env, symbol: &Symbol, origin: &Path) -> Result<(), String> {
-    if !under_assumptions(origin) {
-        return Err("a symbol may be declared only in a file under `assumptions/`".to_owned());
-    }
+    trusted_base_only(origin, "a symbol")?;
     env.declare_symbol(symbol)
+}
+
+/// Why a name in the trusted base -- a symbol, an import -- may be declared here, or may not: the
+/// base grows in one directory, so `assumptions/` is where a reader looks for what is assumed.
+fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
+    if under_assumptions(origin) {
+        return Ok(());
+    }
+    Err(format!(
+        "{what} may be declared only in a file under `assumptions/`"
+    ))
 }
 
 /// Whether a path is under an `assumptions` directory, at any depth.
@@ -968,8 +1001,13 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 collect_formula(&given.formula, named);
             }
             collect_formula(&lemma.prove, named);
-            let cited = jumps(&lemma.proof, named);
-            named.extend(cited);
+            match &lemma.body {
+                LemmaBody::Proof(proof) | LemmaBody::Both { proof, .. } => {
+                    let cited = jumps(proof, named);
+                    named.extend(cited);
+                }
+                LemmaBody::Import(_) => {}
+            }
         }
         Decl::Symbol(_) | Decl::Module(_) | Decl::Use(_) => {}
     }

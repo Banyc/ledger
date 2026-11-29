@@ -1,0 +1,7 @@
+# The other order of the same defect: a proof that also names a source attributes what it derives.
+
+lemma Both:
+  prove: 1 = 1
+  proof:
+    1. 1 = 1 by eq_refl
+  source: lean:Mathlib.Data.Nat.Basic

@@ -7,18 +7,19 @@ mod well_ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
-use ast::{Decl, Justification, Lemma, Name, PrimitiveId, Proof, Rule, Symbol};
+use ast::{Decl, Justification, Lemma, LemmaBody, Name, PrimitiveId, Proof, Rule, Symbol};
 
 use crate::sort::Sort;
 
 /// What a primitive is. A `decision` can be wrong by being incomplete, an `axiom` cannot be wrong
 /// by being silent, and the two are trusted differently; a `symbol` is trusted to denote a function
-/// of its signature.
+/// of its signature; an `imported` is trusted to be the statement the system it names makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Decision,
     Axiom,
     Symbol,
+    Imported,
 }
 
 impl Display for Kind {
@@ -27,6 +28,7 @@ impl Display for Kind {
             Kind::Decision => f.pad("decision"),
             Kind::Axiom => f.pad("axiom"),
             Kind::Symbol => f.pad("symbol"),
+            Kind::Imported => f.pad("imported"),
         }
     }
 }
@@ -82,16 +84,16 @@ impl Primitive {
     }
 }
 
-/// A symbol a file declares: the enum's dynamic counterpart, with the declared name as its id and
-/// the signature as what it reads.
+/// A name a file adds to the enum: a symbol, whose id is its name and whose signature is what it
+/// reads, or an import, whose id is its name and which reads no sort because it is a statement.
 pub struct Declared {
     pub id: Name,
     pub kind: Kind,
-    /// The sorts an application must match, the result last.
+    /// The sorts a use must match, the result last; empty for an import.
     pub sorts: Vec<Sort>,
 }
 
-/// Every symbol the declarations declare, in name order.
+/// Every symbol and import the declarations declare, in name order.
 pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
     let mut found: Vec<Declared> = declarations
         .iter()
@@ -101,7 +103,15 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 kind: Kind::Symbol,
                 sorts: sorts_of(symbol),
             }),
-            Decl::Def(_) | Decl::Lemma(_) | Decl::Module(_) | Decl::Use(_) => None,
+            Decl::Lemma(lemma) => match &lemma.body {
+                LemmaBody::Import(_) => Some(Declared {
+                    id: lemma.name.clone(),
+                    kind: Kind::Imported,
+                    sorts: Vec::new(),
+                }),
+                LemmaBody::Proof(_) | LemmaBody::Both { .. } => None,
+            },
+            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => None,
         })
         .collect();
     found.sort_by(|left, right| left.id.cmp(&right.id));
@@ -123,8 +133,8 @@ pub fn read_by(proof: &Proof) -> BTreeSet<PrimitiveId> {
 }
 
 /// The primitives a lemma stands on: what its own proof reads, and through a citation what the cited
-/// lemma stands on, to the end of the chain. A premise stops at the lemma that declares it, so only a
-/// lemma with no primitive here and no premise of its own stands on nothing.
+/// lemma stands on, to the end of the chain. An import stands on itself, and a premise stops at the
+/// lemma that declares it, so only a lemma with no primitive here and no premise is empty.
 pub fn stood_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> BTreeSet<PrimitiveId> {
     let mut read = BTreeSet::new();
     let mut seen = BTreeSet::new();
@@ -141,9 +151,18 @@ fn stand(
     if !seen.insert(lemma.name.clone()) {
         return;
     }
-    read.extend(read_by(&lemma.proof));
+    let proof = match &lemma.body {
+        LemmaBody::Proof(proof) => proof,
+        LemmaBody::Import(_) => {
+            read.insert(PrimitiveId::imported(&lemma.name));
+            return;
+        }
+        // A refused declaration, still audited for the proof it wrote.
+        LemmaBody::Both { proof, .. } => proof,
+    };
+    read.extend(read_by(proof));
     let mut cited = BTreeSet::new();
-    cited_by(&lemma.proof, &mut cited);
+    cited_by(proof, &mut cited);
     for name in cited {
         if let Some(next) = known.get(name.as_str()) {
             stand(next, known, seen, read);

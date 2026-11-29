@@ -1,0 +1,7 @@
+# A lemma is proved here or attributed elsewhere: one that writes both clauses is not a lemma.
+
+lemma Both:
+  prove: 1 = 1
+  source: lean:Mathlib.Data.Nat.Basic
+  proof:
+    1. 1 = 1 by eq_refl

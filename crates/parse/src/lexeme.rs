@@ -1,7 +1,7 @@
 use winnow::ModalResult;
 use winnow::error::{ContextError, ErrMode};
 
-use ast::Ratio;
+use ast::{Ratio, Source};
 
 /// The one refusal every parser here raises: no consumption, no commitment, so an enclosing
 /// alternative can try another shape at the same offset.
@@ -10,13 +10,14 @@ pub fn refuse<T>() -> ModalResult<T> {
 }
 
 /// Words that cannot be an identifier, so the grammar never needs a lookahead for them.
-pub const KEYWORDS: [&str; 28] = [
+pub const KEYWORDS: [&str; 29] = [
     "def",
     "lemma",
     "symbol",
     "given",
     "prove",
     "proof",
+    "source",
     "by",
     "end",
     "intro",
@@ -162,6 +163,31 @@ pub fn ratio(input: &mut &str) -> ModalResult<Ratio> {
         Some(ratio) => Ok(ratio),
         None => refuse(),
     }
+}
+
+/// A source: `<system>:<identifier>`, and nothing else. One token with exactly one colon, so a
+/// citation is greppable and checkable against the system it names; free prose and a second colon
+/// are refused.
+pub fn source(input: &mut &str) -> ModalResult<Source> {
+    ws(input)?;
+    let token: String = input.chars().take_while(|c| !c.is_whitespace()).collect();
+    let Some((system, identifier)) = token.split_once(':') else {
+        return refuse();
+    };
+    let named = system
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_')
+        && system.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !KEYWORDS.contains(&system);
+    if !named || identifier.is_empty() || identifier.contains(':') {
+        return refuse();
+    }
+    *input = &input[token.len()..];
+    Ok(Source {
+        system: system.to_owned(),
+        identifier: identifier.to_owned(),
+    })
 }
 
 /// An identifier-shaped word, keywords included: a rule's spelling is a keyword.

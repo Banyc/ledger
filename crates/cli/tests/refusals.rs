@@ -58,6 +58,18 @@ fn each_refusal_names_its_reason() {
             "a symbol may be declared only in a file under `assumptions/`",
         ),
         (
+            "import_outside",
+            "an import may be declared only in a file under `assumptions/`",
+        ),
+        (
+            "source_and_proof",
+            "Both carries both a proof and a source, and a lemma is one or the other",
+        ),
+        (
+            "proof_and_source",
+            "Both carries both a proof and a source, and a lemma is one or the other",
+        ),
+        (
             "symbol_wrong_sort",
             "symbol zeta argument 1 has sort Int, and its signature says Complex",
         ),

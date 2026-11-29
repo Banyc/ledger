@@ -1,12 +1,12 @@
 use ast::{
-    Argument, Body, Decl, Def, Given, Justification, Lemma, Param, Path, Proof, Ref, Rule,
-    SortName, Start, Step, Symbol, Value,
+    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Param, Path, Proof,
+    Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
-use crate::lexeme::{decimal, ident, keyword, symbol, word, ws};
+use crate::lexeme::{decimal, ident, keyword, source, symbol, word, ws};
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
@@ -119,18 +119,46 @@ fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
             all
         })
         .parse_next(input)?;
-    keyword(input, "prove")?;
-    symbol(input, ":")?;
-    let prove = formula(input)?;
-    keyword(input, "proof")?;
-    symbol(input, ":")?;
+    let (prove, source, proof) = clauses(input)?;
+    let body = match (proof, source) {
+        (Some(proof), None) => LemmaBody::Proof(proof),
+        (None, Some(source)) => LemmaBody::Import(source),
+        (Some(proof), Some(source)) => LemmaBody::Both { proof, source },
+        (None, None) => return crate::lexeme::refuse(),
+    };
     Ok(Decl::Lemma(Lemma {
         name,
         params,
         given,
         prove,
-        proof: proof(input)?,
+        body,
     }))
+}
+
+/// `prove:`, `source:` and `proof:`, at most one of each and in any order. A lemma with no `prove:`
+/// is no lemma at all, and one with neither a `source:` nor a `proof:` is the refusal it already was.
+fn clauses(input: &mut &str) -> ModalResult<(Formula, Option<Source>, Option<Proof>)> {
+    let mut prove = None;
+    let mut attribution = None;
+    let mut proof_block = None;
+    loop {
+        if prove.is_none() && keyword(input, "prove").is_ok() {
+            symbol(input, ":")?;
+            prove = Some(formula(input)?);
+        } else if attribution.is_none() && keyword(input, "source").is_ok() {
+            symbol(input, ":")?;
+            attribution = Some(source(input)?);
+        } else if proof_block.is_none() && keyword(input, "proof").is_ok() {
+            symbol(input, ":")?;
+            proof_block = Some(proof(input)?);
+        } else {
+            break;
+        }
+    }
+    match prove {
+        Some(prove) => Ok((prove, attribution, proof_block)),
+        None => crate::lexeme::refuse(),
+    }
 }
 
 fn parameters(input: &mut &str) -> ModalResult<Vec<Param>> {

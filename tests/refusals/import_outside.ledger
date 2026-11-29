@@ -1,0 +1,5 @@
+# An import is part of the trusted base, and the trusted base grows only under `assumptions/`.
+
+lemma Euler_product:
+  prove: 1 + 1 = 2
+  source: lean:Mathlib.Data.Nat.Basic

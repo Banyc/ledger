@@ -89,14 +89,38 @@ pub enum Body {
     Term(Term),
 }
 
-/// A lemma: a statement with parameters, premises, and a proof the checker replays.
+/// Where an imported claim comes from: a system, and the identifier it names there. The pair is one
+/// token, so a reader can grep for it and check it against the system it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+    pub system: String,
+    pub identifier: String,
+}
+
+impl Display for Source {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.system, self.identifier)
+    }
+}
+
+/// A lemma: a statement with parameters and premises, and either a proof the checker replays or a
+/// source it is imported from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lemma {
     pub name: Name,
     pub params: Vec<Param>,
     pub given: Vec<Given>,
     pub prove: Formula,
-    pub proof: Proof,
+    pub body: LemmaBody,
+}
+
+/// How a lemma comes to be known: a claim is proved here or attributed elsewhere. This is the wire
+/// format, so `Both` records what a file wrote and the kernel is what refuses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LemmaBody {
+    Proof(Proof),
+    Import(Source),
+    Both { proof: Proof, source: Source },
 }
 
 /// A parameter is a set or integer the caller supplies, or a predicate the caller supplies.
@@ -203,15 +227,31 @@ pub enum Rule {
     Witness,
 }
 
-/// The stable, lowercase id a primitive is known by: the spelling of the one rule that reads it, so
-/// a line cites the primitive exactly as it cites the rule. The field is private, and
-/// `Rule::primitive` is its only constructor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PrimitiveId(&'static str);
+/// The stable id a primitive is known by: a rule's id is the spelling of the one rule that reads it,
+/// an import's is the name it was declared under. The field is private, and `Rule::primitive` and
+/// `PrimitiveId::imported` are its only constructors.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PrimitiveId(Id);
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Id {
+    Rule(&'static str),
+    Imported(Name),
+}
+
+impl PrimitiveId {
+    /// The id of an import: the name it was declared under.
+    pub fn imported(name: &Name) -> Self {
+        PrimitiveId(Id::Imported(name.clone()))
+    }
+}
 
 impl Display for PrimitiveId {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad(self.0)
+        match &self.0 {
+            Id::Rule(spelling) => f.pad(spelling),
+            Id::Imported(name) => f.pad(name),
+        }
     }
 }
 
@@ -301,7 +341,9 @@ impl Rule {
     /// does not compile until it is classified here.
     pub fn primitive(self) -> Option<PrimitiveId> {
         match self {
-            Rule::Arith | Rule::RatArith | Rule::WellOrdering => Some(PrimitiveId(self.spelling())),
+            Rule::Arith | Rule::RatArith | Rule::WellOrdering => {
+                Some(PrimitiveId(Id::Rule(self.spelling())))
+            }
             Rule::Hypothesis
             | Rule::ModusPonens
             | Rule::ImplyIntro
@@ -404,7 +446,14 @@ impl Display for Decl {
                     writeln!(f, "  given {}: {}", given.number, given.formula)?;
                 }
                 writeln!(f, "  prove: {}", lemma.prove)?;
-                write!(f, "  {}", lemma.proof)
+                match &lemma.body {
+                    LemmaBody::Proof(proof) => write!(f, "  {proof}"),
+                    LemmaBody::Import(source) => write!(f, "  source: {source}"),
+                    LemmaBody::Both { proof, source } => {
+                        writeln!(f, "  source: {source}")?;
+                        write!(f, "  {proof}")
+                    }
+                }
             }
         }
     }

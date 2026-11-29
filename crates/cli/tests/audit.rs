@@ -13,6 +13,13 @@ fn audit_fixture() -> String {
         .expect("tests/machinery holds the audit fixture")
 }
 
+fn import_fixture() -> String {
+    fixtures("machinery")
+        .into_iter()
+        .find(|file| file.ends_with("assumptions/import.ledger"))
+        .expect("tests/machinery/assumptions holds the import fixture")
+}
+
 #[test]
 fn the_audit_prints_each_lemma_and_what_it_stands_on() {
     let file = audit_fixture();
@@ -38,6 +45,23 @@ fn the_audit_prints_each_lemma_and_what_it_stands_on() {
              {file}: ok   lemma Half_lt_one_cited_twice\n\
              {file}: audit lemma Half_lt_one_cited_twice: rat_arith\n\
              {file}: 8 checked, 0 refused\n"
+        )
+    );
+}
+
+#[test]
+fn an_import_is_named_in_every_lemma_that_reaches_it() {
+    let file = import_fixture();
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "{file}: ok   lemma Euler_product\n\
+             {file}: audit lemma Euler_product: Euler_product\n\
+             {file}: ok   lemma The_import_is_cited\n\
+             {file}: audit lemma The_import_is_cited: Euler_product\n\
+             {file}: 2 checked, 0 refused\n"
         )
     );
 }
