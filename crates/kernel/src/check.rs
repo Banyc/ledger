@@ -591,11 +591,22 @@ impl Checker {
             site: site.clone(),
             reason,
         };
-        if !refs.is_empty() {
-            return Err(refused(format!(
-                "{rule} names the fact it eliminates on the block\'s opening line, not here"
-            )));
-        }
+        let cited = match (rule.cites(), refs) {
+            (false, []) => None,
+            (false, _) => {
+                return Err(refused(format!(
+                    "{rule} takes nothing but a block, and this line names {} fact(s)",
+                    refs.len()
+                )));
+            }
+            (true, [one]) => Some(frame.fact(one).map_err(refused)?.clone()),
+            (true, _) => {
+                return Err(refused(format!(
+                    "{rule} names the fact it eliminates, and this line names {}",
+                    refs.len()
+                )));
+            }
+        };
         match rule {
             Rule::ImplyIntro => {
                 let [block] = blocks else {
@@ -610,6 +621,7 @@ impl Checker {
                     Opening {
                         scope: frame.scope.clone(),
                         expectation: Expectation::FromStatement((**antecedent).clone()),
+                        cited: None,
                         conclusion: (**consequent).clone(),
                     },
                     next,
@@ -629,6 +641,7 @@ impl Checker {
                     Opening {
                         scope: frame.scope.clone(),
                         expectation: Expectation::FromStatement((**core).clone()),
+                        cited: None,
                         conclusion: Formula::falsum(),
                     },
                     next,
@@ -655,6 +668,7 @@ impl Checker {
                             var: bind.var.clone(),
                             set,
                         },
+                        cited: None,
                         conclusion: (*bind.body).clone(),
                     },
                     next,
@@ -671,6 +685,7 @@ impl Checker {
                     Opening {
                         scope: frame.scope.clone(),
                         expectation: Expectation::Witness,
+                        cited: cited.clone(),
                         conclusion: statement.clone(),
                     },
                     next,
@@ -688,6 +703,7 @@ impl Checker {
                         Opening {
                             scope: frame.scope.clone(),
                             expectation: Expectation::OrCase { side },
+                            cited: cited.clone(),
                             conclusion: statement.clone(),
                         },
                         next,
@@ -722,6 +738,7 @@ impl Checker {
         let Opening {
             mut scope,
             expectation,
+            cited: parent,
             conclusion,
         } = opening;
         let refused = |reason: String| Refusal {
@@ -752,7 +769,7 @@ impl Checker {
                 expectation.rule()
             )));
         }
-        let cited = match (expectation.cites(), refs) {
+        let named = match (expectation.cites(), refs) {
             (false, []) => None,
             (false, _) => {
                 return Err(refused(format!(
@@ -770,7 +787,14 @@ impl Checker {
                 )));
             }
         };
-        let introduced = match (&expectation, &cited) {
+        if let (Some(held), Some(opening)) = (&parent, &named)
+            && held != opening
+        {
+            return Err(refused(format!(
+                "the step eliminates `{held}`, and this line names `{opening}`"
+            )));
+        }
+        let introduced = match (&expectation, &named) {
             (Expectation::Witness, Some(Formula::Some(bind))) => {
                 let name = self
                     .witness_name(&first.statement, &scope)
@@ -800,7 +824,7 @@ impl Checker {
             )));
         }
         let statement = self.statement(&first.statement, &scope, site)?;
-        let expected = match (&expectation, &introduced, &cited) {
+        let expected = match (&expectation, &introduced, &named) {
             (Expectation::FromStatement(assumed), _, _) => assumed.clone(),
             (Expectation::Intro { var, set }, _, _) => {
                 Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()))
@@ -1051,6 +1075,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
 struct Opening {
     scope: Scope,
     expectation: Expectation,
+    cited: Option<Formula>,
     conclusion: Formula,
 }
 

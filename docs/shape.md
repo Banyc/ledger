@@ -88,11 +88,11 @@ Twenty-nine rules, and each one either reads statements or replays a nested proo
 | `and_intro` | `P`, `Q` | `P && Q` |
 | `and_elim_l`, `and_elim_r` | `P && Q` | `P`, `Q` |
 | `or_intro_l`, `or_intro_r` | `P`, `Q` | `P \|\| Q` |
-| `or_elim` | two blocks, opening on `P` and on `Q` by citing the `P \|\| Q` fact, both ending at `G` | `G` |
 | `all_intro` | block opening on `x in a`, ending at `F(x)` | `all x in a: F(x)` |
 | `all_elim` | `all x in a: F(x)`, `t in a`, instance `t` | `F(t)` |
 | `some_intro` | `t in a`, `F(t)`, witness `t` | `some x in a: F(x)` |
-| `some_elim` | block opening on `x' in a && F(x')` by citing `some x in a: F(x)`, ending at `G` | `G`, if `G` omits `x'` |
+| `some_elim` | names `some x in a: F(x)`; block opens on the same fact, ends at `G` | `G`, if `G` omits `x` |
+| `or_elim` | names `P || Q`; two blocks open on the same fact, on `P` and on `Q`, both ending at `G` | `G` |
 | `not_intro` | block opening on `P`, ending at `false` | `!P` |
 | `not_elim` | `P`, `!P` | `false` |
 | `ex_falso` | `false` | any statement |
@@ -112,8 +112,10 @@ Twenty-nine rules, and each one either reads statements or replays a nested proo
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
-full. When the assumption needs a fact, that line names it — `witness(5)` and, in an `or_elim`
-branch, `suppose(21)` — and the step that owns the block names no fact at all.
+full. When the assumption comes from a fact, both lines name that fact — `some_elim(5)` above and
+`witness(5)` below, `or_elim(29)` above and `suppose(29)` in each branch — and the checker refuses
+the pair when they name different facts. When it comes from the step's own formula (`P => Q`,
+`!P`, `all x in a: F(x)`), neither line names one.
 
 `well_ordering` is the one axiom: it is the note's primitive, and induction is derived from it rather
 than assumed. Every other entry is a rule of inference, so the trusted base is the rule list plus
@@ -224,9 +226,9 @@ Three statements about the addressing, which is where a proof script is easy to 
 - `n` names statement `n`, wherever it sits. A statement is in scope inside the blocks that enclose
   it and in the blocks they enclose, and nowhere else, so a reference across sibling blocks is
   refused.
-- Every line is `formula by rule`, a block's first line included, and the citation sits on the line
-  that uses it: `7. k in Nonneg && !P(k) by witness(5)` names the `some` it eliminates, so the two
-  lines below it (`and_elim_l(7)`, `and_elim_r(7)`) can be read off the page.
+- Every line is `formula by rule`, a block's first line included, and a block that eliminates a fact
+  names it on both lines: `6. ... by some_elim(5)` above, `7. k in Nonneg && !P(k) by witness(5)`
+  below. Neither line has to be read through the other, and the two citations must agree.
 
 ## 6. Command line
 
@@ -251,7 +253,9 @@ Each of these is a refusal with a message, not a silent pass:
 | arity above one for a predicate argument | `only a one-argument predicate can be instantiated` |
 | a step numbered out of order | `step n comes where step m belongs` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
-| a fact named on both the step and its opening line | `<rule> names the fact it eliminates on the block.s opening line, not here` |
+| a block-owning step naming no fact, or two | `<rule> names the fact it eliminates, and this line names n` |
+| the step and its opening line naming different facts | `the step eliminates `X`, and this line names `Y`` |
+| a block-owning step of another rule naming a fact | `<rule> takes nothing but a block, and this line names n fact(s)` |
 | a block whose first line names another rule | `the block opens on `<A>`, and this line says `<B>`` |
 | a witness escaping its block | `the goal ... mentions the witness x` |
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |

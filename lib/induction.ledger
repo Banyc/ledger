@@ -8,7 +8,7 @@ lemma Induction(P/1):
     3. !!(all n in Nonneg: P(n)) by not_intro
       4. !(all n in Nonneg: P(n)) by suppose
       5. some n in Nonneg: !P(n) by duality(4)
-      6. !({n in Nonneg: !P(n)} = {}) by some_elim
+      6. !({n in Nonneg: !P(n)} = {}) by some_elim(5)
         7. k in Nonneg && !P(k) by witness(5)
         8. k in Nonneg by and_elim_l(7)
         9. !P(k) by and_elim_r(7)
@@ -26,7 +26,7 @@ lemma Induction(P/1):
         19. 0 < v || 0 = v by and_elim_r(18)
         end
       20. some m in {n in Nonneg: !P(n)}: all n in {n in Nonneg: !P(n)}: m < n || m = n by well_ordering(6, 14) [{n in Nonneg: !P(n)}]
-      21. false by some_elim
+      21. false by some_elim(20)
         22. l in {n in Nonneg: !P(n)} && all n in {n in Nonneg: !P(n)}: l < n || l = n by witness(20)
         23. l in {n in Nonneg: !P(n)} by and_elim_l(22)
         24. all n in {n in Nonneg: !P(n)}: l < n || l = n by and_elim_r(22)
@@ -35,7 +35,7 @@ lemma Induction(P/1):
         27. l in Nonneg by and_elim_l(25)
         28. l in Z && (0 < l || 0 = l) by comprehend_out(27)
         29. 0 < l || 0 = l by and_elim_r(28)
-        30. false by or_elim
+        30. false by or_elim(29)
           31. 0 < l by suppose(29)
           32. 0 < l - 1 || 0 = l - 1 by arith(31)
           33. l - 1 in Z by z_in

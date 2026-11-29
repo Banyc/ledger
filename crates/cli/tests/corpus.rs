@@ -120,7 +120,7 @@ fn a_block_names_its_fact_on_its_opening_line() {
         "{text}"
     );
     assert!(
-        text.contains("some_elim names the fact it eliminates on the block's opening line"),
+        text.contains("the step eliminates `some n in {n in Z: 0 < n || 0 = n}: P(n)`"),
         "{text}"
     );
 }

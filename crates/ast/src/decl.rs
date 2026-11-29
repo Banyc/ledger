@@ -209,6 +209,11 @@ impl Rule {
         Rule::ALL.into_iter().find(|rule| rule.spelling() == name)
     }
 
+    /// Whether the owning step names the fact its block eliminates.
+    pub fn cites(self) -> bool {
+        matches!(self, Rule::SomeElim | Rule::OrElim)
+    }
+
     /// How many nested proofs the rule reads.
     pub fn blocks(self) -> usize {
         match self {
