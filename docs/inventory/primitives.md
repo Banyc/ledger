@@ -32,3 +32,9 @@ train gives the trusted base a home, a closed enumeration, and an audit.
 
 - Any analytic primitive beyond the two linear oracles. ζ is not statable yet: it needs a function symbol and a real-valued limit, and each is a new primitive with its own claim. This train builds the place those will go, not the things.
 - Relative provability. `lib/zeta.ledger` states what the zero-free region rests on; it does not prove a zero-free region, and no sentence may say it does.
+
+## Status
+
+- U1, U2, U3, U4 landed: the registry, `ledger primitives`, `check --audit`, a total `Rule::primitive()`, the doc pin, the audit fixtures, `lib/zeta.ledger`.
+- Found in review and fixed: `Display for Kind` swallowed `f.width()`, the same defect the id formatter had; the doc pin compared ids only, so a wrong `kind` survived; `tests/machinery/audit.ledger`'s comment claimed three lemmas and the file held two.
+- Open: §2.5's "sorts it reads" column and `Primitive::sorts()` are unpinned. It cannot drift today; it is recorded because a claim about what a primitive reads is the part of the trusted base a reader acts on.
