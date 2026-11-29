@@ -69,3 +69,9 @@ declared. This train adds them and rewrites the zeta file over terms.
   closed derivation and its imports are one file, under `assumptions/`.
 - Consequence for W3: `assumptions/riemann.ledger` holds the imports and the composition and is the
   single authority for it; `lib/riemann.ledger` does not survive as a second copy.
+
+## Status
+
+- W1-W11 landed: the `Real` sort, the four-sort tower on `+ - * = <`, function symbols, uninterpreted predicates, the import primitive, the closed `assumptions/riemann.ledger`, `lib/riemann.ledger` deleted.
+- Found in review and fixed, each with a fixture: `rat_arith` decided a constraint over a real hidden under a complex sum (`x + i = 1/1 + i` with `x in Real`); `well_ordering` ordered the positive reals, proving a least element that does not exist; deleting all ten predicates left the suite green; `lib/riemann.ledger` was still named by the design after its deletion; the header of the closed file said "no primitive" when ten `imported` ones are on its line.
+- Open, W12: the sort gate is a hand-written list of three rules rather than a reading of `Rule::primitive()`, so a new rule with a primitive would be ungated; and `Atom::Call` accepts an undeclared name as a statement, which is why the deleted predicates were silent.
