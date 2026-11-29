@@ -430,7 +430,7 @@ Soundness rests on four things, each of which can be argued but none of which is
 | `arith` and `rat_arith` decide a constraint on one variable exactly, so the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused | `kernel/linear.rs`, `kernel/arith.rs`, `kernel/rational.rs`, `kernel/rules/arithmetic.rs` |
 | `well_ordering` is an axiom: a subset of `Z>=0` with an element has a least one | `kernel/rules/order.rs` |
 
-Five defects found by asking this question, each fixed with a fixture to keep it fixed:
+Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
 - a `let` named like the variable an `intro` line introduced, so the generalization was of a constant
   (`x names a definition and cannot also be bound`);
@@ -445,6 +445,9 @@ Five defects found by asking this question, each fixed with a fixture to keep it
 - the complex reading gave a variable's two coordinates one name, so the false `z = 1/1 i` followed
   from `z * i = 1/1 i`; each coordinate is its own unknown, and that step is refused
   (`rat_arith does not decide`).
+- `Formula::rename` renamed the binders and left the terms under them alone, so the instance it
+  built named `v` under a binder now called `v#0`; every term occurrence is walked, and a
+  comprehension's binder by the same two rules (`tests/refusals/capture.ledger`).
 
 What is *not* here: a formal semantics and a soundness proof, an independent checker, and any
 argument that the semantics matches the mathematics one has in mind. `ledger` says
