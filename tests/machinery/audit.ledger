@@ -1,5 +1,6 @@
-# What `check --audit` reports: the primitives a lemma's own proof reads, and `none` when it reads
-# none. The ids here are the three in the registry, one lemma each.
+# What `check --audit` reports: the primitives a lemma's own proof reads and the `given` premises it
+# rests on, and `nothing` when it has neither. The ids are the three in the registry, one lemma each;
+# the last two lemmas pin the cases a primitive id cannot carry.
 
 lemma Two_adds_up:
   prove: 1 + 1 = 2
@@ -22,3 +23,16 @@ lemma Least_of_element(A, t):
   prove: some b in A: all n in A: b < n || b = n
   proof:
     3. some b in A: all n in A: b < n || b = n by well_ordering(1, 2) [A]
+
+lemma Both_of_each:
+  given 1: 0/1 < 1/2
+  given 2: 1/2 < 1/1
+  prove: 0/1 < 1/2 && 1/2 < 1/1
+  proof:
+    3. 0/1 < 1/2 && 1/2 < 1/1 by and_intro(1, 2)
+
+lemma Half_of_positive(x):
+  given 1: 0/1 < x
+  prove: 0/1 < x + 1/1
+  proof:
+    2. 0/1 < x + 1/1 by rat_arith(1)

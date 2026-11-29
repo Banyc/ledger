@@ -1,11 +1,11 @@
 # What a zero-free region for zeta would rest on -- and not a proof that there is one.
 #
 # zeta, its zeros and the half-plane Re s > 1 are not objects of this language, so each is a
-# zero-arity statement parameter and `check --audit` reports this file reads no primitive: nothing
-# here is decided or assumed by the kernel, which is the honest answer for a file that proves
-# nothing about zeta. Imported, not proved: the Euler product for Re s > 1 (Euler, 1737), and the
-# absolute convergence of the Dirichlet series there, which is what lets the product be read as its
-# limit.
+# zero-arity statement parameter, and `check --audit` reports no primitive read here and the five
+# givens this lemma rests on: nothing here is decided or assumed by the kernel, which is the honest
+# answer for a file that proves nothing about zeta. Imported, not proved: the Euler product for
+# Re s > 1 (Euler, 1737), and the absolute convergence of the Dirichlet series there, which is what
+# lets the product be read as its limit.
 #
 # The reduction: an absolutely convergent product of nonzero factors has a nonzero value, zeta is
 # that value where the product converges, so a zero of zeta with Re s > 1 is impossible.

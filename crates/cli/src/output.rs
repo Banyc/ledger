@@ -29,7 +29,7 @@ pub fn print(
             }
         }
         if audit && let Decl::Lemma(lemma) = declaration {
-            println!("{file}: audit lemma {}: {}", lemma.name, read(lemma));
+            println!("{file}: audit lemma {}: {}", lemma.name, stands_on(lemma));
         }
     }
     if !quiet {
@@ -43,14 +43,24 @@ pub fn print(
     refused
 }
 
-/// The primitives a lemma's own proof reads, or the word for a proof that reads none.
-fn read(lemma: &Lemma) -> String {
+/// What a lemma stands on: the primitives its own proof reads, then its own `given` premises by
+/// statement, in the order the file declares them; a citation's givens stay on the cited lemma's
+/// line. Neither at all prints `nothing`, so only a closed proof reads as assuming nothing.
+fn stands_on(lemma: &Lemma) -> String {
     let read: BTreeSet<PrimitiveId> = primitives::read_by(&lemma.proof);
-    if read.is_empty() {
-        return "none".to_owned();
+    let mut parts: Vec<String> = read.iter().map(ToString::to_string).collect();
+    if !lemma.given.is_empty() {
+        let givens: Vec<String> = lemma
+            .given
+            .iter()
+            .map(|given| given.formula.to_string())
+            .collect();
+        parts.push(format!("given: {}", givens.join("; ")));
     }
-    let ids: Vec<String> = read.iter().map(ToString::to_string).collect();
-    ids.join(", ")
+    if parts.is_empty() {
+        return "nothing".to_owned();
+    }
+    parts.join(", ")
 }
 
 fn kind(kind: Kind) -> &'static str {
