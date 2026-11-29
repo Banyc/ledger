@@ -33,39 +33,52 @@ does.
 
 ### 2.1 Sorts
 
-There are two sorts and one constructor:
+There are three number sorts and one constructor:
 
 | sort | denotes |
 | --- | --- |
-| `Int` | an integer |
+| `Int` | an integer, ordered |
+| `Rat` | a rational number, ordered |
+| `Complex` | a complex number, not ordered |
 | `Set T` | a set whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
+
+`Int` and `Rat` are the ordered sorts and `Complex` is not: `<` unifies both its sides with
+an ordered sort, so `x < y` over `Complex` is no formula at all.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
 `def` is polymorphic in the sorts of its parameters without a type language.
 
-The sort check exists for one soundness reason: the arithmetic oracle decides facts about integers,
-so it may only be asked about integers. `well_sorted` unifies `Int` with every term the oracle will
-read, which is why `arith` cannot be turned into a set-theoretic fallacy.
+The sort check exists for one soundness reason: an arithmetic oracle decides facts about numbers of
+one sort, so it may only be asked about those. `well_sorted` unifies that sort with every term the
+oracle will read, which is why `arith` cannot be turned into a set-theoretic fallacy.
 
 ### 2.2 Terms
 
 | term | formed from | sort |
 | --- | --- | --- |
 | `n` | an integer literal | `Int` |
+| `p/q` | a rational literal: optional sign, digits, `q >= 1`, reduced | `Rat` |
+| `i`, `a i` | the imaginary unit, and a rational literal written before it | `Complex` |
 | `x` | a name in scope | as bound |
 | `Z` | — | `Set Int` |
 | `{}` | — | `Set ?n` |
-| `a + b`, `a * b` | `Int` operands | `Int` |
+| `a + b`, `a * b` | operands of one number sort | that sort |
 | `a - b` | two operands of one sort | that sort |
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 
-`-` is one operator with one meaning per sort: integer subtraction on `Int`, difference on `Set T`.
+`-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
+
+`/` is a literal separator and never an operator: `x / y` is not a term, and a quotient of two
+variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1 < 1/2` is the
+rational fact and `0 < 1/2` is not a formula. Nothing coerces between the three sorts, because a
+coercion is a sort mechanism the kernel does not need: each sort writes its own literals, and no
+term changes sort.
 
 `N` is a name the file gives to a set — `def N = {n in Z: 0 < n}` in the library, `let F = ...` inside a
 proof — and `m` may name an integer the same way, so `m = l - 1` is written once instead of at every
@@ -87,7 +100,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Thirty rules, and each one either reads statements or replays a nested proof.
+Thirty-one rules, and each one either reads statements or replays a nested proof.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -114,11 +127,16 @@ Thirty rules, and each one either reads statements or replays a nested proof.
 | `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
 | `classical` | `!!P` | `P` |
 | `arith` | constraints on one integer | a constraint the premises entail |
+| `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
 | `z_in` | — | `t in Z` |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
 | `witness` | the `some` fact it eliminates | the witness is in that set, and the body holds at it |
+
+`arith` and `rat_arith` are one solver, held once in `kernel/linear.rs` and generic in a checked
+scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is a copy of the other.
+Only the sort they read and the verdict they offer over `Complex` tell them apart.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
@@ -138,10 +156,12 @@ this one axiom.
 Two kinds of justification are not theorems and so are not in the language:
 
 - **Computation.** `arith` reads each premise and the goal as a constraint on one integer and
-  decides whether the premise interval entails the goal. It is an oracle, not a lemma: a proof of
+  decides whether the premise interval entails the goal. `rat_arith` is an oracle in the same sense
+  and out of the same solver: it reads a rational constraint the same way, and over `Complex` it
+  reads the two coordinates and decides an equality and nothing else. Neither is a lemma: a proof of
   "these bounds leave no integer above `k`" is the bound arithmetic itself, and that arithmetic is
-  code. It is therefore a primitive, and the statement, and the premises it uses, are written by the
-  user.
+  code. Each is therefore a primitive, and the statement, and the premises it uses, are written by
+  the user.
 - **Syntax.** Parsing, printing, and the check that a script is a script. Reading is not a fact
   about numbers or sets, so no `.ledger` file can justify it.
 
@@ -209,6 +229,9 @@ comprehension shape it needs. The witness `k` and its two projections are what t
 A reader who trusts `Positive` and `Zero` reads twenty-seven statements and stops. Anyone who does not
 turns the page and finds the branch argument at the top of a lemma, with the hypothesis it assumed
 promoted to a `given`.
+
+`lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
+midpoint.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
@@ -344,6 +367,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
+| a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
+| `<` between terms of sort `Complex` | `Complex` is not ordered |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
 | a declaration that reaches itself | `<name> refers to itself through another declaration` |
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
@@ -394,7 +419,7 @@ Soundness rests on four things, each of which can be argued but none of which is
 | --- | --- |
 | each rule accepts only its inference | `kernel/rules/*`, one function per rule |
 | `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were an integer | `kernel/sort.rs`, `kernel/env.rs` |
-| `arith` decides a constraint exactly, so its interval is an over-approximation never a clamp | `kernel/arith.rs`, checked arithmetic throughout |
+| `arith` and `rat_arith` decide a constraint exactly, so the interval is an over-approximation never a clamp, and every coefficient is checked so a step that would overflow is refused rather than wrapped | `kernel/linear.rs`, `kernel/arith.rs`, `kernel/rational.rs` |
 | `well_ordering` is an axiom: a subset of `Z>=0` with an element has a least one | `kernel/rules/order.rs` |
 
 Three defects found by asking this question, each fixed with a fixture to keep it fixed:
