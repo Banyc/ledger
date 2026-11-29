@@ -1,0 +1,19 @@
+# What `check --audit` reports: the primitives a lemma's own proof reads, and `none` when it reads
+# none. The ids here are the three in the registry, one lemma each.
+
+lemma Half_lt_one:
+  prove: 1/2 < 1/1
+  proof:
+    1. 1/2 < 1/1 by rat_arith
+
+lemma Equality_is_reflexive:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by eq_refl
+
+lemma Least_of_element(A, t):
+  given 1: t in A
+  given 2: all v in A: 0 < v || 0 = v
+  prove: some b in A: all n in A: b < n || b = n
+  proof:
+    3. some b in A: all n in A: b < n || b = n by well_ordering(1, 2) [A]

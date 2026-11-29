@@ -1,0 +1,29 @@
+# What a zero-free region for zeta would rest on -- and not a proof that there is one.
+#
+# zeta, its zeros and the half-plane Re s > 1 are not objects of this language, so each is a
+# zero-arity statement parameter and `check --audit` reports this file reads no primitive: nothing
+# here is decided or assumed by the kernel, which is the honest answer for a file that proves
+# nothing about zeta. Imported, not proved: the Euler product for Re s > 1 (Euler, 1737), and the
+# absolute convergence of the Dirichlet series there, which is what lets the product be read as its
+# limit.
+#
+# The reduction: an absolutely convergent product of nonzero factors has a nonzero value, zeta is
+# that value where the product converges, so a zero of zeta with Re s > 1 is impossible.
+
+lemma No_zero_with_real_part_above_one(
+    Euler_product/0,
+    Absolute_convergence/0,
+    Every_factor_nonzero/0,
+    Product_value_nonzero/0,
+    No_zero_above_one/0):
+  given 1: Euler_product                    # zeta(s) = prod_p (1 - p^-s)^-1 for Re s > 1
+  given 2: Absolute_convergence             # the Dirichlet series converges absolutely there
+  given 3: Every_factor_nonzero             # 1 - p^-s = 0 for no prime p when Re s > 1
+  given 4: Euler_product && Absolute_convergence && Every_factor_nonzero => Product_value_nonzero
+  given 5: Product_value_nonzero => No_zero_above_one
+  prove: No_zero_above_one
+  proof:
+    6. Euler_product && Absolute_convergence by and_intro(1, 2)
+    7. Euler_product && Absolute_convergence && Every_factor_nonzero by and_intro(6, 3)
+    8. Product_value_nonzero by modus_ponens(7, 4)
+    9. No_zero_above_one by modus_ponens(8, 5)
