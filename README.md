@@ -6,7 +6,6 @@ induction, transitive closure — is a `.ledger` file proved by that list.
 
 - `docs/shape.md` — the design: layers, primitives, the derivation policy, the refusals
 - `lib/order.ledger`, `lib/induction.ledger` — the derived library
-- `crates/` — `ast` (wire), `parse` (winnow), `kernel` (sorts, substitution, rules, replay), `cli` (clap)
 
 ```console
 $ cargo run -p cli -- check lib/order.ledger lib/induction.ledger
