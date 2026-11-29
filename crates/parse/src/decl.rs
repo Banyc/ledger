@@ -135,8 +135,15 @@ fn step(input: &mut &str) -> ModalResult<Step> {
     keyword(input, "by")?;
     let base = justification(input)?;
     let mut blocks = Vec::new();
-    while let Ok(block) = block(input) {
-        blocks.push(block);
+    loop {
+        let before = *input;
+        match block(input) {
+            Ok(block) => blocks.push(block),
+            Err(_) => {
+                *input = before;
+                break;
+            }
+        }
     }
     let justification = match (base, blocks.is_empty()) {
         (justification, true) => justification,
@@ -169,6 +176,8 @@ fn step(input: &mut &str) -> ModalResult<Step> {
 }
 
 fn block(input: &mut &str) -> ModalResult<Block> {
+    let number = decimal(input)?;
+    symbol(input, ".")?;
     let opening = if keyword(input, "intro").is_ok() {
         let var = ident(input)?;
         keyword(input, "in")?;
@@ -194,7 +203,11 @@ fn block(input: &mut &str) -> ModalResult<Block> {
         steps: steps(input)?,
     };
     keyword(input, "end")?;
-    Ok(Block { opening, proof })
+    Ok(Block {
+        number,
+        opening,
+        proof,
+    })
 }
 
 fn justification(input: &mut &str) -> ModalResult<Justification> {
@@ -255,9 +268,6 @@ fn argument(input: &mut &str) -> ModalResult<Argument> {
 fn reference(input: &mut &str) -> ModalResult<Ref> {
     if keyword(input, "given").is_ok() {
         return Ok(Ref::Given(decimal(input)?));
-    }
-    if keyword(input, "assumed").is_ok() {
-        return Ok(Ref::Assumed(decimal(input)?));
     }
     Ok(Ref::Step(decimal(input)?))
 }

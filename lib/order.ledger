@@ -6,8 +6,8 @@ lemma Subset_refl(A):
   prove: Subset(A, A)
   proof:
     1. all x in A: x in A by all_intro
-      intro x in A
-      2. x in A by hypothesis(assumed 1)
+      2. intro x in A
+      3. x in A by hypothesis(2)
       end
 
 lemma Subset_id(A):

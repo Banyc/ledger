@@ -45,16 +45,11 @@ struct Frame {
     scope: Scope,
     steps: Vec<Formula>,
     visible: BTreeMap<u32, Formula>,
-    assumed: Vec<Formula>,
 }
 
 impl Frame {
     fn fact(&self, reference: &Ref) -> Result<&Formula, String> {
         match reference {
-            Ref::Assumed(number) => self
-                .assumed
-                .get(*number as usize - 1)
-                .ok_or_else(|| format!("assumption {number} is not in scope")),
             Ref::Given(number) | Ref::Step(number) => self
                 .visible
                 .get(number)
@@ -132,7 +127,6 @@ impl Checker {
             scope,
             steps: Vec::new(),
             visible,
-            assumed: Vec::new(),
         };
         self.replay(&lemma.proof, &mut frame, &mut next, &site)?;
         let reached = frame.steps.last().ok_or_else(|| Refusal {
@@ -560,7 +554,7 @@ impl Checker {
                     block,
                     frame,
                     frame.scope.clone(),
-                    vec![assumed.clone()],
+                    assumed.clone(),
                     next,
                     site,
                 )?;
@@ -583,7 +577,7 @@ impl Checker {
                     block,
                     frame,
                     frame.scope.clone(),
-                    vec![assumed.clone()],
+                    assumed.clone(),
                     next,
                     site,
                 )?;
@@ -618,7 +612,7 @@ impl Checker {
                 let mut child = frame.scope.clone();
                 child.bind(var.clone(), element);
                 let membership = Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()));
-                let reached = self.nested(block, frame, child, vec![membership], next, site)?;
+                let reached = self.nested(block, frame, child, membership, next, site)?;
                 self.same(&reached, &bind.body, "the body at the introduced variable")
                     .map_err(refused)
             }
@@ -655,8 +649,8 @@ impl Checker {
                 let mut fresh = Fresh::default();
                 let instance =
                     substitute(&bind.body, &bind.var, &Term::Var(var.clone()), &mut fresh);
-                let reached =
-                    self.nested(block, frame, child, vec![membership, instance], next, site)?;
+                let joined = Formula::And(membership.boxed(), instance.boxed());
+                let reached = self.nested(block, frame, child, joined, next, site)?;
                 if escapes(statement, std::slice::from_ref(var)) {
                     return Err(refused(format!(
                         "the goal `{statement}` mentions the witness {var}"
@@ -685,7 +679,7 @@ impl Checker {
                     self.same(&assumed, &side, "the case's assumption")
                         .map_err(refused)?;
                     let reached =
-                        self.nested(block, frame, frame.scope.clone(), vec![assumed], next, site)?;
+                        self.nested(block, frame, frame.scope.clone(), assumed, next, site)?;
                     self.same(&reached, statement, "the goal in this case")
                         .map_err(refused)?;
                 }
@@ -704,36 +698,41 @@ impl Checker {
         self.sorts.as_set(&sort).map_err(refused)
     }
 
-    /// Replay a block and return what its last step reached.
+    /// Replay a block: the opening takes the next number, and its statement joins the frame.
     fn nested(
         &mut self,
         block: &Block,
         frame: &Frame,
         scope: Scope,
-        extra: Vec<Formula>,
+        assumption: Formula,
         next: &mut u32,
         site: &Site,
     ) -> Result<Formula, Refusal> {
-        let mut assumed = extra
-            .iter()
-            .map(|formula| self.env.normalize(formula))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|reason| Refusal {
-                site: site.clone(),
-                reason,
-            })?;
-        assumed.extend(frame.assumed.clone());
+        let refused = |reason: String| Refusal {
+            site: site.clone(),
+            reason,
+        };
+        if block.number != *next {
+            return Err(refused(format!(
+                "the block opens at {number}, where {next} belongs",
+                number = block.number
+            )));
+        }
+        *next += 1;
+        let assumption = self.statement(&assumption, &scope, site)?;
+        let mut visible = frame.visible.clone();
+        visible.insert(block.number, assumption);
         let mut child = Frame {
             scope,
             steps: Vec::new(),
-            visible: frame.visible.clone(),
-            assumed,
+            visible,
         };
         self.replay(&block.proof, &mut child, next, site)?;
-        child.steps.last().cloned().ok_or_else(|| Refusal {
-            site: site.clone(),
-            reason: "the nested proof has no steps".to_owned(),
-        })
+        child
+            .steps
+            .last()
+            .cloned()
+            .ok_or_else(|| refused("the nested proof has no steps".to_owned()))
     }
     fn cite(
         &mut self,

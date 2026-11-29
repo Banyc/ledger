@@ -84,10 +84,10 @@ Twenty-six rules, and each one either reads statements or replays a nested proof
 | `and_elim_l`, `and_elim_r` | `P && Q` | `P`, `Q` |
 | `or_intro_l`, `or_intro_r` | `P`, `Q` | `P \|\| Q` |
 | `or_elim` | `P \|\| Q`, two blocks `suppose P` / `suppose Q`, each ending at `G` | `G` |
-| `all_intro` | block `intro x in a` ending at `F(x)` | `all x in a: F(x)` |
+| `all_intro` | block `intro x in a` ending at `F(x)` | `all x in a: F(x)`; the block opens on `x in a` |
 | `all_elim` | `all x in a: F(x)`, `t in a`, instance `t` | `F(t)` |
 | `some_intro` | `t in a`, `F(t)`, witness `t` | `some x in a: F(x)` |
-| `some_elim` | `some x in a: F(x)`, block `witness x in a from n` ending at `G` | `G`, if `G` omits `x` |
+| `some_elim` | `some x in a: F(x)`, block `witness x in a from n` ending at `G` | `G`, if `G` omits `x`; the block opens on `x in a && F(x)` |
 | `not_intro` | block `suppose P` ending at `false` | `!P` |
 | `not_elim` | `P`, `!P` | `false` |
 | `ex_falso` | `false` | any statement |
@@ -162,6 +162,7 @@ thirty-eight steps.
 | it lies inside `Z>=0`, so it has a least element | `all_intro`, `comprehend_out`, `well_ordering` |
 | `l != 0`, from `P(0)` and `!P(l)` | `or_elim`, `eq_subst`, `not_elim` |
 | `P(l - 1)`, or `l - 1` is a smaller counterexample | `arith`, `comprehend_in`, `all_elim`, `not_intro`, `classical` |
+| `l in F` and the least-element premise, from the witness | `and_elim_l`, `and_elim_r` |
 | `P(l)` from the induction step, against `!P(l)` | `all_elim`, `modus_ponens`, `eq_subst`, `not_elim` |
 | `P(n)` for all `n`, from `!(!G)` | `classical` |
 
@@ -180,14 +181,14 @@ params        := "(" (param ("," param)*)? ")"
 param         := name | name "/" decimal
 premise       := "given" decimal ":" formula
 step          := decimal "." formula "by" justification block*
-block         := ("intro" name "in" term
+block         := decimal "." ("intro" name "in" term
                | "suppose" formula
                | "witness" name "in" term "from" ref) step* "end"
 justification := rule ("(" refs ")")? ("[" term "]")*
                | name "(" refs ")"
                | name "(" argument ("," argument)* ")"
 argument      := name "=" formula | name "=" term
-ref           := decimal | "given" decimal | "assumed" decimal
+ref           := decimal | "given" decimal
 formula       := disjunction ("=>" formula)?
 disjunction   := conjunction ("||" conjunction)*
 conjunction   := unary ("&&" unary)*
@@ -204,14 +205,16 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
-- One counter runs over the whole lemma: the premises take `1..=k`, and every step, at any depth,
-  takes the next number. The number is written by the file and required to equal the counter, so the
-  number a reference names and the number printed are one fact.
-- `n` names step `n`, wherever it sits. A step is in scope inside the blocks that enclose it and in
-  the blocks they enclose, and nowhere else, so a reference across sibling blocks is refused.
-- `assumed n` is the n-th assumption of the enclosed blocks, counted from the innermost block
-  outward. A block's own `intro`/`suppose`/`witness` is therefore always `assumed 1`, and adding an
-  earlier step never renumbers it.
+- One counter runs over the whole lemma: the premises take `1..=k`, and every statement, at any
+  depth, takes the next number — a step, and a block's opening line alike. The number is written by
+  the file and required to equal the counter, so the number a reference names and the number printed
+  are one fact.
+- `n` names statement `n`, wherever it sits. A statement is in scope inside the blocks that enclose
+  it and in the blocks they enclose, and nowhere else, so a reference across sibling blocks is
+  refused.
+- An opening line is a statement, and it is the only way a block introduces anything: `suppose F`
+  states `F`, `intro x in a` states `x in a`, and `witness x in a from n` states `x in a && F(x)`,
+  the two things `some_elim` gives. A conjunction is split with `and_elim`, as anywhere else.
 
 ## 6. Command line
 

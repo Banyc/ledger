@@ -92,6 +92,7 @@ pub enum Value {
 /// A nested proof under a binding it cannot see outside of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Block {
+    pub number: u32,
     pub opening: Opening,
     pub proof: Proof,
 }
@@ -100,7 +101,7 @@ pub struct Block {
 pub enum Opening {
     /// A fresh variable of the set's sort: `all_intro`.
     Intro { var: Name, set: Term },
-    /// A fresh variable and the formula it satisfies, from a `some` statement: `some_elim`.
+    /// A fresh variable, the set it came from, and the statement it satisfies: `some_elim`.
     Witness { var: Name, set: Term, from: Ref },
     /// A formula assumed: `imply_intro`, `not_intro`, and one branch of `or_elim`.
     Suppose(Formula),
@@ -110,7 +111,6 @@ pub enum Opening {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ref {
     Given(u32),
-    Assumed(u32),
     Step(u32),
 }
 
@@ -240,7 +240,6 @@ impl Display for Ref {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Ref::Given(number) => write!(f, "given {number}"),
-            Ref::Assumed(number) => write!(f, "assumed {number}"),
             Ref::Step(number) => write!(f, "{number}"),
         }
     }
@@ -296,8 +295,9 @@ fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Resu
         )?;
         if let Justification::Block { blocks, .. } = &step.justification {
             for block in blocks {
-                writeln!(f, "{pad}  [{}]", block.opening)?;
-                write_steps(f, &block.proof.steps, depth + 1)?;
+                writeln!(f, "{pad}  {}. {}", block.number, block.opening)?;
+                write_steps(f, &block.proof.steps, depth + 2)?;
+                writeln!(f, "{pad}  end")?;
             }
         }
     }
