@@ -157,11 +157,13 @@ in the table above is a defect in this design, not a missing feature.
 | `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; every lemma is citable before it is checked, and the schedule refuses any declaration that reaches itself |
 | `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution, and one citation may carry both premises and parameters — `Nonempty(5, P = P(n))` |
 
-Two parameters kinds. `Param::Value` is a set or integer the caller supplies as a term.
-`Param::Predicate{name, arity}` is a formula the caller supplies, and the argument must have exactly
-one free variable — that variable is the hole filled by the applied term. This is what makes
-induction statable at all: `P` is a meta-level parameter, so `P(n)` is substitutable, while no rule
-ever quantifies over a predicate as a value.
+Two parameter kinds. `Param::Value` is a set or integer the caller supplies as a term.
+`Param::Predicate{name, arity}` is a formula the caller supplies. Arity one means the argument has
+exactly one free variable, and that variable is the hole the applied term fills — this is what makes
+induction statable at all, `P` being a meta-level parameter. Arity zero means the argument is the
+statement itself, taken whole, with the target's binders renamed if they would capture one of its
+names — this is what makes the propositional rules statable: `Modus_tollens(P/0, Q/0)` is the form
+`P => Q, !Q ⊢ !P`, cited as `Modus_tollens(P = E(0), Q = S(0))`.
 
 Order is free: a use site may come before the declaration it uses, so a file reads from the claim a
 reader wants first and the machinery sits below it. The checker establishes declarations in
@@ -224,7 +226,7 @@ path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
 params        := "(" (param ("," param)*)? ")"
-param         := name | name "/" decimal
+param         := name | name "/" decimal          -- 0 or 1, a statement or a predicate
 premise       := "given" decimal ":" formula
 step          := decimal "." formula "by" justification blocks
 blocks        := ("steps end")*      -- exactly as many as the rule reads
@@ -370,7 +372,7 @@ Tests are classes, in files named after the question they answer:
 
 | file | what it holds | expected |
 | --- | --- | --- |
-| `crates/cli/tests/notes.rs` | one fixture per subsection of the note, under `tests/notes/` | every fixture exits `0` |
+| `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |

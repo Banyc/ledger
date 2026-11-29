@@ -739,18 +739,15 @@ impl Checker {
                     prove = substitute(&prove, name, term, &mut fresh);
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
-                    if *arity != 1 {
-                        return Err(refused(format!(
-                            "{lemma}: only a one-argument predicate can be instantiated"
-                        )));
-                    }
                     given = given
                         .iter()
-                        .map(|formula| substitute_predicate(formula, name, body, &mut fresh))
+                        .map(|formula| {
+                            substitute_predicate(formula, name, *arity, body, &mut fresh)
+                        })
                         .collect::<Result<_, _>>()
                         .map_err(refused)?;
-                    prove =
-                        substitute_predicate(&prove, name, body, &mut fresh).map_err(refused)?;
+                    prove = substitute_predicate(&prove, name, *arity, body, &mut fresh)
+                        .map_err(refused)?;
                 }
                 _ => return Err(refused(format!("{} has the wrong kind", argument.param))),
             }

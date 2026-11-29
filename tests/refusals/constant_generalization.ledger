@@ -1,0 +1,8 @@
+lemma Everything(P/1):
+  given 1: P(0)
+  prove: all x in Z: P(x)
+  proof:
+    2. all x in Z: P(x) by all_intro
+      3. x in Z by intro
+      4. P(0) by hypothesis(1)
+      end

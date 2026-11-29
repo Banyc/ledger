@@ -42,3 +42,23 @@ fn each_refusal_names_its_reason() {
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
     }
 }
+
+#[test]
+fn a_rule_applies_to_a_whole_line_only() {
+    let (code, text) = run(&["check", &harness::tree("refusals/subformula.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("the right side is `Q && P`"), "{text}");
+}
+
+#[test]
+fn generalizing_a_constant_is_refused() {
+    let (code, text) = run(&[
+        "check",
+        &harness::tree("refusals/constant_generalization.ledger"),
+    ]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("what the block concludes is `P(0)`, and the step says `P(x)`"),
+        "{text}"
+    );
+}

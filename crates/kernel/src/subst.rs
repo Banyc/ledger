@@ -217,18 +217,30 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
     }
 }
 
-/// Replace every `name(args)` by `body`, with `arg` in the place of the body's one free variable.
+/// Replace every application of the predicate parameter `name` by `body`: arity one takes the
+/// argument as the body's one free variable, arity zero takes the body whole and renames the
+/// target's binders that would capture one of its names.
 pub fn substitute_predicate(
     formula: &Formula,
     name: &str,
+    arity: usize,
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
-    if mentions(formula, name) && free_vars(body).len() != 1 {
-        return Err(format!(
-            "the argument for {name} must have exactly one free variable, not {}",
-            free_vars(body).len()
-        ));
+    let free = free_vars(body).len();
+    match arity {
+        0 => return Ok(replace_atom(formula, name, body, fresh)),
+        1 if free != 1 => {
+            return Err(format!(
+                "the argument for {name} must have exactly one free variable, not {free}"
+            ));
+        }
+        1 => {}
+        other => {
+            return Err(format!(
+                "only a zero- or one-argument predicate can be instantiated, not {other}"
+            ));
+        }
     }
     Ok(walk_predicate(formula, name, body, fresh))
 }
@@ -471,5 +483,96 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
         Term::Power(inner) => mentions_term(inner, name),
         Term::Var(_) | Term::Int(_) | Term::Ints | Term::Empty => false,
+    }
+}
+
+/// Replace `name` applied to nothing by the whole body, renaming binders that would capture it.
+fn replace_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
+    fresh.seed(free_vars(body));
+    fresh.seed(free_vars(formula));
+    walk_atom(formula, name, body, fresh)
+}
+
+fn walk_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
+    match formula {
+        Formula::Atom(Atom::Call(called, args)) if called == name && args.is_empty() => {
+            body.clone()
+        }
+        Formula::Atom(_) => formula.clone(),
+        Formula::Not(inner) => Formula::Not(walk_atom(inner, name, body, fresh).boxed()),
+        Formula::And(a, b) => Formula::And(
+            walk_atom(a, name, body, fresh).boxed(),
+            walk_atom(b, name, body, fresh).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            walk_atom(a, name, body, fresh).boxed(),
+            walk_atom(b, name, body, fresh).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            walk_atom(a, name, body, fresh).boxed(),
+            walk_atom(b, name, body, fresh).boxed(),
+        ),
+        Formula::All(bind) | Formula::Some(bind) => {
+            let mut var = bind.var.clone();
+            let mut inner = bind.body.clone();
+            let set = walk_atom_term(&bind.set, name, body, fresh);
+            if free_vars(body).contains(&var) {
+                let renamed = fresh.next(&var);
+                inner = inner.rename(&var, &renamed).boxed();
+                var = renamed;
+            }
+            let inner = walk_atom(&inner, name, body, fresh).boxed();
+            let rebuilt = Bind {
+                var,
+                set,
+                body: inner,
+            };
+            match formula {
+                Formula::All(_) => Formula::All(rebuilt),
+                _ => Formula::Some(rebuilt),
+            }
+        }
+    }
+}
+
+fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) -> Term {
+    match term {
+        Term::Comprehend(bind) => {
+            let mut var = bind.var.clone();
+            let mut inner = bind.body.clone();
+            let set = walk_atom_term(&bind.set, name, body, fresh);
+            if free_vars(body).contains(&var) {
+                let renamed = fresh.next(&var);
+                inner = inner.rename(&var, &renamed).boxed();
+                var = renamed;
+            }
+            Term::Comprehend(Box::new(Bind {
+                var,
+                set,
+                body: walk_atom(&inner, name, body, fresh).boxed(),
+            }))
+        }
+        Term::Power(inner) => Term::Power(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::Add(a, b) => Term::Add(
+            walk_atom_term(a, name, body, fresh).boxed(),
+            walk_atom_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            walk_atom_term(a, name, body, fresh).boxed(),
+            walk_atom_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            walk_atom_term(a, name, body, fresh).boxed(),
+            walk_atom_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            walk_atom_term(a, name, body, fresh).boxed(),
+            walk_atom_term(b, name, body, fresh).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            walk_atom_term(a, name, body, fresh).boxed(),
+            walk_atom_term(b, name, body, fresh).boxed(),
+        ),
+        other => other.clone(),
     }
 }

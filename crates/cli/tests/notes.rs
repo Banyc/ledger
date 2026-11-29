@@ -42,3 +42,27 @@ fn well_ordering_gives_a_least_element() {
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("ok   lemma Nonneg_has_least"), "{text}");
 }
+
+#[test]
+fn the_logic_notes_state_the_rules_of_inference() {
+    let files = fixtures("notes");
+    let cases = [
+        ("implication.ledger", 4),
+        ("replacement.ledger", 6),
+        ("instantiation.ledger", 2),
+        ("generalization.ledger", 3),
+        ("negation.ledger", 2),
+    ];
+    for (name, expected) in cases {
+        let file = files
+            .iter()
+            .find(|file| file.ends_with(name))
+            .unwrap_or_else(|| panic!("{name} is missing"));
+        let (code, text) = run(&["check", file]);
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains(&format!("{expected} checked")),
+            "{name}: {text}"
+        );
+    }
+}

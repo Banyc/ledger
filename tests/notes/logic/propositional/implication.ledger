@@ -1,0 +1,42 @@
+lemma Modus_ponens(P/0, Q/0):
+  given 1: P => Q
+  given 2: P
+  prove: Q
+  proof:
+    3. Q by modus_ponens(2, 1)
+
+lemma Modus_tollens(P/0, Q/0):
+  given 1: P => Q
+  given 2: !Q
+  prove: !P
+  proof:
+    3. !P by not_intro
+      4. P by suppose
+      5. Q by modus_ponens(4, 1)
+      6. false by not_elim(5, given 2)
+      end
+
+lemma Hypothetical_syllogism(P/0, Q/0, R/0):
+  given 1: P => Q
+  given 2: Q => R
+  prove: P => R
+  proof:
+    3. P => R by imply_intro
+      4. P by suppose
+      5. Q by modus_ponens(4, 1)
+      6. R by modus_ponens(5, 2)
+      end
+
+lemma Disjunctive_syllogism(P/0, Q/0):
+  given 1: P || Q
+  given 2: !P
+  prove: Q
+  proof:
+    3. Q by or_elim(1)
+      4. P by suppose(1)
+      5. false by not_elim(4, given 2)
+      6. Q by ex_falso(5)
+      end
+      7. Q by suppose(1)
+      8. Q by hypothesis(7)
+      end

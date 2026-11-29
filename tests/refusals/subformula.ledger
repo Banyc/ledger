@@ -1,0 +1,5 @@
+lemma Subformula(P/0, Q/0):
+  given 1: P && (Q && P)
+  prove: Q
+  proof:
+    2. Q by and_elim_r(1)

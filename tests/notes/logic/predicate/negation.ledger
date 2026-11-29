@@ -1,0 +1,11 @@
+lemma Not_all(P/1):
+  given 1: !(all x in Z: P(x))
+  prove: some x in Z: !P(x)
+  proof:
+    2. some x in Z: !P(x) by duality(1)
+
+lemma Not_some(P/1):
+  given 1: !(some x in Z: P(x))
+  prove: all x in Z: !P(x)
+  proof:
+    2. all x in Z: !P(x) by duality(1)

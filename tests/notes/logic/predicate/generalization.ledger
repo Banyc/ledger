@@ -1,0 +1,29 @@
+lemma Universally_generalize(P/1, D/1, C/1):
+  given 1: all x in Z: P(x) => D(x)
+  given 2: all x in Z: D(x) => C(x)
+  prove: all x in Z: P(x) => C(x)
+  proof:
+    3. all x in Z: P(x) => C(x) by all_intro
+      4. x in Z by intro
+      5. P(x) => D(x) by all_elim(1, 4) [x]
+      6. D(x) => C(x) by all_elim(2, 4) [x]
+      7. P(x) => C(x) by imply_intro
+        8. P(x) by suppose
+        9. D(x) by modus_ponens(8, 5)
+        10. C(x) by modus_ponens(9, 6)
+        end
+      end
+
+lemma Existentially_generalize_both(P/1, Q/1, k):
+  given 1: k in Z
+  given 2: P(k) && Q(k)
+  prove: some x in Z: P(x) && Q(x)
+  proof:
+    3. some x in Z: P(x) && Q(x) by some_intro(1, 2) [k]
+
+lemma Existentially_generalize_one(P/1, Q/1, k):
+  given 1: k in Z
+  given 2: P(k) && Q(k)
+  prove: some x in Z: P(x) && Q(k)
+  proof:
+    3. some x in Z: P(x) && Q(k) by some_intro(1, 2) [k]

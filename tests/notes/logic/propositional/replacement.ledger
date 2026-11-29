@@ -1,0 +1,57 @@
+lemma Simplification(P/0, Q/0):
+  given 1: P && Q
+  prove: P
+  proof:
+    2. P by and_elim_l(1)
+
+lemma Conjunction(P/0, Q/0):
+  given 1: P
+  given 2: Q
+  prove: P && Q
+  proof:
+    3. P && Q by and_intro(1, 2)
+
+lemma Addition(P/0, Q/0):
+  given 1: P
+  prove: P || Q
+  proof:
+    2. P || Q by or_intro_l(1)
+
+lemma Constructive_dilemma(P/0, Q/0, R/0, S/0):
+  given 1: (P => Q) && (R => S)
+  given 2: P || R
+  prove: Q || S
+  proof:
+    3. P => Q by and_elim_l(1)
+    4. R => S by and_elim_r(1)
+    5. Q || S by or_elim(2)
+      6. P by suppose(2)
+      7. Q by modus_ponens(6, 3)
+      8. Q || S by or_intro_l(7)
+      end
+      9. R by suppose(2)
+      10. S by modus_ponens(9, 4)
+      11. Q || S by or_intro_r(10)
+      end
+
+lemma Double_negation(P/0):
+  given 1: !!P
+  prove: P
+  proof:
+    2. P by classical(1)
+
+lemma De_morgan(P/0, Q/0):
+  given 1: !(P || Q)
+  prove: !P && !Q
+  proof:
+    2. !P by not_intro
+      3. P by suppose
+      4. P || Q by or_intro_l(3)
+      5. false by not_elim(4, given 1)
+      end
+    6. !Q by not_intro
+      7. Q by suppose
+      8. P || Q by or_intro_r(7)
+      9. false by not_elim(8, given 1)
+      end
+    10. !P && !Q by and_intro(2, 6)
