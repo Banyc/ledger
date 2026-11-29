@@ -31,6 +31,7 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 | S5 | `Rat` and `Complex` as set constants, as `Z` is | `crates/ast/src/{term,lib}.rs`, `crates/parse/src/{lexeme,formula}.rs`, `crates/kernel/src/{sort,env,subst}.rs` | spine |
 | S6 | the number tower: `+ - *` embed the narrower operand | `crates/kernel/src/{sort,env,linear}.rs`, `tests/notes/arithmetic/complex.ledger` | spine |
 | S7 | `Formula::rename` renames a binder and not the terms under it | `crates/ast/src/formula.rs`, `tests/refusals/`, `crates/cli/tests/refusals.rs` | spine |
+| S8 | a macro and a citation replace their parameters one at a time, so an argument that names a later formal collapses | `crates/kernel/src/{subst,env,check}.rs`, `lib/order.ledger`, `tests/refusals/`, `crates/cli/tests/refusals.rs` | spine |
 
 ## S7, found by the first pass
 
@@ -64,3 +65,14 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S7 queued: `Formula::rename` renames a binder and not the terms under it.
 - Found and fixed while landing, each with a fixture: `arith` accepted `x = 0 ⊢ y = 0`; a `Complex` variable's two coordinates shared one name; `walk_atom_term` had no `Term::Call` arm; `rat_arith` refused `1 + 1/2 = 3/2`; `Rule::blocks` answered `_ => 0` past two block arities.
 - S7 landed: `Formula::rename` reaches term occurrences and a comprehension's binder is a binder; 49 mutations over `ast`, 48 killed, one provably equivalent.
+
+## S8, found while writing a subset example
+
+- `def Subset(A, B) = all x in A: x in B` applied to `Subset(B, C)` reads as `all x in A: x in A`.
+- `Env::unfold` (`crates/kernel/src/env.rs:145`) substitutes each formal into the body the previous formal already rewrote: `A := B` gives `all x in B: x in B`, then `B := A` rewrites that again.
+- `Subset(A, A)` and `Subset(B, B)` are fixed points of that rewriting, which is why `Subset_refl` and `Subset_id` pass and the library never showed it.
+- `Checker::cite` (`crates/kernel/src/check.rs:735`) loops the same way, so `Hello(1, a = b, b = a)` wants the premise `a < a`.
+- Both are refusals, not unsoundness: the declaration check compares the goal as written against the goal, and a collapsed goal differs from it.
+- They are still defects, and the worse kind for this tool: the formula the checker reads is not the formula on the line, and a correct proof is refused with a message about a formula that appears nowhere.
+- One authority: `crates/kernel/src/subst.rs` gains a substitution that replaces every parameter at once, and both sites call it.
+- `lib/order.ledger` gains `Subset_trans`, which is transitivity stated the obvious way and cannot be checked today.
