@@ -88,7 +88,18 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
             (left, right) if left.coefficients.is_empty() => right.scale(&left.constant),
             _ => None,
         },
-        _ => None,
+        Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Call(..)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty
+        | Term::Comprehend(_)
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Power(_) => None,
     }
 }
 

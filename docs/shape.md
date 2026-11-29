@@ -140,7 +140,8 @@ Thirty-one rules, and each one either reads statements or replays a nested proof
 
 `arith` and `rat_arith` are one solver, held once in `kernel/linear.rs` and generic in a checked
 scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is a copy of the other.
-Only the sort they read and the verdict they offer over `Complex` tell them apart.
+Only the literals their scalar reads and the verdict they offer over `Complex` tell them apart:
+`rat_arith` reads a numeral as the rational it embeds, and `arith` reads no rational literal.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in

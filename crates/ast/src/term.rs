@@ -30,6 +30,11 @@ impl Ratio {
         })
     }
 
+    /// An `Int` as the `Rat` it embeds to: the tower's one conversion from a numeral.
+    pub fn integer(value: i64) -> Ratio {
+        Ratio::new(i128::from(value), 1).expect("a denominator of one is never zero")
+    }
+
     pub fn num(&self) -> i128 {
         self.num
     }

@@ -30,8 +30,22 @@ impl Scalar for Rational {
 
     fn literal(term: &Term) -> Option<Rational> {
         match term {
+            Term::Int(value) => Some(Rational(Ratio::integer(*value))),
             Term::Rat(ratio) => Some(Rational(*ratio)),
-            _ => None,
+            Term::Imag(_)
+            | Term::Call(..)
+            | Term::Var(_)
+            | Term::Ints
+            | Term::Rats
+            | Term::Complexes
+            | Term::Empty
+            | Term::Add(..)
+            | Term::Sub(..)
+            | Term::Mul(..)
+            | Term::Union(..)
+            | Term::Inter(..)
+            | Term::Power(_)
+            | Term::Comprehend(_) => None,
         }
     }
 

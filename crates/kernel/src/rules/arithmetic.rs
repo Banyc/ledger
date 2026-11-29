@@ -70,14 +70,22 @@ fn split(formula: &Formula) -> Option<(Formula, Formula)> {
 fn real_part(term: &Term) -> Option<Term> {
     let zero = || Term::Rat(Ratio::ZERO);
     match term {
-        Term::Int(value) => Some(Term::Rat(embedded(*value))),
+        Term::Int(value) => Some(Term::Rat(Ratio::integer(*value))),
         Term::Rat(_) => Some(term.clone()),
         Term::Imag(_) => Some(zero()),
-        Term::Var(name) => Some(Term::Var(coordinate(name, "re"))),
+        Term::Var(name) => Some(Term::Var(coordinate(name, Axis::Real))),
         Term::Add(a, b) => Some(Term::Add(real_part(a)?.boxed(), real_part(b)?.boxed())),
         Term::Sub(a, b) => Some(Term::Sub(real_part(a)?.boxed(), real_part(b)?.boxed())),
-        Term::Mul(a, b) => scaled(a, b, true),
-        _ => None,
+        Term::Mul(a, b) => scaled(a, b, Axis::Real),
+        Term::Call(..)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Power(_)
+        | Term::Comprehend(_) => None,
     }
 }
 
@@ -86,7 +94,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
     match term {
         Term::Int(_) | Term::Rat(_) => Some(zero()),
         Term::Imag(ratio) => Some(Term::Rat(*ratio)),
-        Term::Var(name) => Some(Term::Var(coordinate(name, "im"))),
+        Term::Var(name) => Some(Term::Var(coordinate(name, Axis::Imaginary))),
         Term::Add(a, b) => Some(Term::Add(
             imaginary_part(a)?.boxed(),
             imaginary_part(b)?.boxed(),
@@ -95,14 +103,39 @@ fn imaginary_part(term: &Term) -> Option<Term> {
             imaginary_part(a)?.boxed(),
             imaginary_part(b)?.boxed(),
         )),
-        Term::Mul(a, b) => scaled(a, b, false),
-        _ => None,
+        Term::Mul(a, b) => scaled(a, b, Axis::Imaginary),
+        Term::Call(..)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Power(_)
+        | Term::Comprehend(_) => None,
+    }
+}
+
+/// The two coordinates of a complex number, each its own unknown.
+#[derive(Clone, Copy)]
+enum Axis {
+    Real,
+    Imaginary,
+}
+
+impl Axis {
+    /// The letter a coordinate's name carries, so the two never spell one name.
+    fn suffix(self) -> &'static str {
+        match self {
+            Axis::Real => "re",
+            Axis::Imaginary => "im",
+        }
     }
 }
 
 /// A product with a rational constant, coordinatewise: a product of two variables needs the full
 /// complex product, and refuses as the linear solver's own product does.
-fn scaled(left: &Term, right: &Term, real: bool) -> Option<Term> {
+fn scaled(left: &Term, right: &Term, axis: Axis) -> Option<Term> {
     let (constant, other) = match (literal_coordinates(left), literal_coordinates(right)) {
         (Some(_), _) => (left, right),
         (_, Some(_)) => (right, left),
@@ -111,37 +144,43 @@ fn scaled(left: &Term, right: &Term, real: bool) -> Option<Term> {
     let (constant_real, constant_imaginary) = literal_coordinates(constant)?;
     let (other_real, other_imaginary) = (real_part(other)?, imaginary_part(other)?);
     let times = |factor: Ratio, term: Term| Term::Mul(Term::Rat(factor).boxed(), term.boxed());
-    Some(if real {
-        Term::Sub(
+    Some(match axis {
+        Axis::Real => Term::Sub(
             times(constant_real, other_real).boxed(),
             times(constant_imaginary, other_imaginary).boxed(),
-        )
-    } else {
-        Term::Add(
+        ),
+        Axis::Imaginary => Term::Add(
             times(constant_real, other_imaginary).boxed(),
             times(constant_imaginary, other_real).boxed(),
-        )
+        ),
     })
 }
 
 /// The name one coordinate of a variable takes in the solver: no written name can spell `#`, so the
 /// two coordinates of one variable never meet, and a product that swaps them reads two unknowns.
-fn coordinate(name: &str, axis: &str) -> String {
-    format!("{name}#{axis}")
+fn coordinate(name: &str, axis: Axis) -> String {
+    format!("{name}#{}", axis.suffix())
 }
 
 fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
     match term {
-        Term::Int(value) => Some((embedded(*value), Ratio::ZERO)),
+        Term::Int(value) => Some((Ratio::integer(*value), Ratio::ZERO)),
         Term::Rat(ratio) => Some((*ratio, Ratio::ZERO)),
         Term::Imag(ratio) => Some((Ratio::ZERO, *ratio)),
-        _ => None,
+        Term::Call(..)
+        | Term::Var(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Complexes
+        | Term::Empty
+        | Term::Add(..)
+        | Term::Sub(..)
+        | Term::Mul(..)
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Power(_)
+        | Term::Comprehend(_) => None,
     }
-}
-
-/// An `Int` as the `Rat` it embeds to, the constant a `Complex` expression reads at that leaf.
-fn embedded(value: i64) -> Ratio {
-    Ratio::new(i128::from(value), 1).expect("a denominator of one is never zero")
 }
 
 fn writes_imaginary(formula: &Formula) -> bool {

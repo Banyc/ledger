@@ -22,17 +22,17 @@ impl Sort {
             Sort::Int => Some(0),
             Sort::Rat => Some(1),
             Sort::Complex => Some(2),
-            _ => None,
+            Sort::Set(_) | Sort::Var(_) => None,
         }
     }
 
     /// The wider of two number sorts, embedding the narrower: `Int < Rat < Complex`. `None` unless
     /// both are numbers, so a caller that must not embed keeps unifying instead.
     fn wider(&self, other: &Sort) -> Option<Sort> {
-        match self.rank()?.max(other.rank()?) {
-            0 => Some(Sort::Int),
-            1 => Some(Sort::Rat),
-            _ => Some(Sort::Complex),
+        if self.rank()? >= other.rank()? {
+            Some(self.clone())
+        } else {
+            Some(other.clone())
         }
     }
 }

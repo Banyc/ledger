@@ -1,0 +1,4 @@
+lemma The_integer_oracle_does_not_read_a_rational:
+  prove: 0/1 < 1/2
+  proof:
+    1. 0/1 < 1/2 by arith

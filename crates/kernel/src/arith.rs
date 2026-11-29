@@ -16,7 +16,21 @@ impl Scalar for i64 {
     fn literal(term: &Term) -> Option<i64> {
         match term {
             Term::Int(value) => Some(*value),
-            _ => None,
+            Term::Rat(_)
+            | Term::Imag(_)
+            | Term::Call(..)
+            | Term::Var(_)
+            | Term::Ints
+            | Term::Rats
+            | Term::Complexes
+            | Term::Empty
+            | Term::Add(..)
+            | Term::Sub(..)
+            | Term::Mul(..)
+            | Term::Union(..)
+            | Term::Inter(..)
+            | Term::Power(_)
+            | Term::Comprehend(_) => None,
         }
     }
 

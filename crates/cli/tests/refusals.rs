@@ -42,6 +42,7 @@ fn each_refusal_names_its_reason() {
         ("order_on_complex", "Complex is not ordered"),
         ("product_of_variables", "rat_arith does not decide"),
         ("two_variables", "arith does not decide"),
+        ("arith_on_rational", "arith does not decide"),
         ("complex_axes", "rat_arith does not decide"),
         ("negation_overflow", "arith does not decide"),
     ];
