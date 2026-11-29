@@ -164,7 +164,7 @@ pub struct PrimitiveId(&'static str);
 
 impl Display for PrimitiveId {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
+        f.pad(self.0)
     }
 }
 

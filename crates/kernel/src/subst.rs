@@ -158,11 +158,7 @@ fn rename_formal(
 
 /// Replace every parameter of a body at once.
 ///
-/// Every formal is first renamed to a name no argument and no binder can mention, and only then do
-/// the arguments go in; no formal survives the renaming, so the order the parameters are given in
-/// cannot change the result, and an argument that names a formal is not rewritten by another one.
-/// The replace step is handed the parameter's name as the source wrote it beside the placeholder
-/// the renaming gave it, so a refusal can name the parameter the file declares.
+/// Every formal is renamed before any argument goes in, so parameter order cannot change the result.
 fn instantiate_each<T, A>(
     body: &T,
     params: &[(&str, A)],
@@ -340,11 +336,9 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
     }
 }
 
-/// Replace every application of the predicate parameter `name` by `body`: arity one takes the
-/// argument as the body's one free variable, arity zero takes the body whole and renames the
-/// target's binders that would capture one of its names. `written` is the parameter's name in the
-/// source, so a refusal names the parameter the file declares rather than the placeholder the
-/// renaming picked for it.
+/// Replace every application of the predicate parameter `name` by `body`: arity one substitutes the
+/// argument for the body's one free variable, arity zero renames the target's binders that would
+/// capture one of the body's names.
 fn substitute_predicate(
     formula: &Formula,
     name: &str,
