@@ -1,0 +1,35 @@
+lemma Hello(a, b):
+  given 1: a < b
+  prove: a < b || b < a
+  proof:
+    2. a < b || b < a by or_intro_l(1)
+
+lemma Use(a, b):
+  given 1: b < a
+  prove: b < a || a < b
+  proof:
+    2. b < a || a < b by Hello(1, a = b, b = a)
+
+def Subset(A, B) = all x in A: x in B
+
+def Flip(A, B) = Subset(B, A)
+
+lemma Flip_used(A, B, C):
+  given 1: Flip(B, C)
+  prove: Subset(C, B)
+  proof:
+    2. Subset(C, B) by hypothesis(1)
+
+lemma Pair(P/1, Q/1):
+  given 1: P(0)
+  given 2: Q(0)
+  prove: P(0) || Q(0)
+  proof:
+    3. P(0) || Q(0) by or_intro_l(1)
+
+lemma Cross(P/1, Q/1):
+  given 1: Q(0)
+  given 2: P(0)
+  prove: Q(0) || P(0)
+  proof:
+    3. Q(0) || P(0) by Pair(1, 2, Q = P(n), P = Q(n))

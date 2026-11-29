@@ -8,7 +8,7 @@ use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
 use crate::rules;
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, free_vars, substitute, substitute_predicate};
+use crate::subst::{Fresh, Instantiation, free_vars, instantiate, substitute};
 
 /// Which declaration a report is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -711,10 +711,11 @@ impl Checker {
             return Err(refused(format!("{lemma} is not a lemma")));
         };
         let Signature {
-            mut given,
-            mut prove,
+            given,
+            prove,
             params,
         } = signature;
+        let mut values = Vec::with_capacity(arguments.len());
         for argument in arguments {
             let Some(param) = params.iter().find(|param| match param {
                 ast::Param::Value(name) => *name == argument.param,
@@ -725,7 +726,6 @@ impl Checker {
                     argument.param
                 )));
             };
-            let mut fresh = Fresh::default();
             let value = match (&argument.value, param) {
                 (
                     ast::Value::Formula(Formula::Atom(Atom::Call(bare, args))),
@@ -733,28 +733,29 @@ impl Checker {
                 ) if args.is_empty() => ast::Value::Term(Term::Var(bare.clone())),
                 (value, _) => value.clone(),
             };
-            match (param, &value) {
+            match (param, value) {
                 (ast::Param::Value(name), ast::Value::Term(term)) => {
-                    given = given
-                        .iter()
-                        .map(|formula| substitute(formula, name, term, &mut fresh))
-                        .collect();
-                    prove = substitute(&prove, name, term, &mut fresh);
+                    values.push((name.as_str(), Instantiation::Value(term)));
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
-                    given = given
-                        .iter()
-                        .map(|formula| {
-                            substitute_predicate(formula, name, *arity, body, &mut fresh)
-                        })
-                        .collect::<Result<_, _>>()
-                        .map_err(refused)?;
-                    prove = substitute_predicate(&prove, name, *arity, body, &mut fresh)
-                        .map_err(refused)?;
+                    values.push((
+                        name.as_str(),
+                        Instantiation::Predicate {
+                            arity: *arity,
+                            body,
+                        },
+                    ));
                 }
                 _ => return Err(refused(format!("{} has the wrong kind", argument.param))),
             }
         }
+        let mut fresh = Fresh::default();
+        let given = given
+            .iter()
+            .map(|formula| instantiate(formula, &values, &mut fresh))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(refused)?;
+        let prove = instantiate(&prove, &values, &mut fresh).map_err(refused)?;
         let given = given
             .iter()
             .map(|formula| self.env.normalize(formula))

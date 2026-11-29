@@ -117,6 +117,115 @@ pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) ->
     subst_term(term, hole, to, fresh)
 }
 
+/// What one parameter is replaced by: a term for a value parameter, a body for a predicate one.
+pub enum Instantiation {
+    Value(Term),
+    Predicate { arity: usize, body: Formula },
+}
+
+impl Instantiation {
+    /// Every name the argument mentions, so the name a formal takes cannot collide with one.
+    fn seed(&self, fresh: &mut Fresh) {
+        match self {
+            Instantiation::Value(term) => fresh.seed(term_vars(term)),
+            Instantiation::Predicate { body, .. } => fresh.seed(free_vars(body)),
+        }
+    }
+}
+
+/// The variable a renamed predicate formal is applied to, so that the walker which applies a
+/// predicate argument renames a formal's call sites as well as its term occurrences.
+const APPLIED: &str = "x";
+
+/// `formula` with the formal renamed to `to`, before any argument goes in.
+fn rename_formal(
+    formula: &Formula,
+    formal: &str,
+    argument: &Instantiation,
+    to: &Name,
+    fresh: &mut Fresh,
+) -> Result<Formula, String> {
+    let Instantiation::Predicate { arity, .. } = argument else {
+        return Ok(formula.rename(formal, to));
+    };
+    let applied = Formula::Atom(Atom::Call(to.clone(), vec![Term::Var(APPLIED.to_owned())]));
+    let bare = Formula::Atom(Atom::Call(to.clone(), Vec::new()));
+    match arity {
+        0 => substitute_predicate(formula, formal, 0, &bare, fresh),
+        arity => substitute_predicate(formula, formal, *arity, &applied, fresh),
+    }
+}
+
+/// Replace every parameter of a body at once.
+///
+/// Every formal is first renamed to a name no argument and no binder can mention, and only then do
+/// the arguments go in; no formal survives the renaming, so the order the parameters are given in
+/// cannot change the result, and an argument that names a formal is not rewritten by another one.
+fn instantiate_each<T, A>(
+    body: &T,
+    params: &[(&str, A)],
+    fresh: &mut Fresh,
+    rename: impl Fn(&T, &str, &A, &Name, &mut Fresh) -> Result<T, String>,
+    replace: impl Fn(&T, &str, &A, &mut Fresh) -> Result<T, String>,
+) -> Result<T, String>
+where
+    T: Clone,
+{
+    let formals: Vec<Name> = params.iter().map(|(name, _)| fresh.next(name)).collect();
+    let mut taken = body.clone();
+    for ((formal, argument), fresh_name) in params.iter().zip(&formals) {
+        taken = rename(&taken, formal, argument, fresh_name, fresh)?;
+    }
+    for ((_, argument), fresh_name) in params.iter().zip(&formals) {
+        taken = replace(&taken, fresh_name, argument, fresh)?;
+    }
+    Ok(taken)
+}
+
+/// A formula with every parameter of `params` replaced at once.
+pub fn instantiate(
+    formula: &Formula,
+    params: &[(&str, Instantiation)],
+    fresh: &mut Fresh,
+) -> Result<Formula, String> {
+    fresh.seed(free_vars(formula));
+    for (_, argument) in params {
+        argument.seed(fresh);
+    }
+    instantiate_each(
+        formula,
+        params,
+        fresh,
+        rename_formal,
+        |body, formal, argument, fresh| match argument {
+            Instantiation::Value(term) => Ok(substitute(body, formal, term, fresh)),
+            Instantiation::Predicate {
+                arity,
+                body: applied,
+            } => substitute_predicate(body, formal, *arity, applied, fresh),
+        },
+    )
+}
+
+/// A term with every parameter of `params` replaced at once, for a macro that names a set.
+pub fn instantiate_term(
+    term: &Term,
+    params: &[(&str, &Term)],
+    fresh: &mut Fresh,
+) -> Result<Term, String> {
+    fresh.seed(term_vars(term));
+    for (_, argument) in params {
+        fresh.seed(term_vars(argument));
+    }
+    instantiate_each(
+        term,
+        params,
+        fresh,
+        |body, formal, _, to, _| Ok(body.rename(formal, to)),
+        |body, formal, argument, fresh| Ok(substitute_term(body, formal, argument, fresh)),
+    )
+}
+
 fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
     match term {
         Term::Var(name) if name == hole => to.clone(),

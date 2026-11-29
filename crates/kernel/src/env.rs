@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, Term};
 
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, substitute, substitute_term};
+use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term};
 
 /// A lemma's statement, without its proof: what a citation is checked against.
 #[derive(Clone)]
@@ -140,20 +140,24 @@ impl Env {
                 args.len()
             ));
         }
-        let mut fresh = Fresh::default();
-        let mut taken = body.clone();
+        let mut formals = Vec::with_capacity(args.len());
         for (param, arg) in def.params.iter().zip(args) {
             let Param::Value(variable) = param else {
                 return Err(format!("def {name}: a macro takes values only"));
             };
-            taken = match taken {
-                Body::Formula(formula) => {
-                    Body::Formula(substitute(&formula, variable, arg, &mut fresh))
-                }
-                Body::Term(term) => Body::Term(substitute_term(&term, variable, arg, &mut fresh)),
-            };
+            formals.push((variable.as_str(), arg));
         }
-        Ok(taken)
+        let mut fresh = Fresh::default();
+        match body {
+            Body::Formula(formula) => {
+                let params: Vec<(&str, Instantiation)> = formals
+                    .iter()
+                    .map(|(variable, arg)| (*variable, Instantiation::Value((*arg).clone())))
+                    .collect();
+                Ok(Body::Formula(instantiate(formula, &params, &mut fresh)?))
+            }
+            Body::Term(term) => Ok(Body::Term(instantiate_term(term, &formals, &mut fresh)?)),
+        }
     }
 
     /// Unfold every definition, so a statement never compares a macro against its body.

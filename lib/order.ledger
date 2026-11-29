@@ -30,3 +30,14 @@ lemma Le_zero_zero:
   proof:
     1. 0 = 0 by eq_refl
     2. 0 < 0 || 0 = 0 by or_intro_r(1)
+
+lemma Subset_trans(A, B, C):
+  given 1: Subset(A, B)
+  given 2: Subset(B, C)
+  prove: Subset(A, C)
+  proof:
+    3. all x in A: x in C by all_intro
+      4. x in A by intro
+      5. x in B by all_elim(1, 4) [x]
+      6. x in C by all_elim(2, 5) [x]
+      end
