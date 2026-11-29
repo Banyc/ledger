@@ -96,7 +96,8 @@ impl Sorts {
         }
     }
 
-    /// The element sort, forcing `sort` to be a set of it.
+    /// The element sort, forcing `sort` to be a set of it. Resolved, so a caller's `has_real` sees
+    /// what the element ended at and not the variable it started as.
     pub fn as_set(&mut self, sort: &Sort) -> Result<Sort, String> {
         let element = self.fresh();
         let set = Sort::Set(Box::new(element));
@@ -105,7 +106,7 @@ impl Sorts {
         let Sort::Set(element) = set else {
             return Err(format!("{sort} is not a set"));
         };
-        Ok((*element).clone())
+        Ok(self.find(&element))
     }
 
     pub fn unify(&mut self, left: &Sort, right: &Sort) -> Result<(), String> {

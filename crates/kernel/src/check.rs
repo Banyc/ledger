@@ -475,7 +475,27 @@ impl Checker {
         if matches!(rule, Rule::Arith | Rule::RatArith) {
             self.refuse_real(rule, &premises, statement, &frame.scope)?;
         }
+        if rule == Rule::WellOrdering {
+            self.refuse_outside_z(&terms, &frame.scope)?;
+        }
         rules::check(rule, &premises, &terms, statement)
+    }
+
+    /// The axiom reads `Set Int`, and nothing else: a least element of the positive rationals or of
+    /// the positive reals does not exist, so a set of either sort is refused rather than ordered.
+    fn refuse_outside_z(&mut self, terms: &[Term], scope: &Scope) -> Result<(), String> {
+        let Some(set) = terms.first() else {
+            return Ok(());
+        };
+        let found = sort_of(set, scope, &self.env, &mut self.sorts)?;
+        let wanted = crate::primitives::Primitive::WellOrdering
+            .sorts()
+            .into_iter()
+            .next()
+            .expect("the axiom reads one sort, its set");
+        self.sorts
+            .unify(&found, &wanted)
+            .map_err(|_| format!("well_ordering reads {wanted}, and {set} is a {found}"))
     }
 
     /// Neither oracle reads `Real`: a decision asked about a real refuses, and says why, rather

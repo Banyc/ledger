@@ -1,0 +1,18 @@
+# `well_ordering` reads `Set Int`, and no wider number sort is a subset of `Z>=0`: the positive
+# reals have no least element, so the axiom may not be applied to them.
+
+def Positive = {v in Real: 0 < v}
+
+lemma The_positive_reals_have_a_least_element(x):
+  prove: x in Positive => some m in Positive: all n in Positive: m < n || m = n
+  proof:
+    1. (x in Positive) => (some m in Positive: all n in Positive: m < n || m = n) by imply_intro
+      2. x in Positive by suppose
+      3. all v in Positive: 0 < v || 0 = v by all_intro
+        4. v in Positive by intro
+        5. v in Real && 0 < v by comprehend_out(4)
+        6. 0 < v by and_elim_r(5)
+        7. 0 < v || 0 = v by or_intro_l(6)
+        end
+      8. some m in Positive: all n in Positive: m < n || m = n by well_ordering(2, 3) [Positive]
+      end

@@ -52,6 +52,10 @@ fn each_refusal_names_its_reason() {
             "rat_arith does not read Real: a real is a sort for stating, not deciding",
         ),
         ("complex_axes", "rat_arith does not decide"),
+        (
+            "well_ordering_on_reals",
+            "well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>",
+        ),
         ("negation_overflow", "arith does not decide"),
         (
             "two_argument_predicate",
