@@ -178,6 +178,9 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
     if keyword(input, "Rat").is_ok() {
         return Ok(Term::Rats);
     }
+    if keyword(input, "Real").is_ok() {
+        return Ok(Term::Reals);
+    }
     if keyword(input, "Complex").is_ok() {
         return Ok(Term::Complexes);
     }

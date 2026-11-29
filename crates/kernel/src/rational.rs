@@ -37,6 +37,7 @@ impl Scalar for Rational {
             | Term::Var(_)
             | Term::Ints
             | Term::Rats
+            | Term::Reals
             | Term::Complexes
             | Term::Empty
             | Term::Add(..)

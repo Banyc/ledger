@@ -244,6 +244,7 @@ impl Env {
             Term::Imag(value) => Term::Imag(*value),
             Term::Ints => Term::Ints,
             Term::Rats => Term::Rats,
+            Term::Reals => Term::Reals,
             Term::Complexes => Term::Complexes,
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
@@ -275,8 +276,8 @@ impl Env {
     }
 }
 
-/// The sort of a term: `+`, `-`, and `*` embed a number into the wider number, and every other
-/// shape unifies what it forces.
+/// The sort of a term: `+`, `-`, `*`, `=` and `<` embed a number into the wider number, and every
+/// other shape unifies what it forces.
 pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
     Ok(match term {
         Term::Int(_) => Sort::Int,
@@ -289,6 +290,7 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
         Term::Ints => Sort::Set(Box::new(Sort::Int)),
         Term::Rats => Sort::Set(Box::new(Sort::Rat)),
+        Term::Reals => Sort::Set(Box::new(Sort::Real)),
         Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
@@ -356,13 +358,12 @@ fn well_sorted_atom(
         Atom::Eq(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &b)
+            sorts.embed(&a, &b).map(|_| ())
         }
         Atom::Lt(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;
             let b = sort_of(b, scope, env, sorts)?;
-            sorts.unify(&a, &b)?;
-            let found = sorts.find(&a);
+            let found = sorts.embed(&a, &b)?;
             sorts.numeric(&found, true)
         }
         Atom::In(a, b) => {
@@ -389,6 +390,63 @@ fn well_sorted_atom(
         }
         Atom::Falsum => Ok(()),
     }
+}
+
+/// Whether a statement's terms walk the sort `Real`. Neither arithmetic oracle reads it: a real is
+/// a sort for stating, not deciding, so a decision asked about a constraint on one refuses.
+pub fn reads_real(
+    formula: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<bool, String> {
+    match formula {
+        Formula::Atom(atom) => reads_real_atom(atom, scope, env, sorts),
+        Formula::Not(inner) => reads_real(inner, scope, env, sorts),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            if reads_real(a, scope, env, sorts)? {
+                return Ok(true);
+            }
+            reads_real(b, scope, env, sorts)
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            let set = sort_of(&bind.set, scope, env, sorts)?;
+            let element = sorts.as_set(&set)?;
+            if element.has_real() {
+                return Ok(true);
+            }
+            let mut inner = scope.clone();
+            inner.bind(bind.var.clone(), element);
+            reads_real(&bind.body, &inner, env, sorts)
+        }
+    }
+}
+
+fn reads_real_atom(
+    atom: &Atom,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<bool, String> {
+    match atom {
+        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+            Ok(real_term(a, scope, env, sorts)? || real_term(b, scope, env, sorts)?)
+        }
+        Atom::Call(_, args) => {
+            for arg in args {
+                if real_term(arg, scope, env, sorts)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        Atom::Falsum => Ok(false),
+    }
+}
+
+/// Whether a term's sort is `Real`, or is built from it.
+fn real_term(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<bool, String> {
+    Ok(sort_of(term, scope, env, sorts)?.has_real())
 }
 
 /// The parameters of a lemma as variables in scope.

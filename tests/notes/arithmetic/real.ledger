@@ -1,0 +1,32 @@
+# A real is a sort for stating, not deciding. The tower embeds a narrower literal where a real is
+# stated, `<` orders the result, and no arithmetic oracle reads any of it: these lemmas are assumed
+# and replaced, and none is decided.
+
+lemma A_rat_embeds_under_equality(x):
+  given 1: x in Real
+  given 2: x = 1/2
+  prove: x = 1/2
+  proof:
+    3. x = 1/2 by hypothesis(2)
+
+lemma The_embedded_rat_rewrites(x):
+  given 1: x in Real
+  given 2: x = 1/2
+  given 3: x + 1 = 3/2
+  prove: 1/2 + 1 = 3/2
+  proof:
+    4. 1/2 + 1 = 3/2 by eq_subst(2, 3)
+
+lemma An_int_embeds_under_order(x):
+  given 1: x in Real
+  given 2: 0 < x
+  prove: 0 < x
+  proof:
+    3. 0 < x by hypothesis(2)
+
+lemma The_stated_order_is_a_premise(x):
+  given 1: x in Real
+  given 2: 0 < x
+  prove: 0 < x
+  proof:
+    3. 0 < x by An_int_embeds_under_order(1, 2, x = x)

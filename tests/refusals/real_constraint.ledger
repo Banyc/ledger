@@ -1,0 +1,7 @@
+lemma No_oracle_reads_a_real:
+  prove: all x in Real: x < x + 1
+  proof:
+    1. all x in Real: x < x + 1 by all_intro
+      2. x in Real by intro
+      3. x < x + 1 by arith
+      end

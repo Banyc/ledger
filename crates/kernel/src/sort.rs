@@ -4,11 +4,12 @@ use std::fmt::{self, Display, Formatter};
 use ast::Name;
 
 /// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack. `Rat` is
-/// exact, and `Complex`, whose two coordinates are `Rat`, is not ordered.
+/// exact, `Complex` is not ordered, and `Real` is opaque: only a literal and the tower reach one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
     Rat,
+    Real,
     Complex,
     Set(Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
@@ -16,18 +17,28 @@ pub enum Sort {
 }
 
 impl Sort {
+    /// Whether `Real` is this sort or a sort it is built from: what no decision procedure reads.
+    pub fn has_real(&self) -> bool {
+        match self {
+            Sort::Real => true,
+            Sort::Set(inner) => inner.has_real(),
+            Sort::Int | Sort::Rat | Sort::Complex | Sort::Var(_) => false,
+        }
+    }
+
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
         match self {
             Sort::Int => Some(0),
             Sort::Rat => Some(1),
-            Sort::Complex => Some(2),
+            Sort::Real => Some(2),
+            Sort::Complex => Some(3),
             Sort::Set(_) | Sort::Var(_) => None,
         }
     }
 
-    /// The wider of two number sorts, embedding the narrower: `Int < Rat < Complex`. `None` unless
-    /// both are numbers, so a caller that must not embed keeps unifying instead.
+    /// The wider of two number sorts, embedding the narrower: `Int < Rat < Real < Complex`. `None`
+    /// unless both are numbers, so a caller that must not embed keeps unifying instead.
     fn wider(&self, other: &Sort) -> Option<Sort> {
         if self.rank()? >= other.rank()? {
             Some(self.clone())
@@ -42,6 +53,7 @@ impl Display for Sort {
         match self {
             Sort::Int => write!(f, "Int"),
             Sort::Rat => write!(f, "Rat"),
+            Sort::Real => write!(f, "Real"),
             Sort::Complex => write!(f, "Complex"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Var(index) => write!(f, "?{index}"),
@@ -107,6 +119,7 @@ impl Sorts {
             }
             (Sort::Int, Sort::Int) => Ok(()),
             (Sort::Rat, Sort::Rat) => Ok(()),
+            (Sort::Real, Sort::Real) => Ok(()),
             (Sort::Complex, Sort::Complex) => Ok(()),
             (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
@@ -115,7 +128,7 @@ impl Sorts {
 
     /// The sort of a number operator: the wider of its operands, with the narrower embedded. A
     /// pair that is not two numbers still unifies, so `-` keeps meaning set difference and a set
-    /// never meets a number.
+    /// never meets a number. `=` and `<` ask the same way, so the tower reaches them too.
     pub fn embed(&mut self, left: &Sort, right: &Sort) -> Result<Sort, String> {
         let left = self.find(left);
         let right = self.find(right);
@@ -126,8 +139,8 @@ impl Sorts {
         Ok(self.find(&left))
     }
 
-    /// Force `sort` to be a number: `Int`, `Rat`, or `Complex`. `<` asks for the ordered ones, and
-    /// an unsolved sort becomes `Int`, so a bare parameter keeps the sort it always had.
+    /// Force `sort` to be a number: `Int`, `Rat`, `Real`, or `Complex`. `<` asks for the ordered
+    /// ones, and an unsolved sort becomes `Int`, so a bare parameter keeps the sort it always had.
     pub fn numeric(&mut self, sort: &Sort, ordered: bool) -> Result<(), String> {
         let found = self.find(sort);
         match found {
@@ -135,7 +148,7 @@ impl Sorts {
                 *self.slot(index as usize) = Some(Sort::Int);
                 Ok(())
             }
-            Sort::Int | Sort::Rat => Ok(()),
+            Sort::Int | Sort::Rat | Sort::Real => Ok(()),
             Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
             Sort::Complex => Ok(()),
             Sort::Set(_) => Err(format!("{found} is not a number")),

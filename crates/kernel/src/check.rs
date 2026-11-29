@@ -4,7 +4,7 @@ use ast::{
     Atom, Body, Decl, Def, Formula, Justification, Lemma, Name, Proof, Ref, Rule, Step, Term, Value,
 };
 
-use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
+use crate::env::{Env, Signature, bind_params, reads_real, sort_of, well_sorted};
 use crate::rules;
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
@@ -428,7 +428,29 @@ impl Checker {
             .iter()
             .map(|term| self.env.normalize_term(term))
             .collect::<Result<_, _>>()?;
+        if matches!(rule, Rule::Arith | Rule::RatArith) {
+            self.refuse_real(rule, &premises, statement, &frame.scope)?;
+        }
         rules::check(rule, &premises, &terms, statement)
+    }
+
+    /// Neither oracle reads `Real`: a decision asked about a real refuses, and says why, rather
+    /// than reading the name as a number it can decide.
+    fn refuse_real(
+        &mut self,
+        rule: Rule,
+        premises: &[Formula],
+        statement: &Formula,
+        scope: &Scope,
+    ) -> Result<(), String> {
+        for formula in premises.iter().chain([statement]) {
+            if reads_real(formula, scope, &self.env, &mut self.sorts)? {
+                return Err(format!(
+                    "{rule} does not read Real: a real is a sort for stating, not deciding"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// A block rule fixes what each nested proof opens with and where it ends.
@@ -871,6 +893,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Imag(_)
         | Term::Ints
         | Term::Rats
+        | Term::Reals
         | Term::Complexes
         | Term::Empty => {}
     }
@@ -993,6 +1016,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
         | Term::Imag(_)
         | Term::Ints
         | Term::Rats
+        | Term::Reals
         | Term::Complexes
         | Term::Empty => {}
     }
