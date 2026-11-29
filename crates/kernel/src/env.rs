@@ -600,9 +600,50 @@ fn reads_real_atom(
     }
 }
 
-/// Whether a term's sort is `Real`, or is built from it.
+/// Whether a term is of sort `Real`, is built from it, or holds one: the tower embeds a `Real` into
+/// a `Complex`, so the sort a term ends at can hide the sort it read.
 fn real_term(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<bool, String> {
-    Ok(sort_of(term, scope, env, sorts)?.has_real())
+    let found = sort_of(term, scope, env, sorts)?;
+    if sorts.find(&found).has_real() {
+        return Ok(true);
+    }
+    match term {
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b) => {
+            Ok(real_term(a, scope, env, sorts)? || real_term(b, scope, env, sorts)?)
+        }
+        Term::Power(inner) => real_term(inner, scope, env, sorts),
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for arg in args {
+                if real_term(arg, scope, env, sorts)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        Term::Comprehend(bind) => {
+            let set = sort_of(&bind.set, scope, env, sorts)?;
+            let element = sorts.as_set(&set)?;
+            if element.has_real() {
+                return Ok(true);
+            }
+            let mut inner = scope.clone();
+            inner.bind(bind.var.clone(), element);
+            reads_real(&bind.body, &inner, env, sorts)
+        }
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Empty => Ok(false),
+    }
 }
 
 /// The parameters of a lemma as variables in scope.

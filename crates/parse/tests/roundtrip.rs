@@ -19,7 +19,7 @@ fn round(source: &str) -> Result<(), String> {
 fn fixtures() -> Vec<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
-    for directory in ["lib", "tests"] {
+    for directory in ["lib", "assumptions", "tests"] {
         walk(&root.join(directory), &mut found);
     }
     found.sort();

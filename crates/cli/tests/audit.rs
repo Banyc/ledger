@@ -82,6 +82,38 @@ fn the_zeta_reduction_stands_on_its_five_givens() {
     );
 }
 
+/// The ten statements the composition names are ten declared predicates. `check` accepts an
+/// undeclared name in statement position, so deleting a `predicate` line leaves the audit green and
+/// `ledger primitives` is the only thing that notices.
+#[test]
+fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
+    let file = assumption("riemann.ledger");
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let declared: std::collections::BTreeSet<&str> = text
+        .lines()
+        .filter(|line| line.contains("kind: symbol"))
+        .map(|line| line.split_whitespace().next().expect("an id"))
+        .collect();
+    let statements = [
+        "Bound",
+        "Criterion_met",
+        "Deduction",
+        "Enough",
+        "Long",
+        "One_sided",
+        "Rh",
+        "Short",
+        "Twist_free",
+        "Zero_density",
+    ];
+    assert_eq!(
+        declared,
+        statements.into_iter().collect(),
+        "the closed derivation declares the ten statements it names: {text}"
+    );
+}
+
 /// The closed derivation's trust: the ten imports it attributes, and no primitive and no premise
 /// of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
 #[test]

@@ -3,12 +3,12 @@
 # Alpoege announced the proof on 20 November 2026, found with Claude and formalized in Lean; the
 # shorter development of Sernau and collaborators is what Rubinstein outlines. Its objects -- zeta,
 # Dirichlet L-functions, theta lifts, Gram determinants -- are not objects of this language, so
-# every step is a nullary predicate, and an import attributes each one to the system that proves it:
-# Lean for the analytic theorems, and the outline's own sections for the reductions it makes itself.
-# Every step is checked by the rule it names, and `Riemann_hypothesis`'s audit line names ten
-# attributed facts and no primitive. The composition is proved here and nothing else is: each
-# import's fidelity to the statement it cites is the author's claim, checked outside the tree, and
-# no step decides or assumes anything.
+# every statement here is a nullary predicate, and an import attributes it to the system that proves
+# it: Lean for the analytic theorems, and the outline's own sections for the reductions it makes
+# itself. `Riemann_hypothesis` composes the ten by `and_intro` and `modus_ponens` alone, and its
+# audit line names the ten imports and no decision, no axiom, and no premise of its own. The
+# composition is proved here and nothing else is: each import's fidelity to the statement it cites
+# is the author's claim, checked outside the tree.
 
 predicate Short
 predicate Enough

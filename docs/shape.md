@@ -297,11 +297,16 @@ promoted to a `given`.
 `lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
 
-`lib/zeta.ledger` and `lib/riemann.ledger` state what an analysis would rest on, and prove nothing
-about it: `No_zero_with_real_part_above_one` and `Riemann_hypothesis` reach their conclusions by
-`modus_ponens` from `given` premises alone, so their audit lines are the whole of what they rest on.
-No primitive appears on either line, so the kernel decides and assumes nothing there; the analysis is
-the premises, and a proof of the Riemann hypothesis is not here.
+`lib/zeta.ledger` states what a zero-free region would rest on and proves nothing about it:
+`No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
+premises, so its audit line is the whole of what it rests on, and no primitive is on it.
+
+`assumptions/riemann.ledger` is the closed derivation, and the one place its trust is written: ten
+imports attribute ten statements to Lean and to the sections of the paper, and `Riemann_hypothesis`
+composes them by `and_intro` and `modus_ponens` alone. Its audit line is those ten ids and no `given`
+premise, so the kernel decides nothing and supplies no premise there. What the line cannot show is
+whether an attributed formula is the statement it cites (§2.5, §10); a proof of the Riemann
+hypothesis is not here.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition

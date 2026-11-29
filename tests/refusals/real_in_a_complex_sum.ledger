@@ -1,0 +1,13 @@
+# A `Real` widens to a `Complex` in the tower, so the sort a constraint ends at can hide the one it
+# reads: `x + i` is a `Complex`, and `x` under it is still a real.
+
+lemma A_real_hides_under_a_complex_sum(x):
+  prove: x in Real => (x + i = 1/1 + i) => x + i = 1/1 + i
+  proof:
+    1. x in Real => (x + i = 1/1 + i) => x + i = 1/1 + i by imply_intro
+      2. x in Real by suppose
+      3. (x + i = 1/1 + i) => x + i = 1/1 + i by imply_intro
+        4. x + i = 1/1 + i by suppose
+        5. x + i = 1/1 + i by rat_arith(4)
+        end
+      end
