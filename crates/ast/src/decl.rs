@@ -346,18 +346,15 @@ impl Display for Justification {
                 refs,
                 arguments,
             } => {
-                write_refs(f, refs)?;
-                let list: Vec<String> = arguments
-                    .iter()
-                    .map(|argument| {
-                        let value = match &argument.value {
-                            Value::Term(term) => term.to_string(),
-                            Value::Formula(formula) => formula.to_string(),
-                        };
-                        format!("{} = {value}", argument.param)
-                    })
-                    .collect();
-                write!(f, "{lemma}({})", list.join(", "))
+                let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
+                for argument in arguments {
+                    let value = match &argument.value {
+                        Value::Term(term) => term.to_string(),
+                        Value::Formula(formula) => formula.to_string(),
+                    };
+                    parts.push(format!("{} = {value}", argument.param));
+                }
+                write!(f, "{lemma}({})", parts.join(", "))
             }
             Justification::Block { rule, refs, .. } => {
                 write!(f, "{rule}")?;

@@ -147,7 +147,7 @@ in the table above is a defect in this design, not a missing feature.
 | `def f(x) = F` | none | a macro, over a statement or a set: unfolded before any comparison, so it adds no assumption; a body that mentions `f` is refused, and a name a `def` owns cannot also be a bound variable |
 | `let F = ...` in a `proof` or a block | none | the same macro, scoped to the block that declares it: a set, an integer, or a statement, gone at that block's `end`, so it neither leaks into a later lemma nor shadows a name already in scope |
 | `lemma L: give... prove... proof...` | one checked proof | checked against the rule list; every lemma is citable before it is checked, and the schedule refuses any declaration that reaches itself |
-| `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution |
+| `by L(...)` | the citation's premises | the cited statement is substituted and compared; the parameters are erased by substitution, and one citation may carry both premises and parameters — `Nonempty(5, P = P(n))` |
 
 Two parameters kinds. `Param::Value` is a set or integer the caller supplies as a term.
 `Param::Predicate{name, arity}` is a formula the caller supplies, and the argument must have exactly
@@ -176,24 +176,29 @@ analysed, and a citation cannot launder a proof that was never accepted.
 | `Zero_lt_one`, `One_lt_two` | lemma | `arith` |
 | `Le_zero_zero` | lemma | `eq_refl`, `or_intro_r` |
 | `Nonneg_of_subset(P/1)` | lemma | `all_intro`, `comprehend_out`, `and_elim` |
+| `Nonempty(P/1)` | lemma | `some_elim`, `not_intro`, `empty_elim` |
+| `Positive(P/1, l)` | lemma | `arith`, `not_intro`, `classical`, `all_elim` |
+| `Zero(P/1, l)` | lemma | `eq_subst`, `not_elim` |
 
 `lib/induction.ledger` is the derivation the well-ordering axiom exists for: `lemma Induction(P/1)`
 takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-forty-five statements, where `let G = all n in Nonneg: P(n)` names the goal, `let F = {n in Nonneg: !P(n)}`
-the counterexamples, and `let m = l - 1` the predecessor of the least counterexample. The six
-statements that turn `v in F` into `0 < v || 0 = v` are `lemma Nonneg_of_subset(P/1)`, cited in one
-line: a set parameter would not unfold, so the lemma states the comprehension shape.
+twenty-three statements, and the four lemmas below it hold what a reader may choose to skip:
+`Nonempty` the witness that `F` is not empty, `Nonneg_of_subset` the six statements that turn
+`v in F` into `0 < v || 0 = v`, and `Positive` and `Zero` the two branches of `0 < l || 0 = l`. A
+set parameter would not unfold, so each states the comprehension shape it needs.
 
-| step | rule that carries it |
-| --- | --- |
-| `!G` becomes `some n in Z>=0: !P(n)` | `duality` |
-| the counterexample set is nonempty | `comprehend_in`, `eq_subst` on `F = {}`, `not_intro`, `some_elim` |
-| it lies inside `Z>=0`, so it has a least element | `all_intro`, `comprehend_out`, `well_ordering` |
-| `l != 0`, from `P(0)` and `!P(l)` | `or_elim`, `eq_subst`, `not_elim` |
-| `P(l - 1)`, or `l - 1` is a smaller counterexample | `arith`, `comprehend_in`, `all_elim`, `not_intro`, `classical` |
-| `l in F` and the least-element premise, from the witness | `and_elim_l`, `and_elim_r` |
-| `P(l)` from the induction step, against `!P(l)` | `all_elim`, `modus_ponens`, `eq_subst`, `not_elim` |
-| `P(n)` for all `n`, from `!(!G)` | `classical` |
+| the spine | what it establishes | where the detail sits |
+| --- | --- | --- |
+| `3. !!G by not_intro` … `23. G by classical(3)` | the goal, by refuting its refutation | — |
+| `5. some n in Nonneg: !P(n) by duality(4)` | a counterexample exists | — |
+| `6. !(F = {}) by Nonempty(5, P = P(n))` | the counterexample set is not empty | `lemma Nonempty` |
+| `7. all v in F: 0 < v \|\| 0 = v by Nonneg_of_subset(P = !P(n))` | `F` sits inside `Nonneg` | `lemma Nonneg_of_subset` |
+| `8. some b in F: … by well_ordering(6, 7) [F]` | a least counterexample exists | the one axiom |
+| `18. false by or_elim(17)` | the split on `0 < l \|\| 0 = l` | `lemma Positive`, `lemma Zero` |
+
+A reader who trusts `Nonempty`, `Positive`, and `Zero` reads twenty-three statements and stops. Anyone
+who does not turns the page and finds the same argument at the top of a lemma, with the hypothesis it
+assumed promoted to a `given`.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition

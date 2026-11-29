@@ -200,26 +200,41 @@ fn justification(input: &mut &str) -> ModalResult<Justification> {
         return Ok(Justification::Rule { rule, refs, terms });
     }
     symbol(input, "(")?;
-    let references = opt(|i: &mut &str| {
-        let references = comma_list(reference)(i)?;
-        symbol(i, ")")?;
-        Ok(references)
-    })
-    .parse_next(input)?;
-    if let Some(refs) = references {
-        return Ok(Justification::Cite {
-            lemma: name,
-            refs,
-            arguments: Vec::new(),
-        });
+    let mut refs = Vec::new();
+    let mut arguments = Vec::new();
+    if let Some((first, rest)) = comma_list(|i: &mut &str| {
+        opt(argument)
+            .parse_next(i)
+            .and_then(|argument| match argument {
+                Some(argument) => Ok(Either::Argument(argument)),
+                None => Ok(Either::Reference(reference(i)?)),
+            })
+    })(input)?
+    .split_first()
+    {
+        push(first, &mut refs, &mut arguments);
+        for item in rest {
+            push(item, &mut refs, &mut arguments);
+        }
     }
-    let arguments = comma_list(argument)(input)?;
     symbol(input, ")")?;
     Ok(Justification::Cite {
         lemma: name,
-        refs: Vec::new(),
+        refs,
         arguments,
     })
+}
+
+enum Either {
+    Reference(Ref),
+    Argument(Argument),
+}
+
+fn push(item: &Either, refs: &mut Vec<Ref>, arguments: &mut Vec<Argument>) {
+    match item {
+        Either::Reference(reference) => refs.push(reference.clone()),
+        Either::Argument(argument) => arguments.push(argument.clone()),
+    }
 }
 
 fn argument(input: &mut &str) -> ModalResult<Argument> {
