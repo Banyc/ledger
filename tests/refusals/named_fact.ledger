@@ -1,0 +1,5 @@
+lemma Named_fact:
+  prove: 0 = 1
+  proof:
+    let H = 0 = 1
+    1. H by eq_refl

@@ -1,4 +1,4 @@
-# Shape
+ # Shape
 
 `ledger` checks a proof script: a numbered list of statements, each naming the rule that produced it
 and the rows it read. The rule list is closed and small. Everything a user thinks of as a *tool* —
@@ -409,3 +409,21 @@ Three defects found by asking this question, each fixed with a fixture to keep i
 What is *not* here: a formal semantics and a soundness proof, an independent checker, and any
 argument that the semantics matches the mathematics one has in mind. `ledger` says
 "this follows from these by these rules", which is a smaller claim than "this is true".
+
+### 10.1 Direction
+
+A proof runs one way, and the shape says so rather than a rule:
+
+| what would read backwards | why it cannot happen |
+| --- | --- |
+| a step citing a later step, or itself | references resolve in a map written only after a step is checked (`Frame::visible`), so `1. Q by hypothesis(2)` and `1. Q by hypothesis(1)` are `not in scope` |
+| a step citing a sibling block | each block gets a copy of its parent's map, so one `or_elim` branch cannot see the other (`step 4 is not in scope`) |
+| a rule granting a fact | every rule takes `frame: &Frame`; the only writer is the replay, and it writes after the justification checks out |
+| a block assuming what it concludes | the enclosing rule fixes the assumption from its own statement and refuses any other (`what the block assumes is `P`, and the step says `Q``) |
+| a statement named into existence | a `def` is a macro, unfolded before comparison: `let H = 0 = 1` then `1. H by eq_refl` is `eq_refl states `t = t` for one term `t`` |
+| a declaration reaching itself, directly or through others | the schedule refuses every declaration on a cycle, and everything that depends on one |
+
+A block is the one place a line states something unproved — its opening — and that line is not free:
+it must state exactly the assumption the enclosing rule expects, and the block must end at exactly
+the line that rule concludes. Nesting therefore reads as scoping, not as reasoning backwards. The
+fixtures that try each row are `tests/refusals/{forward_ref,self_ref,sibling,wrong_assumption,named_fact,cycle}.ledger`.

@@ -1,0 +1,5 @@
+lemma Forward_ref:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by hypothesis(2)
+    2. 0 = 0 by eq_refl

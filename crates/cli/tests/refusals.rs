@@ -71,3 +71,30 @@ fn generalizing_a_constant_is_refused() {
         "{text}"
     );
 }
+
+/// A proof runs one way: a step cites what is already established, never what it is establishing.
+#[test]
+fn no_step_is_justified_by_a_later_one() {
+    for name in ["forward_ref.ledger", "self_ref.ledger", "sibling.ledger"] {
+        let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}"))]);
+        assert_eq!(code, 1, "{name}: {text}");
+        assert!(text.contains("is not in scope"), "{name}: {text}");
+    }
+}
+
+#[test]
+fn a_block_may_not_assume_what_it_concludes() {
+    let (code, text) = run(&["check", &harness::tree("refusals/wrong_assumption.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("what the block assumes is `P`, and the step says `Q`"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_name_is_not_a_fact() {
+    let (code, text) = run(&["check", &harness::tree("refusals/named_fact.ledger")]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("eq_refl states"), "{text}");
+}

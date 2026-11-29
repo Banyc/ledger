@@ -1,0 +1,7 @@
+lemma Wrong_assumption(P/0, Q/0):
+  prove: P => Q
+  proof:
+    1. P => Q by imply_intro
+      2. Q by suppose
+      3. Q by hypothesis(2)
+      end

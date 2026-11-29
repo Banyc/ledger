@@ -1,0 +1,11 @@
+lemma Sibling(P/0, Q/0):
+  given 1: P || Q
+  prove: P || Q
+  proof:
+    2. P || Q by or_elim(1)
+      3. P by suppose(1)
+      4. P || Q by or_intro_l(3)
+      end
+      5. Q by suppose(1)
+      6. P || Q by hypothesis(4)
+      end
