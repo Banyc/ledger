@@ -285,3 +285,25 @@ fn the_closed_derivation_names_its_ten_attributions() {
         "the full line names the ten imports it counts: {full}"
     );
 }
+
+/// A lemma the replay refuses is accepted by no backend: the field names what took the lemma, and a
+/// refusal is not a check.
+#[test]
+fn a_refused_lemma_names_no_backend() {
+    let scratch = std::env::temp_dir().join(format!("ledger-audit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let file = scratch.join("refused.ledger");
+    std::fs::write(
+        &file,
+        "lemma One:\n  prove: 0 = 1\n  proof:\n    1. 0 = 1 by eq_refl\n",
+    )
+    .expect("a file the replay refuses");
+    let (code, text) = run(&["check", "--audit", &file.display().to_string()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("audit lemma One: backend: nothing\n"),
+        "a refused lemma names no backend: {text}"
+    );
+}
