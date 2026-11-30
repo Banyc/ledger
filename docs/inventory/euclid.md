@@ -23,8 +23,12 @@ primitive is added; the proofs use `some_elim`, `all_elim`, `eq_subst` and `ring
 
 ## Status
 
-- G2 landed: `std/int/euclid.ledger`, three declarations, `3 checked, 0 refused`;
-  `check std/main.ledger` reaches the module and exits 0.
+- G2 landed: `std/int/euclid.ledger`, seven declarations, `7 checked, 0 refused`; `check
+  std/main.ledger` reaches the module and exits 0.
+- Lemma 1.15 is `Common_divisor_shift`/`Common_divisor_unshift` and `Is_gcd_shift`/`Is_gcd_unshift`:
+  if `a = b*q + r`, the common divisors of `(a, b)` and `(b, r)` are the same and so is `Is_gcd`.
+- `Is_gcd_shift`/`Is_gcd_unshift` state `given 2: !(b = 0)` as the textbook does; neither proof
+  cites it, and both statements hold without it.
 - `Divides`' binder renamed `c` to `k`; `gcd.ledger` still `12 checked, 0 refused`.
 - Routed, not this item: a `def` whose binder name collides with an enclosing binder makes its
   instances unwritable; the rename is the local fix, not the class.
