@@ -79,7 +79,10 @@ kernel's; no user writes it.
   lean:New.Endgame.Short`, `symbol zeta : Complex -> Complex from: lean:New.zeta`. The production is
   `("from" ":" source)?`, optional, last, and the only addition this plan makes to §5 of `shape.md`;
   `from` is read only in that position: `parse::lexeme::KEYWORDS` already lists it, so no identifier
-  spells it and the clause reserves no name. The identifier's module part is a path under
+  spells it and the clause reserves no name. The clause is authored only where its declaration may
+  stand: `under_assumptions` refuses a `symbol` or a `predicate` outside `assumptions/`, so a backed
+  name is a trusted-base declaration and a `from:` in `lib/` is refused with it, by the gate and not
+  by the parser. The identifier's module part is a path under
   `--lean-root <dir>`, a Lake package whose sources the system names: `lean:New.Endgame.Short` is
   `New/Endgame.lean` declaring `Short`, and the import resolves
   `<dir>/.lake/build/lib/lean/New/Endgame.olean`, so `certify` writes `import New.Endgame` and
@@ -173,9 +176,12 @@ and `crates/generate` already does.
 | `check` | this follows from these premises by these rules and these primitives | every edit, and never a gate on `certify` |
 | `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | the release set: `lib/`, `assumptions/`, and the files a release names |
 
-Both modes prove one proposition where every sort resolved: `check`'s sorts are approximations of the
-intended model that cost provability and never truth (Backend semantics), so the disagreement rule is
-about defects, not about meaning. Where a sort did not resolve and the translation binds it,
+Both modes prove one proposition where every sort resolved and no name is backed: `check`'s sorts are
+approximations of the intended model that cost provability and never truth (Backend semantics), so
+the disagreement rule is about defects, not about meaning. A `from:` name is the one exception:
+`check` reads it as the relation or function its signature gives, a trusted name nothing defines,
+and `certify` as the definition the clause names (Translation), so a step that mentions one is not
+the same proposition in the two modes. Where a sort did not resolve and the translation binds it,
 `certify`'s statement is the same formula at a type parameter (Translation), which is stronger; it
 refuses the shapes Translation names instead, and either outcome costs a proof and never a claim.
 `certify` is the authority for a released claim, because its support is a kernel check
@@ -189,8 +195,10 @@ a lemma whose only refusal was a step. `certify` may not accept a step whose tra
 certificate is missing. A file in the release set that `check` accepts and
 `certify` refuses is a defect in one of the two — the replay over-accepted or `certify` under-proves —
 and never a waiver; none of the refusals Translation names stands in `lib/` or `assumptions/`, so
-none excuses one. A lemma whose audit says `backend: check` alone carries no released claim at
-all.
+none excuses one. A file that rests on a `from:` name is outside that rule, because the two modes
+read the name differently: `certify` judges it against the definition the clause names, so a refusal
+there is the author's definition and not the replay's over-acceptance. A lemma whose audit says
+`backend: check` alone carries no released claim at all.
 
 ## Translation
 
@@ -405,8 +413,9 @@ model they can see:
 arithmetic facts a checked file has about a real are the ones it assumed. It is an approximation of
 `ℝ` in the only direction that matters: every axiom `check` has of it holds there, so a `check`
 refusal caused by `i64`, by `i128`, or by the missing `Real` axioms costs a proof and never a
-statement. Neither backend is the stronger claim where every sort resolved, because both prove one
-proposition; the difference is what each can decide, and `certify --audit` prints the backend per
+statement. Neither backend is the stronger claim where every sort resolved and no name is backed,
+because both prove one proposition; a `from:` name is the exception (What each mode claims). The
+difference is what each can decide, and `certify --audit` prints the backend per
 lemma because the prover that accepted it is part of what the line reports.
 
 Two consequences the audit must not blur. `certify` is an independent check of the *statement* and
