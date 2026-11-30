@@ -231,17 +231,18 @@ is the one such value.
 A `symbol` is the third kind, and a file's rather than the enum's: it is trusted to denote a
 function of exactly the signature it is declared with, and nothing in the tree justifies that. So it
 is part of the trusted base, and it may be declared only in a file whose path has an `assumptions/`
-component — the directory is the whole of the rule, and a symbol declared anywhere else is refused.
+or `std/mathlib/` component — the directory is the whole of the rule, and a symbol declared anywhere
+else is refused.
 A `predicate` is that kind and not a fifth one: the kind already says *trusted to denote*, so
 `predicate Short : Complex` is a `symbol`-kind primitive trusted to denote a relation of its
-argument sorts, declared under `assumptions/` by the same check. It exists for a theorem whose
+argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a theorem whose
 statement this language cannot formulate — `Short(s)` is the statement, and an `import` in that
 directory attributes the proof.
 
 An `imported` is the fourth kind, and it is a `lemma` whose tail is a `source:` clause rather than a
 `proof:` block: the statement is attributed to another system instead of derived here, and nothing
 in this tree justifies it. Its id is the name it was declared under, so it is cited like any lemma —
-`by Euler_product()` — and it is confined to `assumptions/` by the same check as a symbol. Its
+`by Euler_product()` — and it is confined to `assumptions/` or `std/mathlib/` by the same check as a symbol. Its
 statement may be a predicate's application: `lemma Short_forms: prove: Short(i)` attributes the
 proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
@@ -281,8 +282,10 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 ## 4. The library
 
-The library files under `lib/` are checked by one test that names each file
-(`crates/cli/tests/machinery.rs`). The spine, `lib/order.ledger` and `lib/int/induction.ledger`:
+The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic/`, `std/int/` and
+the three files beside it; one test checks the root and every file (`crates/cli/tests/machinery.rs`).
+`std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate` or an
+`import`; it is empty today. The spine, `std/order.ledger` and `std/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -297,7 +300,7 @@ The library files under `lib/` are checked by one test that names each file
 | `Positive(P/1, l)` | lemma | `arith`, `not_intro`, `classical`, `all_elim` |
 | `Zero(P/1, l)` | lemma | `eq_subst`, `not_elim` |
 
-`lib/int/induction.ledger` is the derivation the axiom `well_ordering` exists for: `lemma
+`std/int/induction.ledger` is the derivation the axiom `well_ordering` exists for: `lemma
 Induction(P/1)` takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches
 `all n in Nonneg: P(n)` in twenty-seven statements, and the three lemmas below it hold what a reader
 may choose to skip: `Nonneg_of_subset` the six statements that turn `v in F` into
@@ -319,7 +322,7 @@ A reader who trusts `Positive` and `Zero` reads twenty-seven statements and stop
 turns the page and finds the branch argument at the top of a lemma, with the hypothesis it assumed
 promoted to a `given`.
 
-`lib/int/division.ledger` is division with remainder for an arbitrary divisor: `Division(a, b)` reaches
+`std/int/division.ledger` is division with remainder for an arbitrary divisor: `Division(a, b)` reaches
 `some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r` from `0 < b` alone, and
 `Division_negative(a, b)` the same bound at `0 - b` from `b < 0`. The divisor is a variable, so every
 polynomial step is `ring`'s — `a = b * q + m` to `a = b * (q + 1) + (m - b)`, and `(0 - b) * q` to
@@ -335,12 +338,13 @@ remainders equal and the quotients with them. A negative divisor is the same the
 cites `Division_unique` the same way. The audit line of each lemma names `arith` and `ring`, and those
 of `Division` and `Division_negative` name `well_ordering` with them.
 
-`lib/int/gcd.ledger` is Bézout: `Gcd_is_a_combination` reaches `some d in Z: some m in Z: some n in
+`std/int/gcd.ledger` is Bézout: `Gcd_is_a_combination` reaches `some d in Z: some m in Z: some n in
 Z: (0 < d || 0 = d) && d = m * a + n * b && Is_gcd(a, b, d)` for every pair, so the gcd is an integer
 linear combination and carries the universal property with it. `Combinations(a, b)` is the textbook
 set of positive combinations, each element naming its own multipliers because the language has no
 pairs; `well_ordering` picks its least `d`; `A_least_remainder` is `Division`'s remainder argument,
-restated because `check` replays one file and no file cites another's lemma (§6), and
+restated rather than cited from `std/int/division.ledger`, so the file carries its own copy; a `use`
+would reach it, and the tree checks that.
 `Least_combination_divides` cites it at each dividend, so the file carries it once; and
 `Every_common_divisor_divides_the_least` substitutes the two divisibilities into
 `d = m * a + n * b`, so that `d = c * (m * u + n * v)`. The polynomial steps are `ring`'s, and the
@@ -352,10 +356,10 @@ no element to pick: `d = 0` divides both by the witness `0`, and the universal p
 its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `ring` and
 `well_ordering`, and no `given` premise.
 
-`lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
+`std/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
 
-`lib/zeta.ledger` states what a zero-free region would rest on and proves nothing about it:
+`std/zeta.ledger` states what a zero-free region would rest on and proves nothing about it:
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
@@ -440,7 +444,9 @@ Three statements about the addressing, which is where a proof script is easy to 
 ## 6. Modules
 
 `mod` and `use` say where the files are and what each one may name. They are the only declarations
-that are not statements, so the replay never sees them and `check` stays per file.
+that are not statements, so the replay never sees them. `check <file>` replays one file;
+`check <main.ledger>` follows the root's `mod` and `use` and checks the tree, so a file's `use`
+lines bind the names it may cite from another file.
 
 ```text
      …the proof…
@@ -490,13 +496,13 @@ verb reaches is a file every verb reaches.
 
 | verb | does | exit |
 | --- | --- | --- |
-| `ledger check <files...> [--quiet]` | replay every declaration | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing` | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
-| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under a directory named `assumptions` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
+| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under a directory named `assumptions` or `std/mathlib` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
@@ -521,7 +527,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a file no `mod` reaches | `no `mod` reaches this file` |
 | two files for one module | `finds both` |
 | a module component no `mod` line can name | `cannot be a `mod` name, so no `mod` line could reach it` |
-| a `gen --out` that no `assumptions` directory holds | `--out` must sit under a directory named `assumptions` |
+| a `gen --out` that no `assumptions` or `std/mathlib` directory holds | `--out` must sit under a directory named `assumptions` or `std/mathlib` |
 | a `use` naming nothing, or walking above the root | `declares no X`, `walks above the crate root` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
 | a block-owning step naming no fact, or two | `<rule> names the fact it eliminates, and this line names n` |
@@ -549,16 +555,16 @@ Each of these is a refusal with a message, not a silent pass:
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
-| a `symbol` declared outside a file under `assumptions/` | `a symbol may be declared only in a file under `assumptions/`` |
+| a `symbol` declared outside a file under `assumptions/` or `std/mathlib/` | `a symbol may be declared only in a file under `assumptions/` or `std/mathlib/`` |
 | a `symbol` applied at the wrong sort | `symbol zeta argument 1 has sort Int, and its signature says Complex` |
 | a `symbol` applied to the wrong number of arguments | `symbol zeta takes n arguments, not m` |
 | a `symbol` written where a statement belongs | `<name> is a symbol, and its application is a term, not a statement` |
 | a symbol's name claimed as a binder, parameter, or witness | `<name> is a symbol, and cannot also be bound` |
-| a `predicate` declared outside a file under `assumptions/` | `a predicate may be declared only in a file under `assumptions/`` |
+| a `predicate` declared outside a file under `assumptions/` or `std/mathlib/` | `a predicate may be declared only in a file under `assumptions/` or `std/mathlib/`` |
 | a `predicate` applied at the wrong sort | `predicate Short argument 1 has sort Int, and its signature says Complex` |
 | a `predicate` applied to the wrong number of arguments | `predicate Short takes n arguments, not m` |
 | a predicate's name claimed as a binder, parameter, or witness | `<name> is a predicate, and cannot also be bound` |
-| an import declared outside a file under `assumptions/` | `an import may be declared only in a file under `assumptions/`` |
+| an import declared outside a file under `assumptions/` or `std/mathlib/` | `an import may be declared only in a file under `assumptions/` or `std/mathlib/`` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 
@@ -628,7 +634,7 @@ or a predicate, because no rule reads either: what a lemma that applies `zeta` a
 trusted base is declared (§2.5).
 
 An import's shape is settled, its fidelity is not. The kernel checks the shape: the source is one
-`<system>:<identifier>` token, the file sits under `assumptions/`, and the statement is well sorted.
+`<system>:<identifier>` token, the file sits under `assumptions/` or `std/mathlib/`, and the statement is well sorted.
 The kernel never reads the cited declaration. `ledger verify <root> --lean <src>` checks resolution:
 every `source: lean:<Module>.<decl>` must name a module file that exists and a declaration of that
 name in it, and its line `cited N, resolved M, unresolved K, not-checkable J` counts what did, exit

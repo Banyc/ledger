@@ -12,7 +12,7 @@ kernel's; no user writes it.
   `symbol`, and inherits the opaque sort `Any` from the unlanded `next/translate`. `def`, `lemma`,
   `symbol`, `predicate`, `mod`, `use`, the step syntax, the refusals and the numbering do not change,
   and the printed form gains only the clause, so every
-  file under `lib/`, `tests/` and `assumptions/` parses and checks as it does today, but for the one
+  file under `std/`, `tests/` and `assumptions/` parses and checks as it does today, but for the one
   lemma K5 restates at a single sort. `check` reads `from:` and ignores it.
 - Two backends read one file. `check` is the existing replay: fast, offline, trusted base of
   `ast::Rule::ALL` and the primitive registry — `arith`, `rat_arith`, `ring` and `well_ordering`.
@@ -83,7 +83,7 @@ kernel's; no user writes it.
   `from` is read only in that position: `parse::lexeme::KEYWORDS` already lists it, so no identifier
   spells it and the clause reserves no name. The clause is authored only where its declaration may
   stand: `under_assumptions` refuses a `symbol` or a `predicate` outside `assumptions/`, so a backed
-  name is a trusted-base declaration and a `from:` in `lib/` is refused with it, by the gate and not
+  name is a trusted-base declaration and a `from:` in `std/` is refused with it, by the gate and not
   by the parser. The identifier's module part is a path under
   `--lean-root <dir>`, a Lake package whose sources the system names: `lean:New.Endgame.Short` is
   `New/Endgame.lean` declaring `Short`, and the import resolves
@@ -123,7 +123,7 @@ kernel's; no user writes it.
   instead. `docs/inventory/division.md` added `ring`, a `decision` over `Int` with a proof that
   cites it, and its D3 edits this plan for that reason: a step citing an id in `Rule::ALL` with no
   arm is a step `certify` refuses, so `ring` is a fourth arithmetic arm, with the recipe in Rules
-  and emitters, and `lib/int/division.ledger` is in K3's acceptance.
+  and emitters, and `std/int/division.ledger` is in K3's acceptance.
 
 ## Layers
 
@@ -179,7 +179,7 @@ and `crates/generate` already does.
 | mode | claim | when it runs |
 | --- | --- | --- |
 | `check` | this follows from these premises by these rules and these primitives | every edit, and never a gate on `certify` |
-| `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | the release set: `lib/`, `assumptions/`, and the files a release names |
+| `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | the release set: `std/`, `assumptions/`, and the files a release names |
 
 Both modes prove one proposition where every sort resolved and no name is backed: `check`'s sorts are
 approximations of the intended model that cost provability and never truth (Backend semantics), so
@@ -199,7 +199,7 @@ gate refuses, and a lemma the gate refuses for its name, parameters or premises;
 a lemma whose only refusal was a step. `certify` may not accept a step whose translation or
 certificate is missing. A file in the release set that `check` accepts and
 `certify` refuses is a defect in one of the two — the replay over-accepted or `certify` under-proves —
-and never a waiver; none of the refusals Translation names stands in `lib/` or `assumptions/`, so
+and never a waiver; none of the refusals Translation names stands in `std/` or `assumptions/`, so
 none excuses one. A file that rests on a `from:` name is outside that rule, because the two modes
 read the name differently: `certify` judges it against the definition the clause names, so a refusal
 there is the author's definition and not the replay's over-acceptance. A lemma whose audit says
@@ -264,7 +264,7 @@ before translation like any other `def`, and `by Lemma(...)` becomes the Lean th
 parameters applied — a value parameter as its translated term, a predicate parameter as the lambda
 below — and then the cited premises in the cited order: an arity-one argument is `fun x => F*` at
 the parameter's sort, `x` being the argument's one free variable, and an arity-zero one is the
-translated formula, which is the whole atom the replay's `substitute_predicate` replaces. `Nonneg_of_subset(P = !P(n))` in `lib/int/induction.ledger` is
+translated formula, which is the whole atom the replay's `substitute_predicate` replaces. `Nonneg_of_subset(P = !P(n))` in `std/int/induction.ledger` is
 `Nonneg_of_subset (P := fun n => ¬ P n)`. A `Param::Predicate{arity 1}` is a binder `{P : T → Prop}` at
 the one sort its applications have, which the translation collects because `well_sorted_atom`
 (`kernel/src/env.rs`) reads an application's argument sort and discards it, holding only the
@@ -318,7 +318,7 @@ reviewer has to doubt.
 | rule | emitted |
 | --- | --- |
 | `hypothesis(n)` | `exact h{n}` |
-| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `lib/int/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the emitter tries both |
+| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `std/int/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the emitter tries both |
 | `some_intro` | `⟨t, h_mem, h_F⟩`: the witness, then the membership, then the body, which is the order `∃ x, x ∈ a ∧ F` reads |
 | `eq_refl` | `rfl` |
 | `eq_subst(h, F)` | `rw [h]` on `F`, in whichever direction closes the goal |
@@ -387,23 +387,21 @@ still refuses a `use` that resolves to no symbol before Lean runs, because `Layo
 every one. The five `use` lines in the tree — `use crate::order::Nonneg;` and four like it — are of
 that kind: no line names what they bind, so none of them is an import edge. Each emitted file
 wraps its declarations in `namespace <its Lean module name>`, so no ledger name meets a Mathlib
-constant: `Statements.ledger` declares `riemannZeta` and `lib/int/induction.ledger` declares `Zero`, and
+constant: `Statements.ledger` declares `riemannZeta` and `std/int/induction.ledger` declares `Zero`, and
 both are root-namespace names there. A citation is then the bare name, because the file that cites
 is the file that declares.
 
-`check` never builds this tree: it is per file, and `mod` and `use` are declarations the replay does
-not see (`shape.md` §6). So `certify` resolves the tree itself: the file it is given is the root of
-its walk, as `ledger structure` reads one. A root that declares a `mod` has its directory walked,
-and a file no `mod` reaches is refused because `layout` refuses it. A root that declares no `mod` is
-a module of its own with no import but the prelude, and nothing beside it is read, because `lib/`
-and `lib/int/` hold five such roots and `layout` would refuse every one but the root —
-`lib/order.ledger`, `lib/rational.ledger`, `lib/zeta.ledger`, `lib/int/induction.ledger` and
-`lib/int/division.ledger`, each named by its stem — and the standalone fixtures under `tests/` add
-more.
+`check <main.ledger>` builds this tree; `check <file>` replays one file and `mod`/`use` are
+declarations the replay does not see (`shape.md` §6). `certify` resolves the same tree: the file it
+is given is the root of its walk, as `ledger structure` reads one. A root that declares a `mod` has
+its directory walked, and a file no `mod` reaches is refused because `layout` refuses it. A root
+that declares no `mod` is a module of its own with no import but the prelude, and nothing beside it
+is read — the standalone fixtures under `tests/` are that shape, while `std/main.ledger` reaches the
+library modules.
 `certify` then
 checks the emitted graph with Lean's own import resolution, so a missing module or an import cycle is
 a refusal, not a warning, and a run that would write one module twice is refused before Lean is
-asked: a root is named by its stem and a child by its `mod` name, so `lib/order.ledger` and the
+asked: a root is named by its stem and a child by its `mod` name, so `std/order.ledger` and the
 `order` of `tests/machinery/tree/main.ledger` are the module `order`, and one emit directory holds
 one file of that name.
 
@@ -444,9 +442,9 @@ kernel is a proof in the sense a release may cite — one proposition but for a 
 | --- | --- | --- | --- |
 | K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract, the frame and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json,Test/Defs.lean}`, `crates/kernel/src/{lib,block,schedule,check,env}.rs` (the 12 `rules::Expectation` reads follow the re-export, `Opening`, `open`, `witness_name`, `escapes`, `Frame` and `owned`/`claimed` move out, and `well_sorted` and `sort_of` take the recorder), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
 | K2 | the propositional, quantifier and set-theoretic emitters, `hypothesis`, `eq_refl`, `eq_subst`, `set_ext`, `ex_falso`, `classical` and `duality`; the Lean runner, which reads the pin files and maps Lean's message to the step that failed, so `certify` invokes Lean | `crates/certify/src/{lib,lean}.rs`, `crates/certify/src/emit/{mod,connectives,quantifiers,blocks,sets,structure,equality}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
-| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/emit/mod.rs` (the arithmetic dispatch arms) | every file under `lib/` certifies, `induction.ledger`'s `well_ordering` step and `lib/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
+| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/emit/mod.rs` (the arithmetic dispatch arms) | every file under `std/` certifies from `std/main.ledger`, `induction.ledger`'s `well_ordering` step and `std/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
 | K4 | `from:` on `predicate` and `symbol`, `Any` in the translation, and `primitives --certify` with the unbacked, backed and attributed counts | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/parse/tests/roundtrip.rs`, `crates/certify/src/{translate,emit}.rs`, `crates/kernel/src/primitives/mod.rs`, `crates/cli/src/main.rs`, `crates/cli/src/output.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | a backed predicate certifies and prints `backed: 1` with the constant it names; an unbacked one prints `unbacked`; an import prints `attributed`; a `from:` under a system other than `lean`, with no `--lean-root`, or naming a module `--lean-root` has not built, is refused by `certify`; a definition of the wrong arity or sort fails Lean's elaboration under the declaration's line; `tests/machinery` certifies, `opaque_sort.ledger` included; the roundtrip test asserts the printed clause, which a dropped clause fails |
-| K5 | the gate: `certify` required for `lib/` and `assumptions/`; `certify --audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `tests/notes/arithmetic/real.ledger`, `docs/shape.md`, `AGENTS.md` | the certify test refuses a step whose `.ledger` formula is mutated, exits `2` when the pin directory or the Mathlib manifest is missing, and passes twice in a row with identical emitted bytes |
+| K5 | the gate: `certify` required for `std/` and `assumptions/`; `certify --audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `tests/notes/arithmetic/real.ledger`, `docs/shape.md`, `AGENTS.md` | the certify test refuses a step whose `.ledger` formula is mutated, exits `2` when the pin directory or the Mathlib manifest is missing, and passes twice in a row with identical emitted bytes |
 | K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/emit/` | only if a target statement needs it |
 
 The shared files are `crates/cli/src/main.rs` (K1, K4), `crates/cli/src/output.rs` (K4, K5),
@@ -517,7 +515,7 @@ files declare.
   predicates in `lean/Main.ledger` — and `certify` emits an axiom for each; the ten imports of
   `riemann.ledger` and the five of `lean/Main.ledger` are a Lean axiom each as well, the audit prints
   `unbacked: 21` and `attributed: 15`, and `#print axioms` on a lemma that reaches one lists it.
-- Every fixture under `lib/` and `tests/notes/` certifies, the restated lemma included; a copy with
+- Every fixture under `std/` and `tests/notes/` certifies, the restated lemma included; a copy with
   one step's formula changed fails `certify`.
 - For each emitter, a fixture that is accepted and a mutation of that fixture that is refused.
 - The statement translation has one test per constructor, a test that it commutes with `substitute`
