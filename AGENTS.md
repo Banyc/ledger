@@ -12,6 +12,6 @@
 - The release gate is part of the pre-commit checks: `certify` for `std/` and `assumptions/`, with
   `LEDGER_LEAN` naming the pin. `crates/cli/tests/certify.rs` is `#[ignore]`d so the fast suite stays
   offline; run `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E
-  'test(certify)'`.
+  'binary_id(/certify/)'`, which selects every `certify` test binary.
 - `docs/shape.md` is the design; `std/*.ledger` is the derived library. A convenience that could be
   a lemma is a lemma, not Rust.
