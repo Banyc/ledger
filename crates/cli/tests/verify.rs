@@ -103,6 +103,39 @@ fn a_citation_cannot_name_a_file_outside_the_lean_root() {
     );
 }
 
+/// A lemma that proves its statement here and also cites a source still cites it: `verify` resolves
+/// the citation rather than passing over a lemma that carries a proof as well.
+#[test]
+fn a_citation_beside_a_proof_is_verified() {
+    let scratch = std::env::temp_dir().join(format!("ledger-verify-both-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let root = scratch.join("main.ledger");
+    std::fs::write(
+        &root,
+        concat!(
+            "predicate Short\n",
+            "\n",
+            "lemma Both_ways:\n",
+            "  prove: Short\n",
+            "  source: lean:Small.Absent.thing\n",
+            "  proof:\n",
+            "    1. Short by hypothesis\n",
+        ),
+    )
+    .expect("a tree whose lemma both proves and cites");
+    let (code, text) = run(&["verify", &root.display().to_string(), "--lean", &lean()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert_eq!(
+        text,
+        concat!(
+            "main.ledger:5: lean:Small.Absent.thing does not resolve (no such file)\n",
+            "cited 1, resolved 0, unresolved 1, not-checkable 0\n",
+        )
+    );
+}
+
 /// The citation's position is the parser's, not a scan for the text `source:`: a clause written with
 /// a space before its colon, or beside `prove:`, is the clause, and the line is the line it is on.
 #[test]
