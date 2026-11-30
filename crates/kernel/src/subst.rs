@@ -362,27 +362,32 @@ fn substitute_predicate(
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
-    let free = free_vars(body).len();
-    match arity {
-        0 if free != 0 => {
-            return Err(format!(
-                "the argument for {written} must be a statement with no free variables, not {free}"
-            ));
-        }
-        0 => return Ok(replace_atom(formula, name, body, fresh)),
-        1 if free != 1 => {
-            return Err(format!(
-                "the argument for {written} must have exactly one free variable, not {free}"
-            ));
-        }
-        1 => {}
-        other => {
-            return Err(format!(
-                "only a zero- or one-argument predicate can be instantiated, not {other}"
-            ));
-        }
+    match predicate_hole(written, arity, body)? {
+        Some(_) => Ok(walk_predicate(formula, name, body, fresh)),
+        None => Ok(replace_atom(formula, name, body, fresh)),
     }
-    Ok(walk_predicate(formula, name, body, fresh))
+}
+
+/// The one free variable an argument binds at this arity, or why it binds none: arity zero takes a
+/// closed statement, arity one exactly one free variable, and no other arity is instantiable. The
+/// checker and the Lean emitter ask this one question, so its answer is spelled once.
+pub fn predicate_hole(written: &str, arity: usize, body: &Formula) -> Result<Option<Name>, String> {
+    let free = free_vars(body);
+    match arity {
+        0 if !free.is_empty() => Err(format!(
+            "the argument for {written} must be a statement with no free variables, not {}",
+            free.len()
+        )),
+        0 => Ok(None),
+        1 if free.len() != 1 => Err(format!(
+            "the argument for {written} must have exactly one free variable, not {}",
+            free.len()
+        )),
+        1 => Ok(free.into_iter().next()),
+        other => Err(format!(
+            "only a zero- or one-argument predicate can be instantiated, not {other}"
+        )),
+    }
 }
 
 /// Whether the formula applies `name` to arguments.

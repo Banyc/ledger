@@ -11,7 +11,7 @@ use ast::{
 use kernel::block::{self, Expectation};
 use kernel::env::{Env, Recorded, bind_params};
 use kernel::sort::{Scope, Sort, Sorts};
-use kernel::subst::{Fresh, free_vars, replace_term};
+use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
     SourceLines, blocks, connectives, equality, line, lines_at, marker, quantifiers, sets,
@@ -416,7 +416,7 @@ impl Walk<'_> {
             let name = param.name();
             let elaborated = self.elaborated(lemma, name)?;
             let text = match arguments.iter().find(|argument| argument.param == *name) {
-                Some(argument) => self.argument(number, &elaborated, &argument.value)?,
+                Some(argument) => self.argument(number, name, &elaborated, &argument.value)?,
                 None => self.absent(number, name, &elaborated)?,
             };
             parts.push(format!("{name} := {text}"));
@@ -478,6 +478,7 @@ impl Walk<'_> {
     fn argument(
         &mut self,
         number: u32,
+        name: &str,
         elaborated: &Elaborated,
         value: &Value,
     ) -> Result<String, String> {
@@ -494,18 +495,8 @@ impl Walk<'_> {
                     .get(&number)
                     .cloned()
                     .ok_or_else(|| format!("step {number} is not in scope"))?;
-                let hole = match arguments.len() {
-                    0 => None,
-                    1 => {
-                        let holes = free_vars(body);
-                        if holes.len() != 1 {
-                            return Err(format!(
-                                "the argument for a one-argument predicate must have one free \
-                                 variable, and `{body}` has {}",
-                                holes.len()
-                            ));
-                        }
-                        let hole = holes.into_iter().next().expect("one free variable");
+                let hole = match predicate_hole(name, arguments.len(), body)? {
+                    Some(hole) => {
                         let element = match arguments.first().and_then(Option::as_ref) {
                             Some(sort) => match self.sorts.find(sort) {
                                 Sort::Var(_) => self.sorts.fresh(),
@@ -516,11 +507,7 @@ impl Walk<'_> {
                         scope.bind(hole.clone(), element);
                         Some(hole)
                     }
-                    other => {
-                        return Err(format!(
-                            "only a zero- or one-argument predicate can be instantiated, not {other}"
-                        ));
-                    }
+                    None => None,
                 };
                 let mut recorded = Recorded::default();
                 translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
