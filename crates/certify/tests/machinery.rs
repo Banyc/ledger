@@ -28,17 +28,18 @@ const ROOTS: [&str; 18] = [
     "tree/main.ledger",
 ];
 
-/// The three roots whose emitted module a case-insensitive filesystem or Lean's grammar refuses: a
-/// `mod lean;` or `mod mathlib;` shadows `Lean` or `Mathlib` on macOS, and a keyword stem is no
-/// namespace. The expected text is the imported name, not a step.
-const BLOCKED: [(&str, &str); 3] = [
+/// The two roots whose emitted module name a filesystem that folds case collapses onto Lean's own:
+/// `lean` onto `Lean`, `mathlib` onto `Mathlib`. The expected text is the imported name, not a step.
+const COLLIDING: [(&str, &str); 2] = [
     (
         "generated/assumptions/main.ledger",
         "Lean/Elab/Command.olean",
     ),
     ("assumptions/report/many/main.ledger", "Stack overflow"),
-    ("assumptions/import.ledger", "unexpected token 'import'"),
 ];
+
+/// The one root every host refuses, because a stem is the module name and `import` is a keyword.
+const KEYWORD: (&str, &str) = ("assumptions/import.ledger", "unexpected token 'import'");
 
 fn root(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -74,13 +75,44 @@ fn every_machinery_root_certifies() {
 
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn the_three_blocked_roots_name_a_module_the_host_cannot_import() {
-    for (name, cause) in BLOCKED {
-        let failure = certify(&root(name)).expect_err("the module name does not resolve");
-        assert!(
-            failure.message().contains(cause),
-            "{name} must fail on `{cause}`: {}",
-            failure.message()
-        );
+fn a_colliding_module_name_follows_the_filesystem() {
+    let folding = folding();
+    for (name, cause) in COLLIDING {
+        let outcome = certify(&root(name));
+        if folding {
+            let failure = outcome.expect_err("the module name folds onto Lean's own");
+            assert!(
+                failure.message().contains(cause),
+                "{name} must fail on `{cause}`: {}",
+                failure.message()
+            );
+        } else {
+            outcome.unwrap_or_else(|failure| panic!("{name}: {}", failure.message()));
+        }
     }
+}
+
+/// Whether the filesystem holding the emitted tree tells cases apart: the two names above differ
+/// from `Lean` and `Mathlib` in case alone, so this is the whole of the waiver's claim.
+fn folding() -> bool {
+    let directory =
+        std::env::temp_dir().join(format!("ledger-certify-fold-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("a scratch directory");
+    std::fs::write(directory.join("lean.probe"), "").expect("a probe file");
+    let folds = directory.join("Lean.probe").exists();
+    let _ = std::fs::remove_dir_all(&directory);
+    folds
+}
+
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_keyword_stem_is_no_namespace_on_any_host() {
+    let (name, cause) = KEYWORD;
+    let failure = certify(&root(name)).expect_err("a keyword is no namespace");
+    assert!(
+        failure.message().contains(cause),
+        "{name} must fail on `{cause}`: {}",
+        failure.message()
+    );
 }
