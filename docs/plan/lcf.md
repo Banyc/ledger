@@ -31,7 +31,8 @@ it.
   a mistranslated statement is not, because the kernel would check the wrong theorem. It is a
   function of the *elaborated* formula, not of the syntax: it reads the sort the surface elaboration
   gave every node, so `1` is `(1 : ℤ)` in an integer sum and `(1 : ℚ)` in a rational one
-  (`tests/notes/arithmetic/real.ledger:13` rewrites `x + 1 = 3/2` at `x = 1/2`).
+  (`tests/notes/arithmetic/real.ledger:18` rewrites `x + 1 = 3/2` at `x = 1/2`, so the `1` is
+  emitted `(1 : ℝ)`).
 - The number sorts map to Mathlib: `Int` to `ℤ`, `Rat` to `ℚ`, `Real` to `ℝ`, `Complex` to `ℂ`,
   `Set T` to `Set T`, and the four set constants to `Set.univ` at their sorts, because `z_in`
   concludes `t in Z` from no premise at all (`kernel/src/rules/sets.rs:64`). The surface `Real` is the
