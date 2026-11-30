@@ -25,8 +25,8 @@ kernel's; no user writes it.
 - `ledger certify <files...> [--emit-lean <dir>] [--lean-root <dir>] [--audit] [--core]` emits Lean
   source, one file per module at that module's path under `--emit-lean` — module `A.B` is `A/B.lean`
   — against a pinned toolchain and a pinned Mathlib. Version one trusts Lean's elaborator for the
-  type and for nothing else: the emitted tactics build a term, and Lean's kernel checks it. Version
-  two prints the elaborated terms, one per step, so the term a tactic built can be read against the
+  type and for nothing else: the emitted terms build a proof, and Lean's kernel checks it. Version
+  two prints the elaborated terms, one per step, so the term an emitter built can be read against the
   statement; the type is the elaborator's either way.
 - Both versions trust more than the kernel, and the trust ledger names it: Mathlib's definitions,
   Lean's own three axioms, which a `Classical` proof or a Mathlib lemma may reach (`propext`,
@@ -36,7 +36,7 @@ kernel's; no user writes it.
   `native_decide` asserts are refused rather than passing as proofs.
 - The statement translation and its emitter are the new trusted code: a function from one
   elaborated declaration or justification to Lean text, refusing the shapes Translation names, and
-  the `import`, `abbrev` and `axiom` lines it writes. A tactic is untrusted because a
+  the `import`, `abbrev` and `axiom` lines it writes. An emitter is untrusted because a
   wrong term is rejected; a mistranslated statement is not, because the kernel would check the wrong
   theorem. It is a function of the *elaborated* formula, not of the syntax: it performs the replay's
   elaboration — `well_sorted` and `sort_of` (`kernel/src/env.rs`) over one `Sorts` per file,
@@ -60,12 +60,14 @@ kernel's; no user writes it.
   is required to use it.
 - `def` stays a macro at the surface and is unfolded by `kernel::env` before translation, so a
   certified file sees its body, as `check` does.
-- Every rule `ast::Rule::ALL` holds becomes a tactic: one function per rule that emits the Lean term
-  or tactic it names, and the recipe each one needs is in Rules and tactics. That is 32.
+- Every rule `ast::Rule::ALL` holds becomes an emitter: one function per rule that writes the Lean
+  term or Lean tactic it names, and the recipe each one needs is in Rules and emitters. That is 32.
   `arith` becomes `omega`, `rat_arith` becomes `linarith` over
   `ℚ` and `Complex.ext` plus `linarith` on each coordinate over `ℂ`, `ring` becomes `ring` for an
   identity and `nlinarith` for a polynomial constraint, and `well_ordering` becomes `Nat.find` plus
-  `omega` over `ℤ`, so none of the four is a ledger axiom of `certify`.
+  `omega` over `ℤ`, so none of the four is a ledger axiom of `certify`. An emitter is not a Lean
+  tactic: it has no goals and no metavariables, it runs outside Lean, and a wrong output is rejected;
+  a Lean tactic (`omega`, `linarith`, `ring`) is what it may write.
 - A `predicate` or `symbol` may carry a `from:` clause naming the Lean *definition* that is what it
   means: a `Prop`-valued `def` for a nullary predicate, a function into `Prop` for an applied one, a
   function for a symbol that takes arguments, a value for one that takes none, since `symbol c :
@@ -111,17 +113,17 @@ kernel's; no user writes it.
   modes, as `shape.md` §10 says, and no certificate here settles it.
 - Certified output is never printed unless `--core` is asked for. `--emit-lean` writes the tree and
   calls nothing; `--core` prints the elaborated terms and needs version two.
-- Refused in the surface: raw Lean or core terms, user-written tactics, implicit arguments, user
-  instance or typeclass syntax, universe variables, and `simp` sets. The surface stays explicit and
-  line-local. A tactic inside `certify` may use typeclass search, and does: `linarith` over `ℚ`
-  resolves instances for a sort the surface already fixed.
+- Refused in the surface: raw Lean or core terms, user-written Lean tactics, implicit arguments,
+  user instance or typeclass syntax, universe variables, and `simp` sets. The surface stays explicit
+  and line-local. An emitter may call a Lean tactic that uses typeclass search, and does: `linarith`
+  over `ℚ` resolves instances for a sort the surface already fixed.
 - No new primitive is introduced by this plan. `arith`, `rat_arith`, `ring` and `well_ordering` keep
   their ids and their meaning in `check`; in `certify` they are derived, and
   `ledger primitives --certify` prints the pin files and the unbacked, backed and attributed names
   instead. `docs/inventory/division.md` added `ring`, a `decision` over `Int` with a proof that
   cites it, and its D3 edits this plan for that reason: a step citing an id in `Rule::ALL` with no
   arm is a step `certify` refuses, so `ring` is a fourth arithmetic arm, with the recipe in Rules
-  and tactics, and `lib/int/division.ledger` is in K3's acceptance.
+  and emitters, and `lib/int/division.ledger` is in K3's acceptance.
 
 ## Layers
 
@@ -133,8 +135,8 @@ kernel's; no user writes it.
 | `kernel::{block,schedule}` | what a block opens with, the step-number frame and `let` scope it binds, where it ends, and the order a file's declarations take | yes | yes: the emitter binds a block's scope and frame and writes a file in that order |
 | `kernel::check` | the step replay and the primitive gate | yes | the replay runs for the audit's `backend:` field and never as the certificate; a step it refuses is a step `certify` may still accept |
 | `kernel::primitives` | the primitive registry, and the audit's unbacked, backed and attributed classification | yes | yes for the audit's counts, never for the certificate |
-| `kernel::rules` | `ast::Rule::ALL` | yes | no; replaced by tactics |
-| `certify` | statement translation, tactics, Lean emission, the runner | absent | the translation, the emission and the runner's reading of Lean's answer |
+| `kernel::rules` | `ast::Rule::ALL` | yes | no; replaced by emitters |
+| `certify` | statement translation, emitters, Lean emission, the runner | absent | the translation, the emission and the runner's reading of Lean's answer |
 | Lean elaborator | emitted text to a term | absent | the type, in both versions |
 | Lean kernel | typing and definitional equality | absent | yes |
 | Lean's axioms | `propext`, `Classical.choice`, `Quot.sound` | absent | reachable, and listed by `#print axioms` |
@@ -307,7 +309,7 @@ term is emitted at its own sort or not at all, so such a step is refused rather 
 primitive's sort. All four are refusals, not wrong claims, and no fixture in the tree has any of the
 four shapes (`a | b` and `a & b` appear in no fixture).
 
-## Rules and tactics
+## Rules and emitters
 
 `certify` has one function per rule, and each writes the step it names. The inferential rules are one
 term; the ones with a block or an oracle need the recipe below, and the recipe is the whole of what a
@@ -316,7 +318,7 @@ reviewer has to doubt.
 | rule | emitted |
 | --- | --- |
 | `hypothesis(n)` | `exact h{n}` |
-| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `lib/int/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the tactic tries both |
+| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `lib/int/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the emitter tries both |
 | `some_intro` | `⟨t, h_mem, h_F⟩`: the witness, then the membership, then the body, which is the order `∃ x, x ∈ a ∧ F` reads |
 | `eq_refl` | `rfl` |
 | `eq_subst(h, F)` | `rw [h]` on `F`, in whichever direction closes the goal |
@@ -376,7 +378,7 @@ emits the import of `X`'s module in the file that declares it, so the import gra
 and not a flattening of it. Every emitted file also writes the prelude's import, because `Any` is
 one type for the tree and a copy in each file would be a second type, and because the prelude imports
 Mathlib, which is where `Set`, `ℂ`, `Complex.ext` and `Nat.find` come from and what puts
-`Classical.decPred` and the tactics in scope: a file that imported only the prelude's `Any` could not
+`Classical.decPred` and the Lean tactics in scope: a file that imported only the prelude's `Any` could not
 state its first formula. A `use`
 names a symbol for the module tree and nothing else: `check_file` replays one file and registers no
 `use` binding, so a formula that spells one is refused, and `certify` runs the same elaboration and
@@ -441,17 +443,17 @@ kernel is a proof in the sense a release may cite — one proposition but for a 
 | stage | buys | files | acceptance |
 | --- | --- | --- | --- |
 | K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract, the frame and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json,Test/Defs.lean}`, `crates/kernel/src/{lib,block,schedule,check,env}.rs` (the 12 `rules::Expectation` reads follow the re-export, `Opening`, `open`, `witness_name`, `escapes`, `Frame` and `owned`/`claimed` move out, and `well_sorted` and `sort_of` take the recorder), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
-| K2 | the propositional, quantifier and set-theoretic tactics, `hypothesis`, `eq_refl`, `eq_subst`, `set_ext`, `ex_falso`, `classical` and `duality`; the Lean runner, which reads the pin files and maps Lean's message to the step that failed, so `certify` invokes Lean | `crates/certify/src/{lib,lean}.rs`, `crates/certify/src/tactics/{mod,connectives,quantifiers,blocks,sets,structure,equality}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
-| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/tactics/mod.rs` (the arithmetic dispatch arms) | every file under `lib/` certifies, `induction.ledger`'s `well_ordering` step and `lib/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
+| K2 | the propositional, quantifier and set-theoretic emitters, `hypothesis`, `eq_refl`, `eq_subst`, `set_ext`, `ex_falso`, `classical` and `duality`; the Lean runner, which reads the pin files and maps Lean's message to the step that failed, so `certify` invokes Lean | `crates/certify/src/{lib,lean}.rs`, `crates/certify/src/emit/{mod,connectives,quantifiers,blocks,sets,structure,equality}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
+| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/emit/mod.rs` (the arithmetic dispatch arms) | every file under `lib/` certifies, `induction.ledger`'s `well_ordering` step and `lib/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
 | K4 | `from:` on `predicate` and `symbol`, `Any` in the translation, and `primitives --certify` with the unbacked, backed and attributed counts | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/parse/tests/roundtrip.rs`, `crates/certify/src/{translate,emit}.rs`, `crates/kernel/src/primitives/mod.rs`, `crates/cli/src/main.rs`, `crates/cli/src/output.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | a backed predicate certifies and prints `backed: 1` with the constant it names; an unbacked one prints `unbacked`; an import prints `attributed`; a `from:` under a system other than `lean`, with no `--lean-root`, or naming a module `--lean-root` has not built, is refused by `certify`; a definition of the wrong arity or sort fails Lean's elaboration under the declaration's line; `tests/machinery` certifies, `opaque_sort.ledger` included; the roundtrip test asserts the printed clause, which a dropped clause fails |
 | K5 | the gate: `certify` required for `lib/` and `assumptions/`; `certify --audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `tests/notes/arithmetic/real.ledger`, `docs/shape.md`, `AGENTS.md` | the certify test refuses a step whose `.ledger` formula is mutated, exits `2` when the pin directory or the Mathlib manifest is missing, and passes twice in a row with identical emitted bytes |
-| K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/tactics/` | only if a target statement needs it |
+| K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/emit/` | only if a target statement needs it |
 
 The shared files are `crates/cli/src/main.rs` (K1, K4), `crates/cli/src/output.rs` (K4, K5),
 `crates/certify/src/lib.rs` (K1, which writes it, and K2 and K3, which append their `mod` lines),
 `crates/certify/src/translate.rs` (K1, which writes it, and K4, which adds the `Any` cases),
 `crates/certify/src/emit.rs` (K1, which writes it, and K4, which adds the `abbrev` and its
-`import`), `crates/certify/src/tactics/mod.rs` (K2, which writes it, and K3, which adds the
+`import`), `crates/certify/src/emit/mod.rs` (K2, which writes it, and K3, which adds the
 arithmetic arms), `crates/cli/tests/certify.rs` (K4, which starts it, and K5, which adds the gate's
 cases), and `docs/shape.md` (K4, K5): the stages are serial on them and no partition is claimed. K5
 depends on K2–K4. K6 supersedes the frozen grammar and queues behind K4, touching the same two
@@ -479,7 +481,7 @@ Lean runs in the same stage that first calls it.
 
 | component | `check` | `certify` | why |
 | --- | --- | --- | --- |
-| `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
+| `kernel::rules` | trusted | untrusted emitters | a wrong term is rejected by the kernel |
 | `kernel::check` | trusted | untrusted: its step replay is called only to fill the audit's `backend:` field | the replay fixes which rule a line cites; its declaration gate is `env`, `schedule` and `under_assumptions`, shared with `certify` |
 | `kernel::{env,subst,sort}` | trusted | trusted | the unfolding and the coercions decide the term |
 | `kernel::{block,schedule}` | trusted | trusted | the frame, the block scope and the declaration order decide the terms and the order the translation sees |
@@ -517,7 +519,7 @@ files declare.
   `unbacked: 21` and `attributed: 15`, and `#print axioms` on a lemma that reaches one lists it.
 - Every fixture under `lib/` and `tests/notes/` certifies, the restated lemma included; a copy with
   one step's formula changed fails `certify`.
-- For each tactic, a fixture that is accepted and a mutation of that fixture that is refused.
+- For each emitter, a fixture that is accepted and a mutation of that fixture that is refused.
 - The statement translation has one test per constructor, a test that it commutes with `substitute`
   and `rename`, and a mutation test that swaps two constructors and is caught.
 - `crates/certify` cannot name `kernel::rules`: `pub(crate)` is the pin, and the compile failure is
@@ -540,7 +542,7 @@ files declare.
   `certify` is a separate verb and an ignored test, provisioning happens once, and `check` stays
   offline and fast.
 - The translation is small and covers every constructor, and a mistake is unsound. Mitigation: one
-  test per constructor, a substitution test, a mutation test, and no environment or tactic inside the
+  test per constructor, a substitution test, a mutation test, and no environment or Lean tactic inside the
   translation.
 - Emission can drift from the surface as the grammar grows. Mitigation: the grammar is frozen but for
   `from:` and the `Any` inherited from `next/translate`; a new constructor is a new translation case
@@ -595,7 +597,7 @@ files declare.
 ## Not in this plan
 
 - A native CIC kernel, or any second implementation of Lean's kernel.
-- Exposing dependent types, universes, or tactics in the surface.
+- Exposing dependent types, universes, or Lean tactics in the surface.
 - Proving Mathlib, or replacing `assumptions/` with proofs. The plan makes the *statements* Lean
   declarations and the *proofs* attributable; it does not make the attributed proofs derived, and a
   backed predicate is a stand-in for a definition rather than a proof of it.
