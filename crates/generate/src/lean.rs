@@ -563,16 +563,10 @@ fn top_level_colon(inner: &str) -> Option<usize> {
     None
 }
 
-/// The ledger sort a Lean binder type denotes. The type is matched after whitespace and one
-/// leading `(` or `{` are removed.
+/// The ledger sort a Lean binder type denotes: one of the spellings below, compared whole. A type
+/// written with the parentheses a group already carries is no binder type a ledger sort names.
 fn sort_of(ty: &str) -> Option<SortName> {
-    let ty = ty.trim();
-    let ty = ty
-        .strip_prefix('(')
-        .or_else(|| ty.strip_prefix('{'))
-        .unwrap_or(ty)
-        .trim();
-    match ty {
+    match ty.trim() {
         "ℕ" | "ℤ" | "Nat" | "Int" => Some(SortName::Int),
         "ℚ" | "Rat" => Some(SortName::Rat),
         "ℝ" | "Real" => Some(SortName::Real),
