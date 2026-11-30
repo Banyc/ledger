@@ -205,10 +205,31 @@ fn the_opaque_sort_is_refused() {
     let Failure::Refused(refusals) = &failure else {
         panic!("a refusal, not {}", failure.message());
     };
+    // Every declaration of the fixture is refused: a symbol or a predicate whose signature names
+    // `Any` is refused as the statements are, and neither is emitted as if the later stage's `Any`
+    // cases had landed.
+    let mut units: Vec<&str> = refusals
+        .iter()
+        .map(|refusal| refusal.site.unit.as_str())
+        .collect();
+    units.sort_unstable();
+    assert_eq!(
+        units,
+        [
+            "Opaque",
+            "The_opaque_argument_instantiates",
+            "The_opaque_equality_substitutes",
+            "The_opaque_sort_is_named",
+            "The_opaque_symbol_returns_an_integer",
+            "identity",
+            "size",
+        ],
+        "{refusals:?}"
+    );
     assert!(
         refusals
             .iter()
-            .any(|refusal| refusal.reason.contains("Any")),
+            .all(|refusal| refusal.reason.contains("Any")),
         "{:?}",
         refusals
             .iter()
