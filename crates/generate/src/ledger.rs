@@ -122,9 +122,8 @@ pub fn mapped(declaration: &str) -> Option<String> {
 }
 
 /// Emit one file per Lean module under `<out>/lean` and the `mod` wiring from `<out>/main.ledger`.
-/// `out` is refused before the Lean tree is read, and every file is parsed and checked before any is
-/// written, so a file the parser or the kernel refuses writes nothing. Whether the tree written is
-/// one tree is the caller's check, and a tree that check refuses is on disk with its errors.
+/// `out` is refused before the Lean tree is read; every file is parsed and checked before any is
+/// written, so a refused file writes nothing; whether that tree is one tree is the caller's check.
 pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     if !under_assumptions(out) {
         return Err(Failure::Misplaced(format!(
