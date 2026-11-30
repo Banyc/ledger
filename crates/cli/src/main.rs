@@ -46,8 +46,9 @@ enum Command {
                       is the module path: `<lean>/New/Main.lean` is module `New.Main`.\n\n\
                       `<out>` must sit under a directory named `assumptions`, since a predicate\n\
                       and an import are declared there and nowhere else: `--out assumptions`\n\
-                      writes `assumptions/develop/New/Main.ledger`. The emitted tree is checked\n\
-                      as it is written and is not committed; `tests/machinery/generated` is one\n\
+                      writes `assumptions/develop/New/Main.ledger`. Every file is parsed and\n\
+                      checked before any is written, so a refused tree leaves nothing on disk;\n\
+                      the emitted tree is not committed, and `tests/machinery/generated` is one\n\
                       sample of the shape."
     )]
     Gen {
@@ -63,19 +64,20 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Gen { lean, out } => match generate::emit(&lean, &out) {
             Ok(report) => {
-                println!(
-                    "{} files, {} declarations, all attributed, {} skipped",
-                    report.files,
-                    report.declarations,
-                    report.skipped.len()
-                );
                 for skip in &report.skipped {
                     println!(
                         "skipped {}: {} ({})",
-                        skip.module, skip.declaration, skip.detail
+                        skip.module,
+                        skip.declaration,
+                        skip.reason.detail()
                     );
                 }
+                println!("{}", report.summary());
                 ExitCode::SUCCESS
+            }
+            Err(failure @ generate::Failure::Refused(_)) => {
+                eprintln!("{}", failure.message());
+                ExitCode::from(1)
             }
             Err(failure) => fail(failure.message()),
         },

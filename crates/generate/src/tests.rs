@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::lean::declarations;
 use crate::ledger::mapped;
-use crate::{Failure, emit};
+use crate::{Failure, Reason, emit};
 
 #[test]
 fn a_declaration_is_a_keyword_at_column_zero_and_a_name() {
@@ -83,6 +83,10 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
         .map(|skip| skip.declaration.as_str())
         .collect();
     assert_eq!(skipped, ["New.zeros_on_line", "primed'"]);
+    assert_eq!(
+        report.summary(),
+        "2 files, 2 declarations, all attributed, 2 skipped: 1 already declared, 1 not a ledger name"
+    );
     let main = std::fs::read_to_string(out.join("develop/New/Main.ledger")).expect("the file");
     assert!(
         main.contains("source: lean:New.Main.New.zeta_zeros_on_line"),
@@ -97,6 +101,103 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
         empty.starts_with("# Lean module Statements, 0 declarations, all attributed."),
         "{empty}"
     );
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// A module whose second declaration maps to the import name the first one already wrote: the two
+/// names are one ledger name pair, so the second cannot be emitted beside the first.
+#[test]
+fn a_name_that_collides_with_an_attribution_is_skipped_not_merged() {
+    let root = scratch("collide");
+    std::fs::write(
+        root.join("lean/New/Collide.lean"),
+        concat!(
+            "lemma alpha : True := by trivial\n",
+            "lemma alpha_attributed : True := by trivial\n",
+        ),
+    )
+    .expect("the module");
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    let collide: Vec<&crate::Skip> = report
+        .skipped
+        .iter()
+        .filter(|skip| skip.module == "New.Collide")
+        .collect();
+    let [skip] = collide.as_slice() else {
+        panic!("one skip: {collide:?}");
+    };
+    assert_eq!(skip.declaration, "alpha_attributed");
+    assert_eq!(
+        skip.reason,
+        Reason::Collision {
+            name: "alpha_attributed".to_owned()
+        }
+    );
+    let text = std::fs::read_to_string(out.join("develop/New/Collide.ledger")).expect("the file");
+    assert_eq!(text.matches("predicate alpha").count(), 1, "{text}");
+    assert_eq!(
+        text.matches("predicate alpha_attributed\n").count(),
+        0,
+        "{text}"
+    );
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// Nothing is written before the directory is refused: a half-written tree is not a report.
+#[test]
+fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
+    let root = scratch("misplaced");
+    let out = root.join("not-assumptions");
+    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
+    assert!(matches!(failure, Failure::Misplaced(_)), "{failure:?}");
+    assert!(
+        failure
+            .message()
+            .contains("under a directory named `assumptions`"),
+        "{}",
+        failure.message()
+    );
+    assert!(!root.join("not-assumptions").exists(), "{root:?}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// A module path holding a space cannot be one citation token, so the file would not parse; no file
+/// is written, and the earlier modules that do parse are not left behind either.
+#[test]
+fn a_tree_that_would_not_parse_writes_nothing() {
+    let root = scratch("unparsable");
+    let spaced = root.join("lean/My Dir");
+    std::fs::create_dir_all(&spaced).expect("a scratch tree");
+    std::fs::write(spaced.join("Mod.lean"), "lemma x : True := trivial\n").expect("the module");
+    let out = root.join("assumptions");
+    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
+    assert!(matches!(failure, Failure::Refused(_)), "{failure:?}");
+    assert!(!out.join("develop").exists(), "nothing is written");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// A module `Main.v2` and a module `Main` are two files: a name cannot be silently overwritten
+/// because it holds a dot.
+#[test]
+fn a_dotted_module_name_keeps_its_own_file() {
+    let root = scratch("dotted");
+    std::fs::write(
+        root.join("lean/New/Main.v2.lean"),
+        "lemma y : True := trivial\n",
+    )
+    .expect("the module");
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    assert_eq!(report.files, 3);
+    let plain = std::fs::read_to_string(out.join("develop/New/Main.ledger")).expect("the file");
+    let dotted =
+        std::fs::read_to_string(out.join("develop/New/Main.v2.ledger")).expect("its own file");
+    assert!(
+        plain.contains("source: lean:New.Main.New.zeta_zeros_on_line"),
+        "{plain}"
+    );
+    assert!(dotted.contains("source: lean:New.Main.v2.y"), "{dotted}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
@@ -119,7 +220,7 @@ fn one_tree_in_gives_the_same_bytes_out() {
 fn a_tree_that_is_not_there_is_unreadable() {
     let root = scratch("absent");
     let missing = root.join("nowhere");
-    let failure = emit(&missing, &root.join("out")).expect_err("nothing is emitted");
+    let failure = emit(&missing, &root.join("out/assumptions")).expect_err("nothing is emitted");
     assert!(matches!(failure, Failure::Unreadable(_)));
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }

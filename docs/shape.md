@@ -561,7 +561,10 @@ source is one `<system>:<identifier>` token, the file sits under `assumptions/`,
 well sorted. It never reads the cited declaration. That the formula is verbatim that declaration's
 statement is the author's claim, and it is the one thing in this design a reader must verify outside
 the tree; a predicate's application is such a formula, so that the cited declaration states
-`Short(i)` is read outside the tree too.
+`Short(i)` is read outside the tree too. A generated citation is a fact about two things the
+generator read, the file's path and the declaration line, and about nothing else: a module path that
+does not exist and a name taken from another line both check, so a `ledger gen` tree is a claim to
+be read against the Lean tree, not a proof about it.
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 

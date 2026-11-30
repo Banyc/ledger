@@ -12,5 +12,5 @@ pub mod site;
 pub mod sort;
 pub mod subst;
 
-pub use check::{Kind, Report, check_file};
+pub use check::{Kind, Report, check_file, under_assumptions};
 pub use site::{Refusal, Site};

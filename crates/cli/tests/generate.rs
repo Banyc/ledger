@@ -45,7 +45,9 @@ fn a_lean_tree_becomes_one_file_per_module_and_the_rest_is_reported() {
     let (code, text) = generate(&out);
     assert_eq!(code, 0, "{text}");
     assert!(
-        text.contains("2 files, 3 declarations, all attributed, 2 skipped"),
+        text.contains(
+            "2 files, 3 declarations, all attributed, 2 skipped: 1 already declared, 1 not a ledger name"
+        ),
         "{text}"
     );
     assert!(
@@ -123,10 +125,32 @@ fn an_out_directory_outside_assumptions_is_refused() {
     let root = std::env::temp_dir().join(format!("ledger-gen-out-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (code, text) = generate(&root);
-    assert_ne!(code, 0, "{text}");
+    assert_eq!(code, 2, "{text}");
     assert!(
-        text.contains("may be declared only in a file under `assumptions/`"),
+        text.contains("`--out` must sit under a directory named `assumptions`"),
         "{text}"
     );
+    assert!(!root.exists(), "nothing is written: {}", root.display());
+}
+
+/// A tree the parser refuses exits `1`, as `ledger check` does, and writes no file.
+#[test]
+fn a_lean_tree_that_would_not_parse_exits_one_and_writes_nothing() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-refused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lean = root.join("lean");
+    std::fs::create_dir_all(lean.join("My Dir")).expect("a scratch tree");
+    std::fs::write(lean.join("My Dir/Mod.lean"), "lemma x : True := trivial\n")
+        .expect("the module");
+    let out = root.join("assumptions");
+    let (code, text) = run(&[
+        "gen",
+        "--lean",
+        &lean.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 1, "{text}");
+    assert!(!out.join("develop").exists(), "nothing is written: {text}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }

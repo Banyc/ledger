@@ -1054,8 +1054,9 @@ fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
     ))
 }
 
-/// Whether a path is under an `assumptions` directory, at any depth.
-fn under_assumptions(origin: &Path) -> bool {
+/// Whether a path is under an `assumptions` directory, at any depth. The directory is the whole of
+/// the rule, so this is also what a generator asks of the directory it writes a tree under.
+pub fn under_assumptions(origin: &Path) -> bool {
     origin
         .components()
         .any(|component| component.as_os_str() == "assumptions")
