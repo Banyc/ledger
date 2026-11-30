@@ -46,7 +46,8 @@ fn a_lean_tree_becomes_one_file_per_module_and_the_rest_is_reported() {
     assert_eq!(code, 0, "{text}");
     assert!(
         text.contains(
-            "2 files, 3 declarations, all attributed, 2 skipped: 1 already declared, 1 not a ledger name"
+            "4 mod units, 2 files, 3 declarations, all attributed, 2 skipped: 1 already declared, 1 \
+             not a ledger name"
         ),
         "{text}"
     );
@@ -68,7 +69,7 @@ fn the_emitted_shape_is_the_sample_the_tree_holds() {
     assert_eq!(code, 0, "{text}");
     let sample = tree("machinery/generated/assumptions");
     let sample = Path::new(&sample);
-    let emitted = files(&out.join("develop"));
+    let emitted = files(&out);
     assert!(!emitted.is_empty(), "the generator emitted nothing");
     for path in &emitted {
         let relative = path
@@ -83,14 +84,63 @@ fn the_emitted_shape_is_the_sample_the_tree_holds() {
     std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
 }
 
+/// The written tree is one tree before the run ends: the sample is read from its root, and the
+/// generator is pinned to make the same tree the sample holds.
+#[test]
+fn the_emitted_tree_is_one_tree() {
+    let out = scratch("gen-tree");
+    let (code, text) = generate(&out);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = run(&["structure", &out.join("main.ledger").display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        concat!(
+            "crate = main.ledger\n",
+            "crate::lean = lean/mod.ledger\n",
+            "crate::lean::New = lean/New/mod.ledger\n",
+            "crate::lean::Statements = lean/Statements.ledger\n",
+            "crate::lean::New::Main = lean/New/Main.ledger\n",
+        )
+    );
+    std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
+}
+
+/// A Lean tree that would emit two files for one module writes them, and the structure check refuses
+/// the tree, so the run fails rather than reporting a tree a reader cannot reach.
+#[test]
+fn a_tree_that_cannot_be_one_fails_the_run() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-both-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lean = root.join("lean");
+    std::fs::create_dir_all(lean.join("New")).expect("a scratch tree");
+    std::fs::write(lean.join("New.lean"), "lemma whole : True := trivial\n").expect("the module");
+    std::fs::write(
+        lean.join("New/Main.lean"),
+        "lemma nested : True := trivial\n",
+    )
+    .expect("the nested module");
+    let out = root.join("assumptions");
+    let (code, text) = run(&[
+        "gen",
+        "--lean",
+        &lean.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("finds both"), "{text}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
 #[test]
 fn the_same_tree_in_gives_the_same_bytes_out() {
     let first = scratch("gen-first");
     let second = scratch("gen-second");
     assert_eq!(generate(&first).0, 0);
     assert_eq!(generate(&second).0, 0);
-    let one = files(&first.join("develop"));
-    let two = files(&second.join("develop"));
+    let one = files(&first);
+    let two = files(&second);
     assert_eq!(one.len(), two.len());
     for (one, two) in one.iter().zip(&two) {
         assert_eq!(
@@ -107,7 +157,7 @@ fn the_same_tree_in_gives_the_same_bytes_out() {
 
 #[test]
 fn the_emitted_tree_checks() {
-    let sample = tree("machinery/generated/assumptions/develop");
+    let sample = tree("machinery/generated/assumptions");
     let emitted = files(Path::new(&sample));
     assert!(!emitted.is_empty(), "the sample holds nothing");
     let arguments: Vec<String> = emitted
@@ -133,9 +183,9 @@ fn an_out_directory_outside_assumptions_is_refused() {
     assert!(!root.exists(), "nothing is written: {}", root.display());
 }
 
-/// A tree the parser refuses exits `1`, as `ledger check` does, and writes no file.
+/// A module component that no `mod` line can name exits `1`, and writes no file.
 #[test]
-fn a_lean_tree_that_would_not_parse_exits_one_and_writes_nothing() {
+fn a_lean_tree_that_cannot_be_wired_exits_one_and_writes_nothing() {
     let root = std::env::temp_dir().join(format!("ledger-gen-refused-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let lean = root.join("lean");
@@ -151,6 +201,7 @@ fn a_lean_tree_that_would_not_parse_exits_one_and_writes_nothing() {
         &out.display().to_string(),
     ]);
     assert_eq!(code, 1, "{text}");
-    assert!(!out.join("develop").exists(), "nothing is written: {text}");
+    assert!(text.contains("cannot be a `mod` name"), "{text}");
+    assert!(!out.exists(), "nothing is written: {text}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }

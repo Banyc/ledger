@@ -1,0 +1,2 @@
+# The modules of lean/New: one `mod` per file and directory below it.
+mod Main;

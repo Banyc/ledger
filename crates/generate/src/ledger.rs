@@ -1,7 +1,8 @@
-//! The ledger side: the text one module's file holds, and the pair of declarations that attributes
-//! one Lean declaration -- a `predicate` standing in for its statement and an `import` citing it.
+//! The ledger side: the text one module's file holds, the `mod` wiring that reaches every file from
+//! one root, and the pair of declarations that attributes one Lean declaration -- a `predicate`
+//! standing in for its statement and an `import` citing it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
@@ -66,6 +67,8 @@ pub struct Skip {
 /// What one run wrote, over the whole tree.
 #[derive(Debug)]
 pub struct Report {
+    /// Every `mod` line written: one per file and directory the tree reaches, plus the root's own.
+    pub modules: usize,
     pub files: usize,
     pub declarations: usize,
     pub skipped: Vec<Skip>,
@@ -76,7 +79,8 @@ impl Report {
     /// out, so a tree of thousands of declarations cannot be read as complete when it is not.
     pub fn summary(&self) -> String {
         let mut line = format!(
-            "{} files, {} declarations, all attributed, {} skipped",
+            "{} mod units, {} files, {} declarations, all attributed, {} skipped",
+            self.modules,
             self.files,
             self.declarations,
             self.skipped.len()
@@ -102,6 +106,10 @@ impl Report {
 /// name: `X` states the stand-in and `X_attributed` cites the Lean declaration.
 const ATTRIBUTED: &str = "_attributed";
 
+/// The directory under `<out>` that names the system the tree comes from: every file, and the `mod`
+/// that reaches it, sits below it, so `<out>/main.ledger` reaches the whole development.
+const SYSTEM: &str = "lean";
+
 /// The ledger name a Lean declaration is written under: a ledger name takes no dot, so each one is
 /// `_`. A name the parser would refuse is `None`, and the declaration is reported rather than mangled.
 pub fn mapped(declaration: &str) -> Option<String> {
@@ -113,9 +121,9 @@ pub fn mapped(declaration: &str) -> Option<String> {
     }
 }
 
-/// Emit one file per Lean module under `out/develop`. Every file is parsed and checked before any is
-/// written, so a tree this process refuses leaves nothing on disk; and `out` is refused before the
-/// Lean tree is even read, since `<out>/develop` is where every predicate and import must stand.
+/// Emit one file per Lean module under `<out>/lean` and the `mod` wiring from `<out>/main.ledger`.
+/// `out` is refused before the Lean tree is read, and every file is parsed and checked before any is
+/// written, so a refused tree leaves nothing on disk. Whether it is one tree is the caller's check.
 pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     if !under_assumptions(out) {
         return Err(Failure::Misplaced(format!(
@@ -126,24 +134,89 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     }
     let modules = lean::tree(root).map_err(Failure::Unreadable)?;
     let mut report = Report {
+        modules: 1,
         files: 0,
         declarations: 0,
         skipped: Vec::new(),
     };
     let mut planned: Vec<(PathBuf, String)> = Vec::with_capacity(modules.len());
-    for module in modules {
-        let (text, declarations, skipped) = file_of(&module)?;
-        let path = out.join("develop").join(named(&module));
+    for (directory, names) in wiring(&modules)? {
+        let path = out.join(SYSTEM).join(&directory).join("mod.ledger");
+        let text = mod_file(&directory, &names);
+        check(&path, &text)?;
+        planned.push((path, text));
+        report.modules += names.len();
+    }
+    for module in &modules {
+        let (text, declarations, skipped) = file_of(module)?;
+        let path = out.join(SYSTEM).join(named(module));
         check(&path, &text)?;
         planned.push((path, text));
         report.files += 1;
         report.declarations += declarations;
         report.skipped.extend(skipped);
     }
+    let root_path = out.join("main.ledger");
+    let root_text = root_file();
+    check(&root_path, &root_text)?;
+    planned.push((root_path, root_text));
     for (path, text) in &planned {
         write(path, text)?;
     }
     Ok(report)
+}
+
+/// The `mod` wiring of the whole tree: every directory below `<out>/lean`, against the names of the
+/// files and directories below it, in path order. A component that is not a ledger name cannot be a
+/// `mod` name, so the tree is refused here rather than emitted with a file nothing reaches.
+fn wiring(modules: &[Module]) -> Result<BTreeMap<String, Vec<String>>, Failure> {
+    let mut below: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for module in modules {
+        for (at, component) in module.components.iter().enumerate() {
+            if !is_name(component) {
+                return Err(Failure::Refused(format!(
+                    "{}: `{component}` cannot be a `mod` name, so no `mod` line could reach it",
+                    module.path()
+                )));
+            }
+            below
+                .entry(module.components[..at].join("/"))
+                .or_default()
+                .insert(component.clone());
+        }
+    }
+    Ok(below
+        .into_iter()
+        .map(|(directory, names)| (directory, names.into_iter().collect()))
+        .collect())
+}
+
+/// Whether a path component is one a `mod` line can name, and so one a file below it is reached by.
+fn is_name(component: &str) -> bool {
+    let mut rest = component;
+    parse::lexeme::ident(&mut rest).is_ok() && rest.is_empty()
+}
+
+/// One `mod.ledger`: what the directory below it declares, one line each.
+fn mod_file(directory: &str, names: &[String]) -> String {
+    let path = if directory.is_empty() {
+        SYSTEM.to_owned()
+    } else {
+        format!("{SYSTEM}/{directory}")
+    };
+    let mut text = format!("# The modules of {path}: one `mod` per file and directory below it.\n");
+    for name in names {
+        text.push_str(&format!("mod {name};\n"));
+    }
+    text
+}
+
+/// The crate root: the one file a reader opens, and the one `mod` that reaches the development.
+fn root_file() -> String {
+    format!(
+        "# The generated crate root: `{SYSTEM}/` is the system the declarations come from.\n\
+         mod {SYSTEM};\n"
+    )
 }
 
 /// The file one module emits, the declarations it attributes, and the ones it left out.

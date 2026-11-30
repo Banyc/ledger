@@ -75,6 +75,7 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
     let root = scratch("emit");
     let out = root.join("assumptions");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    assert_eq!(report.modules, 4);
     assert_eq!(report.files, 2);
     assert_eq!(report.declarations, 2);
     let skipped: Vec<&str> = report
@@ -85,9 +86,10 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
     assert_eq!(skipped, ["New.zeros_on_line", "primed'"]);
     assert_eq!(
         report.summary(),
-        "2 files, 2 declarations, all attributed, 2 skipped: 1 already declared, 1 not a ledger name"
+        "4 mod units, 2 files, 2 declarations, all attributed, 2 skipped: 1 already declared, 1 \
+         not a ledger name"
     );
-    let main = std::fs::read_to_string(out.join("develop/New/Main.ledger")).expect("the file");
+    let main = std::fs::read_to_string(out.join("lean/New/Main.ledger")).expect("the file");
     assert!(
         main.contains("source: lean:New.Main.New.zeta_zeros_on_line"),
         "{main}"
@@ -96,11 +98,17 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
         main.starts_with("# Lean module New.Main, 2 declarations, all attributed, 2 skipped."),
         "{main}"
     );
-    let empty = std::fs::read_to_string(out.join("develop/Statements.ledger")).expect("the file");
+    let empty = std::fs::read_to_string(out.join("lean/Statements.ledger")).expect("the file");
     assert!(
         empty.starts_with("# Lean module Statements, 0 declarations, all attributed."),
         "{empty}"
     );
+    let root_file = std::fs::read_to_string(out.join("main.ledger")).expect("the crate root");
+    assert!(root_file.ends_with("mod lean;\n"), "{root_file}");
+    let first = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the first level");
+    assert!(first.ends_with("mod New;\nmod Statements;\n"), "{first}");
+    let nested = std::fs::read_to_string(out.join("lean/New/mod.ledger")).expect("below New");
+    assert!(nested.ends_with("mod Main;\n"), "{nested}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
@@ -134,7 +142,7 @@ fn a_name_that_collides_with_an_attribution_is_skipped_not_merged() {
             name: "alpha_attributed".to_owned()
         }
     );
-    let text = std::fs::read_to_string(out.join("develop/New/Collide.ledger")).expect("the file");
+    let text = std::fs::read_to_string(out.join("lean/New/Collide.ledger")).expect("the file");
     assert_eq!(text.matches("predicate alpha").count(), 1, "{text}");
     assert_eq!(
         text.matches("predicate alpha_attributed\n").count(),
@@ -162,43 +170,33 @@ fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
-/// A module path holding a space cannot be one citation token, so the file would not parse; no file
-/// is written, and the earlier modules that do parse are not left behind either.
+/// A component a `mod` line cannot name would leave a file nothing reaches, so the tree is refused
+/// and nothing is written: not the good modules, and not the wiring either.
 #[test]
-fn a_tree_that_would_not_parse_writes_nothing() {
-    let root = scratch("unparsable");
-    let spaced = root.join("lean/My Dir");
-    std::fs::create_dir_all(&spaced).expect("a scratch tree");
-    std::fs::write(spaced.join("Mod.lean"), "lemma x : True := trivial\n").expect("the module");
-    let out = root.join("assumptions");
-    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
-    assert!(matches!(failure, Failure::Refused(_)), "{failure:?}");
-    assert!(!out.join("develop").exists(), "nothing is written");
-    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
-}
-
-/// A module `Main.v2` and a module `Main` are two files: a name cannot be silently overwritten
-/// because it holds a dot.
-#[test]
-fn a_dotted_module_name_keeps_its_own_file() {
-    let root = scratch("dotted");
-    std::fs::write(
-        root.join("lean/New/Main.v2.lean"),
-        "lemma y : True := trivial\n",
-    )
-    .expect("the module");
-    let out = root.join("assumptions");
-    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
-    assert_eq!(report.files, 3);
-    let plain = std::fs::read_to_string(out.join("develop/New/Main.ledger")).expect("the file");
-    let dotted =
-        std::fs::read_to_string(out.join("develop/New/Main.v2.ledger")).expect("its own file");
-    assert!(
-        plain.contains("source: lean:New.Main.New.zeta_zeros_on_line"),
-        "{plain}"
-    );
-    assert!(dotted.contains("source: lean:New.Main.v2.y"), "{dotted}");
-    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+fn a_component_that_cannot_be_a_mod_name_writes_nothing() {
+    for (name, file) in [
+        ("spaced", "My Dir/Mod.lean"),
+        ("dotted", "New/Main.v2.lean"),
+        ("keyword", "all/Mod.lean"),
+    ] {
+        let root = scratch(&format!("name-{name}"));
+        let path = root.join("lean").join(file);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("a scratch tree");
+        std::fs::write(&path, "lemma x : True := trivial\n").expect("the module");
+        let out = root.join("assumptions");
+        let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
+        assert!(
+            matches!(failure, Failure::Refused(_)),
+            "{file}: {failure:?}"
+        );
+        assert!(
+            failure.message().contains("cannot be a `mod` name"),
+            "{file}: {}",
+            failure.message()
+        );
+        assert!(!out.exists(), "{file}: nothing is written");
+        std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+    }
 }
 
 #[test]
@@ -206,7 +204,13 @@ fn one_tree_in_gives_the_same_bytes_out() {
     let root = scratch("twice");
     emit(&root.join("lean"), &root.join("first/assumptions")).expect("the tree is emitted");
     emit(&root.join("lean"), &root.join("second/assumptions")).expect("the tree is emitted again");
-    for path in ["develop/New/Main.ledger", "develop/Statements.ledger"] {
+    for path in [
+        "main.ledger",
+        "lean/mod.ledger",
+        "lean/New/mod.ledger",
+        "lean/New/Main.ledger",
+        "lean/Statements.ledger",
+    ] {
         let first =
             std::fs::read(root.join("first/assumptions").join(path)).expect("the first tree");
         let second =

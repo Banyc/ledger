@@ -49,23 +49,26 @@ enum Command {
         root: std::path::PathBuf,
     },
     #[command(
-        long_about = "Write a ledger file per Lean module: one file per `.lean` file, under\n\
-                      `<out>/develop`, and one `predicate` plus one `_attributed` import per\n\
+        long_about = "Write a ledger tree from a Lean tree: one file per `.lean` file, under\n\
+                      `<out>/lean`, and one `predicate` plus one `_attributed` import per\n\
                       `theorem` or `lemma`, citing `lean:<module>.<declaration>`.\n\n\
-                      The file holds no proof: a statement stands in for the Lean one and the\n\
+                      A module file holds no proof: a statement stands in for the Lean one and the\n\
                       import attributes it. `<lean>` is the Lean source root, so a path below it\n\
                       is the module path: `<lean>/New/Main.lean` is module `New.Main`.\n\n\
-                      `<out>` must sit under a directory named `assumptions`, since a predicate\n\
-                      and an import are declared there and nowhere else: `--out assumptions`\n\
-                      writes `assumptions/develop/New/Main.ledger`. Every file is parsed and\n\
-                      checked before any is written, so a refused tree leaves nothing on disk;\n\
-                      the emitted tree is not committed, and `tests/machinery/generated` is one\n\
-                      sample of the shape."
+                      `<out>/main.ledger` declares `mod lean;` and every directory below it\n\
+                      declares its own children, so one root reaches the whole tree; after\n\
+                      writing, `ledger structure <out>/main.ledger` must be clean, and a tree it\n\
+                      refuses fails the run. `<out>` must sit under a directory named\n\
+                      `assumptions`, since a predicate and an import are declared there and\n\
+                      nowhere else: `--out assumptions` writes `assumptions/lean/New/Main.ledger`.\n\
+                      Every file is parsed and checked before any is written, so a refused tree\n\
+                      leaves nothing on disk; the emitted tree is not committed, and\n\
+                      `tests/machinery/generated` is one sample of the shape."
     )]
     Gen {
         #[arg(long, help = "the Lean source root whose paths are module paths")]
         lean: std::path::PathBuf,
-        #[arg(long, help = "the directory `<out>/develop` is written under")]
+        #[arg(long, help = "the directory `<out>/lean` is written under")]
         out: std::path::PathBuf,
     },
 }
@@ -83,8 +86,19 @@ fn main() -> ExitCode {
                         skip.reason.detail()
                     );
                 }
-                println!("{}", report.summary());
-                ExitCode::SUCCESS
+                match structure::run(&out.join("main.ledger")) {
+                    Ok(_) => {
+                        println!("{}", report.summary());
+                        ExitCode::SUCCESS
+                    }
+                    Err(structure::Failure::Refused(errors)) => {
+                        for error in errors {
+                            eprintln!("{error}");
+                        }
+                        ExitCode::from(1)
+                    }
+                    Err(structure::Failure::Unreadable(message)) => fail(&message),
+                }
             }
             Err(failure @ generate::Failure::Refused(_)) => {
                 eprintln!("{}", failure.message());
