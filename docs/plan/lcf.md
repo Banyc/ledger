@@ -50,9 +50,9 @@ kernel's; no user writes it.
   element sort its parameter has.
   Source order would not do: `Sorts` is one index space for the file and `bind_params` hands out
   one index per value parameter, so a walk in another order names the file's `?n`s differently, and
-  the emitted `{α : Type}` with them. One numeral carries both: in
-  `tests/notes/arithmetic/real.ledger` the `1` of `x + 1` at `:15` is emitted `(1 : ℝ)`, and the `1`
-  of the step at `:18` is emitted `(1 : ℚ)`.
+  the emitted `{α : Type}` with them. A literal is written at the sort its node unified: in
+  `tests/notes/arithmetic/real.ledger`'s `The_embedded_rat_rewrites(x, y)` the `1/2` of
+  `1/2 + y = 3/2` is emitted `(1/2 : ℝ)`, because `y` is a real.
 - The number sorts map to Mathlib: `Int` to `ℤ`, `Rat` to `ℚ`, `Real` to `ℝ`, `Complex` to `ℂ`,
   `Set T` to `Set T`, and the five set constants to `Set.univ` at their sorts, because `z_in`
   concludes `t in Z` from no premise at all (`kernel/src/rules/sets.rs:64`). The surface `Real` is the
@@ -254,9 +254,9 @@ definitional equality, so the translated step is accepted wherever the surface o
 `eq_subst` is the one rule whose step can land at another sort, because it rewrites a term of one
 sort into a position at another, and `same` compares the `ast`, which carries no sorts; so such a
 step is accepted by `check` and refused by `certify`:
-`tests/notes/arithmetic/real.ledger`'s `The_embedded_rat_rewrites` states a `Rat` conclusion from a
-`Real` premise, and no `rw` relates `(1/2 : ℚ)` to `(1/2 : ℝ)`. K5 restates that lemma at one sort.
-The direction is a refusal, never a wrong theorem.
+`tests/notes/arithmetic/real.ledger`'s `The_embedded_rat_rewrites(x, y)` was the case; K5 restated
+it at one sort (`1/2 + y = 3/2` at `Real`), so no cross-sort `eq_subst` remains. The direction is a
+refusal, never a wrong theorem.
 
 A declaration is more than a formula: a value parameter becomes a binder on the emitted theorem, at
 the sort the elaboration gave it, `given n: F` becomes a Lean hypothesis, `let` is unfolded
@@ -507,8 +507,8 @@ files declare.
 ## Acceptance
 
 - Every existing fixture parses and checks under `check`, `assumptions/` included;
-  `The_embedded_rat_rewrites` is the one lemma K5 restates at one sort, because `certify` refuses its
-  cross-sort `eq_subst`.
+  `The_embedded_rat_rewrites(x, y)` is the one lemma K5 restated at one sort, so no cross-sort
+  `eq_subst` remains.
 - `assumptions/main.ledger` certifies: its eighteen predicates and three symbols stay unbacked — ten
   predicates in `riemann.ledger`, three symbols and three predicates in `lean/Statements.ledger`, five
   predicates in `lean/Main.ledger` — and `certify` emits an axiom for each; the ten imports of
@@ -570,7 +570,7 @@ files declare.
 - The tree has no CI, so the release gate is a second command, which K5 adds to `AGENTS.md` beside
   the per-commit list. `crates/cli/tests/certify.rs` is `#[ignore]`d, which keeps `cargo nextest run`
   offline, and the release gate runs
-  `LEDGER_LEAN=<pin directory> cargo nextest run --run-ignored only -E 'test(certify)'`. The pin
+  `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E 'binary_id(/certify/)'`. The pin
   directory is `crates/certify/lean` unless `LEDGER_LEAN` names another; `certify` reads the three
   pin files and the `.lake` beside them there, so a missing directory or a missing
   `lake-manifest.json` is exit `2` with the pin it wanted. A run that does not happen is not a
