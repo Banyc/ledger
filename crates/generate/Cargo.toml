@@ -8,3 +8,4 @@ license.workspace = true
 ast.workspace = true
 parse.workspace = true
 kernel.workspace = true
+modules.workspace = true

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
+use modules::WIRING;
 
 use crate::lean::{self, Module, Unread};
 
@@ -156,7 +157,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     };
     let mut planned: Vec<(PathBuf, String)> = Vec::with_capacity(modules.len());
     for (directory, names) in plan.wiring() {
-        let path = out.join(SYSTEM).join(&directory).join(wiring_file());
+        let path = out.join(SYSTEM).join(&directory).join(WIRING);
         let text = mod_file(&directory, &names);
         check(&path, &text)?;
         planned.push((path, text));
@@ -242,7 +243,7 @@ impl Plan {
             if at < last {
                 path.push(name);
             } else {
-                path.push(format!("{name}.ledger"));
+                path.push(file_of_component(name));
             }
             directory = join(&directory, component);
         }
@@ -315,25 +316,23 @@ fn join(directory: &str, name: &str) -> String {
     }
 }
 
-/// The stem of the wiring file a directory holds, which no file module may be named: `mod.ledger`
-/// is that file on a host that ignores case, so the stem is reserved in every case.
-const WIRING: &str = "mod";
-
-/// The one name the wiring file is written under, derived from the stem it reserves.
-fn wiring_file() -> String {
-    format!("{WIRING}.ledger")
+/// The file one module component is written as, which is what a `mod` line names and what the
+/// wiring file collides with.
+fn file_of_component(name: &str) -> String {
+    format!("{name}.ledger")
 }
 
 /// The name one module component is written under, or `None` when no ledger name can carry it. A
 /// ledger keyword cannot be an identifier, and `mod` is a directory's wiring file, so each takes a
 /// trailing `_`; the `source:` citation keeps the Lean path, which is what a reader looks up.
 fn mod_name(component: &str) -> Option<String> {
-    let name =
-        if parse::lexeme::KEYWORDS.contains(&component) || component.eq_ignore_ascii_case(WIRING) {
-            format!("{component}_")
-        } else {
-            component.to_owned()
-        };
+    let name = if parse::lexeme::KEYWORDS.contains(&component)
+        || file_of_component(component).eq_ignore_ascii_case(WIRING)
+    {
+        format!("{component}_")
+    } else {
+        component.to_owned()
+    };
     is_name(&name).then_some(name)
 }
 

@@ -5,6 +5,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::error::Error;
 use crate::path::{Module, Named, Start};
 
+/// The file a directory module is written in: `mod` naming a directory stands in
+/// `dir/name/mod.ledger`, beside `dir/name.ledger`, so the file and the `mod` that would be named
+/// after it are one name, and no module may be called `mod`.
+pub const WIRING: &str = "mod.ledger";
+
 /// A file that belongs to the crate, and what it says about the rest.
 #[derive(Clone, Debug)]
 pub struct Source {
@@ -62,7 +67,7 @@ impl Layout {
             for name in &source.declares {
                 let directory = directory_of(&path, module.is_root());
                 let plain = join(&directory, &format!("{name}.ledger"));
-                let nested = join(&directory, &format!("{name}/mod.ledger"));
+                let nested = join(&directory, &format!("{name}/{WIRING}"));
                 let child = match (
                     by_path.contains_key(plain.as_str()),
                     by_path.contains_key(nested.as_str()),
@@ -213,7 +218,7 @@ fn directory_of(path: &str, is_root: bool) -> String {
     if is_root {
         return parent(path);
     }
-    match path.strip_suffix("mod.ledger") {
+    match path.strip_suffix(WIRING) {
         Some(directory) => directory.trim_end_matches('/').to_owned(),
         None => path.strip_suffix(".ledger").unwrap_or(path).to_owned(),
     }

@@ -191,7 +191,10 @@ mod tests {
         (0..count).map(|index| format!("Fact_{index}")).fold(
             BTreeMap::new(),
             |mut systems, name| {
-                systems.entry("lean".to_owned()).or_default().insert(name);
+                systems
+                    .entry(generate::SYSTEM.to_owned())
+                    .or_default()
+                    .insert(name);
                 systems
             },
         )
@@ -206,21 +209,27 @@ mod tests {
             .collect();
         assert_eq!(
             imports(&systems(NAMES_AT_MOST), Audit::Summary),
-            format!("imported: {NAMES_AT_MOST} (lean {})", names.join(", "))
+            format!(
+                "imported: {NAMES_AT_MOST} ({} {})",
+                generate::SYSTEM,
+                names.join(", ")
+            )
         );
         assert_eq!(
             imports(&systems(NAMES_AT_MOST + 1), Audit::Summary),
             format!(
-                "imported: {} (lean {})",
+                "imported: {} ({} {})",
                 NAMES_AT_MOST + 1,
+                generate::SYSTEM,
                 NAMES_AT_MOST + 1
             )
         );
         assert_eq!(
             imports(&systems(NAMES_AT_MOST + 1), Audit::Full),
             format!(
-                "imported: {} (lean {}, Fact_{NAMES_AT_MOST})",
+                "imported: {} ({} {}, Fact_{NAMES_AT_MOST})",
                 NAMES_AT_MOST + 1,
+                generate::SYSTEM,
                 names.join(", ")
             )
         );
