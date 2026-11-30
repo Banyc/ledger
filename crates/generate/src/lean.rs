@@ -5,6 +5,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use ast::SortName;
+
 /// One Lean module: the components of its path below the root, and its declarations in the order
 /// the file writes them.
 pub struct Module {
@@ -28,43 +30,8 @@ pub struct Declaration {
 /// The sorts a declaration's parameter binders take, and how many hypothesis binders were dropped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mapped {
-    pub sorts: Vec<Sort>,
+    pub sorts: Vec<SortName>,
     pub dropped: usize,
-}
-
-/// A ledger sort a binder type denotes: one of the four number sorts, or the opaque sort that names
-/// a parameter of a type the generator does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sort {
-    Int,
-    Rat,
-    Real,
-    Complex,
-    Any,
-}
-
-impl Sort {
-    /// The ledger sort name, as `predicate` writes its arguments.
-    pub fn name(self) -> &'static str {
-        match self {
-            Sort::Int => "Int",
-            Sort::Rat => "Rat",
-            Sort::Real => "Real",
-            Sort::Complex => "Complex",
-            Sort::Any => "Any",
-        }
-    }
-
-    /// The ledger set term whose elements have this sort, as `all x in …` writes its domain.
-    pub fn set(self) -> &'static str {
-        match self {
-            Sort::Int => "Z",
-            Sort::Rat => "Rat",
-            Sort::Real => "Real",
-            Sort::Complex => "Complex",
-            Sort::Any => "Any",
-        }
-    }
 }
 
 /// Why a declaration's binders did not map: the text before the statement's `:` is not a list of
@@ -461,7 +428,7 @@ fn binders(region: &str) -> Result<Mapped, Unread> {
                     )));
                 };
                 // A name with no group writes no type, so its type is inferred: `Any`.
-                mapped.sorts.push(Sort::Any);
+                mapped.sorts.push(SortName::Any);
                 i += end;
             }
         }
@@ -501,7 +468,7 @@ fn group(region: &str, start: usize) -> Result<(&str, usize), Unread> {
 
 /// What one binder group contributes: an arity of one sort, or dropped hypotheses.
 enum Binder {
-    Parameters { sort: Sort, count: usize },
+    Parameters { sort: SortName, count: usize },
     Hypotheses(usize),
 }
 
@@ -553,7 +520,7 @@ fn classified(ty: &str, count: usize) -> Binder {
         return Binder::Hypotheses(count);
     }
     Binder::Parameters {
-        sort: Sort::Any,
+        sort: SortName::Any,
         count,
     }
 }
@@ -598,7 +565,7 @@ fn top_level_colon(inner: &str) -> Option<usize> {
 
 /// The ledger sort a Lean binder type denotes. The type is matched after whitespace and one
 /// leading `(` or `{` are removed.
-fn sort_of(ty: &str) -> Option<Sort> {
+fn sort_of(ty: &str) -> Option<SortName> {
     let ty = ty.trim();
     let ty = ty
         .strip_prefix('(')
@@ -606,10 +573,10 @@ fn sort_of(ty: &str) -> Option<Sort> {
         .unwrap_or(ty)
         .trim();
     match ty {
-        "ℕ" | "ℤ" | "Nat" | "Int" => Some(Sort::Int),
-        "ℚ" | "Rat" => Some(Sort::Rat),
-        "ℝ" | "Real" => Some(Sort::Real),
-        "ℂ" | "Complex" => Some(Sort::Complex),
+        "ℕ" | "ℤ" | "Nat" | "Int" => Some(SortName::Int),
+        "ℚ" | "Rat" => Some(SortName::Rat),
+        "ℝ" | "Real" => Some(SortName::Real),
+        "ℂ" | "Complex" => Some(SortName::Complex),
         _ => None,
     }
 }

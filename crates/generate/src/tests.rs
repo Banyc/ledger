@@ -4,7 +4,9 @@
 
 use std::path::PathBuf;
 
-use crate::lean::{Mapped, Sort, Unread, declarations, signature};
+use ast::SortName;
+
+use crate::lean::{Mapped, Unread, declarations, signature};
 use crate::ledger::mapped;
 use crate::{Failure, Reason, emit};
 
@@ -83,52 +85,64 @@ fn each_number_type_maps_to_its_sort() {
     let mapped = sorts(" (a : ℕ) (b : ℤ) (c : ℚ) (d : ℝ) (e : ℂ) : True := trivial");
     assert_eq!(
         mapped.sorts,
-        [Sort::Int, Sort::Int, Sort::Rat, Sort::Real, Sort::Complex]
+        [
+            SortName::Int,
+            SortName::Int,
+            SortName::Rat,
+            SortName::Real,
+            SortName::Complex
+        ]
     );
     assert_eq!(mapped.dropped, 0);
     let mapped = sorts(" (a : Nat) (b : Int) (c : Rat) (d : Real) (e : Complex) : True := trivial");
     assert_eq!(
         mapped.sorts,
-        [Sort::Int, Sort::Int, Sort::Rat, Sort::Real, Sort::Complex]
+        [
+            SortName::Int,
+            SortName::Int,
+            SortName::Rat,
+            SortName::Real,
+            SortName::Complex
+        ]
     );
 }
 
 #[test]
 fn a_binder_type_that_is_not_a_proposition_is_the_opaque_sort() {
     let mapped = sorts(" (α : Type) (A : Matrix n m k) (R : Type*) : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any, Sort::Any]);
+    assert_eq!(mapped.sorts, [SortName::Any, SortName::Any, SortName::Any]);
     assert_eq!(mapped.dropped, 0);
     let mapped = sorts(" x y : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    assert_eq!(mapped.sorts, [SortName::Any, SortName::Any]);
     let mapped = sorts(" [CommRing R] : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Any]);
+    assert_eq!(mapped.sorts, [SortName::Any]);
 }
 
 #[test]
 fn a_binder_whose_type_is_inferred_is_the_opaque_sort() {
     let mapped = sorts(" {z} (x) : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    assert_eq!(mapped.sorts, [SortName::Any, SortName::Any]);
     assert_eq!(mapped.dropped, 0);
 }
 
 #[test]
 fn a_primed_name_and_a_strict_implicit_group_are_read() {
     let mapped = sorts(" x' (h' : x < y) ⦃z⦄ : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    assert_eq!(mapped.sorts, [SortName::Any, SortName::Any]);
     assert_eq!(mapped.dropped, 1);
 }
 
 #[test]
 fn an_implicit_sort_binder_is_arity_and_an_instance_binder_is_a_hypothesis() {
     let mapped = sorts(" {x : ℝ} [NeZero n] (y : ℕ) : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int]);
+    assert_eq!(mapped.sorts, [SortName::Real, SortName::Int]);
     assert_eq!(mapped.dropped, 1);
 }
 
 #[test]
 fn binders_that_span_lines_are_read_in_order() {
     let mapped = sorts(" {x : ℝ}\n  (n : ℕ)\n  (h : 0 < x) : True := by trivial");
-    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int]);
+    assert_eq!(mapped.sorts, [SortName::Real, SortName::Int]);
     assert_eq!(mapped.dropped, 1);
 }
 
@@ -151,14 +165,14 @@ fn a_proposition_binder_is_a_dropped_hypothesis_not_a_sort() {
     assert_eq!(mapped.dropped, 3);
     let mapped =
         sorts(" {x : ℝ} {nx ny : ℕ} (h : IsNat x nx) (hy : ny * ny = nx) : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int, Sort::Int]);
+    assert_eq!(mapped.sorts, [SortName::Real, SortName::Int, SortName::Int]);
     assert_eq!(mapped.dropped, 2);
 }
 
 #[test]
 fn an_arrow_binder_is_a_dropped_hypothesis() {
     let mapped = sorts(" (f : ℕ → ℕ) (g : R →+* S) {x : ℝ} : True := trivial");
-    assert_eq!(mapped.sorts, [Sort::Real]);
+    assert_eq!(mapped.sorts, [SortName::Real]);
     assert_eq!(mapped.dropped, 2);
 }
 

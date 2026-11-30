@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use kernel::under_assumptions;
 use modules::WIRING;
 
+use ast::{SortName, Term};
+
 use crate::lean::{self, Module, Unread};
 
 /// Why a tree could not be emitted: the output is not somewhere a declaration may stand, the Lean
@@ -445,21 +447,33 @@ fn reason_of(unread: &Unread) -> Reason {
 }
 
 /// `predicate Name : Int -> Rat`, or `predicate Name` when no binder is a ledger sort.
-fn predicate(name: &str, sorts: &[lean::Sort]) -> String {
+fn predicate(name: &str, sorts: &[SortName]) -> String {
     if sorts.is_empty() {
         format!("predicate {name}")
     } else {
-        let sorts: Vec<&str> = sorts.iter().map(|sort| sort.name()).collect();
+        let sorts: Vec<String> = sorts.iter().map(ToString::to_string).collect();
         format!("predicate {name} : {}", sorts.join(" -> "))
+    }
+}
+
+/// The ledger set term whose elements have this sort, as `all x in …` writes its domain: the term
+/// printer is what spells it.
+fn set(sort: SortName) -> Term {
+    match sort {
+        SortName::Int => Term::Ints,
+        SortName::Rat => Term::Rats,
+        SortName::Real => Term::Reals,
+        SortName::Complex => Term::Complexes,
+        SortName::Any => Term::Any,
     }
 }
 
 /// The universal closure of the stand-in over its parameter sets: `all x0 in Z: all x1 in Rat:
 /// Name(x0, x1)`, and `Name` when the predicate is nullary.
-fn closure(name: &str, sorts: &[lean::Sort]) -> String {
+fn closure(name: &str, sorts: &[SortName]) -> String {
     let mut closure = String::new();
     for (at, sort) in sorts.iter().enumerate() {
-        closure.push_str(&format!("all x{at} in {}: ", sort.set()));
+        closure.push_str(&format!("all x{at} in {}: ", set(*sort)));
     }
     closure.push_str(name);
     if !sorts.is_empty() {
