@@ -433,7 +433,8 @@ the sorts — is trusted by both (Layers), so a bug there is the one shared defe
 verdict that is false in the intended model is a `check` defect `certify` cannot mask, because
 `certify` takes no step on the replay's word: it runs it to fill the audit's `backend:` field and
 nothing else. And a lemma both accept has one proposition with two supports, of which only the
-kernel is a proof in the sense a release may cite.
+kernel is a proof in the sense a release may cite — one proposition but for a step through a
+`from:` name, which the two read as different things.
 
 ## Stages
 
