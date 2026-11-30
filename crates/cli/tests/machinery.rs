@@ -50,6 +50,27 @@ fn every_machinery_fixture_checks() {
     }
 }
 
+/// The trusted base is one tree: the root reaches every file, so no assumption is orphaned and a
+/// consumer cites a fact by `use` instead of carrying a second copy.
+#[test]
+fn the_assumptions_crate_is_one_tree() {
+    let root = harness::assumption("main.ledger");
+    let (code, text) = run(&["structure", &root]);
+    assert_eq!(code, 0, "{text}");
+    let modules: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
+    assert_eq!(
+        modules,
+        [
+            "crate = main.ledger",
+            "crate::riemann = riemann.ledger",
+            "crate::lean = lean/mod.ledger",
+            "crate::lean::Statements = lean/Statements.ledger",
+            "crate::lean::Main = lean/Main.ledger",
+        ],
+        "{text}"
+    );
+}
+
 #[test]
 fn a_symbol_application_is_a_term_and_prints_back() {
     let file = symbol_fixture();

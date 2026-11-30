@@ -1,0 +1,5 @@
+# The Lean development: `Statements` declares the propositions and the symbols they read, `Main` the
+# five entry theorems attributed to the development.
+
+mod Statements;
+mod Main;

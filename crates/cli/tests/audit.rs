@@ -164,7 +164,7 @@ fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
 /// so only `primitives` notices a deleted declaration line.
 #[test]
 fn the_statements_declare_the_symbols_and_predicates_they_read() {
-    let file = assumption("statements.lean.ledger");
+    let file = assumption("lean/Statements.ledger");
     let (code, text) = run(&["check", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(
@@ -198,7 +198,7 @@ fn the_statements_declare_the_symbols_and_predicates_they_read() {
 /// formula linking the five predicates, and no such formula is in this language.
 #[test]
 fn the_five_entry_theorems_are_five_imports() {
-    let file = assumption("main.lean.ledger");
+    let file = assumption("lean/Main.ledger");
     let (code, text) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(text.ends_with("10 checked, 0 refused\n"), "{text}");

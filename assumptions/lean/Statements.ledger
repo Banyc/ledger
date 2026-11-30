@@ -4,7 +4,7 @@
 # The fifth statement, `RiemannHypothesis`, is Mathlib's: no file in either tree defines it, and
 # `src/Main.lean` only states `theorem riemannHypothesis : RiemannHypothesis`. Since no Lean source
 # line for its definition is readable here, it is not stated in this file; its entry theorem is
-# transcribed in `assumptions/main.lean.ledger`.
+# transcribed in `assumptions/lean/Main.ledger`.
 #
 # A `def` body is the statement, and it is a mirror, not the Lean `Prop`. The Lean quantifier
 # `∀ (N : ℕ) [NeZero N] (χ : DirichletCharacter ℂ N)` cannot be written: there is no `ℕ` sort, only
