@@ -205,3 +205,35 @@ fn a_lean_tree_that_cannot_be_wired_exits_one_and_writes_nothing() {
     assert!(!out.exists(), "nothing is written: {text}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
+
+/// A module named like a ledger keyword is written with a trailing `_`, the citation keeps the Lean
+/// path, and the emitted tree reaches the file: one module named `Rat` does not refuse the tree.
+#[test]
+fn a_module_named_like_a_keyword_is_escaped_and_the_tree_reaches_it() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-keyword-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lean = root.join("lean");
+    std::fs::create_dir_all(&lean).expect("a scratch tree");
+    std::fs::write(lean.join("Rat.lean"), "lemma rat_decl : True := trivial\n")
+        .expect("the module");
+    let out = root.join("assumptions");
+    let (code, text) = run(&[
+        "gen",
+        "--lean",
+        &lean.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
+    assert!(wiring.ends_with("mod Rat_;\n"), "{wiring}");
+    let file = std::fs::read_to_string(out.join("lean/Rat_.ledger")).expect("the file");
+    assert!(file.contains("source: lean:Rat.rat_decl"), "{file}");
+    let (code, text) = run(&["structure", &out.join("main.ledger").display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("crate::lean::Rat_ = lean/Rat_.ledger"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}

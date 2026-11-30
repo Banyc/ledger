@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use crate::lean::{Mapped, Sort, Unmapped, declarations, signature};
+use crate::lean::{Mapped, Sort, Unread, declarations, signature};
 use crate::ledger::mapped;
 use crate::{Failure, Reason, emit};
 
@@ -77,25 +77,28 @@ fn each_number_type_maps_to_its_sort() {
 }
 
 #[test]
-fn a_binder_type_with_no_sort_skips_the_declaration() {
-    assert_eq!(
-        signature(" (α : Type) : True := trivial"),
-        Err(Unmapped::NoSort {
-            binder: "Type".to_owned()
-        })
-    );
-    assert_eq!(
-        signature(" (A : Matrix n m k) : True := trivial"),
-        Err(Unmapped::NoSort {
-            binder: "Matrix n m k".to_owned()
-        })
-    );
-    assert_eq!(
-        signature(" x : True := trivial"),
-        Err(Unmapped::NoSort {
-            binder: "x".to_owned()
-        })
-    );
+fn a_binder_type_that_is_not_a_proposition_is_the_opaque_sort() {
+    let mapped = sorts(" (α : Type) (A : Matrix n m k) (R : Type*) : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any, Sort::Any]);
+    assert_eq!(mapped.dropped, 0);
+    let mapped = sorts(" x y : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    let mapped = sorts(" [CommRing R] : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Any]);
+}
+
+#[test]
+fn a_binder_whose_type_is_inferred_is_the_opaque_sort() {
+    let mapped = sorts(" {z} (x) : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    assert_eq!(mapped.dropped, 0);
+}
+
+#[test]
+fn a_primed_name_and_a_strict_implicit_group_are_read() {
+    let mapped = sorts(" x' (h' : x < y) ⦃z⦄ : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Any, Sort::Any]);
+    assert_eq!(mapped.dropped, 1);
 }
 
 #[test]
@@ -117,10 +120,11 @@ fn a_declaration_with_no_binders_is_nullary() {
     let mapped = sorts(" : RiemannHypothesis := by trivial");
     assert_eq!(mapped.sorts, []);
     assert_eq!(mapped.dropped, 0);
-    assert!(matches!(
-        mapped_err(" := by trivial"),
-        Unmapped::AmbiguousSignature { .. }
-    ));
+    assert!(
+        mapped_err(" := by trivial")
+            .detail
+            .contains("no statement type")
+    );
 }
 
 #[test]
@@ -135,22 +139,37 @@ fn a_proposition_binder_is_a_dropped_hypothesis_not_a_sort() {
 }
 
 #[test]
-fn a_signature_that_cannot_be_read_is_ambiguous() {
-    assert!(matches!(
-        mapped_err(" (h : P\n : True := trivial"),
-        Unmapped::AmbiguousSignature { .. }
-    ));
-    assert!(matches!(
-        mapped_err(" := by trivial"),
-        Unmapped::AmbiguousSignature { .. }
-    ));
-    assert!(matches!(
-        mapped_err(" (f : ℕ → ℕ) : True := trivial"),
-        Unmapped::AmbiguousBinder { .. }
-    ));
+fn an_arrow_binder_is_a_dropped_hypothesis() {
+    let mapped = sorts(" (f : ℕ → ℕ) (g : R →+* S) {x : ℝ} : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Real]);
+    assert_eq!(mapped.dropped, 2);
 }
 
-fn mapped_err(rest: &str) -> Unmapped {
+#[test]
+fn a_signature_that_cannot_be_read_is_reported_not_guessed() {
+    assert!(
+        mapped_err(" (h : P\n : True := trivial")
+            .detail
+            .contains("no top-level")
+    );
+    assert!(
+        mapped_err(" := by trivial")
+            .detail
+            .contains("no statement type")
+    );
+    assert!(
+        mapped_err(" (x : ℕ] : True := trivial")
+            .detail
+            .contains("mismatched")
+    );
+    assert!(
+        mapped_err(" (h : True)) : True := trivial")
+            .detail
+            .contains("unbalanced")
+    );
+}
+
+fn mapped_err(rest: &str) -> Unread {
     signature(rest).expect_err("the signature is not mapped")
 }
 
@@ -239,14 +258,13 @@ fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
     .expect("the module");
     let out = root.join("assumptions");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
-    assert_eq!(report.declarations, 3);
-    assert_eq!(report.parameters, 2);
-    assert_eq!(report.hypotheses, 1);
+    assert_eq!(report.declarations, 5);
+    assert_eq!(report.parameters, 3);
+    assert_eq!(report.hypotheses, 2);
     assert_eq!(
         report.summary(),
-        "5 mod units, 3 files, 3 declarations, all attributed, 4 skipped: 1 already declared, 1 \
-         ambiguous binder, 1 binder type has no ledger sort, 1 not a ledger name; 1 hypothesis \
-         binder dropped"
+        "5 mod units, 3 files, 5 declarations, all attributed, 2 skipped: 1 already declared, 1 \
+         not a ledger name; 2 hypothesis binders dropped"
     );
     let text = std::fs::read_to_string(out.join("lean/New/Sorts.ledger")).expect("the file");
     assert!(text.contains("predicate tagged : Real -> Int\n"), "{text}");
@@ -254,9 +272,12 @@ fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
         text.contains("prove: all x0 in Real: all x1 in Z: tagged(x0, x1)"),
         "{text}"
     );
+    assert!(text.contains("predicate basis : Any\n"), "{text}");
+    assert!(text.contains("prove: all x0 in Any: basis(x0)"), "{text}");
+    assert!(text.contains("predicate function\n"), "{text}");
     assert!(
         text.starts_with(
-            "# Lean module New.Sorts, 1 declarations, all attributed, 2 skipped, 2 parameters, 1 \
+            "# Lean module New.Sorts, 3 declarations, all attributed, 3 parameters, 2 \
              hypotheses dropped."
         ),
         "{text}"
@@ -329,7 +350,6 @@ fn a_component_that_cannot_be_a_mod_name_writes_nothing() {
     for (name, file) in [
         ("spaced", "My Dir/Mod.lean"),
         ("dotted", "New/Main.v2.lean"),
-        ("keyword", "all/Mod.lean"),
     ] {
         let root = scratch(&format!("name-{name}"));
         let path = root.join("lean").join(file);
@@ -349,6 +369,71 @@ fn a_component_that_cannot_be_a_mod_name_writes_nothing() {
         assert!(!out.exists(), "{file}: nothing is written");
         std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
     }
+}
+
+#[test]
+fn a_module_named_like_a_ledger_keyword_takes_a_trailing_underscore() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-keyword-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lean = root.join("lean");
+    std::fs::create_dir_all(lean.join("Rat")).expect("a scratch tree");
+    for module in ["Int", "Rat", "Real", "Complex", "Set"] {
+        std::fs::write(
+            lean.join(format!("{module}.lean")),
+            format!("lemma {module}_decl : True := trivial\n"),
+        )
+        .expect("the module");
+    }
+    std::fs::write(lean.join("Rat/Sub.lean"), "lemma sub : True := trivial\n")
+        .expect("a module below a keyword directory");
+    let out = root.join("assumptions");
+    let report = emit(&lean, &out).expect("the tree is emitted");
+    assert_eq!(report.files, 6);
+    let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
+    assert_eq!(
+        wiring,
+        concat!(
+            "# The modules of lean: one `mod` per file and directory below it.\n",
+            "mod Complex_;\nmod Int;\nmod Rat_;\nmod Real_;\nmod Set;\n",
+        )
+    );
+    for (file, cited) in [
+        ("lean/Complex_.ledger", "lean:Complex.Complex_decl"),
+        ("lean/Int.ledger", "lean:Int.Int_decl"),
+        ("lean/Rat_.ledger", "lean:Rat.Rat_decl"),
+        ("lean/Real_.ledger", "lean:Real.Real_decl"),
+        ("lean/Set.ledger", "lean:Set.Set_decl"),
+        ("lean/Rat_/Sub.ledger", "lean:Rat.Sub.sub"),
+    ] {
+        let text = std::fs::read_to_string(out.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {error}"));
+        assert!(text.contains(&format!("source: {cited}")), "{file}: {text}");
+    }
+    let nested = std::fs::read_to_string(out.join("lean/Rat_/mod.ledger")).expect("below Rat");
+    assert!(nested.ends_with("mod Sub;\n"), "{nested}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// Two entries whose names are the same after the escape would be reached by one `mod` line, so the
+/// tree is refused instead of one file overwriting the other.
+#[test]
+fn two_entries_that_share_a_name_after_the_escape_are_refused() {
+    let root = scratch("escaped-collide");
+    std::fs::write(root.join("lean/Rat.lean"), "lemma rat : True := trivial\n")
+        .expect("the module");
+    std::fs::write(root.join("lean/Rat_.lean"), "lemma rat : True := trivial\n")
+        .expect("the module");
+    let out = root.join("assumptions");
+    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
+    assert!(
+        failure
+            .message()
+            .contains("one `mod` line cannot reach both"),
+        "{}",
+        failure.message()
+    );
+    assert!(!out.exists(), "nothing is written");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
 #[test]

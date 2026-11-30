@@ -2,12 +2,12 @@
 //! one root, and the pair of declarations that attributes one Lean declaration -- a `predicate`
 //! standing in for its statement and an `import` citing it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
 
-use crate::lean::{self, Module, Unmapped};
+use crate::lean::{self, Module, Unread};
 
 /// Why a tree could not be emitted: the output is not somewhere a declaration may stand, the Lean
 /// tree or the output could not be read or written, or the text written was refused by the parser or
@@ -30,14 +30,12 @@ impl Failure {
 }
 
 /// Why one declaration is not in the file its module emitted: its Lean name is not one a ledger
-/// file can write, another declaration already took the name, or its binders have no sort.
+/// file can write, another declaration already took the name, or its binders could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reason {
     Unnamable,
     Collision { name: String },
-    NoSort { binder: String },
-    AmbiguousBinder { binder: String },
-    AmbiguousSignature { detail: String },
+    Unreadable { detail: String },
 }
 
 impl Reason {
@@ -46,9 +44,7 @@ impl Reason {
         match self {
             Reason::Unnamable => "not a ledger name",
             Reason::Collision { .. } => "already declared",
-            Reason::NoSort { .. } => "binder type has no ledger sort",
-            Reason::AmbiguousBinder { .. } => "ambiguous binder",
-            Reason::AmbiguousSignature { .. } => "ambiguous signature",
+            Reason::Unreadable { .. } => "unreadable signature",
         }
     }
 
@@ -57,9 +53,7 @@ impl Reason {
         match self {
             Reason::Unnamable => self.category().to_owned(),
             Reason::Collision { name } => format!("maps to {name}, already declared here"),
-            Reason::NoSort { binder } => format!("{}: {binder}", self.category()),
-            Reason::AmbiguousBinder { binder } => format!("{}: {binder}", self.category()),
-            Reason::AmbiguousSignature { detail } => format!("{}: {detail}", self.category()),
+            Reason::Unreadable { detail } => format!("{}: {detail}", self.category()),
         }
     }
 }
@@ -168,7 +162,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     }
     for module in &modules {
         let file = file_of(module)?;
-        let path = out.join(SYSTEM).join(named(module));
+        let path = out.join(SYSTEM).join(named(module)?);
         check(&path, &file.text)?;
         planned.push((path, file.text));
         report.files += 1;
@@ -188,28 +182,58 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
 }
 
 /// The `mod` wiring of the whole tree: every directory below `<out>/lean`, against the names of the
-/// files and directories below it, in path order. A component that is not a ledger name cannot be a
-/// `mod` name, so the tree is refused here rather than emitted with a file nothing reaches.
+/// files and directories below it, in path order. A name no component can carry, or two entries
+/// that would share one name, refuses the tree rather than emitting a file nothing reaches.
 fn wiring(modules: &[Module]) -> Result<BTreeMap<String, Vec<String>>, Failure> {
-    let mut below: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut below: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for module in modules {
-        for (at, component) in module.components.iter().enumerate() {
-            if !is_name(component) {
-                return Err(Failure::Refused(format!(
-                    "{}: `{component}` cannot be a `mod` name, so no `mod` line could reach it",
-                    module.path()
-                )));
+        let mut directory: Vec<String> = Vec::new();
+        for component in &module.components {
+            let name = name_of(module, component)?;
+            let key = directory.join("/");
+            let entries = below.entry(key.clone()).or_default();
+            match entries.get(&name) {
+                Some(existing) if existing != component => {
+                    return Err(Failure::Refused(format!(
+                        "{}: `{component}` and `{existing}` below `{key}` are both written \
+                         `{name}`, so one `mod` line cannot reach both",
+                        module.path()
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    entries.insert(name.clone(), component.clone());
+                }
             }
-            below
-                .entry(module.components[..at].join("/"))
-                .or_default()
-                .insert(component.clone());
+            directory.push(name);
         }
     }
     Ok(below
         .into_iter()
-        .map(|(directory, names)| (directory, names.into_iter().collect()))
+        .map(|(directory, names)| (directory, names.into_keys().collect()))
         .collect())
+}
+
+/// The name one module component is written under, or `None` when no ledger name can carry it. A
+/// ledger keyword cannot be an identifier, so it takes a trailing `_`; the `source:` citation keeps
+/// the Lean path, which is what a reader looks up.
+fn mod_name(component: &str) -> Option<String> {
+    let name = if parse::lexeme::KEYWORDS.contains(&component) {
+        format!("{component}_")
+    } else {
+        component.to_owned()
+    };
+    is_name(&name).then_some(name)
+}
+
+/// A component no `mod` line can name refuses the tree, since no `mod` line reaches its file.
+fn name_of(module: &Module, component: &str) -> Result<String, Failure> {
+    mod_name(component).ok_or_else(|| {
+        Failure::Refused(format!(
+            "{}: `{component}` cannot be a `mod` name, so no `mod` line could reach it",
+            module.path()
+        ))
+    })
 }
 
 /// Whether a path component is one a `mod` line can name, and so one a file below it is reached by.
@@ -268,11 +292,11 @@ fn file_of(module: &Module) -> Result<Emitted, Failure> {
         };
         let binders = match &declaration.binders {
             Ok(binders) => binders,
-            Err(unmapped) => {
+            Err(unread) => {
                 skipped.push(Skip {
                     module: path.clone(),
                     declaration: declaration.name.clone(),
-                    reason: reason_of(unmapped),
+                    reason: reason_of(unread),
                 });
                 continue;
             }
@@ -316,17 +340,9 @@ fn file_of(module: &Module) -> Result<Emitted, Failure> {
     })
 }
 
-fn reason_of(unmapped: &Unmapped) -> Reason {
-    match unmapped {
-        Unmapped::NoSort { binder } => Reason::NoSort {
-            binder: binder.clone(),
-        },
-        Unmapped::AmbiguousBinder { binder } => Reason::AmbiguousBinder {
-            binder: binder.clone(),
-        },
-        Unmapped::AmbiguousSignature { detail } => Reason::AmbiguousSignature {
-            detail: detail.clone(),
-        },
+fn reason_of(unread: &Unread) -> Reason {
+    Reason::Unreadable {
+        detail: unread.detail.clone(),
     }
 }
 
@@ -381,16 +397,20 @@ fn header(
     )
 }
 
-/// The path one module's file is written at. The `.lean` is replaced, not the last extension: a
-/// module `Main.v2` and a module `Main` are two files, and neither overwrites the other.
-fn named(module: &Module) -> PathBuf {
+/// The path one module's file is written at, under the names its `mod` lines carry. The `.lean` is
+/// replaced, not the last extension: a module `Main.v2` and a module `Main` are two files, and
+/// neither overwrites the other.
+fn named(module: &Module) -> Result<PathBuf, Failure> {
     let (stem, directories) = module
         .components
         .split_last()
         .expect("a module has a file name");
-    let mut path: PathBuf = directories.iter().map(String::as_str).collect();
-    path.push(format!("{stem}.ledger"));
-    path
+    let mut path = PathBuf::new();
+    for component in directories {
+        path.push(name_of(module, component)?);
+    }
+    path.push(format!("{}.ledger", name_of(module, stem)?));
+    Ok(path)
 }
 
 fn write(path: &Path, text: &str) -> Result<(), Failure> {

@@ -21,7 +21,7 @@ impl Module {
 /// One declaration: its Lean name and what its binders say about the statement.
 pub struct Declaration {
     pub name: String,
-    pub binders: Result<Mapped, Unmapped>,
+    pub binders: Result<Mapped, Unread>,
 }
 
 /// The sorts a declaration's parameter binders take, and how many hypothesis binders were dropped.
@@ -31,13 +31,15 @@ pub struct Mapped {
     pub dropped: usize,
 }
 
-/// A ledger number sort, which is the only kind of Lean binder type the generator can carry.
+/// A ledger sort a binder type denotes: one of the four number sorts, or the opaque sort that names
+/// a parameter of a type the generator does not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sort {
     Int,
     Rat,
     Real,
     Complex,
+    Any,
 }
 
 impl Sort {
@@ -48,6 +50,7 @@ impl Sort {
             Sort::Rat => "Rat",
             Sort::Real => "Real",
             Sort::Complex => "Complex",
+            Sort::Any => "Any",
         }
     }
 
@@ -58,18 +61,17 @@ impl Sort {
             Sort::Rat => "Rat",
             Sort::Real => "Real",
             Sort::Complex => "Complex",
+            Sort::Any => "Any",
         }
     }
 }
 
-/// Why a declaration's binders did not become a predicate of known arity: a type is neither a
-/// ledger sort nor a proposition, a type may be a function or an implication, or the signature
-/// itself could not be read.
+/// Why a declaration's binders did not map: the text before the statement's `:` is not a list of
+/// binder groups — a group is unbalanced, a `:=` stands before any type, or no top-level `:` closes
+/// the signature — so neither an arity nor a hypothesis count can be claimed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Unmapped {
-    NoSort { binder: String },
-    AmbiguousBinder { binder: String },
-    AmbiguousSignature { detail: String },
+pub struct Unread {
+    pub detail: String,
 }
 
 /// Every `.lean` file under `root`, in path order, so one tree in gives one tree out.
@@ -134,32 +136,38 @@ fn declared(line: &str) -> Option<&str> {
 }
 
 /// The binders of one declaration, from the end of its name to its top-level `:`. A binder whose
-/// type is a ledger sort is a parameter; one whose type is a proposition is a dropped hypothesis;
-/// anything else is reported rather than guessed.
-pub(crate) fn signature(rest: &str) -> Result<Mapped, Unmapped> {
+/// type is a ledger sort is a parameter of that sort; one whose type is a proposition is a dropped
+/// hypothesis; any other type, written or inferred, is a parameter of the opaque sort.
+pub(crate) fn signature(rest: &str) -> Result<Mapped, Unread> {
     let bytes = rest.as_bytes();
     let mut depth = 0usize;
     let mut colon = None;
     let mut i = 0;
     while i < bytes.len() {
-        match bytes[i] {
-            b'(' | b'{' | b'[' => depth += 1,
-            b')' | b'}' | b']' => {
-                if depth == 0 {
-                    return Err(ambiguous("unbalanced binder delimiter"));
-                }
-                depth -= 1;
+        if let Some(open) = opening(bytes, i) {
+            depth += 1;
+            i += open.len();
+            continue;
+        }
+        if let Some(close) = closing_at(bytes, i) {
+            if depth == 0 {
+                return Err(unread("unbalanced binder delimiter"));
             }
+            depth -= 1;
+            i += close.len();
+            continue;
+        }
+        match bytes[i] {
             b':' if depth == 0 => {
                 if bytes.get(i + 1) == Some(&b'=') {
-                    return Err(ambiguous("no statement type before `:=`"));
+                    return Err(unread("no statement type before `:=`"));
                 }
                 colon = Some(i);
                 break;
             }
             b'\n' if depth == 0 => {
                 if blank_line_after(bytes, i + 1) {
-                    return Err(ambiguous("no top-level `:` before the body"));
+                    return Err(unread("no top-level `:` before the body"));
                 }
             }
             b'-' if depth == 0 && bytes.get(i + 1) == Some(&b'-') => {
@@ -170,7 +178,7 @@ pub(crate) fn signature(rest: &str) -> Result<Mapped, Unmapped> {
             }
             b'/' if depth == 0 && bytes.get(i + 1) == Some(&b'-') => {
                 let Some(end) = rest[i + 2..].find("-/") else {
-                    return Err(ambiguous("unclosed block comment"));
+                    return Err(unread("unclosed block comment"));
                 };
                 i += end + 4;
                 continue;
@@ -180,9 +188,39 @@ pub(crate) fn signature(rest: &str) -> Result<Mapped, Unmapped> {
         i += 1;
     }
     let Some(colon) = colon else {
-        return Err(ambiguous("no top-level `:`"));
+        return Err(unread("no top-level `:`"));
     };
     binders(&rest[..colon])
+}
+
+/// The delimiter pairs a binder group can be written with: explicit `(…)`, implicit `{…}`,
+/// instance `[…]`, and Lean's strict-implicit `⦃…⦄`. One table, so the scan and the group reader
+/// cannot disagree about which characters open and close a group.
+const DELIMITERS: [(&str, &str); 4] = [("(", ")"), ("{", "}"), ("[", "]"), ("⦃", "⦄")];
+
+/// The opening delimiter that starts at `at`, if one does.
+fn opening(bytes: &[u8], at: usize) -> Option<&'static str> {
+    DELIMITERS
+        .iter()
+        .find(|(open, _)| bytes[at..].starts_with(open.as_bytes()))
+        .map(|(open, _)| *open)
+}
+
+/// The closing delimiter that starts at `at`, if one does.
+fn closing_at(bytes: &[u8], at: usize) -> Option<&'static str> {
+    DELIMITERS
+        .iter()
+        .find(|(_, close)| bytes[at..].starts_with(close.as_bytes()))
+        .map(|(_, close)| *close)
+}
+
+/// The closing delimiter that matches `open`.
+fn closing(open: &str) -> &'static str {
+    DELIMITERS
+        .iter()
+        .find(|(candidate, _)| *candidate == open)
+        .map(|(_, close)| *close)
+        .expect("a delimiter has a close")
 }
 
 /// Whether the text from `at` begins a line that is empty or only the end of the file.
@@ -194,9 +232,9 @@ fn blank_line_after(bytes: &[u8], at: usize) -> bool {
     i >= bytes.len() || bytes[i] == b'\n'
 }
 
-/// Walk the binder region and collect each group's contribution. An explicit `(…)`, implicit `{…}`
-/// and instance `[…]` group all count, in the order they are written.
-fn binders(region: &str) -> Result<Mapped, Unmapped> {
+/// Walk the binder region and collect each group's contribution. An explicit `(…)`, implicit `{…}`,
+/// instance `[…]` and strict-implicit `⦃…⦄` group all count, in the order they are written.
+fn binders(region: &str) -> Result<Mapped, Unread> {
     let bytes = region.as_bytes();
     let mut mapped = Mapped {
         sorts: Vec::new(),
@@ -204,6 +242,17 @@ fn binders(region: &str) -> Result<Mapped, Unmapped> {
     };
     let mut i = 0;
     while i < bytes.len() {
+        if let Some(open) = opening(bytes, i) {
+            let (inner, after) = group(region, i)?;
+            match binder(inner, open)? {
+                Binder::Parameters { sort, count } => {
+                    mapped.sorts.extend(std::iter::repeat_n(sort, count));
+                }
+                Binder::Hypotheses(count) => mapped.dropped += count,
+            }
+            i = after;
+            continue;
+        }
         match bytes[i] {
             b if b.is_ascii_whitespace() => i += 1,
             b'-' if bytes.get(i + 1) == Some(&b'-') => {
@@ -213,35 +262,20 @@ fn binders(region: &str) -> Result<Mapped, Unmapped> {
             }
             b'/' if bytes.get(i + 1) == Some(&b'-') => {
                 let Some(end) = region[i + 2..].find("-/") else {
-                    return Err(ambiguous("unclosed block comment"));
+                    return Err(unread("unclosed block comment"));
                 };
                 i += end + 4;
             }
-            b'(' | b'{' | b'[' => {
-                let close = match bytes[i] {
-                    b'(' => b')',
-                    b'{' => b'}',
-                    _ => b']',
-                };
-                let (inner, after) = group(region, i, close)?;
-                match binder(inner, bytes[i])? {
-                    Binder::Parameters { sort, count } => {
-                        mapped.sorts.extend(std::iter::repeat_n(sort, count));
-                    }
-                    Binder::Hypotheses(count) => mapped.dropped += count,
-                }
-                i = after;
-            }
             _ => {
-                if let Some(end) = bare_binder(&region[i..]) {
-                    return Err(Unmapped::NoSort {
-                        binder: excerpt(&region[i..i + end]),
-                    });
-                }
-                return Err(ambiguous(&format!(
-                    "`{}` is not a binder group",
-                    excerpt(&region[i..])
-                )));
+                let Some(end) = bare_binder(&region[i..]) else {
+                    return Err(unread(&format!(
+                        "`{}` is not a binder group",
+                        excerpt(&region[i..])
+                    )));
+                };
+                // A name with no group writes no type, so its type is inferred: `Any`.
+                mapped.sorts.push(Sort::Any);
+                i += end;
             }
         }
     }
@@ -249,30 +283,33 @@ fn binders(region: &str) -> Result<Mapped, Unmapped> {
 }
 
 /// The text between the opening delimiter at `start` and its matching close.
-fn group(region: &str, start: usize, close: u8) -> Result<(&str, usize), Unmapped> {
+fn group(region: &str, start: usize) -> Result<(&str, usize), Unread> {
     let bytes = region.as_bytes();
+    let open = opening(bytes, start).expect("a group starts with an opening delimiter");
+    let close = closing(open);
+    let inner = start + open.len();
     let mut depth = 0usize;
-    let mut i = start;
+    let mut i = inner;
     while i < bytes.len() {
-        match bytes[i] {
-            b'(' | b'{' | b'[' => depth += 1,
-            b')' | b'}' | b']' => {
-                if depth == 0 {
-                    return Err(ambiguous("unbalanced binder delimiter"));
+        if let Some(nested) = opening(bytes, i) {
+            depth += 1;
+            i += nested.len();
+            continue;
+        }
+        if let Some(found) = closing_at(bytes, i) {
+            if depth == 0 {
+                if found != close {
+                    return Err(unread("mismatched binder delimiter"));
                 }
-                depth -= 1;
-                if depth == 0 {
-                    if bytes[i] != close {
-                        return Err(ambiguous("mismatched binder delimiter"));
-                    }
-                    return Ok((&region[start + 1..i], i + 1));
-                }
+                return Ok((&region[inner..i], i + found.len()));
             }
-            _ => {}
+            depth -= 1;
+            i += found.len();
+            continue;
         }
         i += 1;
     }
-    Err(ambiguous("unclosed binder group"))
+    Err(unread("unclosed binder group"))
 }
 
 /// What one binder group contributes: an arity of one sort, or dropped hypotheses.
@@ -281,74 +318,65 @@ enum Binder {
     Hypotheses(usize),
 }
 
-/// Classify one binder group: `open` is the delimiter that introduced it.
-fn binder(inner: &str, open: u8) -> Result<Binder, Unmapped> {
-    if open == b'[' {
-        return hypothesis_or_ambiguous(inner);
+/// Classify one binder group: `open` is the delimiter that introduced it. An instance binder
+/// carries its type as the whole group, since Lean writes no `:` there; any other group carries
+/// `names : type`, or `names` alone, whose type is inferred.
+fn binder(inner: &str, open: &str) -> Result<Binder, Unread> {
+    if open == "[" {
+        return Ok(classified(inner.trim(), 1));
     }
-    let Some(colon) = top_level_colon(inner) else {
-        return hypothesis_or_ambiguous(inner);
-    };
-    let names = inner[..colon].trim();
-    if names.is_empty() {
-        return Err(ambiguous("binder group has no name"));
+    match top_level_colon(inner) {
+        Some(colon) => {
+            let names = names(&inner[..colon])?;
+            Ok(classified(inner[colon + 1..].trim(), names))
+        }
+        None => {
+            let names = names(inner)?;
+            Ok(classified("", names))
+        }
     }
-    let names: Vec<&str> = names.split_whitespace().collect();
+}
+
+/// How many binders a group names, in the text before its `:` or its whole body when it writes no
+/// type.
+fn names(text: &str) -> Result<usize, Unread> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(unread("binder group has no name"));
+    }
+    let names: Vec<&str> = text.split_whitespace().collect();
     if names
         .iter()
         .any(|name| name.contains(['(', ')', '{', '}', '[', ']', ':']))
     {
-        return Err(ambiguous("binder names are not identifiers"));
+        return Err(unread("binder names are not identifiers"));
     }
-    let ty = inner[colon + 1..].trim();
-    let sort = match sort_of(ty) {
-        Some(sort) => Some(sort),
-        None => match proposition(ty) {
-            Proposition::Yes => None,
-            Proposition::No => {
-                return Err(Unmapped::NoSort {
-                    binder: excerpt(ty),
-                });
-            }
-            Proposition::Ambiguous => {
-                return Err(Unmapped::AmbiguousBinder {
-                    binder: excerpt(ty),
-                });
-            }
-        },
-    };
-    Ok(match sort {
-        Some(sort) => Binder::Parameters {
-            sort,
-            count: names.len(),
-        },
-        None => Binder::Hypotheses(names.len()),
-    })
+    Ok(names.len())
 }
 
-/// An instance binder carries its type as the whole group, since Lean writes no `:` there.
-fn hypothesis_or_ambiguous(inner: &str) -> Result<Binder, Unmapped> {
-    let ty = inner.trim();
-    if sort_of(ty).is_some() {
-        return Err(ambiguous("a sort in an instance binder"));
+/// One binder group's contribution from its type text: a number sort is arity, a proposition is a
+/// dropped hypothesis, and any other type — including none at all, so an inferred one — is the
+/// opaque sort. A default value written after `:=` is not part of the type.
+fn classified(ty: &str, count: usize) -> Binder {
+    let ty = ty.split_once(":=").map_or(ty, |(ty, _)| ty.trim());
+    if let Some(sort) = sort_of(ty) {
+        return Binder::Parameters { sort, count };
     }
-    match proposition(ty) {
-        Proposition::Yes => Ok(Binder::Hypotheses(1)),
-        Proposition::No => Err(Unmapped::NoSort {
-            binder: excerpt(ty),
-        }),
-        Proposition::Ambiguous => Err(Unmapped::AmbiguousBinder {
-            binder: excerpt(ty),
-        }),
+    if is_proposition(ty) {
+        return Binder::Hypotheses(count);
+    }
+    Binder::Parameters {
+        sort: Sort::Any,
+        count,
     }
 }
 
 /// The length of an unparenthesized binder name at the start of `text`, which Lean writes without
-/// a type: the type is inferred, so it is no ledger sort.
+/// a type: the type is inferred, so it is the opaque sort.
 fn bare_binder(text: &str) -> Option<usize> {
     let mut end = 0;
     for (at, c) in text.char_indices() {
-        if c.is_alphanumeric() || c == '_' || c == '.' {
+        if c.is_alphanumeric() || c.is_numeric() || matches!(c, '_' | '.' | '\'' | '!' | '?') {
             end = at + c.len_utf8();
         } else {
             break;
@@ -363,11 +391,18 @@ fn top_level_colon(inner: &str) -> Option<usize> {
     let mut depth = 0usize;
     let mut i = 0;
     while i < bytes.len() {
-        match bytes[i] {
-            b'(' | b'{' | b'[' => depth += 1,
-            b')' | b'}' | b']' => depth = depth.saturating_sub(1),
-            b':' if depth == 0 => return Some(i),
-            _ => {}
+        if let Some(open) = opening(bytes, i) {
+            depth += 1;
+            i += open.len();
+            continue;
+        }
+        if let Some(close) = closing_at(bytes, i) {
+            depth = depth.saturating_sub(1);
+            i += close.len();
+            continue;
+        }
+        if bytes[i] == b':' && depth == 0 {
+            return Some(i);
         }
         i += 1;
     }
@@ -392,37 +427,16 @@ fn sort_of(ty: &str) -> Option<Sort> {
     }
 }
 
-/// Whether a non-sort binder type reads as a proposition, as a function type, or as neither.
-enum Proposition {
-    Yes,
-    No,
-    Ambiguous,
-}
-
-/// The textual marks that only a proposition carries.
+/// The textual marks that only a proposition carries. A binder whose type carries one is a
+/// hypothesis about its arguments, and is dropped from the arity.
 const PROPOSITION_MARKS: [&str; 18] = [
     "=", "<", ">", "≤", "≥", "≠", "∣", "∈", "⊆", "→", "↔", "∧", "∨", "¬", "True", "False",
     "Nonempty", "Exists",
 ];
 
-fn proposition(ty: &str) -> Proposition {
-    let arrow = ty.contains('→');
-    let marked = PROPOSITION_MARKS.iter().any(|mark| ty.contains(mark)) || head_is_predicate(ty);
-    match (arrow, marked) {
-        (true, true) if has_non_arrow_mark(ty) => Proposition::Yes,
-        (true, _) => Proposition::Ambiguous,
-        (false, true) => Proposition::Yes,
-        (false, false) => Proposition::No,
-    }
-}
-
-/// The proposition marks other than the arrow itself, which alone does not settle a binder.
-fn has_non_arrow_mark(ty: &str) -> bool {
-    PROPOSITION_MARKS
-        .iter()
-        .filter(|mark| **mark != "→")
-        .any(|mark| ty.contains(mark))
-        || head_is_predicate(ty)
+/// Whether a binder type reads as a proposition.
+fn is_proposition(ty: &str) -> bool {
+    PROPOSITION_MARKS.iter().any(|mark| ty.contains(mark)) || head_is_predicate(ty)
 }
 
 /// A predicate name convention: `IsNat`, `NeZero`, and their kin read as propositions.
@@ -452,8 +466,8 @@ fn excerpt(text: &str) -> String {
     out
 }
 
-fn ambiguous(detail: &str) -> Unmapped {
-    Unmapped::AmbiguousSignature {
+fn unread(detail: &str) -> Unread {
+    Unread {
         detail: detail.to_owned(),
     }
 }
