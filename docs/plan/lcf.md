@@ -54,7 +54,7 @@ kernel's; no user writes it.
   `tests/notes/arithmetic/real.ledger` the `1` of `x + 1` at `:15` is emitted `(1 : ℝ)`, and the `1`
   of the step at `:18` is emitted `(1 : ℚ)`.
 - The number sorts map to Mathlib: `Int` to `ℤ`, `Rat` to `ℚ`, `Real` to `ℝ`, `Complex` to `ℂ`,
-  `Set T` to `Set T`, and the four set constants to `Set.univ` at their sorts, because `z_in`
+  `Set T` to `Set T`, and the five set constants to `Set.univ` at their sorts, because `z_in`
   concludes `t in Z` from no premise at all (`kernel/src/rules/sets.rs:64`). The surface `Real` is the
   complete ordered field there, so analysis is *statable* in a certified file, but no certified proof
   is required to use it.
@@ -124,8 +124,9 @@ kernel's; no user writes it.
 | `parse` | the frozen surface grammar | reading | reading |
 | `ast` | terms, formulas, declarations | — | — |
 | `kernel::{env,subst,sort}` | unfolding, substitution, the sorted elaboration | yes | yes: they fix the terms and the coercions the translation sees |
-| `kernel::{block,schedule}` | what a block opens with, the scope it binds and where it ends, and the order a file's declarations take | yes | yes: the emitter binds a block's scope and writes a file in that order |
-| `kernel::check` | the replay: frames, scope, the primitive gate | yes | run for the audit's `backend:` field and never as the certificate; a step it refuses is a step `certify` may still accept |
+| `kernel::{block,schedule}` | what a block opens with, the step-number frame and `let` scope it binds, where it ends, and the order a file's declarations take | yes | yes: the emitter binds a block's scope and frame and writes a file in that order |
+| `kernel::check` | the step replay and the primitive gate | yes | the replay runs for the audit's `backend:` field and never as the certificate; a step it refuses is a step `certify` may still accept |
+| `kernel::primitives` | the primitive registry, and the audit's unbacked, backed and attributed classification | yes | yes for the audit's counts, never for the certificate |
 | `kernel::rules` | `ast::Rule::ALL` | yes | no; replaced by tactics |
 | `certify` | statement translation, tactics, Lean emission, the runner | absent | the translation, the emission and the runner's reading of Lean's answer |
 | Lean elaborator | emitted text to a term | absent | the type, in both versions |
@@ -134,9 +135,13 @@ kernel's; no user writes it.
 | Mathlib | the number tower and set theory | absent | pinned |
 | `modules`, `cli` | paths and printing | — | — |
 
-`certify` may see `ast`, `parse`, `modules` and `kernel::{check,env,subst,sort,block,schedule}`, and
-may not see `kernel::rules`. `kernel::check` is called to fill the audit's `backend:` field and for
-nothing else: no step is accepted or refused on the replay's word. `kernel::rules` becomes
+`certify` may see `ast`, `parse`, `modules` and
+`kernel::{check,env,subst,sort,block,schedule,primitives}`, and may not see `kernel::rules`.
+`kernel::check`'s step replay is called to fill the audit's `backend:` field and for nothing else:
+no step is accepted or refused on the replay's word. The declaration gate is not that replay, and
+`certify` shares it: `env` checks a signature and a name's ownership, `schedule` orders the
+declarations, and `under_assumptions` confines a symbol, predicate or import, so a declaration
+`check` refuses is a declaration `certify` refuses. `kernel::rules` becomes
 `pub(crate)`, which is the pin: the compiler refuses the edge, and a rule keeps one authority, so the
 two backends cannot share a bug it would take two reviews to find. The block contract is not a rule:
 `expectations` and `conclusion` (`rules/blocks.rs`) decide what a block must open with and end at,
@@ -147,8 +152,13 @@ that derivation duplicated would fix the sorts the translation emits, which is t
 kernel cannot catch. The derivation is the two arms of `Checker::block_rule` and `Checker::nested_scoped`
 that bind the variable: `Intro` at `element(set)` and `Witness` at `element(bind.set)` after
 `witness_name`. Those arms move as one `block::open` over a `&mut Sorts` and an `&Env`, so `check`
-calls it at both sites and no caller composes the bind itself. The declaration order is the same kind
-of shared authority: `schedule` (`check.rs`) decides which declaration comes first, `certify` must
+calls it at both sites and no caller composes the bind itself. The frame around those arms moves with
+them: the step-number map that says which statement each number names and which are in scope, the
+`let`/`Env` scope a block opens and closes, and the `owned`/`claimed` refusal of a bound name. A
+`well_ordering(k, bound)`, a `duality` and a `set_ext` read the cited fact's shape and terms, not
+only its Lean name, so a frame duplicated in `certify` would build a term from the wrong statement;
+one `block::frame` over the same `&mut Sorts` and `&Env` gives both backends that map. The declaration
+order is the same kind of shared authority: `schedule` (`check.rs`) decides which declaration comes first, `certify` must
 write a file's declarations in
 that order because Lean has no forward reference, and it moves to `crates/kernel/src/schedule.rs`
 beside it. `tests/machinery/forward.ledger` cites `Nonneg_of_subset` above the line that declares
@@ -172,8 +182,11 @@ refuses the shapes Translation names instead, and either outcome costs a proof a
 rather than the replay and its rule functions.
 
 `certify` may accept a step `check` refuses. Lean's tactics are stronger than the one-variable linear
-oracle; that is allowed and the audit prints `backend: certify` for it. `certify` may not accept a
-step whose translation or certificate is missing. A file in the release set that `check` accepts and
+oracle; that is allowed and the audit prints `backend: certify` for it. A declaration is not a step:
+the declaration gate is shared, so `certify` refuses a symbol, predicate, import or definition the
+gate refuses, and a lemma the gate refuses for its name, parameters or premises; it may still accept
+a lemma whose only refusal was a step. `certify` may not accept a step whose translation or
+certificate is missing. A file in the release set that `check` accepts and
 `certify` refuses is a defect in one of the two — the replay over-accepted or `certify` under-proves —
 and never a waiver; none of the refusals Translation names stands in `lib/` or `assumptions/`, so
 none excuses one. A lemma whose audit says `backend: check` alone carries no released claim at
@@ -408,7 +421,7 @@ kernel is a proof in the sense a release may cite.
 
 | stage | buys | files | acceptance |
 | --- | --- | --- | --- |
-| K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json}`, `crates/kernel/src/{lib,block,schedule,check,env}.rs` (the 12 `rules::Expectation` reads follow the re-export, `Opening`, `open`, `witness_name` and `escapes` move out, and `well_sorted` and `sort_of` take the recorder), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
+| K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract, the frame and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json,Test/Defs.lean}`, `crates/kernel/src/{lib,block,schedule,check,env}.rs` (the 12 `rules::Expectation` reads follow the re-export, `Opening`, `open`, `witness_name`, `escapes`, `Frame` and `owned`/`claimed` move out, and `well_sorted` and `sort_of` take the recorder), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
 | K2 | the propositional, quantifier and set-theoretic tactics, `hypothesis`, `eq_refl`, `eq_subst`, `set_ext`, `ex_falso`, `classical` and `duality`; the Lean runner, which reads the pin files and maps Lean's message to the step that failed, so `certify` invokes Lean | `crates/certify/src/{lib,lean}.rs`, `crates/certify/src/tactics/{mod,connectives,quantifiers,blocks,sets,structure,equality}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
 | K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/tactics/mod.rs` (the arithmetic dispatch arms) | every file under `lib/` certifies, `induction.ledger`'s `well_ordering` step and `lib/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
 | K4 | `from:` on `predicate` and `symbol`, `Any` in the translation, and `primitives --certify` with its `unbacked` count | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/parse/tests/roundtrip.rs`, `crates/certify/src/{translate,emit}.rs`, `crates/cli/src/main.rs`, `crates/cli/src/output.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | a backed predicate certifies; an unbacked one prints `unbacked`; a `from:` under a system other than `lean`, with no `--lean-root`, or naming a module `--lean-root` has not built, is refused by `certify`; a definition of the wrong arity or sort fails Lean's elaboration under the declaration's line; `tests/machinery` certifies, `opaque_sort.ledger` included; the roundtrip test asserts the printed clause, which a dropped clause fails |
@@ -445,9 +458,10 @@ Lean runs in the same stage that first calls it.
 | component | `check` | `certify` | why |
 | --- | --- | --- | --- |
 | `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
-| `kernel::check` | trusted | untrusted: called only to fill the audit's `backend:` field | the replay fixes scope, the frame and which rule a line cites |
+| `kernel::check` | trusted | untrusted: its step replay is called only to fill the audit's `backend:` field | the replay fixes which rule a line cites; its declaration gate is `env`, `schedule` and `under_assumptions`, shared with `certify` |
 | `kernel::{env,subst,sort}` | trusted | trusted | the unfolding and the coercions decide the term |
-| `kernel::{block,schedule}` | trusted | trusted | the block scope and the declaration order decide the terms and the order the translation sees |
+| `kernel::{block,schedule}` | trusted | trusted | the frame, the block scope and the declaration order decide the terms and the order the translation sees |
+| `kernel::primitives` | trusted | trusted for the audit's unbacked, backed and attributed counts | `stood_on` and `declared` decide what the gate reads, and a second count would be a second authority |
 | `arith`, `rat_arith`, `ring` | trusted oracles | `omega`, `linarith`, `ring` and `nlinarith` | the certificate is checked |
 | `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Mathlib's `Nat.find` and `Classical.decPred`, Lean's `omega`; classical, hence noncomputable |
 | `symbol`, `predicate` without `from:` | trusted | trusted axioms | nothing defines them |
@@ -470,12 +484,14 @@ files declare.
 
 ## Acceptance
 
-- Every existing fixture parses and checks under `check`, `assumptions/` included, but for
-  `The_embedded_rat_rewrites`, which K5 restates at one sort: the eighteen predicates and three
-  symbols under `assumptions/` stay unbacked — ten predicates in `riemann.ledger`, three symbols and
-  three predicates in `lean/Statements.ledger`, five predicates in `lean/Main.ledger` — and `certify`
-  emits an axiom for each; the ten imports of `riemann.ledger` and the five of `lean/Main.ledger` are
-  a Lean axiom each as well, and the two counts keep the kinds apart.
+- Every existing fixture parses and checks under `check`, `assumptions/` included;
+  `The_embedded_rat_rewrites` is the one lemma K5 restates at one sort, because `certify` refuses its
+  cross-sort `eq_subst`.
+- `assumptions/main.ledger` certifies: its eighteen predicates and three symbols stay unbacked — ten
+  predicates in `riemann.ledger`, three symbols and three predicates in `lean/Statements.ledger`, five
+  predicates in `lean/Main.ledger` — and `certify` emits an axiom for each; the ten imports of
+  `riemann.ledger` and the five of `lean/Main.ledger` are a Lean axiom each as well, the audit prints
+  `unbacked: 21` and `attributed: 15`, and `#print axioms` on a lemma that reaches one lists it.
 - Every fixture under `lib/` and `tests/notes/` certifies, the restated lemma included; a copy with
   one step's formula changed fails `certify`.
 - For each tactic, a fixture that is accepted and a mutation of that fixture that is refused.
@@ -485,7 +501,8 @@ files declare.
   the test.
 - A `from:` under a system other than `lean`, with no `--lean-root`, or naming a module that root has
   not built, is refused by `certify`, which is the only mode that resolves one; a definition of the
-  wrong arity or sort fails Lean's elaboration under the declaration's line.
+  wrong arity or sort fails Lean's elaboration under the declaration's line. The pin package carries
+  the test definitions the backed and ill-typed cases name, so the test needs no other tree.
 - `ledger check` on every fixture the tree accepts still exits `0`; `ledger check --audit` still
   prints the primitives and premises it prints today.
 - Two `--emit-lean` runs write identical bytes, and the emitted tree is emitted in path order.
@@ -503,7 +520,8 @@ files declare.
   test per constructor, a substitution test, a mutation test, and no environment or tactic inside the
   translation.
 - Emission can drift from the surface as the grammar grows. Mitigation: the grammar is frozen but for
-  `from:`; a new constructor is a new translation case and a new test in the same change.
+  `from:` and the `Any` inherited from `next/translate`; a new constructor is a new translation case
+  and a new test in the same change.
 - The two backends can disagree, and a reader can take one for the other. Mitigation: `certify
   --audit` prints the backend per lemma, and the release gate requires `certify`.
 - `from:` ties a predicate to a definition in a tree outside this repository. Mitigation: the tree
@@ -514,7 +532,8 @@ files declare.
 
 ## Toolchain, CI and refusals
 
-- Three files, not one, under `crates/certify/lean/`: `lean-toolchain` names Lean v4.35.0,
+- Three pin files, not one, under `crates/certify/lean/`, beside the `Test/Defs.lean` fixture:
+  `lean-toolchain` names Lean v4.35.0,
   `lakefile.toml` requires Mathlib at `56a005855ea17e0b0958f73ec801ae140b0a1679`, and
   `lake-manifest.json` holds that requirement resolved, with the dependencies it brings — the commit
   `docs/resume/lean-translation.md` measured. A toolchain file alone does not pin Mathlib, a Mathlib
