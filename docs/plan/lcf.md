@@ -232,7 +232,8 @@ step is accepted by `check` and refused by `certify`:
 `Real` premise, and no `rw` relates `(1/2 : ℚ)` to `(1/2 : ℝ)`. K5 restates that lemma at one sort.
 The direction is a refusal, never a wrong theorem.
 
-A declaration is more than a formula: `given n: F` becomes a Lean hypothesis, `let` is unfolded
+A declaration is more than a formula: a value parameter becomes a binder on the emitted theorem, at
+the sort the elaboration gave it, `given n: F` becomes a Lean hypothesis, `let` is unfolded
 before translation like any other `def`, and `by Lemma(...)` becomes the Lean theorem with its
 parameters applied — a value parameter as its translated term, a predicate parameter as the lambda
 below — and then the cited premises in the cited order: an arity-one argument is `fun x => F*` at
