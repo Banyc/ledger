@@ -18,47 +18,55 @@ use super::{
 };
 use crate::translate::{self, Collected, Ctx};
 
-/// The elaborated binders of each lemma already emitted in this file, so a citation applies the
-/// theorem at the sorts its declaration fixed.
+/// The elaborated sort of each parameter of every lemma already emitted in this file. The kernel's
+/// `Signature` holds a parameter's name, kind and arity and no sort, so a declaration's sorts live
+/// here and nowhere else.
 #[derive(Default)]
 pub(super) struct Signatures {
-    lemmas: BTreeMap<String, Vec<Binder>>,
+    lemmas: BTreeMap<String, BTreeMap<String, Elaborated>>,
 }
 
 #[derive(Clone)]
-struct Binder {
-    name: String,
-    kind: BinderKind,
+enum Elaborated {
+    /// The sort the declaration fixed for a value parameter.
+    Value(Sort),
+    /// The sorts it applied each argument of a predicate parameter at, `None` where it never did.
+    Predicate(Vec<Option<Sort>>),
 }
 
-#[derive(Clone)]
-enum BinderKind {
-    /// The sort the declaration fixed, or `None` for a lemma emitted by another module.
-    Value(Option<Sort>),
-    Predicate {
-        arity: usize,
-        arguments: Vec<Option<Sort>>,
-    },
-}
-
-impl Binder {
-    fn of(param: &Param, scope: &Scope, collected: &Collected, sorts: &mut Sorts) -> Binder {
-        match param {
-            Param::Value(name) => Binder {
-                name: name.clone(),
-                kind: BinderKind::Value(scope.sort(name).map(|sort| sorts.find(sort))),
-            },
-            Param::Predicate { name, arity } => Binder {
-                name: name.clone(),
-                kind: BinderKind::Predicate {
-                    arity: *arity,
-                    arguments: collected
-                        .parameter_sorts(name)
-                        .map(<[Option<Sort>]>::to_vec)
-                        .unwrap_or_else(|| vec![None; *arity]),
-                },
-            },
+impl Signatures {
+    /// What the declaration fixed about each of its parameters: the scope it bound them in and the
+    /// sorts its translation collected.
+    fn record(&mut self, lemma: &Lemma, scope: &Scope, collected: &Collected, sorts: &mut Sorts) {
+        let mut held = BTreeMap::new();
+        for param in &lemma.params {
+            let (name, elaborated) = match param {
+                Param::Value(name) => (
+                    name,
+                    Elaborated::Value(
+                        scope
+                            .sort(name)
+                            .map(|sort| sorts.find(sort))
+                            .expect("a value parameter is bound in its lemma's scope"),
+                    ),
+                ),
+                Param::Predicate { name, arity } => (
+                    name,
+                    Elaborated::Predicate(
+                        collected
+                            .parameter_sorts(name)
+                            .map(<[Option<Sort>]>::to_vec)
+                            .unwrap_or_else(|| vec![None; *arity]),
+                    ),
+                ),
+            };
+            held.insert(name.clone(), elaborated);
         }
+        self.lemmas.insert(lemma.name.clone(), held);
+    }
+
+    fn get(&self, lemma: &str, param: &str) -> Option<&Elaborated> {
+        self.lemmas.get(lemma)?.get(param)
     }
 }
 
@@ -145,12 +153,8 @@ fn lemma_text_of(
         Some(proof) => walk.write(proof, 1)?,
         None => String::new(),
     };
-    let binders = lemma
-        .params
-        .iter()
-        .map(|param| Binder::of(param, &walk.scope, &walk.collected, walk.sorts))
-        .collect();
-    walk.signatures.lemmas.insert(lemma.name.clone(), binders);
+    walk.signatures
+        .record(lemma, &walk.scope, &walk.collected, walk.sorts);
     let Walk {
         env,
         sorts,
@@ -388,17 +392,24 @@ impl Walk<'_> {
         arguments: &[Argument],
         depth: usize,
     ) -> Result<String, String> {
-        let binders = self.binders(lemma)?;
+        let params = self
+            .env
+            .lemma(lemma)
+            .ok_or_else(|| format!("{lemma} is not a lemma"))?
+            .params
+            .clone();
         let mut parts = Vec::new();
-        for binder in &binders {
-            let text = match arguments
-                .iter()
-                .find(|argument| argument.param == binder.name)
-            {
-                Some(argument) => self.argument(number, &binder.kind, &argument.value)?,
-                None => self.absent(number, binder)?,
+        for param in &params {
+            let name = match param {
+                Param::Value(name) => name,
+                Param::Predicate { name, .. } => name,
             };
-            parts.push(format!("{} := {text}", binder.name));
+            let elaborated = self.elaborated(lemma, name)?;
+            let text = match arguments.iter().find(|argument| argument.param == *name) {
+                Some(argument) => self.argument(number, &elaborated, &argument.value)?,
+                None => self.absent(number, name, &elaborated)?,
+            };
+            parts.push(format!("{name} := {text}"));
         }
         let mut application = lemma.to_owned();
         for part in parts {
@@ -411,53 +422,32 @@ impl Walk<'_> {
         Ok(lines_at(depth, &[format!("exact {application}")]))
     }
 
-    /// The binders a cited lemma's theorem carries, from this file's emission or, for a lemma of
-    /// another module, from the environment's bare signature.
-    fn binders(&self, lemma: &str) -> Result<Vec<Binder>, String> {
-        if let Some(held) = self.signatures.lemmas.get(lemma) {
-            return Ok(held.clone());
-        }
-        let signature = self
-            .env
-            .lemma(lemma)
-            .ok_or_else(|| format!("{lemma} is not a lemma"))?;
-        Ok(signature
-            .params
-            .iter()
-            .map(|param| match param {
-                Param::Value(name) => Binder {
-                    name: name.clone(),
-                    kind: BinderKind::Value(None),
-                },
-                Param::Predicate { name, arity } => Binder {
-                    name: name.clone(),
-                    kind: BinderKind::Predicate {
-                        arity: *arity,
-                        arguments: vec![None; *arity],
-                    },
-                },
-            })
-            .collect())
+    /// What the cited declaration fixed about one of its parameters. A citation names a lemma of its
+    /// own file, which the schedule writes first, so a miss is a refusal and not a bare signature.
+    fn elaborated(&self, lemma: &str, param: &str) -> Result<Elaborated, String> {
+        self.signatures.get(lemma, param).cloned().ok_or_else(|| {
+            format!("{lemma} is cited before this file writes it, so {param} has no sort")
+        })
     }
 
     /// An argument the citation leaves out: the replay leaves the parameter free, so the citing
     /// lemma's variable of the same name fills the binder.
-    fn absent(&mut self, number: u32, binder: &Binder) -> Result<String, String> {
-        match &binder.kind {
-            BinderKind::Value(wanted) => {
-                self.value_text(number, wanted, &Term::Var(binder.name.clone()))
+    fn absent(
+        &mut self,
+        number: u32,
+        name: &str,
+        elaborated: &Elaborated,
+    ) -> Result<String, String> {
+        match elaborated {
+            Elaborated::Value(wanted) => {
+                self.value_text(number, wanted, &Term::Var(name.to_owned()))
             }
-            BinderKind::Predicate { .. } => Ok(binder.name.clone()),
+            Elaborated::Predicate(_) => Ok(name.to_owned()),
         }
     }
 
     /// A value term at the cited parameter's sort, or at its own when the declaration left it open.
-    fn value_text(
-        &mut self,
-        number: u32,
-        wanted: &Option<Sort>,
-        term: &Term,
-    ) -> Result<String, String> {
+    fn value_text(&mut self, number: u32, wanted: &Sort, term: &Term) -> Result<String, String> {
         let scope = self
             .scopes
             .get(&number)
@@ -465,12 +455,9 @@ impl Walk<'_> {
             .ok_or_else(|| format!("step {number} is not in scope"))?;
         let mut recorded = Recorded::default();
         let own = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
-        let at = match wanted.clone() {
-            Some(sort) => match self.sorts.find(&sort) {
-                Sort::Var(_) => own,
-                found => found,
-            },
-            None => own,
+        let at = match self.sorts.find(wanted) {
+            Sort::Var(_) => own,
+            found => found,
         };
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.term(term, &at)
@@ -481,12 +468,12 @@ impl Walk<'_> {
     fn argument(
         &mut self,
         number: u32,
-        kind: &BinderKind,
+        elaborated: &Elaborated,
         value: &Value,
     ) -> Result<String, String> {
-        match kind {
-            BinderKind::Value(wanted) => self.value_text(number, wanted, &value_term(value)?),
-            BinderKind::Predicate { arity, arguments } => {
+        match elaborated {
+            Elaborated::Value(wanted) => self.value_text(number, wanted, &value_term(value)?),
+            Elaborated::Predicate(arguments) => {
                 let Value::Formula(body) = value else {
                     return Err(format!(
                         "a predicate parameter takes a statement, not `{value:?}`"
@@ -497,7 +484,7 @@ impl Walk<'_> {
                     .get(&number)
                     .cloned()
                     .ok_or_else(|| format!("step {number} is not in scope"))?;
-                let hole = match arity {
+                let hole = match arguments.len() {
                     0 => None,
                     1 => {
                         let holes = free_vars(body);
