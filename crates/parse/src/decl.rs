@@ -11,7 +11,7 @@ use crate::lexeme::{decimal, ident, keyword, source, symbol, word, ws};
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
     let mut input = source;
-    let parsed = repeat(0.., declaration)
+    let parsed = repeat(0.., |input: &mut &str| declaration(input, source))
         .fold(Vec::new, |mut all: Vec<Decl>, next| {
             all.push(next);
             all
@@ -42,7 +42,7 @@ pub struct ParseError {
     pub message: String,
 }
 
-fn declaration(input: &mut &str) -> ModalResult<Decl> {
+fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
     if keyword(input, "def").is_ok() {
         return Ok(Decl::Def(definition(input)?));
     }
@@ -63,7 +63,7 @@ fn declaration(input: &mut &str) -> ModalResult<Decl> {
         return Ok(Decl::Predicate(predicate_declaration(input)?));
     }
     keyword(input, "lemma")?;
-    lemma_body(input)
+    lemma_body(input, origin)
 }
 
 /// `symbol zeta : Complex -> Complex`: the name, then the sorts it takes and the sort it returns,
@@ -127,7 +127,7 @@ fn definition(input: &mut &str) -> ModalResult<Def> {
     Ok(Def { name, params, body })
 }
 
-fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
+fn lemma_body(input: &mut &str, origin: &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
     let _ = symbol(input, ":");
@@ -137,7 +137,7 @@ fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
             all
         })
         .parse_next(input)?;
-    let (prove, source, proof) = clauses(input)?;
+    let (prove, source, proof) = clauses(input, origin)?;
     let body = match (proof, source) {
         (Some(proof), None) => LemmaBody::Proof(proof),
         (None, Some(source)) => LemmaBody::Import(source),
@@ -155,7 +155,10 @@ fn lemma_body(input: &mut &str) -> ModalResult<Decl> {
 
 /// `prove:`, `source:` and `proof:`, at most one of each and in any order. A lemma with no `prove:`
 /// is no lemma at all, and one with neither a `source:` nor a `proof:` is the refusal it already was.
-fn clauses(input: &mut &str) -> ModalResult<(Formula, Option<Source>, Option<Proof>)> {
+fn clauses(
+    input: &mut &str,
+    origin: &str,
+) -> ModalResult<(Formula, Option<Source>, Option<Proof>)> {
     let mut prove = None;
     let mut attribution = None;
     let mut proof_block = None;
@@ -165,7 +168,7 @@ fn clauses(input: &mut &str) -> ModalResult<(Formula, Option<Source>, Option<Pro
             prove = Some(formula(input)?);
         } else if attribution.is_none() && keyword(input, "source").is_ok() {
             symbol(input, ":")?;
-            attribution = Some(source(input)?);
+            attribution = Some(source(input, origin)?);
         } else if proof_block.is_none() && keyword(input, "proof").is_ok() {
             symbol(input, ":")?;
             proof_block = Some(proof(input)?);

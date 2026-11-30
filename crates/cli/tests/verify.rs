@@ -64,3 +64,38 @@ fn an_unreadable_lean_root_exits_2_with_the_reason() {
     assert_eq!(code, 2, "{text}");
     assert!(text.contains("/nonexistent/lean"), "{text}");
 }
+
+/// The citation's position is the parser's, not a scan for the text `source:`: a clause written with
+/// a space before its colon, or beside `prove:`, is the clause, and the line is the line it is on.
+#[test]
+fn a_citation_is_located_by_the_grammar_that_reads_it() {
+    let scratch =
+        std::env::temp_dir().join(format!("ledger-verify-position-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let root = scratch.join("main.ledger");
+    std::fs::write(
+        &root,
+        concat!(
+            "predicate Short\n",
+            "\n",
+            "lemma Spaced:\n",
+            "  prove: Short\n",
+            "  source :lean:Small.Thing.answer\n",
+            "\n",
+            "lemma Beside:\n",
+            "  prove: Short source: lean:Small.Absent.thing\n",
+        ),
+    )
+    .expect("a tree whose citations are not all spelled `source:`");
+    let (code, text) = run(&["verify", &root.display().to_string(), "--lean", &lean()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert_eq!(
+        text,
+        concat!(
+            "main.ledger:8: lean:Small.Absent.thing does not resolve (no such file)\n",
+            "cited 2, resolved 1, unresolved 1, not-checkable 0\n",
+        )
+    );
+}

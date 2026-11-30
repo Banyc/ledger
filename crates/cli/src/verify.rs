@@ -41,16 +41,9 @@ pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
     let mut not_checkable = 0;
     for (module, file) in tree.layout.modules() {
         let text = tree.text(module);
-        let mut sources = text.lines().enumerate().filter_map(|(index, line)| {
-            line.trim()
-                .strip_prefix("source:")
-                .map(|rest| (index + 1, rest.trim()))
-        });
         for citation in tree.declarations(module).iter().filter_map(source) {
             cited += 1;
-            let (line, _) = sources.next().ok_or_else(|| {
-                Failure::Unreadable(format!("{file}: the citation has no `source:` line"))
-            })?;
+            let line = text[..citation.offset].matches('\n').count() + 1;
             if citation.system != generate::SYSTEM {
                 not_checkable += 1;
                 continue;

@@ -110,12 +110,14 @@ pub enum Body {
     Term(Term),
 }
 
-/// Where an imported claim comes from: a system, and the identifier it names there. The pair is one
-/// token, so a reader can grep for it and check it against the system it names.
+/// Where an imported claim comes from: a system, the identifier it names there, and the byte offset
+/// the parser found the token at, so a verb reporting a position reads it rather than the grammar
+/// again. The offset is not part of the token, and is not printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
     pub system: String,
     pub identifier: String,
+    pub offset: usize,
 }
 
 impl Display for Source {

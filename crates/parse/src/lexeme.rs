@@ -169,9 +169,10 @@ pub fn ratio(input: &mut &str) -> ModalResult<Ratio> {
 
 /// A source: `<system>:<identifier>`, and nothing else. One token with exactly one colon, so a
 /// citation is greppable and checkable against the system it names; free prose and a second colon
-/// are refused.
-pub fn source(input: &mut &str) -> ModalResult<Source> {
+/// are refused. `origin` is the whole text, so the token's offset is where the parser found it.
+pub fn source(input: &mut &str, origin: &str) -> ModalResult<Source> {
     ws(input)?;
+    let offset = origin.len() - input.len();
     let token: String = input.chars().take_while(|c| !c.is_whitespace()).collect();
     let Some((system, identifier)) = token.split_once(':') else {
         return refuse();
@@ -189,6 +190,7 @@ pub fn source(input: &mut &str) -> ModalResult<Source> {
     Ok(Source {
         system: system.to_owned(),
         identifier: identifier.to_owned(),
+        offset,
     })
 }
 
