@@ -29,12 +29,17 @@ theory is the kernel's; no user writes it.
 - `def` stays a macro at the surface and is unfolded before translation, so a certified file sees
   its body, as `check` does.
 - The 31 rules become tactics: one function per rule that emits the corresponding Lean term or
-  tactic. `arith` becomes `omega`, `rat_arith` becomes `linarith`, and `well_ordering` becomes
-  `Nat.find`, so none of the three is an axiom of `certify`.
+  tactic. `arith` becomes `omega`, `rat_arith` becomes `linarith` over `ℚ` and `Complex.ext` plus
+  `linarith` per coordinate over `ℂ`, and `well_ordering` becomes `Nat.find`, so none of the three
+  is an axiom of `certify`.
 - A `predicate` or `symbol` may carry a `from:` clause naming the Lean declaration that defines it.
   `certify` checks that the declaration's type translates to exactly the predicate's statement, so
   the fidelity of an import stops being the author's claim. An unbacked declaration stays an axiom
-  and the audit says so.
+  and the audit says so. The clause is the existing source token:
+  `predicate Short: from: lean:New.Endgame.ShortAndEnough.Data.short_forms`, and the same on a
+  `symbol` after its signature.
+- A lemma whose `prove:` is a backed predicate and whose `source:` names a declaration is refused
+  when the two names differ, so the statement's backing and the proof's attribution cannot drift.
 - Certified output is never printed unless `--core` is asked for. Errors name the `.ledger` line, the
   step number, and the surface rule; a Lean error is reported under that line as a reason, not as the
   message.
@@ -92,6 +97,39 @@ not a waiver.
 `?n` is a surface parameter whose sort the first use pins; in Lean it is an implicit type parameter
 on the generated declaration, solved by the translated body. It never appears in a user-visible
 position.
+
+## Modules and use
+
+`mod` and `use` translate to Lean modules and imports, and the emitted tree mirrors the ledger tree:
+
+| surface | Lean |
+| --- | --- |
+| `mod order;` in `dir/x.ledger` | `import Dir.X.Order` |
+| `use crate::order::Nonneg;` | `import Dir.X.Order` and a reference to `Order.Nonneg` |
+| `use super::super::root::Ring;` | the same, resolved from the file's module path |
+
+The surface checker resolves the tree first (`crates/modules`), so the emitter never invents a path:
+a `use` that `ledger structure` refuses is refused before Lean runs. A generated Lean file carries
+one `import` per module its `use` lines reach, and the declaration names the imports bind are the
+same names the surface uses. `certify` checks the emitted module graph with Lean's own import
+resolution, so a missing module is a refusal, not a warning.
+
+## Backend semantics
+
+The two backends read the same words with the same intended model, and differ in how much of that
+model they can see:
+
+| surface | `check` | `certify` |
+| --- | --- | --- |
+| `Int` | `i64`, overflow refused | `ℤ` |
+| `Rat` | exact reduced pair | `ℚ` |
+| `Real` | an opaque ordered sort, no completeness, no division | `ℝ`, the complete ordered field |
+| `Complex` | two exact coordinates, not ordered | `ℂ` |
+
+A `check` refusal caused by `i64` or by the missing `Real` axioms is an incompleteness of `check`,
+not a false statement; `certify` is where the intended model is available. A file certified under
+`ℝ` is therefore a stronger claim than the same file checked, and `--audit` prints which backend
+produced the line.
 
 ## Stages
 
