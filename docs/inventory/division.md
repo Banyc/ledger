@@ -120,3 +120,6 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
 - D1 landed: `crates/kernel/src/ring.rs` — normalization over monomials, one round of products from
   the premises' nonnegative halves, Fourier–Motzkin over exact rationals, `MAX_PREMISES` 32 and
   `MAX_CONSTRAINTS` 4096 refusing, and every `checked_*` overflow refusing.
+- D3 landed: `Rule::Ring` and `Primitive::Ring` (32 rules, 4 primitives), the dispatch,
+  §2.4, §2.5, §8, §9 and §10, the four-oracle counts in `docs/plan/lcf.md`, `Ceiling 2` revised,
+  `tests/machinery/polynomial.ledger` and `tests/refusals/assumptions/ring_on_a_symbol.ledger`.
