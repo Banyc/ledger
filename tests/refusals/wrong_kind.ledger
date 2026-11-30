@@ -1,0 +1,11 @@
+lemma Base(a, b):
+  given 1: a = b
+  prove: a = b
+  proof:
+    2. a = b by hypothesis(1)
+
+lemma Uses(a, b):
+  given 1: a = b
+  prove: a = b
+  proof:
+    2. a = b by Base(1, a = (b = b))

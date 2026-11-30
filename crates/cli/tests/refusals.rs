@@ -98,6 +98,7 @@ fn each_refusal_names_its_reason() {
             "wrong_premise",
             "the premise the citation needs is `a = b`, and the step says `b = b`",
         ),
+        ("wrong_kind", "a has the wrong kind"),
         (
             "citation_conclusion",
             "the lemma's conclusion is `a = a`, and the step says `a = b`",
