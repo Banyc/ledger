@@ -146,6 +146,22 @@ fn binders_that_span_lines_are_read_in_order() {
     assert_eq!(mapped.dropped, 1);
 }
 
+/// A comment is one comment to every reader, nested blocks included: a signature reads the same
+/// whatever a comment inside it says, and a delimiter or a colon in one is not structure.
+#[test]
+fn a_comment_inside_a_signature_is_no_part_of_it() {
+    let mapped = sorts(" (x : ℕ) /- outer /- inner -/ still inner -/ (y : ℚ) : True := trivial");
+    assert_eq!(mapped.sorts, [SortName::Int, SortName::Rat]);
+    assert_eq!(mapped.dropped, 0);
+    let mapped = sorts(" (x /- ) : ( -/ : ℕ) : True := trivial");
+    assert_eq!(mapped.sorts, [SortName::Int]);
+    let mapped = sorts(" (h : ℕ /- the count -/) : True := trivial");
+    assert_eq!(mapped.sorts, [SortName::Int]);
+    let mapped = sorts(" (x : ℕ) -- a line comment with a ( in it\n  (y : ℚ) : True := trivial");
+    assert_eq!(mapped.sorts, [SortName::Int, SortName::Rat]);
+    assert_eq!(mapped.dropped, 0);
+}
+
 #[test]
 fn a_declaration_with_no_binders_is_nullary() {
     let mapped = sorts(" : RiemannHypothesis := by trivial");

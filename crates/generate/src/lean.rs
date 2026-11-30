@@ -243,9 +243,49 @@ fn next_line(bytes: &[u8], at: usize) -> usize {
     }
 }
 
+/// The comment that starts at `at`, if one does: `--` never crosses its line, and a `/- … -/`
+/// block nests, so its extent is `None` when it never closes.
+enum Comment {
+    Line(usize),
+    Block(Option<usize>),
+}
+
+/// The one read of a comment's extent: every scanner that walks text byte by byte asks this, so a
+/// nested block comment is one comment to the head scan, the signature reader and the binder reader
+/// alike.
+fn comment_at(bytes: &[u8], at: usize) -> Option<Comment> {
+    if bytes[at..].starts_with(b"--") {
+        let mut i = at;
+        while i < bytes.len() && bytes[i] != b'\n' {
+            i += 1;
+        }
+        return Some(Comment::Line(i));
+    }
+    if !bytes[at..].starts_with(b"/-") {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut i = at;
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"/-") {
+            depth += 1;
+            i += 2;
+        } else if bytes[i..].starts_with(b"-/") {
+            depth -= 1;
+            i += 2;
+            if depth == 0 {
+                return Some(Comment::Block(Some(i)));
+            }
+        } else {
+            i += 1;
+        }
+    }
+    Some(Comment::Block(None))
+}
+
 /// The text with every comment blanked to spaces, its newlines kept, so an offset in the result is
-/// the same offset in the text: `--` to the end of its line, and a `/- … -/` block, which Lean
-/// nests. A doc comment's prose is a line no reader of the tree takes for a declaration.
+/// the same offset in the text. A doc comment's prose is a line no reader of the tree takes for a
+/// declaration.
 fn without_comments(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut blanked = vec![b' '; bytes.len()];
@@ -256,35 +296,21 @@ fn without_comments(text: &str) -> String {
             i += 1;
             continue;
         }
-        if bytes[i..].starts_with(b"--") {
-            while i < bytes.len() && bytes[i] != b'\n' {
+        match comment_at(bytes, i) {
+            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
+                for at in i..end {
+                    if bytes[at] == b'\n' {
+                        blanked[at] = b'\n';
+                    }
+                }
+                i = end;
+            }
+            Some(Comment::Block(None)) => i = bytes.len(),
+            None => {
+                blanked[i] = bytes[i];
                 i += 1;
             }
-            continue;
         }
-        if bytes[i..].starts_with(b"/-") {
-            let mut depth = 0usize;
-            while i < bytes.len() {
-                if bytes[i..].starts_with(b"/-") {
-                    depth += 1;
-                    i += 2;
-                } else if bytes[i..].starts_with(b"-/") {
-                    depth -= 1;
-                    i += 2;
-                    if depth == 0 {
-                        break;
-                    }
-                } else {
-                    if bytes[i] == b'\n' {
-                        blanked[i] = b'\n';
-                    }
-                    i += 1;
-                }
-            }
-            continue;
-        }
-        blanked[i] = bytes[i];
-        i += 1;
     }
     String::from_utf8(blanked).expect("a blanked copy of UTF-8 is UTF-8")
 }
@@ -298,6 +324,14 @@ pub(crate) fn signature(rest: &str) -> Result<Mapped, Unread> {
     let mut colon = None;
     let mut i = 0;
     while i < bytes.len() {
+        match comment_at(bytes, i) {
+            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
+                i = end;
+                continue;
+            }
+            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
+            None => {}
+        }
         if let Some(open) = opening(bytes, i) {
             depth += 1;
             i += open.len();
@@ -319,23 +353,8 @@ pub(crate) fn signature(rest: &str) -> Result<Mapped, Unread> {
                 colon = Some(i);
                 break;
             }
-            b'\n' if depth == 0 => {
-                if blank_line_after(bytes, i + 1) {
-                    return Err(unread("no top-level `:` before the body"));
-                }
-            }
-            b'-' if depth == 0 && bytes.get(i + 1) == Some(&b'-') => {
-                while i < bytes.len() && bytes[i] != b'\n' {
-                    i += 1;
-                }
-                continue;
-            }
-            b'/' if depth == 0 && bytes.get(i + 1) == Some(&b'-') => {
-                let Some(end) = rest[i + 2..].find("-/") else {
-                    return Err(unread("unclosed block comment"));
-                };
-                i += end + 4;
-                continue;
+            b'\n' if depth == 0 && blank_line_after(bytes, i + 1) => {
+                return Err(unread("no top-level `:` before the body"));
             }
             _ => {}
         }
@@ -396,6 +415,14 @@ fn binders(region: &str) -> Result<Mapped, Unread> {
     };
     let mut i = 0;
     while i < bytes.len() {
+        match comment_at(bytes, i) {
+            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
+                i = end;
+                continue;
+            }
+            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
+            None => {}
+        }
         if let Some(open) = opening(bytes, i) {
             let (inner, after) = group(region, i)?;
             match binder(inner, open)? {
@@ -409,17 +436,6 @@ fn binders(region: &str) -> Result<Mapped, Unread> {
         }
         match bytes[i] {
             b if b.is_ascii_whitespace() => i += 1,
-            b'-' if bytes.get(i + 1) == Some(&b'-') => {
-                while i < bytes.len() && bytes[i] != b'\n' {
-                    i += 1;
-                }
-            }
-            b'/' if bytes.get(i + 1) == Some(&b'-') => {
-                let Some(end) = region[i + 2..].find("-/") else {
-                    return Err(unread("unclosed block comment"));
-                };
-                i += end + 4;
-            }
             _ => {
                 let Some(end) = bare_binder(&region[i..]) else {
                     return Err(unread(&format!(
@@ -445,6 +461,14 @@ fn group(region: &str, start: usize) -> Result<(&str, usize), Unread> {
     let mut depth = 0usize;
     let mut i = inner;
     while i < bytes.len() {
+        match comment_at(bytes, i) {
+            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
+                i = end;
+                continue;
+            }
+            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
+            None => {}
+        }
         if let Some(nested) = opening(bytes, i) {
             depth += 1;
             i += nested.len();
@@ -474,8 +498,10 @@ enum Binder {
 
 /// Classify one binder group: `open` is the delimiter that introduced it. An instance binder
 /// carries its type as the whole group, since Lean writes no `:` there; any other group carries
-/// `names : type`, or `names` alone, whose type is inferred.
+/// `names : type`, or `names` alone, whose type is inferred. A comment is no part of either.
 fn binder(inner: &str, open: &str) -> Result<Binder, Unread> {
+    let inner = without_comments(inner);
+    let inner = inner.as_str();
     if open == "[" {
         return Ok(classified(inner.trim(), 1));
     }
