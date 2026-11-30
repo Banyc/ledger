@@ -476,6 +476,40 @@ fn a_set_difference_is_written_as_lean_set_difference() {
     assert!(text.contains("x \\ y"), "{text}");
 }
 
+#[test]
+fn a_module_that_declares_nothing_writes_no_file() {
+    let scratch = Scratch::new("empty-module");
+    let root = scratch.write("main.ledger", "mod empty;\nmod full;\n");
+    scratch.write(
+        "empty.ledger",
+        "# A module that declares nothing exports nothing.\n",
+    );
+    scratch.write(
+        "full.ledger",
+        "lemma One:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    let report = emit(&[root], &out).expect("the tree emits");
+    assert!(
+        !out.join("empty.lean").exists(),
+        "an empty module writes no file"
+    );
+    assert!(
+        out.join("full.lean").is_file(),
+        "a module that declares a lemma is written"
+    );
+    let main = read(&out.join("main.lean"));
+    assert!(main.contains("import full"), "{main}");
+    assert!(!main.contains("import empty"), "{main}");
+    assert!(
+        !report
+            .modules
+            .iter()
+            .any(|module| module.ends_with("empty.lean")),
+        "the report holds no empty module: {report:?}"
+    );
+}
+
 /// A `use` names a declaration another module writes: the citing file imports that module, spells
 /// the cited lemma by its namespace, and reads the parameter sorts the declaring module fixed.
 #[test]

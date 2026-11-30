@@ -230,9 +230,7 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 .files
                 .get(path)
                 .expect("the layout names a file the walk read");
-            // A module that declares nothing exports nothing, so it is not a file: an import of it
-            // would make Lean read a module whose name may differ only in case from a Mathlib one.
-            if read.declarations.is_empty() {
+            if !rooted.emits(&module) {
                 continue;
             }
             let used = rooted.used(path)?;
