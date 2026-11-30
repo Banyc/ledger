@@ -140,8 +140,8 @@ kernel's; no user writes it.
 `kernel::check`'s step replay is called to fill the audit's `backend:` field and for nothing else:
 no step is accepted or refused on the replay's word. The declaration gate is not that replay, and
 `certify` shares it: `env` checks a signature and a name's ownership, `schedule` orders the
-declarations, and `under_assumptions` confines a symbol, predicate or import, so a declaration
-`check` refuses is a declaration `certify` refuses. `kernel::rules` becomes
+declarations, and `under_assumptions` confines a symbol, predicate or import, so a declaration the
+gate refuses is a declaration `certify` refuses. `kernel::rules` becomes
 `pub(crate)`, which is the pin: the compiler refuses the edge, and a rule keeps one authority, so the
 two backends cannot share a bug it would take two reviews to find. The block contract is not a rule:
 `expectations` and `conclusion` (`rules/blocks.rs`) decide what a block must open with and end at,
