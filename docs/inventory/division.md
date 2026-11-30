@@ -117,3 +117,6 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
 
 - D2 landed: `lib/int/induction.ledger`, every statement unchanged; `crates/cli/tests/machinery.rs`,
   `README.md`, `docs/shape.md` and `docs/analysis/mathlib.md` name the path that exists.
+- D1 landed: `crates/kernel/src/ring.rs` — normalization over monomials, one round of products from
+  the premises' nonnegative halves, Fourier–Motzkin over exact rationals, `MAX_PREMISES` 32 and
+  `MAX_CONSTRAINTS` 4096 refusing, and every `checked_*` overflow refusing.
