@@ -235,15 +235,21 @@ a proof in the sense a release may cite.
 
 | stage | buys | files | acceptance |
 | --- | --- | --- | --- |
-| K1 | the translation and `--emit-lean`, no kernel call | `crates/certify/src/{lib,translate,emit}.rs`, `crates/cli/src/main.rs`, `Cargo.toml` | one golden test per constructor; a mutated translation changes the golden and fails |
-| K2 | the propositional and quantifier tactics; `certify` invokes Lean | `crates/certify/src/tactics/{connectives,quantifiers,blocks,sets}.rs` | every `tests/notes/logic` fixture certifies; a broken tactic is rejected |
+| K1 | the translation, `--emit-lean`, and `kernel::rules` made `pub(crate)`; no kernel call | `crates/certify/src/{lib,translate,emit}.rs`, `crates/kernel/src/lib.rs`, `crates/cli/src/main.rs`, `Cargo.toml` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules` |
+| K2 | the propositional and quantifier tactics; `certify` invokes Lean | `crates/certify/src/tactics/{connectives,quantifiers,blocks,sets}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
 | K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith` | `crates/certify/src/arith.rs` | every `lib/*.ledger` certifies; `tests/machinery` certifies |
-| K4 | `from:` on `predicate` and `symbol`; `gen --lean` emits it from the tree | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/generate/src/lean.rs`, `crates/generate/src/ledger.rs` | a backed predicate certifies; an unbacked one audits as `unbacked`; a wrong `from:` is refused |
-| K5 | the gate: `certify` required for `lib/` and `assumptions/`; `--audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `docs/shape.md` | `cargo nextest` runs `certify` on the release set; a fixture with a deleted certificate fails |
-| K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/tactics/` | only if a target statement needs it; the proof language does not change |
+| K4 | `from:` on `predicate` and `symbol`; `gen --lean` writes the clause it read | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/generate/src/ledger.rs`, `crates/cli/src/output.rs`, `docs/shape.md` | a backed predicate certifies; an unbacked one prints `unbacked`; a `from:` naming a definition of the wrong arity or sort is refused; the roundtrip test reads it back |
+| K5 | the gate: `certify` required for `lib/` and `assumptions/`; `--audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | the certify test refuses an edited certificate, refuses a missing toolchain by exit 2, and passes twice in a row with identical emitted bytes |
+| K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/tactics/` | only if a target statement needs it |
 
-K1 and K4 are disjoint: the translation does not read declarations. K2 and K3 share the tactic
-module and queue. K5 depends on K2–K4. K6 is a separate decision and does not gate K1–K5.
+K1 and K4 share no file. K2 and K3 share `crates/certify/src/lib.rs`, which K1 writes and each later
+stage appends one `mod` line to, so the four are serial on it and only their bodies are parallel; the
+plan says serial rather than pretending otherwise. K5 depends on K2–K4. K6 supersedes the frozen
+grammar and queues behind K4, touching the same two declaration files; it is not in this train.
+
+The stage list is the order of work, not an order of belief: K1's translation is trusted as soon as
+it exists, so `crates/certify` is not run against a fixture until K2 and no file is certified until
+Lean runs in the same stage that first calls it.
 
 ## Trust ledger
 
@@ -267,46 +273,77 @@ today. The count the honesty paragraph needs is on that line: `unbacked: 10` bes
 
 ## Acceptance
 
-- Every existing fixture parses and checks under `check` with no edit.
+- Every existing fixture parses and checks under `check` with no edit, `assumptions/` included: the
+  ten predicates stay unbacked and `certify` prints them as axioms.
 - Every fixture under `lib/` and `tests/notes/` certifies; a copy with one step's formula changed
   fails `certify`.
 - For each tactic, a fixture that is accepted and a mutation of that fixture that is refused.
-- The statement translation has one test per constructor and a mutation test that swaps two
-  constructors and is caught.
-- `crates/certify` does not depend on `crates/kernel`'s rule module; a `cargo tree` test pins it.
-- A `predicate` with `from: lean:X` and a declaration `X` whose type is not the predicate's
-  statement is refused, with the two translations printed.
+- The statement translation has one test per constructor, a test that it commutes with `substitute`
+  and `rename`, and a mutation test that swaps two constructors and is caught.
+- `crates/certify` cannot name `kernel::rules`: `pub(crate)` is the pin, and the compile failure is
+  the test.
+- A `from:` naming a definition of the wrong arity or sort is refused, with both sides printed.
 - `ledger check` on the whole tree still exits `0`; `ledger check --audit` still prints the
   primitives and premises it prints today.
+- Two `--emit-lean` runs write identical bytes, and the emitted tree is emitted in path order.
+- A missing or mismatched toolchain exits `2` with the pin it wanted; it never skips a test.
+- `#print axioms` on every emitted theorem names no `sorryAx`, and the list is part of the run's
+  output, not a log a reader has to find.
 
 ## Risks
 
 - A Lean and Mathlib dependency makes `certify` slow and network-bound. Mitigation: `certify` is a
-  separate verb and a separate CI job; `check` stays offline and fast. The toolchain and Mathlib are
-  pinned by revision in one file.
+  separate verb and a separate CI job; `check` stays offline and fast.
 - The translation is small but total, and a mistake is unsound. Mitigation: one test per constructor,
-  a mutation test, and no environment or tactic inside the translation.
-- Emission can drift from the surface as the grammar grows. Mitigation: the grammar is frozen; a new
-  constructor is a new translation case and a new test in the same change.
-- The two backends can disagree, and a reader can take the weaker one. Mitigation: the audit prints
-  the backend per file, and the release gate requires `certify`.
-- `from:` ties a predicate to a declaration name in a tree outside this repository. Mitigation: the
-  tree path is an argument, the revision is recorded in the emitted file, and a missing declaration
-  is a refusal rather than a warning.
+  a substitution test, a mutation test, and no environment or tactic inside the translation.
+- Emission can drift from the surface as the grammar grows. Mitigation: the grammar is frozen but for
+  `from:`; a new constructor is a new translation case and a new test in the same change.
+- The two backends can disagree, and a reader can take one for the other. Mitigation: the audit prints
+  the backend per lemma, and the release gate requires `certify`.
+- `from:` ties a predicate to a definition in a tree outside this repository. Mitigation: the tree
+  path is an argument, the revision is recorded in the emitted file, and a missing definition is a
+  refusal rather than a warning. What no check can settle is whether the named definition is the
+  meaning the author intended; that stays theirs, as `shape.md` §10 says of an import.
+
+## Toolchain, CI and refusals
+
+- Two pins, not one: `lean-toolchain` names the toolchain and `lake-manifest.json` holds the Mathlib
+  commit and the six dependencies Mathlib brings. A toolchain file alone does not pin Mathlib, and a
+  Mathlib revision alone does not pin the elaborator.
+- An offline build is `lake exe cache get` once against the Mathlib cache, then `lake build`; the
+  artifacts are 5 GB, so the CI job caches `~/.elan` and `.lake` and the emitter refuses to run
+  without them rather than downloading mid-run.
+- The `certify` job is separate from the `check` gate, and the release-set test runs `certify` only
+  when `LEDGER_LEAN` names a toolchain root; without it the test fails with that name, because a
+  skipped certificate test is a green that proves nothing.
+- `--core` is `certify --core` and prints the elaborated terms; it is version two, and version one
+  refuses the flag rather than printing Lean text and calling it core.
+- `--audit` gains one field per lemma, `backend: check` or `backend: certify`, and orders it after
+  the primitives and before `given`; `primitives --certify` prints the two pins, the translation's
+  version, and each unbacked name with a count.
+- A refusal names the `.ledger` file, the step number and the surface rule; the Lean message is
+  appended as a reason, never as the message, because its position is the emitted one.
+- `gen --lean` keeps its meaning: it reads a Lean tree and writes ledger under `<out>/lean`, and
+  K4 only adds the `from:` line it already knows the name for. It is not an emitter of Lean.
 
 ## Not in this plan
 
 - A native CIC kernel, or any second implementation of Lean's kernel.
 - Exposing dependent types, universes, or tactics in the surface.
-- Proving Mathlib, or replacing `assumptions/` with proofs. The plan makes the *statements* checked
-  and the *proofs* attributable; it does not make the attributed proofs derived.
+- Proving Mathlib, or replacing `assumptions/` with proofs. The plan makes the *statements* Lean
+  declarations and the *proofs* attributable; it does not make the attributed proofs derived, and a
+  backed predicate is a stand-in for a definition rather than a proof of it.
+- A fidelity check for a `from:` definition. The name is chosen by the author, so the abbreviation is
+  exact and the meaning is still theirs; no check inside the tree can settle it.
 - The `A`/`B` rungs of `docs/analysis/mathlib.md`: wider arithmetic and the coding library are
   orthogonal and stay separate. `certify` makes `arith` free, so A1 and A2 lose most of their value
   for the release set.
 
 ## Honesty
 
-`certify` moves trust from thirty-one Rust functions to Lean's kernel. It does not move trust out of
-the tree: a file whose `predicate`s are unbacked still rests on the author's claim about their
-meaning, and a file that imports a theorem still rests on the theorem. The audit must keep printing
-both counts, so a certified file with ten unbacked predicates cannot read as ten proved theorems.
+`certify` moves trust from the 31 rules, 23 functions and two dispatchers, to Lean's kernel, its
+elaborator in version one, and Mathlib's definitions and axioms. It does not move trust out of the
+tree: a file whose `predicate`s are unbacked still rests on the author's claim about their meaning,
+and a file that imports a theorem still rests on the theorem. `primitives --certify` prints the
+unbacked names with a count and `--audit` prints the `given` premises, so a certified file with ten
+unbacked predicates cannot read as ten proved theorems.
