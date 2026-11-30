@@ -86,7 +86,10 @@ kernel's; no user writes it.
   `--lean-root <dir>`, a Lake package whose sources the system names: `lean:New.Endgame.Short` is
   `New/Endgame.lean` declaring `Short`, and the import resolves
   `<dir>/.lake/build/lib/lean/New/Endgame.olean`, so `certify` writes `import New.Endgame` and
-  prepends that build directory to the `LEAN_PATH` the pinned package already sets. An import
+  prepends that build directory to the `LEAN_PATH` the pinned package already sets. The prepend
+  trusts the tree and not only the constant a clause names: its oleans come first, so a module it
+  holds under the name of one the prelude imports is that module for the run, and the audit's
+  `backed` line names the constant, never the tree behind it. An import
   resolves an artefact and not a source file: the tree `--lean-root` names is the caller's to build
   with `lake build`, `certify` builds nothing, and a root whose build directory holds no
   `New/Endgame` is refused rather than handed to Lean as a missing module. An identifier with no
@@ -476,6 +479,7 @@ Lean runs in the same stage that first calls it.
 | `symbol`, `predicate` without `from:` | trusted | trusted axioms | nothing defines them |
 | `imported`, a lemma whose tail is `source:` | trusted | a Lean `axiom` of the translated statement, and the audit groups it under its system | nothing in either tree derives it |
 | `predicate`, `symbol` with `from:` | trusted | the named definition, by abbreviation | identity is the whole check; the definition's meaning is the author's |
+| the `--lean-root` tree | absent | trusted | its oleans precede the pin's on `LEAN_PATH`, so a module it holds under a name the prelude imports is that module for the run, and no count names it |
 | the statement translation and its emitter, the Lean runner's reading of the exit status and of the `#print axioms` line, and that gate | absent | trusted | it decides which theorem is checked, which constant a name abbreviates, and — reading the printed axioms — whether the proof reached more than the three |
 | Lean's elaborator | absent | the type, in both versions | it fills every implicit the emitted text leaves, and its printing is how a type reaches the kernel; a term it writes is the kernel's to reject |
 | Lean's axioms | absent | `propext`, `Classical.choice`, `Quot.sound`, reachable and listed by `#print axioms` | Lean core: `Classical.byContradiction` alone reaches all three |
@@ -600,8 +604,8 @@ files declare.
 `certify` moves trust from `kernel::rules` — `ast::Rule::ALL`, one function per inferential rule and
 two block dispatchers — to Lean's kernel, its elaborator (the type in both versions), Mathlib's
 definitions, Lean's three axioms and the prelude's `Any`, and it adds trusted code `check` did not
-have: the statement translation and its emitter, which writes that prelude, and the runner that
-reads Lean's answer.
+have: the statement translation and its emitter, which writes that prelude, the runner that
+reads Lean's answer, and the tree a `from:` resolves against, whose oleans come first.
 It does not move trust out of the tree: a file whose `predicate`s are unbacked still rests on
 the author's claim about their meaning, and a file that imports a theorem still rests on the theorem.
 `primitives --certify` prints the unbacked, backed and attributed names with a count each, and
