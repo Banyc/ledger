@@ -10,7 +10,7 @@ primitive is added; the proofs use `some_elim`, `all_elim`, `eq_subst` and `ring
 - `Euclid` cites `Combination_of_coprime`, multiplies `1 = m*a + n*b` by `c`, substitutes `b*c = r*a`,
   and names `m*c + n*r` as the multiplier of `a`.
 - `std/int/gcd.ledger`'s `Divides` binder is `k`, not `c`: `Is_gcd`'s universal binds `c`, and a
-  nested `def` binding the same name made its instances unwritable (`c#0` has no surface spelling).
+  nested `def` binding the same name made its instances unwritable (`c?0` has no surface spelling).
   The rename is alpha-equivalent; no statement changes.
 - The general `def`-binder capture class is routed, not fixed here: a future `def` nested under a
   same-named binder reintroduces it.

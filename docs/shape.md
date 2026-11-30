@@ -667,7 +667,7 @@ Six defects found by asking this question, each fixed with a fixture to keep it 
   from `z * i = 1/1 i`; each coordinate is its own unknown, and that step is refused
   (`rat_arith does not decide`).
 - `Formula::rename` renamed the binders and left the terms under them alone, so the instance it
-  built named `v` under a binder now called `v#0`; every term occurrence is walked, and a
+  built named `v` under a binder now called `v?0`; every term occurrence is walked, and a
   comprehension's binder by the same two rules (`tests/refusals/capture.ledger`).
 
 What is *not* here: a formal semantics and a soundness proof, an independent checker, any
