@@ -834,7 +834,7 @@ impl Checker {
         let prove = self.env.normalize(&prove).map_err(refused)?;
         for (reference, expected) in refs.iter().zip(&given) {
             let fact = frame.fact(reference).map_err(refused)?.clone();
-            self.same(&fact, expected, "the premise the citation needs")
+            self.same(expected, &fact, "the premise the citation needs")
                 .map_err(refused)?;
         }
         if refs.len() != given.len() {
@@ -844,7 +844,7 @@ impl Checker {
                 refs.len()
             )));
         }
-        self.same(statement, &prove, "the lemma's conclusion")
+        self.same(&prove, statement, "the lemma's conclusion")
             .map_err(refused)
     }
 
