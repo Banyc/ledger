@@ -139,6 +139,36 @@ fn an_unparsable_file_exits_2_with_the_reason() {
     assert!(text.contains("main.ledger:"), "{text}");
 }
 
+/// A lemma that proves its statement here and also cites a source is proved here: the count reads
+/// the proof block, and the citation beside it is not what the file attributes.
+#[test]
+fn a_lemma_that_proves_and_cites_is_proved_here() {
+    let scratch = std::env::temp_dir().join(format!("ledger-report-both-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let root = scratch.join("main.ledger");
+    std::fs::write(
+        &root,
+        concat!(
+            "predicate Short\n",
+            "\n",
+            "lemma Both_ways:\n",
+            "  prove: Short\n",
+            "  source: paper:some.citation\n",
+            "  proof:\n",
+            "    1. Short by hypothesis\n",
+        ),
+    )
+    .expect("a tree whose lemma both proves and cites");
+    let (code, text) = run(&["report", &root.display().to_string()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        "main.ledger: 1 proved, 0 attributed\ntree: 1 proved, 0 attributed\n"
+    );
+}
+
 /// `report` takes the root `verify` takes: a directory is the `main.ledger` it holds, resolved by
 /// one rule rather than one per verb.
 #[test]
