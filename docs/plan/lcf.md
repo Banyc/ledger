@@ -172,7 +172,7 @@ reviewer has to doubt.
 | `set_ext` | `Set.ext` with both directions read off the two `all` facts |
 | `comprehend_in`, `comprehend_out` | `Set.mem_setOf_eq`, both directions |
 | `empty_elim` | `False.elim` on `Set.not_mem_empty` |
-| `duality` | `not_forall` and `not_exists`; the `¬∀` direction is the one that needs `Classical.not_not` |
+| `duality` | `not_forall`, `not_exists` and `Classical.not_imp`; the `¬∀` direction is the one that needs classical logic |
 | `classical` | `Classical.byContradiction` |
 | `arith` | `omega` |
 | `rat_arith` | `linarith` over `ℚ`; `Complex.ext` and one `linarith` per coordinate over `ℂ` |
