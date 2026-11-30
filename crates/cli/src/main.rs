@@ -61,9 +61,10 @@ enum Command {
                       refuses fails the run. `<out>` must sit under a directory named\n\
                       `assumptions`, since a predicate and an import are declared there and\n\
                       nowhere else: `--out assumptions` writes `assumptions/lean/New/Main.ledger`.\n\
-                      Every file is parsed and checked before any is written, so a refused tree\n\
-                      leaves nothing on disk; the emitted tree is not committed, and\n\
-                      `tests/machinery/generated` is one sample of the shape."
+                      Every file is parsed and checked before any is written, so a file the\n\
+                      parser or the kernel refuses writes no tree; a tree the structure check\n\
+                      refuses is the one on disk, and its lines name the files. The emitted tree is\n\
+                      not committed, and `tests/machinery/generated` is one sample of the shape."
     )]
     Gen {
         #[arg(long, help = "the Lean source root whose paths are module paths")]

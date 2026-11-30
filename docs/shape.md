@@ -432,6 +432,7 @@ parser, no checker, no files of its own.
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing` | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
+| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under a directory named `assumptions` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
@@ -455,6 +456,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a `mod` whose file is missing | `finds neither` |
 | a file no `mod` reaches | `no `mod` reaches this file` |
 | two files for one module | `finds both` |
+| a module component no `mod` line can name | `cannot be a `mod` name, so no `mod` line could reach it` |
+| a `gen --out` that no `assumptions` directory holds | `--out` must sit under a directory named `assumptions` |
 | a `use` naming nothing, or walking above the root | `declares no X`, `walks above the crate root` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
 | a block-owning step naming no fact, or two | `<rule> names the fact it eliminates, and this line names n` |
