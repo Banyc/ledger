@@ -51,15 +51,8 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
 
     let lean = lean_binary(&environment);
     let base = environment_lean_path(&environment);
-    let oleans = std::env::temp_dir().join(format!(
-        "ledger-certify-olean-{}-{}",
-        std::process::id(),
-        root.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("tree")
-    ));
-    let _ = std::fs::remove_dir_all(&oleans);
-    let mut search: Vec<PathBuf> = vec![oleans.clone(), root.clone()];
+    let oleans = Oleans::new(&root);
+    let mut search: Vec<PathBuf> = vec![oleans.0.clone(), root.clone()];
     if let Some(tree) = lean_root {
         search.push(tree.join(".lake/build/lib/lean"));
     }
@@ -77,7 +70,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
             .strip_prefix(&root)
             .unwrap_or(module)
             .with_extension("olean");
-        let target = oleans.join(relative);
+        let target = oleans.0.join(relative);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
@@ -118,8 +111,30 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
             }]));
         }
     }
-    let _ = std::fs::remove_dir_all(&oleans);
     Ok(())
+}
+
+/// The directory a run writes its `.olean`s into, removed when the run ends, however it ends.
+struct Oleans(PathBuf);
+
+impl Oleans {
+    fn new(root: &Path) -> Oleans {
+        let path = std::env::temp_dir().join(format!(
+            "ledger-certify-olean-{}-{}",
+            std::process::id(),
+            root.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("tree")
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        Oleans(path)
+    }
+}
+
+impl Drop for Oleans {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Each emitted file's Lean module name, and where it sits in the report.

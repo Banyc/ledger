@@ -65,6 +65,19 @@ fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     })
 }
 
+/// The `.olean` directories this process still has: a run removes its own, refused or not.
+fn oleans() -> Vec<PathBuf> {
+    let prefix = format!("ledger-certify-olean-{}-", std::process::id());
+    std::fs::read_dir(std::env::temp_dir())
+        .expect("the temp directory")
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let name = path.file_name()?.to_str()?.to_owned();
+            name.starts_with(&prefix).then_some(path)
+        })
+        .collect()
+}
+
 fn name(fixture: &Path) -> String {
     fixture
         .file_stem()
@@ -102,6 +115,10 @@ fn every_logic_fixture_certifies() {
             .unwrap_or_else(|failure| panic!("{}: {}", fixture.display(), failure.message()));
         certify::lean::check(&report, None)
             .unwrap_or_else(|failure| panic!("{}: {}", fixture.display(), failure.message()));
+        assert!(
+            oleans().is_empty(),
+            "the run left its `.olean`s behind: {report:?}"
+        );
     }
 }
 
@@ -137,6 +154,10 @@ fn a_deleted_have_is_refused_at_the_ledger_step_that_wrote_it() {
     );
     std::fs::write(&module, broken.join("\n")).expect("the mutated module");
     let failure = certify::lean::check(&report, None).expect_err("the run refuses the tree");
+    assert!(
+        oleans().is_empty(),
+        "the refused run left its `.olean`s behind"
+    );
     let Failure::Refused(refusals) = &failure else {
         panic!("a refusal, not {}", failure.message());
     };
