@@ -1,0 +1,10 @@
+lemma Base(a, b):
+  prove: a = a
+  proof:
+    1. a = a by eq_refl
+
+lemma Uses(a, b):
+  given 1: a = a
+  prove: a = b
+  proof:
+    2. a = b by Base()

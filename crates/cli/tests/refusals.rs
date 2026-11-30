@@ -92,6 +92,16 @@ fn each_refusal_names_its_reason() {
             "repeated_argument",
             "Base's parameter a is cited twice, and one parameter is one argument",
         ),
+        ("unknown_argument", "Base has no parameter z"),
+        ("missing_premise", "Base needs 1 premises, and 0 were cited"),
+        (
+            "wrong_premise",
+            "the premise the citation needs is `a = b`, and the step says `b = b`",
+        ),
+        (
+            "citation_conclusion",
+            "the lemma's conclusion is `a = a`, and the step says `a = b`",
+        ),
         (
             "symbol_outside",
             "a symbol may be declared only in a file under `assumptions/` or `std/mathlib/`",
