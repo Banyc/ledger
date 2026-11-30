@@ -15,14 +15,15 @@ pub enum Decl {
     Use(Path),
 }
 
-/// The name of a number sort in a symbol's signature. A signature is over the number sorts only: a
-/// symbol denotes a function of numbers, and nothing else is one.
+/// The name of a sort in a symbol's or predicate's signature. `Any` names the opaque sort: a
+/// signature may carry one, and nothing about the kind check changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortName {
     Int,
     Rat,
     Real,
     Complex,
+    Any,
 }
 
 impl Display for SortName {
@@ -32,6 +33,7 @@ impl Display for SortName {
             SortName::Rat => f.pad("Rat"),
             SortName::Real => f.pad("Real"),
             SortName::Complex => f.pad("Complex"),
+            SortName::Any => f.pad("Any"),
         }
     }
 }

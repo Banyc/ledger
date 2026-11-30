@@ -10,7 +10,7 @@ pub fn refuse<T>() -> ModalResult<T> {
 }
 
 /// Words that cannot be an identifier, so the grammar never needs a lookahead for them.
-pub const KEYWORDS: [&str; 30] = [
+pub const KEYWORDS: [&str; 31] = [
     "def",
     "lemma",
     "symbol",
@@ -40,6 +40,7 @@ pub const KEYWORDS: [&str; 30] = [
     "Rat",
     "Real",
     "Complex",
+    "Any",
     "i",
 ];
 

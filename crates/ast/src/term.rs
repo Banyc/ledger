@@ -102,11 +102,12 @@ pub enum Term {
     Imag(Ratio),
     Add(Box<Term>, Box<Term>),
     Mul(Box<Term>, Box<Term>),
-    /// The sets of all integers, rationals, reals, and complexes: constants no name can shadow.
+    /// The number sets and `Any`, constants no name can shadow.
     Ints,
     Rats,
     Reals,
     Complexes,
+    Any,
     Empty,
     Comprehend(Box<Bind>),
     Union(Box<Term>, Box<Term>),
@@ -143,6 +144,7 @@ impl Term {
             Term::Rats => Term::Rats,
             Term::Reals => Term::Reals,
             Term::Complexes => Term::Complexes,
+            Term::Any => Term::Any,
             Term::Empty => Term::Empty,
             Term::Add(left, right) => Term::Add(
                 left.rename(name, to).boxed(),
@@ -193,6 +195,7 @@ impl Term {
             Term::Rats => "Rat".to_owned(),
             Term::Reals => "Real".to_owned(),
             Term::Complexes => "Complex".to_owned(),
+            Term::Any => "Any".to_owned(),
             Term::Empty => "{}".to_owned(),
             Term::Comprehend(bind) => format!("{{{}}}", bind),
             Term::Union(lhs, rhs) => format!("{} | {}", binary(lhs), binary(rhs)),
@@ -213,6 +216,7 @@ fn binary(term: &Term) -> String {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty
         | Term::Power(_)
         | Term::Call(..)
@@ -236,6 +240,7 @@ fn atom(term: &Term) -> String {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Power(_)

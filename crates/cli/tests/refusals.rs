@@ -69,6 +69,15 @@ fn each_refusal_names_its_reason() {
             "real_in_a_complex_sum",
             "rat_arith does not read Real: a real is a sort for stating, not deciding",
         ),
+        (
+            "arith_on_an_opaque_sort",
+            "arith does not read Any: an opaque sort is for stating, not deciding",
+        ),
+        (
+            "rat_arith_on_an_opaque_sort",
+            "rat_arith does not read Any: an opaque sort is for stating, not deciding",
+        ),
+        ("order_on_an_opaque_sort", "Any is not a number"),
         ("complex_axes", "rat_arith does not decide"),
         (
             "well_ordering_on_reals",

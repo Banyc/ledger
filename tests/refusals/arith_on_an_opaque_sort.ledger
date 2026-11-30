@@ -1,0 +1,7 @@
+# `arith` reads `Int`, and `Any` is not a number: the oracle is not asked about one.
+
+lemma The_integer_oracle_reads_no_opaque_sort(u):
+  given 1: u in Any
+  prove: u = u
+  proof:
+    2. u = u by arith

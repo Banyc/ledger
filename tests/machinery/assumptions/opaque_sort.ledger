@@ -1,0 +1,40 @@
+# The opaque sort names a parameter of any type. A predicate may take one, a symbol may take and
+# return one, `=` holds over it, and `all x in Any` quantifies over it. No primitive reads it.
+
+predicate Opaque : Any
+
+symbol identity : Any -> Any
+
+symbol size : Any -> Int
+
+lemma The_opaque_sort_is_named:
+  prove: all x in Any: Opaque(x) => Opaque(x)
+  proof:
+    1. all x in Any: Opaque(x) => Opaque(x) by all_intro
+      2. x in Any by intro
+      3. Opaque(x) => Opaque(x) by imply_intro
+        4. Opaque(x) by suppose
+        end
+      end
+
+lemma The_opaque_argument_instantiates(u):
+  given 1: all x in Any: identity(x) = identity(x)
+  given 2: u in Any
+  prove: identity(u) = identity(u)
+  proof:
+    3. identity(u) = identity(u) by all_elim(1, 2) [u]
+
+lemma The_opaque_equality_substitutes(u, v):
+  given 1: u in Any
+  given 2: v in Any
+  given 3: u = v
+  given 4: Opaque(u)
+  prove: Opaque(v)
+  proof:
+    5. Opaque(v) by eq_subst(3, 4)
+
+lemma The_opaque_symbol_returns_an_integer(u):
+  given 1: u in Any
+  prove: size(u) = size(u)
+  proof:
+    2. size(u) = size(u) by eq_refl

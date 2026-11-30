@@ -550,6 +550,11 @@ impl Checker {
                 "{rule} does not read Real: a real is a sort for stating, not deciding"
             ));
         }
+        if found == Sort::Any {
+            return Err(format!(
+                "{rule} does not read Any: an opaque sort is for stating, not deciding"
+            ));
+        }
         let names: Vec<String> = declared.iter().map(ToString::to_string).collect();
         Err(format!(
             "{rule} reads {}, and {term} is a {found}",
@@ -596,6 +601,7 @@ impl Checker {
             | Term::Rats
             | Term::Reals
             | Term::Complexes
+            | Term::Any
             | Term::Empty => Ok(()),
         }
     }
@@ -1153,6 +1159,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty => {}
     }
 }
@@ -1287,6 +1294,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty => {}
     }
 }

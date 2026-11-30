@@ -37,6 +37,7 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         SortName::Rat => Sort::Rat,
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
+        SortName::Any => Sort::Any,
     }
 }
 
@@ -379,6 +380,7 @@ impl Env {
             Term::Rats => Term::Rats,
             Term::Reals => Term::Reals,
             Term::Complexes => Term::Complexes,
+            Term::Any => Term::Any,
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
                 self.normalize_term(a)?.boxed(),
@@ -449,6 +451,7 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
         Term::Rats => Sort::Set(Box::new(Sort::Rat)),
         Term::Reals => Sort::Set(Box::new(Sort::Real)),
         Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
+        Term::Any => Sort::Set(Box::new(Sort::Any)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts)?;

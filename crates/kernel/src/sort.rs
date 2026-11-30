@@ -4,13 +4,14 @@ use std::fmt::{self, Display, Formatter};
 use ast::Name;
 
 /// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack. `Rat` is
-/// exact, `Complex` is not ordered, and `Real` is opaque: only a literal and the tower reach one.
+/// exact, `Complex` is not ordered, `Real` is opaque, and `Any` is outside the tower.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
     Rat,
     Real,
     Complex,
+    Any,
     Set(Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
     Var(u32),
@@ -22,7 +23,7 @@ impl Sort {
         match self {
             Sort::Real => true,
             Sort::Set(inner) => inner.has_real(),
-            Sort::Int | Sort::Rat | Sort::Complex | Sort::Var(_) => false,
+            Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Var(_) => false,
         }
     }
 
@@ -33,7 +34,7 @@ impl Sort {
             Sort::Rat => Some(1),
             Sort::Real => Some(2),
             Sort::Complex => Some(3),
-            Sort::Set(_) | Sort::Var(_) => None,
+            Sort::Any | Sort::Set(_) | Sort::Var(_) => None,
         }
     }
 
@@ -66,6 +67,7 @@ impl Display for Sort {
             Sort::Rat => write!(f, "Rat"),
             Sort::Real => write!(f, "Real"),
             Sort::Complex => write!(f, "Complex"),
+            Sort::Any => write!(f, "Any"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Var(index) => write!(f, "?{index}"),
         }
@@ -145,6 +147,7 @@ impl Sorts {
             (Sort::Rat, Sort::Rat) => Ok(()),
             (Sort::Real, Sort::Real) => Ok(()),
             (Sort::Complex, Sort::Complex) => Ok(()),
+            (Sort::Any, Sort::Any) => Ok(()),
             (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
         }
@@ -175,7 +178,7 @@ impl Sorts {
             Sort::Int | Sort::Rat | Sort::Real => Ok(()),
             Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
             Sort::Complex => Ok(()),
-            Sort::Set(_) => Err(format!("{found} is not a number")),
+            Sort::Any | Sort::Set(_) => Err(format!("{found} is not a number")),
         }
     }
 }

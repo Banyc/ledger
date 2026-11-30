@@ -103,6 +103,7 @@ fn sort_name(input: &mut &str) -> ModalResult<SortName> {
         ("Rat", SortName::Rat),
         ("Real", SortName::Real),
         ("Complex", SortName::Complex),
+        ("Any", SortName::Any),
     ] {
         if keyword(input, word).is_ok() {
             return Ok(sort);

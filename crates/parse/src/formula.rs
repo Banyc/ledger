@@ -176,6 +176,9 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
     if keyword(input, "Complex").is_ok() {
         return Ok(Term::Complexes);
     }
+    if keyword(input, "Any").is_ok() {
+        return Ok(Term::Any);
+    }
     if keyword(input, "i").is_ok() {
         return Ok(Term::Imag(Ratio::ONE));
     }

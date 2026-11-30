@@ -1,0 +1,7 @@
+# `rat_arith` reads `Rat` and `Complex`, and `Any` is neither: no oracle is asked about one.
+
+lemma The_rational_oracle_reads_no_opaque_sort(u):
+  given 1: u in Any
+  prove: u = u
+  proof:
+    2. u = u by rat_arith

@@ -40,6 +40,7 @@ impl Scalar for Rational {
             | Term::Rats
             | Term::Reals
             | Term::Complexes
+            | Term::Any
             | Term::Empty
             | Term::Add(..)
             | Term::Sub(..)

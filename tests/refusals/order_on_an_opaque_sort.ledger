@@ -1,0 +1,8 @@
+# `Any` is outside the tower `Int < Rat < Real < Complex`, so nothing orders it.
+
+lemma No_order_on_the_opaque_sort(u, v):
+  given 1: u in Any
+  given 2: v in Any
+  prove: u < v
+  proof:
+    3. u < v by hypothesis(1)

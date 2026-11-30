@@ -92,6 +92,7 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty
         | Term::Union(..)
         | Term::Inter(..)
@@ -121,6 +122,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty
         | Term::Union(..)
         | Term::Inter(..)
@@ -187,6 +189,7 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty
         | Term::Add(..)
         | Term::Sub(..)
@@ -233,6 +236,7 @@ fn has_unit(term: &Term) -> bool {
         | Term::Rats
         | Term::Reals
         | Term::Complexes
+        | Term::Any
         | Term::Empty => false,
     }
 }
