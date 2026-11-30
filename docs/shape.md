@@ -247,7 +247,13 @@ statement may be a predicate's application: `lemma Short_forms: prove: Short(i)`
 proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate and import those
-files declare, since a list that stops at the enum would leave out the kinds a file adds.
+files declare, since a list that stops at the enum would leave out the kinds a file adds. A
+`symbol` or `predicate` may carry a `from:` clause naming the Lean definition it abbreviates: the
+emitted `abbrev` is checked against that definition rather than taken as an axiom. The system must
+be `lean`, the identifier a module and a constant, and `certify` resolves the module's `.olean` under
+`--lean-root`. An unbacked name is emitted as an axiom and the audit prints it as `unbacked`; a
+backed one prints `backed` with the constant. A theorem cannot back a name, because its type is a
+proposition and the abbreviation's annotation is its type.
 
 Reading — parsing, printing, and the check that a script is a script — is trusted too, and is not a
 primitive: reading is not a fact about numbers or sets, so no `.ledger` file can justify it, and no
@@ -382,8 +388,9 @@ file          := decl*
 decl          := "def" name params? "=" formula
                | "lemma" name params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
-               | "symbol" name ":" signature
-               | "predicate" name (":" sort ("->" sort)*)?   -- every sort an argument; no result
+               | "symbol" name ":" signature ("from" ":" source)?
+               | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
+                 -- every sort an argument; no result
                | "mod" name ";"
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
@@ -499,7 +506,7 @@ verb reaches is a file every verb reaches.
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing` | `0`, `2` unreadable or unparsable |
+| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
@@ -566,6 +573,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `predicate` applied to the wrong number of arguments | `predicate Short takes n arguments, not m` |
 | a predicate's name claimed as a binder, parameter, or witness | `<name> is a predicate, and cannot also be bound` |
 | an import declared outside a file under `assumptions/` or `std/mathlib/` | `an import may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
+| a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
+| a `from:` with no `--lean-root` | `\`from: <source>\` resolves against \`--lean-root\`, and none was given` |
+| a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 
