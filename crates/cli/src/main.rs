@@ -80,6 +80,30 @@ enum Command {
     Report {
         root: std::path::PathBuf,
     },
+    #[command(
+        long_about = "Elaborate a ledger tree and write the Lean source a kernel would check.\n\n\
+                      One file per module, at the module's path under `--emit-lean`: module\
+                      `A.B` is `A/B.lean`, and the emitted file imports the prelude that\
+                      imports Mathlib and declares the opaque `Any`. The surface's\
+                      left-associative `||`, `&&`, `|`, `&`, `+` and `-` are grouped explicitly\
+                      into Lean's right-associative forms, every coercion is written, and a\
+                      value parameter becomes a theorem binder.\n\n\
+                      This version emits source and calls no Lean: the tactics and the run land\
+                      in the next stage, and `--core`, which prints the elaborated terms, is\
+                      refused rather than printed as Lean text. `--lean-root` and `--audit`\
+                      parse and are read by later stages."
+    )]
+    Certify {
+        files: Vec<std::path::PathBuf>,
+        #[arg(long, help = "the directory the Lean tree is written under")]
+        emit_lean: Option<std::path::PathBuf>,
+        #[arg(long, help = "the Lake package a `from:` names, built by its owner")]
+        lean_root: Option<std::path::PathBuf>,
+        #[arg(long, help = "print what each lemma stands on")]
+        audit: bool,
+        #[arg(long, help = "print the elaborated terms; version two")]
+        core: bool,
+    },
     /// Resolve every citation under a crate root against the Lean sources it names
     Verify {
         root: std::path::PathBuf,
@@ -194,6 +218,36 @@ fn main() -> ExitCode {
                 }
             }
             ExitCode::SUCCESS
+        }
+        Command::Certify {
+            files,
+            emit_lean,
+            lean_root,
+            audit,
+            core,
+        } => {
+            let request = certify::Request {
+                roots: &files,
+                out: emit_lean.as_deref(),
+                lean_root: lean_root.as_deref(),
+                audit,
+                core,
+            };
+            match certify::run(&request) {
+                Ok(report) => {
+                    for module in &report.modules {
+                        println!("{}", module.display());
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(certify::Failure::Refused(refusals)) => {
+                    for refusal in &refusals {
+                        eprintln!("{refusal}");
+                    }
+                    ExitCode::from(1)
+                }
+                Err(failure) => fail(&failure.message()),
+            }
         }
         Command::Show { file } => match read(&file).map(|declarations| render(&declarations)) {
             Ok(text) => {

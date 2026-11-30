@@ -411,9 +411,86 @@ impl Env {
     }
 }
 
+/// What an elaboration unified, as it walked: the sort of each term, and the sort a relation's
+/// literal operand fills. A translation reads these rather than asking again, because a second walk
+/// would mint a sort the enclosing `unify` never met.
+pub trait Recording {
+    fn term(&mut self, term: &Term, sort: &Sort);
+    fn relation(&mut self, atom: &Atom, sort: &Sort);
+}
+
+/// An elaboration that records nothing: what the replay passes, since it never translates.
+pub struct Quiet;
+
+impl Recording for Quiet {
+    fn term(&mut self, _: &Term, _: &Sort) {}
+    fn relation(&mut self, _: &Atom, _: &Sort) {}
+}
+
+/// The sorts one statement's elaboration gave, by the identity of the node it gave them to. The
+/// statement is elaborated and translated without being rebuilt, so a node's address is its
+/// identity; a node with no entry is a refusal, never a guessed sort.
+#[derive(Default)]
+pub struct Recorded {
+    terms: BTreeMap<usize, Sort>,
+    relations: BTreeMap<usize, Sort>,
+}
+
+impl Recording for Recorded {
+    fn term(&mut self, term: &Term, sort: &Sort) {
+        self.terms.insert(address(term), sort.clone());
+    }
+
+    fn relation(&mut self, atom: &Atom, sort: &Sort) {
+        self.relations.insert(address(atom), sort.clone());
+    }
+}
+
+impl Recorded {
+    /// Forget one statement's sorts, so the next statement's nodes start from nothing.
+    pub fn clear(&mut self) {
+        self.terms.clear();
+        self.relations.clear();
+    }
+
+    /// The sort the elaboration gave this term, resolved through the file's `Sorts`.
+    pub fn term(&self, term: &Term, sorts: &mut Sorts) -> Option<Sort> {
+        self.terms.get(&address(term)).map(|sort| sorts.find(sort))
+    }
+
+    /// The sort the elaboration gave this relation's literal operand.
+    pub fn relation(&self, atom: &Atom, sorts: &mut Sorts) -> Option<Sort> {
+        self.relations
+            .get(&address(atom))
+            .map(|sort| sorts.find(sort))
+    }
+}
+
+fn address<T>(node: &T) -> usize {
+    node as *const T as usize
+}
+
 /// The sort of a term: `+`, `-`, `*`, `=` and `<` embed a number into the wider number, and every
 /// other shape unifies what it forces.
-pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
+pub fn sort_of(
+    term: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+) -> Result<Sort, String> {
+    let sort = sort_of_unrecorded(term, scope, env, sorts, recorded)?;
+    recorded.term(term, &sort);
+    Ok(sort)
+}
+
+fn sort_of_unrecorded(
+    term: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+) -> Result<Sort, String> {
     Ok(match term {
         Term::Int(_) => Sort::Int,
         Term::Rat(_) => Sort::Rat,
@@ -435,7 +512,7 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
                 ));
             }
             for (index, (argument, wanted)) in args.iter().zip(&signature.arguments).enumerate() {
-                let found = sort_of(argument, scope, env, sorts)?;
+                let found = sort_of(argument, scope, env, sorts, recorded)?;
                 let found = sorts.find(&found);
                 sorts.unify(&found, wanted).map_err(|_| {
                     format!(
@@ -454,30 +531,30 @@ pub fn sort_of(term: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Resu
         Term::Any => Sort::Set(Box::new(Sort::Any)),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
             let found = sorts.embed(&a, &b)?;
             sorts.numeric(&found, false)?;
             found
         }
         Term::Sub(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
             sorts.embed(&a, &b)?
         }
         Term::Union(a, b) | Term::Inter(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
             sorts.unify(&a, &b)?;
             sorts.find(&a)
         }
-        Term::Power(inner) => Sort::Set(Box::new(sort_of(inner, scope, env, sorts)?)),
+        Term::Power(inner) => Sort::Set(Box::new(sort_of(inner, scope, env, sorts, recorded)?)),
         Term::Comprehend(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts)?;
+            let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&set)?;
             let mut inner = scope.clone();
             inner.bind(bind.var.clone(), element.clone());
-            well_sorted(&bind.body, &inner, env, sorts)?;
+            well_sorted(&bind.body, &inner, env, sorts, recorded)?;
             Sort::Set(Box::new(element))
         }
     })
@@ -490,20 +567,21 @@ pub fn well_sorted(
     scope: &Scope,
     env: &Env,
     sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
 ) -> Result<(), String> {
     match formula {
-        Formula::Atom(atom) => well_sorted_atom(atom, scope, env, sorts),
-        Formula::Not(inner) => well_sorted(inner, scope, env, sorts),
+        Formula::Atom(atom) => well_sorted_atom(atom, scope, env, sorts, recorded),
+        Formula::Not(inner) => well_sorted(inner, scope, env, sorts, recorded),
         Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            well_sorted(a, scope, env, sorts)?;
-            well_sorted(b, scope, env, sorts)
+            well_sorted(a, scope, env, sorts, recorded)?;
+            well_sorted(b, scope, env, sorts, recorded)
         }
         Formula::All(bind) | Formula::Some(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts)?;
+            let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&set)?;
             let mut inner = scope.clone();
             inner.bind(bind.var.clone(), element);
-            well_sorted(&bind.body, &inner, env, sorts)
+            well_sorted(&bind.body, &inner, env, sorts, recorded)
         }
     }
 }
@@ -513,24 +591,31 @@ fn well_sorted_atom(
     scope: &Scope,
     env: &Env,
     sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
 ) -> Result<(), String> {
     match atom {
         Atom::Eq(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
-            sorts.embed(&a, &b).map(|_| ())
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let found = sorts.embed(&a, &b)?;
+            recorded.relation(atom, &found);
+            Ok(())
         }
         Atom::Lt(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
             let found = sorts.embed(&a, &b)?;
-            sorts.numeric(&found, true)
+            sorts.numeric(&found, true)?;
+            recorded.relation(atom, &found);
+            Ok(())
         }
         Atom::In(a, b) => {
-            let a = sort_of(a, scope, env, sorts)?;
-            let b = sort_of(b, scope, env, sorts)?;
+            let a = sort_of(a, scope, env, sorts, recorded)?;
+            let b = sort_of(b, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&b)?;
-            sorts.unify(&a, &element)
+            sorts.unify(&a, &element)?;
+            recorded.relation(atom, &element);
+            Ok(())
         }
         Atom::Call(name, args) => {
             if let Some(arity) = env.parameter(name) {
@@ -541,7 +626,7 @@ fn well_sorted_atom(
                     ));
                 }
                 for argument in args {
-                    sort_of(argument, scope, env, sorts)?;
+                    sort_of(argument, scope, env, sorts, recorded)?;
                 }
                 return Ok(());
             }
@@ -554,7 +639,7 @@ fn well_sorted_atom(
                     ));
                 }
                 for (index, (argument, wanted)) in args.iter().zip(signature).enumerate() {
-                    let found = sort_of(argument, scope, env, sorts)?;
+                    let found = sort_of(argument, scope, env, sorts, recorded)?;
                     let found = sorts.find(&found);
                     sorts.unify(&found, wanted).map_err(|_| {
                         format!(
@@ -567,7 +652,7 @@ fn well_sorted_atom(
                 return Ok(());
             }
             for arg in args {
-                sort_of(arg, scope, env, sorts)?;
+                sort_of(arg, scope, env, sorts, recorded)?;
             }
             if env.is_symbol(name) {
                 return Err(format!(

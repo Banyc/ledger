@@ -2,23 +2,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Predicate, Proof, Ref,
-    Rule, Step, Symbol, Term, Value,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Param, Predicate, Proof, Ref,
+    Rule, Step, Symbol, Term,
 };
 
-use crate::env::{Env, Signature, bind_params, sort_of, well_sorted};
+use crate::block::{self, Expectation, Frame, Opened};
+use crate::env::{Env, Quiet, Signature, bind_params, sort_of, well_sorted};
 use crate::rules;
+use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, free_vars, instantiate, substitute};
+use crate::subst::{Fresh, Instantiation, instantiate};
 
-/// Which declaration a report is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Def,
-    Lemma,
-    Symbol,
-}
+pub use crate::schedule::Kind;
 
 /// One declaration, checked or refused.
 pub struct Report {
@@ -35,72 +31,21 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
         env: Env::default(),
         sorts: Sorts::default(),
     };
-    let declarations: Vec<&Decl> = declarations
-        .iter()
-        .filter(|declaration| {
-            matches!(
-                declaration,
-                Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
-            )
-        })
-        .collect();
-    let names: Vec<Name> = declarations
-        .iter()
-        .map(|declaration| declaration_name(declaration))
-        .collect();
-    let known: BTreeMap<Name, usize> = names
-        .iter()
-        .enumerate()
-        .map(|(index, name)| (name.clone(), index))
-        .collect();
-
-    let mut refused: Vec<Option<String>> = vec![None; declarations.len()];
-    for (index, declaration) in declarations.iter().enumerate() {
-        match declaration {
-            Decl::Symbol(symbol) => {
-                refused[index] = declare(&mut checker.env, symbol, origin).err();
-            }
-            Decl::Predicate(predicate) => {
-                refused[index] = declare_predicate(&mut checker.env, predicate, origin).err();
-            }
-            Decl::Lemma(lemma) => {
-                if let LemmaBody::Import(_) = &lemma.body {
-                    refused[index] = trusted_base_only(origin, "an import").err();
-                }
-            }
-            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
+    let gated = gate(declarations, &mut checker.env, origin);
+    let ordered = schedule::build(declarations);
+    let Order {
+        declarations: indices,
+        names,
+        kinds,
+        uses,
+        mut refused,
+        sequence,
+    } = ordered;
+    for (position, index) in indices.iter().enumerate() {
+        if refused[position].is_none() {
+            refused[position] = gated[*index].clone();
         }
     }
-    for (index, declaration) in declarations.iter().enumerate() {
-        if let Decl::Lemma(lemma) = declaration
-            && let Err(reason) = checker.env.register_lemma(lemma)
-        {
-            refused[index] = Some(reason);
-        }
-    }
-
-    let uses: Vec<BTreeSet<usize>> = declarations
-        .iter()
-        .map(|declaration| {
-            let mut named = BTreeSet::new();
-            collect_names(declaration, &mut named);
-            named
-                .iter()
-                .filter_map(|name| known.get(name).copied())
-                .collect()
-        })
-        .collect();
-
-    let kinds: Vec<Kind> = declarations
-        .iter()
-        .map(|declaration| match declaration {
-            Decl::Def(_) => Kind::Def,
-            Decl::Lemma(_) => Kind::Lemma,
-            Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
-            Decl::Module(_) | Decl::Use(_) => Kind::Def,
-        })
-        .collect();
-    let order = schedule(&uses, &names, &kinds, &mut refused);
     let mut results: Vec<Option<Result<(), Refusal>>> = refused
         .iter()
         .map(|reason| {
@@ -127,7 +72,7 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
         }
     }
 
-    for index in order {
+    for index in sequence {
         if results[index].is_some() {
             continue;
         }
@@ -148,87 +93,86 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
             unit: names[index].clone(),
             path: Vec::new(),
         };
-        results[index] = Some(checker.declaration(declarations[index], &site));
+        results[index] = Some(checker.declaration(&declarations[indices[index]], &site));
     }
 
-    declarations
+    indices
         .iter()
         .enumerate()
-        .map(|(index, declaration)| Report {
-            name: names[index].clone(),
-            kind: match declaration {
-                Decl::Def(_) => Kind::Def,
-                Decl::Lemma(_) => Kind::Lemma,
-                Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
-                Decl::Module(_) | Decl::Use(_) => Kind::Def,
-            },
-            result: results[index].clone().unwrap_or(Ok(())),
+        .map(|(position, _index)| Report {
+            name: names[position].clone(),
+            kind: kinds[position],
+            result: results[position].clone().unwrap_or(Ok(())),
         })
         .collect()
 }
 
-/// Dependency order, dropping every declaration that sits on a cycle.
-fn schedule(
-    uses: &[BTreeSet<usize>],
-    names: &[Name],
-    kinds: &[Kind],
-    refused: &mut [Option<String>],
-) -> Vec<usize> {
-    let mut pending: BTreeSet<usize> = (0..uses.len()).collect();
-    let mut order = Vec::new();
-    loop {
-        let ready: Vec<usize> = pending
-            .iter()
-            .copied()
-            .filter(|index| uses[*index].iter().all(|used| !pending.contains(used)))
-            .collect();
-        if ready.is_empty() {
-            break;
-        }
-        for index in ready {
-            pending.remove(&index);
-            order.push(index);
-        }
-    }
-    for index in pending {
-        refused[index] = Some(if uses[index].contains(&index) {
-            match kinds[index] {
-                Kind::Def => format!("{} mentions itself", names[index]),
-                Kind::Lemma => format!("{} cites itself", names[index]),
-                // A signature holds no term, so a symbol depends on nothing and cannot be held
-                // back here.
-                Kind::Symbol => unreachable!("a symbol is never pending"),
+/// The declaration gate: every symbol and predicate declared, every lemma registered, and every
+/// import confined to the trusted base, so a use site may come before what it uses. It is the same
+/// gate in both backends, so a declaration the replay refuses is a declaration `certify` refuses.
+pub fn gate(declarations: &[Decl], env: &mut Env, origin: &Path) -> Vec<Option<String>> {
+    let mut refused = vec![None; declarations.len()];
+    for (index, declaration) in declarations.iter().enumerate() {
+        match declaration {
+            Decl::Symbol(symbol) => refused[index] = declare(env, symbol, origin).err(),
+            Decl::Predicate(predicate) => {
+                refused[index] = declare_predicate(env, predicate, origin).err();
             }
-        } else if reaches(uses, index) {
-            format!(
-                "{} refers to itself through another declaration",
-                names[index]
-            )
-        } else {
-            format!(
-                "{} depends on a declaration that refers to itself",
-                names[index]
-            )
-        });
-    }
-    order
-}
-
-struct Frame {
-    scope: Scope,
-    steps: Vec<Formula>,
-    visible: BTreeMap<u32, Formula>,
-}
-
-impl Frame {
-    fn fact(&self, reference: &Ref) -> Result<&Formula, String> {
-        match reference {
-            Ref::Given(number) | Ref::Step(number) => self
-                .visible
-                .get(number)
-                .ok_or_else(|| format!("step {number} is not in scope")),
+            Decl::Lemma(lemma) => {
+                if let LemmaBody::Import(_) = &lemma.body {
+                    refused[index] = trusted_base_only(origin, "an import").err();
+                }
+            }
+            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
+    for (index, declaration) in declarations.iter().enumerate() {
+        if let Decl::Lemma(lemma) = declaration
+            && let Err(reason) = env.register_lemma(lemma)
+        {
+            refused[index] = Some(reason);
+        }
+    }
+    refused
+}
+
+/// The gate a `def` passes: its parameters bound, its body elaborated, its name owned.
+pub fn define(
+    env: &mut Env,
+    def: &Def,
+    outer: &Scope,
+    sorts: &mut Sorts,
+    recorded: &mut dyn crate::env::Recording,
+) -> Result<(), String> {
+    let mut scope = outer.clone();
+    for param in &def.params {
+        if let Param::Value(name) = param {
+            if let Some(reason) = block::claimed(env, name) {
+                return Err(reason);
+            }
+            let sort = sorts.fresh();
+            scope.bind(name.clone(), sort);
+        }
+    }
+    match &def.body {
+        Body::Formula(body) => {
+            let body = env.normalize(body)?;
+            well_sorted(&body, &scope, env, sorts, recorded)?;
+        }
+        Body::Term(body) => {
+            let body = env.normalize_term(body)?;
+            sort_of(&body, &scope, env, sorts, recorded)?;
+        }
+    }
+    env.define(def, &outer.names().into_iter().collect::<Vec<_>>())
+}
+
+/// What the enclosing step fixes about a nested proof: what it must assume, the fact it eliminates,
+/// and where it must end.
+struct Opening<'a> {
+    expectation: &'a Expectation,
+    cited: Option<Formula>,
+    conclusion: Formula,
 }
 
 struct Checker {
@@ -266,7 +210,12 @@ impl Checker {
                     reason: format!("{name} is a parameter twice, and a name is one thing"),
                 });
             }
-            self.owned(name, &site)?;
+            if let Some(reason) = block::claimed(&self.env, name) {
+                return Err(Refusal {
+                    site: site.clone(),
+                    reason,
+                });
+            }
         }
         let scope = bind_params(lemma, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
@@ -305,31 +254,16 @@ impl Checker {
             }
             LemmaBody::Proof(proof) => proof,
         };
-        let mut frame = Frame {
-            scope,
-            steps: Vec::new(),
-            visible,
-        };
+        let mut frame = Frame::new(scope, visible);
         self.replay(proof, &mut frame, &mut next, &site)?;
-        let reached = frame.steps.last().ok_or_else(|| Refusal {
+        let reached = frame.reached().cloned().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
         })?;
-        if *reached != goal {
+        if reached != goal {
             return Err(Refusal {
                 site,
                 reason: format!("the proof ends at `{reached}`, and the lemma states `{goal}`"),
-            });
-        }
-        Ok(())
-    }
-
-    /// A name a definition or a symbol owns may not be bound by anything: the owner would win.
-    fn owned(&self, name: &str, site: &Site) -> Result<(), Refusal> {
-        if let Some(reason) = claimed(&self.env, name) {
-            return Err(Refusal {
-                site: site.clone(),
-                reason,
             });
         }
         Ok(())
@@ -349,7 +283,7 @@ impl Checker {
             return Err(refused(reason));
         }
         let normalized = self.env.normalize(formula).map_err(refused)?;
-        well_sorted(&normalized, scope, &self.env, &mut self.sorts).map_err(refused)?;
+        well_sorted(&normalized, scope, &self.env, &mut self.sorts, &mut Quiet).map_err(refused)?;
         Ok(normalized)
     }
 
@@ -382,31 +316,10 @@ impl Checker {
     }
 
     fn definition(&mut self, def: &Def, outer: &Scope, site: &Site) -> Result<(), Refusal> {
-        let refused = |reason: String| Refusal {
+        define(&mut self.env, def, outer, &mut self.sorts, &mut Quiet).map_err(|reason| Refusal {
             site: site.clone(),
             reason,
-        };
-        let mut scope = outer.clone();
-        for param in &def.params {
-            if let ast::Param::Value(name) = param {
-                self.owned(name, site)?;
-                let sort = self.sorts.fresh();
-                scope.bind(name.clone(), sort);
-            }
-        }
-        match &def.body {
-            Body::Formula(body) => {
-                let body = self.env.normalize(body).map_err(refused)?;
-                well_sorted(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
-            }
-            Body::Term(body) => {
-                let body = self.env.normalize_term(body).map_err(refused)?;
-                sort_of(&body, &scope, &self.env, &mut self.sorts).map_err(refused)?;
-            }
-        }
-        self.env
-            .define(def, &outer.names().into_iter().collect::<Vec<_>>())
-            .map_err(refused)
+        })
     }
 
     fn play(
@@ -438,8 +351,8 @@ impl Checker {
             *next += 1;
             let statement = self.statement(&step.statement, &frame.scope, &here)?;
             self.justify(step, &statement, frame, next, &here)?;
-            frame.visible.insert(step.number, statement.clone());
-            frame.steps.push(statement);
+            frame.see(step.number, statement.clone());
+            frame.hold(statement);
         }
         Ok(())
     }
@@ -540,7 +453,7 @@ impl Checker {
         term: &Term,
         scope: &Scope,
     ) -> Result<(), String> {
-        let found = sort_of(term, scope, &self.env, &mut self.sorts)?;
+        let found = sort_of(term, scope, &self.env, &mut self.sorts, &mut Quiet)?;
         let found = self.sorts.find(&found);
         if reads(&mut self.sorts, &found, declared) {
             return Ok(());
@@ -644,7 +557,7 @@ impl Checker {
 
     /// The element sort of a set term, for the variable a quantifier or a comprehension binds.
     fn element_sort(&mut self, set: &Term, scope: &Scope) -> Result<Sort, String> {
-        let sort = sort_of(set, scope, &self.env, &mut self.sorts)?;
+        let sort = sort_of(set, scope, &self.env, &mut self.sorts, &mut Quiet)?;
         self.sorts.as_set(&sort)
     }
 
@@ -687,8 +600,8 @@ impl Checker {
                 )));
             }
         };
-        let openings = rules::expectations(rule, statement).map_err(refused)?;
-        let conclusion = rules::conclusion(rule, statement).map_err(refused)?;
+        let openings = block::expectations(rule, statement).map_err(refused)?;
+        let conclusion = block::conclusion(rule, statement).map_err(refused)?;
         if openings.len() != blocks.len() {
             return Err(refused(format!(
                 "{rule} reads {count} nested proof(s), and {here} are here",
@@ -697,22 +610,11 @@ impl Checker {
             )));
         }
         for (block, expectation) in blocks.iter().zip(openings) {
-            let mut scope = frame.scope.clone();
-            let expectation = match expectation {
-                rules::Expectation::Intro { var, set } => {
-                    let set = self.env.normalize_term(&set).map_err(refused)?;
-                    let element = self.element(&set, &frame.scope, site)?;
-                    scope.bind(var.clone(), element);
-                    rules::Expectation::Intro { var, set }
-                }
-                other => other,
-            };
             self.nested(
                 block,
                 frame,
-                Opening {
-                    scope,
-                    expectation,
+                &Opening {
+                    expectation: &expectation,
                     cited: cited.clone(),
                     conclusion: conclusion.clone(),
                 },
@@ -723,22 +625,13 @@ impl Checker {
         Ok(())
     }
 
-    fn element(&mut self, set: &Term, scope: &Scope, site: &Site) -> Result<Sort, Refusal> {
-        let refused = |reason: String| Refusal {
-            site: site.clone(),
-            reason,
-        };
-        let sort = sort_of(set, scope, &self.env, &mut self.sorts).map_err(refused)?;
-        self.sorts.as_set(&sort).map_err(refused)
-    }
-
     /// Replay a block: its first line states what the block assumes, and its last line states what
     /// the block concludes.
     fn nested(
         &mut self,
         block: &Proof,
         frame: &Frame,
-        opening: Opening,
+        opening: &Opening,
         next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
@@ -752,12 +645,11 @@ impl Checker {
         &mut self,
         block: &Proof,
         frame: &Frame,
-        opening: Opening,
+        opening: &Opening,
         next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
         let Opening {
-            mut scope,
             expectation,
             cited: parent,
             conclusion,
@@ -767,9 +659,6 @@ impl Checker {
             site: site.clone(),
             reason,
         };
-        if let rules::Expectation::Intro { var, .. } = &expectation {
-            self.owned(var, site)?;
-        }
         let Some(first) = block.steps.first() else {
             return Err(refused("the nested proof has no steps".to_owned()));
         };
@@ -812,103 +701,35 @@ impl Checker {
                 )));
             }
         };
-        if let (Some(held), Some(opening)) = (&parent, &named)
+        if let (Some(held), Some(opening)) = (parent.as_ref(), &named)
             && held != opening
         {
             return Err(refused(format!(
                 "the step eliminates `{held}`, and this line names `{opening}`"
             )));
         }
-        let introduced = match (&expectation, &named) {
-            (rules::Expectation::Witness, Some(Formula::Some(bind))) => {
-                let name = self
-                    .witness_name(&first.statement, &scope)
-                    .map_err(refused)?;
-                self.owned(&name, site)?;
-                let element = self.element(&bind.set, &frame.scope, site)?;
-                scope.bind(name.clone(), element);
-                Some((
-                    name,
-                    bind.var.clone(),
-                    bind.set.clone(),
-                    (*bind.body).clone(),
-                ))
-            }
-            (rules::Expectation::Witness, _) => {
-                return Err(refused(
-                    "`witness` names a `some` fact, and this one is not".to_owned(),
-                ));
-            }
-            _ => None,
-        };
-        if let Some((name, ..)) = &introduced
-            && escapes(&conclusion, std::slice::from_ref(name))
-        {
-            return Err(refused(format!(
-                "the block concludes `{conclusion}`, which mentions the witness {name}"
-            )));
-        }
+        let Opened { scope, assumption } = block::open(
+            expectation,
+            named.as_ref(),
+            conclusion,
+            &first.statement,
+            frame.outer(),
+            &self.env,
+            &mut self.sorts,
+        )
+        .map_err(refused)?;
         let statement = self.statement(&first.statement, &scope, site)?;
-        let expected = match (&expectation, &introduced, &named) {
-            (rules::Expectation::FromStatement(assumed), _, _) => assumed.clone(),
-            (rules::Expectation::Intro { var, set }, _, _) => {
-                Formula::Atom(Atom::In(Term::Var(var.clone()), set.clone()))
-            }
-            (rules::Expectation::Witness, Some((name, var, set, body)), _) => {
-                let mut fresh = Fresh::default();
-                let instance = substitute(body, var, &Term::Var(name.clone()), &mut fresh);
-                Formula::And(
-                    Formula::Atom(Atom::In(Term::Var(name.clone()), set.clone())).boxed(),
-                    instance.boxed(),
-                )
-            }
-            (rules::Expectation::Witness, None, _) => {
-                return Err(refused("the block names no witness".to_owned()));
-            }
-            (rules::Expectation::OrCase { side }, _, Some(Formula::Or(left, right))) => {
-                match side {
-                    rules::Side::Left => (**left).clone(),
-                    rules::Side::Right => (**right).clone(),
-                }
-            }
-            (rules::Expectation::OrCase { .. }, _, _) => {
-                return Err(refused(
-                    "an `or_elim` branch names a `||` fact, and this one is not".to_owned(),
-                ));
-            }
-        };
-        self.same(&expected, &statement, "what the block assumes")
+        self.same(&assumption, &statement, "what the block assumes")
             .map_err(refused)?;
         *next += 1;
-        let mut visible = frame.visible.clone();
-        visible.insert(first.number, statement.clone());
-        let mut child = Frame {
-            scope,
-            steps: vec![statement],
-            visible,
-        };
+        let mut child = frame.branch(scope, first.number, statement);
         self.play(&block.steps[1..], &mut child, next, site)?;
-        let reached = child.steps.last().cloned().ok_or_else(|| Refusal {
+        let reached = child.reached().cloned().ok_or_else(|| Refusal {
             site: site.clone(),
             reason: "the nested proof has no steps".to_owned(),
         })?;
-        self.same(&reached, &conclusion, "what the block concludes")
+        self.same(&reached, conclusion, "what the block concludes")
             .map_err(refused)
-    }
-
-    /// The one name in the opening statement that the block introduces.
-    fn witness_name(&self, statement: &Formula, scope: &Scope) -> Result<Name, String> {
-        let named: Vec<Name> = free_vars(statement)
-            .into_iter()
-            .filter(|name| scope.sort(name).is_none() && !self.env.defines(name))
-            .collect();
-        match named.as_slice() {
-            [one] => Ok(one.clone()),
-            _ => Err(format!(
-                "`{statement}` must name exactly one fresh variable, and names {}",
-                named.len()
-            )),
-        }
     }
 
     fn cite(
@@ -1019,23 +840,6 @@ fn reads(sorts: &mut Sorts, found: &Sort, declared: &[Sort]) -> bool {
     })
 }
 
-/// Names a statement cannot mention, used to keep a witness out of the conclusion.
-pub fn escapes(formula: &Formula, names: &[String]) -> bool {
-    let free = free_vars(formula);
-    names.iter().any(|name| free.contains(name))
-}
-
-fn declaration_name(declaration: &Decl) -> String {
-    match declaration {
-        Decl::Def(def) => def.name.clone(),
-        Decl::Lemma(lemma) => lemma.name.clone(),
-        Decl::Symbol(symbol) => symbol.name.clone(),
-        Decl::Predicate(predicate) => predicate.name.clone(),
-        Decl::Module(name) => format!("mod {name}"),
-        Decl::Use(path) => format!("use {path}"),
-    }
-}
-
 /// Declare a symbol, if the file is one that may declare it. A symbol is trusted to denote a
 /// function of its signature, so the trusted base grows only where the assumptions are stated.
 fn declare(env: &mut Env, symbol: &Symbol, origin: &Path) -> Result<(), String> {
@@ -1068,24 +872,9 @@ pub fn under_assumptions(origin: &Path) -> bool {
         .any(|component| component.as_os_str() == "assumptions")
 }
 
-/// Why a declaration already owns a name, so a binder may not claim it.
-fn claimed(env: &Env, name: &str) -> Option<String> {
-    if env.defines(name) {
-        return Some(format!(
-            "{name} names a definition and cannot also be bound"
-        ));
-    }
-    if env.is_symbol(name) {
-        return Some(format!("{name} is a symbol, and cannot also be bound"));
-    }
-    if env.predicate(name).is_some() {
-        return Some(format!("{name} is a predicate, and cannot also be bound"));
-    }
-    None
-}
-
-/// A name a definition owns cannot also be a bound variable: the macro would win.
-fn shadowing(formula: &Formula, env: &Env) -> Option<String> {
+/// A name a definition owns cannot also be a bound variable: the macro would win. The certificate
+/// reads the same check, so a statement the replay refuses for a shadowed name is refused there.
+pub fn shadowing(formula: &Formula, env: &Env) -> Option<String> {
     let mut found = None;
     walk_shadowing(formula, env, &mut found);
     found
@@ -1115,7 +904,7 @@ fn walk_shadowing(formula: &Formula, env: &Env, found: &mut Option<String>) {
         }
         Formula::All(bind) | Formula::Some(bind) => {
             if found.is_none() {
-                *found = claimed(env, &bind.var);
+                *found = block::claimed(env, &bind.var);
             }
             walk_term(&bind.set, env, found);
             walk_shadowing(&bind.body, env, found);
@@ -1127,7 +916,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
     match term {
         Term::Comprehend(bind) => {
             if found.is_none() {
-                *found = claimed(env, &bind.var);
+                *found = block::claimed(env, &bind.var);
             }
             walk_term(&bind.set, env, found);
             walk_shadowing(&bind.body, env, found);
@@ -1162,155 +951,4 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Any
         | Term::Empty => {}
     }
-}
-
-/// What a block opens with and where it must end: the two facts the enclosing step fixes.
-struct Opening {
-    scope: Scope,
-    expectation: rules::Expectation,
-    cited: Option<Formula>,
-    conclusion: Formula,
-}
-
-/// Every name a declaration mentions, so the order can put a definition before its use.
-fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
-    match declaration {
-        Decl::Def(def) => match &def.body {
-            Body::Formula(body) => collect_formula(body, named),
-            Body::Term(term) => collect_term(term, named),
-        },
-        Decl::Lemma(lemma) => {
-            for given in &lemma.given {
-                collect_formula(&given.formula, named);
-            }
-            collect_formula(&lemma.prove, named);
-            match &lemma.body {
-                LemmaBody::Proof(proof) | LemmaBody::Both { proof, .. } => {
-                    let cited = jumps(proof, named);
-                    named.extend(cited);
-                }
-                LemmaBody::Import(_) => {}
-            }
-        }
-        Decl::Symbol(_) | Decl::Predicate(_) | Decl::Module(_) | Decl::Use(_) => {}
-    }
-}
-
-fn jumps(proof: &Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
-    let mut cited = BTreeSet::new();
-    for local in &proof.locals {
-        collect_names(&Decl::Def(local.clone()), named);
-    }
-    for step in &proof.steps {
-        collect_formula(&step.statement, named);
-        match &step.justification {
-            Justification::Rule { terms, .. } => {
-                for term in terms {
-                    collect_term(term, named);
-                }
-            }
-            Justification::Cite {
-                lemma, arguments, ..
-            } => {
-                cited.insert(lemma.clone());
-                for argument in arguments {
-                    match &argument.value {
-                        Value::Term(term) => collect_term(term, named),
-                        Value::Formula(formula) => collect_formula(formula, named),
-                    }
-                }
-            }
-            Justification::Block { blocks, .. } => {
-                for block in blocks {
-                    cited.extend(jumps(block, named));
-                }
-            }
-        }
-    }
-    cited
-}
-
-fn collect_formula(formula: &Formula, named: &mut BTreeSet<Name>) {
-    match formula {
-        Formula::Atom(Atom::Eq(a, b))
-        | Formula::Atom(Atom::Lt(a, b))
-        | Formula::Atom(Atom::In(a, b)) => {
-            collect_term(a, named);
-            collect_term(b, named);
-        }
-        Formula::Atom(Atom::Call(called, args)) => {
-            named.insert(called.clone());
-            for arg in args {
-                collect_term(arg, named);
-            }
-        }
-        Formula::Atom(Atom::Falsum) => {}
-        Formula::Not(inner) => collect_formula(inner, named),
-        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            collect_formula(a, named);
-            collect_formula(b, named);
-        }
-        Formula::All(bind) | Formula::Some(bind) => {
-            collect_term(&bind.set, named);
-            collect_formula(&bind.body, named);
-        }
-    }
-}
-
-fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
-    match term {
-        Term::Var(name) => {
-            named.insert(name.clone());
-        }
-        Term::Call(called, args) => {
-            named.insert(called.clone());
-            for arg in args {
-                collect_term(arg, named);
-            }
-        }
-        Term::Apply(called, args) => {
-            named.insert(called.clone());
-            for arg in args {
-                collect_term(arg, named);
-            }
-        }
-        Term::Comprehend(bind) => {
-            collect_term(&bind.set, named);
-            collect_formula(&bind.body, named);
-        }
-        Term::Add(a, b)
-        | Term::Sub(a, b)
-        | Term::Mul(a, b)
-        | Term::Union(a, b)
-        | Term::Inter(a, b) => {
-            collect_term(a, named);
-            collect_term(b, named);
-        }
-        Term::Power(inner) => collect_term(inner, named),
-        Term::Int(_)
-        | Term::Rat(_)
-        | Term::Imag(_)
-        | Term::Ints
-        | Term::Rats
-        | Term::Reals
-        | Term::Complexes
-        | Term::Any
-        | Term::Empty => {}
-    }
-}
-
-/// Whether the declaration reaches itself through the order it depends on.
-fn reaches(uses: &[BTreeSet<usize>], start: usize) -> bool {
-    let mut seen = BTreeSet::new();
-    let mut stack: Vec<usize> = uses[start].iter().copied().collect();
-    while let Some(index) = stack.pop() {
-        if index == start {
-            return true;
-        }
-        if !seen.insert(index) {
-            continue;
-        }
-        stack.extend(uses[index].iter().copied());
-    }
-    false
 }

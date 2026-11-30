@@ -1,0 +1,944 @@
+//! The statement translation: one elaborated statement to Lean text, and the shapes it refuses. It
+//! reads the sorts `kernel::env` unified while it elaborated the tree, so no second walk mints a
+//! sort the enclosing `unify` never met.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ast::{Atom, Formula, Justification, Name, Ratio, SortName, Term};
+use kernel::env::{Env, Recorded};
+use kernel::sort::{Scope, Sort, Sorts};
+
+/// The types a lemma's translation needs and the sort each of its predicate parameters is applied
+/// at, collected while the lemma's statements are translated.
+#[derive(Default)]
+pub struct Collected {
+    types: BTreeSet<u32>,
+    parameters: BTreeMap<Name, Vec<Option<Sort>>>,
+}
+
+impl Collected {
+    pub fn types(&self) -> &BTreeSet<u32> {
+        &self.types
+    }
+
+    /// The sort each argument of a predicate parameter is applied at, if it is applied at all.
+    pub fn parameter_sorts(&self, name: &str) -> Option<&[Option<Sort>]> {
+        self.parameters.get(name).map(Vec::as_slice)
+    }
+
+    /// Note that a predicate parameter was applied with an argument at `sort`. One parameter is one
+    /// function at one sort, so two applications are unified: an application the elaboration left
+    /// open is fixed by the one that is not.
+    fn applied(
+        &mut self,
+        sorts: &mut Sorts,
+        name: &Name,
+        position: usize,
+        arity: usize,
+        sort: &Sort,
+    ) -> Result<(), String> {
+        let sorts_of = self
+            .parameters
+            .entry(name.clone())
+            .or_insert_with(|| vec![None; arity]);
+        let held = &mut sorts_of[position];
+        match held.clone() {
+            Some(found) => {
+                sorts.unify(&found, sort).map_err(|_| {
+                    format!(
+                        "`{name}` is applied at {found} and at {sort}, and a predicate parameter is \
+                         one function at one sort"
+                    )
+                })?;
+                *held = Some(sorts.find(sort));
+            }
+            None => *held = Some(sorts.find(sort)),
+        }
+        Ok(())
+    }
+}
+
+/// One statement's translation: the environment the elaboration read, the file's `Sorts` to resolve
+/// what it recorded, and the sorts it recorded for this statement's nodes.
+pub struct Ctx<'a> {
+    env: &'a Env,
+    sorts: &'a mut Sorts,
+    recorded: &'a Recorded,
+    collected: &'a mut Collected,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(
+        env: &'a Env,
+        sorts: &'a mut Sorts,
+        recorded: &'a Recorded,
+        collected: &'a mut Collected,
+    ) -> Ctx<'a> {
+        Ctx {
+            env,
+            sorts,
+            recorded,
+            collected,
+        }
+    }
+
+    /// A statement, at no sort of its own.
+    pub fn formula(&mut self, formula: &Formula) -> Result<String, String> {
+        Ok(match formula {
+            Formula::Atom(atom) => self.atom(atom)?,
+            Formula::Not(inner) => format!("¬({})", self.formula(inner)?),
+            Formula::And(a, b) => format!("({}) ∧ ({})", self.formula(a)?, self.formula(b)?),
+            Formula::Or(a, b) => format!("({}) ∨ ({})", self.formula(a)?, self.formula(b)?),
+            Formula::Imply(a, b) => format!("({}) → ({})", self.formula(a)?, self.formula(b)?),
+            Formula::All(bind) => {
+                let element = self.element_of(&bind.set)?;
+                let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
+                let body = self.formula(&bind.body)?;
+                format!("∀ {}, {} ∈ {} → ({})", bind.var, bind.var, set, body)
+            }
+            Formula::Some(bind) => {
+                let element = self.element_of(&bind.set)?;
+                let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
+                let body = self.formula(&bind.body)?;
+                format!("∃ {}, {} ∈ {} ∧ ({})", bind.var, bind.var, set, body)
+            }
+        })
+    }
+
+    /// A term at the sort of the position it fills, with every coercion and every grouping written.
+    pub fn term(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
+        let at = self.sorts.find(at);
+        Ok(match term {
+            Term::Var(name) => name.clone(),
+            Term::Call(name, _) => {
+                return Err(format!("`{name}` is a macro and was not unfolded"));
+            }
+            Term::Apply(name, args) => {
+                let mut text = name.clone();
+                for argument in args {
+                    let sort = self.own(argument)?;
+                    text.push_str(&format!(" {}", self.term(argument, &sort)?));
+                }
+                text
+            }
+            Term::Int(value) => format!("({value} : {})", self.numeric(&at)?),
+            Term::Rat(ratio) => self.rational(ratio, &at)?,
+            Term::Imag(ratio) => self.imaginary(ratio)?,
+            Term::Ints => format!("(Set.univ : Set {})", self.sort(&Sort::Int)?),
+            Term::Rats => format!("(Set.univ : Set {})", self.sort(&Sort::Rat)?),
+            Term::Reals => format!("(Set.univ : Set {})", self.sort(&Sort::Real)?),
+            Term::Complexes => format!("(Set.univ : Set {})", self.sort(&Sort::Complex)?),
+            Term::Any => return Err(refuse_any(term)),
+            Term::Empty => {
+                let element = self.element(&at)?;
+                format!("(∅ : Set {})", self.sort(&element)?)
+            }
+            Term::Add(a, b) => format!("({} + {})", self.term(a, &at)?, self.term(b, &at)?),
+            Term::Mul(a, b) => format!("({} * {})", self.term(a, &at)?, self.term(b, &at)?),
+            Term::Sub(a, b) => match self.sorts.find(&at) {
+                Sort::Set(_) => format!("({} \\ {})", self.term(a, &at)?, self.term(b, &at)?),
+                Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => {
+                    format!("({} - {})", self.term(a, &at)?, self.term(b, &at)?)
+                }
+                Sort::Any => return Err(refuse_any(term)),
+                Sort::Var(_) => return Err(refuse_set_or_number(term)),
+            },
+            Term::Union(a, b) => {
+                let at = self.set_sort(&at, term)?;
+                format!("({} ∪ {})", self.term(a, &at)?, self.term(b, &at)?)
+            }
+            Term::Inter(a, b) => {
+                let at = self.set_sort(&at, term)?;
+                format!("({} ∩ {})", self.term(a, &at)?, self.term(b, &at)?)
+            }
+            Term::Power(inner) => {
+                let element = self.element(&at)?;
+                let inner = self.term(inner, &Sort::Set(Box::new(element)))?;
+                format!("𝒫 {}", inner)
+            }
+            Term::Comprehend(bind) => {
+                let set = self.term(&bind.set, &at)?;
+                let body = self.formula(&bind.body)?;
+                format!("{{{} ∈ {} | {}}}", bind.var, set, body)
+            }
+        })
+    }
+
+    /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
+    pub fn sort(&mut self, sort: &Sort) -> Result<String, String> {
+        Ok(match self.sorts.find(sort) {
+            Sort::Int => "ℤ".to_owned(),
+            Sort::Rat => "ℚ".to_owned(),
+            Sort::Real => "ℝ".to_owned(),
+            Sort::Complex => "ℂ".to_owned(),
+            Sort::Any => return Err(refuse_any_type()),
+            Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
+            Sort::Var(index) => {
+                self.collected.types.insert(index);
+                format!("α{index}")
+            }
+        })
+    }
+
+    /// A symbol's signature as a Lean type: the arguments, then the result, which is `Prop` when
+    /// `result` is `None`.
+    pub fn signature(
+        &mut self,
+        arguments: &[SortName],
+        result: Option<&SortName>,
+    ) -> Result<String, String> {
+        let mut text = String::new();
+        for name in arguments {
+            text.push_str(&self.sort(&sort_name(name)?)?);
+            text.push_str(" → ");
+        }
+        match result {
+            Some(name) => text.push_str(&self.sort(&sort_name(name)?)?),
+            None => text.push_str("Prop"),
+        }
+        Ok(text)
+    }
+
+    /// The binder a value parameter or a given premise becomes.
+    pub fn binder(&mut self, name: &str, sort: &Sort) -> Result<String, String> {
+        Ok(format!("({name} : {})", self.sort(sort)?))
+    }
+
+    /// A recorded sort, resolved through the file's `Sorts`.
+    pub fn resolve(&mut self, sort: &Sort) -> Sort {
+        self.sorts.find(sort)
+    }
+
+    /// The type parameters collected so far.
+    pub fn collected_types(&self) -> &BTreeSet<u32> {
+        self.collected.types()
+    }
+
+    /// The sorts a predicate parameter's arguments were collected at.
+    pub fn collected_parameter(&self, name: &str) -> Option<&[Option<Sort>]> {
+        self.collected.parameter_sorts(name)
+    }
+
+    fn atom(&mut self, atom: &Atom) -> Result<String, String> {
+        match atom {
+            Atom::Eq(a, b) => {
+                let at = self.relation(atom)?;
+                Ok(format!("{} = {}", self.term(a, &at)?, self.term(b, &at)?))
+            }
+            Atom::Lt(a, b) => {
+                let at = self.relation(atom)?;
+                Ok(format!("{} < {}", self.term(a, &at)?, self.term(b, &at)?))
+            }
+            Atom::In(a, b) => {
+                let element = self.relation(atom)?;
+                let set = self.own(b)?;
+                Ok(format!(
+                    "{} ∈ {}",
+                    self.term(a, &element)?,
+                    self.term(b, &set)?
+                ))
+            }
+            Atom::Call(name, args) => {
+                let parameter = self.env.parameter(name);
+                let mut text = name.clone();
+                for (position, argument) in args.iter().enumerate() {
+                    let sort = self.own(argument)?;
+                    if let Some(arity) = parameter {
+                        self.collected
+                            .applied(self.sorts, name, position, arity, &sort)?;
+                    }
+                    text.push_str(&format!(" {}", self.term(argument, &sort)?));
+                }
+                Ok(text)
+            }
+            Atom::Falsum => Ok("False".to_owned()),
+        }
+    }
+
+    /// The sort the elaboration gave a term, resolved.
+    fn own(&mut self, term: &Term) -> Result<Sort, String> {
+        self.recorded
+            .term(term, self.sorts)
+            .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))
+    }
+
+    /// The sort the elaboration embedded a relation's operands at.
+    fn relation(&mut self, atom: &Atom) -> Result<Sort, String> {
+        self.recorded
+            .relation(atom, self.sorts)
+            .ok_or_else(|| format!("the elaboration recorded no sort for `{atom}`"))
+    }
+
+    /// The element sort of a set term, read from the sort the elaboration gave it.
+    fn element_of(&mut self, set: &Term) -> Result<Sort, String> {
+        let sort = self.own(set)?;
+        self.element(&sort)
+    }
+
+    /// The element sort of a set sort.
+    fn element(&mut self, sort: &Sort) -> Result<Sort, String> {
+        match self.sorts.find(sort) {
+            Sort::Set(element) => Ok(self.sorts.find(&element)),
+            found => Err(format!("`{found}` is not a set")),
+        }
+    }
+
+    /// A set operator's sort, which the elaboration must have fixed as a set.
+    fn set_sort(&mut self, sort: &Sort, term: &Term) -> Result<Sort, String> {
+        match self.sorts.find(sort) {
+            found @ Sort::Set(_) => Ok(found),
+            Sort::Any => Err(refuse_any(term)),
+            Sort::Var(_) => Err(refuse_set_or_number(term)),
+            found => Err(format!("`{term}` is a {found}, and not a set")),
+        }
+    }
+
+    /// A literal's sort: the position it fills, and never a sort the numeral chooses for itself.
+    fn numeric(&mut self, at: &Sort) -> Result<String, String> {
+        match self.sorts.find(at) {
+            Sort::Var(index) => Err(format!(
+                "a numeral sits at ?{index}, which the elaboration never fixed"
+            )),
+            Sort::Any => Err(refuse_any_type()),
+            found => self.sort(&found),
+        }
+    }
+
+    /// A rational literal: the quotient at `ℚ`, cast when the position is another sort.
+    fn rational(&mut self, ratio: &Ratio, at: &Sort) -> Result<String, String> {
+        let quotient = format!("({} : ℚ) / {}", ratio.num(), ratio.den());
+        Ok(match self.sorts.find(at) {
+            Sort::Rat => format!("({quotient})"),
+            Sort::Var(index) => {
+                return Err(format!(
+                    "a rational sits at ?{index}, which the elaboration never fixed"
+                ));
+            }
+            Sort::Any => return Err(refuse_any_type()),
+            found => format!("(↑({quotient}) : {})", self.sort(&found)?),
+        })
+    }
+
+    /// `i` as one `Imag` node: the ratio `1/1` is `Complex.I` and any other is a rational times it.
+    fn imaginary(&mut self, ratio: &Ratio) -> Result<String, String> {
+        if *ratio == Ratio::ONE {
+            return Ok("Complex.I".to_owned());
+        }
+        Ok(format!(
+            "((↑(({} : ℚ) / {}) : ℂ) * Complex.I)",
+            ratio.num(),
+            ratio.den()
+        ))
+    }
+}
+
+/// Elaborate one statement of a translation's own walk, so the translation reads the sorts the
+/// elaboration unified rather than asking `sort_of` again.
+pub fn elaborate(
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut Recorded,
+    formula: &Formula,
+    scope: &Scope,
+) -> Result<(), String> {
+    recorded.clear();
+    kernel::env::well_sorted(formula, scope, env, sorts, recorded)
+}
+
+fn sort_name(name: &SortName) -> Result<Sort, String> {
+    Ok(match name {
+        SortName::Int => Sort::Int,
+        SortName::Rat => Sort::Rat,
+        SortName::Real => Sort::Real,
+        SortName::Complex => Sort::Complex,
+        SortName::Any => return Err(refuse_any_type()),
+    })
+}
+
+/// One justification, as a Lean comment names it: the rule or the cited lemma, the steps it reads,
+/// and the terms it carries. The emitter that replaces the comment lands in K2.
+pub fn justification(justification: &Justification) -> String {
+    match justification {
+        Justification::Rule { rule, refs, terms } => {
+            let mut text = rule.spelling().to_owned();
+            if !refs.is_empty() {
+                text.push_str(&format!(" ({})", references(refs)));
+            }
+            for term in terms {
+                text.push_str(&format!(" [{term}]"));
+            }
+            text
+        }
+        Justification::Block { rule, refs, .. } => {
+            let mut text = rule.spelling().to_owned();
+            if !refs.is_empty() {
+                text.push_str(&format!(" ({})", references(refs)));
+            }
+            text
+        }
+        Justification::Cite {
+            lemma,
+            refs,
+            arguments,
+        } => {
+            let mut parts: Vec<String> = refs.iter().map(reference).collect();
+            for argument in arguments {
+                let value = match &argument.value {
+                    ast::Value::Term(term) => term.to_string(),
+                    ast::Value::Formula(formula) => formula.to_string(),
+                };
+                parts.push(format!("{} := {value}", argument.param));
+            }
+            format!("{lemma}({})", parts.join(", "))
+        }
+    }
+}
+
+fn references(refs: &[ast::Ref]) -> String {
+    refs.iter().map(reference).collect::<Vec<_>>().join(", ")
+}
+
+/// The hypothesis an emitted step or premise is named.
+pub fn reference(held: &ast::Ref) -> String {
+    match held {
+        ast::Ref::Given(number) | ast::Ref::Step(number) => format!("h{number}"),
+    }
+}
+
+fn refuse_any(term: &Term) -> String {
+    format!("`{term}` is the opaque sort Any, which the translation refuses in this stage")
+}
+
+fn refuse_any_type() -> String {
+    "Any is an opaque sort, and the translation refuses it in this stage".to_owned()
+}
+
+fn refuse_set_or_number(term: &Term) -> String {
+    format!(
+        "`{term}` is a set or a number and the elaboration fixed neither, so no operator has a sort"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ast::{Argument, Bind, Predicate, Rule, Symbol, Value};
+    use kernel::subst::{Fresh, substitute};
+
+    fn env() -> Env {
+        let mut env = Env::default();
+        env.declare_predicate(&Predicate {
+            name: "P".to_owned(),
+            arguments: vec![SortName::Int],
+        })
+        .expect("P : Int -> Prop");
+        env.declare_symbol(&Symbol {
+            name: "f".to_owned(),
+            arguments: vec![SortName::Int],
+            result: SortName::Int,
+        })
+        .expect("f : Int -> Int");
+        env
+    }
+
+    /// The Lean text of a statement, elaborated first: the translation reads what the elaboration
+    /// recorded, so a test that skipped the elaboration would translate a tree with no sorts.
+    fn render(formula: &Formula, scope: &[(&str, Sort)], env: &Env) -> Result<String, String> {
+        let mut sorts = Sorts::default();
+        let mut bound = Scope::default();
+        let mut named: BTreeMap<u32, Sort> = BTreeMap::new();
+        for (name, sort) in scope {
+            let sort = match sort {
+                Sort::Var(index) => named.entry(*index).or_insert_with(|| sorts.fresh()).clone(),
+                other => other.clone(),
+            };
+            bound.bind((*name).to_owned(), sort);
+        }
+        let mut recorded = Recorded::default();
+        let normalized = env.normalize(formula)?;
+        elaborate(env, &mut sorts, &mut recorded, &normalized, &bound)?;
+        let mut collected = Collected::default();
+        let mut ctx = Ctx::new(env, &mut sorts, &recorded, &mut collected);
+        ctx.formula(&normalized)
+    }
+
+    fn int() -> Sort {
+        Sort::Int
+    }
+
+    fn set(sort: Sort) -> Sort {
+        Sort::Set(Box::new(sort))
+    }
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn int_literal(value: i64) -> Term {
+        Term::Int(value)
+    }
+
+    fn eq(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn p(term: Term) -> Formula {
+        Formula::Atom(Atom::Call("P".to_owned(), vec![term]))
+    }
+
+    fn all(var: &str, set: Term, body: Formula) -> Formula {
+        Formula::All(Bind {
+            var: var.to_owned(),
+            set,
+            body: body.boxed(),
+        })
+    }
+
+    fn some(var: &str, set: Term, body: Formula) -> Formula {
+        Formula::Some(Bind {
+            var: var.to_owned(),
+            set,
+            body: body.boxed(),
+        })
+    }
+
+    fn text(formula: &Formula, scope: &[(&str, Sort)]) -> String {
+        render(formula, scope, &env()).expect("the statement translates")
+    }
+
+    #[test]
+    fn atom_eq_is_lean_equality_at_the_position_sort() {
+        assert_eq!(
+            text(&eq(var("x"), int_literal(1)), &[("x", Sort::Real)]),
+            "x = (1 : ℝ)"
+        );
+    }
+
+    #[test]
+    fn atom_lt_is_lean_less_than() {
+        assert_eq!(
+            text(
+                &Formula::Atom(Atom::Lt(int_literal(0), var("x"))),
+                &[("x", Sort::Real)]
+            ),
+            "(0 : ℝ) < x"
+        );
+    }
+
+    #[test]
+    fn atom_in_is_lean_membership() {
+        assert_eq!(
+            text(
+                &Formula::Atom(Atom::In(var("x"), Term::Empty)),
+                &[("x", int())]
+            ),
+            "x ∈ (∅ : Set ℤ)"
+        );
+    }
+
+    #[test]
+    fn atom_call_is_a_lean_application() {
+        assert_eq!(text(&p(var("x")), &[("x", int())]), "P x");
+    }
+
+    #[test]
+    fn atom_falsum_is_lean_false() {
+        assert_eq!(text(&Formula::falsum(), &[]), "False");
+    }
+
+    #[test]
+    fn not_is_lean_negation() {
+        assert_eq!(
+            text(&Formula::Not(p(var("x")).boxed()), &[("x", int())]),
+            "¬(P x)"
+        );
+    }
+
+    #[test]
+    fn and_is_lean_conjunction_with_both_operands_grouped() {
+        assert_eq!(
+            text(
+                &Formula::And(p(var("x")).boxed(), p(var("x")).boxed()),
+                &[("x", int())]
+            ),
+            "(P x) ∧ (P x)"
+        );
+    }
+
+    #[test]
+    fn or_is_lean_disjunction_with_both_operands_grouped() {
+        assert_eq!(
+            text(
+                &Formula::Or(p(var("x")).boxed(), p(var("x")).boxed()),
+                &[("x", int())]
+            ),
+            "(P x) ∨ (P x)"
+        );
+    }
+
+    #[test]
+    fn imply_is_lean_implication_with_both_operands_grouped() {
+        assert_eq!(
+            text(
+                &Formula::Imply(p(var("x")).boxed(), p(var("x")).boxed()),
+                &[("x", int())]
+            ),
+            "(P x) → (P x)"
+        );
+    }
+
+    #[test]
+    fn all_is_lean_for_all_with_the_membership_as_its_guard() {
+        assert_eq!(
+            text(
+                &all(
+                    "n",
+                    Term::Ints,
+                    Formula::Atom(Atom::In(var("n"), Term::Ints))
+                ),
+                &[]
+            ),
+            "∀ n, n ∈ (Set.univ : Set ℤ) → (n ∈ (Set.univ : Set ℤ))"
+        );
+    }
+
+    #[test]
+    fn some_is_lean_exists_with_the_membership_as_its_conjunct() {
+        assert_eq!(
+            text(
+                &some(
+                    "n",
+                    Term::Ints,
+                    Formula::Atom(Atom::In(var("n"), Term::Ints))
+                ),
+                &[]
+            ),
+            "∃ n, n ∈ (Set.univ : Set ℤ) ∧ (n ∈ (Set.univ : Set ℤ))"
+        );
+    }
+
+    #[test]
+    fn var_is_its_name() {
+        assert_eq!(text(&eq(var("x"), var("x")), &[("x", int())]), "x = x");
+    }
+
+    #[test]
+    fn call_is_refused_because_a_macro_is_unfolded() {
+        let env = env();
+        let mut sorts = Sorts::default();
+        let recorded = Recorded::default();
+        let mut collected = Collected::default();
+        let mut ctx = Ctx::new(&env, &mut sorts, &recorded, &mut collected);
+        let error = ctx
+            .term(&Term::Call("d".to_owned(), Vec::new()), &Sort::Int)
+            .expect_err("an unfolded call has no Lean text");
+        assert!(error.contains("not unfolded"), "{error}");
+    }
+
+    #[test]
+    fn apply_is_a_lean_application() {
+        assert_eq!(
+            text(
+                &eq(
+                    Term::Apply("f".to_owned(), vec![var("x")]),
+                    Term::Apply("f".to_owned(), vec![var("x")])
+                ),
+                &[("x", int())]
+            ),
+            "f x = f x"
+        );
+    }
+
+    #[test]
+    fn int_is_a_numeral_at_its_position() {
+        assert_eq!(
+            text(&eq(int_literal(3), int_literal(3)), &[]),
+            "(3 : ℤ) = (3 : ℤ)"
+        );
+    }
+
+    #[test]
+    fn rat_is_a_quotient_at_rational_and_a_cast_elsewhere() {
+        let half = Term::Rat(Ratio::new(1, 2).expect("1/2"));
+        assert_eq!(
+            text(&eq(half.clone(), half.clone()), &[]),
+            "((1 : ℚ) / 2) = ((1 : ℚ) / 2)"
+        );
+        assert_eq!(
+            text(&eq(half, var("x")), &[("x", Sort::Real)]),
+            "(↑((1 : ℚ) / 2) : ℝ) = x"
+        );
+    }
+
+    #[test]
+    fn imag_is_one_complex_node() {
+        let one = Term::Imag(Ratio::ONE);
+        assert_eq!(text(&eq(one.clone(), one), &[]), "Complex.I = Complex.I");
+        let three_halves = Term::Imag(Ratio::new(3, 2).expect("3/2"));
+        assert_eq!(
+            text(&eq(three_halves.clone(), three_halves), &[]),
+            "((↑((3 : ℚ) / 2) : ℂ) * Complex.I) = ((↑((3 : ℚ) / 2) : ℂ) * Complex.I)"
+        );
+    }
+
+    #[test]
+    fn ints_is_set_univ_at_the_integers() {
+        assert_eq!(
+            text(&eq(Term::Ints, Term::Ints), &[]),
+            "(Set.univ : Set ℤ) = (Set.univ : Set ℤ)"
+        );
+    }
+
+    #[test]
+    fn rats_is_set_univ_at_the_rationals() {
+        assert_eq!(
+            text(&eq(Term::Rats, Term::Rats), &[]),
+            "(Set.univ : Set ℚ) = (Set.univ : Set ℚ)"
+        );
+    }
+
+    #[test]
+    fn reals_is_set_univ_at_the_reals() {
+        assert_eq!(
+            text(&eq(Term::Reals, Term::Reals), &[]),
+            "(Set.univ : Set ℝ) = (Set.univ : Set ℝ)"
+        );
+    }
+
+    #[test]
+    fn complexes_is_set_univ_at_the_complexes() {
+        assert_eq!(
+            text(&eq(Term::Complexes, Term::Complexes), &[]),
+            "(Set.univ : Set ℂ) = (Set.univ : Set ℂ)"
+        );
+    }
+
+    #[test]
+    fn any_is_refused() {
+        let error = render(&eq(Term::Any, Term::Any), &[], &env())
+            .expect_err("Any is refused in this stage");
+        assert!(error.contains("Any"), "{error}");
+    }
+
+    #[test]
+    fn empty_is_the_empty_set_at_its_element_sort() {
+        assert_eq!(
+            text(
+                &Formula::Atom(Atom::In(var("x"), Term::Empty)),
+                &[("x", int())]
+            ),
+            "x ∈ (∅ : Set ℤ)"
+        );
+    }
+
+    #[test]
+    fn add_is_lean_addition_with_each_operand_at_the_sum_sort() {
+        let sum = Term::Add(var("x").boxed(), int_literal(1).boxed());
+        assert_eq!(
+            text(&eq(sum.clone(), sum), &[("x", int())]),
+            "(x + (1 : ℤ)) = (x + (1 : ℤ))"
+        );
+    }
+
+    #[test]
+    fn mul_is_lean_multiplication() {
+        let product = Term::Mul(var("x").boxed(), int_literal(2).boxed());
+        assert_eq!(
+            text(&eq(product.clone(), product), &[("x", int())]),
+            "(x * (2 : ℤ)) = (x * (2 : ℤ))"
+        );
+    }
+
+    #[test]
+    fn sub_is_subtraction_at_a_number_and_difference_at_a_set() {
+        let numbers = Term::Sub(var("x").boxed(), var("y").boxed());
+        assert_eq!(
+            text(&eq(numbers.clone(), numbers), &[("x", int()), ("y", int())]),
+            "(x - y) = (x - y)"
+        );
+        let sets = Term::Sub(var("x").boxed(), var("y").boxed());
+        assert_eq!(
+            text(
+                &eq(sets.clone(), sets),
+                &[("x", set(int())), ("y", set(int()))]
+            ),
+            "(x \\ y) = (x \\ y)"
+        );
+    }
+
+    #[test]
+    fn union_is_lean_union() {
+        let union = Term::Union(var("x").boxed(), var("y").boxed());
+        assert_eq!(
+            text(
+                &eq(union.clone(), union),
+                &[("x", set(int())), ("y", set(int()))]
+            ),
+            "(x ∪ y) = (x ∪ y)"
+        );
+    }
+
+    #[test]
+    fn inter_is_lean_intersection() {
+        let inter = Term::Inter(var("x").boxed(), var("y").boxed());
+        assert_eq!(
+            text(
+                &eq(inter.clone(), inter),
+                &[("x", set(int())), ("y", set(int()))]
+            ),
+            "(x ∩ y) = (x ∩ y)"
+        );
+    }
+
+    #[test]
+    fn power_is_lean_powerset() {
+        let power = Term::Power(Term::Ints.boxed());
+        assert_eq!(
+            text(&eq(power.clone(), power), &[]),
+            "𝒫 (Set.univ : Set ℤ) = 𝒫 (Set.univ : Set ℤ)"
+        );
+    }
+
+    #[test]
+    fn comprehend_is_a_lean_set_builder() {
+        let set = Term::Comprehend(Box::new(Bind {
+            var: "n".to_owned(),
+            set: Term::Ints,
+            body: Formula::Atom(Atom::Lt(int_literal(0), var("n"))).boxed(),
+        }));
+        assert_eq!(
+            text(&Formula::Atom(Atom::In(var("x"), set)), &[("x", int())]),
+            "x ∈ {n ∈ (Set.univ : Set ℤ) | (0 : ℤ) < n}"
+        );
+    }
+
+    #[test]
+    fn rule_justification_names_the_rule_and_its_citations() {
+        let written = Justification::Rule {
+            rule: Rule::Hypothesis,
+            refs: vec![ast::Ref::Given(1)],
+            terms: vec![int_literal(1)],
+        };
+        assert_eq!(justification(&written), "hypothesis (h1) [1]");
+    }
+
+    #[test]
+    fn cite_justification_names_the_lemma_and_its_arguments() {
+        let written = Justification::Cite {
+            lemma: "Nonneg_of_subset".to_owned(),
+            refs: vec![ast::Ref::Step(2)],
+            arguments: vec![Argument {
+                param: "P".to_owned(),
+                value: Value::Formula(p(var("n"))),
+            }],
+        };
+        assert_eq!(justification(&written), "Nonneg_of_subset(h2, P := P(n))");
+    }
+
+    #[test]
+    fn block_justification_names_the_rule_and_the_fact_it_eliminates() {
+        let written = Justification::Block {
+            rule: Rule::OrElim,
+            refs: vec![ast::Ref::Step(1)],
+            blocks: Vec::new(),
+        };
+        assert_eq!(justification(&written), "or_elim (h1)");
+    }
+
+    #[test]
+    fn a_difference_at_an_unresolved_sort_is_refused() {
+        let difference = Term::Sub(var("a").boxed(), var("b").boxed());
+        let error = render(
+            &eq(difference.clone(), difference),
+            &[("a", Sort::Var(0)), ("b", Sort::Var(1))],
+            &env(),
+        )
+        .expect_err("no sort is fixed");
+        assert!(error.contains("set or a number"), "{error}");
+    }
+
+    #[test]
+    fn a_union_at_an_unresolved_sort_is_refused() {
+        let union = Term::Union(var("a").boxed(), var("b").boxed());
+        let error = render(
+            &eq(union.clone(), union),
+            &[("a", Sort::Var(0)), ("b", Sort::Var(1))],
+            &env(),
+        )
+        .expect_err("no sort is fixed");
+        assert!(error.contains("set or a number"), "{error}");
+    }
+
+    #[test]
+    fn an_intersection_at_an_unresolved_sort_is_refused() {
+        let inter = Term::Inter(var("a").boxed(), var("b").boxed());
+        let error = render(
+            &eq(inter.clone(), inter),
+            &[("a", Sort::Var(0)), ("b", Sort::Var(1))],
+            &env(),
+        )
+        .expect_err("no sort is fixed");
+        assert!(error.contains("set or a number"), "{error}");
+    }
+
+    #[test]
+    fn an_unresolved_value_sort_becomes_a_type_parameter() {
+        assert_eq!(
+            text(
+                &eq(var("x"), var("y")),
+                &[("x", Sort::Var(3)), ("y", Sort::Var(3))]
+            ),
+            "x = y"
+        );
+    }
+
+    #[test]
+    fn a_left_associative_join_keeps_the_tree_it_was_given() {
+        let joined = Formula::Or(
+            Formula::Or(p(var("x")).boxed(), p(var("x")).boxed()).boxed(),
+            p(var("x")).boxed(),
+        );
+        assert_eq!(text(&joined, &[("x", int())]), "((P x) ∨ (P x)) ∨ (P x)");
+        let nested = Formula::Or(
+            p(var("x")).boxed(),
+            Formula::Or(p(var("x")).boxed(), p(var("x")).boxed()).boxed(),
+        );
+        assert_eq!(text(&nested, &[("x", int())]), "(P x) ∨ ((P x) ∨ (P x))");
+    }
+
+    #[test]
+    fn a_set_join_at_one_level_keeps_the_tree_it_was_given() {
+        let inter = Term::Inter(
+            Term::Union(var("a").boxed(), var("b").boxed()).boxed(),
+            var("c").boxed(),
+        );
+        let scope = [("a", set(int())), ("b", set(int())), ("c", set(int()))];
+        assert_eq!(
+            text(&eq(inter.clone(), inter), &scope),
+            "((a ∪ b) ∩ c) = ((a ∪ b) ∩ c)"
+        );
+    }
+
+    #[test]
+    fn the_translation_commutes_with_substitute_and_rename() {
+        let formula = Formula::And(
+            Formula::Atom(Atom::In(var("x"), Term::Ints)).boxed(),
+            eq(
+                Term::Add(var("x").boxed(), int_literal(1).boxed()),
+                var("y"),
+            )
+            .boxed(),
+        );
+        let scope = [("x", int()), ("y", int())];
+        let before = text(&formula, &scope);
+        assert!(before.contains(" y"), "{before}");
+        let substituted = substitute(&formula, "y", &var("x"), &mut Fresh::default());
+        let renamed = formula.rename("y", &"x".to_owned());
+        assert_eq!(
+            text(&substituted, &scope),
+            text(&renamed, &scope),
+            "substitute and rename agree"
+        );
+        assert_eq!(text(&substituted, &scope), before.replace(" y", " x"));
+    }
+}

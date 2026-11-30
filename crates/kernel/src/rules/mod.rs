@@ -2,15 +2,12 @@
 //! else, so what a rule cannot see it cannot depend on.
 
 mod arithmetic;
-mod blocks;
 mod connectives;
 mod equality;
 mod order;
 mod quantifiers;
 mod sets;
 mod structure;
-
-pub use blocks::{Expectation, Side, conclusion, expectations};
 
 use ast::{Formula, Rule, Term};
 
@@ -38,14 +35,6 @@ impl Facts<'_> {
 
     pub fn premises(&self) -> &[Formula] {
         self.refs
-    }
-
-    pub fn count(&self) -> usize {
-        self.refs.len()
-    }
-
-    pub fn terms(&self) -> &[Term] {
-        self.terms
     }
 }
 

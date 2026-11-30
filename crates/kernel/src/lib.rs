@@ -2,16 +2,21 @@
 //! macro and is unfolded before anything is compared, so a definition never adds an assumption.
 
 pub mod arith;
+pub mod block;
 pub mod check;
 pub mod env;
 pub mod linear;
 pub mod primitives;
 pub mod rational;
 pub mod ring;
-pub mod rules;
+pub mod schedule;
 pub mod site;
 pub mod sort;
 pub mod subst;
+
+// The rules are the replay's alone: a certificate may read `block` and `schedule`, and may not name
+// a rule, because the two backends must not share a bug it would take two reviews to find.
+pub(crate) mod rules;
 
 pub use check::{Kind, Report, check_file, under_assumptions};
 pub use site::{Refusal, Site};

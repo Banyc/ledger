@@ -1,0 +1,264 @@
+//! What `--emit-lean` writes: the tree's shape, the replay's declaration order, and the same bytes
+//! twice.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use certify::{Failure, Report, Request, run};
+
+/// A scratch directory that removes itself, so a failed test leaves nothing behind.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let path =
+            std::env::temp_dir().join(format!("ledger-certify-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("a scratch directory");
+        Scratch(path)
+    }
+
+    fn join(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn write(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("a scratch directory");
+        }
+        std::fs::write(&path, text).expect("a scratch file");
+        path
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn emit(roots: &[PathBuf], out: &Path) -> Result<Report, Failure> {
+    run(&Request {
+        roots,
+        out: Some(out),
+        lean_root: None,
+        audit: false,
+        core: false,
+    })
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).expect("the emitted file")
+}
+
+/// Every emitted file, by the path below the emit directory, with its bytes.
+fn tree(directory: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut pending = vec![directory.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        for entry in std::fs::read_dir(&path).expect("the emit directory") {
+            let entry = entry.expect("a directory entry").path();
+            if entry.is_dir() {
+                pending.push(entry);
+            } else {
+                let key = entry
+                    .strip_prefix(directory)
+                    .expect("a file below the directory")
+                    .to_path_buf();
+                found.insert(key, std::fs::read(&entry).expect("the emitted file"));
+            }
+        }
+    }
+    found
+}
+
+const FORWARD: &str = "\
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Uses(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by Nonneg_of_subset(P = P(n))
+
+lemma Nonneg_of_subset(P/1):
+  prove: all v in {n in Nonneg: P(n)}: 0 < v || 0 = v
+  proof:
+    1. all v in {n in Nonneg: P(n)}: 0 < v || 0 = v by all_intro
+      2. v in {n in Nonneg: P(n)} by intro
+      3. v in Nonneg && P(v) by comprehend_out(2)
+      4. v in Nonneg by and_elim_l(3)
+      5. v in Z && (0 < v || 0 = v) by comprehend_out(4)
+      6. 0 < v || 0 = v by and_elim_r(5)
+      end
+";
+
+#[test]
+fn a_citing_lemma_is_written_after_the_lemma_it_cites() {
+    let scratch = Scratch::new("forward");
+    let file = scratch.write("forward.ledger", FORWARD);
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("forward.lean"));
+    let cited = text
+        .find("theorem Nonneg_of_subset")
+        .expect("the cited lemma");
+    let citing = text.find("theorem Uses").expect("the citing lemma");
+    assert!(
+        cited < citing,
+        "the citing lemma must come second, because Lean has no forward reference:\n{text}"
+    );
+}
+
+#[test]
+fn two_runs_write_identical_bytes() {
+    let scratch = Scratch::new("identical");
+    let file = scratch.write("forward.ledger", FORWARD);
+    let first = scratch.join("first");
+    let second = scratch.join("second");
+    emit(std::slice::from_ref(&file), &first).expect("the first run");
+    emit(&[file], &second).expect("the second run");
+    assert_eq!(tree(&first), tree(&second));
+}
+
+#[test]
+fn core_is_refused_rather_than_printed_as_lean_text() {
+    let scratch = Scratch::new("core");
+    let file = scratch.write("forward.ledger", FORWARD);
+    let out = scratch.join("lean");
+    let failure = run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: None,
+        audit: false,
+        core: true,
+    })
+    .expect_err("version one refuses --core");
+    assert!(
+        matches!(failure, Failure::Unsupported(ref message) if message.contains("--core")),
+        "the refusal names the flag"
+    );
+}
+
+#[test]
+fn without_an_emit_directory_the_run_asks_for_one() {
+    let scratch = Scratch::new("no-out");
+    let file = scratch.write("forward.ledger", FORWARD);
+    let failure = run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: None,
+        lean_root: None,
+        audit: false,
+        core: false,
+    })
+    .expect_err("source needs a directory to write");
+    assert!(
+        matches!(failure, Failure::Unsupported(ref message) if message.contains("--emit-lean")),
+        "the refusal names the flag"
+    );
+}
+
+#[test]
+fn a_primitive_step_at_an_unresolved_sort_is_refused() {
+    let scratch = Scratch::new("primitive");
+    let file = scratch.write(
+        "primitive.ledger",
+        "lemma L(x):\n  prove: x = x\n  proof:\n    1. x = x by arith\n",
+    );
+    let failure = emit(&[file], &scratch.join("lean")).expect_err("no sort is fixed");
+    let Failure::Refused(refusals) = &failure else {
+        panic!("a refusal, not {}", failure.message());
+    };
+    assert!(
+        refusals[0].reason.contains("arith reads one sort"),
+        "{}",
+        refusals[0].reason
+    );
+}
+
+#[test]
+fn the_opaque_sort_is_refused() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/machinery/assumptions/opaque_sort.ledger");
+    let scratch = Scratch::new("any");
+    let failure = emit(&[fixture], &scratch.join("lean")).expect_err("Any is refused in K1");
+    let Failure::Refused(refusals) = &failure else {
+        panic!("a refusal, not {}", failure.message());
+    };
+    assert!(
+        refusals
+            .iter()
+            .any(|refusal| refusal.reason.contains("Any")),
+        "{:?}",
+        refusals
+            .iter()
+            .map(|refusal| &refusal.reason)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_directory_module_is_a_lean_module_of_its_own() {
+    let scratch = Scratch::new("modules");
+    let root = scratch.write(
+        "main.ledger",
+        "mod lean;\nlemma Root:\n  prove: false => false\n  proof:\n    1. false => false by imply_intro\n      2. false by suppose\n      end\n",
+    );
+    scratch.write(
+        "lean/mod.ledger",
+        "mod Statements;\nlemma Wire:\n  prove: false => false\n  proof:\n    1. false => false by imply_intro\n      2. false by suppose\n      end\n",
+    );
+    scratch.write(
+        "lean/Statements.ledger",
+        "lemma Named:\n  prove: false => false\n  proof:\n    1. false => false by imply_intro\n      2. false by suppose\n      end\n",
+    );
+    let out = scratch.join("lean-out");
+    emit(&[root], &out).expect("the tree emits");
+    for path in ["main.lean", "lean.lean", "lean/Statements.lean"] {
+        assert!(out.join(path).is_file(), "{path} is written");
+    }
+    assert!(
+        read(&out.join("main.lean")).contains("import lean"),
+        "the root imports the child's module"
+    );
+    assert!(
+        read(&out.join("lean.lean")).contains("import lean.Statements"),
+        "a child imports its own child by the parent's name"
+    );
+    assert!(
+        read(&out.join("lean/Statements.lean")).contains("namespace lean.Statements"),
+        "a child is its own namespace"
+    );
+}
+
+#[test]
+fn one_emit_directory_holds_one_file_of_a_module_name() {
+    let scratch = Scratch::new("clash");
+    let first = scratch.write(
+        "a/order.ledger",
+        "lemma One:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let second = scratch.write(
+        "b/order.ledger",
+        "lemma Two:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let failure =
+        emit(&[first, second], &scratch.join("lean")).expect_err("two roots name one module");
+    assert!(
+        matches!(failure, Failure::Refused(_)),
+        "the clash is a refusal"
+    );
+}
+
+#[test]
+fn a_set_difference_is_written_as_lean_set_difference() {
+    let scratch = Scratch::new("difference");
+    let file = scratch.write(
+        "difference.ledger",
+        "lemma Subset(x, y):\n  given 1: all n in x: n in y\n  prove: x - y = {} => false\n  proof:\n    2. x - y = {} => false by imply_intro\n      3. x - y = {} by suppose\n      end\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("difference.lean"));
+    assert!(text.contains("x \\ y"), "{text}");
+}

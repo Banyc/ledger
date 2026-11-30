@@ -1,0 +1,13 @@
+error[E0603]: module `rules` is private
+ --> tests/ui/rules.rs:4:21
+  |
+4 |     let _ = kernel::rules::check;
+  |                     ^^^^^  ----- function `check` is not publicly re-exported
+  |                     |
+  |                     private module
+  |
+note: the module `rules` is defined here
+ --> $WORKSPACE/crates/kernel/src/lib.rs
+  |
+  | pub(crate) mod rules;
+  | ^^^^^^^^^^^^^^^^^^^^

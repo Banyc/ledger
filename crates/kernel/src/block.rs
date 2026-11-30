@@ -1,0 +1,273 @@
+//! The block contract: what a nested proof opens with, where it must end, and the scope its steps
+//! see. Both backends read it, and neither derives a block's bind on its own, because a scope
+//! derived twice would fix the sorts a certificate emits — the one mistake a kernel cannot catch.
+
+use std::collections::BTreeMap;
+
+use ast::{Atom, Formula, Name, Ref, Rule, Term};
+
+use crate::env::Env;
+use crate::sort::{Scope, Sort, Sorts};
+use crate::subst::{Fresh, free_vars, substitute};
+
+/// Where a block's assumption comes from, and whether its opening line cites a fact.
+pub enum Expectation {
+    FromStatement(Formula),
+    Intro { var: Name, set: Term },
+    Witness,
+    OrCase { side: Side },
+}
+
+#[derive(Clone, Copy)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// What each nested proof of a block rule must open with, in the order they appear.
+pub fn expectations(rule: Rule, statement: &Formula) -> Result<Vec<Expectation>, String> {
+    Ok(match rule {
+        Rule::ImplyIntro => {
+            let Formula::Imply(antecedent, _) = statement else {
+                return Err("imply_intro concludes an implication".to_owned());
+            };
+            vec![Expectation::FromStatement((**antecedent).clone())]
+        }
+        Rule::NotIntro => {
+            let Formula::Not(core) = statement else {
+                return Err("not_intro concludes a negation".to_owned());
+            };
+            vec![Expectation::FromStatement((**core).clone())]
+        }
+        Rule::AllIntro => {
+            let Formula::All(bind) = statement else {
+                return Err("all_intro concludes an `all` statement".to_owned());
+            };
+            vec![Expectation::Intro {
+                var: bind.var.clone(),
+                set: bind.set.clone(),
+            }]
+        }
+        Rule::SomeElim => vec![Expectation::Witness],
+        Rule::OrElim => vec![
+            Expectation::OrCase { side: Side::Left },
+            Expectation::OrCase { side: Side::Right },
+        ],
+        other => return Err(format!("{other} reads no nested proof")),
+    })
+}
+
+/// What the block must end at.
+pub fn conclusion(rule: Rule, statement: &Formula) -> Result<Formula, String> {
+    Ok(match rule {
+        Rule::ImplyIntro => {
+            let Formula::Imply(_, consequent) = statement else {
+                return Err("imply_intro concludes an implication".to_owned());
+            };
+            (**consequent).clone()
+        }
+        Rule::NotIntro => Formula::falsum(),
+        Rule::AllIntro => {
+            let Formula::All(bind) = statement else {
+                return Err("all_intro concludes an `all` statement".to_owned());
+            };
+            (*bind.body).clone()
+        }
+        Rule::SomeElim | Rule::OrElim => statement.clone(),
+        other => return Err(format!("{other} reads no nested proof")),
+    })
+}
+
+impl Expectation {
+    /// The rule that states this assumption.
+    pub fn rule(&self) -> Rule {
+        match self {
+            Expectation::FromStatement(_) | Expectation::OrCase { .. } => Rule::Suppose,
+            Expectation::Intro { .. } => Rule::Intro,
+            Expectation::Witness => Rule::Witness,
+        }
+    }
+
+    /// Whether the opening line names the fact it eliminates.
+    pub fn cites(&self) -> bool {
+        matches!(self, Expectation::Witness | Expectation::OrCase { .. })
+    }
+}
+
+/// What a block opens with: the scope its steps see, and the fact its first line must state.
+pub struct Opened {
+    pub scope: Scope,
+    pub assumption: Formula,
+}
+
+/// Derive what a block opens with, and bind its variable: the two arms of the replay that bind —
+/// `Intro` at `element(set)` and `Witness` at `element(bind.set)` after `witness_name` — in one
+/// place, so a second backend cannot derive a different scope.
+pub fn open(
+    expectation: &Expectation,
+    cited: Option<&Formula>,
+    conclusion: &Formula,
+    opening: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<Opened, String> {
+    let mut scope = scope.clone();
+    let assumption = match expectation {
+        Expectation::FromStatement(assumed) => assumed.clone(),
+        Expectation::Intro { var, set } => {
+            if let Some(reason) = claimed(env, var) {
+                return Err(reason);
+            }
+            let set = env.normalize_term(set)?;
+            let element = element(&set, &scope, env, sorts)?;
+            scope.bind(var.clone(), element);
+            Formula::Atom(Atom::In(Term::Var(var.clone()), set))
+        }
+        Expectation::Witness => {
+            let Some(Formula::Some(bind)) = cited else {
+                return Err("`witness` names a `some` fact, and this one is not".to_owned());
+            };
+            let name = witness_name(opening, &scope, env)?;
+            if let Some(reason) = claimed(env, &name) {
+                return Err(reason);
+            }
+            let element = element(&bind.set, &scope, env, sorts)?;
+            scope.bind(name.clone(), element);
+            if escapes(conclusion, std::slice::from_ref(&name)) {
+                return Err(format!(
+                    "the block concludes `{conclusion}`, which mentions the witness {name}"
+                ));
+            }
+            let mut fresh = Fresh::default();
+            let instance = substitute(&bind.body, &bind.var, &Term::Var(name.clone()), &mut fresh);
+            Formula::And(
+                Formula::Atom(Atom::In(Term::Var(name), bind.set.clone())).boxed(),
+                instance.boxed(),
+            )
+        }
+        Expectation::OrCase { side } => match cited {
+            Some(Formula::Or(left, right)) => match side {
+                Side::Left => (**left).clone(),
+                Side::Right => (**right).clone(),
+            },
+            _ => {
+                return Err("an `or_elim` branch names a `||` fact, and this one is not".to_owned());
+            }
+        },
+    };
+    Ok(Opened { scope, assumption })
+}
+
+/// The one name in the opening statement that the block introduces.
+pub fn witness_name(statement: &Formula, scope: &Scope, env: &Env) -> Result<Name, String> {
+    let named: Vec<Name> = free_vars(statement)
+        .into_iter()
+        .filter(|name| scope.sort(name).is_none() && !env.defines(name))
+        .collect();
+    match named.as_slice() {
+        [one] => Ok(one.clone()),
+        _ => Err(format!(
+            "`{statement}` must name exactly one fresh variable, and names {}",
+            named.len()
+        )),
+    }
+}
+
+/// Names a statement cannot mention, used to keep a witness out of the conclusion.
+pub fn escapes(formula: &Formula, names: &[String]) -> bool {
+    let free = free_vars(formula);
+    names.iter().any(|name| free.contains(name))
+}
+
+/// Why a declaration already owns a name, so a binder may not claim it.
+pub fn claimed(env: &Env, name: &str) -> Option<String> {
+    if env.defines(name) {
+        return Some(format!(
+            "{name} names a definition and cannot also be bound"
+        ));
+    }
+    if env.is_symbol(name) {
+        return Some(format!("{name} is a symbol, and cannot also be bound"));
+    }
+    if env.predicate(name).is_some() {
+        return Some(format!("{name} is a predicate, and cannot also be bound"));
+    }
+    None
+}
+
+/// The element sort of a set term, for the variable a block binds.
+fn element(set: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
+    let sort = crate::env::sort_of(set, scope, env, sorts, &mut crate::env::Quiet)?;
+    sorts.as_set(&sort)
+}
+
+/// A block's frame: the scope its statements are sorted in, every statement it has stated, and the
+/// step-number map that says which statement each number names and which are in scope.
+pub struct Frame {
+    pub scope: Scope,
+    steps: Vec<Formula>,
+    visible: BTreeMap<u32, Formula>,
+}
+
+impl Frame {
+    pub fn new(scope: Scope, visible: BTreeMap<u32, Formula>) -> Frame {
+        Frame {
+            scope,
+            steps: Vec::new(),
+            visible,
+        }
+    }
+
+    /// The statement a reference names, or why it names none.
+    pub fn fact(&self, reference: &Ref) -> Result<&Formula, String> {
+        match reference {
+            Ref::Given(number) | Ref::Step(number) => self
+                .visible
+                .get(number)
+                .ok_or_else(|| format!("step {number} is not in scope")),
+        }
+    }
+
+    /// Record that a step states this, so a later step may cite it by number.
+    pub fn see(&mut self, number: u32, statement: Formula) {
+        self.visible.insert(number, statement);
+    }
+
+    /// Record that the block has reached this statement.
+    pub fn hold(&mut self, statement: Formula) {
+        self.steps.push(statement);
+    }
+
+    /// The statement the block has reached last, which is what it concludes if nothing follows.
+    pub fn reached(&self) -> Option<&Formula> {
+        self.steps.last()
+    }
+
+    /// A nested block's frame: its own scope, its opening line already stated, and every fact its
+    /// enclosing frame held.
+    pub fn branch(&self, scope: Scope, number: u32, opening: Formula) -> Frame {
+        let mut visible = self.visible.clone();
+        visible.insert(number, opening.clone());
+        Frame {
+            scope,
+            steps: vec![opening],
+            visible,
+        }
+    }
+
+    /// The scope a nested block's opening binds into, before `open` binds anything.
+    pub fn outer(&self) -> &Scope {
+        &self.scope
+    }
+
+    /// A nested block's frame, before its opening line is elaborated: its own scope, and every fact
+    /// its enclosing frame held.
+    pub fn fork(&self, scope: Scope) -> Frame {
+        Frame {
+            scope,
+            steps: Vec::new(),
+            visible: self.visible.clone(),
+        }
+    }
+}
