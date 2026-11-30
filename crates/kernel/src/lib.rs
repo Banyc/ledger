@@ -7,6 +7,7 @@ pub mod env;
 pub mod linear;
 pub mod primitives;
 pub mod rational;
+pub mod ring;
 pub mod rules;
 pub mod site;
 pub mod sort;
