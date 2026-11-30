@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
-use modules::WIRING;
+use modules::{ROOT, WIRING};
 
 use ast::{Atom, Bind, Formula, SortName, Term};
 
@@ -176,7 +176,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
         report.hypotheses += file.hypotheses;
         report.skipped.extend(file.skipped);
     }
-    let root_path = out.join("main.ledger");
+    let root_path = out.join(ROOT);
     let root_text = root_file();
     check(&root_path, &root_text)?;
     planned.push((root_path, root_text));

@@ -149,7 +149,7 @@ fn main() -> ExitCode {
                         skip.reason.detail()
                     );
                 }
-                match structure::run(&out.join("main.ledger")) {
+                match structure::run(&out) {
                     Ok(_) => {
                         println!("{}", report.summary());
                         ExitCode::SUCCESS

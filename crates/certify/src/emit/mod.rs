@@ -179,7 +179,7 @@ fn lean_name(module: &modules::Module, root: &str, path: Option<&PathBuf>) -> St
 /// another tree.
 fn read_tree(root: &Path) -> Result<Rooted, Failure> {
     let root = if root.is_dir() {
-        root.join("main.ledger")
+        root.join(modules::ROOT)
     } else {
         root.to_path_buf()
     };
