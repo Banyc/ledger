@@ -94,6 +94,20 @@ lemma Nonneg_of_subset(P/1):
 ";
 
 #[test]
+fn a_value_parameter_at_an_unresolved_sort_is_a_type_parameter() {
+    let scratch = Scratch::new("poly");
+    let file = scratch.write(
+        "poly.ledger",
+        "lemma Same(a, b):\n  given 1: a = b\n  prove: b = a\n  proof:\n    2. b = a by eq_subst(1, 1)\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("poly.lean"));
+    assert!(text.contains("theorem Same {α"), "{text}");
+    assert!(text.contains("(a : α"), "{text}");
+}
+
+#[test]
 fn a_citing_lemma_is_written_after_the_lemma_it_cites() {
     let scratch = Scratch::new("forward");
     let file = scratch.write("forward.ledger", FORWARD);
