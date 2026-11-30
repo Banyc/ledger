@@ -283,6 +283,17 @@ fn comment_at(bytes: &[u8], at: usize) -> Option<Comment> {
     Some(Comment::Block(None))
 }
 
+/// Where the comment that starts at `at` ends, or `None` when no comment starts there, so every
+/// scanner that walks text byte by byte skips a comment the one way `comment_at` measured it. An
+/// unclosed block comment is the one thing no scanner can walk past.
+fn after_comment(bytes: &[u8], at: usize) -> Result<Option<usize>, Unread> {
+    match comment_at(bytes, at) {
+        Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => Ok(Some(end)),
+        Some(Comment::Block(None)) => Err(unread("unclosed block comment")),
+        None => Ok(None),
+    }
+}
+
 /// The text with every comment blanked to spaces, its newlines kept, so an offset in the result is
 /// the same offset in the text. A doc comment's prose is a line no reader of the tree takes for a
 /// declaration.
@@ -324,13 +335,9 @@ pub(crate) fn signature(rest: &str) -> Result<Mapped, Unread> {
     let mut colon = None;
     let mut i = 0;
     while i < bytes.len() {
-        match comment_at(bytes, i) {
-            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
-                i = end;
-                continue;
-            }
-            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
-            None => {}
+        if let Some(next) = after_comment(bytes, i)? {
+            i = next;
+            continue;
         }
         if let Some(open) = opening(bytes, i) {
             depth += 1;
@@ -415,13 +422,9 @@ fn binders(region: &str) -> Result<Mapped, Unread> {
     };
     let mut i = 0;
     while i < bytes.len() {
-        match comment_at(bytes, i) {
-            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
-                i = end;
-                continue;
-            }
-            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
-            None => {}
+        if let Some(next) = after_comment(bytes, i)? {
+            i = next;
+            continue;
         }
         if let Some(open) = opening(bytes, i) {
             let (inner, after) = group(region, i)?;
@@ -461,13 +464,9 @@ fn group(region: &str, start: usize) -> Result<(&str, usize), Unread> {
     let mut depth = 0usize;
     let mut i = inner;
     while i < bytes.len() {
-        match comment_at(bytes, i) {
-            Some(Comment::Line(end)) | Some(Comment::Block(Some(end))) => {
-                i = end;
-                continue;
-            }
-            Some(Comment::Block(None)) => return Err(unread("unclosed block comment")),
-            None => {}
+        if let Some(next) = after_comment(bytes, i)? {
+            i = next;
+            continue;
         }
         if let Some(nested) = opening(bytes, i) {
             depth += 1;

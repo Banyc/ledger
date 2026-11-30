@@ -231,6 +231,12 @@ fn a_signature_that_cannot_be_read_is_reported_not_guessed() {
             .detail
             .contains("before the body")
     );
+    // A block comment that never closes has no extent, so no scanner walks past one.
+    assert!(
+        mapped_err(" (x : ℕ) /- never closed : True := trivial")
+            .detail
+            .contains("unclosed block comment")
+    );
 }
 
 fn mapped_err(rest: &str) -> Unread {
