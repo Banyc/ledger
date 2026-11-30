@@ -397,7 +397,10 @@ and `lib/int/` hold five such roots and `layout` would refuse every one but the 
 more.
 `certify` then
 checks the emitted graph with Lean's own import resolution, so a missing module or an import cycle is
-a refusal, not a warning.
+a refusal, not a warning, and a run that would write one module twice is refused before Lean is
+asked: a root is named by its stem and a child by its `mod` name, so `lib/order.ledger` and the
+`order` of `tests/machinery/tree/main.ledger` are the module `order`, and one emit directory holds
+one file of that name.
 
 ## Backend semantics
 
