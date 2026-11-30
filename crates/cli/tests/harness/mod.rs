@@ -8,6 +8,19 @@ pub fn run(arguments: &[&str]) -> (i32, String) {
     run_in(None, arguments)
 }
 
+/// The same, with extra environment variables, for a verb whose pin `LEDGER_LEAN` names.
+pub fn run_with(environment: &[(&str, &str)], arguments: &[&str]) -> (i32, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ledger"));
+    command.args(arguments);
+    for (name, value) in environment {
+        command.env(name, value);
+    }
+    let output = command.output().expect("the binary runs");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    (output.status.code().unwrap_or(-1), text)
+}
+
 /// The same, from a chosen directory, for a verb whose argument is read relative to it.
 pub fn run_in(directory: Option<&Path>, arguments: &[&str]) -> (i32, String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ledger"));

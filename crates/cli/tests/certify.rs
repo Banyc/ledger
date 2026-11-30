@@ -1,12 +1,13 @@
-//! `primitives --certify` and the `from:` clause: the clause is the last one a `symbol` or a
-//! `predicate` carries, `check` reads and ignores it, and `certify` resolves the constant it names
-//! against a Lake package or refuses. The counts keep an unbacked name from reading as a proof.
+//! `primitives --certify`, the `from:` clause `check` ignores and `certify` resolves, and the release
+//! gate: `std/` and `assumptions/` certify, and the cases that run Lean are `#[ignore]`d behind
+//! `LEDGER_LEAN`.
 
 mod harness;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use harness::run;
+use harness::{run, run_with};
 
 /// A scratch directory that removes itself, so a failed test leaves nothing behind.
 struct Scratch(PathBuf);
@@ -195,5 +196,182 @@ fn check_reads_and_ignores_the_clause() {
     assert!(
         text.contains("predicate Short : Complex from: lean:New.Endgame.Short"),
         "{text}"
+    );
+}
+
+/// The provisioned pin the release gate runs Lean in: `crates/certify/lean` unless `LEDGER_LEAN`
+/// names another, which the binary reads for itself.
+fn pin() -> String {
+    fixture("crates/certify/lean")
+}
+
+/// Every file an `--emit-lean` run wrote, by path below its root, so two runs are compared byte for
+/// byte and not by a listing.
+fn emitted(directory: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut stack = vec![directory.to_path_buf()];
+    while let Some(path) = stack.pop() {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("a directory") {
+                stack.push(entry.expect("an entry").path());
+            }
+        } else {
+            let relative = path
+                .strip_prefix(directory)
+                .expect("a file below the root")
+                .display()
+                .to_string();
+            found.insert(relative, std::fs::read(&path).expect("a file"));
+        }
+    }
+    found
+}
+
+/// Whether the filesystem holding the emitted tree tells cases apart. `assumptions/main.ledger`
+/// declares `mod lean;`, whose emitted module is `Lean`, so a folding filesystem collapses the two
+/// names and Lean imports its own `Lean.Elab.Command` instead of the ledger's `lean`.
+fn folding() -> bool {
+    let directory = std::env::temp_dir().join(format!("ledger-cli-case-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("a scratch directory");
+    std::fs::write(directory.join("lean.probe"), "").expect("a probe file");
+    let folds = directory.join("Lean.probe").exists();
+    let _ = std::fs::remove_dir_all(&directory);
+    folds
+}
+
+/// The release set's first leg: `std/` is certified unconditionally and twice in a row, and the two
+/// emitted trees are identical. `std/int/...` is reached from `std/main.ledger`, never as a root.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_release_set_certifies_twice_with_identical_bytes() {
+    let scratch = Scratch::new("release");
+    let pin = pin();
+    let root = fixture("std");
+    let mut first: Option<BTreeMap<String, Vec<u8>>> = None;
+    for pass in ["first", "second"] {
+        let out = scratch.join(pass);
+        let (code, text) = run(&[
+            "certify",
+            &root,
+            "--emit-lean",
+            &out.display().to_string(),
+            "--lean-root",
+            &pin,
+            "--audit",
+        ]);
+        assert_eq!(code, 0, "std/{pass}: {text}");
+        assert!(
+            text.contains("audit lemma Zero_lt_one: arith, backend: check, certify\n"),
+            "std/{pass} names the backend that accepted a lemma: {text}"
+        );
+        let bytes = emitted(&out);
+        assert!(!bytes.is_empty(), "std/{pass} wrote no tree");
+        match &first {
+            None => first = Some(bytes),
+            Some(previous) => assert_eq!(previous, &bytes, "the two emitted trees differ"),
+        }
+    }
+}
+
+/// The release set's second leg: `assumptions/` certifies on a filesystem that tells cases apart and
+/// is refused by the one that does not. The refusal is environmental and the branch is loud: the
+/// probe decides which leg runs, and neither leg skips.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_assumptions_tree_certifies_or_the_filesystem_refuses_it() {
+    let folding = folding();
+    eprintln!(
+        "assumptions/ is checked on a filesystem that {} cases",
+        if folding { "folds" } else { "distinguishes" }
+    );
+    let pin = pin();
+    let root = fixture("assumptions/main.ledger");
+    let (code, text) = run(&["certify", &root, "--lean-root", &pin, "--audit"]);
+    if folding {
+        assert_eq!(
+            code, 1,
+            "a folding filesystem refuses `mod lean` over `Lean`: {text}"
+        );
+        assert!(
+            text.contains("Lean/Elab/Command.olean"),
+            "the refusal names the shadowed module: {text}"
+        );
+    } else {
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains(
+                "audit lemma Riemann_hypothesis: backend: check, certify, \
+                 imported: 10 (lean 5, paper 5)\n"
+            ),
+            "the release set audits both backends and the ten attributions: {text}"
+        );
+    }
+}
+
+/// A copy of a release file with one step's formula changed: `check` reads the new formula as
+/// well-sorted and `certify` refuses it under the `.ledger` line and step that wrote it.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_mutated_step_is_refused() {
+    let scratch = Scratch::new("mutated");
+    let source = std::fs::read_to_string(fixture("std/order.ledger")).expect("a release fixture");
+    let mutated = source.replace("  prove: 0 < 1\n", "  prove: 0 < 0\n");
+    let mutated = mutated.replace("    1. 0 < 1 by arith\n", "    1. 0 < 0 by arith\n");
+    assert_ne!(mutated, source, "the mutation changed the step it names");
+    let file = scratch.write("std/order.ledger", &mutated);
+    let pin = pin();
+    let (code, text) = run(&["certify", &file.display().to_string(), "--lean-root", &pin]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("order.ledger:21 step 1"),
+        "the refusal names the file, line and step that wrote the mutated formula: {text}"
+    );
+}
+
+/// A pin directory that does not exist is exit `2` with the pin file it wanted, not a skip.
+#[test]
+fn a_missing_pin_directory_exits_2() {
+    let scratch = Scratch::new("no-pin");
+    let file = scratch.write(
+        "unit.ledger",
+        "lemma One:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let missing = scratch.join("missing");
+    let missing = missing.display().to_string();
+    let (code, text) = run_with(
+        &[("LEDGER_LEAN", &missing)],
+        &["certify", &file.display().to_string()],
+    );
+    assert_eq!(code, 2, "{text}");
+    assert!(
+        text.contains("lean-toolchain"),
+        "the refusal names the pin file it wanted: {text}"
+    );
+}
+
+/// A pin directory with the toolchain and the lakefile but no Mathlib manifest is exit `2` with the
+/// file it wanted.
+#[test]
+fn a_missing_mathlib_manifest_exits_2() {
+    let scratch = Scratch::new("no-manifest");
+    let file = scratch.write(
+        "unit.ledger",
+        "lemma One:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let environment = scratch.join("pin");
+    std::fs::create_dir_all(environment.join(".lake")).expect("a .lake directory");
+    for name in ["lean-toolchain", "lakefile.toml"] {
+        std::fs::copy(Path::new(&pin()).join(name), environment.join(name)).expect("a pin file");
+    }
+    let environment = environment.display().to_string();
+    let (code, text) = run_with(
+        &[("LEDGER_LEAN", &environment)],
+        &["certify", &file.display().to_string()],
+    );
+    assert_eq!(code, 2, "{text}");
+    assert!(
+        text.contains("lake-manifest.json"),
+        "the refusal names the missing manifest: {text}"
     );
 }

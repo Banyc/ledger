@@ -84,6 +84,8 @@ fn the_report_counts_what_the_audit_counts() {
         .map(|(_, rest)| rest)
         .expect("the closed derivation is audited");
     let audited = audited
+        .strip_prefix("backend: check, ")
+        .expect("the replay is named before its imports")
         .strip_prefix("imported: ")
         .expect("its line is imports only");
     assert!(audited.starts_with("10 ("), "{audit}");

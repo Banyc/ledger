@@ -262,13 +262,29 @@ fn main() -> ExitCode {
                 lean_root: lean_root.as_deref(),
                 audit,
                 core,
-                run: emit_lean.is_none() || lean_root.is_some(),
+                run: audit || emit_lean.is_none() || lean_root.is_some(),
             };
             match certify::run(&request) {
                 Ok(report) => {
                     if emit_lean.is_some() {
                         for module in &report.modules {
                             println!("{}", module.display());
+                        }
+                    }
+                    if audit {
+                        for file in &files {
+                            match check::certified(file, output::Audit::Summary) {
+                                Ok(()) => {}
+                                Err(structure::Failure::Refused(errors)) => {
+                                    for error in &errors {
+                                        eprintln!("{error}");
+                                    }
+                                    return ExitCode::from(1);
+                                }
+                                Err(structure::Failure::Unreadable(message)) => {
+                                    return fail(&message);
+                                }
+                            }
                         }
                     }
                     ExitCode::SUCCESS
@@ -336,6 +352,7 @@ fn main() -> ExitCode {
                                 &declarations,
                                 quiet,
                                 audit,
+                                output::Backend::Check,
                             );
                         }
                     }

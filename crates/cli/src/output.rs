@@ -16,6 +16,14 @@ pub enum Audit {
 /// 200 columns with its file and lemma prefix, and a wall of names is unreadable.
 const NAMES_AT_MOST: usize = 8;
 
+/// The backend a verb runs: `check` replays alone, `certify` replays and has Lean check the emitted
+/// tree, so its audit names both where both accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend {
+    Check,
+    Certify,
+}
+
 /// The known lemmas of a file, by name: the one map a citation resolves against and the audit and
 /// the report both read.
 pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
@@ -39,6 +47,7 @@ pub fn print(
     declarations: &[Decl],
     quiet: bool,
     audit: Option<Audit>,
+    backend: Backend,
 ) -> bool {
     let mut refused = false;
     let subjects: Vec<&Decl> = declarations
@@ -66,10 +75,19 @@ pub fn print(
         if let Some(level) = audit
             && let Decl::Lemma(lemma) = declaration
         {
+            // The backends that accepted the lemma, in the audit's order; a replay refusal is not a
+            // certify refusal, and a lemma neither accepted has none.
+            let mut accepted: Vec<&str> = Vec::new();
+            if report.result.is_ok() {
+                accepted.push("check");
+            }
+            if backend == Backend::Certify {
+                accepted.push("certify");
+            }
             println!(
                 "{file}: audit lemma {}: {}",
                 lemma.name,
-                stands_on(lemma, &lemmas, level)
+                stands_on(lemma, &lemmas, level, &accepted)
             );
         }
     }
@@ -117,16 +135,29 @@ pub fn rests_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> StandsOn {
     rests
 }
 
-/// What a lemma stands on: the primitives its proof stands on, then its own `given` premises by
-/// statement, then the imports its chain reaches, grouped by the system their `source:` names. A
-/// cited lemma's premises stay on its line, so `nothing` means rules alone.
-fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> String {
+/// What a lemma stands on: the primitives its proof stands on, the backends that accepted it, its
+/// own `given` premises by statement, then the imports its chain reaches, grouped by the system their
+/// `source:` names. A cited lemma's premises stay on its line, so a line with no primitive names none.
+fn stands_on(
+    lemma: &Lemma,
+    known: &BTreeMap<&str, &Lemma>,
+    level: Audit,
+    accepted: &[&str],
+) -> String {
     let rests = rests_on(lemma, known);
     let mut parts: Vec<String> = Vec::new();
     if !rests.primitives.is_empty() {
         let primitives: Vec<String> = rests.primitives.iter().map(ToString::to_string).collect();
         parts.push(primitives.join(", "));
     }
+    parts.push(format!(
+        "backend: {}",
+        if accepted.is_empty() {
+            "nothing".to_owned()
+        } else {
+            accepted.join(", ")
+        }
+    ));
     if !lemma.given.is_empty() {
         let givens: Vec<String> = lemma
             .given
@@ -137,9 +168,6 @@ fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> Str
     }
     if !rests.systems.is_empty() {
         parts.push(imports(&rests.systems, level));
-    }
-    if parts.is_empty() {
-        return "nothing".to_owned();
     }
     parts.join(", ")
 }

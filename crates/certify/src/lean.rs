@@ -10,9 +10,13 @@ use kernel::{Refusal, Site};
 use crate::emit::{self, Marker};
 use crate::{Failure, Report};
 
-/// The pin files in `crates/certify/lean`.
+/// The pin files: `LEDGER_LEAN` names the directory when it is set, so the release gate can point
+/// at a provisioned tree, and `crates/certify/lean` is the default pin.
 fn pin_directory() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("lean")
+    match std::env::var_os("LEDGER_LEAN") {
+        Some(root) if !root.is_empty() => PathBuf::from(root),
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"),
+    }
 }
 
 /// Where Lake writes a package's artefacts, under the package's root: the directory the runner

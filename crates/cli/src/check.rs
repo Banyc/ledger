@@ -1,13 +1,12 @@
 //! `ledger check` of a crate root: every module the root's `mod` lines reach, each replayed with
 //! the declarations its own `use` lines bind.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ast::Decl;
 use modules::Module;
 
-use crate::output::{self, Audit};
+use crate::output::{self, Audit, Backend};
 use crate::structure::{self, Failure, Tree};
 
 /// Whether a path is a crate root: `main.ledger` is the file a verb reads when it is given a
@@ -19,29 +18,81 @@ pub fn root(file: &Path) -> bool {
 /// Check every module the root reaches and print them in the tree's order; the return value says
 /// whether anything was refused.
 pub fn tree(root: &Path, quiet: bool, audit: Option<Audit>) -> Result<bool, Failure> {
+    let (tree, replayed) = replay(root)?;
+    let mut refused = false;
+    for replayed in &replayed {
+        refused |= output::print(
+            &replayed.file,
+            &replayed.reports,
+            tree.declarations(&replayed.module),
+            quiet,
+            audit,
+            Backend::Check,
+        );
+    }
+    Ok(refused)
+}
+
+/// The audit lines of a tree `certify` accepted: the replay runs to fill the `backend:` field and
+/// nothing else, so its verdict is printed per lemma and never returned as a refusal.
+pub fn certified(root: &Path, level: Audit) -> Result<(), Failure> {
+    let file = structure::root_file(root);
+    if !self::root(&file) {
+        let text = crate::read_text(&file).map_err(Failure::Unreadable)?;
+        let declarations = crate::parse_text(&file, &text).map_err(Failure::Unreadable)?;
+        let reports = kernel::check_file(&declarations, &file);
+        output::print(
+            &file.display().to_string(),
+            &reports,
+            &declarations,
+            true,
+            Some(level),
+            Backend::Certify,
+        );
+        return Ok(());
+    }
+    let (tree, replayed) = replay(root)?;
+    for replayed in &replayed {
+        output::print(
+            &replayed.file,
+            &replayed.reports,
+            tree.declarations(&replayed.module),
+            true,
+            Some(level),
+            Backend::Certify,
+        );
+    }
+    Ok(())
+}
+
+/// One module's file and its replay: the module the tree names, the path the audit prints, and the
+/// reports the kernel wrote.
+struct Replayed {
+    module: Module,
+    file: String,
+    reports: Vec<kernel::Report>,
+}
+
+/// Every module's file and its replay, in the tree's order. One walk, so the audit a `check` prints
+/// and the `backend:` field a `certify` prints read the same reports.
+fn replay(root: &Path) -> Result<(Tree, Vec<Replayed>), Failure> {
     let tree = structure::tree(root)?;
     let directory = directory(root);
-    let mut reports: BTreeMap<String, Vec<kernel::Report>> = BTreeMap::new();
+    let mut replayed = Vec::new();
     for (module, file) in tree.modules() {
         let imported = bindings(&tree, module)?;
-        let checked = kernel::check_file_with(
+        let reports = kernel::check_file_with(
             tree.declarations(module),
             Path::new(&display(directory.as_deref(), file)),
             &imported,
         );
-        reports.insert(file.to_owned(), checked);
+        replayed.push(Replayed {
+            module: module.clone(),
+            file: display(directory.as_deref(), file),
+            reports,
+        });
     }
-    let mut refused = false;
-    for (module, file) in tree.modules() {
-        refused |= output::print(
-            &display(directory.as_deref(), file),
-            &reports[file],
-            tree.declarations(module),
-            quiet,
-            audit,
-        );
-    }
-    Ok(refused)
+    Ok((tree, replayed))
 }
 
 /// The directory the root's file names are relative to, and `None` for a root named without one.

@@ -36,21 +36,21 @@ fn the_audit_prints_each_lemma_and_what_it_stands_on() {
         text,
         format!(
             "{file}: ok   lemma Two_adds_up\n\
-             {file}: audit lemma Two_adds_up: arith\n\
+             {file}: audit lemma Two_adds_up: arith, backend: check\n\
              {file}: ok   lemma Half_lt_one\n\
-             {file}: audit lemma Half_lt_one: rat_arith\n\
+             {file}: audit lemma Half_lt_one: rat_arith, backend: check\n\
              {file}: ok   lemma Equality_is_reflexive\n\
-             {file}: audit lemma Equality_is_reflexive: nothing\n\
+             {file}: audit lemma Equality_is_reflexive: backend: check\n\
              {file}: ok   lemma Least_of_element\n\
-             {file}: audit lemma Least_of_element: well_ordering, given: t in A; all v in A: 0 < v || 0 = v\n\
+             {file}: audit lemma Least_of_element: well_ordering, backend: check, given: t in A; all v in A: 0 < v || 0 = v\n\
              {file}: ok   lemma Both_of_each\n\
-             {file}: audit lemma Both_of_each: given: 0/1 < 1/2; 1/2 < 1/1\n\
+             {file}: audit lemma Both_of_each: backend: check, given: 0/1 < 1/2; 1/2 < 1/1\n\
              {file}: ok   lemma Half_of_positive\n\
-             {file}: audit lemma Half_of_positive: rat_arith, given: 0/1 < x\n\
+             {file}: audit lemma Half_of_positive: rat_arith, backend: check, given: 0/1 < x\n\
              {file}: ok   lemma Half_lt_one_cited\n\
-             {file}: audit lemma Half_lt_one_cited: rat_arith\n\
+             {file}: audit lemma Half_lt_one_cited: rat_arith, backend: check\n\
              {file}: ok   lemma Half_lt_one_cited_twice\n\
-             {file}: audit lemma Half_lt_one_cited_twice: rat_arith\n\
+             {file}: audit lemma Half_lt_one_cited_twice: rat_arith, backend: check\n\
              {file}: 8 checked, 0 refused\n"
         )
     );
@@ -65,9 +65,9 @@ fn an_import_is_named_in_every_lemma_that_reaches_it() {
         text,
         format!(
             "{file}: ok   lemma Euler_product\n\
-             {file}: audit lemma Euler_product: imported: 1 (lean Euler_product)\n\
+             {file}: audit lemma Euler_product: backend: check, imported: 1 (lean Euler_product)\n\
              {file}: ok   lemma The_import_is_cited\n\
-             {file}: audit lemma The_import_is_cited: imported: 1 (lean Euler_product)\n\
+             {file}: audit lemma The_import_is_cited: backend: check, imported: 1 (lean Euler_product)\n\
              {file}: 2 checked, 0 refused\n"
         )
     );
@@ -84,13 +84,13 @@ fn the_audit_names_imports_grouped_by_their_system() {
         text,
         format!(
             "{file}: ok   lemma Lean_one\n\
-             {file}: audit lemma Lean_one: imported: 1 (lean Lean_one)\n\
+             {file}: audit lemma Lean_one: backend: check, imported: 1 (lean Lean_one)\n\
              {file}: ok   lemma Lean_two\n\
-             {file}: audit lemma Lean_two: imported: 1 (lean Lean_two)\n\
+             {file}: audit lemma Lean_two: backend: check, imported: 1 (lean Lean_two)\n\
              {file}: ok   lemma Paper_one\n\
-             {file}: audit lemma Paper_one: imported: 1 (paper Paper_one)\n\
+             {file}: audit lemma Paper_one: backend: check, imported: 1 (paper Paper_one)\n\
              {file}: ok   lemma All_three\n\
-             {file}: audit lemma All_three: imported: 3 (lean Lean_one, Lean_two; paper Paper_one)\n\
+             {file}: audit lemma All_three: backend: check, imported: 3 (lean Lean_one, Lean_two; paper Paper_one)\n\
              {file}: 4 checked, 0 refused\n"
         )
     );
@@ -105,7 +105,7 @@ fn the_audit_counts_imports_past_the_naming_threshold() {
     assert_eq!(code, 0, "{text}");
     assert!(
         text.contains(&format!(
-            "{file}: audit lemma Riemann_hypothesis: imported: 10 (lean 5, paper 5)\n"
+            "{file}: audit lemma Riemann_hypothesis: backend: check, imported: 10 (lean 5, paper 5)\n"
         )),
         "{text}"
     );
@@ -118,7 +118,7 @@ fn the_zeta_reduction_stands_on_its_five_givens() {
     assert_eq!(code, 0, "{text}");
     assert!(
         text.contains(&format!(
-            "{file}: audit lemma No_zero_with_real_part_above_one: given: Euler_product; \
+            "{file}: audit lemma No_zero_with_real_part_above_one: backend: check, given: Euler_product; \
              Absolute_convergence; Every_factor_nonzero; \
              Euler_product && Absolute_convergence && Every_factor_nonzero => \
              Product_value_nonzero; Product_value_nonzero => No_zero_above_one\n"
@@ -210,7 +210,7 @@ fn the_five_entry_theorems_are_five_imports() {
         "LFunction_eq_zero_re_of_isPrimitive",
     ];
     for name in names {
-        let line = format!("audit lemma {name}: imported: 1 (lean {name})\n");
+        let line = format!("audit lemma {name}: backend: check, imported: 1 (lean {name})\n");
         assert!(text.contains(&line), "{name} is audited as itself: {text}");
     }
     let (code, text) = run(&["primitives", &file]);
@@ -247,14 +247,14 @@ fn the_closed_derivation_names_its_ten_attributions() {
         line.rsplit_once("Riemann_hypothesis: ")
             .expect("the audit names the lemma before its imports")
             .1,
-        "imported: 10 (lean Landau_criterion, Theorem_A, Theorem_B, Theorem_C, \
+        "backend: check, imported: 10 (lean Landau_criterion, Theorem_A, Theorem_B, Theorem_C, \
          Zero_density_estimate; paper Criterion_hypotheses_from_twist_and_bound, \
          Hypothesis_from_one_sided, Main_inequality_from_ABC, One_sided_bound_from_M, \
          Twist_from_zero_density)",
         "the closed derivation attributes ten facts and nothing else: {full}"
     );
     let named: std::collections::BTreeSet<&str> = line
-        .rsplit_once(": imported: 10 (")
+        .rsplit_once(", imported: 10 (")
         .expect("the full line counts then names")
         .1
         .trim_end_matches(')')
