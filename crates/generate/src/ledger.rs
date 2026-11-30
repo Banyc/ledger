@@ -123,7 +123,8 @@ pub fn mapped(declaration: &str) -> Option<String> {
 
 /// Emit one file per Lean module under `<out>/lean` and the `mod` wiring from `<out>/main.ledger`.
 /// `out` is refused before the Lean tree is read, and every file is parsed and checked before any is
-/// written, so a refused tree leaves nothing on disk. Whether it is one tree is the caller's check.
+/// written, so a file the parser or the kernel refuses writes nothing. Whether the tree written is
+/// one tree is the caller's check, and a tree that check refuses is on disk with its errors.
 pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     if !under_assumptions(out) {
         return Err(Failure::Misplaced(format!(
@@ -246,7 +247,7 @@ fn file_of(module: &Module) -> Result<(String, usize, Vec<Skip>), Failure> {
         used.push(name.clone());
         used.push(cited.clone());
         body.push_str(&format!(
-            "predicate {name}\n\nlemma {cited}:\n  prove: {name}\n  source: lean:{path}.{declaration}\n\n"
+            "predicate {name}\n\nlemma {cited}:\n  prove: {name}\n  source: {SYSTEM}:{path}.{declaration}\n\n"
         ));
     }
     let declarations = used.len() / 2;
