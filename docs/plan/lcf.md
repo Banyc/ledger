@@ -592,10 +592,13 @@ files declare.
 - A fidelity check for a `from:` definition. The name is chosen by the author, so the abbreviation is
   exact and the meaning is still theirs; no check inside the tree can settle it.
 - The second ceiling `docs/analysis/mathlib.md` names, which is the arithmetic a ledger proof cannot
-  reach: `certify` narrows it and does not close it. `certify` proves `x + y = y + x` by `omega`
-  while `check` refuses the step that cites `arith`; `x * y = y * x` is `ring`'s, the primitive
-  `docs/inventory/division.md` landed, while `check` refuses it under `arith`; and a disjunction of
-  equalities, such as `x * x = y * y` giving `x = y || x = 0 - y`, is a step no recipe decides.
+  reach: `certify` narrows it and does not close it. `ring`, the primitive
+  `docs/inventory/division.md` landed, already decides a polynomial identity and a polynomial
+  constraint over `Int`, so `x * y = y * x` is a ledger theorem and not part of the ceiling; what no
+  recipe decides is integrality across two variables, a quotient, a term a product does not
+  normalize to, and a disjunction of equalities, such as `x * x = y * y` giving
+  `x = y || x = 0 - y`. `certify` also proves a step the one-variable oracle declines, `x + y = y + x`
+  by `omega` where `check` refuses the step that cites `arith`.
   The first ceiling, the statements only Lean can form, stays out, and so does `docs/plan/alpoge.md`'s
   P5, the analysis, and P6, the proofs that follow it.
 
