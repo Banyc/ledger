@@ -42,8 +42,9 @@ it.
   certified file sees its body, as `check` does.
 - The 32 rules become tactics: one function per rule that emits the Lean term or tactic it names,
   and the recipe each one needs is in Rules and tactics. `arith` becomes `omega`, `rat_arith`
-  becomes `linarith` over `ℚ` and `Complex.ext` plus `linarith` on each coordinate over `ℂ`, and
-  `well_ordering` becomes `Nat.find` plus `omega` over `ℤ`, so none of the three is a ledger axiom of
+  becomes `linarith` over `ℚ` and `Complex.ext` plus `linarith` on each coordinate over `ℂ`,
+  `ring` becomes `ring` for an identity and `nlinarith` for a polynomial constraint, and
+  `well_ordering` becomes `Nat.find` plus `omega` over `ℤ`, so none of the four is a ledger axiom of
   `certify`.
 - A `predicate` or `symbol` may carry a `from:` clause naming the Lean *definition* that is what it
   means: a `Prop`-valued `def` for a nullary predicate, a function into `Prop` for an applied one, a
@@ -66,9 +67,9 @@ it.
   instance or typeclass syntax, universe variables, and `simp` sets. The surface stays explicit and
   line-local. A tactic inside `certify` may use typeclass search, and does: `linarith` over `ℚ`
   resolves instances for a sort the surface already fixed.
-- No new primitive is introduced by this plan. `arith`, `rat_arith` and `well_ordering` keep their
-  ids and their meaning in `check`; in `certify` they are derived, and `ledger primitives --certify`
-  prints the Lean and Mathlib revisions and the unbacked names instead.
+- No new primitive is introduced by this plan. `arith`, `rat_arith`, `ring` and `well_ordering` keep
+  their ids and their meaning in `check`; in `certify` they are derived, and
+  `ledger primitives --certify` prints the Lean and Mathlib revisions and the unbacked names instead.
 
 ## Layers
 
@@ -100,7 +101,7 @@ must depend on `kernel` for the elaboration and `crates/generate` already does.
 Both modes prove the same proposition: `check`'s sorts are approximations of the intended model that
 cost provability and never truth (Backend semantics), so the disagreement rule is about defects, not
 about meaning. `certify` is the authority for a released claim, because its support is a kernel check
-rather than 23 Rust functions.
+rather than 24 Rust functions.
 
 `certify` may accept a step `check` refuses. Lean's tactics are stronger than the one-variable linear
 oracle; that is allowed and the audit prints `certified, not checked`. `certify` may not accept a
@@ -176,6 +177,7 @@ reviewer has to doubt.
 | `classical` | `Classical.byContradiction` |
 | `arith` | `omega` |
 | `rat_arith` | `linarith` over `ℚ`; `Complex.ext` and one `linarith` per coordinate over `ℂ` |
+| `ring` | `ring` for an identity, `nlinarith` for a polynomial constraint |
 | `well_ordering(k, bound)` | `Nat.find` over `n ↦ (n : ℤ) ∈ a`, the witness from `k`, `Classical.decPred` for the decidability `Nat.find` requires, and `omega` for `m < n || m = n` |
 | `intro`, `suppose`, `witness` | the block's opening line, emitted as the hypothesis it names |
 | `imply_intro`, `not_intro`, `all_intro`, `some_elim`, `or_elim` | one `have` per numbered step of the block, closing at what `kernel::rules::conclusion` requires |
@@ -225,8 +227,8 @@ model they can see:
 | `Real` | an opaque ordered sort, no completeness, no division | `ℝ`, the complete ordered field |
 | `Complex` | two exact coordinates, not ordered | `ℂ` |
 
-`Real` exists in `check` so a statement can be written: no rule reads it, both oracles refuse it, and
-the only facts a checked file has about a real are the ones it assumed. It is an approximation of
+`Real` exists in `check` so a statement can be written: no rule reads it, the three oracles refuse
+it, and the only facts a checked file has about a real are the ones it assumed. It is an approximation of
 `ℝ` in the only direction that matters: every axiom `check` has of it holds there, so a `check`
 refusal caused by `i64`, by `i128`, or by the missing `Real` axioms costs a proof and never a
 statement. Neither backend is the stronger claim, because both prove the same proposition; the
@@ -245,7 +247,7 @@ a proof in the sense a release may cite.
 | --- | --- | --- | --- |
 | K1 | the translation, `--emit-lean`, and `kernel::rules` made `pub(crate)`; no kernel call | `crates/certify/src/{lib,translate,emit}.rs`, `crates/kernel/src/lib.rs`, `crates/cli/src/main.rs`, `Cargo.toml` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules` |
 | K2 | the propositional and quantifier tactics; `certify` invokes Lean | `crates/certify/src/tactics/{connectives,quantifiers,blocks,sets}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
-| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith` | `crates/certify/src/arith.rs` | every `lib/*.ledger` certifies; `tests/machinery` certifies |
+| K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith` | `crates/certify/src/arith.rs` | every `lib/*.ledger` certifies; `tests/machinery` certifies |
 | K4 | `from:` on `predicate` and `symbol`; `gen --lean` writes the clause it read | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/generate/src/ledger.rs`, `crates/cli/src/output.rs`, `docs/shape.md` | a backed predicate certifies; an unbacked one prints `unbacked`; a `from:` naming a definition of the wrong arity or sort is refused; the roundtrip test reads it back |
 | K5 | the gate: `certify` required for `lib/` and `assumptions/`; `--audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | the certify test refuses an edited certificate, refuses a missing toolchain by exit 2, and passes twice in a row with identical emitted bytes |
 | K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/tactics/` | only if a target statement needs it |
@@ -266,7 +268,7 @@ Lean runs in the same stage that first calls it.
 | --- | --- | --- | --- |
 | the 32 rules, in `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
 | `kernel::{env,subst,sort}` | trusted | trusted | the unfolding and the coercions decide the term |
-| `arith`, `rat_arith` | trusted oracles | `omega`, `linarith` | the certificate is checked |
+| `arith`, `rat_arith`, `ring` | trusted oracles | `omega`, `linarith`, `ring` and `nlinarith` | the certificate is checked |
 | `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Lean core, not Mathlib; classical, hence noncomputable |
 | `symbol`, `predicate` without `from:` | trusted | trusted axioms | nothing defines them |
 | `predicate`, `symbol` with `from:` | trusted | the named definition, by abbreviation | identity is the whole check; the definition's meaning is the author's |

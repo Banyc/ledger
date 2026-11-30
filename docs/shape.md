@@ -207,10 +207,10 @@ kinds, and the kind is part of the enum:
 | `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
 
 A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
-sorts name and refuses the rest, so a gap costs a proof and not the claim. Neither arithmetic oracle
-is a lemma — a proof of "these bounds leave no integer above `k`" is the bound arithmetic itself,
-and that arithmetic is code — and §2.4 says what each decides and §10 where it lives. The statement,
-and the premises a decision is asked about, are written by the user.
+sorts name and refuses the rest, so a gap costs a proof and not the claim. No arithmetic oracle is a
+lemma — a proof of "these bounds leave no integer above `k`" is the bound arithmetic itself, and that
+arithmetic is code — and §2.4 says what each decides and §10 where it lives. The statement, and the
+premises a decision is asked about, are written by the user.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.

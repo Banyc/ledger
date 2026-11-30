@@ -38,4 +38,4 @@ looks at says "assumes nothing" about a file that assumes all of analysis.
 - V1, V2, V3 landed: the audit counts premises and citation chains, `assumptions/riemann.ledger` is the composition, the note keeps only its two factorizations.
 - Found in review and fixed: a lemma whose trust arrives through a citation printed `nothing`; three live instances, `Half_between`, `Induction`, and one nobody reported. `Subset_id` prints `nothing` still, and now it is true: rules alone.
 - Not propagated by design: a citing proof supplies the premises itself, so `Induction` reports `arith, well_ordering` and no given.
-- Open: `zeta` as a term needs a function symbol, a `Real` sort and a limit, three primitives with three claims. Everything upstream of that is in place.
+- Open: `zeta` as a term needs a function symbol, a `Real` sort and a limit, three new primitives with three claims. Everything upstream of that is in place.
