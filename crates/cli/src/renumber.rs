@@ -148,9 +148,9 @@ fn references(statement: &str, map: &BTreeMap<u32, u32>) -> String {
     )
 }
 
-/// One argument with the number it names mapped, and its own spacing kept. A premise's number is
-/// mapped to itself, so a step mislabelled with it is numbered as the step it is, and a citation of
-/// the premise still names the premise.
+/// One argument with the number it names mapped, and its own spacing kept. A premise's number maps
+/// to itself, so a justification that names the premise still names the premise once its lemma's
+/// steps are numbered.
 fn numbered(argument: &str, map: &BTreeMap<u32, u32>) -> String {
     let trimmed = argument.trim();
     let Ok(number) = trimmed.parse::<u32>() else {
