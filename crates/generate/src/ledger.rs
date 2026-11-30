@@ -456,6 +456,7 @@ fn predicate(name: &str, sorts: &[SortName]) -> String {
     ast::Predicate {
         name: name.to_owned(),
         arguments: sorts.to_vec(),
+        from: None,
     }
     .to_string()
 }

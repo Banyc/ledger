@@ -57,10 +57,10 @@ fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
         return Ok(Decl::Use(path));
     }
     if keyword(input, "symbol").is_ok() {
-        return Ok(Decl::Symbol(symbol_declaration(input)?));
+        return Ok(Decl::Symbol(symbol_declaration(input, origin)?));
     }
     if keyword(input, "predicate").is_ok() {
-        return Ok(Decl::Predicate(predicate_declaration(input)?));
+        return Ok(Decl::Predicate(predicate_declaration(input, origin)?));
     }
     keyword(input, "lemma")?;
     lemma_body(input, origin)
@@ -68,7 +68,7 @@ fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
 
 /// `symbol zeta : Complex -> Complex`: the name, then the sorts it takes and the sort it returns,
 /// the arrow between them. One sort and no arrow is a symbol of no arguments.
-fn symbol_declaration(input: &mut &str) -> ModalResult<Symbol> {
+fn symbol_declaration(input: &mut &str, origin: &str) -> ModalResult<Symbol> {
     let name = ident(input)?;
     symbol(input, ":")?;
     let mut sorts = vec![sort_name(input)?];
@@ -80,12 +80,13 @@ fn symbol_declaration(input: &mut &str) -> ModalResult<Symbol> {
         name,
         arguments: sorts,
         result,
+        from: backing(input, origin)?,
     })
 }
 
 /// `predicate Short : Complex -> Int`, or `predicate Rh` for one of no arguments. Every sort is an
 /// argument: a predicate forms a statement and has no result, so there is no sort after the last.
-fn predicate_declaration(input: &mut &str) -> ModalResult<Predicate> {
+fn predicate_declaration(input: &mut &str, origin: &str) -> ModalResult<Predicate> {
     let name = ident(input)?;
     let mut arguments = Vec::new();
     if symbol(input, ":").is_ok() {
@@ -94,7 +95,21 @@ fn predicate_declaration(input: &mut &str) -> ModalResult<Predicate> {
             arguments.push(sort_name(input)?);
         }
     }
-    Ok(Predicate { name, arguments })
+    Ok(Predicate {
+        name,
+        arguments,
+        from: backing(input, origin)?,
+    })
+}
+
+/// The optional, last clause a `symbol` or a `predicate` may carry: `from: lean:New.Endgame.Short`.
+/// `from` is read only here, so no other production sees it.
+fn backing(input: &mut &str, origin: &str) -> ModalResult<Option<Source>> {
+    if keyword(input, "from").is_err() {
+        return Ok(None);
+    }
+    symbol(input, ":")?;
+    Ok(Some(source(input, origin)?))
 }
 
 fn sort_name(input: &mut &str) -> ModalResult<SortName> {

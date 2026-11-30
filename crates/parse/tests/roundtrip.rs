@@ -87,3 +87,31 @@ fn a_use_written_first_prints_last() {
         "{printed}"
     );
 }
+
+/// A `from:` clause is the last one a `symbol` or a `predicate` carries, and the printer writes it:
+/// a dropped clause would print a declaration whose meaning is unbacked again.
+#[test]
+fn a_from_clause_prints_back_and_is_asserted_present() {
+    let source = "\
+predicate Short : Complex from: lean:New.Endgame.Short
+
+symbol zeta : Complex -> Complex from: lean:New.zeta
+
+predicate Rh from: lean:New.Endgame.Rh
+
+symbol c : Complex from: lean:New.c
+";
+    round(source).expect("the from clauses round trip");
+    let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
+    for clause in [
+        "predicate Short : Complex from: lean:New.Endgame.Short",
+        "symbol zeta : Complex -> Complex from: lean:New.zeta",
+        "predicate Rh from: lean:New.Endgame.Rh",
+        "symbol c : Complex from: lean:New.c",
+    ] {
+        assert!(
+            printed.contains(clause),
+            "{clause} is missing from {printed}"
+        );
+    }
+}

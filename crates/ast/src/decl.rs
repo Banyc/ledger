@@ -59,6 +59,8 @@ pub struct Symbol {
     pub name: Name,
     pub arguments: Vec<SortName>,
     pub result: SortName,
+    /// The Lean definition that is what the symbol means, when a `from:` clause names one.
+    pub from: Option<Source>,
 }
 
 impl Symbol {
@@ -73,7 +75,11 @@ impl Symbol {
 impl Display for Symbol {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let sorts: Vec<String> = self.sorts().iter().map(ToString::to_string).collect();
-        write!(f, "symbol {} : {}", self.name, sorts.join(" -> "))
+        write!(f, "symbol {} : {}", self.name, sorts.join(" -> "))?;
+        match &self.from {
+            Some(source) => write!(f, " from: {source}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -83,15 +89,22 @@ impl Display for Symbol {
 pub struct Predicate {
     pub name: Name,
     pub arguments: Vec<SortName>,
+    /// The Lean definition that is what the predicate means, when a `from:` clause names one.
+    pub from: Option<Source>,
 }
 
 impl Display for Predicate {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         if self.arguments.is_empty() {
-            return write!(f, "predicate {}", self.name);
+            write!(f, "predicate {}", self.name)?;
+        } else {
+            let sorts: Vec<String> = self.arguments.iter().map(ToString::to_string).collect();
+            write!(f, "predicate {} : {}", self.name, sorts.join(" -> "))?;
         }
-        let sorts: Vec<String> = self.arguments.iter().map(ToString::to_string).collect();
-        write!(f, "predicate {} : {}", self.name, sorts.join(" -> "))
+        match &self.from {
+            Some(source) => write!(f, " from: {source}"),
+            None => Ok(()),
+        }
     }
 }
 
