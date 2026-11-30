@@ -2,52 +2,69 @@
 
 The surface stays the numbered-step language of `docs/shape.md` §5: one formula per line, a rule and
 its references, blocks that open and close. Behind it, every checked script compiles to a proof term
-that a kernel checks, so the trusted base is a kernel rather than thirty-one Rust functions. The type
-theory is the kernel's; no user writes it.
+that a kernel checks, so the trusted base is a kernel rather than the 31 rules `kernel/src/rules/`
+holds as 23 rule functions and two block dispatchers. The type theory is the kernel's; no user writes
+it.
 
 ## Decisions
 
-- The surface grammar is frozen. `def`, `lemma`, `symbol`, `predicate`, `mod`, `use`, the step
-  syntax, the refusals and the numbering do not change. Every file under `lib/`, `tests/` and
-  `assumptions/` parses and checks exactly as it does today.
+- The surface grammar is frozen but for one optional clause, `from:`, on a `predicate` or a
+  `symbol`. `def`, `lemma`, `symbol`, `predicate`, `mod`, `use`, the step syntax, the refusals, the
+  numbering and the printed form do not change, so every file under `lib/`, `tests/` and
+  `assumptions/` parses and checks exactly as it does today. `check` reads `from:` and ignores it.
 - Two backends read one file. `check` is the existing replay: fast, offline, trusted base of the 31
-  rules and the three primitives. `certify` elaborates the same declarations to Lean and has Lean's
-  kernel check them. `check` stays the default; `certify` is the trust anchor.
+  rules and the three primitives. `certify` is a subcommand that elaborates the same declarations to
+  Lean and has Lean's kernel check them. `check` stays the default for every edit; `certify` is the
+  release authority.
 - The kernel is Lean's, not a new implementation of the calculus of inductive constructions. Lean's
   kernel is the one component this project does not re-derive; a second kernel would be a second
   project with a second soundness argument.
-- `certify` emits Lean source, one file per `.ledger` file, against a pinned toolchain and a pinned
-  Mathlib. Trust in version one is Lean's elaborator plus its kernel; version two emits fully
-  elaborated terms and trusts the kernel alone.
-- The statement translation is the only new trusted code: a total function from a surface `Formula`
-  and `Sort` to a Lean `Expr`, with one test per grammar constructor. A tactic is untrusted because a
-  wrong term is rejected; a mistranslated statement is not, because the kernel would check the wrong
-  theorem.
+- `ledger certify <files...> [--emit-lean <dir>] [--core]` emits Lean source, one file per
+  `.ledger` file, against a pinned toolchain and a pinned Mathlib. Version one trusts Lean's
+  elaborator plus its kernel; version two emits fully elaborated terms and trusts the kernel alone.
+- Both versions trust more than the kernel, and the trust ledger names it: Mathlib's definitions, and
+  the axioms a Mathlib or `Classical` proof may reach (`propext`, `Classical.choice`,
+  `Quot.sound`). That is why every certified declaration is gated on `#print axioms`, and a reachable
+  `sorryAx` fails the run rather than proving anything.
+- The statement translation is the only new trusted code: a total function from one surface
+  declaration or justification to Lean text. A tactic is untrusted because a wrong term is rejected;
+  a mistranslated statement is not, because the kernel would check the wrong theorem. It is a
+  function of the *elaborated* formula, not of the syntax: it reads the sort the surface elaboration
+  gave every node, so `1` is `(1 : ℤ)` in an integer sum and `(1 : ℚ)` in a rational one
+  (`tests/notes/arithmetic/real.ledger:13` rewrites `x + 1 = 3/2` at `x = 1/2`).
 - The number sorts map to Mathlib: `Int` to `ℤ`, `Rat` to `ℚ`, `Real` to `ℝ`, `Complex` to `ℂ`,
-  `Set T` to `Set T`, `Z` to `Set ℤ`. The surface `Real` is the complete ordered field there, so
-  analysis is *statable* in a certified file, but no certified proof is required to use it.
-- `def` stays a macro at the surface and is unfolded before translation, so a certified file sees
-  its body, as `check` does.
-- The 31 rules become tactics: one function per rule that emits the corresponding Lean term or
-  tactic. `arith` becomes `omega`, `rat_arith` becomes `linarith` over `ℚ` and `Complex.ext` plus
-  `linarith` per coordinate over `ℂ`, and `well_ordering` becomes `Nat.find`, so none of the three
-  is an axiom of `certify`.
-- A `predicate` or `symbol` may carry a `from:` clause naming the Lean declaration that defines it.
-  `certify` checks that the declaration's type translates to exactly the predicate's statement, so
-  the fidelity of an import stops being the author's claim. An unbacked declaration stays an axiom
-  and the audit says so. The clause is the existing source token:
-  `predicate Short: from: lean:New.Endgame.ShortAndEnough.Data.short_forms`, and the same on a
-  `symbol` after its signature.
-- A lemma whose `prove:` is a backed predicate and whose `source:` names a declaration is refused
-  when the two names differ, so the statement's backing and the proof's attribution cannot drift.
-- Certified output is never printed unless `--core` is asked for. Errors name the `.ledger` line, the
-  step number, and the surface rule; a Lean error is reported under that line as a reason, not as the
-  message.
-- Refused in the surface: raw Lean or core terms, user-written tactics, implicit arguments,
-  typeclass search, universe variables, and `simp` sets. The surface stays explicit and line-local.
+  `Set T` to `Set T`, and the four set constants to `Set.univ` at their sorts, because `z_in`
+  concludes `t in Z` from no premise at all (`kernel/src/rules/sets.rs:64`). The surface `Real` is the
+  complete ordered field there, so analysis is *statable* in a certified file, but no certified proof
+  is required to use it.
+- `def` stays a macro at the surface and is unfolded by `kernel::env` before translation, so a
+  certified file sees its body, as `check` does.
+- The 31 rules become tactics: one function per rule that emits the Lean term or tactic it names,
+  and the recipe each one needs is in Rules and tactics. `arith` becomes `omega`, `rat_arith`
+  becomes `linarith` over `ℚ` and `Complex.ext` plus `linarith` on each coordinate over `ℂ`, and
+  `well_ordering` becomes `Nat.find` plus `omega` over `ℤ`, so none of the three is a ledger axiom of
+  `certify`.
+- A `predicate` or `symbol` may carry a `from:` clause naming the Lean *definition* that is what it
+  means: a `Prop`-valued `def` for a nullary predicate, a function into `Prop` for an applied one, a
+  function for a symbol. The emitted file abbreviates the ledger name to that constant, so a step
+  stating `Short(i)` and a lemma citing a theorem about it are both checked against that definition.
+  An unbacked declaration is emitted as a Lean `axiom` and the audit names it. The clause is the
+  existing source token after the signature: `predicate Short from: lean:New.Endgame.Short`,
+  `symbol zeta : Complex -> Complex from: lean:New.zeta`.
+- A theorem cannot back a predicate. Naming one would make the ledger atom the proof term rather than
+  the proposition, and recovering the proposition would mean re-elaborating Lean's printed type here,
+  which is the translation trusting the printer. A theorem is cited by a lemma's `source:`, as today.
+- Certified output is never printed unless `--core` is asked for. `--emit-lean` writes the tree and
+  calls nothing; `--core` prints the elaborated terms and needs version two. Errors name the
+  `.ledger` line, the step number, and the surface rule; a Lean error is reported under that line as
+  a reason, not as the message.
+- Refused in the surface: raw Lean or core terms, user-written tactics, implicit arguments, user
+  instance or typeclass syntax, universe variables, and `simp` sets. The surface stays explicit and
+  line-local. A tactic inside `certify` may use typeclass search, and does: `linarith` over `ℚ`
+  resolves instances for a sort the surface already fixed.
 - No new primitive is introduced by this plan. `arith`, `rat_arith` and `well_ordering` keep their
   ids and their meaning in `check`; in `certify` they are derived, and `ledger primitives --certify`
-  prints the kernel and the Mathlib revision instead.
+  prints the Lean and Mathlib revisions and the unbacked names instead.
 
 ## Layers
 
@@ -55,27 +72,37 @@ theory is the kernel's; no user writes it.
 | --- | --- | --- | --- |
 | `parse` | the frozen surface grammar | reading | reading |
 | `ast` | terms, formulas, declarations | — | — |
-| `kernel` | sorts, substitution, the 31 rules, the replay | yes | no; replaced by tactics |
-| `certify` | statement translation, tactics, Lean emission | absent | translation and the kernel invocation |
+| `kernel::{env,subst,sort}` | unfolding, substitution, the sorted elaboration | yes | yes: they fix the terms and the coercions the translation sees |
+| `kernel::rules` | the 31 rules and the replay | yes | no; replaced by tactics |
+| `certify` | statement translation, tactics, Lean emission | absent | the translation and the emission |
+| Lean elaborator | emitted text to a term | absent | yes in version one, absent in version two |
 | Lean kernel | typing and definitional equality | absent | yes |
-| Mathlib | the number tower and set theory | absent | pinned, yes |
+| Mathlib | the number tower and set theory | absent | pinned, plus the three axioms it may reach |
 | `modules`, `cli` | paths and printing | — | — |
 
-`certify` may see `ast` and `parse`; it may not see `kernel::rules`, so a tactic cannot reach the
-replay's checks and claim a step was already proved. A `cargo tree` assertion in CI pins the edge.
+`certify` may see `ast`, `parse`, `modules` and `kernel::{env,subst,sort}`, and may not see
+`kernel::rules`. That module becomes `pub(crate)`, which is the pin: the compiler refuses the edge,
+and a rule keeps one authority, so the two backends cannot share a bug it would take two reviews to
+find. A `cargo tree` assertion would pin a crate edge and could not express this, since `certify`
+must depend on `kernel` for the elaboration and `crates/generate` already does.
 
 ## What each mode claims
 
 | mode | claim | when it runs |
 | --- | --- | --- |
-| `check` | this follows from these premises by these 31 rules and these three primitives | every edit; the current gate |
-| `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | `lib/`, `assumptions/`, and the files a release names |
+| `check` | this follows from these premises by these 31 rules and these three primitives | every edit; the pre-filter |
+| `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | the release set: `lib/`, `assumptions/`, and the files a release names |
 
-The two modes may disagree in one direction. `certify` can accept a step `check` refuses, because
-Lean's tactics are stronger than the one-variable linear oracle; that is allowed and the audit prints
-`certified, not checked`. `certify` may not accept a step whose translation or certificate is
-missing; a file in the release set that `check` accepts and `certify` refuses is a `certify` defect,
-not a waiver.
+Both modes prove the same proposition: `check`'s sorts are approximations of the intended model that
+cost provability and never truth (Backend semantics), so the disagreement rule is about defects, not
+about meaning. `certify` is the authority for a released claim, because its support is a kernel check
+rather than 23 Rust functions.
+
+`certify` may accept a step `check` refuses. Lean's tactics are stronger than the one-variable linear
+oracle; that is allowed and the audit prints `certified, not checked`. `certify` may not accept a
+step whose translation or certificate is missing. A file in the release set that `check` accepts and
+`certify` refuses is a `certify` defect, not a waiver; and a lemma whose audit says
+`checked, not certified` carries no released claim at all.
 
 ## Translation
 
@@ -149,18 +176,21 @@ module and queue. K5 depends on K2–K4. K6 is a separate decision and does not 
 
 | component | `check` | `certify` | why |
 | --- | --- | --- | --- |
-| the 31 rule functions | trusted | untrusted tactics | a wrong term is rejected by the kernel |
+| the 31 rules, in `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
+| `kernel::{env,subst,sort}` | trusted | trusted | the unfolding and the coercions decide the term |
 | `arith`, `rat_arith` | trusted oracles | `omega`, `linarith` | the certificate is checked |
-| `well_ordering` | trusted axiom | `Nat.find` | a theorem in Mathlib |
+| `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Lean core, not Mathlib; classical, hence noncomputable |
 | `symbol`, `predicate` without `from:` | trusted | trusted axioms | nothing defines them |
-| `predicate`, `symbol` with `from:` | trusted | checked against the named declaration | the type is the statement |
+| `predicate`, `symbol` with `from:` | trusted | the named definition, by abbreviation | identity is the whole check; the definition's meaning is the author's |
 | the statement translation | absent | trusted | it decides which theorem is checked |
+| Lean's elaborator | absent | trusted in version one | it fills every implicit the emitted text leaves |
+| Mathlib | absent | pinned, `propext`, `Classical.choice`, `Quot.sound` | a proof may reach any of them |
 | parser, printer, CLI | trusted reading | trusted reading | reading is not a mathematical claim |
 
-`ledger primitives --certify` prints the Lean revision, the Mathlib revision, the statement
+`ledger primitives --certify` prints the Lean revision, the Mathlib commit, the statement
 translation's version, and every unbacked `symbol` and `predicate` in the files it is given. A
 certified file with no unbacked name and no `given` premise prints `nothing`, as the audit does
-today.
+today. The count the honesty paragraph needs is on that line: `unbacked: 10` beside the ten names.
 
 ## Acceptance
 
