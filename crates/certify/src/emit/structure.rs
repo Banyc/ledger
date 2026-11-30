@@ -14,7 +14,7 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
-    SourceLines, blocks, connectives, equality, line, lines_at, marker, quantifiers, sets,
+    SourceLines, arith, blocks, connectives, equality, line, lines_at, marker, quantifiers, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -669,8 +669,27 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &[format!("exact False.elim {held}")])
             }
-            Rule::Arith | Rule::RatArith | Rule::Ring | Rule::WellOrdering => {
-                lines_at(depth, &["skip".to_owned()])
+            Rule::Arith => lines_at(depth, &arith::arith()),
+            Rule::RatArith => {
+                let goal = self.statement(number)?.clone();
+                let complex = self.comparison(number);
+                let cited = self.cited(refs)?;
+                lines_at(depth, &arith::rat_arith(&goal, complex, &cited)?)
+            }
+            Rule::Ring => {
+                let goal = self.statement(number)?.clone();
+                let cited = self.cited(refs)?;
+                lines_at(depth, &arith::ring(&goal, &cited))
+            }
+            Rule::WellOrdering => {
+                let set = self.set_text(number)?;
+                let element = self.membership_term(self.membership(refs, 0)?)?;
+                let membership = self.name(refs, 0)?;
+                let bound = self.name(refs, 1)?;
+                lines_at(
+                    depth,
+                    &arith::well_ordering(&set, &element, &membership, &bound),
+                )
             }
             Rule::ImplyIntro
             | Rule::NotIntro
@@ -792,6 +811,40 @@ impl Walk<'_> {
             .get(&number)
             .map(Box::as_ref)
             .ok_or_else(|| format!("step {number} is not in scope"))
+    }
+
+    /// The cited facts of an arithmetic step: the name each is emitted under, its statement, and the
+    /// sort the elaboration embedded its comparison at.
+    fn cited(&mut self, refs: &[Ref]) -> Result<Vec<arith::Cited>, String> {
+        let mut cited = Vec::new();
+        for index in 0..refs.len() {
+            let formula = self.fact(refs, index)?.clone();
+            let name = self.name(refs, index)?;
+            let at = self.comparison(self.membership(refs, index)?);
+            cited.push(arith::Cited { name, formula, at });
+        }
+        Ok(cited)
+    }
+
+    /// The sort a statement compares at, when a comparison is what it states.
+    fn comparison(&mut self, number: u32) -> Option<Sort> {
+        let atom = comparison_atom(self.statements.get(&number)?.as_ref())?;
+        self.recorded.relation(atom, self.sorts)
+    }
+
+    /// The set a well-ordering step concludes over: the `some` its statement is names it.
+    fn set_text(&mut self, number: u32) -> Result<String, String> {
+        let formula = self
+            .statements
+            .get(&number)
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let Formula::Some(bind) = formula.as_ref() else {
+            return Err(format!(
+                "well_ordering states `{formula}`, and not a `some`"
+            ));
+        };
+        let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
     }
 
     fn statement(&self, number: u32) -> Result<&Formula, String> {
@@ -941,6 +994,17 @@ fn value_term(value: &Value) -> Result<Term, String> {
         Value::Formula(formula) => Err(format!(
             "a value parameter takes a term, and `{formula}` is a statement"
         )),
+    }
+}
+
+/// The comparison whose operands the elaboration embedded at one sort, whether it stands alone,
+/// under `!`, or on either side of `||`.
+fn comparison_atom(formula: &Formula) -> Option<&Atom> {
+    match formula {
+        Formula::Atom(atom @ (Atom::Eq(..) | Atom::Lt(..))) => Some(atom),
+        Formula::Not(inner) => comparison_atom(inner),
+        Formula::Or(left, right) => comparison_atom(left).or_else(|| comparison_atom(right)),
+        _ => None,
     }
 }
 

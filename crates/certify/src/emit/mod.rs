@@ -1,6 +1,7 @@
 //! The Lean tree `--emit-lean` writes: one file per module, at the module's path, in the order the
 //! replay checks a file's declarations, because Lean has no forward reference.
 
+mod arith;
 mod blocks;
 mod connectives;
 mod equality;
