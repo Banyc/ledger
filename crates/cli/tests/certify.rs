@@ -158,7 +158,7 @@ fn a_from_clause_that_resolves_nothing_is_refused() {
         let (code, text) = run(&arguments);
         assert_eq!(code, 1, "{stem}: {text}");
         assert!(text.contains(reason), "{stem} must say `{reason}`: {text}");
-        assert!(!out.exists() || !out.join("backed.lean").exists(), "{text}");
+        assert!(!out.exists(), "{stem} wrote a tree: {text}");
     }
 }
 
