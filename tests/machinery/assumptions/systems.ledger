@@ -1,0 +1,21 @@
+# The audit groups imports by the system their `source:` names: the token before the `:`, here
+# `lean` twice and `paper` once. So few imports are named, and the names keep the groups apart.
+
+lemma Lean_one:
+  prove: 1 + 1 = 2
+  source: lean:One.basic
+
+lemma Lean_two:
+  prove: 1 + 1 = 2
+  source: lean:Two.basic
+
+lemma Paper_one:
+  prove: 1 + 1 = 2
+  source: paper:Three.lemma
+
+lemma All_three:
+  prove: 1 + 1 = 2
+  proof:
+    1. 1 + 1 = 2 by Lean_one()
+    2. 1 + 1 = 2 by Lean_two()
+    3. 1 + 1 = 2 by Paper_one()

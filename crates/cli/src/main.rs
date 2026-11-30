@@ -24,8 +24,19 @@ enum Command {
         files: Vec<std::path::PathBuf>,
         #[arg(long)]
         quiet: bool,
-        #[arg(long)]
-        audit: bool,
+        #[arg(
+            long,
+            value_enum,
+            require_equals = true,
+            num_args = 0..=1,
+            default_missing_value = "summary",
+            help = "Print what each lemma stands on, with its imports grouped by system; \
+                    `--audit=full` names every import",
+            long_help = "Print, per lemma, the primitives it stands on, its `given` premises, and \
+                         its imports grouped by the system their `source:` names. Few imports are \
+                         named; more are counted per system, and `--audit=full` names every one."
+        )]
+        audit: Option<output::Audit>,
     },
     Show {
         file: std::path::PathBuf,

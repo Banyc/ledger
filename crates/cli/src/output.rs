@@ -1,7 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Decl, Lemma, PrimitiveId};
+use ast::{Decl, Lemma, LemmaBody, PrimitiveId};
+use clap::ValueEnum;
 use kernel::{Kind, Report, primitives};
+
+/// How much of a lemma's audit is printed. `Summary` names a lemma's imports while they are few and
+/// counts them per system after that; `Full` names every one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Audit {
+    Summary,
+    Full,
+}
+
+/// The most imports the summary names before it counts instead: a line of nine names is already over
+/// 200 columns with its file and lemma prefix, and a wall of names is unreadable.
+const NAMES_AT_MOST: usize = 8;
 
 /// Print one line per declaration; the return value says whether anything was refused.
 pub fn print(
@@ -9,7 +22,7 @@ pub fn print(
     reports: &[Report],
     declarations: &[Decl],
     quiet: bool,
-    audit: bool,
+    audit: Option<Audit>,
 ) -> bool {
     let mut refused = false;
     let subjects: Vec<&Decl> = declarations
@@ -44,11 +57,13 @@ pub fn print(
                 println!("{file}: FAIL {} {}", kind(report.kind), refusal);
             }
         }
-        if audit && let Decl::Lemma(lemma) = declaration {
+        if let Some(level) = audit
+            && let Decl::Lemma(lemma) = declaration
+        {
             println!(
                 "{file}: audit lemma {}: {}",
                 lemma.name,
-                stands_on(lemma, &lemmas)
+                stands_on(lemma, &lemmas, level)
             );
         }
     }
@@ -63,12 +78,26 @@ pub fn print(
     refused
 }
 
-/// What a lemma stands on: the primitives its proof stands on -- its own and those of every lemma it
-/// cites -- then its own `given` premises by statement, in declaration order. A cited lemma's premises
-/// stay on its line, discharged at the citation, so `nothing` means rules alone.
-fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> String {
+/// What a lemma stands on: the primitives its proof stands on, then its own `given` premises by
+/// statement, then the imports its chain reaches, grouped by the system their `source:` names. A
+/// cited lemma's premises stay on its line, so `nothing` means rules alone.
+fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> String {
     let read: BTreeSet<PrimitiveId> = primitives::stood_on(lemma, known);
-    let mut parts: Vec<String> = read.iter().map(ToString::to_string).collect();
+    let mut primitives: Vec<String> = Vec::new();
+    let mut systems: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for id in &read {
+        let name = id.to_string();
+        match system(known, &name) {
+            Some(system) => {
+                systems.entry(system.to_owned()).or_default().insert(name);
+            }
+            None => primitives.push(name),
+        }
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if !primitives.is_empty() {
+        parts.push(primitives.join(", "));
+    }
     if !lemma.given.is_empty() {
         let givens: Vec<String> = lemma
             .given
@@ -77,10 +106,42 @@ fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> String {
             .collect();
         parts.push(format!("given: {}", givens.join("; ")));
     }
+    if !systems.is_empty() {
+        parts.push(imports(&systems, level));
+    }
     if parts.is_empty() {
         return "nothing".to_owned();
     }
     parts.join(", ")
+}
+
+/// The system an imported id names: the token before the `:` in the `source:` of the declaration it
+/// was declared under. A rule id names no lemma, so it is `None` and stays a primitive.
+fn system<'a>(known: &BTreeMap<&str, &'a Lemma>, id: &str) -> Option<&'a str> {
+    match &known.get(id)?.body {
+        LemmaBody::Import(source) | LemmaBody::Both { source, .. } => Some(&source.system),
+        LemmaBody::Proof(_) => None,
+    }
+}
+
+/// The imports a lemma reaches, one group per system: `imported: 412 (mathlib 391, lean 21)` when
+/// counting, `imported: 3 (lean A, B; mathlib C)` when naming. `Full` names them however many there
+/// are, and the count in front is the number of names that follow, so it never overstates them.
+fn imports(systems: &BTreeMap<String, BTreeSet<String>>, level: Audit) -> String {
+    let total: usize = systems.values().map(BTreeSet::len).sum();
+    let named = level == Audit::Full || total <= NAMES_AT_MOST;
+    let groups: Vec<String> = systems
+        .iter()
+        .map(|(system, names)| match named {
+            true => format!(
+                "{system} {}",
+                names.iter().cloned().collect::<Vec<String>>().join(", ")
+            ),
+            false => format!("{system} {}", names.len()),
+        })
+        .collect();
+    let separator = if named { "; " } else { ", " };
+    format!("imported: {total} ({})", groups.join(separator))
 }
 
 fn kind(kind: Kind) -> &'static str {
@@ -88,5 +149,51 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Def => "def  ",
         Kind::Lemma => "lemma",
         Kind::Symbol => "symbol",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{Audit, NAMES_AT_MOST, imports};
+
+    fn systems(count: usize) -> BTreeMap<String, BTreeSet<String>> {
+        (0..count).map(|index| format!("Fact_{index}")).fold(
+            BTreeMap::new(),
+            |mut systems, name| {
+                systems.entry("lean".to_owned()).or_default().insert(name);
+                systems
+            },
+        )
+    }
+
+    /// The boundary is the audit's one threshold: at `NAMES_AT_MOST` the summary names the imports,
+    /// one more and it counts them per system, and `full` names them either way.
+    #[test]
+    fn the_summary_names_at_the_threshold_and_counts_past_it() {
+        let names: Vec<String> = (0..NAMES_AT_MOST)
+            .map(|index| format!("Fact_{index}"))
+            .collect();
+        assert_eq!(
+            imports(&systems(NAMES_AT_MOST), Audit::Summary),
+            format!("imported: {NAMES_AT_MOST} (lean {})", names.join(", "))
+        );
+        assert_eq!(
+            imports(&systems(NAMES_AT_MOST + 1), Audit::Summary),
+            format!(
+                "imported: {} (lean {})",
+                NAMES_AT_MOST + 1,
+                NAMES_AT_MOST + 1
+            )
+        );
+        assert_eq!(
+            imports(&systems(NAMES_AT_MOST + 1), Audit::Full),
+            format!(
+                "imported: {} (lean {}, Fact_{NAMES_AT_MOST})",
+                NAMES_AT_MOST + 1,
+                names.join(", ")
+            )
+        );
     }
 }

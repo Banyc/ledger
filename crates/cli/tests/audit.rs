@@ -1,6 +1,6 @@
 //! What a proof trusts: `check --audit` prints the primitives each lemma stands on -- its own and
-//! those of every lemma it cites -- and the `given` premises it rests on, and `nothing` for a lemma
-//! that has neither.
+//! those of every lemma it cites -- the `given` premises it rests on, and its imports grouped by the
+//! system their `source:` names, and `nothing` for a lemma that has none of the three.
 
 mod harness;
 
@@ -18,6 +18,13 @@ fn import_fixture() -> String {
         .into_iter()
         .find(|file| file.ends_with("assumptions/import.ledger"))
         .expect("tests/machinery/assumptions holds the import fixture")
+}
+
+fn systems_fixture() -> String {
+    fixtures("machinery")
+        .into_iter()
+        .find(|file| file.ends_with("assumptions/systems.ledger"))
+        .expect("tests/machinery/assumptions holds the systems fixture")
 }
 
 #[test]
@@ -58,11 +65,49 @@ fn an_import_is_named_in_every_lemma_that_reaches_it() {
         text,
         format!(
             "{file}: ok   lemma Euler_product\n\
-             {file}: audit lemma Euler_product: Euler_product\n\
+             {file}: audit lemma Euler_product: imported: 1 (lean Euler_product)\n\
              {file}: ok   lemma The_import_is_cited\n\
-             {file}: audit lemma The_import_is_cited: Euler_product\n\
+             {file}: audit lemma The_import_is_cited: imported: 1 (lean Euler_product)\n\
              {file}: 2 checked, 0 refused\n"
         )
+    );
+}
+
+/// Few imports are named, one group per system, so the systems a proof leans on are told apart by the
+/// line itself rather than by a second list. The single-system fixture above cannot show the grouping.
+#[test]
+fn the_audit_names_imports_grouped_by_their_system() {
+    let file = systems_fixture();
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "{file}: ok   lemma Lean_one\n\
+             {file}: audit lemma Lean_one: imported: 1 (lean Lean_one)\n\
+             {file}: ok   lemma Lean_two\n\
+             {file}: audit lemma Lean_two: imported: 1 (lean Lean_two)\n\
+             {file}: ok   lemma Paper_one\n\
+             {file}: audit lemma Paper_one: imported: 1 (paper Paper_one)\n\
+             {file}: ok   lemma All_three\n\
+             {file}: audit lemma All_three: imported: 3 (lean Lean_one, Lean_two; paper Paper_one)\n\
+             {file}: 4 checked, 0 refused\n"
+        )
+    );
+}
+
+/// Past eight imports the summary counts them per system: the closed derivation attributes ten facts,
+/// five Lean theorems and five results of the paper, and the line says so without naming one.
+#[test]
+fn the_audit_counts_imports_past_the_naming_threshold() {
+    let file = assumption("riemann.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains(&format!(
+            "{file}: audit lemma Riemann_hypothesis: imported: 10 (lean 5, paper 5)\n"
+        )),
+        "{text}"
     );
 }
 
@@ -149,8 +194,8 @@ fn the_statements_declare_the_symbols_and_predicates_they_read() {
 }
 
 /// The five entry theorems are five imports and nothing else: no proof, no premise, and an audit
-/// line that names each one. A sixth lemma relating them would need a formula linking the five
-/// predicates, and no such formula is in this language.
+/// line that names each one under the system it comes from. A sixth lemma relating them would need a
+/// formula linking the five predicates, and no such formula is in this language.
 #[test]
 fn the_five_entry_theorems_are_five_imports() {
     let file = assumption("main.lean.ledger");
@@ -165,7 +210,7 @@ fn the_five_entry_theorems_are_five_imports() {
         "LFunction_eq_zero_re_of_isPrimitive",
     ];
     for name in names {
-        let line = format!("audit lemma {name}: {name}\n");
+        let line = format!("audit lemma {name}: imported: 1 (lean {name})\n");
         assert!(text.contains(&line), "{name} is audited as itself: {text}");
     }
     let (code, text) = run(&["primitives", &file]);
@@ -183,23 +228,44 @@ fn the_five_entry_theorems_are_five_imports() {
 }
 
 /// The closed derivation's trust: the ten imports it attributes, and no built-in primitive and no
-/// premise of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
+/// premise of its own. `--audit=full` names all ten, grouped by the system each `source:` names, and
+/// the summary counts the same ten, so the counts never stand for fewer names than the full line has.
 #[test]
 fn the_closed_derivation_names_its_ten_attributions() {
     let file = assumption("riemann.ledger");
-    let (code, text) = run(&["check", "--audit", &file]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.contains("0 refused"), "{text}");
-    let line = text
+    let (code, summary) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{summary}");
+    assert!(summary.contains("0 refused"), "{summary}");
+    let (code, full) = run(&["check", "--audit=full", &file]);
+    assert_eq!(code, 0, "{full}");
+    let line = full
         .lines()
         .find(|line| line.contains("audit lemma Riemann_hypothesis: "))
-        .unwrap_or_else(|| panic!("the closed derivation is audited: {text}"));
-    assert!(!line.contains("given: "), "{text}");
+        .unwrap_or_else(|| panic!("the closed derivation is audited: {full}"));
+    assert!(!line.contains("given: "), "{full}");
+    assert_eq!(
+        line.rsplit_once("Riemann_hypothesis: ")
+            .expect("the audit names the lemma before its imports")
+            .1,
+        "imported: 10 (lean Landau_criterion, Theorem_A, Theorem_B, Theorem_C, \
+         Zero_density_estimate; paper Criterion_hypotheses_from_twist_and_bound, \
+         Hypothesis_from_one_sided, Main_inequality_from_ABC, One_sided_bound_from_M, \
+         Twist_from_zero_density)",
+        "the closed derivation attributes ten facts and nothing else: {full}"
+    );
     let named: std::collections::BTreeSet<&str> = line
-        .rsplit_once("Riemann_hypothesis: ")
-        .expect("the audit names the lemma before its ids")
+        .rsplit_once(": imported: 10 (")
+        .expect("the full line counts then names")
         .1
-        .split(", ")
+        .trim_end_matches(')')
+        .split("; ")
+        .flat_map(|group| {
+            group
+                .split_once(' ')
+                .expect("a system then its names")
+                .1
+                .split(", ")
+        })
         .collect();
     let attributed = [
         "Criterion_hypotheses_from_twist_and_bound",
@@ -216,6 +282,6 @@ fn the_closed_derivation_names_its_ten_attributions() {
     assert_eq!(
         named,
         attributed.into_iter().collect(),
-        "the closed derivation attributes ten facts and nothing else: {text}"
+        "the full line names the ten imports it counts: {full}"
     );
 }
