@@ -132,6 +132,42 @@ fn a_citing_lemma_is_written_after_the_lemma_it_cites() {
 }
 
 #[test]
+fn a_citation_applies_its_parameters_and_the_cited_premises() {
+    let scratch = Scratch::new("citation");
+    let file = scratch.write("citation.ledger", FORWARD);
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("citation.lean"));
+    assert!(
+        text.contains("exact Nonneg_of_subset (P := fun n => P n)"),
+        "{text}"
+    );
+
+    let file = scratch.write(
+        "values.ledger",
+        concat!(
+            "lemma Base(b, c):\n",
+            "  given 1: 0 < b\n",
+            "  given 2: b * c = c\n",
+            "  prove: b * c = c\n",
+            "  proof:\n",
+            "    3. b * c = c by hypothesis(2)\n",
+            "\n",
+            "lemma Uses(b, c):\n",
+            "  given 1: 0 < b\n",
+            "  given 2: b * c = c\n",
+            "  prove: b * c = c\n",
+            "  proof:\n",
+            "    3. b * c = c by Base(2, b = b, c = c)\n",
+        ),
+    );
+    let out = scratch.join("values");
+    emit(&[file], &out).expect("the value parameters emit");
+    let text = read(&out.join("values.lean"));
+    assert!(text.contains("exact Base (b := b) (c := c) h2"), "{text}");
+}
+
+#[test]
 fn two_runs_write_identical_bytes() {
     let scratch = Scratch::new("identical");
     let file = scratch.write("forward.ledger", FORWARD);

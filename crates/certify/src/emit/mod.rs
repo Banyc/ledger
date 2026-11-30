@@ -354,6 +354,7 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
 
     let mut body = String::new();
     let mut refusals = Vec::new();
+    let mut signatures = structure::Signatures::default();
     for position in &ordered.sequence {
         let index = ordered.declarations[*position];
         if let Some(reason) = &refused[*position] {
@@ -365,9 +366,14 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
                 kernel::check::define(&mut env, def, &Scope::default(), &mut sorts, &mut Quiet)
                     .map(|()| String::new())
             }
-            Decl::Lemma(lemma) => {
-                structure::lemma_text(&mut env, &mut sorts, lemma, &read.path, &read.lines)
-            }
+            Decl::Lemma(lemma) => structure::lemma_text(
+                &mut env,
+                &mut sorts,
+                lemma,
+                &read.path,
+                &read.lines,
+                &mut signatures,
+            ),
             Decl::Symbol(symbol) => symbol_text(&mut sorts, symbol, read),
             Decl::Predicate(predicate) => predicate_text(&mut sorts, predicate, read),
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),

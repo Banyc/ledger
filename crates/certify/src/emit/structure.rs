@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ast::{Atom, Formula, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule, Step, Term};
+use ast::{
+    Argument, Atom, Formula, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule, Step, Term,
+    Value,
+};
 use kernel::block::{self, Expectation};
 use kernel::env::{Env, Recorded, bind_params};
 use kernel::sort::{Scope, Sort, Sorts};
@@ -15,6 +18,50 @@ use super::{
 };
 use crate::translate::{self, Collected, Ctx};
 
+/// The elaborated binders of each lemma already emitted in this file, so a citation applies the
+/// theorem at the sorts its declaration fixed.
+#[derive(Default)]
+pub(super) struct Signatures {
+    lemmas: BTreeMap<String, Vec<Binder>>,
+}
+
+#[derive(Clone)]
+struct Binder {
+    name: String,
+    kind: BinderKind,
+}
+
+#[derive(Clone)]
+enum BinderKind {
+    /// The sort the declaration fixed, or `None` for a lemma emitted by another module.
+    Value(Option<Sort>),
+    Predicate {
+        arity: usize,
+        arguments: Vec<Option<Sort>>,
+    },
+}
+
+impl Binder {
+    fn of(param: &Param, scope: &Scope, collected: &Collected, sorts: &mut Sorts) -> Binder {
+        match param {
+            Param::Value(name) => Binder {
+                name: name.clone(),
+                kind: BinderKind::Value(scope.sort(name).map(|sort| sorts.find(sort))),
+            },
+            Param::Predicate { name, arity } => Binder {
+                name: name.clone(),
+                kind: BinderKind::Predicate {
+                    arity: *arity,
+                    arguments: collected
+                        .parameter_sorts(name)
+                        .map(<[Option<Sort>]>::to_vec)
+                        .unwrap_or_else(|| vec![None; *arity]),
+                },
+            },
+        }
+    }
+}
+
 /// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed statement.
 pub(super) fn lemma_text(
     env: &mut Env,
@@ -22,10 +69,11 @@ pub(super) fn lemma_text(
     lemma: &Lemma,
     ledger: &Path,
     lines: &SourceLines,
+    signatures: &mut Signatures,
 ) -> Result<String, String> {
     let scope = bind_params(lemma, sorts);
     env.open_parameters(&lemma.params);
-    let translated = lemma_text_of(env, sorts, lemma, &scope, ledger, lines);
+    let translated = lemma_text_of(env, sorts, lemma, &scope, ledger, lines, signatures);
     env.close_parameters();
     translated
 }
@@ -37,6 +85,7 @@ fn lemma_text_of(
     scope: &Scope,
     ledger: &Path,
     lines: &SourceLines,
+    signatures: &mut Signatures,
 ) -> Result<String, String> {
     let mut walk = Walk {
         env,
@@ -44,9 +93,12 @@ fn lemma_text_of(
         recorded: Recorded::default(),
         collected: Collected::default(),
         statements: BTreeMap::new(),
+        scopes: BTreeMap::new(),
+        scope: scope.clone(),
         ledger: ledger.to_path_buf(),
         lines,
         lemma: lemma.name.clone(),
+        signatures,
     };
     let mut visible = BTreeMap::new();
     for (index, given) in lemma.given.iter().enumerate() {
@@ -93,6 +145,12 @@ fn lemma_text_of(
         Some(proof) => walk.write(proof, 1)?,
         None => String::new(),
     };
+    let binders = lemma
+        .params
+        .iter()
+        .map(|param| Binder::of(param, &walk.scope, &walk.collected, walk.sorts))
+        .collect();
+    walk.signatures.lemmas.insert(lemma.name.clone(), binders);
     let Walk {
         env,
         sorts,
@@ -184,9 +242,13 @@ struct Walk<'a> {
     recorded: Recorded,
     collected: Collected,
     statements: BTreeMap<u32, Box<Formula>>,
+    /// The scope each prepared statement was elaborated in, for a citation's arguments.
+    scopes: BTreeMap<u32, Scope>,
+    scope: Scope,
     ledger: PathBuf,
     lines: &'a SourceLines,
     lemma: String,
+    signatures: &'a mut Signatures,
 }
 
 impl Walk<'_> {
@@ -202,6 +264,7 @@ impl Walk<'_> {
         }
         let normalized = self.env.normalize(formula)?;
         self.statements.insert(number, Box::new(normalized));
+        self.scopes.insert(number, scope.clone());
         let held = &self.statements[&number];
         translate::elaborate(self.env, self.sorts, &mut self.recorded, held, scope)?;
         Ok((**held).clone())
@@ -295,8 +358,12 @@ impl Walk<'_> {
             Justification::Block { rule, refs, blocks } => {
                 out.push_str(&self.block(step.number, *rule, refs, blocks, depth + 1)?);
             }
-            Justification::Cite { .. } => {
-                line(&mut out, depth + 1, "skip");
+            Justification::Cite {
+                lemma,
+                refs,
+                arguments,
+            } => {
+                out.push_str(&self.cite(step.number, lemma, refs, arguments, depth + 1)?);
             }
         }
         Ok(out)
@@ -309,6 +376,165 @@ impl Walk<'_> {
             .or_else(|| self.lines.header(&self.lemma))
             .unwrap_or(1);
         line(out, depth, &marker(&self.ledger, number, step));
+    }
+
+    /// The cited theorem with its value and predicate parameters applied in the declaration's
+    /// binder order, then the cited premises in the cited order.
+    fn cite(
+        &mut self,
+        number: u32,
+        lemma: &str,
+        refs: &[Ref],
+        arguments: &[Argument],
+        depth: usize,
+    ) -> Result<String, String> {
+        let binders = self.binders(lemma)?;
+        let mut parts = Vec::new();
+        for binder in &binders {
+            let text = match arguments
+                .iter()
+                .find(|argument| argument.param == binder.name)
+            {
+                Some(argument) => self.argument(number, &binder.kind, &argument.value)?,
+                None => self.absent(number, binder)?,
+            };
+            parts.push(format!("{} := {text}", binder.name));
+        }
+        let mut application = lemma.to_owned();
+        for part in parts {
+            application.push_str(&format!(" ({part})"));
+        }
+        for reference in refs {
+            application.push(' ');
+            application.push_str(&translate::reference(reference));
+        }
+        Ok(lines_at(depth, &[format!("exact {application}")]))
+    }
+
+    /// The binders a cited lemma's theorem carries, from this file's emission or, for a lemma of
+    /// another module, from the environment's bare signature.
+    fn binders(&self, lemma: &str) -> Result<Vec<Binder>, String> {
+        if let Some(held) = self.signatures.lemmas.get(lemma) {
+            return Ok(held.clone());
+        }
+        let signature = self
+            .env
+            .lemma(lemma)
+            .ok_or_else(|| format!("{lemma} is not a lemma"))?;
+        Ok(signature
+            .params
+            .iter()
+            .map(|param| match param {
+                Param::Value(name) => Binder {
+                    name: name.clone(),
+                    kind: BinderKind::Value(None),
+                },
+                Param::Predicate { name, arity } => Binder {
+                    name: name.clone(),
+                    kind: BinderKind::Predicate {
+                        arity: *arity,
+                        arguments: vec![None; *arity],
+                    },
+                },
+            })
+            .collect())
+    }
+
+    /// An argument the citation leaves out: the replay leaves the parameter free, so the citing
+    /// lemma's variable of the same name fills the binder.
+    fn absent(&mut self, number: u32, binder: &Binder) -> Result<String, String> {
+        match &binder.kind {
+            BinderKind::Value(wanted) => {
+                self.value_text(number, wanted, &Term::Var(binder.name.clone()))
+            }
+            BinderKind::Predicate { .. } => Ok(binder.name.clone()),
+        }
+    }
+
+    /// A value term at the cited parameter's sort, or at its own when the declaration left it open.
+    fn value_text(
+        &mut self,
+        number: u32,
+        wanted: &Option<Sort>,
+        term: &Term,
+    ) -> Result<String, String> {
+        let scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let mut recorded = Recorded::default();
+        let own = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
+        let at = match wanted.clone() {
+            Some(sort) => match self.sorts.find(&sort) {
+                Sort::Var(_) => own,
+                found => found,
+            },
+            None => own,
+        };
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.term(term, &at)
+    }
+
+    /// One argument as the Lean value its parameter takes: a term at the parameter's sort, a lambda
+    /// over its hole, or a proposition.
+    fn argument(
+        &mut self,
+        number: u32,
+        kind: &BinderKind,
+        value: &Value,
+    ) -> Result<String, String> {
+        match kind {
+            BinderKind::Value(wanted) => self.value_text(number, wanted, &value_term(value)?),
+            BinderKind::Predicate { arity, arguments } => {
+                let Value::Formula(body) = value else {
+                    return Err(format!(
+                        "a predicate parameter takes a statement, not `{value:?}`"
+                    ));
+                };
+                let mut scope = self
+                    .scopes
+                    .get(&number)
+                    .cloned()
+                    .ok_or_else(|| format!("step {number} is not in scope"))?;
+                let hole = match arity {
+                    0 => None,
+                    1 => {
+                        let holes = free_vars(body);
+                        if holes.len() != 1 {
+                            return Err(format!(
+                                "the argument for a one-argument predicate must have one free \
+                                 variable, and `{body}` has {}",
+                                holes.len()
+                            ));
+                        }
+                        let hole = holes.into_iter().next().expect("one free variable");
+                        let element = match arguments.first().and_then(Option::as_ref) {
+                            Some(sort) => match self.sorts.find(sort) {
+                                Sort::Var(_) => self.sorts.fresh(),
+                                found => found,
+                            },
+                            None => self.sorts.fresh(),
+                        };
+                        scope.bind(hole.clone(), element);
+                        Some(hole)
+                    }
+                    other => {
+                        return Err(format!(
+                            "only a zero- or one-argument predicate can be instantiated, not {other}"
+                        ));
+                    }
+                };
+                let mut recorded = Recorded::default();
+                translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
+                let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+                let text = ctx.formula(body)?;
+                Ok(match hole {
+                    Some(hole) => format!("fun {hole} => {text}"),
+                    None => text,
+                })
+            }
+        }
     }
 
     fn rule(
@@ -718,6 +944,20 @@ fn opening(proof: &Proof) -> Result<&Step, String> {
         .steps
         .first()
         .ok_or_else(|| "the nested proof has no steps".to_owned())
+}
+
+/// A value parameter's argument as a term: the parser reads a bare name as a statement, and the
+/// replay reads it back as the term the parameter takes.
+fn value_term(value: &Value) -> Result<Term, String> {
+    match value {
+        Value::Term(term) => Ok(term.clone()),
+        Value::Formula(Formula::Atom(Atom::Call(name, args))) if args.is_empty() => {
+            Ok(Term::Var(name.clone()))
+        }
+        Value::Formula(formula) => Err(format!(
+            "a value parameter takes a term, and `{formula}` is a statement"
+        )),
+    }
 }
 
 fn membership_name(refs: &[Ref], index: usize) -> String {
