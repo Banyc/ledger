@@ -333,6 +333,37 @@ fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
+/// One dropped hypothesis is one binder: the closing line's noun follows the count, and the header
+/// says how many were dropped.
+#[test]
+fn one_dropped_hypothesis_is_one_binder() {
+    let root = scratch("one-hypothesis");
+    std::fs::write(
+        root.join("lean/New/One.lean"),
+        "lemma tagged (h : 0 < x) : True := trivial\n",
+    )
+    .expect("the module");
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    assert_eq!(report.parameters, 0);
+    assert_eq!(report.hypotheses, 1);
+    assert_eq!(
+        report.summary(),
+        "5 mod units, 3 files, 3 declarations, all attributed, 2 skipped: 1 already declared, 1 \
+         not a ledger name; 1 hypothesis binder dropped"
+    );
+    let text = std::fs::read_to_string(out.join("lean/New/One.ledger")).expect("the file");
+    assert!(text.contains("predicate tagged\n"), "{text}");
+    assert!(
+        text.starts_with(
+            "# Lean module New.One, 1 declarations, all attributed, 0 parameters, 1 \
+                          hypotheses dropped."
+        ),
+        "{text}"
+    );
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
 /// A module whose second declaration maps to the import name the first one already wrote: the two
 /// names are one ledger name pair, so the second cannot be emitted beside the first.
 #[test]
