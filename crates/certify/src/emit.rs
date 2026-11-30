@@ -71,7 +71,7 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 .files
                 .get(path)
                 .expect("the layout names a file the walk read");
-            let imports = imports(read, module, &lean);
+            let imports = imports(read, module);
             texts.push((target, module_text(read, &lean, &imports)?));
         }
     }
@@ -99,32 +99,30 @@ fn write(target: &Path, text: &str) -> Result<(), Failure> {
 }
 
 /// The imports a module's file writes: the prelude, then the module of every `mod` it declares.
-fn imports(read: &Read, module: &modules::Module, lean: &str) -> Vec<String> {
+fn imports(read: &Read, module: &modules::Module) -> Vec<String> {
     let mut imports = vec![format!("import {PRELUDE_MODULE}")];
     for declaration in &read.declarations {
         let Decl::Module(child) = declaration else {
             continue;
         };
-        // The root's children are named by their `mod` alone, because `crate` is dropped from the
-        // module path; a child's children keep the parent's name in front.
-        let child_lean = if module.is_root() {
-            child.clone()
-        } else {
-            format!("{lean}.{child}")
-        };
-        imports.push(format!("import {child_lean}"));
+        imports.push(format!("import {}", lean_path(&module.child(child))));
     }
     imports
 }
 
-/// The Lean module name of a module: the layout's path with `crate` dropped, except that the root is
-/// named by its file's stem, or by its directory's name when the file is a directory module.
+/// A child module's Lean name: the layout's path with `crate` dropped and `::` written `.`.
+fn lean_path(module: &modules::Module) -> String {
+    module
+        .to_string()
+        .trim_start_matches("crate::")
+        .replace("::", ".")
+}
+
+/// The Lean module name of a module: its path, except that the root is named by its file's stem, or
+/// by its directory's name when the file is a directory module.
 fn lean_name(module: &modules::Module, root: &str, path: Option<&PathBuf>) -> String {
     if !module.is_root() {
-        return module
-            .to_string()
-            .trim_start_matches("crate::")
-            .replace("::", ".");
+        return lean_path(module);
     }
     let file = path
         .and_then(|path| path.file_name())
