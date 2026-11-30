@@ -45,6 +45,7 @@ fn emit(roots: &[PathBuf], out: &Path) -> Result<Report, Failure> {
         lean_root: None,
         audit: false,
         core: false,
+        run: false,
     })
 }
 
@@ -152,6 +153,7 @@ fn core_is_refused_rather_than_printed_as_lean_text() {
         lean_root: None,
         audit: false,
         core: true,
+        run: false,
     })
     .expect_err("version one refuses --core");
     assert!(
@@ -170,6 +172,7 @@ fn without_an_emit_directory_the_run_asks_for_one() {
         lean_root: None,
         audit: false,
         core: false,
+        run: false,
     })
     .expect_err("source needs a directory to write");
     assert!(

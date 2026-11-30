@@ -1,0 +1,837 @@
+//! A lemma's Lean declaration: its binders and premises, then every numbered step as a named
+//! hypothesis, so a Lean message reads back to the step that failed.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use ast::{Atom, Formula, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule, Step, Term};
+use kernel::block::{self, Expectation};
+use kernel::env::{Env, Recorded, bind_params};
+use kernel::sort::{Scope, Sort, Sorts};
+use kernel::subst::{Fresh, free_vars, replace_term};
+
+use super::{
+    SourceLines, blocks, connectives, equality, line, lines_at, marker, quantifiers, sets,
+};
+use crate::translate::{self, Collected, Ctx};
+
+/// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed statement.
+pub(super) fn lemma_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    lemma: &Lemma,
+    ledger: &Path,
+    lines: &SourceLines,
+) -> Result<String, String> {
+    let scope = bind_params(lemma, sorts);
+    env.open_parameters(&lemma.params);
+    let translated = lemma_text_of(env, sorts, lemma, &scope, ledger, lines);
+    env.close_parameters();
+    translated
+}
+
+fn lemma_text_of(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    lemma: &Lemma,
+    scope: &Scope,
+    ledger: &Path,
+    lines: &SourceLines,
+) -> Result<String, String> {
+    let mut walk = Walk {
+        env,
+        sorts,
+        recorded: Recorded::default(),
+        collected: Collected::default(),
+        statements: BTreeMap::new(),
+        ledger: ledger.to_path_buf(),
+        lines,
+        lemma: lemma.name.clone(),
+    };
+    let mut visible = BTreeMap::new();
+    for (index, given) in lemma.given.iter().enumerate() {
+        if given.number as usize != index + 1 {
+            return Err(format!(
+                "premise {} comes before premise {}",
+                index, given.number
+            ));
+        }
+        let normalized = walk.prepare(given.number, &given.formula, scope)?;
+        visible.insert(given.number, normalized);
+    }
+    walk.prepare(CONCLUSION, &lemma.prove, scope)?;
+
+    let proof = match &lemma.body {
+        LemmaBody::Import(_) => None,
+        LemmaBody::Both { .. } => {
+            return Err(format!(
+                "{} carries both a proof and a source, and a lemma is one or the other",
+                lemma.name
+            ));
+        }
+        LemmaBody::Proof(proof) => Some(proof),
+    };
+    if let Some(proof) = proof {
+        let mut frame = kernel::block::Frame::new(scope.clone(), visible);
+        let mut next = lemma.given.len() as u32 + 1;
+        walk.play(proof, &mut frame, &mut next)?;
+    }
+    // Every statement is translated once and discarded, in the order the text is written.
+    walk.settle(lemma, proof);
+    walk.collected = Collected::default();
+
+    let mut givens = Vec::new();
+    for given in &lemma.given {
+        givens.push(format!(
+            "(h{} : {})",
+            given.number,
+            walk.text(given.number, None)?
+        ));
+    }
+    let conclusion = walk.text(CONCLUSION, None)?;
+    let steps = match proof {
+        Some(proof) => walk.write(proof, 1)?,
+        None => String::new(),
+    };
+    let Walk {
+        env,
+        sorts,
+        mut collected,
+        ..
+    } = walk;
+
+    // Every binder's sort text is composed before any type parameter is written, because composing
+    // one may register a type the body had not met.
+    let recorded = Recorded::default();
+    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+    let mut binders = Vec::new();
+    for param in &lemma.params {
+        match param {
+            Param::Value(name) => {
+                let sort = scope
+                    .sort(name)
+                    .cloned()
+                    .ok_or_else(|| format!("{name} is not in scope"))?;
+                let sort = ctx.resolve(&sort);
+                binders.push(ctx.binder(name, &sort)?);
+            }
+            Param::Predicate { name, arity } => {
+                let held = ctx.collected_parameter(name).map(<[Option<Sort>]>::to_vec);
+                let mut types = Vec::new();
+                for position in 0..*arity {
+                    match held
+                        .as_ref()
+                        .and_then(|held| held.get(position).cloned().flatten())
+                    {
+                        Some(sort) => types.push(ctx.sort(&sort)?),
+                        None => {
+                            let type_name = format!("T_{name}_{position}");
+                            binders.push(format!("({{{type_name} : Type}})"));
+                            types.push(type_name);
+                        }
+                    }
+                }
+                if *arity == 0 {
+                    binders.push(format!("{{{name} : Prop}}"));
+                } else {
+                    binders.push(format!("{{{name} : {} → Prop}}", types.join(" → ")));
+                }
+            }
+        }
+    }
+    let types: Vec<String> = ctx
+        .collected_types()
+        .iter()
+        .map(|index| format!("{{α{index} : Type}}"))
+        .collect();
+    let parts: Vec<String> = types.into_iter().chain(binders).chain(givens).collect();
+    let header = if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" {} ", parts.join(" "))
+    };
+
+    let marker = match lines.header(&lemma.name) {
+        Some(number) => format!("{}\n", marker(ledger, number, 0)),
+        None => String::new(),
+    };
+    Ok(match proof {
+        None => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
+        Some(_) => format!(
+            "{marker}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
+            lemma.name
+        ),
+    })
+}
+
+/// The number a lemma's conclusion is kept under: the premises and the steps are numbered from one.
+const CONCLUSION: u32 = 0;
+
+/// What the enclosing step says about its nested proofs.
+struct Nesting<'a> {
+    rule: &'a Rule,
+    refs: &'a [Ref],
+    blocks: &'a [Proof],
+    statement: &'a Formula,
+    frame: &'a kernel::block::Frame,
+}
+
+/// The walk that writes a lemma's steps, in the replay's statement order and with the block scope
+/// `kernel::block` opens.
+struct Walk<'a> {
+    env: &'a mut Env,
+    sorts: &'a mut Sorts,
+    recorded: Recorded,
+    collected: Collected,
+    statements: BTreeMap<u32, Box<Formula>>,
+    ledger: PathBuf,
+    lines: &'a SourceLines,
+    lemma: String,
+}
+
+impl Walk<'_> {
+    /// Normalize one statement, keep it by its number, and elaborate it into the file's `Sorts`.
+    fn prepare(
+        &mut self,
+        number: u32,
+        formula: &Formula,
+        scope: &Scope,
+    ) -> Result<Formula, String> {
+        if let Some(reason) = kernel::check::shadowing(formula, self.env) {
+            return Err(reason);
+        }
+        let normalized = self.env.normalize(formula)?;
+        self.statements.insert(number, Box::new(normalized));
+        let held = &self.statements[&number];
+        translate::elaborate(self.env, self.sorts, &mut self.recorded, held, scope)?;
+        Ok((**held).clone())
+    }
+
+    /// One statement's Lean text, at the sorts the whole lemma finally fixed.
+    fn text(&mut self, number: u32, primitive: Option<ast::PrimitiveId>) -> Result<String, String> {
+        let held = &self.statements[&number];
+        let unresolved = unresolved(held, &self.recorded, self.sorts);
+        if let (Some(primitive), Some(reason)) = (primitive, unresolved) {
+            return Err(format!("{primitive} reads one sort, and {reason}"));
+        }
+        let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.formula(held)
+    }
+
+    /// Run the translation over every statement and discard the text, so the sort a predicate
+    /// parameter's arguments were applied at is decided before any line is written.
+    fn settle(&mut self, lemma: &Lemma, proof: Option<&Proof>) {
+        for given in &lemma.given {
+            let _ = self.text(given.number, None);
+        }
+        let _ = self.text(CONCLUSION, None);
+        if let Some(proof) = proof {
+            self.settle_proof(proof);
+        }
+    }
+
+    fn settle_proof(&mut self, proof: &Proof) {
+        for step in &proof.steps {
+            let _ = self.text(step.number, None);
+            if let ast::Justification::Block { blocks, .. } = &step.justification {
+                for nested in blocks {
+                    self.settle_proof(nested);
+                }
+            }
+        }
+    }
+
+    /// Write a proof's steps and close at the statement it reaches.
+    fn write(&mut self, proof: &Proof, depth: usize) -> Result<String, String> {
+        let mut out = String::new();
+        for step in &proof.steps {
+            out.push_str(&self.step(step, depth)?);
+        }
+        let last = proof
+            .steps
+            .last()
+            .ok_or_else(|| "the proof has no steps".to_owned())?;
+        out.push_str(&lines_at(depth, &blocks::close(last.number)));
+        Ok(out)
+    }
+
+    /// Write the steps after a block's opening line, then close at what the block reaches.
+    fn rest(&mut self, proof: &Proof, depth: usize) -> Result<String, String> {
+        let mut out = String::new();
+        for step in proof.steps.iter().skip(1) {
+            out.push_str(&self.step(step, depth)?);
+        }
+        let last = proof
+            .steps
+            .last()
+            .ok_or_else(|| "the nested proof has no steps".to_owned())?;
+        out.push_str(&lines_at(depth, &blocks::close(last.number)));
+        Ok(out)
+    }
+
+    /// One numbered step: a named hypothesis whose tactic is the rule's, or a block's recipe.
+    fn step(&mut self, step: &Step, depth: usize) -> Result<String, String> {
+        let primitive = match &step.justification {
+            Justification::Rule { rule, .. } => rule.primitive(),
+            _ => None,
+        };
+        let text = self.text(step.number, primitive)?;
+        let mut out = String::new();
+        self.mark(&mut out, depth, step.number);
+        line(
+            &mut out,
+            depth,
+            &format!("have h{} : {text} := by", step.number),
+        );
+        line(
+            &mut out,
+            depth + 1,
+            &format!("-- {}", translate::justification(&step.justification)),
+        );
+        match &step.justification {
+            Justification::Rule { rule, refs, terms } => {
+                out.push_str(&self.rule(step.number, *rule, refs, terms, depth + 1)?);
+            }
+            Justification::Block { rule, refs, blocks } => {
+                out.push_str(&self.block(step.number, *rule, refs, blocks, depth + 1)?);
+            }
+            Justification::Cite { .. } => {
+                line(&mut out, depth + 1, "skip");
+            }
+        }
+        Ok(out)
+    }
+
+    fn mark(&self, out: &mut String, depth: usize, step: u32) {
+        let number = self
+            .lines
+            .step(&self.lemma, step)
+            .or_else(|| self.lines.header(&self.lemma))
+            .unwrap_or(1);
+        line(out, depth, &marker(&self.ledger, number, step));
+    }
+
+    fn rule(
+        &mut self,
+        number: u32,
+        rule: Rule,
+        refs: &[Ref],
+        _terms: &[Term],
+        depth: usize,
+    ) -> Result<String, String> {
+        Ok(match rule {
+            Rule::Hypothesis => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &[format!("exact {held}")])
+            }
+            Rule::ModusPonens => {
+                let first = self.fact(refs, 0)?.clone();
+                let second = self.fact(refs, 1)?.clone();
+                let one = self.name(refs, 0)?;
+                let two = self.name(refs, 1)?;
+                let (implication, argument) = if matches!(&first, Formula::Imply(antecedent, _) if **antecedent == second)
+                {
+                    (one, two)
+                } else if matches!(&second, Formula::Imply(antecedent, _) if **antecedent == first)
+                {
+                    (two, one)
+                } else {
+                    return Err(format!(
+                        "modus_ponens finds no `{}` in `{first}` and `{second}`",
+                        self.statement(number)?
+                    ));
+                };
+                lines_at(depth, &connectives::modus_ponens(&implication, &argument))
+            }
+            Rule::NotElim => {
+                let first = self.fact(refs, 0)?.clone();
+                let second = self.fact(refs, 1)?.clone();
+                let one = self.name(refs, 0)?;
+                let two = self.name(refs, 1)?;
+                let (negation, argument) = match (&first, &second) {
+                    (Formula::Not(inner), other) if **inner == *other => (one, two),
+                    (other, Formula::Not(inner)) if **inner == *other => (two, one),
+                    _ => {
+                        return Err(format!(
+                            "not_elim needs a statement and its negation, not `{first}` and \
+                             `{second}`"
+                        ));
+                    }
+                };
+                lines_at(depth, &connectives::not_elim(&negation, &argument))
+            }
+            Rule::AndIntro => {
+                let left = self.name(refs, 0)?;
+                let right = self.name(refs, 1)?;
+                lines_at(depth, &connectives::and_intro(&left, &right))
+            }
+            Rule::AndElimL => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &connectives::and_elim_l(&held))
+            }
+            Rule::AndElimR => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &connectives::and_elim_r(&held))
+            }
+            Rule::OrIntroL => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &connectives::or_intro_l(&held))
+            }
+            Rule::OrIntroR => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &connectives::or_intro_r(&held))
+            }
+            Rule::AllElim => {
+                let all = self.name(refs, 0)?;
+                let membership = self.membership(refs, 1)?;
+                let witness = self.membership_term(membership)?;
+                lines_at(
+                    depth,
+                    &quantifiers::all_elim(&all, &witness, &membership_name(refs, 1)),
+                )
+            }
+            Rule::SomeIntro => {
+                let membership = self.name(refs, 0)?;
+                let body = self.name(refs, 1)?;
+                let term = self.membership(refs, 0)?;
+                let witness = self.membership_term(term)?;
+                lines_at(
+                    depth,
+                    &quantifiers::some_intro(&witness, &membership, &body),
+                )
+            }
+            Rule::EqRefl => lines_at(depth, &equality::eq_refl()),
+            Rule::EqSubst => {
+                let equality = self.fact(refs, 0)?.clone();
+                let subject = self.fact(refs, 1)?.clone();
+                let held = self.name(refs, 0)?;
+                let content = self.name(refs, 1)?;
+                let statement = self.statement(number)?.to_owned();
+                let Formula::Atom(Atom::Eq(left, right)) = &equality else {
+                    return Err(format!("eq_subst needs an equality, not `{equality}`"));
+                };
+                let mut fresh = Fresh::default();
+                if replace_term(&subject, left, right, &mut fresh) == statement {
+                    lines_at(depth, &equality::eq_subst_back(&held, &content))
+                } else {
+                    let mut fresh = Fresh::default();
+                    if replace_term(&subject, right, left, &mut fresh) == statement {
+                        lines_at(depth, &equality::eq_subst_forward(&held, &content))
+                    } else {
+                        return Err(format!(
+                            "eq_subst finds no `{statement}` in `{subject}` with `{equality}`"
+                        ));
+                    }
+                }
+            }
+            Rule::SetExt => {
+                let first = self.name(refs, 0)?;
+                let second = self.name(refs, 1)?;
+                lines_at(depth, &equality::set_ext(&first, &second))
+            }
+            Rule::ComprehendIn => {
+                let inside = self.name(refs, 0)?;
+                let condition = self.name(refs, 1)?;
+                lines_at(depth, &sets::comprehend_in(&inside, &condition))
+            }
+            Rule::ComprehendOut => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::comprehend_out(&held))
+            }
+            Rule::EmptyElim => {
+                let fact = self.name(refs, 0)?;
+                let membership = self.membership(refs, 0)?;
+                let term = self.membership_term(membership)?;
+                lines_at(depth, &sets::empty_elim(&term, &fact))
+            }
+            Rule::ZIn => lines_at(depth, &sets::z_in()),
+            Rule::Duality => {
+                let first = self.fact(refs, 0)?.clone();
+                let held = self.name(refs, 0)?;
+                let tactic = duality(&first, &held)?;
+                lines_at(depth, &tactic)
+            }
+            Rule::Classical => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &[format!("exact Classical.byContradiction {held}")])
+            }
+            Rule::ExFalso => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &[format!("exact False.elim {held}")])
+            }
+            Rule::Arith | Rule::RatArith | Rule::Ring | Rule::WellOrdering => {
+                lines_at(depth, &["skip".to_owned()])
+            }
+            Rule::ImplyIntro
+            | Rule::NotIntro
+            | Rule::AllIntro
+            | Rule::SomeElim
+            | Rule::OrElim
+            | Rule::Suppose
+            | Rule::Intro
+            | Rule::Witness => {
+                return Err(format!("{rule} reads a nested proof, and no block is here"));
+            }
+        })
+    }
+
+    fn block(
+        &mut self,
+        number: u32,
+        rule: Rule,
+        refs: &[Ref],
+        blocks: &[Proof],
+        depth: usize,
+    ) -> Result<String, String> {
+        let statement = self.statement(number)?.to_owned();
+        let expectations = block::expectations(rule, &statement)?;
+        if expectations.len() != blocks.len() {
+            return Err(format!(
+                "{rule} reads {count} nested proof(s), and {here} are here",
+                count = expectations.len(),
+                here = blocks.len()
+            ));
+        }
+        let mut out = String::new();
+        match rule {
+            Rule::ImplyIntro | Rule::NotIntro => {
+                let nested = &blocks[0];
+                let first = opening(nested)?;
+                self.mark(&mut out, depth, first.number);
+                out.push_str(&lines_at(depth, &blocks::intro(first.number)));
+                out.push_str(&self.rest(nested, depth)?);
+            }
+            Rule::AllIntro => {
+                let Expectation::Intro { var, .. } = &expectations[0] else {
+                    return Err("all_intro opens on `intro`".to_owned());
+                };
+                let nested = &blocks[0];
+                let first = opening(nested)?;
+                self.mark(&mut out, depth, first.number);
+                out.push_str(&lines_at(depth, &blocks::intro_var(var, first.number)));
+                out.push_str(&self.rest(nested, depth)?);
+            }
+            Rule::SomeElim => {
+                let cited = self.name(refs, 0)?;
+                let fact = self.fact(refs, 0)?.clone();
+                let nested = &blocks[0];
+                let first = opening(nested)?;
+                let witness = self.witness(first.number, &fact)?;
+                self.mark(&mut out, depth, first.number);
+                out.push_str(&lines_at(
+                    depth,
+                    &blocks::obtain(&witness, first.number, &cited),
+                ));
+                out.push_str(&self.rest(nested, depth)?);
+            }
+            Rule::OrElim => {
+                let cited = self.name(refs, 0)?;
+                let left = &blocks[0];
+                let right = &blocks[1];
+                let left_opening = opening(left)?;
+                let right_opening = opening(right)?;
+                self.mark(&mut out, depth, left_opening.number);
+                out.push_str(&lines_at(
+                    depth,
+                    &blocks::rcases(&cited, left_opening.number, right_opening.number),
+                ));
+                out.push_str(&lines_at(depth, &["·".to_owned()]));
+                out.push_str(&self.rest(left, depth + 1)?);
+                self.mark(&mut out, depth, right_opening.number);
+                out.push_str(&lines_at(depth, &["·".to_owned()]));
+                out.push_str(&self.rest(right, depth + 1)?);
+            }
+            _ => return Err(format!("{rule} reads no nested proof")),
+        }
+        Ok(out)
+    }
+
+    /// The one name in the opening statement that the block introduces.
+    fn witness(&self, number: u32, cited: &Formula) -> Result<String, String> {
+        let opening = self
+            .statements
+            .get(&number)
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let mut names = free_vars(opening);
+        for name in free_vars(cited) {
+            names.remove(&name);
+        }
+        match names.into_iter().next() {
+            Some(name) => Ok(name),
+            None => Err(format!(
+                "`{opening}` must name exactly one fresh variable, and names none"
+            )),
+        }
+    }
+
+    fn name(&self, refs: &[Ref], index: usize) -> Result<String, String> {
+        let reference = refs
+            .get(index)
+            .ok_or_else(|| format!("the rule needs a fact at position {}", index + 1))?;
+        Ok(translate::reference(reference))
+    }
+
+    fn fact<'b>(&'b self, refs: &[Ref], index: usize) -> Result<&'b Formula, String> {
+        let reference = refs
+            .get(index)
+            .ok_or_else(|| format!("the rule needs a fact at position {}", index + 1))?;
+        let number = match reference {
+            Ref::Given(number) | Ref::Step(number) => *number,
+        };
+        self.statements
+            .get(&number)
+            .map(Box::as_ref)
+            .ok_or_else(|| format!("step {number} is not in scope"))
+    }
+
+    fn statement(&self, number: u32) -> Result<&Formula, String> {
+        self.statements
+            .get(&number)
+            .map(Box::as_ref)
+            .ok_or_else(|| format!("step {number} is not in scope"))
+    }
+
+    /// The number of the fact at a citation position, so its membership can be read as a term.
+    fn membership(&self, refs: &[Ref], index: usize) -> Result<u32, String> {
+        let reference = refs
+            .get(index)
+            .ok_or_else(|| format!("the rule needs a fact at position {}", index + 1))?;
+        Ok(match reference {
+            Ref::Given(number) | Ref::Step(number) => *number,
+        })
+    }
+
+    /// The element term of a cited membership, read at the sort the elaboration gave that node.
+    fn membership_term(&mut self, number: u32) -> Result<String, String> {
+        let formula = self
+            .statements
+            .get(&number)
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let Formula::Atom(Atom::In(term, _)) = formula.as_ref() else {
+            return Err(format!("`{formula}` is not a membership"));
+        };
+        let sort = self
+            .recorded
+            .term(term, self.sorts)
+            .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))?;
+        let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.term(term, &sort)
+    }
+
+    fn play(
+        &mut self,
+        proof: &Proof,
+        frame: &mut kernel::block::Frame,
+        next: &mut u32,
+    ) -> Result<(), String> {
+        self.env.open_scope();
+        let played = self.play_scoped(proof, frame, next);
+        self.env.close_scope();
+        played
+    }
+
+    fn play_scoped(
+        &mut self,
+        proof: &Proof,
+        frame: &mut kernel::block::Frame,
+        next: &mut u32,
+    ) -> Result<(), String> {
+        for local in &proof.locals {
+            kernel::check::define(
+                self.env,
+                local,
+                frame.outer(),
+                self.sorts,
+                &mut kernel::env::Quiet,
+            )?;
+        }
+        for step in &proof.steps {
+            if step.number != *next {
+                return Err(format!(
+                    "step {} comes where step {next} belongs",
+                    step.number
+                ));
+            }
+            *next += 1;
+            let normalized = self.prepare(step.number, &step.statement, frame.outer())?;
+            frame.see(step.number, normalized.clone());
+            frame.hold(normalized.clone());
+            if let ast::Justification::Block { rule, refs, blocks } = &step.justification {
+                let nesting = Nesting {
+                    rule,
+                    refs,
+                    blocks,
+                    statement: &normalized,
+                    frame,
+                };
+                self.block_play(&nesting, next)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn block_play(&mut self, nesting: &Nesting, next: &mut u32) -> Result<(), String> {
+        let expectations = block::expectations(*nesting.rule, nesting.statement)?;
+        let conclusion = block::conclusion(*nesting.rule, nesting.statement)?;
+        if expectations.len() != nesting.blocks.len() {
+            return Err(format!(
+                "{} reads {count} nested proof(s), and {here} are here",
+                nesting.rule,
+                count = expectations.len(),
+                here = nesting.blocks.len()
+            ));
+        }
+        let cited = match (nesting.rule.cites(), nesting.refs) {
+            (false, []) => None,
+            (true, [one]) => Some(nesting.frame.fact(one)?.clone()),
+            _ => {
+                return Err(format!(
+                    "{} reads {count} fact(s), and this line names {here}",
+                    nesting.rule,
+                    count = usize::from(nesting.rule.cites()),
+                    here = nesting.refs.len()
+                ));
+            }
+        };
+        for (nested, expectation) in nesting.blocks.iter().zip(&expectations) {
+            let Some(first) = nested.steps.first() else {
+                return Err("the nested proof has no steps".to_owned());
+            };
+            let opened = block::open(
+                expectation,
+                cited.as_ref(),
+                &conclusion,
+                &first.statement,
+                nesting.frame.outer(),
+                self.env,
+                self.sorts,
+            )?;
+            let mut child = nesting.frame.fork(opened.scope);
+            self.play(nested, &mut child, next)?;
+        }
+        Ok(())
+    }
+}
+
+fn opening(proof: &Proof) -> Result<&Step, String> {
+    proof
+        .steps
+        .first()
+        .ok_or_else(|| "the nested proof has no steps".to_owned())
+}
+
+fn membership_name(refs: &[Ref], index: usize) -> String {
+    refs.get(index)
+        .map(translate::reference)
+        .unwrap_or_else(|| "h0".to_owned())
+}
+
+/// The four directions of `duality`, each the constructive equivalence except the classical
+/// `!(all)` to `some !`.
+fn duality(fact: &Formula, held: &str) -> Result<Vec<String>, String> {
+    Ok(match fact {
+        Formula::Not(inner) => match inner.as_ref() {
+            Formula::All(_) => vec![
+                format!("rcases Classical.not_forall.mp {held} with ⟨x, hx⟩"),
+                "exact ⟨x, Classical.not_imp.mp hx⟩".to_owned(),
+            ],
+            Formula::Some(_) => vec![
+                "intro x hx hf".to_owned(),
+                format!("exact (not_exists.mp {held}) x ⟨hx, hf⟩"),
+            ],
+            _ => return Err(format!("duality needs a quantified fact, not `{fact}`")),
+        },
+        Formula::All(_) => vec![
+            "intro hsome".to_owned(),
+            "rcases hsome with ⟨x, hx, hnf⟩".to_owned(),
+            format!("exact hnf ({held} x hx)"),
+        ],
+        Formula::Some(_) => vec![
+            "intro hall".to_owned(),
+            format!("rcases {held} with ⟨x, hx, hf⟩"),
+            "exact (hall x hx) hf".to_owned(),
+        ],
+        _ => return Err(format!("duality needs a quantified fact, not `{fact}`")),
+    })
+}
+
+/// The first term of a statement whose sort the elaboration never fixed: a primitive reads one
+/// sort, so a step that cites one is refused rather than narrowed to the primitive's sort.
+pub(super) fn unresolved(
+    formula: &Formula,
+    recorded: &Recorded,
+    sorts: &mut Sorts,
+) -> Option<String> {
+    let mut found = None;
+    walk_terms(formula, &mut |term| {
+        if found.is_some() {
+            return;
+        }
+        if let Some(sort) = recorded.term(term, sorts)
+            && matches!(sort, Sort::Var(_))
+        {
+            found = Some(format!("`{term}` sits at {sort}"));
+        }
+    });
+    found
+}
+
+fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
+    match formula {
+        Formula::Atom(atom) => match atom {
+            ast::Atom::Eq(a, b) | ast::Atom::Lt(a, b) | ast::Atom::In(a, b) => {
+                walk_term(a, visit);
+                walk_term(b, visit);
+            }
+            ast::Atom::Call(_, args) => {
+                for arg in args {
+                    walk_term(arg, visit);
+                }
+            }
+            ast::Atom::Falsum => {}
+        },
+        Formula::Not(inner) => walk_terms(inner, visit),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            walk_terms(a, visit);
+            walk_terms(b, visit);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            walk_term(&bind.set, visit);
+            walk_terms(&bind.body, visit);
+        }
+    }
+}
+
+fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
+    visit(term);
+    match term {
+        ast::Term::Add(a, b)
+        | ast::Term::Sub(a, b)
+        | ast::Term::Mul(a, b)
+        | ast::Term::Union(a, b)
+        | ast::Term::Inter(a, b) => {
+            walk_term(a, visit);
+            walk_term(b, visit);
+        }
+        ast::Term::Power(inner) => walk_term(inner, visit),
+        ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
+            for arg in args {
+                walk_term(arg, visit);
+            }
+        }
+        ast::Term::Comprehend(bind) => {
+            walk_term(&bind.set, visit);
+            walk_terms(&bind.body, visit);
+        }
+        ast::Term::Var(_)
+        | ast::Term::Int(_)
+        | ast::Term::Rat(_)
+        | ast::Term::Imag(_)
+        | ast::Term::Ints
+        | ast::Term::Rats
+        | ast::Term::Reals
+        | ast::Term::Complexes
+        | ast::Term::Any
+        | ast::Term::Empty => {}
+    }
+}
