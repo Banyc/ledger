@@ -199,10 +199,11 @@ elaborated tree the kernel handed the translation:
 
 Every coercion is written, not left to Lean, and so is every grouping. Every compound operand is
 written with its own parentheses, and not left to Lean's precedence either: the surface's `||` and
-`&&` are left-associative and its `|`, `&`, `+` and `-` share one left-associative level (`parse/src/formula.rs`,
-`parse/src/term.rs`), while Lean's `∨` and `∧` are right-associative and its `∪` and `∩` sit at two
-levels where the surface has one, so a bare join parses `a || b || c` as `a ∨ (b ∨ c)` where the
-tree is `(a ∨ b) ∨ c`, and `a | b & c` as `a ∪ (b ∩ c)` where the tree is `(a | b) & c`. The
+`&&` are left-associative and its `|`, `&`, `+` and `-` share one left-associative level
+(`parse/src/formula.rs` holds both parsers), while Lean's `∨` and `∧` are right-associative and
+its `∪` and `∩` sit at two levels where the surface has one, so a bare join parses `a || b || c`
+as `a ∨ (b ∨ c)` where the tree is `(a ∨ b) ∨ c`, and `a | b & c` as `a ∪ (b ∩ c)` where the tree
+is `(a | b) & c`. The
 surface printer already groups this way for the same reason (`ast::Formula`'s `disj_rhs_text`,
 `ast::Term`'s `binary`), and the emitter does the same, so the text parses back to the tree the
 translation was handed. `sort_of` (`kernel/src/env.rs`) returns a literal's own sort and never the
