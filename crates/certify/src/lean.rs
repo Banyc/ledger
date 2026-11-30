@@ -207,12 +207,7 @@ fn read_pins() -> Result<Pins, Failure> {
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", toolchain_path.display())))?
         .trim()
         .to_owned();
-    let wanted = toolchain
-        .rsplit(':')
-        .next()
-        .unwrap_or(&toolchain)
-        .trim_start_matches('v')
-        .to_owned();
+    let wanted = toolchain_version(&toolchain).to_owned();
     let manifest = std::fs::read_to_string(&manifest_path)
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", manifest_path.display())))?;
     let mathlib = mathlib_rev(&manifest).ok_or_else(|| {
@@ -241,6 +236,34 @@ fn mathlib_rev(manifest: &str) -> Option<String> {
 }
 
 fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
+    let pinned = pins.directory.join("lean-toolchain");
+    let named = environment.join("lean-toolchain");
+    let toolchain = std::fs::read_to_string(&named).map_err(|error| {
+        Failure::Unreadable(format!(
+            "{}: {error}, and {} pins {}",
+            named.display(),
+            pinned.display(),
+            pins.toolchain
+        ))
+    })?;
+    if toolchain_version(&toolchain) != pins.wanted {
+        return Err(Failure::Unreadable(format!(
+            "{}: {}, and {} pins {}",
+            named.display(),
+            toolchain.trim(),
+            pinned.display(),
+            pins.toolchain
+        )));
+    }
+    if !environment.join(".lake").is_dir() {
+        return Err(Failure::Unreadable(format!(
+            "{}: no `.lake`, and certify builds none; {} pins Lean {} and Mathlib {}",
+            environment.display(),
+            pinned.display(),
+            pins.toolchain,
+            pins.mathlib
+        )));
+    }
     let output = Command::new("lake")
         .current_dir(environment)
         .args(["env", "lean", "--version"])
@@ -248,7 +271,7 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
         .map_err(|error| {
             Failure::Unreadable(format!(
                 "lake: {error}, and {} pins {}",
-                pins.directory.join("lean-toolchain").display(),
+                pinned.display(),
                 pins.toolchain
             ))
         })?;
@@ -262,7 +285,7 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
             "{}: lake could not report Lean's version ({}), and {} pins {}; Mathlib {}",
             environment.display(),
             output.status,
-            pins.directory.join("lean-toolchain").display(),
+            pinned.display(),
             pins.toolchain,
             pins.mathlib
         )));
@@ -271,7 +294,7 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
         Failure::Unreadable(format!(
             "{}: lake reported no Lean version, and {} pins {}",
             environment.display(),
-            pins.directory.join("lean-toolchain").display(),
+            pinned.display(),
             pins.toolchain
         ))
     })?;
@@ -279,11 +302,21 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
         return Err(Failure::Unreadable(format!(
             "{}: Lean {actual}, and {} pins {}",
             environment.display(),
-            pins.directory.join("lean-toolchain").display(),
+            pinned.display(),
             pins.toolchain
         )));
     }
     Ok(())
+}
+
+/// The version a toolchain file names: `leanprover/lean4:v4.35.0` is `4.35.0`, the form
+/// `lean env lean --version` prints, so the pin and the environment compare as one spelling.
+fn toolchain_version(text: &str) -> &str {
+    let text = text.trim();
+    text.rsplit(':')
+        .next()
+        .unwrap_or(text)
+        .trim_start_matches('v')
 }
 
 fn version(text: &str) -> Option<String> {
