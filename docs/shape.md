@@ -632,13 +632,18 @@ An import's shape is settled, its fidelity is not. The kernel checks the shape: 
 The kernel never reads the cited declaration. `ledger verify <root> --lean <src>` checks resolution:
 every `source: lean:<Module>.<decl>` must name a module file that exists and a declaration of that
 name in it, and its line `cited N, resolved M, unresolved K, not-checkable J` counts what did, exit
-1 when `K > 0`, a source naming another system being `not-checkable` rather than resolved. It does not
-check fidelity: that the ledger formula means what the Lean declaration states, a predicate's
-application such as `Short(i)` included, is the author's claim and the one thing in this design a
-reader must verify outside the tree. A generated citation is a fact about two things the generator
-read, the file's path and the declaration line, and about nothing else: `verify` catches the module
-path that does not exist and the name taken from another line, and no verb compares the two
-statements, so a `ledger gen` tree is a claim to be read against the Lean tree, not a proof about it.
+1 when `K > 0`, a source naming another system being `not-checkable` rather than resolved. `verify`
+proves an entry resolves; it never proves the index complete: a declaration the scanner does not see
+is neither emitted nor skipped, so a scanner that under-counts is invisible to `verify` and is caught
+only by a counted fixture. What makes the index complete in practice is that `emitted + skipped`
+reconciles with an independent count of declaration heads — the fixture's figures rather than a
+guarantee. It does not check fidelity: that the ledger formula means what the Lean declaration
+states, a predicate's application such as `Short(i)` included, is the author's claim and the one
+thing in this design a reader must verify outside the tree. A generated citation is a fact about
+two things the generator read, the file's path and the declaration line, and about nothing else:
+`verify` catches the module path that does not exist and the name taken from another line, and no
+verb compares the two statements, so a `ledger gen` tree is a claim to be read against the Lean
+tree, not a proof about it.
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
