@@ -132,6 +132,7 @@ fn the_library_checks() {
         &library("rational.ledger"),
         &library("zeta.ledger"),
         &library("int/division.ledger"),
+        &library("int/gcd.ledger"),
     ]);
     assert_eq!(code, 0, "{text}");
 }
@@ -148,6 +149,14 @@ fn the_derived_division_checks() {
     let (code, text) = run(&["check", &library("int/division.ledger")]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("ok   lemma Division"), "{text}");
+    assert!(text.contains("0 refused"), "{text}");
+}
+
+#[test]
+fn the_derived_gcd_checks() {
+    let (code, text) = run(&["check", &library("int/gcd.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("0 refused"), "{text}");
 }
 

@@ -322,6 +322,22 @@ remainders equal and the quotients with them. A negative divisor is the same the
 cites `Division_unique` the same way. The audit line of each lemma names `arith` and `ring`, and those
 of `Division` and `Division_negative` name `well_ordering` with them.
 
+`lib/int/gcd.ledger` is Bézout: `Gcd_is_a_combination` reaches `some d in Z: some m in Z: some n in
+Z: (0 < d || 0 = d) && d = m * a + n * b && Is_gcd(a, b, d)` for every pair, so the gcd is an integer
+linear combination and carries the universal property with it. `Combinations(a, b)` is the textbook
+set of positive combinations, each element naming its own multipliers because the language has no
+pairs; `well_ordering` picks its least `d`; `Least_combination_divides` divides `a` and `b` by `d`
+through the least nonnegative remainder; and `Every_common_divisor_divides_the_least` substitutes the
+two divisibilities into `d = m * a + n * b`, so that `d = c * (m * u + n * v)`. The remainder argument
+is `Division`'s, restated in the lemma that needs it, because `check` replays one file and no file
+cites another's lemma (§6); the polynomial steps are `ring`'s, and the signs are `arith`'s —
+`a < 0 || a = 0` from `!(0 < a)` — with the four witnesses of `Combinations_are_not_empty` written as
+literal combinations, `a`, `(0 - 1) * a`, `b` and `(0 - 1) * b`, so each identity is `ring`'s alone.
+The two-zero branch is its own case because the combination set is then empty and `well_ordering` has
+no element to pick: `d = 0` divides both by the witness `0`, and the universal property follows from
+its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `ring` and
+`well_ordering`, and no `given` premise.
+
 `lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
 
