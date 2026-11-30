@@ -149,14 +149,23 @@ model they can see:
 | surface | `check` | `certify` |
 | --- | --- | --- |
 | `Int` | `i64`, overflow refused | `ℤ` |
-| `Rat` | exact reduced pair | `ℚ` |
+| `Rat` | an exact reduced pair of `i128`, overflow refused | `ℚ` |
 | `Real` | an opaque ordered sort, no completeness, no division | `ℝ`, the complete ordered field |
 | `Complex` | two exact coordinates, not ordered | `ℂ` |
 
-A `check` refusal caused by `i64` or by the missing `Real` axioms is an incompleteness of `check`,
-not a false statement; `certify` is where the intended model is available. A file certified under
-`ℝ` is therefore a stronger claim than the same file checked, and `--audit` prints which backend
-produced the line.
+`Real` exists in `check` so a statement can be written: no rule reads it, both oracles refuse it, and
+the only facts a checked file has about a real are the ones it assumed. It is an approximation of
+`ℝ` in the only direction that matters: every axiom `check` has of it holds there, so a `check`
+refusal caused by `i64`, by `i128`, or by the missing `Real` axioms costs a proof and never a
+statement. Neither backend is the stronger claim, because both prove the same proposition; the
+difference is what each can decide, and `--audit` prints the backend per lemma because the prover
+that accepted it is part of what the line reports.
+
+Two consequences the audit must not blur. `certify` is an independent check of the *statement* and
+not of `check`: a shared bug is impossible because the two share no rule, and a `check` verdict that
+is false in the intended model is a `check` defect `certify` cannot mask, because `certify` never
+reads it. And a lemma both accept has one proposition with two supports, of which only the kernel is
+a proof in the sense a release may cite.
 
 ## Stages
 
