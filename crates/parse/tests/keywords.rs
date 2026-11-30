@@ -19,6 +19,23 @@ fn the_unit_is_a_keyword_and_not_a_name() {
     assert!(ast::render(&file).contains("def Unit = 1/1 i"));
 }
 
+/// The substitution engine invents `base?index`, so `?` ends an identifier: a declaration cannot
+/// spell an invented name, and a fresh name never meets a name the file writes.
+#[test]
+fn an_invented_name_separator_is_not_a_name() {
+    for source in [
+        "lemma L(x?0):\n  prove: x = x\n  proof:\n    1. x = x by eq_refl\n",
+        "def D = 1\nlemma L(x):\n  prove: x?0 = x\n  proof:\n    1. x?0 = x by hypothesis(1)\n",
+        "def D?0 = 0\n",
+    ] {
+        let error = parse::parse_file(source).expect_err("`?` is not a name character");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{source:?}: {error:?}"
+        );
+    }
+}
+
 /// A word a term can be spelled with is a keyword too: no declaration binds one as a variable, so
 /// the set a term names and a name a file writes are never the same word.
 #[test]
