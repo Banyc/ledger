@@ -31,10 +31,11 @@ for later; it is what exists, what was measured, and where the next step starts.
   | `wmtrlxntwlmo` | gen: Mathlib, generated and verified at its own scale |
   | `tyzwwyznpzso` | gen: the wiring file and the system token are each spelled once |
   | `zqwzpslytznt` | docs: verify resolves an entry, it does not prove the index complete |
+  | `syoruvtsqwoz` | modules: the wiring file name is spelled once |
 
 - Workspaces alive under `$TMPDIR/implwork/ledger/`: `d1 gate review1 t1 t2a t2b t3
   t4 t5 t7 u1`, plus `/tmp/resume-ws`. They are disposable: every commit lives in the
-  repo, so forgetting a workspace loses nothing. `u1` holds no commit.
+  repo, so forgetting a workspace loses nothing. `u1` holds `syoruvtsqwoz`, now on the train.
 
 ## Measured, by running the binary
 
@@ -60,11 +61,8 @@ Mathlib at `56a005855ea17e0b0958f73ec801ae140b0a1679` (`/tmp/mathlib/md`, 147 MB
 
 ## Open, in order
 
-1. **U1 (unfinished, no commit).** One authority for the wiring file name:
-   `mod.ledger` is spelled in `crates/generate/src/ledger.rs` (`WIRING`) and
-   `crates/modules/src/layout.rs:216`. Its agent was interrupted; nothing of it
-   survived. Re-dispatch against the current tip with the same brief: one constant,
-   imported, plus a test that fails if the two drift.
+1. **U1 is done** and on the train as `syoruvtsqwoz`: `modules::WIRING` is the one
+   spelling of `mod.ledger`, imported by `generate`, with a drift test.
 2. **Rebase onto `main`**, chain-first, then re-run every gate at the tip.
 3. **One review pass** at the tip with the discipline that has found a defect in
    every pass this session: mutate, do not read. The two questions worth asking
