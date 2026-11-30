@@ -102,6 +102,7 @@ version = "0.0.0"
 dependencies = [
  "ast",
  "clap",
+ "generate",
  "kernel",
  "modules",
  "parse",
@@ -112,6 +113,15 @@ name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
+
+[[package]]
+name = "generate"
+version = "0.0.0"
+dependencies = [
+ "ast",
+ "kernel",
+ "parse",
+]
 
 [[package]]
 name = "heck"

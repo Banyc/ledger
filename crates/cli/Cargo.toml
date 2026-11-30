@@ -13,4 +13,5 @@ ast.workspace = true
 parse.workspace = true
 kernel.workspace = true
 modules.workspace = true
+generate.workspace = true
 clap = { version = "4.6", features = ["derive"] }

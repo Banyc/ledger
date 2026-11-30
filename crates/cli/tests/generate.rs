@@ -1,0 +1,132 @@
+//! `ledger gen --lean`: a Lean tree read into a ledger tree, one attributed declaration per
+//! `theorem` or `lemma`. The fixture is `tests/machinery/lean`, and `tests/machinery/generated` is
+//! the tree it emits, byte for byte, so the shape is pinned by a test rather than by a commit.
+
+mod harness;
+
+use std::path::{Path, PathBuf};
+
+use harness::{run, tree};
+
+/// A scratch directory named `assumptions`, since that is where a predicate may be declared.
+fn scratch(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("ledger-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    root.join("assumptions")
+}
+
+fn generate(out: &Path) -> (i32, String) {
+    run(&[
+        "gen",
+        "--lean",
+        &tree("machinery/lean"),
+        "--out",
+        &out.display().to_string(),
+    ])
+}
+
+fn files(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).expect("the directory is read") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn a_lean_tree_becomes_one_file_per_module_and_the_rest_is_reported() {
+    let out = scratch("gen-report");
+    let (code, text) = generate(&out);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("2 files, 3 declarations, all attributed, 2 skipped"),
+        "{text}"
+    );
+    assert!(
+        text.contains("skipped New.Main: New.zeros_on_line (maps to New_zeros_on_line"),
+        "{text}"
+    );
+    assert!(
+        text.contains("skipped New.Main: primed' (not a ledger name)"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
+}
+
+#[test]
+fn the_emitted_shape_is_the_sample_the_tree_holds() {
+    let out = scratch("gen-shape");
+    let (code, text) = generate(&out);
+    assert_eq!(code, 0, "{text}");
+    let sample = tree("machinery/generated/assumptions");
+    let sample = Path::new(&sample);
+    let emitted = files(&out.join("develop"));
+    assert!(!emitted.is_empty(), "the generator emitted nothing");
+    for path in &emitted {
+        let relative = path
+            .strip_prefix(&out)
+            .expect("a path below the out directory");
+        let pinned = sample.join(relative);
+        let written = std::fs::read_to_string(path).expect("an emitted file");
+        let expected = std::fs::read_to_string(&pinned)
+            .unwrap_or_else(|error| panic!("{}: {error}", pinned.display()));
+        assert_eq!(written, expected, "{}", path.display());
+    }
+    std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
+}
+
+#[test]
+fn the_same_tree_in_gives_the_same_bytes_out() {
+    let first = scratch("gen-first");
+    let second = scratch("gen-second");
+    assert_eq!(generate(&first).0, 0);
+    assert_eq!(generate(&second).0, 0);
+    let one = files(&first.join("develop"));
+    let two = files(&second.join("develop"));
+    assert_eq!(one.len(), two.len());
+    for (one, two) in one.iter().zip(&two) {
+        assert_eq!(
+            std::fs::read(one).expect("the first tree"),
+            std::fs::read(two).expect("the second tree"),
+            "{}",
+            one.display()
+        );
+    }
+    for out in [&first, &second] {
+        std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
+    }
+}
+
+#[test]
+fn the_emitted_tree_checks() {
+    let sample = tree("machinery/generated/assumptions/develop");
+    let emitted = files(Path::new(&sample));
+    assert!(!emitted.is_empty(), "the sample holds nothing");
+    let arguments: Vec<String> = emitted
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    let mut command: Vec<&str> = vec!["check"];
+    command.extend(arguments.iter().map(String::as_str));
+    let (code, text) = run(&command);
+    assert_eq!(code, 0, "{text}");
+}
+
+#[test]
+fn an_out_directory_outside_assumptions_is_refused() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-out-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (code, text) = generate(&root);
+    assert_ne!(code, 0, "{text}");
+    assert!(
+        text.contains("may be declared only in a file under `assumptions/`"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}

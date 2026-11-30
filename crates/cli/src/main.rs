@@ -37,11 +37,48 @@ enum Command {
     Structure {
         root: std::path::PathBuf,
     },
+    #[command(
+        long_about = "Write a ledger file per Lean module: one file per `.lean` file, under\n\
+                      `<out>/develop`, and one `predicate` plus one `_attributed` import per\n\
+                      `theorem` or `lemma`, citing `lean:<module>.<declaration>`.\n\n\
+                      The file holds no proof: a statement stands in for the Lean one and the\n\
+                      import attributes it. `<lean>` is the Lean source root, so a path below it\n\
+                      is the module path: `<lean>/New/Main.lean` is module `New.Main`.\n\n\
+                      `<out>` must sit under a directory named `assumptions`, since a predicate\n\
+                      and an import are declared there and nowhere else: `--out assumptions`\n\
+                      writes `assumptions/develop/New/Main.ledger`. The emitted tree is checked\n\
+                      as it is written and is not committed; `tests/machinery/generated` is one\n\
+                      sample of the shape."
+    )]
+    Gen {
+        #[arg(long, help = "the Lean source root whose paths are module paths")]
+        lean: std::path::PathBuf,
+        #[arg(long, help = "the directory `<out>/develop` is written under")]
+        out: std::path::PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
+        Command::Gen { lean, out } => match generate::emit(&lean, &out) {
+            Ok(report) => {
+                println!(
+                    "{} files, {} declarations, all attributed, {} skipped",
+                    report.files,
+                    report.declarations,
+                    report.skipped.len()
+                );
+                for skip in &report.skipped {
+                    println!(
+                        "skipped {}: {} ({})",
+                        skip.module, skip.declaration, skip.detail
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(failure) => fail(failure.message()),
+        },
         Command::Structure { root } => match structure::run(&root) {
             Ok(text) => {
                 print!("{text}");

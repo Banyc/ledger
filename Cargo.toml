@@ -5,6 +5,7 @@ members = [
     "crates/parse",
     "crates/kernel",
     "crates/cli",
+    "crates/generate",
 ]
 resolver = "3"
 
@@ -18,4 +19,5 @@ ast = { path = "crates/ast" }
 parse = { path = "crates/parse" }
 kernel = { path = "crates/kernel" }
 modules = { path = "crates/modules" }
+generate = { path = "crates/generate" }
 winnow = "1.0.5"

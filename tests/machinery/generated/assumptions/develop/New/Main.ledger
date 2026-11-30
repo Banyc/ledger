@@ -1,0 +1,16 @@
+# Lean module New.Main, 3 declarations, all attributed, 2 skipped.
+# A Lean name is written here with `_` for its `.`, since a ledger name takes no dot.
+# A statement stands in for the Lean one and is not a transcription; the import cites it.
+
+predicate riemannHypothesis
+lemma riemannHypothesis_attributed:
+  prove: riemannHypothesis
+  source: lean:New.Main.riemannHypothesis
+predicate New_zeros_on_line
+lemma New_zeros_on_line_attributed:
+  prove: New_zeros_on_line
+  source: lean:New.Main.New.zeros_on_line
+predicate New_zeta_zeros_on_line
+lemma New_zeta_zeros_on_line_attributed:
+  prove: New_zeta_zeros_on_line
+  source: lean:New.Main.New.zeta_zeros_on_line
