@@ -202,6 +202,10 @@ struct Entry {
 impl Plan {
     fn build(modules: &[Module]) -> Result<Plan, Failure> {
         let mut found: BTreeMap<String, BTreeSet<(bool, String)>> = BTreeMap::new();
+        // The root holds the `mod` that reaches the tree, so it holds a wiring file of its own even
+        // when no module is below it: `main.ledger` declares `mod lean;`, and the file that `mod`
+        // names is the one this writes.
+        found.insert(String::new(), BTreeSet::new());
         for module in modules {
             let mut directory = String::new();
             let last = module.components.len() - 1;

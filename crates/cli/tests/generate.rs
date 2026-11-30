@@ -266,6 +266,34 @@ fn a_lean_tree_that_cannot_be_wired_exits_one_and_writes_nothing() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
+/// A Lean tree with no `.lean` file under it still emits the file `main.ledger`'s `mod lean;`
+/// names, so the tree the run writes is the tree `structure` reads: no module below the root is a
+/// report of `0 files`, not a root whose own `mod` reaches nothing.
+#[test]
+fn an_empty_lean_tree_is_one_tree() {
+    let root = std::env::temp_dir().join(format!("ledger-gen-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lean = root.join("lean");
+    std::fs::create_dir_all(&lean).expect("a scratch tree");
+    let out = root.join("assumptions");
+    let (code, text) = run(&[
+        "gen",
+        "--lean",
+        &lean.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        "1 mod units, 0 files, 0 declarations, all attributed, 0 skipped\n"
+    );
+    let (code, text) = run(&["structure", &out.join("main.ledger").display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(text, "crate = main.ledger\ncrate::lean = lean/mod.ledger\n");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
 /// A module named like a ledger keyword is written with a trailing `_`, the citation keeps the Lean
 /// path, and the emitted tree reaches the file: one module named `Rat` does not refuse the tree.
 #[test]
