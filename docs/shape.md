@@ -306,6 +306,22 @@ A reader who trusts `Positive` and `Zero` reads twenty-seven statements and stop
 turns the page and finds the branch argument at the top of a lemma, with the hypothesis it assumed
 promoted to a `given`.
 
+`lib/int/division.ledger` is division with remainder for an arbitrary divisor: `Division(a, b)` reaches
+`some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r` from `0 < b` alone, and
+`Division_negative(a, b)` the same bound at `0 - b` from `b < 0`. The divisor is a variable, so every
+polynomial step is `ring`'s — `a = b * q + m` to `a = b * (q + 1) + (m - b)`, and `(0 - b) * q` to
+`b * (0 - q)` — while integrality stays `arith`'s, which supplies the two facts no ordered ring has:
+`1 < c || 1 = c` from `0 < c`, and the predecessor `c < 0 - 1 || c = 0 - 1` from `c < 0`. Existence is
+the textbook least nonnegative remainder: `S = {r in Nonneg: some c in Z: a = b * c + r}` holds an
+element by the sign of `a` (`a` itself, or `a - b * a`, or `0`), `well_ordering` hands over its least
+`m`, and `m - b` is the smaller element unless `m < b` — a cut `arith` decides because it reduces to
+`b <= 0` and the given is `0 < b`. Uniqueness is `No_small_multiple`: a multiple of `b` lying between
+`0 - b` and `b` is `0`, so `b * (q - q2) = r2 - r` with both ends inside that interval forces the two
+remainders equal and the quotients with them. A negative divisor is the same theorem at `0 - b`:
+`Division_negative` cites `Division` at `b = 0 - b` and rewrites the quotient, `Division_negative_unique`
+cites `Division_unique` the same way. The audit line of each lemma names `arith` and `ring`, and those
+of `Division` and `Division_negative` name `well_ordering` with them.
+
 `lib/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
 

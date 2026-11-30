@@ -1,0 +1,198 @@
+def Nonneg = {n in Z: 0 < n || 0 = n}
+
+lemma Division(a, b):
+  given 1: 0 < b
+  prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r
+  proof:
+    let S = {r in Nonneg: some c in Z: a = b * c + r}
+    2. 1 < b || 1 = b by arith(1)
+    3. !!(0 < a || !(0 < a)) by not_intro
+      4. !(0 < a || !(0 < a)) by suppose
+      5. !(0 < a) by not_intro
+        6. 0 < a by suppose
+        7. 0 < a || !(0 < a) by or_intro_l(6)
+        8. false by not_elim(7, 4)
+        end
+      9. 0 < a || !(0 < a) by or_intro_r(5)
+      10. false by not_elim(9, 4)
+      end
+    11. 0 < a || !(0 < a) by classical(3)
+    12. a in Z by z_in
+    13. some r in Nonneg: some c in Z: a = b * c + r by or_elim(11)
+      14. 0 < a by suppose(11)
+      15. 0 < a || 0 = a by or_intro_l(14)
+      16. a in Nonneg by comprehend_in(12, 15)
+      17. 0 in Z by z_in
+      18. a = b * 0 + a by ring
+      19. some c in Z: a = b * c + a by some_intro(17, 18) [0]
+      20. some r in Nonneg: some c in Z: a = b * c + r by some_intro(16, 19) [a]
+      end
+      21. !(0 < a) by suppose(11)
+      22. a < 0 || a = 0 by arith(21)
+      23. some r in Nonneg: some c in Z: a = b * c + r by or_elim(22)
+        24. a < 0 by suppose(22)
+        25. 0 < a - b * a || 0 = a - b * a by ring(2, 24)
+        26. a - b * a in Z by z_in
+        27. a - b * a in Nonneg by comprehend_in(26, 25)
+        28. a = b * a + (a - b * a) by ring
+        29. some c in Z: a = b * c + (a - b * a) by some_intro(12, 28) [a]
+        30. some r in Nonneg: some c in Z: a = b * c + r by some_intro(27, 29) [a - b * a]
+        end
+        31. a = 0 by suppose(22)
+        32. 0 in Z by z_in
+        33. 0 < 0 || 0 = 0 by arith
+        34. 0 in Nonneg by comprehend_in(32, 33)
+        35. a = b * 0 + 0 by ring(31)
+        36. some c in Z: a = b * c + 0 by some_intro(32, 35) [0]
+        37. some r in Nonneg: some c in Z: a = b * c + r by some_intro(34, 36) [0]
+        end
+      end
+    38. some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r by some_elim(13)
+      39. r0 in Nonneg && some c in Z: a = b * c + r0 by witness(13)
+      40. r0 in Nonneg by and_elim_l(39)
+      41. some c in Z: a = b * c + r0 by and_elim_r(39)
+      42. r0 in S by comprehend_in(40, 41)
+      43. all v in S: 0 < v || 0 = v by all_intro
+        44. v in S by intro
+        45. v in Nonneg && some c in Z: a = b * c + v by comprehend_out(44)
+        46. v in Nonneg by and_elim_l(45)
+        47. v in Z && (0 < v || 0 = v) by comprehend_out(46)
+        48. 0 < v || 0 = v by and_elim_r(47)
+        end
+      49. some m in S: all n in S: m < n || m = n by well_ordering(42, 43) [S]
+      50. some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r by some_elim(49)
+        51. m in S && all n in S: m < n || m = n by witness(49)
+        52. m in S by and_elim_l(51)
+        53. all n in S: m < n || m = n by and_elim_r(51)
+        54. m in Nonneg && some c in Z: a = b * c + m by comprehend_out(52)
+        55. m in Nonneg by and_elim_l(54)
+        56. some c in Z: a = b * c + m by and_elim_r(54)
+        57. m in Z && (0 < m || 0 = m) by comprehend_out(55)
+        58. m in Z by and_elim_l(57)
+        59. 0 < m || 0 = m by and_elim_r(57)
+        60. some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r by some_elim(56)
+          61. q0 in Z && a = b * q0 + m by witness(56)
+          62. q0 in Z by and_elim_l(61)
+          63. a = b * q0 + m by and_elim_r(61)
+          64. !!(m < b) by not_intro
+            65. !(m < b) by suppose
+            66. b < m || b = m by ring(65)
+            67. 0 < m - b || 0 = m - b by ring(66)
+            68. q0 + 1 in Z by z_in
+            69. m - b in Z by z_in
+            70. m - b in Nonneg by comprehend_in(69, 67)
+            71. a = b * (q0 + 1) + (m - b) by ring(63)
+            72. some c in Z: a = b * c + (m - b) by some_intro(68, 71) [q0 + 1]
+            73. m - b in S by comprehend_in(70, 72)
+            74. m < m - b || m = m - b by all_elim(53, 73) [m - b]
+            75. false by arith(74, 1)
+            end
+          76. m < b by classical(64)
+          77. (0 < m || 0 = m) && m < b by and_intro(59, 76)
+          78. ((0 < m || 0 = m) && m < b) && a = b * q0 + m by and_intro(77, 63)
+          79. some r in Z: (0 < r || 0 = r) && r < b && a = b * q0 + r by some_intro(58, 78) [m]
+          80. some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r by some_intro(62, 79) [q0]
+          end
+        end
+      end
+
+lemma No_small_multiple(b, c, d):
+  given 1: 0 < b
+  given 2: b * c = d
+  given 3: 0 - b < d
+  given 4: d < b
+  prove: c = 0
+  proof:
+    5. 1 < b || 1 = b by arith(1)
+    6. !!(0 < c || !(0 < c)) by not_intro
+      7. !(0 < c || !(0 < c)) by suppose
+      8. !(0 < c) by not_intro
+        9. 0 < c by suppose
+        10. 0 < c || !(0 < c) by or_intro_l(9)
+        11. false by not_elim(10, 7)
+        end
+      12. 0 < c || !(0 < c) by or_intro_r(8)
+      13. false by not_elim(12, 7)
+      end
+    14. 0 < c || !(0 < c) by classical(6)
+    15. c = 0 by or_elim(14)
+      16. 0 < c by suppose(14)
+      17. 1 < c || 1 = c by arith(16)
+      18. false by ring(5, 17, 2, 4)
+      19. c = 0 by ex_falso(18)
+      end
+      20. !(0 < c) by suppose(14)
+      21. c < 0 || c = 0 by arith(20)
+      22. c = 0 by or_elim(21)
+        23. c < 0 by suppose(21)
+        24. c < 0 - 1 || c = 0 - 1 by arith(23)
+        25. false by ring(5, 24, 2, 3)
+        26. c = 0 by ex_falso(25)
+        end
+        27. c = 0 by suppose(21)
+        end
+      end
+
+lemma Division_unique(a, b, q, r, q2, r2):
+  given 1: 0 < b
+  given 2: a = b * q + r
+  given 3: 0 < r || 0 = r
+  given 4: r < b
+  given 5: a = b * q2 + r2
+  given 6: 0 < r2 || 0 = r2
+  given 7: r2 < b
+  prove: q2 = q && r2 = r
+  proof:
+    8. b * (q - q2) = r2 - r by ring(2, 5)
+    9. 0 - b < r2 - r by ring(6, 4)
+    10. r2 - r < b by ring(3, 7)
+    11. q - q2 = 0 by No_small_multiple(1, 8, 9, 10, b = b, c = q - q2, d = r2 - r)
+    12. q2 = q by ring(11)
+    13. b * 0 = r2 - r by eq_subst(11, 8)
+    14. r2 = r by ring(13)
+    15. q2 = q && r2 = r by and_intro(12, 14)
+
+lemma Division_negative(a, b):
+  given 1: b < 0
+  prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < 0 - b && a = b * q + r
+  proof:
+    2. 0 < 0 - b by arith(1)
+    3. some q in Z: some r in Z: (0 < r || 0 = r) && r < 0 - b && a = (0 - b) * q + r by Division(2, a = a, b = 0 - b)
+    4. some q in Z: some r in Z: (0 < r || 0 = r) && r < 0 - b && a = b * q + r by some_elim(3)
+      5. q0 in Z && some r in Z: (0 < r || 0 = r) && r < 0 - b && a = (0 - b) * q0 + r by witness(3)
+      6. q0 in Z by and_elim_l(5)
+      7. some r in Z: (0 < r || 0 = r) && r < 0 - b && a = (0 - b) * q0 + r by and_elim_r(5)
+      8. some q in Z: some r in Z: (0 < r || 0 = r) && r < 0 - b && a = b * q + r by some_elim(7)
+        9. r0 in Z && (((0 < r0 || 0 = r0) && r0 < 0 - b) && a = (0 - b) * q0 + r0) by witness(7)
+        10. r0 in Z by and_elim_l(9)
+        11. ((0 < r0 || 0 = r0) && r0 < 0 - b) && a = (0 - b) * q0 + r0 by and_elim_r(9)
+        12. a = (0 - b) * q0 + r0 by and_elim_r(11)
+        13. (0 < r0 || 0 = r0) && r0 < 0 - b by and_elim_l(11)
+        14. 0 < r0 || 0 = r0 by and_elim_l(13)
+        15. r0 < 0 - b by and_elim_r(13)
+        16. a = b * (0 - q0) + r0 by ring(12)
+        17. 0 - q0 in Z by z_in
+        18. ((0 < r0 || 0 = r0) && r0 < 0 - b) && a = b * (0 - q0) + r0 by and_intro(13, 16)
+        19. some r in Z: (0 < r || 0 = r) && r < 0 - b && a = b * (0 - q0) + r by some_intro(10, 18) [r0]
+        20. some q in Z: some r in Z: (0 < r || 0 = r) && r < 0 - b && a = b * q + r by some_intro(17, 19) [0 - q0]
+        end
+      end
+
+lemma Division_negative_unique(a, b, q, r, q2, r2):
+  given 1: b < 0
+  given 2: a = b * q + r
+  given 3: 0 < r || 0 = r
+  given 4: r < 0 - b
+  given 5: a = b * q2 + r2
+  given 6: 0 < r2 || 0 = r2
+  given 7: r2 < 0 - b
+  prove: q2 = q && r2 = r
+  proof:
+    8. 0 < 0 - b by arith(1)
+    9. a = (0 - b) * (0 - q) + r by ring(2)
+    10. a = (0 - b) * (0 - q2) + r2 by ring(5)
+    11. (0 - q2) = (0 - q) && r2 = r by Division_unique(8, 9, 3, 4, 10, 6, 7, a = a, b = 0 - b, q = 0 - q, r = r, q2 = 0 - q2, r2 = r2)
+    12. (0 - q2) = (0 - q) by and_elim_l(11)
+    13. r2 = r by and_elim_r(11)
+    14. q2 = q by ring(12)
+    15. q2 = q && r2 = r by and_intro(14, 13)

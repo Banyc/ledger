@@ -131,6 +131,7 @@ fn the_library_checks() {
         &library("int/induction.ledger"),
         &library("rational.ledger"),
         &library("zeta.ledger"),
+        &library("int/division.ledger"),
     ]);
     assert_eq!(code, 0, "{text}");
 }
@@ -140,6 +141,14 @@ fn the_derived_induction_checks() {
     let (code, text) = run(&["check", &library("int/induction.ledger")]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("ok   lemma Induction"), "{text}");
+}
+
+#[test]
+fn the_derived_division_checks() {
+    let (code, text) = run(&["check", &library("int/division.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Division"), "{text}");
+    assert!(text.contains("0 refused"), "{text}");
 }
 
 #[test]

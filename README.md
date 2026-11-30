@@ -5,14 +5,14 @@ produced it and the rows it read. The rule list is closed, and every convenience
 induction, transitive closure — is a `.ledger` file proved by that list.
 
 - `docs/shape.md` — the design: layers, primitives, the derivation policy, modules, the refusals
-- `lib/order.ledger`, `lib/int/induction.ledger`, `lib/rational.ledger`, `lib/zeta.ledger` — the
-  derived library
+- `lib/order.ledger`, `lib/int/induction.ledger`, `lib/rational.ledger`, `lib/zeta.ledger`,
+  `lib/int/division.ledger` — the derived library
 - `crates/` — `ast` (wire), `parse` (winnow), `modules` (where a file's module lives), `kernel`
   (sorts, substitution, rules, replay), `cli` (clap)
 - `tests/notes`, `tests/machinery`, `tests/refusals` — fixtures by the question they answer
 
 ```console
-$ cargo run -p cli -- check lib/order.ledger lib/int/induction.ledger lib/rational.ledger lib/zeta.ledger
+$ cargo run -p cli -- check lib/order.ledger lib/int/induction.ledger lib/rational.ledger lib/zeta.ledger lib/int/division.ledger
 lib/order.ledger: ok   def   Subset
 lib/order.ledger: ok   def   Le
 lib/order.ledger: ok   lemma Subset_refl
@@ -40,6 +40,13 @@ lib/rational.ledger: ok   lemma Half_between
 lib/rational.ledger: 9 checked, 0 refused
 lib/zeta.ledger: ok   lemma No_zero_with_real_part_above_one
 lib/zeta.ledger: 1 checked, 0 refused
+lib/int/division.ledger: ok   def   Nonneg
+lib/int/division.ledger: ok   lemma Division
+lib/int/division.ledger: ok   lemma No_small_multiple
+lib/int/division.ledger: ok   lemma Division_unique
+lib/int/division.ledger: ok   lemma Division_negative
+lib/int/division.ledger: ok   lemma Division_negative_unique
+lib/int/division.ledger: 6 checked, 0 refused
 
 $ cargo run -p cli -- structure tests/machinery/tree/main.ledger
 crate = main.ledger
