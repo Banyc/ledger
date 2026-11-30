@@ -106,7 +106,8 @@ step whose translation or certificate is missing. A file in the release set that
 
 ## Translation
 
-`Formula` and `Term` translate structurally:
+`Formula`, `Term`, and each of the three `Justification` forms translate structurally, from the
+elaborated tree the kernel handed the translation:
 
 | surface | Lean |
 | --- | --- |
@@ -115,31 +116,94 @@ step whose translation or certificate is missing. A file in the release set that
 | `all x in a: F` | `∀ x, x ∈ a → F` |
 | `some x in a: F` | `∃ x, x ∈ a ∧ F` |
 | `{}`, `{x in a: F}`, `power_set(a)` | `∅`, `{x ∈ a | F}`, `𝒫 a` |
-| `a | b`, `a & b`, `a - b` | `a ∪ b`, `a ∩ b`, `a \ b` |
-| `n`, `p/q`, `a i`, `i` | `(n : ℤ)`, `(p : ℚ) / q`, `(a : ℂ) * Complex.I`, `Complex.I` |
+| `Z`, `Rat`, `Real`, `Complex` | `Set.univ` at `Set ℤ`, `Set ℚ`, `Set ℝ`, `Set ℂ` |
+| `a \| b`, `a & b` | `a ∪ b`, `a ∩ b` |
+| `a - b` | `a \ b` when both sides are sets, `a - b` when both are numbers, the sort the elaboration unified deciding which |
+| `a + b`, `a * b` | `a + b`, `a * b` at the wider of the two sorts |
+| `n`, `p/q`, `i`, `p/q i` | `(n : ℤ)`, `(p : ℚ) / q`, `Complex.I`, `(p : ℚ) / q * Complex.I` |
 | `f(a, ...)` for a `symbol` or `def` | the same application, at the translated sorts |
 | `P(a, ...)` for a `predicate` or parameter | the same application to a `Prop`-valued function |
-| `sort` | `ℤ`, `ℚ`, `ℝ`, `ℂ`, `Set T`, `?n` as a metavariable |
+| `sort` | `ℤ`, `ℚ`, `ℝ`, `ℂ`, `Set T` |
 
-`?n` is a surface parameter whose sort the first use pins; in Lean it is an implicit type parameter
-on the generated declaration, solved by the translated body. It never appears in a user-visible
-position.
+Every coercion is written, not left to Lean. The surface's tower widens a literal by the sort the
+node ended at (`kernel/src/sort.rs`, `Sorts::embed`), so `x + 1` at `x : Real` emits `x + (1 : ℝ)`,
+and a `Rat` written where a `Complex` is stated emits `((p : ℚ) / q : ℂ)`. A literal's spelling never
+decides its Lean sort, and no numeric literal is emitted without its sort.
+
+The translation is injective at a fixed sort and commutes with `substitute` and `rename`
+(`kernel/src/subst.rs`). That is what makes `hypothesis`, `eq_refl` and `eq_subst` survive it: those
+rules compare structurally, and Lean's `exact`, `rfl` and `rw` compare up to definitional equality,
+so the translated step is accepted wherever the surface one was. The property is a test, not a hope
+(Acceptance).
+
+A declaration is more than a formula: `given n: F` becomes a Lean hypothesis, `let` is unfolded
+before translation like any other `def`, and `by Lemma(...)` becomes the Lean theorem with its
+premises applied in the cited order. A `Param::Predicate{arity 1}` is a binder `{P : T → Prop}` and
+an `arity 0` one is `{P : Prop}`, so `Induction(P/1)` keeps its schematic statement; the renaming
+`shape.md` §3 describes for a zero-argument instance is the same substitution the emitted term
+carries.
+
+`?n` is a parameter's sort before a use pins it. The elaboration resolves it or leaves it, and the
+translation emits the resolved sort; an unresolved `?n` becomes a type parameter `{α : Type}` and
+never sits under `<`, `+`, `-`, `*` or an oracle, because `Sorts::numeric` pins those to `Int`. A
+lemma whose `?n` stays unresolved is therefore emitted for every type, which is a stronger statement
+than the surface one and sound in that direction; no tactic may inspect `α`.
+
+## Rules and tactics
+
+`certify` has one function per rule, and each writes the step it names. The inferential rules are one
+term; the ones with a block or an oracle need the recipe below, and the recipe is the whole of what a
+reviewer has to doubt.
+
+| rule | emitted |
+| --- | --- |
+| `hypothesis(n)` | `exact h{n}` |
+| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses |
+| `eq_refl` | `rfl` |
+| `eq_subst(h, F)` | `rw [h]` on `F`, in whichever direction closes the goal |
+| `z_in` | `Set.mem_univ _` |
+| `set_ext` | `Set.ext` with both directions read off the two `all` facts |
+| `comprehend_in`, `comprehend_out` | `Set.mem_setOf_eq`, both directions |
+| `empty_elim` | `False.elim` on `Set.not_mem_empty` |
+| `duality` | `not_forall` and `not_exists`; the `¬∀` direction is the one that needs `Classical.not_not` |
+| `classical` | `Classical.byContradiction` |
+| `arith` | `omega` |
+| `rat_arith` | `linarith` over `ℚ`; `Complex.ext` and one `linarith` per coordinate over `ℂ` |
+| `well_ordering(k, bound)` | `Nat.find` over `n ↦ (n : ℤ) ∈ a`, the witness from `k`, `Classical.decPred` for the decidability `Nat.find` requires, and `omega` for `m < n || m = n` |
+| `intro`, `suppose`, `witness` | the block's opening line, emitted as the hypothesis it names |
+| `imply_intro`, `not_intro`, `all_intro`, `some_elim`, `or_elim` | one `have` per numbered step of the block, closing at what `kernel::rules::conclusion` requires |
+
+Every numbered step is a named `have`, because that is what maps a Lean error to a `.ledger` line:
+Lean's position is the emitted one and the name is the step number. `well_ordering` is classical and
+noncomputable. `rat_arith` over `ℂ` decides over `ℝ` on `Complex.re` and `Complex.im`, not over `ℚ`,
+so a certified complex step may hold where the rational-coordinate oracle refuses: that is the
+allowed direction, and it is the one place a tactic is deliberately stronger than the rule it
+replaces.
 
 ## Modules and use
 
-`mod` and `use` translate to Lean modules and imports, and the emitted tree mirrors the ledger tree:
+`mod` and `use` decide which files a `.ledger` file may name, and the emitted tree mirrors the ledger
+tree:
 
 | surface | Lean |
 | --- | --- |
-| `mod order;` in `dir/x.ledger` | `import Dir.X.Order` |
-| `use crate::order::Nonneg;` | `import Dir.X.Order` and a reference to `Order.Nonneg` |
+| `dir/x.ledger` | module `Dir.X`, emitted as `Dir/X.lean` |
+| `mod order;` in `dir/x.ledger` | `import Dir.X.Order`, for `dir/x/order.ledger` |
+| `use crate::order::Nonneg;` | `import` of the module that declares `Nonneg`, and citations written as that module's Lean name |
 | `use super::super::root::Ring;` | the same, resolved from the file's module path |
 
-The surface checker resolves the tree first (`crates/modules`), so the emitter never invents a path:
-a `use` that `ledger structure` refuses is refused before Lean runs. A generated Lean file carries
-one `import` per module its `use` lines reach, and the declaration names the imports bind are the
-same names the surface uses. `certify` checks the emitted module graph with Lean's own import
-resolution, so a missing module is a refusal, not a warning.
+The Lean module name is the file's path below the directory the verb is given, with `/` to `.`;
+the module tree is resolved by `crates/modules` from the same files, and every resolved `use` is
+emitted as the path of the file that provides the symbol, so the two names cannot drift. A `use`
+binds a short name in the surface and the emitted file refers to the symbol by its full Lean name;
+the short name is never emitted, and `crates/modules` refuses a `use` that names nothing before Lean
+runs.
+
+`check` never builds this tree: it is per file, and `mod` and `use` are declarations the replay does
+not see (`shape.md` §6). So `certify` resolves the tree itself, and a file no `mod` reaches is emitted
+as a module with no imports — which is what `lib/*.ledger` is, four files with no root and no `use`.
+`certify` then checks the emitted graph with Lean's own import resolution, so a missing module is a
+refusal, not a warning.
 
 ## Backend semantics
 
