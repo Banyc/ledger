@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Decl, Lemma, LemmaBody, PrimitiveId};
+use ast::{Decl, Lemma, PrimitiveId};
 use clap::ValueEnum;
 use kernel::{Kind, Report, primitives};
 
@@ -147,10 +147,11 @@ fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> Str
 /// The system an imported id names: the token before the `:` in the `source:` of the declaration it
 /// was declared under. A rule id names no lemma, so it is `None` and stays a primitive.
 fn system<'a>(known: &BTreeMap<&str, &'a Lemma>, id: &str) -> Option<&'a str> {
-    match &known.get(id)?.body {
-        LemmaBody::Import(source) | LemmaBody::Both { source, .. } => Some(&source.system),
-        LemmaBody::Proof(_) => None,
-    }
+    known
+        .get(id)?
+        .body
+        .source()
+        .map(|source| source.system.as_str())
 }
 
 /// The imports a lemma reaches, one group per system: `imported: 412 (mathlib 391, lean 21)` when

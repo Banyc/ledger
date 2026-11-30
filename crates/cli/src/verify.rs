@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use ast::{Decl, LemmaBody, Source};
+use ast::{Decl, Source};
 
 use crate::structure::{self, Failure};
 
@@ -93,11 +93,7 @@ fn unresolved_line(file: &str, line: usize, citation: &Source, reason: &str) -> 
 
 fn source(declaration: &Decl) -> Option<&Source> {
     match declaration {
-        Decl::Lemma(lemma) => match &lemma.body {
-            LemmaBody::Import(source) => Some(source),
-            LemmaBody::Both { source, .. } => Some(source),
-            LemmaBody::Proof(_) => None,
-        },
+        Decl::Lemma(lemma) => lemma.body.source(),
         Decl::Def(_) | Decl::Symbol(_) | Decl::Predicate(_) | Decl::Module(_) | Decl::Use(_) => {
             None
         }

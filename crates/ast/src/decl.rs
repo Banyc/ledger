@@ -144,6 +144,17 @@ pub enum LemmaBody {
     Both { proof: Proof, source: Source },
 }
 
+impl LemmaBody {
+    /// The citation this body carries, if it carries one: `Import` and `Both` do, `Proof` does not.
+    /// The one read of which bodies are attributed, so the audit and the verifier cannot disagree.
+    pub fn source(&self) -> Option<&Source> {
+        match self {
+            LemmaBody::Import(source) | LemmaBody::Both { source, .. } => Some(source),
+            LemmaBody::Proof(_) => None,
+        }
+    }
+}
+
 /// A parameter is a set or integer the caller supplies, or a predicate the caller supplies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Param {
