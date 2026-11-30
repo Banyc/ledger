@@ -93,6 +93,12 @@ fn source(declaration: &Decl) -> Option<&Source> {
     }
 }
 
+/// Whether one component of a citation's module path is one a path below the Lean root can hold: a
+/// component that is empty, or that carries a separator, would name a file outside that root.
+fn is_component(component: &str) -> bool {
+    !component.is_empty() && !component.contains(['/', '\\'])
+}
+
 /// A declaration name may hold dots, so every split of the identifier is a candidate module prefix;
 /// the longest that names a file holding the declaration is the citation. Only when none does is
 /// the reason chosen, and a split whose module path cannot be a file is why the run says so.
@@ -107,10 +113,7 @@ fn outcome(
         let module = &citation.identifier[..index];
         let declaration = &citation.identifier[index + 1..];
         let components: Vec<&str> = module.split('.').collect();
-        if let Some(component) = components
-            .iter()
-            .find(|component| component.is_empty() || **component == "..")
-        {
+        if let Some(component) = components.iter().find(|component| !is_component(component)) {
             invalid.get_or_insert_with(|| match *component {
                 "" => "a module path component is empty".to_owned(),
                 _ => format!("`{component}` is not a module path component"),

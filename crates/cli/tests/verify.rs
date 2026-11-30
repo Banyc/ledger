@@ -65,6 +65,44 @@ fn an_unreadable_lean_root_exits_2_with_the_reason() {
     assert!(text.contains("/nonexistent/lean"), "{text}");
 }
 
+/// A citation names a module path below the Lean root and nothing else: a component carrying a
+/// separator is refused, so no `source:` reads a declaration from a file outside that root.
+#[test]
+fn a_citation_cannot_name_a_file_outside_the_lean_root() {
+    let scratch = std::env::temp_dir().join(format!("ledger-verify-escape-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let lean = scratch.join("lean");
+    std::fs::create_dir_all(&lean).expect("a scratch Lean root");
+    let outside = scratch.join("outside");
+    std::fs::write(
+        outside.with_extension("lean"),
+        "theorem secret : True := trivial\n",
+    )
+    .expect("a declaration outside the Lean root");
+    let root = scratch.join("main.ledger");
+    let citation = format!("a/.{}.secret", outside.display());
+    std::fs::write(
+        &root,
+        format!("predicate Short\n\nlemma Escaping:\n  prove: Short\n  source: lean:{citation}\n"),
+    )
+    .expect("a tree whose citation walks out of the Lean root");
+    let (code, text) = run(&[
+        "verify",
+        &root.display().to_string(),
+        "--lean",
+        &lean.display().to_string(),
+    ]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "main.ledger:5: lean:{citation} does not resolve (no such file: `a/` is not a module \
+             path component)\ncited 1, resolved 0, unresolved 1, not-checkable 0\n"
+        )
+    );
+}
+
 /// The citation's position is the parser's, not a scan for the text `source:`: a clause written with
 /// a space before its colon, or beside `prove:`, is the clause, and the line is the line it is on.
 #[test]
