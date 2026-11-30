@@ -98,13 +98,46 @@ impl Primitive {
     }
 }
 
-/// A name a file adds to the enum: a symbol, whose signature is the sorts it reads; a predicate,
-/// whose arguments' sorts are; or an import, which reads no sort because it is a statement.
+/// A name a file adds to the enum: a symbol, a predicate, or an import, which reads no sort.
 pub struct Declared {
     pub id: Name,
     pub kind: Kind,
     /// The sorts a use must match, the result last; empty for an import.
     pub sorts: Vec<Sort>,
+    /// The Lean definition a `from:` clause names, when the declaration is backed by one.
+    pub from: Option<ast::Source>,
+}
+
+/// Where a declared name's meaning comes from, which `primitives --certify` counts apart: a symbol
+/// or predicate nothing defines, one a `from:` clause backs with a Lean definition, and a statement
+/// another system is trusted for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    Unbacked,
+    Backed,
+    Attributed,
+}
+
+impl Display for Trust {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Trust::Unbacked => f.pad("unbacked"),
+            Trust::Backed => f.pad("backed"),
+            Trust::Attributed => f.pad("attributed"),
+        }
+    }
+}
+
+impl Declared {
+    /// What the name's meaning rests on. An import is attributed whatever it says; a symbol or a
+    /// predicate is backed when a `from:` clause names its definition, and unbacked otherwise.
+    pub fn trust(&self) -> Trust {
+        match self.kind {
+            Kind::Imported => Trust::Attributed,
+            Kind::Symbol if self.from.is_some() => Trust::Backed,
+            Kind::Decision | Kind::Axiom | Kind::Symbol => Trust::Unbacked,
+        }
+    }
 }
 
 /// Every symbol, predicate and import the declarations declare, in name order.
@@ -116,17 +149,20 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 id: symbol.name.clone(),
                 kind: Kind::Symbol,
                 sorts: sorts_of(&symbol.sorts()),
+                from: symbol.from.clone(),
             }),
             Decl::Predicate(predicate) => Some(Declared {
                 id: predicate.name.clone(),
                 kind: Kind::Symbol,
                 sorts: sorts_of(&predicate.arguments),
+                from: predicate.from.clone(),
             }),
             Decl::Lemma(lemma) => match &lemma.body {
                 LemmaBody::Import(_) => Some(Declared {
                     id: lemma.name.clone(),
                     kind: Kind::Imported,
                     sorts: Vec::new(),
+                    from: None,
                 }),
                 LemmaBody::Proof(_) | LemmaBody::Both { .. } => None,
             },

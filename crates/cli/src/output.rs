@@ -182,6 +182,34 @@ fn kind(kind: Kind) -> &'static str {
     }
 }
 
+/// One file's names a `primitives --certify` run counts: each symbol, predicate and import with what
+/// its meaning rests on, a backed one naming the constant it abbreviates, then the three counts. A
+/// file with none of the three prints `nothing` for its counts.
+pub fn trust(file: &str, declared: &[primitives::Declared]) {
+    println!("{file}");
+    let mut counts = [0usize; 3];
+    for entry in declared {
+        let trust = entry.trust();
+        counts[match trust {
+            primitives::Trust::Unbacked => 0,
+            primitives::Trust::Backed => 1,
+            primitives::Trust::Attributed => 2,
+        }] += 1;
+        match &entry.from {
+            Some(source) => println!("  {}  {trust}: {source}", entry.id),
+            None => println!("  {}  {trust}", entry.id),
+        }
+    }
+    if counts == [0; 3] {
+        println!("  nothing");
+    } else {
+        println!(
+            "  unbacked: {}, backed: {}, attributed: {}",
+            counts[0], counts[1], counts[2]
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};

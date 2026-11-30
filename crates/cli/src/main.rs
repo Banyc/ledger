@@ -66,6 +66,12 @@ enum Command {
     Rules,
     Primitives {
         files: Vec<std::path::PathBuf>,
+        #[arg(
+            long,
+            help = "Print the pins and the unbacked, backed and attributed names, instead of the \
+                    registry: a name a `from:` backs is a definition, and an import is attributed"
+        )]
+        certify: bool,
     },
     Structure {
         root: std::path::PathBuf,
@@ -221,7 +227,10 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Command::Primitives { files } => {
+        Command::Primitives { files, certify } => {
+            if certify {
+                return certified(&files);
+            }
             for primitive in Primitive::ALL {
                 let reads: Vec<String> =
                     primitive.sorts().iter().map(ToString::to_string).collect();
@@ -343,6 +352,29 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+/// `primitives --certify`: the pins a run trusts, then each file's names and the count of each kind,
+/// so a tree of unbacked names and attributed statements cannot read as proved theorems.
+fn certified(files: &[std::path::PathBuf]) -> ExitCode {
+    let pin = match certify::lean::pin() {
+        Ok(pin) => pin,
+        Err(failure) => return fail(&failure.message()),
+    };
+    println!("lean: {}", pin.toolchain);
+    println!("mathlib: {}", pin.mathlib);
+    println!("translation: {}", certify::TRANSLATION_VERSION);
+    for file in files {
+        let declarations = match read(file) {
+            Ok(declarations) => declarations,
+            Err(message) => return fail(&message),
+        };
+        output::trust(
+            &file.display().to_string(),
+            &primitives::declared(&declarations),
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 /// One line of the trusted base, in the shape both halves of it print: the enum, then what a file
