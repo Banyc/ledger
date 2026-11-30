@@ -12,14 +12,18 @@ pub enum Failure {
 
 /// The tree of modules, one line per module, with what it imports under it.
 pub fn run(root: &Path) -> Result<String, Failure> {
-    let directory = root.parent().unwrap_or(Path::new(""));
+    // A root named without a directory is read beside itself, which is what an empty parent means.
+    let directory = root
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let name = root
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| Failure::Unreadable(format!("{}: not a file name", root.display())))?;
     let mut sources = Vec::new();
     let mut files = Vec::new();
-    walk(directory, &mut files);
+    walk(directory, &mut files).map_err(Failure::Unreadable)?;
     for file in files {
         let text = std::fs::read_to_string(&file)
             .map_err(|error| Failure::Unreadable(format!("{}: {error}", file.display())))?;
@@ -82,19 +86,39 @@ fn named(path: &UsePath) -> modules::Named {
     }
 }
 
-fn walk(directory: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
+/// Every `.ledger` file below `directory`. A directory that cannot be read is an error, not a
+/// shorter tree: a file behind it would otherwise be a file no `mod` reaches and no check sees.
+fn walk(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = std::fs::read_dir(directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    for entry in entries {
+        let path = entry
+            .map_err(|error| format!("{}: {error}", directory.display()))?
+            .path();
         if path.is_dir() {
-            walk(&path, found);
+            walk(&path, found)?;
         } else if path
             .extension()
             .is_some_and(|extension| extension == "ledger")
         {
             found.push(path);
         }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// An entry that is not a directory stands in for any directory the walk cannot open, so the
+    /// test reads the same on every host and needs no permission to fail.
+    #[test]
+    fn a_directory_the_walk_cannot_read_is_an_error() {
+        let file = std::env::temp_dir().join(format!("ledger-walk-{}", std::process::id()));
+        std::fs::write(&file, "").expect("a scratch file");
+        let mut found = Vec::new();
+        let error = super::walk(&file, &mut found).expect_err("a file is not a directory");
+        assert!(error.contains(&file.display().to_string()), "{error}");
+        assert!(found.is_empty());
+        std::fs::remove_file(&file).expect("the scratch file is gone");
     }
 }

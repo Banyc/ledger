@@ -5,10 +5,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn run(arguments: &[&str]) -> (i32, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_ledger"))
-        .args(arguments)
-        .output()
-        .expect("the binary runs");
+    run_in(None, arguments)
+}
+
+/// The same, from a chosen directory, for a verb whose argument is read relative to it.
+pub fn run_in(directory: Option<&Path>, arguments: &[&str]) -> (i32, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ledger"));
+    command.args(arguments);
+    if let Some(directory) = directory {
+        command.current_dir(directory);
+    }
+    let output = command.output().expect("the binary runs");
     let text = String::from_utf8_lossy(&output.stdout).into_owned()
         + &String::from_utf8_lossy(&output.stderr);
     (output.status.code().unwrap_or(-1), text)
