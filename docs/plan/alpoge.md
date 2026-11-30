@@ -14,7 +14,8 @@ numbers below are measured from both trees, not remembered:
 | --- | --- | --- | --- | --- |
 | `grh-compact` | 794 | 112,827 | 6,205 | “about 76,000 lines” |
 | `grh` | 803 | 477,124 | 17,406 | “about 300,000 lines, the readable edition” |
-| `src/Statements.lean`, `src/Main.lean` | 2 | 38 | 5 | identical in both |
+| `src/Statements.lean` | 1 | 16 | 0 | four `Prop`s; `RiemannHypothesis` is Mathlib's, defined in neither tree |
+| `src/Main.lean` | 1 | 22 | 5 | the five entry theorems, each one line from `New.*` |
 | Mathlib | — | ~1.5M | — | stubbed, as permitted |
 
 It is a rewriting of Alpöge's proof released five days after it: Alpöge announced on
