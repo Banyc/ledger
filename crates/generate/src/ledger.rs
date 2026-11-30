@@ -118,8 +118,9 @@ impl Report {
 const ATTRIBUTED: &str = "_attributed";
 
 /// The directory under `<out>` that names the system the tree comes from: every file, and the `mod`
-/// that reaches it, sits below it, so `<out>/main.ledger` reaches the whole development.
-const SYSTEM: &str = "lean";
+/// that reaches it, sits below it, so `<out>/main.ledger` reaches the whole development. It is also
+/// the token every `source:` carries, which is what `ledger verify` reads back.
+pub const SYSTEM: &str = "lean";
 
 /// The ledger name a Lean declaration is written under: a ledger name takes no dot, so each one is
 /// `_`. A name the parser would refuse is `None`, and the declaration is reported rather than mangled.
@@ -155,7 +156,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     };
     let mut planned: Vec<(PathBuf, String)> = Vec::with_capacity(modules.len());
     for (directory, names) in plan.wiring() {
-        let path = out.join(SYSTEM).join(&directory).join("mod.ledger");
+        let path = out.join(SYSTEM).join(&directory).join(wiring_file());
         let text = mod_file(&directory, &names);
         check(&path, &text)?;
         planned.push((path, text));
@@ -314,9 +315,14 @@ fn join(directory: &str, name: &str) -> String {
     }
 }
 
-/// The wiring file a directory holds: a file module written `mod.ledger` would be that file on a
-/// case-insensitive host, so a component named `mod` in any case is a name no file module may take.
+/// The stem of the wiring file a directory holds, which no file module may be named: `mod.ledger`
+/// is that file on a host that ignores case, so the stem is reserved in every case.
 const WIRING: &str = "mod";
+
+/// The one name the wiring file is written under, derived from the stem it reserves.
+fn wiring_file() -> String {
+    format!("{WIRING}.ledger")
+}
 
 /// The name one module component is written under, or `None` when no ledger name can carry it. A
 /// ledger keyword cannot be an identifier, and `mod` is a directory's wiring file, so each takes a

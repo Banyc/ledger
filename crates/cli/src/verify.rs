@@ -57,7 +57,7 @@ pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
             let (line, _) = sources.next().ok_or_else(|| {
                 Failure::Unreadable(format!("{file}: the citation has no `source:` line"))
             })?;
-            if citation.system != "lean" {
+            if citation.system != generate::SYSTEM {
                 not_checkable += 1;
                 continue;
             }
