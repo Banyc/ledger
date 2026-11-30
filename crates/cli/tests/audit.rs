@@ -114,6 +114,74 @@ fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
     );
 }
 
+/// The statements file declares the three symbols its four defs read and the three predicates that
+/// stand in for the character quantifier. `check` accepts an undeclared name in statement position,
+/// so only `primitives` notices a deleted declaration line.
+#[test]
+fn the_statements_declare_the_symbols_and_predicates_they_read() {
+    let file = assumption("statements.lean.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.ends_with("10 checked, 0 refused\n"),
+        "four defs and six declared symbols: {text}"
+    );
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let declared: std::collections::BTreeSet<&str> = text
+        .lines()
+        .filter(|line| line.contains("kind: symbol"))
+        .map(|line| line.split_whitespace().next().expect("an id"))
+        .collect();
+    let statements = [
+        "DirichletL",
+        "PrimitiveCharacter",
+        "PrincipalCharacter",
+        "Re",
+        "TrivialZero",
+        "riemannZeta",
+    ];
+    assert_eq!(
+        declared,
+        statements.into_iter().collect(),
+        "the statements declare what they read: {text}"
+    );
+}
+
+/// The five entry theorems are five imports and nothing else: no proof, no premise, and an audit
+/// line that names each one. A sixth lemma relating them would need a formula linking the five
+/// predicates, and no such formula is in this language.
+#[test]
+fn the_five_entry_theorems_are_five_imports() {
+    let file = assumption("main.lean.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.ends_with("10 checked, 0 refused\n"), "{text}");
+    let names = [
+        "riemannHypothesis",
+        "riemannZeta_eq_zero_re",
+        "LFunction_ne_zero_of_half_lt_re",
+        "LFunction_eq_zero_re",
+        "LFunction_eq_zero_re_of_isPrimitive",
+    ];
+    for name in names {
+        let line = format!("audit lemma {name}: {name}\n");
+        assert!(text.contains(&line), "{name} is audited as itself: {text}");
+    }
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let imported: std::collections::BTreeSet<&str> = text
+        .lines()
+        .filter(|line| line.contains("kind: imported"))
+        .map(|line| line.split_whitespace().next().expect("an id"))
+        .collect();
+    assert_eq!(
+        imported,
+        names.into_iter().collect(),
+        "five imports and no sixth: {text}"
+    );
+}
+
 /// The closed derivation's trust: the ten imports it attributes, and no built-in primitive and no
 /// premise of its own. The set is pinned, not the whole line, so the order the audit prints is its own.
 #[test]

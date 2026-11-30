@@ -9,6 +9,8 @@
 # audit line names the ten imports and no decision, no axiom, and no premise of its own. The
 # composition is proved here and nothing else is: each import's fidelity to the statement it cites
 # is the author's claim, checked outside the tree.
+# The five Lean citations name the compact edition of 25 November, the target the plan sets, with
+# the readable edition's declaration in the same comment where the two name it differently.
 
 predicate Short
 predicate Enough
@@ -21,25 +23,38 @@ predicate Criterion_met
 predicate One_sided
 predicate Rh
 
+# Theorem A: `Data.short_forms` of `New/Endgame/ShortAndEnough` in the compact edition. The
+# readable edition states it as two declarations of `New/Reduction/ShortAndEnough`,
+# `New.Data.span_short_integralRamified_eq_top` and `New.Data.indexLe_normalizedPoincare`.
 lemma Theorem_A:
   prove: Short
-  source: lean:Alpoege.RH.Short
+  source: lean:New.Endgame.ShortAndEnough.Data.short_forms
 
+# Theorem B: `Data.enough_forms` of `New/Endgame/ShortAndEnough` in the compact edition; the same
+# name in `New/Reduction/ShortAndEnough` in the readable one.
 lemma Theorem_B:
   prove: Enough
-  source: lean:Alpoege.RH.Enough
+  source: lean:New.Endgame.ShortAndEnough.Data.enough_forms
 
+# Theorem C: `Data.integral_forms_long` of `New/Endgame/LongForms` in the compact edition; the
+# readable edition has it at the same declaration name in `New/Determinant/Twist/LongForms`.
 lemma Theorem_C:
   prove: Long
-  source: lean:Alpoege.RH.Long
+  source: lean:New.Endgame.LongForms.Data.integral_forms_long
 
+# The zero-density estimate: `zero_density_quadTwist` of `Lib/Analytic/QuadraticTwist/ZeroFreeTwist`
+# in the compact edition. The readable edition states it with a different signature in
+# `Lib/Analytic/QuadraticTwist`; the count is the same fact, the arguments are not.
 lemma Zero_density_estimate:
   prove: Zero_density
-  source: lean:Alpoege.RH.ZeroDensity
+  source: lean:Lib.Analytic.QuadraticTwist.ZeroFreeTwist.zero_density_quadTwist
 
+# Landau's one-sided criterion: `entireL_ne_zero_of_primeError_le` of `New/Endgame/OneSidedCriterion`
+# in the compact edition. The readable edition states it as
+# `New.LFunction_ne_zero_of_primeRemainder_le` in `New/Reduction/Zeros/Criterion`.
 lemma Landau_criterion:
   prove: Criterion_met => One_sided
-  source: lean:Alpoege.RH.LandauCriterion
+  source: lean:New.Endgame.OneSidedCriterion.entireL_ne_zero_of_primeError_le
 
 lemma Main_inequality_from_ABC:
   prove: (Short && Enough) && Long => Deduction
