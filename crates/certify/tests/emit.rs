@@ -167,6 +167,43 @@ fn a_citation_applies_its_parameters_and_the_cited_premises() {
     assert!(text.contains("exact Base (b := b) (c := c) h2"), "{text}");
 }
 
+/// An argument the cited declaration does not name takes nothing out of the application, so the
+/// writer refuses it rather than writing a theorem application the citation does not ask for.
+#[test]
+fn a_citation_argument_must_name_a_distinct_parameter() {
+    let scratch = Scratch::new("citation-argument");
+    for (stem, cited, reason) in [
+        (
+            "stray",
+            "Nonneg_of_subset(Q = P(n))",
+            "Nonneg_of_subset has no parameter Q",
+        ),
+        (
+            "repeated",
+            "Nonneg_of_subset(P = P(n), P = P(n))",
+            "Nonneg_of_subset's parameter P is cited twice",
+        ),
+    ] {
+        let file = scratch.write(
+            &format!("{stem}.ledger"),
+            &format!(
+                "{FORWARD}\nlemma Strains(P/1):\n  prove: all v in {{n in Nonneg: P(n)}}: 0 < v || 0 = v\n  proof:\n    1. all v in {{n in Nonneg: P(n)}}: 0 < v || 0 = v by {cited}\n"
+            ),
+        );
+        let out = scratch.join(stem);
+        let failure = emit(&[file], &out).expect_err("the citation is refused");
+        let Failure::Refused(refusals) = &failure else {
+            panic!("a refusal, not {}", failure.message());
+        };
+        assert!(
+            refusals
+                .iter()
+                .any(|refusal| refusal.to_string().contains(reason)),
+            "{stem} must say `{reason}`: {refusals:?}"
+        );
+    }
+}
+
 #[test]
 fn two_runs_write_identical_bytes() {
     let scratch = Scratch::new("identical");

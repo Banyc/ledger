@@ -164,6 +164,16 @@ pub enum Param {
     Predicate { name: Name, arity: usize },
 }
 
+impl Param {
+    /// The name the parameter binds, whichever kind it is: the one a citation names.
+    pub fn name(&self) -> &str {
+        match self {
+            Param::Value(name) => name,
+            Param::Predicate { name, .. } => name,
+        }
+    }
+}
+
 /// A premise of a lemma, numbered from one so a step cites it the same way it cites a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Given {

@@ -1,7 +1,7 @@
 //! A lemma's Lean declaration: its binders and premises, then every numbered step as a named
 //! hypothesis, so a Lean message reads back to the step that failed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ast::{
@@ -398,12 +398,22 @@ impl Walk<'_> {
             .ok_or_else(|| format!("{lemma} is not a lemma"))?
             .params
             .clone();
+        // Each argument must name a distinct parameter: one it does not name takes nothing out.
+        let mut supplied = BTreeSet::new();
+        for argument in arguments {
+            if !params.iter().any(|param| param.name() == argument.param) {
+                return Err(format!("{lemma} has no parameter {}", argument.param));
+            }
+            if !supplied.insert(argument.param.clone()) {
+                return Err(format!(
+                    "{lemma}'s parameter {} is cited twice, and one parameter is one argument",
+                    argument.param
+                ));
+            }
+        }
         let mut parts = Vec::new();
         for param in &params {
-            let name = match param {
-                Param::Value(name) => name,
-                Param::Predicate { name, .. } => name,
-            };
+            let name = param.name();
             let elaborated = self.elaborated(lemma, name)?;
             let text = match arguments.iter().find(|argument| argument.param == *name) {
                 Some(argument) => self.argument(number, &elaborated, &argument.value)?,

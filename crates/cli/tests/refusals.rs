@@ -89,6 +89,10 @@ fn each_refusal_names_its_reason() {
             "only a zero- or one-argument predicate can be instantiated, not 2",
         ),
         (
+            "repeated_argument",
+            "Base's parameter a is cited twice, and one parameter is one argument",
+        ),
+        (
             "symbol_outside",
             "a symbol may be declared only in a file under `assumptions/` or `std/mathlib/`",
         ),

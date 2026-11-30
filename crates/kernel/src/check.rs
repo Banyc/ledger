@@ -232,11 +232,8 @@ impl Checker {
         };
         let mut declared = BTreeSet::new();
         for param in &lemma.params {
-            let name = match param {
-                ast::Param::Value(name) => name,
-                ast::Param::Predicate { name, .. } => name,
-            };
-            if !declared.insert(name.clone()) {
+            let name = param.name();
+            if !declared.insert(name.to_owned()) {
                 return Err(Refusal {
                     site: site.clone(),
                     reason: format!("{name} is a parameter twice, and a name is one thing"),
@@ -787,15 +784,18 @@ impl Checker {
         } = signature;
         let mut values = Vec::with_capacity(arguments.len());
         for argument in arguments {
-            let Some(param) = params.iter().find(|param| match param {
-                ast::Param::Value(name) => *name == argument.param,
-                ast::Param::Predicate { name, .. } => *name == argument.param,
-            }) else {
+            let Some(param) = params.iter().find(|param| param.name() == argument.param) else {
                 return Err(refused(format!(
                     "{lemma} has no parameter {}",
                     argument.param
                 )));
             };
+            if values.iter().any(|(supplied, _)| *supplied == param.name()) {
+                return Err(refused(format!(
+                    "{lemma}'s parameter {} is cited twice, and one parameter is one argument",
+                    param.name()
+                )));
+            }
             let value = match (&argument.value, param) {
                 (
                     ast::Value::Formula(Formula::Atom(Atom::Call(bare, args))),
