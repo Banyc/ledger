@@ -41,7 +41,7 @@ primitive list do not move.
 
 `lib/int/gcd.ledger` holds, in this order:
 
-- `def Divides(a, b) = some c in Z: b = a * c`.
+- `def Divides(a, b) = some k in Z: b = a * k`.
 - `def Combinations(a, b) = {k in Z: 0 < k && some m in Z: some n in Z: k = m * a + n * b}` — the
   textbook's Set S, its elements naming their own multipliers because the language has no pairs.
 - `def Is_gcd(a, b, d) = Divides(d, a) && Divides(d, b) && (all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d))`.
@@ -108,3 +108,5 @@ primitive list do not move.
   A file-to-file citation is the mechanism that would remove it.
 - Routed, not this train: `ast::Rule::ALL` orders `or_elim` before `AllIntro` while §2.4 lists it
   after `some_elim`, though `ALL` says it is the documentation's order.
+- `Divides`' binder was renamed `c` to `k` when `std/int/euclid.ledger` needed `Is_gcd`'s universal;
+  the two Bézout corollaries and Euclid's lemma are in `docs/inventory/euclid.md`.
