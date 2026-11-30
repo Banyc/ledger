@@ -1,0 +1,29 @@
+lemma Applied(a, b):
+  given 1: a = b
+  given 2: b = b
+  prove: (a = b) && (b = b)
+  proof:
+    3. (a = b) && (b = b) by and_intro(1, 2)
+
+lemma Applies(a, b):
+  given 1: a = b
+  given 2: b = b
+  prove: (a = b) && (b = b)
+  proof:
+    3. (a = b) && (b = b) by Applied(1, 2, a = a)
+
+lemma Every(P/1):
+  prove: all v in Z: P(v) => P(v)
+  proof:
+    1. all v in Z: P(v) => P(v) by all_intro
+      2. v in Z by intro
+      3. P(v) => P(v) by imply_intro
+        4. P(v) by suppose
+        5. P(v) by hypothesis(4)
+        end
+      end
+
+lemma Cites_every(P/1):
+  prove: all v in Z: P(v) => P(v)
+  proof:
+    1. all v in Z: P(v) => P(v) by Every(P = P(v))
