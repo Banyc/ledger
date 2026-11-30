@@ -68,6 +68,35 @@ impl Signatures {
     fn get(&self, lemma: &str, param: &str) -> Option<&Elaborated> {
         self.lemmas.get(lemma)?.get(param)
     }
+
+    /// Copy every lemma a used module wrote, so a citing file reads the cited declaration's sorts
+    /// as the file that declares it fixed them.
+    pub(super) fn absorb(&mut self, other: &Signatures) {
+        for (name, held) in &other.lemmas {
+            self.lemmas.insert(name.clone(), held.clone());
+        }
+    }
+
+    /// The signatures this module wrote for its own lemmas, without the ones it used: a file that
+    /// uses this module reads only what this module declares.
+    pub(super) fn only<'a>(&self, names: impl Iterator<Item = &'a str>) -> Signatures {
+        let mut held = BTreeMap::new();
+        for name in names {
+            if let Some(elaborated) = self.lemmas.get(name) {
+                held.insert(name.to_owned(), elaborated.clone());
+            }
+        }
+        Signatures { lemmas: held }
+    }
+}
+
+/// What one emitted file reads besides its declarations: the `.ledger` source its markers name, and
+/// the Lean name each imported name is spelled by.
+#[derive(Clone, Copy)]
+pub(super) struct File<'a> {
+    pub path: &'a Path,
+    pub lines: &'a SourceLines,
+    pub named: &'a BTreeMap<ast::Name, String>,
 }
 
 /// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed statement.
@@ -75,13 +104,12 @@ pub(super) fn lemma_text(
     env: &mut Env,
     sorts: &mut Sorts,
     lemma: &Lemma,
-    ledger: &Path,
-    lines: &SourceLines,
+    file: File<'_>,
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     let scope = bind_params(lemma, sorts);
     env.open_parameters(&lemma.params);
-    let translated = lemma_text_of(env, sorts, lemma, &scope, ledger, lines, signatures);
+    let translated = lemma_text_of(env, sorts, lemma, &scope, file, signatures);
     env.close_parameters();
     translated
 }
@@ -91,8 +119,7 @@ fn lemma_text_of(
     sorts: &mut Sorts,
     lemma: &Lemma,
     scope: &Scope,
-    ledger: &Path,
-    lines: &SourceLines,
+    file: File<'_>,
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     let mut walk = Walk {
@@ -103,10 +130,11 @@ fn lemma_text_of(
         statements: BTreeMap::new(),
         scopes: BTreeMap::new(),
         scope: scope.clone(),
-        ledger: ledger.to_path_buf(),
-        lines,
+        ledger: file.path.to_path_buf(),
+        lines: file.lines,
         lemma: lemma.name.clone(),
         signatures,
+        named: file.named,
     };
     let mut visible = BTreeMap::new();
     for (index, given) in lemma.given.iter().enumerate() {
@@ -186,11 +214,7 @@ fn lemma_text_of(
                         .and_then(|held| held.get(position).cloned().flatten())
                     {
                         Some(sort) => types.push(ctx.sort(&sort)?),
-                        None => {
-                            let type_name = format!("T_{name}_{position}");
-                            binders.push(format!("({{{type_name} : Type}})"));
-                            types.push(type_name);
-                        }
+                        None => types.push(ctx.fresh_sort()?),
                     }
                 }
                 if *arity == 0 {
@@ -213,8 +237,8 @@ fn lemma_text_of(
         format!(" {} ", parts.join(" "))
     };
 
-    let marker = match lines.header(&lemma.name) {
-        Some(number) => format!("{}\n", marker(ledger, number, 0)),
+    let marker = match file.lines.header(&lemma.name) {
+        Some(number) => format!("{}\n", marker(file.path, number, 0)),
         None => String::new(),
     };
     Ok(match proof {
@@ -238,8 +262,7 @@ struct Nesting<'a> {
     frame: &'a kernel::block::Frame,
 }
 
-/// The walk that writes a lemma's steps, in the replay's statement order and with the block scope
-/// `kernel::block` opens.
+/// The walk that writes a lemma's steps in the replay's order.
 struct Walk<'a> {
     env: &'a mut Env,
     sorts: &'a mut Sorts,
@@ -253,6 +276,8 @@ struct Walk<'a> {
     lines: &'a SourceLines,
     lemma: String,
     signatures: &'a mut Signatures,
+    /// The Lean name of each imported name, by the short name the file spells it with.
+    named: &'a BTreeMap<ast::Name, String>,
 }
 
 impl Walk<'_> {
@@ -282,6 +307,7 @@ impl Walk<'_> {
             return Err(format!("{primitive} reads one sort, and {reason}"));
         }
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.qualify(self.named);
         ctx.formula(held)
     }
 
@@ -421,7 +447,10 @@ impl Walk<'_> {
             };
             parts.push(format!("{name} := {text}"));
         }
-        let mut application = lemma.to_owned();
+        let mut application = match self.named.get(lemma) {
+            Some(qualified) => qualified.clone(),
+            None => lemma.to_owned(),
+        };
         for part in parts {
             application.push_str(&format!(" ({part})"));
         }
@@ -470,6 +499,7 @@ impl Walk<'_> {
             found => found,
         };
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.qualify(self.named);
         ctx.term(term, &at)
     }
 
@@ -512,6 +542,7 @@ impl Walk<'_> {
                 let mut recorded = Recorded::default();
                 translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
                 let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+                ctx.qualify(self.named);
                 let text = ctx.formula(body)?;
                 Ok(match hole {
                     Some(hole) => format!("fun {hole} => {text}"),
@@ -844,6 +875,7 @@ impl Walk<'_> {
             ));
         };
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.qualify(self.named);
         ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
     }
 
@@ -878,6 +910,7 @@ impl Walk<'_> {
             .term(term, self.sorts)
             .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))?;
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.qualify(self.named);
         ctx.term(term, &sort)
     }
 

@@ -475,3 +475,97 @@ fn a_set_difference_is_written_as_lean_set_difference() {
     let text = read(&out.join("difference.lean"));
     assert!(text.contains("x \\ y"), "{text}");
 }
+
+/// A `use` names a declaration another module writes: the citing file imports that module, spells
+/// the cited lemma by its namespace, and reads the parameter sorts the declaring module fixed.
+#[test]
+fn a_used_lemma_is_imported_and_qualified() {
+    let scratch = Scratch::new("used-lemma");
+    let root = scratch.write("main.ledger", "mod order;\nmod uses;\n");
+    scratch.write(
+        "order.ledger",
+        "lemma Positive(a):\n  given 1: 0 < a\n  prove: 0 < a\n  proof:\n    2. 0 < a by hypothesis(1)\n",
+    );
+    scratch.write(
+        "uses.ledger",
+        "use crate::order::Positive;\n\nlemma Cites:\n  prove: 0 < 1\n  proof:\n    1. 0 < 1 by arith\n    2. 0 < 1 by Positive(1, a = 1)\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[root], &out).expect("the tree emits");
+    let uses = read(&out.join("uses.lean"));
+    assert!(uses.contains("import order"), "{uses}");
+    assert!(
+        uses.contains("exact order.Positive (a := (1 : ℤ)) h1"),
+        "{uses}"
+    );
+}
+
+/// A `use` that names a `def` or a `predicate` binds it the same way: the definition is a macro the
+/// citing statement unfolds, and the predicate is a name the citing file spells by its namespace.
+#[test]
+fn a_used_def_and_predicate_are_bound() {
+    let scratch = Scratch::new("used-def");
+    // A predicate declaration is trusted, so it stands under `std/mathlib` or `assumptions`.
+    let root = scratch.write("std/mathlib/main.ledger", "mod lib;\nmod uses;\n");
+    scratch.write(
+        "std/mathlib/lib.ledger",
+        "def Divides(a, b) = some k in Z: b = a * k\n\npredicate Short : Int\n",
+    );
+    scratch.write(
+        "std/mathlib/uses.ledger",
+        "use crate::lib::Divides;\nuse crate::lib::Short;\n\nlemma Uses(a):\n  given 1: Divides(3, a)\n  given 2: Short(a)\n  prove: Short(a)\n  proof:\n    3. Short(a) by hypothesis(2)\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[root], &out).expect("the tree emits");
+    let uses = read(&out.join("uses.lean"));
+    assert!(uses.contains("import lib"), "{uses}");
+    assert!(uses.contains("lib.Short a"), "{uses}");
+}
+
+/// A predicate parameter no statement applies still becomes a binder: its one hole is a type
+/// parameter, written once and used by the parameter's type, not an unparenthesised `T_P_0` binder
+/// Lean refuses.
+#[test]
+fn an_unapplied_predicate_parameter_is_a_type_parameter() {
+    let scratch = Scratch::new("unapplied");
+    let file = scratch.write(
+        "unapplied.ledger",
+        "lemma Never(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("unapplied.lean"));
+    assert!(
+        text.contains("theorem Never {α0 : Type} {P : α0 → Prop}"),
+        "{text}"
+    );
+    assert!(!text.contains("T_P"), "{text}");
+}
+
+/// The cross-module tree through Lean: the citing file's import and qualified name are what Lean
+/// needs to read the used declaration. Ignored because Lean is a 5 GB build; run with
+/// `LEDGER_LEAN=<pin> cargo nextest run --run-ignored only -E 'test(cross_module)'`.
+#[test]
+#[ignore = "Lean is a 5 GB build; run with LEDGER_LEAN=<pin> and --run-ignored only"]
+fn a_cross_module_tree_is_accepted_by_lean() {
+    let scratch = Scratch::new("cross-module-lean");
+    let root = scratch.write("main.ledger", "mod order;\nmod uses;\n");
+    scratch.write(
+        "order.ledger",
+        "lemma Positive(a):\n  given 1: 0 < a\n  prove: 0 < a\n  proof:\n    2. 0 < a by hypothesis(1)\n",
+    );
+    scratch.write(
+        "uses.ledger",
+        "use crate::order::Positive;\n\nlemma Cites:\n  prove: 0 < 1\n  proof:\n    1. 0 < 1 by arith\n    2. 0 < 1 by Positive(1, a = 1)\n",
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&root),
+        out: Some(&out),
+        lean_root: None,
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .expect("Lean accepts the cross-module tree");
+}

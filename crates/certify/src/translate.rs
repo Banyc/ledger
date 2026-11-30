@@ -65,6 +65,8 @@ pub struct Ctx<'a> {
     sorts: &'a mut Sorts,
     recorded: &'a Recorded,
     collected: &'a mut Collected,
+    /// The Lean name of each imported name, by the short name the file spells it with.
+    named: Option<&'a BTreeMap<Name, String>>,
 }
 
 impl<'a> Ctx<'a> {
@@ -79,6 +81,21 @@ impl<'a> Ctx<'a> {
             sorts,
             recorded,
             collected,
+            named: None,
+        }
+    }
+
+    /// Spell an imported name by the module namespace that declares it, because the emitted file
+    /// imports that module and not the short name a `use` line binds.
+    pub fn qualify(&mut self, named: &'a BTreeMap<Name, String>) {
+        self.named = Some(named);
+    }
+
+    /// The name Lean reads: the qualified one for an imported name, the file's own otherwise.
+    fn spell(&self, name: &str) -> String {
+        match self.named.and_then(|named| named.get(name)) {
+            Some(qualified) => qualified.clone(),
+            None => name.to_owned(),
         }
     }
 
@@ -121,7 +138,7 @@ impl<'a> Ctx<'a> {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }
             Term::Apply(name, args) => {
-                let mut text = name.clone();
+                let mut text = self.spell(name);
                 for argument in args {
                     let sort = self.own(argument)?;
                     text.push_str(&format!(" {}", self.term(argument, &sort)?));
@@ -183,6 +200,13 @@ impl<'a> Ctx<'a> {
         }
         let own = self.own(term)?;
         Ok((own != *at && own.at_most(at)).then_some(own))
+    }
+
+    /// A type parameter for a sort the elaboration never fixed, for a binder whose type no
+    /// statement determines.
+    pub fn fresh_sort(&mut self) -> Result<String, String> {
+        let sort = self.sorts.fresh();
+        self.sort(&sort)
     }
 
     /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
@@ -261,7 +285,7 @@ impl<'a> Ctx<'a> {
             }
             Atom::Call(name, args) => {
                 let parameter = self.env.parameter(name);
-                let mut text = name.clone();
+                let mut text = self.spell(name);
                 for (position, argument) in args.iter().enumerate() {
                     let sort = self.own(argument)?;
                     if let Some(arity) = parameter {

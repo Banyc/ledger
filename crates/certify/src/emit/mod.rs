@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ast::{Decl, Name, Predicate, SortName, Symbol};
+use kernel::check;
 use kernel::env::{Env, Quiet, Recorded};
 use kernel::schedule;
 use kernel::sort::{Scope, Sorts};
@@ -20,6 +21,8 @@ use kernel::{Refusal, Site};
 
 use crate::translate::{Collected, Ctx};
 use crate::{Failure, Report, Request};
+
+use structure::Signatures;
 
 /// The prelude every emitted file imports: one opaque `Any` for the whole tree, and Mathlib, which is
 /// where `Set`, `ℂ`, `𝒫` and the Lean tactics came from. A copy of `Any` per file would be a second
@@ -53,6 +56,132 @@ struct Rooted {
     files: BTreeMap<String, Read>,
 }
 
+/// One declaration a file's `use` line names, and the Lean name it is read by there.
+struct Used<'a> {
+    short: String,
+    qualified: String,
+    declaration: &'a Decl,
+    module: modules::Module,
+}
+
+impl Rooted {
+    /// The Lean module a module is named by.
+    fn lean(&self, module: &modules::Module) -> String {
+        let path = self
+            .layout
+            .file_of(module)
+            .and_then(|file| self.files.get(file))
+            .map(|read| &read.path);
+        lean_name(module, &self.root, path)
+    }
+
+    /// The declarations a file's `use` lines name, with the Lean name each is read by: the target
+    /// module's namespace qualifies it, because the file that declares it wraps its declarations in
+    /// that namespace.
+    fn used(&self, path: &str) -> Result<Vec<Used<'_>>, Failure> {
+        let mut used = Vec::new();
+        for (short, resolved) in self.layout.imports(path) {
+            let file = self.layout.file_of(&resolved.module).ok_or_else(|| {
+                Failure::Refused(vec![refusal(
+                    short,
+                    &format!(
+                        "{} names no file, so `use` reaches no declaration",
+                        resolved.module
+                    ),
+                )])
+            })?;
+            let read = self.files.get(file).ok_or_else(|| {
+                Failure::Refused(vec![refusal(
+                    short,
+                    &format!("{} names a file the walk did not read", resolved.module),
+                )])
+            })?;
+            let declaration = read
+                .declarations
+                .iter()
+                .find(|declaration| declaration_name(declaration) == Some(resolved.symbol.as_str()))
+                .ok_or_else(|| {
+                    Failure::Refused(vec![refusal(
+                        short,
+                        &format!(
+                            "`use` names {short}, and {} declares no such name",
+                            resolved.module
+                        ),
+                    )])
+                })?;
+            used.push(Used {
+                short: short.clone(),
+                qualified: format!("{}.{}", self.lean(&resolved.module), resolved.symbol),
+                declaration,
+                module: resolved.module.clone(),
+            });
+        }
+        Ok(used)
+    }
+
+    /// Whether a module writes a file: one that declares nothing exports nothing.
+    fn emits(&self, module: &modules::Module) -> bool {
+        self.layout
+            .file_of(module)
+            .and_then(|file| self.files.get(file))
+            .is_some_and(|read| !read.declarations.is_empty())
+    }
+
+    /// Every module, a module a file `use`s before the file that uses it, so the citing file reads
+    /// the signature the declaring module wrote. A `use` cycle has no such order.
+    fn order(&self) -> Result<Vec<modules::Module>, Failure> {
+        let mut state: BTreeMap<modules::Module, u8> = BTreeMap::new();
+        let mut order = Vec::new();
+        for (module, _) in self.layout.modules() {
+            self.visit(module, &mut state, &mut order)?;
+        }
+        Ok(order)
+    }
+
+    fn visit(
+        &self,
+        module: &modules::Module,
+        state: &mut BTreeMap<modules::Module, u8>,
+        order: &mut Vec<modules::Module>,
+    ) -> Result<(), Failure> {
+        match state.get(module).copied() {
+            Some(1) => {
+                return Err(Failure::Refused(vec![refusal(
+                    &self.lean(module),
+                    "the `use` lines reach this module again, so no file is written before the one \
+                     that cites it",
+                )]));
+            }
+            Some(_) => return Ok(()),
+            None => {}
+        }
+        state.insert(module.clone(), 1);
+        let path = self
+            .layout
+            .file_of(module)
+            .expect("a module of the layout names a file");
+        for (_short, resolved) in self.layout.imports(path) {
+            if &resolved.module != module {
+                self.visit(&resolved.module, state, order)?;
+            }
+        }
+        state.insert(module.clone(), 2);
+        order.push(module.clone());
+        Ok(())
+    }
+}
+
+/// The name a declaration gives its file: what another file's `use` line reaches.
+fn declaration_name(declaration: &Decl) -> Option<&str> {
+    match declaration {
+        Decl::Def(def) => Some(def.name.as_str()),
+        Decl::Lemma(lemma) => Some(lemma.name.as_str()),
+        Decl::Symbol(symbol) => Some(symbol.name.as_str()),
+        Decl::Predicate(predicate) => Some(predicate.name.as_str()),
+        Decl::Module(_) | Decl::Use(_) => None,
+    }
+}
+
 /// Where each declaration and each numbered step starts in a `.ledger` file.
 #[derive(Default)]
 pub(super) struct SourceLines {
@@ -79,12 +208,13 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
     let mut texts: Vec<(PathBuf, String)> = Vec::new();
     for root in request.roots {
         let rooted = read_tree(root)?;
-        for (module, path) in rooted.layout.modules() {
-            let lean = lean_name(
-                module,
-                &rooted.root,
-                rooted.files.get(path).map(|read| &read.path),
-            );
+        let mut written: BTreeMap<modules::Module, Signatures> = BTreeMap::new();
+        for module in rooted.order()? {
+            let path = rooted
+                .layout
+                .file_of(&module)
+                .expect("a module the layout built names a file");
+            let lean = rooted.lean(&module);
             let target = out.join(lean.replace('.', "/")).with_extension("lean");
             if let Some(held) = total.insert(target.clone(), lean.clone()) {
                 return Err(Failure::Refused(vec![refusal(
@@ -100,8 +230,22 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 .files
                 .get(path)
                 .expect("the layout names a file the walk read");
-            let imports = imports(read, module);
-            texts.push((target, module_text(read, &lean, &imports)?));
+            // A module that declares nothing exports nothing, so it is not a file: an import of it
+            // would make Lean read a module whose name may differ only in case from a Mathlib one.
+            if read.declarations.is_empty() {
+                continue;
+            }
+            let used = rooted.used(path)?;
+            let mut imported = Signatures::default();
+            for entry in &used {
+                if let Some(held) = written.get(&entry.module) {
+                    imported.absorb(held);
+                }
+            }
+            let imports = imports(&rooted, &module, path, read);
+            let (text, own) = module_text(read, &lean, &imports, &used, imported)?;
+            written.insert(module, own);
+            texts.push((target, text));
         }
     }
     let prelude = out
@@ -130,15 +274,27 @@ fn write(target: &Path, text: &str) -> Result<(), Failure> {
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", target.display())))
 }
 
-/// The imports a module's file writes: the prelude, then the module of every `mod` it declares.
-fn imports(read: &Read, module: &modules::Module) -> Vec<String> {
+/// The imports a module's file writes: the prelude, the module of every `mod` it declares, and the
+/// module every `use` line names, because a file reads a used declaration from the module that
+/// declares it.
+fn imports(rooted: &Rooted, module: &modules::Module, path: &str, read: &Read) -> Vec<String> {
     let mut imports = vec![format!("import {PRELUDE_MODULE}")];
     for declaration in &read.declarations {
         let Decl::Module(child) = declaration else {
             continue;
         };
-        imports.push(format!("import {}", lean_path(&module.child(child))));
+        let child = module.child(child);
+        if rooted.emits(&child) {
+            imports.push(format!("import {}", rooted.lean(&child)));
+        }
     }
+    for (_short, resolved) in rooted.layout.imports(path) {
+        if rooted.emits(&resolved.module) {
+            imports.push(format!("import {}", rooted.lean(&resolved.module)));
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    imports.retain(|line| seen.insert(line.clone()));
     imports
 }
 
@@ -340,10 +496,20 @@ fn walk(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// One module's text: the namespace, its declarations in the replay's order, and the module's end.
-fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Failure> {
+/// One module's text and the sorts its own lemmas fixed.
+fn module_text(
+    read: &Read,
+    lean: &str,
+    imports: &[String],
+    used: &[Used],
+    imported: Signatures,
+) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
     let mut sorts = Sorts::default();
+    for entry in used {
+        check::import(&mut env, &mut sorts, &[entry.declaration])
+            .map_err(|reason| Failure::Refused(vec![refusal(&entry.short, &reason)]))?;
+    }
     let gated = kernel::check::gate(&read.declarations, &mut env, &read.path);
     let ordered = schedule::build(&read.declarations);
     let mut refused: Vec<Option<String>> = ordered.refused.clone();
@@ -355,7 +521,11 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
 
     let mut body = String::new();
     let mut refusals = Vec::new();
-    let mut signatures = structure::Signatures::default();
+    let mut signatures = imported;
+    let named: BTreeMap<Name, String> = used
+        .iter()
+        .map(|entry| (entry.short.clone(), entry.qualified.clone()))
+        .collect();
     // A declaration the schedule dropped sits at no sequence position, so its reason is reported here;
     // without this the run would write a tree the declaration is silently missing from.
     for (position, reason) in refused.iter().enumerate() {
@@ -380,8 +550,11 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
                 &mut env,
                 &mut sorts,
                 lemma,
-                &read.path,
-                &read.lines,
+                structure::File {
+                    path: &read.path,
+                    lines: &read.lines,
+                    named: &named,
+                },
                 &mut signatures,
             ),
             Decl::Symbol(symbol) => symbol_text(&mut sorts, symbol, read),
@@ -407,7 +580,13 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
         text.push_str(&body);
         text.push_str(&format!("\nend {lean}\n"));
     }
-    Ok(text)
+    let own = signatures.only(read.declarations.iter().filter_map(
+        |declaration| match declaration {
+            Decl::Lemma(lemma) => Some(lemma.name.as_str()),
+            _ => None,
+        },
+    ));
+    Ok((text, own))
 }
 
 fn symbol_text(sorts: &mut Sorts, symbol: &Symbol, read: &Read) -> Result<String, String> {

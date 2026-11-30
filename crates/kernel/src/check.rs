@@ -185,32 +185,30 @@ struct Opening<'a> {
     conclusion: Formula,
 }
 
+/// Bind what a file's `use` lines name: the declaration stands in as the file that holds it
+/// declared it, so a symbol stays trusted, an import stays attributed, and a definition stays a
+/// macro. The gate that admits a declaration ran in that declaration's own file.
+pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<(), String> {
+    for declaration in imported {
+        match declaration {
+            Decl::Def(def) => define(env, def, &Scope::default(), sorts, &mut Quiet)?,
+            Decl::Lemma(lemma) => env.register_lemma(lemma)?,
+            Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
+            Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
+            Decl::Module(_) | Decl::Use(_) => {}
+        }
+    }
+    Ok(())
+}
+
 struct Checker {
     env: Env,
     sorts: Sorts,
 }
 
 impl Checker {
-    /// Bind what a file's `use` lines name: the declaration stands in as the file that holds it
-    /// declared it, so a symbol stays trusted, an import stays attributed, and a definition stays a
-    /// macro. The gate that admits a declaration ran in that declaration's own file.
     fn import(&mut self, imported: &[&Decl]) -> Result<(), String> {
-        for declaration in imported {
-            match declaration {
-                Decl::Def(def) => define(
-                    &mut self.env,
-                    def,
-                    &Scope::default(),
-                    &mut self.sorts,
-                    &mut Quiet,
-                )?,
-                Decl::Lemma(lemma) => self.env.register_lemma(lemma)?,
-                Decl::Symbol(symbol) => self.env.declare_symbol(symbol)?,
-                Decl::Predicate(predicate) => self.env.declare_predicate(predicate)?,
-                Decl::Module(_) | Decl::Use(_) => {}
-            }
-        }
-        Ok(())
+        import(&mut self.env, &mut self.sorts, imported)
     }
 
     fn declaration(&mut self, declaration: &Decl, site: &Site) -> Result<(), Refusal> {
