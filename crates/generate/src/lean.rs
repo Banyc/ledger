@@ -1,7 +1,8 @@
 //! The Lean side read as declaration shapes: a module is a path below the tree root, and a
-//! declaration is a line at column 0 that says `theorem` or `lemma`, its name, and the binders
-//! before its top-level `:`. No Lean is parsed.
+//! declaration is a head at column 0 that says `theorem` or `lemma` behind its attributes and
+//! modifiers, its name, and the binders before its top-level `:`. No Lean is parsed.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// One Lean module: the components of its path below the root, and its declarations in the order
@@ -102,37 +103,223 @@ pub fn tree(root: &Path) -> Result<Vec<Module>, String> {
     Ok(modules)
 }
 
+/// A declaration's keyword: the ways a Lean file names something a citation can point at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Theorem,
+    Lemma,
+    Def,
+}
+
 /// Every declaration the text holds, in file order.
 pub(crate) fn declarations(text: &str) -> Vec<Declaration> {
+    let stripped = without_comments(text);
     let mut found = Vec::new();
-    let mut offset = 0;
-    for line in text.split_inclusive('\n') {
-        if let Some(name) = declared(line) {
-            let after = offset + (name.as_ptr() as usize - line.as_ptr() as usize) + name.len();
-            found.push(Declaration {
-                name: name.to_owned(),
-                binders: signature(&text[after..]),
-            });
+    for (kind, name, after) in heads(&stripped) {
+        if kind == Kind::Def {
+            continue;
         }
-        offset += line.len();
+        found.push(Declaration {
+            name,
+            binders: signature(&text[after..]),
+        });
     }
     found
 }
 
-/// The name a declaration line states, if the line is one: `theorem` or `lemma` at column 0, then
-/// whitespace, then a name that ends where Lean ends it.
-fn declared(line: &str) -> Option<&str> {
-    let rest = line
-        .strip_prefix("theorem")
-        .or_else(|| line.strip_prefix("lemma"))?;
-    if !rest.starts_with(char::is_whitespace) && !rest.is_empty() {
+/// Every declaration name the text holds, whatever its keyword: what a citation may point at in
+/// this file, read by the same scan `declarations` reads, so a name the generator cites is a name
+/// the verifier finds.
+pub fn declared_names(text: &str) -> BTreeSet<String> {
+    heads(&without_comments(text))
+        .into_iter()
+        .map(|(_, name, _)| name)
+        .collect()
+}
+
+/// Every declaration head the text holds, in file order: the keyword, the name, and the offset just
+/// past the name. `text` is a text whose comments are blanked, so a prose line inside a doc comment
+/// that begins `theorem` names nothing.
+fn heads(text: &str) -> Vec<(Kind, String, usize)> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        match head(text, at) {
+            Some((kind, name, after)) => {
+                found.push((kind, name, after));
+                at = next_line(bytes, after);
+            }
+            None => at = next_line(bytes, at),
+        }
+    }
+    found
+}
+
+/// The words that may stand between a line's first column and the keyword, so `protected theorem`
+/// and `public noncomputable lemma` are declarations and their names are read.
+const MODIFIERS: [&str; 8] = [
+    "private",
+    "protected",
+    "public",
+    "noncomputable",
+    "nonrec",
+    "partial",
+    "unsafe",
+    "scoped",
+];
+
+/// The declaration head that starts at `at`, a line's first column: the attributes and modifiers
+/// before the keyword, the keyword, and the name; an indented `theorem` is inside a proof.
+fn head(text: &str, at: usize) -> Option<(Kind, String, usize)> {
+    let bytes = text.as_bytes();
+    if bytes.get(at).is_none_or(u8::is_ascii_whitespace) {
         return None;
     }
-    let name = rest.trim_start();
-    let end = name
+    let mut i = at;
+    loop {
+        if bytes.get(i..)?.starts_with(b"@[") {
+            i = after_attribute(text, i)?;
+        } else {
+            let end = word_end(bytes, i);
+            let word = &text[i..end];
+            // A word ends where Lean ends it, so `theorem.` and `lemma)` are prose, not a keyword.
+            if !text[end..].starts_with(char::is_whitespace) {
+                return None;
+            }
+            if let Some(kind) = kind(word) {
+                let (name, after) = name_after(text, end)?;
+                return Some((kind, name, after));
+            }
+            if !MODIFIERS.contains(&word) {
+                return None;
+            }
+            i = end;
+        }
+        i = skip_whitespace(bytes, i)?;
+    }
+}
+
+/// The keyword a word states, if it is one.
+fn kind(word: &str) -> Option<Kind> {
+    match word {
+        "theorem" => Some(Kind::Theorem),
+        "lemma" => Some(Kind::Lemma),
+        "def" => Some(Kind::Def),
+        _ => None,
+    }
+}
+
+/// The name after a keyword that ends at `at`, and the offset just past it. A dot stays in the
+/// name, since Lean writes a namespaced declaration's full name.
+fn name_after(text: &str, at: usize) -> Option<(String, usize)> {
+    let rest = &text[at..];
+    let trimmed = rest.trim_start();
+    let end = trimmed
         .find(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '[' | '{'))
-        .unwrap_or(name.len());
-    Some(&name[..end])
+        .unwrap_or(trimmed.len());
+    let name = trimmed.get(..end).filter(|name| !name.is_empty())?;
+    Some((name.to_owned(), at + (rest.len() - trimmed.len()) + end))
+}
+
+/// The offset just past the `@[` attribute that starts at `at`, its brackets balanced, so an
+/// attribute written across two lines is one head and not a declaration on its own.
+fn after_attribute(text: &str, at: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut i = at + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'[' => depth += 1,
+            b']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The offset of the first byte at or after `at` that is not whitespace.
+fn skip_whitespace(bytes: &[u8], at: usize) -> Option<usize> {
+    let mut i = at;
+    while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+        i += 1;
+    }
+    (i < bytes.len()).then_some(i)
+}
+
+/// The offset just past the word that starts at `at`: letters, digits and `_`.
+fn word_end(bytes: &[u8], at: usize) -> usize {
+    let mut end = at;
+    while bytes
+        .get(end)
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    {
+        end += 1;
+    }
+    end
+}
+
+/// The offset of the line after the one holding `at`.
+fn next_line(bytes: &[u8], at: usize) -> usize {
+    match bytes
+        .get(at..)
+        .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
+    {
+        Some(offset) => at + offset + 1,
+        None => bytes.len(),
+    }
+}
+
+/// The text with every comment blanked to spaces, its newlines kept, so an offset in the result is
+/// the same offset in the text: `--` to the end of its line, and a `/- … -/` block, which Lean
+/// nests. A doc comment's prose is a line no reader of the tree takes for a declaration.
+fn without_comments(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut blanked = vec![b' '; bytes.len()];
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            blanked[i] = b'\n';
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(b"--") {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i..].starts_with(b"/-") {
+            let mut depth = 0usize;
+            while i < bytes.len() {
+                if bytes[i..].starts_with(b"/-") {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i..].starts_with(b"-/") {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    if bytes[i] == b'\n' {
+                        blanked[i] = b'\n';
+                    }
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        blanked[i] = bytes[i];
+        i += 1;
+    }
+    String::from_utf8(blanked).expect("a blanked copy of UTF-8 is UTF-8")
 }
 
 /// The binders of one declaration, from the end of its name to its top-level `:`. A binder whose

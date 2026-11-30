@@ -11,7 +11,7 @@ use crate::structure::{self, Failure};
 
 /// What a file, or a module's subtree, proves and attributes. Attribution is counted per system,
 /// because an import is worth exactly the system its `source:` names.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Totals {
     proved: usize,
     systems: BTreeMap<String, usize>,
@@ -67,44 +67,37 @@ fn totals(declarations: &[Decl]) -> Totals {
     }
 }
 
-/// One line per file, then one per module over its subtree, then the tree total.
+/// One line per file, then one per module over its subtree, then the tree total. A module's subtree
+/// is its own totals added to each ancestor's, so a tree of thousands of modules costs one walk up
+/// per module rather than one walk over every module per module.
 pub fn run(root: &Path) -> Result<String, Failure> {
     let tree = structure::tree(root)?;
     let mut text = String::new();
     let mut by_module: BTreeMap<Module, Totals> = BTreeMap::new();
+    let mut subtree: BTreeMap<Module, Totals> = BTreeMap::new();
+    let mut whole = Totals::default();
     for (module, file) in tree.layout.modules() {
         let totals = totals(tree.declarations(module));
         text.push_str(&format!("{file}: {}\n", totals.line()));
+        whole.add(&totals);
+        subtree.insert(module.clone(), totals.clone());
         by_module.insert(module.clone(), totals);
     }
-    let mut whole = Totals::default();
-    for module in by_module.keys() {
+    for (module, totals) in &by_module {
+        let mut parent = module.parent();
+        while let Some(current) = parent {
+            if let Some(above) = subtree.get_mut(&current) {
+                above.add(totals);
+            }
+            parent = current.parent();
+        }
+    }
+    for (module, totals) in &subtree {
         if module.is_root() {
             continue;
         }
-        let mut subtree = Totals::default();
-        for (candidate, totals) in &by_module {
-            if within(candidate, module) {
-                subtree.add(totals);
-            }
-        }
-        text.push_str(&format!("{module}: {}\n", subtree.line()));
-    }
-    for totals in by_module.values() {
-        whole.add(totals);
+        text.push_str(&format!("{module}: {}\n", totals.line()));
     }
     text.push_str(&format!("tree: {}\n", whole.line()));
     Ok(text)
-}
-
-/// Whether `module` is `ancestor` or below it.
-fn within(module: &Module, ancestor: &Module) -> bool {
-    let mut candidate = Some(module.clone());
-    while let Some(current) = candidate {
-        if &current == ancestor {
-            return true;
-        }
-        candidate = current.parent();
-    }
-    false
 }

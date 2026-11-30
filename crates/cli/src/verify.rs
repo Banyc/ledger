@@ -32,11 +32,7 @@ enum Outcome {
 pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
     std::fs::read_dir(lean)
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", lean.display())))?;
-    let root = if root.is_dir() {
-        root.join("main.ledger")
-    } else {
-        root.to_path_buf()
-    };
+    let root = structure::root_file(root);
     let tree = structure::tree(&root)?;
     let directory = root
         .parent()
@@ -144,7 +140,7 @@ fn outcome(
             .with_extension("lean");
         if !cache.contains_key(&path) {
             let names = match std::fs::read_to_string(&path) {
-                Ok(text) => Some(declarations(&text)),
+                Ok(text) => Some(generate::lean::declared_names(&text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(error) => {
                     return Err(Failure::Unreadable(format!("{}: {error}", path.display())));
@@ -164,23 +160,4 @@ fn outcome(
         None if file_found => Outcome::NoDeclaration,
         None => Outcome::NoFile,
     })
-}
-
-fn declarations(text: &str) -> BTreeSet<String> {
-    text.lines()
-        .filter_map(|line| {
-            let line = line.trim_start();
-            let rest = ["theorem", "lemma", "def"]
-                .into_iter()
-                .find_map(|keyword| line.strip_prefix(keyword))
-                .filter(|rest| rest.starts_with(char::is_whitespace))?
-                .trim_start();
-            let end = rest
-                .find(|character: char| {
-                    character.is_whitespace() || matches!(character, ':' | '(' | '{' | '[')
-                })
-                .unwrap_or(rest.len());
-            (end > 0).then(|| rest[..end].to_owned())
-        })
-        .collect()
 }

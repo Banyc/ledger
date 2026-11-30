@@ -106,10 +106,11 @@ fn the_emitted_tree_is_one_tree() {
     std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
 }
 
-/// A Lean tree that would emit two files for one module writes them, and the structure check refuses
-/// the tree, so the run fails rather than reporting a tree a reader cannot reach.
+/// Lean writes `Foo.lean` beside `Foo/Bar.lean`, so one `mod Foo;` cannot reach both: the file
+/// takes the `_` and the tree reaches every module, since a directory cannot be renamed for a file
+/// that sits beside it.
 #[test]
-fn a_tree_that_cannot_be_one_fails_the_run() {
+fn a_file_and_a_directory_of_one_name_are_both_reached() {
     let root = std::env::temp_dir().join(format!("ledger-gen-both-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let lean = root.join("lean");
@@ -128,9 +129,72 @@ fn a_tree_that_cannot_be_one_fails_the_run() {
         "--out",
         &out.display().to_string(),
     ]);
-    assert_eq!(code, 1, "{text}");
-    assert!(text.contains("finds both"), "{text}");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        "4 mod units, 2 files, 2 declarations, all attributed, 0 skipped\n"
+    );
+    let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
+    assert_eq!(
+        wiring,
+        "# The modules of lean: one `mod` per file and directory below it.\nmod New;\nmod New_;\n"
+    );
+    let (code, text) = run(&["structure", &out.join("main.ledger").display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("crate::lean::New = lean/New/mod.ledger")
+            && text.contains("crate::lean::New_ = lean/New_.ledger"),
+        "{text}"
+    );
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// A Mathlib-shaped tree: a doc comment whose prose reaches the first column and begins `theorem`,
+/// an attribute on the line before its keyword, `protected` and `public` modifiers, a unicode name,
+/// and a module named after a keyword beside a directory of its own name.
+#[test]
+fn a_mathlib_tree_is_generated_and_verified() {
+    let out = scratch("gen-mathlib");
+    let lean = tree("machinery/mathlib");
+    let (code, text) = run(&["gen", "--lean", &lean, "--out", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("skipped Rat: mul_lt_l₀' (not a ledger name)\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "7 mod units, 4 files, 9 declarations, all attributed, 1 skipped: 1 not a ledger name"
+        ),
+        "{text}"
+    );
+    let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
+    assert_eq!(
+        wiring,
+        concat!(
+            "# The modules of lean: one `mod` per file and directory below it.\n",
+            "mod Rat_;\nmod Rat__;\nmod Set;\nmod Set_;\n",
+        )
+    );
+    let rat = std::fs::read_to_string(out.join("lean/Rat__.ledger")).expect("the keyword module");
+    assert_eq!(rat.matches("  source: lean:Rat.").count(), 6, "{rat}");
+    assert!(rat.contains("predicate mul_lt_l₀ : Real\n"), "{rat}");
+    assert!(
+        rat.contains("source: lean:Rat.Rat.ofInt_zero\n")
+            && rat.contains("source: lean:Rat.hidden\n"),
+        "{rat}"
+    );
+    assert!(
+        !rat.contains("is a keyword") && !rat.contains("not_a_declaration"),
+        "{rat}"
+    );
+    let (code, text) = run(&["verify", &out.display().to_string(), "--lean", &lean]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(text, "cited 9, resolved 9, unresolved 0, not-checkable 0\n");
+    let (code, text) = run(&["structure", &out.join("main.ledger").display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(text.lines().count(), 8, "{text}");
+    std::fs::remove_dir_all(out.parent().expect("a parent")).expect("the scratch tree is gone");
 }
 
 #[test]

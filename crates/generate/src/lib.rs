@@ -2,7 +2,7 @@
 //! `theorem` or `lemma`, its predicate carrying the binder sorts. Nothing reads a proof or invents
 //! a name: a module path and a declaration name come from the file they sit in.
 
-mod lean;
+pub mod lean;
 mod ledger;
 #[cfg(test)]
 mod tests;

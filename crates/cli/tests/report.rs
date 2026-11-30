@@ -139,6 +139,16 @@ fn an_unparsable_file_exits_2_with_the_reason() {
     assert!(text.contains("main.ledger:"), "{text}");
 }
 
+/// `report` takes the root `verify` takes: a directory is the `main.ledger` it holds, resolved by
+/// one rule rather than one per verb.
+#[test]
+fn a_directory_root_is_the_crate_root_it_holds() {
+    let directory = tree("machinery/assumptions/report/proved");
+    let (code, text) = run(&["report", &directory]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(text, report("proved"));
+}
+
 /// A tree that cannot be a tree is refused by the same walk `structure` uses, not counted as one.
 #[test]
 fn a_tree_that_cannot_be_one_is_refused_like_structure() {

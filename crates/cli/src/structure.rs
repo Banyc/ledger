@@ -28,9 +28,20 @@ impl Tree {
     }
 }
 
+/// The root a verb reads: a directory is the `main.ledger` it holds, and a file is itself, so
+/// `verify` and `report` do not each decide which file is the root.
+pub fn root_file(root: &Path) -> PathBuf {
+    if root.is_dir() {
+        root.join("main.ledger")
+    } else {
+        root.to_path_buf()
+    }
+}
+
 /// The tree `root` names, by the one walk: `structure` prints it and `report` counts it, so a file
 /// either verb reaches is the same file.
 pub fn tree(root: &Path) -> Result<Tree, Failure> {
+    let root = &root_file(root);
     // A root named without a directory is read beside itself, which is what an empty parent means.
     let directory = root
         .parent()

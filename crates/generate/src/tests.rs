@@ -43,6 +43,23 @@ fn a_declaration_is_a_keyword_at_column_zero_and_a_name() {
 }
 
 #[test]
+fn an_attribute_a_modifier_and_a_comment_do_not_hide_a_declaration() {
+    let text = concat!(
+        "/-- A prose line at the first column is not a declaration:\n",
+        "theorem is a word, and so is a `lemma` that ends a line.\n",
+        "-/\n",
+        "@[simp]\n",
+        "theorem attributed : True := trivial\n",
+        "@[simp, norm_cast] protected lemma modified : True := trivial\n",
+        "public noncomputable theorem exposed : True := trivial\n",
+        "/- an outer /- nested -/ block, and its theorem is prose -/\n",
+        "-- theorem commented_out : True := trivial\n",
+        "theorem real : True := trivial\n",
+    );
+    assert_eq!(names(text), ["attributed", "modified", "exposed", "real"]);
+}
+
+#[test]
 fn a_dotted_name_is_written_with_an_underscore() {
     assert_eq!(
         mapped("New.zeros_on_line").as_deref(),
@@ -376,63 +393,80 @@ fn a_module_named_like_a_ledger_keyword_takes_a_trailing_underscore() {
     let root = std::env::temp_dir().join(format!("ledger-gen-keyword-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let lean = root.join("lean");
-    std::fs::create_dir_all(lean.join("Rat")).expect("a scratch tree");
-    for module in ["Int", "Rat", "Real", "Complex", "Set"] {
+    std::fs::create_dir_all(lean.join("Complex")).expect("a scratch tree");
+    for module in ["Int", "Rat", "Set"] {
         std::fs::write(
             lean.join(format!("{module}.lean")),
             format!("lemma {module}_decl : True := trivial\n"),
         )
         .expect("the module");
     }
-    std::fs::write(lean.join("Rat/Sub.lean"), "lemma sub : True := trivial\n")
-        .expect("a module below a keyword directory");
+    std::fs::write(
+        lean.join("Complex/Sub.lean"),
+        "lemma sub : True := trivial\n",
+    )
+    .expect("a module below a keyword directory");
     let out = root.join("assumptions");
     let report = emit(&lean, &out).expect("the tree is emitted");
+    assert_eq!(report.files, 4);
+    let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
+    assert_eq!(
+        wiring,
+        concat!(
+            "# The modules of lean: one `mod` per file and directory below it.\n",
+            "mod Complex_;\nmod Int;\nmod Rat_;\nmod Set;\n",
+        )
+    );
+    for (file, cited) in [
+        ("lean/Complex_/Sub.ledger", "lean:Complex.Sub.sub"),
+        ("lean/Int.ledger", "lean:Int.Int_decl"),
+        ("lean/Rat_.ledger", "lean:Rat.Rat_decl"),
+        ("lean/Set.ledger", "lean:Set.Set_decl"),
+    ] {
+        let text = std::fs::read_to_string(out.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {error}"));
+        assert!(text.contains(&format!("source: {cited}")), "{file}: {text}");
+    }
+    let nested =
+        std::fs::read_to_string(out.join("lean/Complex_/mod.ledger")).expect("below Complex");
+    assert!(nested.ends_with("mod Sub;\n"), "{nested}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+/// Two modules that want one ledger name, and a module named `Mod`, which would be the wiring file
+/// a directory holds on a host that ignores case: each takes another `_`, so the tree is written
+/// and every file is reached, where a refusal would leave a Lean tree no tree could hold.
+#[test]
+fn a_name_another_entry_holds_takes_another_underscore() {
+    let root = scratch("escaped-collide");
+    for module in ["Mod", "Mod_", "Rat", "Rat_"] {
+        std::fs::write(
+            root.join(format!("lean/{module}.lean")),
+            format!("lemma {module}_decl : True := trivial\n"),
+        )
+        .expect("the module");
+    }
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     assert_eq!(report.files, 6);
     let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
     assert_eq!(
         wiring,
         concat!(
             "# The modules of lean: one `mod` per file and directory below it.\n",
-            "mod Complex_;\nmod Int;\nmod Rat_;\nmod Real_;\nmod Set;\n",
+            "mod Mod_;\nmod Mod__;\nmod New;\nmod Rat_;\nmod Rat__;\nmod Statements;\n",
         )
     );
     for (file, cited) in [
-        ("lean/Complex_.ledger", "lean:Complex.Complex_decl"),
-        ("lean/Int.ledger", "lean:Int.Int_decl"),
+        ("lean/Mod_.ledger", "lean:Mod.Mod_decl"),
+        ("lean/Mod__.ledger", "lean:Mod_.Mod__decl"),
         ("lean/Rat_.ledger", "lean:Rat.Rat_decl"),
-        ("lean/Real_.ledger", "lean:Real.Real_decl"),
-        ("lean/Set.ledger", "lean:Set.Set_decl"),
-        ("lean/Rat_/Sub.ledger", "lean:Rat.Sub.sub"),
+        ("lean/Rat__.ledger", "lean:Rat_.Rat__decl"),
     ] {
         let text = std::fs::read_to_string(out.join(file))
             .unwrap_or_else(|error| panic!("{file}: {error}"));
         assert!(text.contains(&format!("source: {cited}")), "{file}: {text}");
     }
-    let nested = std::fs::read_to_string(out.join("lean/Rat_/mod.ledger")).expect("below Rat");
-    assert!(nested.ends_with("mod Sub;\n"), "{nested}");
-    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
-}
-
-/// Two entries whose names are the same after the escape would be reached by one `mod` line, so the
-/// tree is refused instead of one file overwriting the other.
-#[test]
-fn two_entries_that_share_a_name_after_the_escape_are_refused() {
-    let root = scratch("escaped-collide");
-    std::fs::write(root.join("lean/Rat.lean"), "lemma rat : True := trivial\n")
-        .expect("the module");
-    std::fs::write(root.join("lean/Rat_.lean"), "lemma rat : True := trivial\n")
-        .expect("the module");
-    let out = root.join("assumptions");
-    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
-    assert!(
-        failure
-            .message()
-            .contains("one `mod` line cannot reach both"),
-        "{}",
-        failure.message()
-    );
-    assert!(!out.exists(), "nothing is written");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 

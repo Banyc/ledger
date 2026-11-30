@@ -2,7 +2,7 @@
 //! one root, and the pair of declarations that attributes one Lean declaration -- a `predicate`
 //! standing in for its statement and an `import` citing it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
@@ -144,6 +144,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
         )));
     }
     let modules = lean::tree(root).map_err(Failure::Unreadable)?;
+    let plan = Plan::build(&modules)?;
     let mut report = Report {
         modules: 1,
         files: 0,
@@ -153,7 +154,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
         skipped: Vec::new(),
     };
     let mut planned: Vec<(PathBuf, String)> = Vec::with_capacity(modules.len());
-    for (directory, names) in wiring(&modules)? {
+    for (directory, names) in plan.wiring() {
         let path = out.join(SYSTEM).join(&directory).join("mod.ledger");
         let text = mod_file(&directory, &names);
         check(&path, &text)?;
@@ -162,7 +163,7 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     }
     for module in &modules {
         let file = file_of(module)?;
-        let path = out.join(SYSTEM).join(named(module)?);
+        let path = out.join(SYSTEM).join(plan.path(module));
         check(&path, &file.text)?;
         planned.push((path, file.text));
         report.files += 1;
@@ -181,59 +182,153 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     Ok(report)
 }
 
-/// The `mod` wiring of the whole tree: every directory below `<out>/lean`, against the names of the
-/// files and directories below it, in path order. A name no component can carry, or two entries
-/// that would share one name, refuses the tree rather than emitting a file nothing reaches.
-fn wiring(modules: &[Module]) -> Result<BTreeMap<String, Vec<String>>, Failure> {
-    let mut below: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for module in modules {
-        let mut directory: Vec<String> = Vec::new();
-        for component in &module.components {
-            let name = name_of(module, component)?;
-            let key = directory.join("/");
-            let entries = below.entry(key.clone()).or_default();
-            match entries.get(&name) {
-                Some(existing) if existing != component => {
-                    return Err(Failure::Refused(format!(
-                        "{}: `{component}` and `{existing}` below `{key}` are both written \
-                         `{name}`, so one `mod` line cannot reach both",
-                        module.path()
-                    )));
-                }
-                Some(_) => {}
-                None => {
-                    entries.insert(name.clone(), component.clone());
-                }
-            }
-            directory.push(name);
-        }
-    }
-    Ok(below
-        .into_iter()
-        .map(|(directory, names)| (directory, names.into_keys().collect()))
-        .collect())
+/// The ledger name of every file and directory below the Lean root: two entries in a directory
+/// cannot share one, so the file beside a directory of its own name takes a trailing `_`.
+struct Plan {
+    /// every directory below the root, keyed by its Lean path
+    directories: BTreeMap<String, Vec<Entry>>,
 }
+
+struct Entry {
+    component: String,
+    is_dir: bool,
+    name: String,
+}
+
+impl Plan {
+    fn build(modules: &[Module]) -> Result<Plan, Failure> {
+        let mut found: BTreeMap<String, BTreeSet<(bool, String)>> = BTreeMap::new();
+        for module in modules {
+            let mut directory = String::new();
+            let last = module.components.len() - 1;
+            for (at, component) in module.components.iter().enumerate() {
+                found
+                    .entry(directory.clone())
+                    .or_default()
+                    .insert((at < last, component.clone()));
+                directory = join(&directory, component);
+            }
+        }
+        let mut directories = BTreeMap::new();
+        for (directory, entries) in found {
+            directories.insert(directory.clone(), names(&directory, entries)?);
+        }
+        Ok(Plan { directories })
+    }
+
+    /// The ledger name of one entry of `directory`.
+    fn name(&self, directory: &str, component: &str, is_dir: bool) -> &str {
+        let entries = self
+            .directories
+            .get(directory)
+            .unwrap_or_else(|| panic!("`{directory}` is a directory of the tree"));
+        entries
+            .iter()
+            .find(|entry| entry.component == component && entry.is_dir == is_dir)
+            .unwrap_or_else(|| panic!("`{component}` is an entry of `{directory}`"))
+            .name
+            .as_str()
+    }
+
+    /// The path one module's file is written at, under the names its directory gave it. The `.lean`
+    /// is replaced, not the last extension: a module `Main.v2` and a module `Main` are two files.
+    fn path(&self, module: &Module) -> PathBuf {
+        let mut path = PathBuf::new();
+        let mut directory = String::new();
+        let last = module.components.len() - 1;
+        for (at, component) in module.components.iter().enumerate() {
+            let name = self.name(&directory, component, at < last);
+            if at < last {
+                path.push(name);
+            } else {
+                path.push(format!("{name}.ledger"));
+            }
+            directory = join(&directory, component);
+        }
+        path
+    }
+
+    /// The ledger path of the directory whose Lean path is `directory`.
+    fn directory_path(&self, directory: &str) -> String {
+        let mut path = String::new();
+        let mut below = String::new();
+        for component in directory.split('/').filter(|part| !part.is_empty()) {
+            path = join(&path, self.name(&below, component, true));
+            below = join(&below, component);
+        }
+        path
+    }
+
+    /// Every directory below `<out>/lean`, against the names of the files and directories below it.
+    fn wiring(&self) -> BTreeMap<String, Vec<String>> {
+        self.directories
+            .keys()
+            .map(|directory| {
+                let entries = self
+                    .directories
+                    .get(directory)
+                    .expect("a directory the map holds");
+                (
+                    self.directory_path(directory),
+                    entries.iter().map(|entry| entry.name.clone()).collect(),
+                )
+            })
+            .collect()
+    }
+}
+
+/// One directory's entries named: a directory first, so it keeps the name it shares with a file
+/// beside it, and a name another entry holds takes a trailing `_`, so the tree is written whatever
+/// two Lean components are called.
+fn names(directory: &str, found: BTreeSet<(bool, String)>) -> Result<Vec<Entry>, Failure> {
+    let mut entries: Vec<(bool, String)> = found.into_iter().collect();
+    entries.sort_by_key(|(is_dir, component)| (!is_dir, component.clone()));
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut named = Vec::with_capacity(entries.len());
+    for (is_dir, component) in entries {
+        let mut name = mod_name(&component).ok_or_else(|| {
+            Failure::Refused(format!(
+                "{}: `{component}` cannot be a `mod` name, so no `mod` line could reach it",
+                system_path(directory)
+            ))
+        })?;
+        while !taken.insert(name.clone()) {
+            name.push('_');
+        }
+        named.push(Entry {
+            component,
+            is_dir,
+            name,
+        });
+    }
+    named.sort_by(|one, two| one.name.cmp(&two.name));
+    Ok(named)
+}
+
+/// Two parts of a path, one separator, and no separator when the first is empty.
+fn join(directory: &str, name: &str) -> String {
+    if directory.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{directory}/{name}")
+    }
+}
+
+/// The wiring file a directory holds: a file module written `mod.ledger` would be that file on a
+/// case-insensitive host, so a component named `mod` in any case is a name no file module may take.
+const WIRING: &str = "mod";
 
 /// The name one module component is written under, or `None` when no ledger name can carry it. A
-/// ledger keyword cannot be an identifier, so it takes a trailing `_`; the `source:` citation keeps
-/// the Lean path, which is what a reader looks up.
+/// ledger keyword cannot be an identifier, and `mod` is a directory's wiring file, so each takes a
+/// trailing `_`; the `source:` citation keeps the Lean path, which is what a reader looks up.
 fn mod_name(component: &str) -> Option<String> {
-    let name = if parse::lexeme::KEYWORDS.contains(&component) {
-        format!("{component}_")
-    } else {
-        component.to_owned()
-    };
+    let name =
+        if parse::lexeme::KEYWORDS.contains(&component) || component.eq_ignore_ascii_case(WIRING) {
+            format!("{component}_")
+        } else {
+            component.to_owned()
+        };
     is_name(&name).then_some(name)
-}
-
-/// A component no `mod` line can name refuses the tree, since no `mod` line reaches its file.
-fn name_of(module: &Module, component: &str) -> Result<String, Failure> {
-    mod_name(component).ok_or_else(|| {
-        Failure::Refused(format!(
-            "{}: `{component}` cannot be a `mod` name, so no `mod` line could reach it",
-            module.path()
-        ))
-    })
 }
 
 /// Whether a path component is one a `mod` line can name, and so one a file below it is reached by.
@@ -244,12 +339,10 @@ fn is_name(component: &str) -> bool {
 
 /// One `mod.ledger`: what the directory below it declares, one line each.
 fn mod_file(directory: &str, names: &[String]) -> String {
-    let path = if directory.is_empty() {
-        SYSTEM.to_owned()
-    } else {
-        format!("{SYSTEM}/{directory}")
-    };
-    let mut text = format!("# The modules of {path}: one `mod` per file and directory below it.\n");
+    let mut text = format!(
+        "# The modules of {}: one `mod` per file and directory below it.\n",
+        system_path(directory)
+    );
     for name in names {
         text.push_str(&format!("mod {name};\n"));
     }
@@ -397,20 +490,13 @@ fn header(
     )
 }
 
-/// The path one module's file is written at, under the names its `mod` lines carry. The `.lean` is
-/// replaced, not the last extension: a module `Main.v2` and a module `Main` are two files, and
-/// neither overwrites the other.
-fn named(module: &Module) -> Result<PathBuf, Failure> {
-    let (stem, directories) = module
-        .components
-        .split_last()
-        .expect("a module has a file name");
-    let mut path = PathBuf::new();
-    for component in directories {
-        path.push(name_of(module, component)?);
+/// A directory below `<out>/lean`, as a reader of the tree names it.
+fn system_path(directory: &str) -> String {
+    if directory.is_empty() {
+        SYSTEM.to_owned()
+    } else {
+        format!("{SYSTEM}/{directory}")
     }
-    path.push(format!("{}.ledger", name_of(module, stem)?));
-    Ok(path)
 }
 
 fn write(path: &Path, text: &str) -> Result<(), Failure> {
