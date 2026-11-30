@@ -27,3 +27,21 @@ lemma Cites_every(P/1):
   prove: all v in Z: P(v) => P(v)
   proof:
     1. all v in Z: P(v) => P(v) by Every(P = P(v))
+
+lemma Apart(a, S):
+  given 1: a in S
+  prove: a in S
+  proof:
+    2. a in S by hypothesis(1)
+
+lemma Apart_swapped(a, S):
+  given 1: a in S
+  prove: a in S
+  proof:
+    2. a in S by Apart(1, S = S, a = a)
+
+lemma Apart_absent(a, S):
+  given 1: a in S
+  prove: a in S
+  proof:
+    2. a in S by Apart(1)
