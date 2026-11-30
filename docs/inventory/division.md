@@ -112,3 +112,8 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
   and D4 needs neither.
 - `Real`: `ring` reads `Int`, and a real stays a sort for stating.
 - Quotient fields, gcd, the Euclidean algorithm: after the remainder, a different theorem.
+
+## Status
+
+- D2 landed: `lib/int/induction.ledger`, every statement unchanged; `crates/cli/tests/machinery.rs`,
+  `README.md`, `docs/shape.md` and `docs/analysis/mathlib.md` name the path that exists.
