@@ -88,8 +88,8 @@ kernel's; no user writes it.
   `<dir>/.lake/build/lib/lean/New/Endgame.olean`, so `certify` writes `import New.Endgame` and
   prepends that build directory to the `LEAN_PATH` the pinned package already sets. The prepend
   trusts the tree and not only the constant a clause names: its oleans come first, so a module it
-  holds under the name of one the prelude imports is that module for the run, and the audit's
-  `backed` line names the constant, never the tree behind it. An import
+  holds under the name of one the prelude imports is that module for the run, and the `backed`
+  count names the constant, never the tree behind it. An import
   resolves an artefact and not a source file: the tree `--lean-root` names is the caller's to build
   with `lake build`, `certify` builds nothing, and a root whose build directory holds no
   `New/Endgame` is refused rather than handed to Lean as a missing module. An identifier with no
@@ -464,8 +464,8 @@ and the kernel's `Sort`, and it edits `crates/kernel/src/{check,env,sort,subst}.
 for it to land and rebase onto `main`; `Any`'s two
 `crates/certify/src/translate.rs` cases are then K4's, because
 `tests/machinery/assumptions/opaque_sort.ledger` arrives with the train. The translation matches
-`Sort` and `Term` as enums with no arm to spare, so the pair is also the arms that refuse `Any`
-until K4's cases replace them: K1's carries them if the train lands first, the train's rebase
+`Sort` and `Term` exhaustively, so the pair is also the arms that refuse `Any`
+until K4's cases replace them: K1 carries them if the train lands first, the train's rebase
 carries them if K1 does, and the tree compiles either way. K1's new kernel files are
 disjoint from it; the four files both touch are `crates/kernel/src/{check,env}.rs`,
 `crates/cli/src/main.rs` and `Cargo.lock`, which K1 writes too, and K1 rebases on the train over all
