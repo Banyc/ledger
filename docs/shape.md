@@ -33,7 +33,7 @@ does.
 
 ### 2.1 Sorts
 
-There are four number sorts and one constructor:
+There are four number sorts, one opaque sort, and one constructor:
 
 | sort | denotes |
 | --- | --- |
@@ -41,11 +41,16 @@ There are four number sorts and one constructor:
 | `Rat` | a rational number, ordered |
 | `Real` | a real number, ordered |
 | `Complex` | a complex number, not ordered |
+| `Any` | an opaque value, unordered, outside the tower |
 | `Set T` | a set whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
 `Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
 into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
+
+`Any` is not a number and does not sit on `Int < Rat < Real < Complex`: nothing widens into it,
+it widens into nothing, and `<` over it is refused with `Any is not a number`. It names a type a
+file states but does not decide, and no primitive reads it (§2.5).
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
@@ -67,6 +72,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `Rat` | — | `Set Rat` |
 | `Real` | — | `Set Real` |
 | `Complex` | — | `Set Complex` |
+| `Any` | — | `Set Any` |
 | `{}` | — | `Set ?n` |
 | `a + b`, `a * b` | operands of number sorts | the wider of the two |
 | `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
@@ -96,10 +102,11 @@ names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` stat
 
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
-the last are the arguments and the last is the result, and every one of them is a number sort — a
-symbol denotes a function of numbers, and nothing else is one. An application sorts **exactly**
-against the signature: the tower widens an operator's operands and never a symbol's argument, so
-`zeta(1)` is refused rather than read as `zeta(1/1)`, and the refusal names the position the wrong
+the last are the arguments and the last is the result, and every one of them is a number sort or
+`Any`: `zeta` is over the numbers, `symbol f : Any -> Int` takes an opaque value and returns an
+integer. An application sorts **exactly** against the signature: the tower widens an operator's
+operands and never a symbol's argument, so `zeta(1)` is refused rather than read as `zeta(1/1)`, and
+the refusal names the position the wrong
 argument sits in. Nothing unfolds a symbol — it is not a macro but a name whose only content is its
 signature — and every substitution and rename reaches its arguments the way it reaches a call's.
 
@@ -114,8 +121,9 @@ alone states nothing.
 
 A `predicate` is a relation the file does not define. `predicate Short : Complex` declares one of
 one argument and `predicate Rh` one of none, every sort an argument because an application is a
-statement and never a term, so `Rh` alone is a statement. An application sorts **exactly** against
-the signature, as a symbol's does, and prints as a statement.
+statement and never a term, so `Rh` alone is a statement. A predicate may name `Any` among its sorts:
+`predicate Opaque : Any` is the relation a term of the opaque sort may satisfy. An application sorts
+**exactly** against the signature, as a symbol's does, and prints as a statement.
 
 `all x in a: F` is `∀x. x ∈ a ⇒ F`, so a block opened by `intro x in a` receives `x in a` as an
 assumption, and `all_elim` asks for the instance's membership as a premise. Without the two, the
@@ -167,10 +175,12 @@ here because a line cites it the same way it cites a rule.
 scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is a copy of the other.
 Only the literals their scalar reads and the verdict they offer over `Complex` tell them apart:
 `rat_arith` reads a numeral as the rational it embeds, and `arith` reads no rational literal.
-Neither reads `Real`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, and a constraint
-whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort for
-stating, not deciding`, `rat_arith` saying the same of itself. `Real` exists so that analysis can be
-*stated*; a decision procedure over reals is a separate claim this design has not made.
+Neither reads `Real` or `Any`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, so a
+constraint whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort
+for stating, not deciding`, and one over `Any` with `arith does not read Any: an opaque sort is for
+stating, not deciding`, `rat_arith` saying the same of itself in each case. `Real` exists so that
+analysis can be *stated*; a decision procedure over reals is a separate claim this design has not
+made.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
 polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
@@ -211,6 +221,9 @@ sorts name and refuses the rest, so a gap costs a proof and not the claim. No ar
 lemma — a proof of "these bounds leave no integer above `k`" is the bound arithmetic itself, and that
 arithmetic is code — and §2.4 says what each decides and §10 where it lives. The statement, and the
 premises a decision is asked about, are written by the user.
+
+`Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
+way to state a type and no way to decide one.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.
@@ -350,8 +363,9 @@ premises, so its audit line is the whole of what it rests on, and no primitive i
 `imported` primitives attribute ten statements to Lean and to the sections of the paper, and
 `Riemann_hypothesis` composes them by `and_intro` and `modus_ponens` alone. Its audit line is those
 ten ids and no `given` premise, so the kernel decides nothing and supplies no premise there. What
-the line cannot show is whether an attributed formula is the statement it cites, which is the
-author's claim (§2.5, §10); a proof of the Riemann hypothesis is not here.
+the line cannot show is whether an attributed formula is the statement it cites — `verify` resolves
+the name, not the meaning — which is the author's claim (§2.5, §10); a proof of the Riemann
+hypothesis is not here.
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
@@ -370,7 +384,7 @@ decl          := "def" name params? "=" formula
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
-sort          := "Int" | "Rat" | "Real" | "Complex"
+sort          := "Int" | "Rat" | "Real" | "Complex" | "Any"
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
@@ -396,7 +410,7 @@ call          := name "(" (term ("," term)*)? ")"
 term          := product (("|" | "&" | "+" | "-") product)*
 product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
-               | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex"
+               | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex" | "Any"
                | ratio | "i" | ratio "i" | integer | name
                | call                 -- a `def` or a `symbol` applied, in term position
 ```
@@ -468,6 +482,9 @@ already has.
 names each file declares, and answers which module each file is and what each `use` names. No
 parser, no checker, no files of its own.
 
+`structure`, `report` and `verify` read a root through one walk (`structure::tree`), so a file one
+verb reaches is a file every verb reaches.
+
 
 ## 7. Command line
 
@@ -477,6 +494,8 @@ parser, no checker, no files of its own.
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- and the `given` premises it declares, and `nothing` for a lemma with neither | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing` | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
+| `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
+| `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
 | `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under a directory named `assumptions` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
@@ -516,6 +535,8 @@ Each of these is a refusal with a message, not a silent pass:
 | `ring` on a term that is not a polynomial over `Int` | `ring does not decide ...` |
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
+| `<` between terms of sort `Any` | `Any is not a number` |
+| `arith` or `rat_arith` on a constraint whose terms are of sort `Any` | `<rule> does not read Any: an opaque sort is for stating, not deciding` |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
 | `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is a sort for stating, not deciding` |
 | `well_ordering` on a set whose element sort is not `Int` | `well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>` |
@@ -606,15 +627,18 @@ or a predicate, because no rule reads either: what a lemma that applies `zeta` a
 `Short` denotes a relation — both checked as a sort (§2.2, §2.3), and declared only where the
 trusted base is declared (§2.5).
 
-An import's fidelity is not among the things the audit checks. The kernel settles the shape: the
-source is one `<system>:<identifier>` token, the file sits under `assumptions/`, and the statement is
-well sorted. It never reads the cited declaration. That the formula is verbatim that declaration's
-statement is the author's claim, and it is the one thing in this design a reader must verify outside
-the tree; a predicate's application is such a formula, so that the cited declaration states
-`Short(i)` is read outside the tree too. A generated citation is a fact about two things the
-generator read, the file's path and the declaration line, and about nothing else: a module path that
-does not exist and a name taken from another line both check, so a `ledger gen` tree is a claim to
-be read against the Lean tree, not a proof about it.
+An import's shape is settled, its fidelity is not. The kernel checks the shape: the source is one
+`<system>:<identifier>` token, the file sits under `assumptions/`, and the statement is well sorted.
+The kernel never reads the cited declaration. `ledger verify <root> --lean <src>` checks resolution:
+every `source: lean:<Module>.<decl>` must name a module file that exists and a declaration of that
+name in it, and its line `cited N, resolved M, unresolved K, not-checkable J` counts what did, exit
+1 when `K > 0`, a source naming another system being `not-checkable` rather than resolved. It does not
+check fidelity: that the ledger formula means what the Lean declaration states, a predicate's
+application such as `Short(i)` included, is the author's claim and the one thing in this design a
+reader must verify outside the tree. A generated citation is a fact about two things the generator
+read, the file's path and the declaration line, and about nothing else: `verify` catches the module
+path that does not exist and the name taken from another line, and no verb compares the two
+statements, so a `ledger gen` tree is a claim to be read against the Lean tree, not a proof about it.
 
 Six defects found by asking this question, each fixed with a fixture to keep it fixed:
 
