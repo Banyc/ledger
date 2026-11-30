@@ -355,6 +355,15 @@ fn module_text(read: &Read, lean: &str, imports: &[String]) -> Result<String, Fa
     let mut body = String::new();
     let mut refusals = Vec::new();
     let mut signatures = structure::Signatures::default();
+    // A declaration the schedule dropped sits at no sequence position, so its reason is reported here;
+    // without this the run would write a tree the declaration is silently missing from.
+    for (position, reason) in refused.iter().enumerate() {
+        if let Some(reason) = reason
+            && !ordered.sequence.contains(&position)
+        {
+            refusals.push(refusal(&ordered.names[position], reason));
+        }
+    }
     for position in &ordered.sequence {
         let index = ordered.declarations[*position];
         if let Some(reason) = &refused[*position] {
