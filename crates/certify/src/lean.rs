@@ -364,20 +364,21 @@ fn parse(line: &str) -> Option<Error> {
     let fourth = parts.next();
     let (severity, message) = match third.parse::<usize>() {
         Ok(_column) => {
-            let rest = fourth?;
-            let (severity, message) = rest.trim_start().split_once(": ")?;
-            (severity, message)
+            let rest = fourth?.trim_start();
+            let (severity, message) = rest.split_once(": ")?;
+            (severity_named(severity)?, message)
         }
         Err(_) => {
             let text = third.trim();
-            if let Some(message) = text.strip_prefix("error: ") {
-                ("error", message)
-            } else if let Some(message) = text.strip_prefix("warning: ") {
-                ("warning", message)
-            } else if text == "error" || text == "warning" || text == "info" {
-                (text, fourth.unwrap_or("").trim_start())
-            } else {
-                ("error", text)
+            let (head, rest) = text
+                .split_once(": ")
+                .map_or((text, None), |(head, rest)| (head, Some(rest)));
+            match severity_named(head) {
+                Some(severity) => (
+                    severity,
+                    rest.unwrap_or_else(|| fourth.unwrap_or("").trim_start()),
+                ),
+                None => ("error", text),
             }
         }
     };
@@ -392,6 +393,13 @@ fn parse(line: &str) -> Option<Error> {
         line: number,
         message: message.to_owned(),
     })
+}
+
+/// A severity token with Lean's diagnostic code dropped: Lean 4.35 writes `error(code):` for the
+/// messages it classifies and `error:` for the rest, and both are one severity.
+fn severity_named(text: &str) -> Option<&str> {
+    let name = text.split_once('(').map_or(text, |(name, _)| name);
+    matches!(name, "error" | "warning" | "info").then_some(name)
 }
 
 /// The marker a `.ledger` step wrote: where it is in the emitted file, and where it came from.
@@ -487,6 +495,22 @@ mod tests {
     #[test]
     fn a_warning_is_not_an_error() {
         assert!(parse("out/A.lean:3:4: warning: unused variable").is_none());
+    }
+
+    #[test]
+    fn a_classified_error_reads_back() {
+        let error =
+            parse("out/A.lean:25:15: error(lean.unknownIdentifier): Unknown identifier `h5`")
+                .expect("an error");
+        assert_eq!(error.line, 25);
+        assert_eq!(error.message, "Unknown identifier `h5`");
+    }
+
+    #[test]
+    fn a_classified_warning_is_not_an_error() {
+        assert!(
+            parse("out/A.lean:3:4: warning(linter.unusedVariables): unused variable").is_none()
+        );
     }
 
     #[test]
