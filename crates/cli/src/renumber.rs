@@ -20,8 +20,7 @@ pub fn run(file: &Path) -> Result<usize, String> {
         .count())
 }
 
-/// The file's text with every lemma's step labels renumbered and every reference mapped. A section
-/// is a top-level declaration and what stands under it: the numbering starts again at each one.
+/// The file's text with every lemma's step labels renumbered and every reference mapped.
 fn renumber(text: &str) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
@@ -30,7 +29,8 @@ fn renumber(text: &str) -> String {
         out.extend(lines[cursor..begin].iter().map(|line| (*line).to_owned()));
         cursor = end;
         let section = &lines[begin..end];
-        // A step is numbered after the premises it reads, so the first number follows the givens.
+        // A step is numbered after the premises it reads, and a premise keeps its number, so `cites`
+        // adds the premises to the label table as themselves.
         let mut map: BTreeMap<u32, u32> = BTreeMap::new();
         let mut next = section
             .iter()
@@ -44,6 +44,12 @@ fn renumber(text: &str) -> String {
                 next += 1;
             }
         }
+        let mut cites = map.clone();
+        for line in section {
+            if let Some(number) = given(line) {
+                cites.insert(number, number);
+            }
+        }
         for line in section {
             match label(line) {
                 Some((indent, was)) => {
@@ -52,7 +58,7 @@ fn renumber(text: &str) -> String {
                         "{}{}. {}",
                         " ".repeat(indent),
                         map[&was],
-                        references(statement, &map)
+                        references(statement, &cites)
                     ));
                 }
                 None => out.push((*line).to_owned()),
@@ -101,8 +107,8 @@ fn given(line: &str) -> Option<u32> {
 }
 
 /// Rewrite the numbers in the parenthesised list after ` by `, which are the rows the justification
-/// names. A number no step carries names the step before it, so closing a gap by citing the gap
-/// closes to the step above.
+/// names. A number no step and no premise carries names the step before it, so closing a gap by
+/// citing the gap closes to the step above.
 fn references(statement: &str, map: &BTreeMap<u32, u32>) -> String {
     let Some(at) = statement.find(" by ") else {
         return statement.to_owned();
@@ -142,7 +148,9 @@ fn references(statement: &str, map: &BTreeMap<u32, u32>) -> String {
     )
 }
 
-/// One argument with the number it names mapped, and its own spacing kept.
+/// One argument with the number it names mapped, and its own spacing kept. A premise's number is
+/// mapped to itself, so a step mislabelled with it is numbered as the step it is, and a citation of
+/// the premise still names the premise.
 fn numbered(argument: &str, map: &BTreeMap<u32, u32>) -> String {
     let trimmed = argument.trim();
     let Ok(number) = trimmed.parse::<u32>() else {
@@ -183,8 +191,8 @@ fn split(arguments: &str) -> Vec<String> {
 mod tests {
     use super::renumber;
 
-    /// A reference to a number no step carries names the step before it, and the labels restart
-    /// after the givens, so a closed gap leaves a proof numbered from one.
+    /// A reference to a number no step and no premise carries names the step before it, and the
+    /// labels restart after the givens, so a closed gap leaves a proof numbered from one.
     #[test]
     fn a_gap_is_closed_and_its_reference_follows() {
         let text = "lemma G(a):\n  given 1: 0 < a\n  prove: 0 = 0\n  proof:\n    7. 0 = 0 by eq_refl\n    9. 0 = 0 by hypothesis(8)\n";
@@ -202,6 +210,17 @@ mod tests {
         assert_eq!(
             renumber(text),
             "# a note\n\nlemma L(\n    P/0):\n  prove: P || !P\n  proof:\n    1. P || !P by classical(3)\n\nuse crate::a::B;\n"
+        );
+    }
+
+    /// A `given` keeps its number, so a citation of one names the same premise after the rewrite,
+    /// even where a mislabelled step carries that number.
+    #[test]
+    fn a_citation_of_a_given_is_not_a_step() {
+        let text = "lemma G(a, b):\n  given 1: 0 < a\n  given 2: 0 < b\n  prove: 0 < a && 0 < b\n  proof:\n    1. 0 < a by arith(1)\n    2. 0 < b by arith(2)\n    3. 0 < a && 0 < b by and_intro(1, 2)\n";
+        assert_eq!(
+            renumber(text),
+            "lemma G(a, b):\n  given 1: 0 < a\n  given 2: 0 < b\n  prove: 0 < a && 0 < b\n  proof:\n    3. 0 < a by arith(1)\n    4. 0 < b by arith(2)\n    5. 0 < a && 0 < b by and_intro(1, 2)\n"
         );
     }
 

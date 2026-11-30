@@ -52,9 +52,10 @@ enum Command {
     #[command(
         long_about = "Number every lemma's steps from one and rewrite the numbers its\n\
                       justifications name, in place: a step's statement and every comment, blank\n\
-                      line and spacing stay as they are. A reference to a number no step carries\n\
-                      names the step before it, so closing a gap by citing the gap closes to the\n\
-                      step above. A file the parser refuses is refused and not rewritten."
+                      line and spacing stay as they are. A reference to a number no step and\n\
+                      no premise carries names the step before it, so closing a gap by citing\n\
+                      the gap closes to the step above. A file the parser refuses is refused and\n\
+                      not rewritten."
     )]
     Renumber {
         files: Vec<std::path::PathBuf>,
