@@ -1,0 +1,9 @@
+predicate Short
+
+lemma Short_is_answer:
+  prove: Short
+  source: lean:Small.Thing.answer
+
+lemma Helper_is_defined:
+  prove: Short
+  source: lean:Small.Thing.Small.Thing.helper

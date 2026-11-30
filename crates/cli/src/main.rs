@@ -8,6 +8,7 @@ use kernel::primitives::{self, Primitive};
 mod output;
 mod report;
 mod structure;
+mod verify;
 
 #[derive(Parser)]
 #[command(
@@ -78,6 +79,15 @@ enum Command {
     Report {
         root: std::path::PathBuf,
     },
+    /// Resolve every citation under a crate root against the Lean sources it names
+    Verify {
+        root: std::path::PathBuf,
+        #[arg(
+            long,
+            help = "the Lean source root whose module paths the citations name"
+        )]
+        lean: std::path::PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -130,6 +140,26 @@ fn main() -> ExitCode {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
+            }
+            Err(structure::Failure::Refused(errors)) => {
+                for error in errors {
+                    eprintln!("{error}");
+                }
+                ExitCode::from(1)
+            }
+            Err(structure::Failure::Unreadable(message)) => fail(&message),
+        },
+        Command::Verify { root, lean } => match verify::run(&root, &lean) {
+            Ok(report) => {
+                for line in &report.lines {
+                    println!("{line}");
+                }
+                println!("{}", report.summary());
+                if report.unresolved == 0 {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(1)
+                }
             }
             Err(structure::Failure::Refused(errors)) => {
                 for error in errors {

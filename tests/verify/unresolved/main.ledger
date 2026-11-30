@@ -1,0 +1,17 @@
+predicate Short
+
+lemma Missing_module:
+  prove: Short
+  source: lean:Small.Absent.thing
+
+lemma Missing_declaration:
+  prove: Short
+  source: lean:Small.Thing.absent
+
+lemma From_paper:
+  prove: Short
+  source: paper:Rubinstein2026.9
+
+lemma Unusable_module_path:
+  prove: Short
+  source: lean:Small..Thing.answer
