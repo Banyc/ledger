@@ -1,11 +1,23 @@
-//! The two readings the generator rests on: which lines are declarations, and which names a ledger
-//! file can write. Plus one emission over a scratch tree, since the files are the output.
+//! The two readings the generator rests on: which lines are declarations, which sorts their
+//! binders take, and which names a ledger file can write. Plus emissions over scratch trees, since
+//! the files are the output.
 
 use std::path::PathBuf;
 
-use crate::lean::declarations;
+use crate::lean::{Mapped, Sort, Unmapped, declarations, signature};
 use crate::ledger::mapped;
 use crate::{Failure, Reason, emit};
+
+fn names(text: &str) -> Vec<String> {
+    declarations(text)
+        .into_iter()
+        .map(|declaration| declaration.name)
+        .collect()
+}
+
+fn sorts(rest: &str) -> Mapped {
+    signature(rest).expect("the signature maps")
+}
 
 #[test]
 fn a_declaration_is_a_keyword_at_column_zero_and_a_name() {
@@ -21,7 +33,7 @@ fn a_declaration_is_a_keyword_at_column_zero_and_a_name() {
         "lemma). A second prose line.\n",
     );
     assert_eq!(
-        declarations(text),
+        names(text),
         [
             "riemannHypothesis",
             "New.zeros_on_line",
@@ -47,6 +59,99 @@ fn a_name_a_ledger_file_cannot_write_is_no_name() {
     for declaration in ["New.zeros_on_line'", "`New.foo`.", "", "i", "all", "0th"] {
         assert_eq!(mapped(declaration), None, "{declaration}");
     }
+}
+
+#[test]
+fn each_number_type_maps_to_its_sort() {
+    let mapped = sorts(" (a : ℕ) (b : ℤ) (c : ℚ) (d : ℝ) (e : ℂ) : True := trivial");
+    assert_eq!(
+        mapped.sorts,
+        [Sort::Int, Sort::Int, Sort::Rat, Sort::Real, Sort::Complex]
+    );
+    assert_eq!(mapped.dropped, 0);
+    let mapped = sorts(" (a : Nat) (b : Int) (c : Rat) (d : Real) (e : Complex) : True := trivial");
+    assert_eq!(
+        mapped.sorts,
+        [Sort::Int, Sort::Int, Sort::Rat, Sort::Real, Sort::Complex]
+    );
+}
+
+#[test]
+fn a_binder_type_with_no_sort_skips_the_declaration() {
+    assert_eq!(
+        signature(" (α : Type) : True := trivial"),
+        Err(Unmapped::NoSort {
+            binder: "Type".to_owned()
+        })
+    );
+    assert_eq!(
+        signature(" (A : Matrix n m k) : True := trivial"),
+        Err(Unmapped::NoSort {
+            binder: "Matrix n m k".to_owned()
+        })
+    );
+    assert_eq!(
+        signature(" x : True := trivial"),
+        Err(Unmapped::NoSort {
+            binder: "x".to_owned()
+        })
+    );
+}
+
+#[test]
+fn an_implicit_sort_binder_is_arity_and_an_instance_binder_is_a_hypothesis() {
+    let mapped = sorts(" {x : ℝ} [NeZero n] (y : ℕ) : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int]);
+    assert_eq!(mapped.dropped, 1);
+}
+
+#[test]
+fn binders_that_span_lines_are_read_in_order() {
+    let mapped = sorts(" {x : ℝ}\n  (n : ℕ)\n  (h : 0 < x) : True := by trivial");
+    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int]);
+    assert_eq!(mapped.dropped, 1);
+}
+
+#[test]
+fn a_declaration_with_no_binders_is_nullary() {
+    let mapped = sorts(" : RiemannHypothesis := by trivial");
+    assert_eq!(mapped.sorts, []);
+    assert_eq!(mapped.dropped, 0);
+    assert!(matches!(
+        mapped_err(" := by trivial"),
+        Unmapped::AmbiguousSignature { .. }
+    ));
+}
+
+#[test]
+fn a_proposition_binder_is_a_dropped_hypothesis_not_a_sort() {
+    let mapped = sorts(" (h : x < y) (hy : x = 0) (hz : p ∣ q) : True := trivial");
+    assert_eq!(mapped.sorts, []);
+    assert_eq!(mapped.dropped, 3);
+    let mapped =
+        sorts(" {x : ℝ} {nx ny : ℕ} (h : IsNat x nx) (hy : ny * ny = nx) : True := trivial");
+    assert_eq!(mapped.sorts, [Sort::Real, Sort::Int, Sort::Int]);
+    assert_eq!(mapped.dropped, 2);
+}
+
+#[test]
+fn a_signature_that_cannot_be_read_is_ambiguous() {
+    assert!(matches!(
+        mapped_err(" (h : P\n : True := trivial"),
+        Unmapped::AmbiguousSignature { .. }
+    ));
+    assert!(matches!(
+        mapped_err(" := by trivial"),
+        Unmapped::AmbiguousSignature { .. }
+    ));
+    assert!(matches!(
+        mapped_err(" (f : ℕ → ℕ) : True := trivial"),
+        Unmapped::AmbiguousBinder { .. }
+    ));
+}
+
+fn mapped_err(rest: &str) -> Unmapped {
+    signature(rest).expect_err("the signature is not mapped")
 }
 
 /// A tree with two modules, one of them naming a declaration twice and one declaring nothing.
@@ -78,6 +183,8 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
     assert_eq!(report.modules, 4);
     assert_eq!(report.files, 2);
     assert_eq!(report.declarations, 2);
+    assert_eq!(report.parameters, 0);
+    assert_eq!(report.hypotheses, 0);
     let skipped: Vec<&str> = report
         .skipped
         .iter()
@@ -95,12 +202,18 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
         "{main}"
     );
     assert!(
-        main.starts_with("# Lean module New.Main, 2 declarations, all attributed, 2 skipped."),
+        main.starts_with(
+            "# Lean module New.Main, 2 declarations, all attributed, 2 skipped, 0 parameters, 0 \
+             hypotheses dropped."
+        ),
         "{main}"
     );
     let empty = std::fs::read_to_string(out.join("lean/Statements.ledger")).expect("the file");
     assert!(
-        empty.starts_with("# Lean module Statements, 0 declarations, all attributed."),
+        empty.starts_with(
+            "# Lean module Statements, 0 declarations, all attributed, 0 parameters, 0 hypotheses \
+             dropped."
+        ),
         "{empty}"
     );
     let root_file = std::fs::read_to_string(out.join("main.ledger")).expect("the crate root");
@@ -109,6 +222,45 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
     assert!(first.ends_with("mod New;\nmod Statements;\n"), "{first}");
     let nested = std::fs::read_to_string(out.join("lean/New/mod.ledger")).expect("below New");
     assert!(nested.ends_with("mod Main;\n"), "{nested}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
+#[test]
+fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
+    let root = scratch("sorts");
+    std::fs::write(
+        root.join("lean/New/Sorts.lean"),
+        concat!(
+            "lemma tagged {x : ℝ} (n : ℕ) (h : 0 < x) : True := trivial\n",
+            "lemma basis (α : Type) : True := trivial\n",
+            "lemma function (f : ℕ → ℕ) : True := trivial\n",
+        ),
+    )
+    .expect("the module");
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    assert_eq!(report.declarations, 3);
+    assert_eq!(report.parameters, 2);
+    assert_eq!(report.hypotheses, 1);
+    assert_eq!(
+        report.summary(),
+        "5 mod units, 3 files, 3 declarations, all attributed, 4 skipped: 1 already declared, 1 \
+         ambiguous binder, 1 binder type has no ledger sort, 1 not a ledger name; 1 hypothesis \
+         binder dropped"
+    );
+    let text = std::fs::read_to_string(out.join("lean/New/Sorts.ledger")).expect("the file");
+    assert!(text.contains("predicate tagged : Real -> Int\n"), "{text}");
+    assert!(
+        text.contains("prove: all x0 in Real: all x1 in Z: tagged(x0, x1)"),
+        "{text}"
+    );
+    assert!(
+        text.starts_with(
+            "# Lean module New.Sorts, 1 declarations, all attributed, 2 skipped, 2 parameters, 1 \
+             hypotheses dropped."
+        ),
+        "{text}"
+    );
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 

@@ -1,6 +1,10 @@
-# Lean module New.Main, 3 declarations, all attributed, 2 skipped.
+# Lean module New.Main, 3 declarations, all attributed, 2 skipped, 0 parameters, 0 hypotheses dropped.
 # A Lean name is written here with `_` for its `.`, since a ledger name takes no dot.
-# A statement stands in for the Lean one and is not a transcription; the import cites it.
+# A predicate stands in for the Lean statement and is not a transcription.
+# Its `prove:` is the universal closure of that stand-in over the parameter sorts, a claim
+# about the sorts and not the Lean statement; `source:` cites the declaration.
+# A ∀-style binder after the top-level `:` is not part of the extracted arity and is not
+# emitted.
 
 predicate riemannHypothesis
 lemma riemannHypothesis_attributed:

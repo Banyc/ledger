@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use kernel::under_assumptions;
 
-use crate::lean::{self, Module};
+use crate::lean::{self, Module, Unmapped};
 
 /// Why a tree could not be emitted: the output is not somewhere a declaration may stand, the Lean
 /// tree or the output could not be read or written, or the text written was refused by the parser or
@@ -29,13 +29,15 @@ impl Failure {
     }
 }
 
-/// Why one declaration is not in the file its module emitted.
+/// Why one declaration is not in the file its module emitted: its Lean name is not one a ledger
+/// file can write, another declaration already took the name, or its binders have no sort.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reason {
-    /// The Lean name is not one a ledger file can write.
     Unnamable,
-    /// Another declaration in this module already maps to the same ledger name.
     Collision { name: String },
+    NoSort { binder: String },
+    AmbiguousBinder { binder: String },
+    AmbiguousSignature { detail: String },
 }
 
 impl Reason {
@@ -44,6 +46,9 @@ impl Reason {
         match self {
             Reason::Unnamable => "not a ledger name",
             Reason::Collision { .. } => "already declared",
+            Reason::NoSort { .. } => "binder type has no ledger sort",
+            Reason::AmbiguousBinder { .. } => "ambiguous binder",
+            Reason::AmbiguousSignature { .. } => "ambiguous signature",
         }
     }
 
@@ -52,6 +57,9 @@ impl Reason {
         match self {
             Reason::Unnamable => self.category().to_owned(),
             Reason::Collision { name } => format!("maps to {name}, already declared here"),
+            Reason::NoSort { binder } => format!("{}: {binder}", self.category()),
+            Reason::AmbiguousBinder { binder } => format!("{}: {binder}", self.category()),
+            Reason::AmbiguousSignature { detail } => format!("{}: {detail}", self.category()),
         }
     }
 }
@@ -71,6 +79,8 @@ pub struct Report {
     pub modules: usize,
     pub files: usize,
     pub declarations: usize,
+    pub parameters: usize,
+    pub hypotheses: usize,
     pub skipped: Vec<Skip>,
 }
 
@@ -85,19 +95,26 @@ impl Report {
             self.declarations,
             self.skipped.len()
         );
-        if self.skipped.is_empty() {
-            return line;
+        if !self.skipped.is_empty() {
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for skip in &self.skipped {
+                *counts.entry(skip.reason.category()).or_default() += 1;
+            }
+            let categories: Vec<String> = counts
+                .iter()
+                .map(|(category, count)| format!("{count} {category}"))
+                .collect();
+            line.push_str(": ");
+            line.push_str(&categories.join(", "));
         }
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for skip in &self.skipped {
-            *counts.entry(skip.reason.category()).or_default() += 1;
+        if self.hypotheses > 0 {
+            let noun = if self.hypotheses == 1 {
+                "hypothesis binder"
+            } else {
+                "hypothesis binders"
+            };
+            line.push_str(&format!("; {} {noun} dropped", self.hypotheses));
         }
-        let categories: Vec<String> = counts
-            .iter()
-            .map(|(category, count)| format!("{count} {category}"))
-            .collect();
-        line.push_str(": ");
-        line.push_str(&categories.join(", "));
         line
     }
 }
@@ -137,6 +154,8 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
         modules: 1,
         files: 0,
         declarations: 0,
+        parameters: 0,
+        hypotheses: 0,
         skipped: Vec::new(),
     };
     let mut planned: Vec<(PathBuf, String)> = Vec::with_capacity(modules.len());
@@ -148,13 +167,15 @@ pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
         report.modules += names.len();
     }
     for module in &modules {
-        let (text, declarations, skipped) = file_of(module)?;
+        let file = file_of(module)?;
         let path = out.join(SYSTEM).join(named(module));
-        check(&path, &text)?;
-        planned.push((path, text));
+        check(&path, &file.text)?;
+        planned.push((path, file.text));
         report.files += 1;
-        report.declarations += declarations;
-        report.skipped.extend(skipped);
+        report.declarations += file.declarations;
+        report.parameters += file.parameters;
+        report.hypotheses += file.hypotheses;
+        report.skipped.extend(file.skipped);
     }
     let root_path = out.join("main.ledger");
     let root_text = root_file();
@@ -219,34 +240,61 @@ fn root_file() -> String {
     )
 }
 
-/// The file one module emits, the declarations it attributes, and the ones it left out.
-fn file_of(module: &Module) -> Result<(String, usize, Vec<Skip>), Failure> {
+/// The file one module emits, the declarations it attributes, the ones it left out, and the
+/// parameter and hypothesis counts its header reports.
+struct Emitted {
+    text: String,
+    declarations: usize,
+    parameters: usize,
+    hypotheses: usize,
+    skipped: Vec<Skip>,
+}
+
+fn file_of(module: &Module) -> Result<Emitted, Failure> {
     let path = module.path();
     let mut used: Vec<String> = Vec::new();
     let mut skipped = Vec::new();
     let mut body = String::new();
+    let mut parameters = 0;
+    let mut hypotheses = 0;
     for declaration in &module.declarations {
-        let Some(name) = mapped(declaration) else {
+        let Some(name) = mapped(&declaration.name) else {
             skipped.push(Skip {
                 module: path.clone(),
-                declaration: declaration.clone(),
+                declaration: declaration.name.clone(),
                 reason: Reason::Unnamable,
             });
             continue;
+        };
+        let binders = match &declaration.binders {
+            Ok(binders) => binders,
+            Err(unmapped) => {
+                skipped.push(Skip {
+                    module: path.clone(),
+                    declaration: declaration.name.clone(),
+                    reason: reason_of(unmapped),
+                });
+                continue;
+            }
         };
         let cited = format!("{name}{ATTRIBUTED}");
         if used.contains(&name) || used.contains(&cited) {
             skipped.push(Skip {
                 module: path.clone(),
-                declaration: declaration.clone(),
+                declaration: declaration.name.clone(),
                 reason: Reason::Collision { name },
             });
             continue;
         }
         used.push(name.clone());
         used.push(cited.clone());
+        parameters += binders.sorts.len();
+        hypotheses += binders.dropped;
         body.push_str(&format!(
-            "predicate {name}\n\nlemma {cited}:\n  prove: {name}\n  source: {SYSTEM}:{path}.{declaration}\n\n"
+            "{}\nlemma {cited}:\n  prove: {}\n  source: {SYSTEM}:{path}.{}\n\n",
+            predicate(&name, &binders.sorts),
+            closure(&name, &binders.sorts),
+            declaration.name
         ));
     }
     let declarations = used.len() / 2;
@@ -258,22 +306,77 @@ fn file_of(module: &Module) -> Result<(String, usize, Vec<Skip>), Failure> {
                 error.message
             ))
         })?;
-    let header = header(module, declarations, skipped.len());
-    Ok((format!("{header}\n{printed}"), declarations, skipped))
+    let header = header(module, declarations, skipped.len(), parameters, hypotheses);
+    Ok(Emitted {
+        text: format!("{header}\n{printed}"),
+        declarations,
+        parameters,
+        hypotheses,
+        skipped,
+    })
+}
+
+fn reason_of(unmapped: &Unmapped) -> Reason {
+    match unmapped {
+        Unmapped::NoSort { binder } => Reason::NoSort {
+            binder: binder.clone(),
+        },
+        Unmapped::AmbiguousBinder { binder } => Reason::AmbiguousBinder {
+            binder: binder.clone(),
+        },
+        Unmapped::AmbiguousSignature { detail } => Reason::AmbiguousSignature {
+            detail: detail.clone(),
+        },
+    }
+}
+
+/// `predicate Name : Int -> Rat`, or `predicate Name` when no binder is a ledger sort.
+fn predicate(name: &str, sorts: &[lean::Sort]) -> String {
+    if sorts.is_empty() {
+        format!("predicate {name}")
+    } else {
+        let sorts: Vec<&str> = sorts.iter().map(|sort| sort.name()).collect();
+        format!("predicate {name} : {}", sorts.join(" -> "))
+    }
+}
+
+/// The universal closure of the stand-in over its parameter sets: `all x0 in Z: all x1 in Rat:
+/// Name(x0, x1)`, and `Name` when the predicate is nullary.
+fn closure(name: &str, sorts: &[lean::Sort]) -> String {
+    let mut closure = String::new();
+    for (at, sort) in sorts.iter().enumerate() {
+        closure.push_str(&format!("all x{at} in {}: ", sort.set()));
+    }
+    closure.push_str(name);
+    if !sorts.is_empty() {
+        let arguments: Vec<String> = (0..sorts.len()).map(|at| format!("x{at}")).collect();
+        closure.push_str(&format!("({})", arguments.join(", ")));
+    }
+    closure
 }
 
 /// The file header: what the module is, the counts, the naming rule, and the claim the file does and
 /// does not make.
-fn header(module: &Module, declarations: usize, skipped: usize) -> String {
+fn header(
+    module: &Module,
+    declarations: usize,
+    skipped: usize,
+    parameters: usize,
+    hypotheses: usize,
+) -> String {
     let counts = if skipped == 0 {
         format!("{declarations} declarations, all attributed")
     } else {
         format!("{declarations} declarations, all attributed, {skipped} skipped")
     };
     format!(
-        "# Lean module {}, {counts}.\n\
+        "# Lean module {}, {counts}, {parameters} parameters, {hypotheses} hypotheses dropped.\n\
          # A Lean name is written here with `_` for its `.`, since a ledger name takes no dot.\n\
-         # A statement stands in for the Lean one and is not a transcription; the import cites it.\n",
+         # A predicate stands in for the Lean statement and is not a transcription.\n\
+         # Its `prove:` is the universal closure of that stand-in over the parameter sorts, a claim\n\
+         # about the sorts and not the Lean statement; `source:` cites the declaration.\n\
+         # A ∀-style binder after the top-level `:` is not part of the extracted arity and is not\n\
+         # emitted.\n",
         module.path()
     )
 }
