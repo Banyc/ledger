@@ -373,6 +373,52 @@ fn a_name_that_collides_with_an_attribution_is_skipped_not_merged() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
+/// A declaration whose binders do not read is skipped with its reason rather than guessed at as
+/// nullary, and the closing line names the category so a tree cannot read as complete.
+#[test]
+fn a_signature_that_cannot_be_read_is_skipped_not_guessed() {
+    let root = scratch("unreadable");
+    std::fs::write(
+        root.join("lean/New/Unread.lean"),
+        concat!(
+            "lemma broken (x : ℕ)\n",
+            "\n",
+            "lemma fine : True := trivial\n",
+        ),
+    )
+    .expect("the module");
+    let out = root.join("assumptions");
+    let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
+    let unread: Vec<&crate::Skip> = report
+        .skipped
+        .iter()
+        .filter(|skip| skip.module == "New.Unread")
+        .collect();
+    let [skip] = unread.as_slice() else {
+        panic!("one skip: {unread:?}");
+    };
+    assert_eq!(skip.declaration, "broken");
+    assert_eq!(
+        skip.reason,
+        Reason::Unreadable {
+            detail: "no top-level `:` before the body".to_owned()
+        }
+    );
+    assert_eq!(
+        skip.reason.detail(),
+        "unreadable signature: no top-level `:` before the body"
+    );
+    assert_eq!(
+        report.summary(),
+        "5 mod units, 3 files, 3 declarations, all attributed, 3 skipped: 1 already declared, 1 \
+         not a ledger name, 1 unreadable signature"
+    );
+    let text = std::fs::read_to_string(out.join("lean/New/Unread.ledger")).expect("the file");
+    assert_eq!(text.matches("predicate fine\n").count(), 1, "{text}");
+    assert_eq!(text.matches("broken").count(), 0, "{text}");
+    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
+}
+
 /// Nothing is written before the directory is refused: a half-written tree is not a report.
 #[test]
 fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
