@@ -375,3 +375,45 @@ fn a_missing_mathlib_manifest_exits_2() {
         "the refusal names the missing manifest: {text}"
     );
 }
+
+/// `--audit` runs Lean even beside `--emit-lean`, which alone calls none: a `backend:` field is a
+/// run that happened, so a missing pin refuses the audit rather than printing a backend over a tree
+/// no Lean read.
+#[test]
+fn the_audit_forces_the_lean_run() {
+    let scratch = Scratch::new("audit-run");
+    let file = scratch.write(
+        "unit.ledger",
+        "lemma One:\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n",
+    );
+    let file = file.display().to_string();
+    let missing = scratch.join("missing");
+    let missing = missing.display().to_string();
+    let audited = scratch.join("audited");
+    let (code, text) = run_with(
+        &[("LEDGER_LEAN", &missing)],
+        &[
+            "certify",
+            &file,
+            "--emit-lean",
+            &audited.display().to_string(),
+            "--audit",
+        ],
+    );
+    assert_eq!(code, 2, "the audit runs Lean: {text}");
+    assert!(
+        !text.contains("audit lemma"),
+        "a run that did not happen prints no audit: {text}"
+    );
+    let plain = scratch.join("plain");
+    let (code, text) = run_with(
+        &[("LEDGER_LEAN", &missing)],
+        &[
+            "certify",
+            &file,
+            "--emit-lean",
+            &plain.display().to_string(),
+        ],
+    );
+    assert_eq!(code, 0, "`--emit-lean` alone calls no Lean: {text}");
+}
