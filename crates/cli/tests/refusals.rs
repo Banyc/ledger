@@ -126,7 +126,7 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "capture",
-            "the instance is `all v#0 in Z: all u in {z in Z: v#0 = z}: v#0 + v#0 = u`",
+            "the instance is `all v?0 in Z: all u in {z in Z: v?0 = z}: v?0 + v?0 = u`",
         ),
     ];
     let files = fixtures("refusals");

@@ -49,7 +49,7 @@ fn the_logic_notes_state_the_rules_of_inference() {
     let cases = [
         ("implication.ledger", 4),
         ("replacement.ledger", 6),
-        ("instantiation.ledger", 2),
+        ("instantiation.ledger", 4),
         ("generalization.ledger", 3),
         ("negation.ledger", 2),
     ];

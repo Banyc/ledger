@@ -88,6 +88,11 @@ pub struct Fresh {
     used: BTreeSet<Name>,
 }
 
+/// The separator between an invented name's base and index: the surface `ident` stops at it, so no
+/// written name spells it, and Lean takes it in an identifier after the first character, so the
+/// emitted name elaborates. The index is digits, so the last one recovers the base.
+const SEPARATOR: char = '?';
+
 impl Fresh {
     pub fn seed(&mut self, names: impl IntoIterator<Item = Name>) {
         self.used.extend(names);
@@ -96,7 +101,7 @@ impl Fresh {
     fn next(&mut self, base: &str) -> Name {
         let mut index = 0;
         loop {
-            let candidate = format!("{base}#{index}");
+            let candidate = format!("{base}{SEPARATOR}{index}");
             if self.used.insert(candidate.clone()) {
                 return candidate;
             }

@@ -20,3 +20,11 @@ lemma Existentially_instantiate(R/1, T/1):
       8. T(x) by modus_ponens(6, 7)
       9. some x in Z: T(x) by some_intro(5, 8) [x]
       end
+
+def Binder(B) = all A in B: A in B
+
+lemma Binder_kept(A):
+  given 1: Binder(A)
+  prove: Binder(A)
+  proof:
+    2. Binder(A) by hypothesis(1)
