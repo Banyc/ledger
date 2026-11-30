@@ -175,8 +175,8 @@ fn lean_name(module: &modules::Module, root: &str, path: Option<&PathBuf>) -> St
 }
 
 /// Read a root file and every file its `mod` lines reach. A root that declares no `mod` is a module
-/// of its own and nothing beside it is read, because five roots under `lib/` sit beside files no
-/// `mod` reaches.
+/// of its own and nothing beside it is read, because the files beside a library root belong to
+/// another tree.
 fn read_tree(root: &Path) -> Result<Rooted, Failure> {
     let root = if root.is_dir() {
         root.join("main.ledger")

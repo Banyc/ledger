@@ -1,0 +1,5 @@
+# The Mathlib trusted base: what this library assumes is so, and does not prove, because Mathlib
+# does. A `symbol`, a `predicate` or an `import` may be declared here and nowhere in `std/` else,
+# which is why the tree's one door to an unproved name is this module.
+#
+# Empty for now: the library proves everything it states that the kernel can state.

@@ -37,7 +37,7 @@ pub fn tree(name: &str) -> String {
 }
 
 pub fn library(name: &str) -> String {
-    at("lib", name)
+    at("std", name)
 }
 
 pub fn assumption(name: &str) -> String {

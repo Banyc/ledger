@@ -9,5 +9,5 @@
 - Before the commit, in this order: `cargo fmt --all`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo nextest run --test-threads 50`, `ax comments .`, `ax gate`.
-- `docs/shape.md` is the design; `lib/*.ledger` is the derived library. A convenience that could be
+- `docs/shape.md` is the design; `std/*.ledger` is the derived library. A convenience that could be
   a lemma is a lemma, not Rust.
