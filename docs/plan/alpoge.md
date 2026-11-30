@@ -7,23 +7,28 @@ plan spends that machinery on the development itself.
 ## What is being transcribed
 
 The development is `lsernau/grh-lean`, a clone of which is readable at
-`$GRH` (the master passes the path with each brief). Measured from the tree, not
-remembered:
+`$GRH` (the master passes the path with each brief). It holds **two editions**, and the
+numbers below are measured from both trees, not remembered:
 
-| part | files | `theorem`/`lemma` | what it is |
-| --- | --- | --- | --- |
-| `src/Statements.lean` | 1 | 0 | five `Prop` definitions, 16 lines, `Mathlib` only |
-| `src/Main.lean` | 1 | 5 | the five entry theorems, each one line from `New.*` |
-| `src/New/` | 306 | 7,095 | the proof proper |
-| `src/Lib/` | 493 | 10,311 | the library it is built on |
-| Mathlib | — | ~1.5M lines | stubbed, as permitted |
+| tree | files | lines | `theorem`/`lemma` | README's word for it |
+| --- | --- | --- | --- | --- |
+| `grh-compact` | 794 | 112,827 | 6,205 | “about 76,000 lines” |
+| `grh` | 803 | 477,124 | 17,406 | “about 300,000 lines, the readable edition” |
+| `src/Statements.lean`, `src/Main.lean` | 2 | 38 | 5 | identical in both |
+| Mathlib | — | ~1.5M | — | stubbed, as permitted |
 
-So "the user's Lean code" is 800 files and 17,406 declarations over a stubbed base.
-The five statements are 16 lines and they are the specification.
+It is a rewriting of Alpöge's proof released five days after it: Alpöge announced on
+20 November 2026, and the shortened editions are dated 25 November.
+
+**The compact edition is the target.** Four times fewer lines and a third of the
+declarations for the same five theorems; the readable edition is for people, the
+compact one for a citation graph. The two editions differ in some arguments, so a
+citation names the tree it belongs to and the generator records which.
 
 ## Decisions
 
 - Mathlib stays stubbed. A Mathlib fact is an `imported` primitive with a citation, or a `symbol`; it is never transcribed.
+- The compact edition is the one transcribed; a citation that is true only in the readable edition says so.
 - A transcribed declaration keeps the Lean name. `New.zeros_on_line` is one ledger lemma called `New.zeros_on_line`, so a reader can find it in the tree.
 - The statement comes before the proof. A declaration whose statement cannot be written in ledger gets a `predicate`; its proof is attributed until the vocabulary exists.
 - Citations are read from the tree, never invented. `source: lean:New.<Module>.<decl>` is a path into the clone, and `GRH` is the authority for it.
@@ -35,7 +40,7 @@ The five statements are 16 lines and they are the specification.
 | stage | what it buys | size |
 | --- | --- | --- |
 | P1 | the five statements and the five entry theorems, transcribed with real citations; the fabricated `Alpoege.RH.*` citations replaced | 2 files |
-| P2 | `ledger gen --lean <path>`: one ledger file per Lean module, one declaration per `theorem`/`lemma`, real citations; `develop/` checkable end to end | a crate, 800 files, 17,406 declarations |
+| P2 | `ledger gen --lean <path>`: one ledger file per Lean module, one declaration per `theorem`/`lemma`, real citations; a checkable tree from either edition | a crate, 794 files, 6,205 declarations (compact) |
 | P3 | a `report` verb: per file and per tree, proved vs attributed, so the fraction is a number instead of an adjective | 1 crate |
 | P4 | repay: transcribe the declarations ledger can actually decide — integer and set-theoretic leaves of `New.*` first, since those need no analysis | unknown, bounded by P5 |
 | P5 | the analysis: real arithmetic as a decision primitive, then limits, then complex analysis. This is the wall, and every earlier stage is cheap next to it | Mathlib-scale |
