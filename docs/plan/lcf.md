@@ -8,9 +8,10 @@ kernel's; no user writes it.
 
 ## Decisions
 
-- The surface grammar is frozen, and this plan adds one optional clause to it: `from:`, on a
-  `predicate` or a `symbol`. `def`, `lemma`, `symbol`, `predicate`, `mod`, `use`, the step syntax,
-  the refusals and the numbering do not change, and the printed form gains only the clause, so every
+- The surface grammar is frozen: this plan adds one optional clause, `from:`, on a `predicate` or a
+  `symbol`, and inherits the opaque sort `Any` from the unlanded `next/translate`. `def`, `lemma`,
+  `symbol`, `predicate`, `mod`, `use`, the step syntax, the refusals and the numbering do not change,
+  and the printed form gains only the clause, so every
   file under `lib/`, `tests/` and `assumptions/` parses and checks as it does today, but for the one
   lemma K5 restates at a single sort. `check` reads `from:` and ignores it.
 - Two backends read one file. `check` is the existing replay: fast, offline, trusted base of
@@ -190,7 +191,7 @@ elaborated tree the kernel handed the translation:
 | `all x in a: F` | `∀ x, x ∈ a → F` |
 | `some x in a: F` | `∃ x, x ∈ a ∧ F` |
 | `{}`, `{x in a: F}`, `power_set(a)` | `(∅ : Set T)`, `{x ∈ a | F}`, `𝒫 a` |
-| `Z`, `Rat`, `Real`, `Complex` | `Set.univ` at `Set ℤ`, `Set ℚ`, `Set ℝ`, `Set ℂ` |
+| `Z`, `Rat`, `Real`, `Complex`, `Any` | `Set.univ` at `Set ℤ`, `Set ℚ`, `Set ℝ`, `Set ℂ`, `Set Any` |
 | `a \| b`, `a & b` | `a ∪ b`, `a ∩ b` |
 | `a - b` | `a \ b` when both sides are sets, `a - b` when both are numbers, the sort the elaboration unified deciding which |
 | `a + b`, `a * b` | `a + b`, `a * b` at the wider of the two sorts |
@@ -198,7 +199,7 @@ elaborated tree the kernel handed the translation:
 | `i`, `p/q i` | one `Imag(p/q)` node, `i` being the ratio `1/1`: `Complex.I` when the ratio is `1/1`, `(↑((p : ℚ) / q) : ℂ) * Complex.I` otherwise |
 | `f(a, ...)` for a `symbol` | the same application, at the translated sorts |
 | `P(a, ...)` for a `predicate` or parameter | the same application to a `Prop`-valued function |
-| `sort` | `ℤ`, `ℚ`, `ℝ`, `ℂ`, `Set T` |
+| `sort` | `ℤ`, `ℚ`, `ℝ`, `ℂ`, `Any`, `Set T` |
 
 Every coercion is written, not left to Lean, and so is every grouping. Every compound operand is
 written with its own parentheses, and not left to Lean's precedence either: the surface's `||` and
@@ -264,9 +265,9 @@ opaque Lean type for the whole tree, declared once in the prelude every emitted 
 `axiom Any : Type`: a definition would narrow it to a type the kernel proves things about —
 `Any := Unit` gives `identity x = x` for a symbol nothing defines — and an `opaque` would be equally
 trusted while `#print axioms`, which reports an axiom and not an opaque constant, could not show it.
-`#print axioms` therefore lists `Any` on every theorem that mentions it, and K4's rebase names it in
-the `sort` row and in the set-constant row — `x in Any` is `x ∈ (Set.univ : Set Any)` — beside the
-four number sorts.
+`#print axioms` therefore lists `Any` on every theorem that mentions it, beside the four number
+sorts: `x in Any` is `x ∈ (Set.univ : Set Any)`, and K4 adds the two `translate.rs` cases the sort
+needs.
 
 Four unresolved shapes are refused instead of bound. A set-or-number operator at an unresolved
 sort — `a - b`, `a | b`, `a & b`: `-` is subtraction on a number and difference on a set, `∪` and
@@ -427,7 +428,7 @@ That list is against `main`. `next/translate` is unlanded, and five of the files
 and K5's: `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/cli/src/main.rs`,
 `crates/cli/src/output.rs` and `docs/shape.md`. It adds an opaque sort `Any` to a signature, a term
 and the kernel's `Sort`, and it edits `crates/kernel/src/{check,env,sort,subst}.rs`. K4 and K5 wait
-for it to land and rebase onto `main`; `Any`'s `sort` row, set-constant row and two
+for it to land and rebase onto `main`; `Any`'s two
 `crates/certify/src/translate.rs` cases are then K4's, because
 `tests/machinery/assumptions/opaque_sort.ledger` arrives with the train. K1's new kernel files are
 disjoint from it; the four files both touch are `crates/kernel/src/{check,env}.rs`,
