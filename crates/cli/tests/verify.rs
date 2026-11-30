@@ -137,7 +137,8 @@ fn a_citation_beside_a_proof_is_verified() {
 }
 
 /// The citation's position is the parser's, not a scan for the text `source:`: a clause written with
-/// a space before its colon, or beside `prove:`, is the clause, and the line is the line it is on.
+/// a space before its colon, or beside `prove:`, is the clause, and the line is the line it is on, a
+/// token at a line's first column included.
 #[test]
 fn a_citation_is_located_by_the_grammar_that_reads_it() {
     let scratch =
@@ -156,6 +157,11 @@ fn a_citation_is_located_by_the_grammar_that_reads_it() {
             "\n",
             "lemma Beside:\n",
             "  prove: Short source: lean:Small.Absent.thing\n",
+            "\n",
+            "lemma Flush:\n",
+            "  prove: Short\n",
+            "  source:\n",
+            "lean:Small.Absent.flush\n",
         ),
     )
     .expect("a tree whose citations are not all spelled `source:`");
@@ -166,7 +172,8 @@ fn a_citation_is_located_by_the_grammar_that_reads_it() {
         text,
         concat!(
             "main.ledger:8: lean:Small.Absent.thing does not resolve (no such file)\n",
-            "cited 2, resolved 1, unresolved 1, not-checkable 0\n",
+            "main.ledger:13: lean:Small.Absent.flush does not resolve (no such file)\n",
+            "cited 3, resolved 1, unresolved 2, not-checkable 0\n",
         )
     );
 }

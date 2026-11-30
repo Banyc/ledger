@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ast::{Decl, Source};
 
+use crate::position;
 use crate::structure::{self, Failure};
 
 /// What a run found: one line per unresolved citation, and the counts that end the run.
@@ -43,7 +44,7 @@ pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
         let text = tree.text(module);
         for citation in tree.declarations(module).iter().filter_map(source) {
             cited += 1;
-            let line = text[..citation.offset].matches('\n').count() + 1;
+            let line = position::line(text, citation.offset);
             if citation.system != generate::SYSTEM {
                 not_checkable += 1;
                 continue;

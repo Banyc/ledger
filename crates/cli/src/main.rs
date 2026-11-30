@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use kernel::primitives::{self, Primitive};
 
 mod output;
+mod position;
 mod report;
 mod structure;
 mod verify;
@@ -249,12 +250,8 @@ fn read(path: &Path) -> Result<Vec<Decl>, String> {
     let text =
         std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     parse::parse_file(&text).map_err(|error| {
-        let line = text[..error.offset].lines().count().max(1);
-        let column = error.offset.saturating_sub(
-            text[..error.offset]
-                .rfind('\n')
-                .map_or(0, |previous| previous + 1),
-        );
+        let line = position::line(&text, error.offset);
+        let column = position::column(&text, error.offset);
         format!("{}:{line}:{column}: {}", path.display(), error.message)
     })
 }
