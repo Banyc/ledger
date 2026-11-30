@@ -15,6 +15,11 @@ fn pin_directory() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("lean")
 }
 
+/// Where Lake writes a package's artefacts, under the package's root: the directory the runner
+/// prepends to `LEAN_PATH` and the one a `from:` resolves an `.olean` in, so a clause resolves an
+/// artefact in the tree an import reads it from.
+pub(crate) const ARTEFACTS: &str = ".lake/build/lib/lean";
+
 struct Pins {
     directory: PathBuf,
     toolchain: String,
@@ -71,7 +76,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let oleans = Oleans::new(&root);
     let mut search: Vec<PathBuf> = vec![oleans.0.clone(), root.clone()];
     if let Some(tree) = lean_root {
-        search.push(tree.join(".lake/build/lib/lean"));
+        search.push(tree.join(ARTEFACTS));
     }
     if !base.is_empty() {
         search.extend(std::env::split_paths(&base));
@@ -387,10 +392,7 @@ fn environment_lean_path(environment: &Path) -> String {
     {
         return String::from_utf8_lossy(&output.stdout).trim().to_owned();
     }
-    environment
-        .join(".lake/build/lib/lean")
-        .to_string_lossy()
-        .into_owned()
+    environment.join(ARTEFACTS).to_string_lossy().into_owned()
 }
 
 fn canonical(path: &Path) -> PathBuf {

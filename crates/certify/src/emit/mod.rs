@@ -71,7 +71,7 @@ impl Resolution {
         let root = root.ok_or_else(|| {
             format!("`from: {source}` resolves against `--lean-root`, and none was given")
         })?;
-        let build = root.join(".lake/build/lib/lean");
+        let build = root.join(crate::lean::ARTEFACTS);
         let olean = build.join(module.replace('.', "/")).with_extension("olean");
         if !olean.is_file() {
             return Err(format!(
