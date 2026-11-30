@@ -53,7 +53,9 @@ it.
   `symbol zeta : Complex -> Complex from: lean:New.zeta`.
 - A theorem cannot back a predicate. Naming one would make the ledger atom the proof term rather than
   the proposition, and recovering the proposition would mean re-elaborating Lean's printed type here,
-  which is the translation trusting the printer. A theorem is cited by a lemma's `source:`, as today.
+  which is the translation trusting the printer. A theorem is cited by a lemma's `source:`, as today;
+  the two clauses name different things, a definition and a theorem, so nothing compares their
+  spellings and the kernel compares the theorem's statement to the translated proposition instead.
 - Certified output is never printed unless `--core` is asked for. `--emit-lean` writes the tree and
   calls nothing; `--core` prints the elaborated terms and needs version two. Errors name the
   `.ledger` line, the step number, and the surface rule; a Lean error is reported under that line as
@@ -73,7 +75,7 @@ it.
 | `parse` | the frozen surface grammar | reading | reading |
 | `ast` | terms, formulas, declarations | — | — |
 | `kernel::{env,subst,sort}` | unfolding, substitution, the sorted elaboration | yes | yes: they fix the terms and the coercions the translation sees |
-| `kernel::rules` | the 31 rules and the replay | yes | no; replaced by tactics |
+| `kernel::rules` | the 31 rules | yes | no; replaced by tactics |
 | `certify` | statement translation, tactics, Lean emission | absent | the translation and the emission |
 | Lean elaborator | emitted text to a term | absent | yes in version one, absent in version two |
 | Lean kernel | typing and definitional equality | absent | yes |
@@ -187,17 +189,18 @@ tree:
 
 | surface | Lean |
 | --- | --- |
-| `dir/x.ledger` | module `Dir.X`, emitted as `Dir/X.lean` |
-| `mod order;` in `dir/x.ledger` | `import Dir.X.Order`, for `dir/x/order.ledger` |
+| `mod lean;` in `assumptions/main.ledger` | `import lean`, for `assumptions/lean/mod.ledger` |
+| `mod Statements;` in `assumptions/lean/mod.ledger` | `import lean.Statements` |
 | `use crate::order::Nonneg;` | `import` of the module that declares `Nonneg`, and citations written as that module's Lean name |
 | `use super::super::root::Ring;` | the same, resolved from the file's module path |
 
-The Lean module name is the file's path below the directory the verb is given, with `/` to `.`;
-the module tree is resolved by `crates/modules` from the same files, and every resolved `use` is
-emitted as the path of the file that provides the symbol, so the two names cannot drift. A `use`
-binds a short name in the surface and the emitted file refers to the symbol by its full Lean name;
-the short name is never emitted, and `crates/modules` refuses a `use` that names nothing before Lean
-runs.
+The Lean module name is the file's path below the directory the verb is given, with a trailing `mod`
+dropped and `/` turned into `.`: `assumptions/main.ledger` is `main`, `assumptions/lean/mod.ledger` is
+`lean`, and `assumptions/lean/Main.ledger` is `lean.Main`. `mod X;` emits the import of `X`'s module
+in the file that declares it, so the import graph is the `mod` graph and not a flattening of it. A
+`use` binds a short name in the surface and emits the module of the file that provides the symbol,
+so a citation is written as that module's Lean name; `crates/modules` refuses a `use` that names
+nothing before Lean runs.
 
 `check` never builds this tree: it is per file, and `mod` and `use` are declarations the replay does
 not see (`shape.md` §6). So `certify` resolves the tree itself, and a file no `mod` reaches is emitted
@@ -242,10 +245,11 @@ a proof in the sense a release may cite.
 | K5 | the gate: `certify` required for `lib/` and `assumptions/`; `--audit` prints the backend | `crates/cli/src/output.rs`, `crates/cli/tests/audit.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | the certify test refuses an edited certificate, refuses a missing toolchain by exit 2, and passes twice in a row with identical emitted bytes |
 | K6 | optional typed declaration header for structures and type variables | `crates/parse/src/decl.rs`, `crates/ast/src/decl.rs`, `crates/certify/src/tactics/` | only if a target statement needs it |
 
-K1 and K4 share no file. K2 and K3 share `crates/certify/src/lib.rs`, which K1 writes and each later
-stage appends one `mod` line to, so the four are serial on it and only their bodies are parallel; the
-plan says serial rather than pretending otherwise. K5 depends on K2–K4. K6 supersedes the frozen
-grammar and queues behind K4, touching the same two declaration files; it is not in this train.
+K1 and K4 write no new file in common. The CLI surface (`crates/cli/src/main.rs` in K1 and K4, plus
+`crates/cli/src/output.rs` in K4 and K5) and `crates/certify/src/lib.rs`, which K1 writes and K2 and
+K3 each append one `mod` line to, are shared: the stages are serial on them and no partition is
+claimed. K5 depends on K2–K4. K6 supersedes the frozen grammar and queues behind K4, touching the
+same two declaration files; it is not in this train.
 
 The stage list is the order of work, not an order of belief: K1's translation is trusted as soon as
 it exists, so `crates/certify` is not run against a fixture until K2 and no file is certified until
@@ -318,9 +322,11 @@ today. The count the honesty paragraph needs is on that line: `unbacked: 10` bes
   skipped certificate test is a green that proves nothing.
 - `--core` is `certify --core` and prints the elaborated terms; it is version two, and version one
   refuses the flag rather than printing Lean text and calling it core.
-- `--audit` gains one field per lemma, `backend: check` or `backend: certify`, and orders it after
-  the primitives and before `given`; `primitives --certify` prints the two pins, the translation's
-  version, and each unbacked name with a count.
+- `--audit` gains one field per lemma, `backend:` followed by the backends that accepted it in the
+  order `check, certify`, so `backend: check, certify` is the release state and `backend: check`
+  alone is an unreleased lemma; the field sits after the primitives and before `given`, and
+  `primitives --certify` prints the two pins, the translation's version, and each unbacked name with
+  a count.
 - A refusal names the `.ledger` file, the step number and the surface rule; the Lean message is
   appended as a reason, never as the message, because its position is the emitted one.
 - `gen --lean` keeps its meaning: it reads a Lean tree and writes ledger under `<out>/lean`, and
@@ -341,9 +347,9 @@ today. The count the honesty paragraph needs is on that line: `unbacked: 10` bes
 
 ## Honesty
 
-`certify` moves trust from the 31 rules, 23 functions and two dispatchers, to Lean's kernel, its
-elaborator in version one, and Mathlib's definitions and axioms. It does not move trust out of the
-tree: a file whose `predicate`s are unbacked still rests on the author's claim about their meaning,
-and a file that imports a theorem still rests on the theorem. `primitives --certify` prints the
-unbacked names with a count and `--audit` prints the `given` premises, so a certified file with ten
-unbacked predicates cannot read as ten proved theorems.
+`certify` moves trust from `kernel::rules` — 31 rules, 23 functions and two dispatchers — to Lean's
+kernel, its elaborator in version one, and Mathlib's definitions and axioms. It does not move trust
+out of the tree: a file whose `predicate`s are unbacked still rests on the author's claim about their
+meaning, and a file that imports a theorem still rests on the theorem. `primitives --certify` prints
+the unbacked names with a count and `--audit` prints the `given` premises, so a certified file with
+ten unbacked predicates cannot read as ten proved theorems.
