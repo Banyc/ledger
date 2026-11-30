@@ -1,7 +1,6 @@
-//! The logic fixtures emit a proof term for every rule they use, and Lean accepts the tree.
-//! Lean is a 5 GB toolchain plus a Mathlib build, so the two tests that call it are `#[ignore]`d
-//! and the release gate runs them: `LEDGER_LEAN=<pin directory> cargo nextest run --run-ignored
-//! only -E 'test(certify)'`. A missing or mismatched toolchain is a refusal, never a skip.
+//! The logic fixtures emit a proof term for every rule they use, and Lean accepts the tree. Lean is
+//! a 5 GB build, so the two tests that call it are `#[ignore]`d: `LEDGER_LEAN=<pin directory> cargo
+//! nextest run --run-ignored only -E 'test(logic)'`. A missing or mismatched pin is a refusal.
 
 use std::path::{Path, PathBuf};
 
