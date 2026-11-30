@@ -3,7 +3,9 @@
 `lib/int/gcd.ledger` proves Bézout from the well-ordering principle: the least positive combination
 `m*a + n*b` is a common divisor of `a` and `b`, and every common divisor divides it. No primitive is
 added; the polynomial steps are `ring`'s and the integrality steps are `arith`'s, as in
-`lib/int/division.ledger`, whose `Division` it cites for the remainder.
+`lib/int/division.ledger`. `check` replays one file and a library file reaches no other file's
+lemma, so this file restates division with remainder as `A_least_remainder(d, x)` and cites it at
+each dividend.
 
 ## Decisions
 
@@ -57,9 +59,12 @@ primitive list do not move.
   k = u * a + v * b`, `prove: k = 0`: assume `0 < k`, so `k in Combinations(a, b)` by
   `comprehend_in`, whose minimality instance contradicts `k < d` by `ring`; then `arith` splits
   `!(0 < k)` into `k < 0 || k = 0`, the first branch contradicting `0 < k || 0 = k`.
+- `lemma A_least_remainder(d, x)`, `given 1: 0 < d`, `prove: some q in Z: some r in Z: (0 < r ||
+  0 = r) && r < d && x = d * q + r`: division with remainder restated here, because no library file
+  cites another's lemma; the argument is the one `lib/int/division.ledger` writes.
 - `lemma Least_combination_divides(a, b, d, m, n)`, `given 1: 0 < d`, `given 2: d = m * a + n * b`,
   `given 3: all j in Combinations(a, b): d < j || d = j`, `prove: Divides(d, a) && Divides(d, b)`:
-  cite `Division` twice, at the dividends `a` and `b`; each time
+  cite `A_least_remainder` at `x = a` and at `x = b`; each time
   `A_remainder_is_a_combination` names the remainder as a combination,
   `A_small_combination_is_zero` forces it to `0`, and `some_intro` names the quotient. For `b` the
   roles of `a` and `b` swap in the same two helper lemmas.
@@ -90,3 +95,16 @@ primitive list do not move.
   non-effective by construction, as `well_ordering` is an axiom.
 - `lib/int/division.ledger` gains no lemma: the remainder identity it would share is already there
   as the theorem it states.
+
+## Status
+
+- G1 landed: `lib/int/gcd.ledger`, twelve declarations, `12 checked, 0 refused`;
+  `Gcd_is_a_combination` stands on `arith, ring, well_ordering` and carries no `given`.
+- Found in review and fixed: the division argument was inlined twice in `Least_combination_divides`
+  and is now `A_least_remainder`, cited at each dividend; a missing separator between declarations;
+  `docs/shape.md` §4 said the restatement twice.
+- Routed, not this train: a library file cannot cite another library file, because `check` replays
+  one file, so `A_least_remainder` is a second copy of a theorem `lib/int/division.ledger` proves.
+  A file-to-file citation is the mechanism that would remove it.
+- Routed, not this train: `ast::Rule::ALL` orders `or_elim` before `AllIntro` while §2.4 lists it
+  after `some_elim`, though `ALL` says it is the documentation's order.
