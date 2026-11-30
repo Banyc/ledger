@@ -6,7 +6,7 @@ use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
-use crate::lexeme::{decimal, ident, keyword, source, symbol, word, ws};
+use crate::lexeme::{consumed, decimal, ident, keyword, source, symbol, word, ws};
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
@@ -24,13 +24,13 @@ pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
                 Ok(declarations)
             } else {
                 Err(ParseError {
-                    offset: source.len() - input.len(),
+                    offset: consumed(source, input),
                     message: "a declaration was expected".to_owned(),
                 })
             }
         }
         Err(error) => Err(ParseError {
-            offset: source.len() - input.len(),
+            offset: consumed(source, input),
             message: format!("{error}"),
         }),
     }
