@@ -339,45 +339,22 @@ fn a_primitive_step_at_an_unresolved_sort_is_refused() {
 }
 
 #[test]
-fn the_opaque_sort_is_refused() {
+fn the_opaque_sort_is_one_type_for_the_whole_tree() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/machinery/assumptions/opaque_sort.ledger");
     let scratch = Scratch::new("any");
-    let failure = emit(&[fixture], &scratch.join("lean")).expect_err("Any is refused in K1");
-    let Failure::Refused(refusals) = &failure else {
-        panic!("a refusal, not {}", failure.message());
-    };
-    // Every declaration of the fixture is refused: a symbol or a predicate whose signature names
-    // `Any` is refused as the statements are, and neither is emitted as if the later stage's `Any`
-    // cases had landed.
-    let mut units: Vec<&str> = refusals
-        .iter()
-        .map(|refusal| refusal.site.unit.as_str())
-        .collect();
-    units.sort_unstable();
-    assert_eq!(
-        units,
-        [
-            "Opaque",
-            "The_opaque_argument_instantiates",
-            "The_opaque_equality_substitutes",
-            "The_opaque_sort_is_named",
-            "The_opaque_symbol_returns_an_integer",
-            "identity",
-            "size",
-        ],
-        "{refusals:?}"
-    );
-    assert!(
-        refusals
-            .iter()
-            .all(|refusal| refusal.reason.contains("Any")),
-        "{:?}",
-        refusals
-            .iter()
-            .map(|refusal| &refusal.reason)
-            .collect::<Vec<_>>()
-    );
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("Any is a sort the translation emits");
+    let text = read(&out.join("opaque_sort.lean"));
+    // A signature at `Any` is the opaque prelude type, and the set of everything is `Set Any`.
+    for line in [
+        "axiom Opaque : Any → Prop",
+        "axiom identity : Any → Any",
+        "axiom size : Any → ℤ",
+        "(Set.univ : Set Any)",
+    ] {
+        assert!(text.contains(line), "{line} is missing from:\n{text}");
+    }
 }
 
 #[test]
@@ -602,4 +579,92 @@ fn a_cross_module_tree_is_accepted_by_lean() {
         run: true,
     })
     .expect("Lean accepts the cross-module tree");
+}
+
+/// A `from:` clause abbreviates the constant it names: the file imports the module and writes an
+/// `abbrev` of the translated signature, so a step that states the predicate is checked against the
+/// definition. `--lean-root` is a Lake package whose build directory holds the module's `.olean`.
+#[test]
+fn a_backed_name_abbreviates_the_constant_and_imports_its_module() {
+    let scratch = Scratch::new("backed");
+    let root = scratch.join("root");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean/New")).expect("a build directory");
+    std::fs::write(root.join(".lake/build/lib/lean/New/Endgame.olean"), b"")
+        .expect("a built module");
+    std::fs::write(root.join(".lake/build/lib/lean/New.olean"), b"").expect("a built module");
+    let file = scratch.write(
+        "assumptions/backed.ledger",
+        "predicate Short : Complex from: lean:New.Endgame.Short\n\nsymbol zeta : Complex -> Complex from: lean:New.zeta\n",
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: Some(&root),
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect("the backed declarations emit");
+    let text = read(&out.join("backed.lean"));
+    assert!(text.contains("import New.Endgame"), "{text}");
+    assert!(
+        text.contains("abbrev Short : ℂ → Prop := New.Endgame.Short"),
+        "{text}"
+    );
+    assert!(text.contains("abbrev zeta : ℂ → ℂ := New.zeta"), "{text}");
+}
+
+/// A `from:` clause the run cannot resolve is refused before any file is written: another system,
+/// no `--lean-root`, an identifier with no module, and a module that root has not built.
+#[test]
+fn a_from_clause_is_refused_when_it_resolves_nothing() {
+    let scratch = Scratch::new("from-refusals");
+    let root = scratch.join("empty-root");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean")).expect("a build directory");
+    for (stem, clause, with_root, reason) in [
+        (
+            "system",
+            "from: mathlib:New.Endgame.Short",
+            false,
+            "names another system",
+        ),
+        (
+            "no-root",
+            "from: lean:New.Endgame.Short",
+            false,
+            "resolves against `--lean-root`",
+        ),
+        ("no-module", "from: lean:Short", false, "names no module"),
+        (
+            "unbuilt",
+            "from: lean:New.Endgame.Short",
+            true,
+            "has not built it",
+        ),
+    ] {
+        let file = scratch.write(
+            &format!("assumptions/{stem}.ledger"),
+            &format!("predicate Short : Complex {clause}\n"),
+        );
+        let out = scratch.join(&format!("lean-{stem}"));
+        let failure = run(&Request {
+            roots: std::slice::from_ref(&file),
+            out: Some(&out),
+            lean_root: with_root.then_some(root.as_path()),
+            audit: false,
+            core: false,
+            run: false,
+        })
+        .expect_err("the clause resolves nothing");
+        let Failure::Refused(refusals) = &failure else {
+            panic!("{stem}: a refusal, not {}", failure.message());
+        };
+        assert!(
+            refusals
+                .iter()
+                .any(|refusal| refusal.reason.contains(reason) && refusal.site.unit == "Short"),
+            "{stem} must say `{reason}`: {refusals:?}"
+        );
+    }
 }

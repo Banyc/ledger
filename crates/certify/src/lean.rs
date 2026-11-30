@@ -22,6 +22,23 @@ struct Pins {
     wanted: String,
 }
 
+/// The pins a run trusts: the Lean revision and the Mathlib commit, as `primitives --certify`
+/// prints them beside the translation's version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    pub toolchain: String,
+    pub mathlib: String,
+}
+
+/// Read the three pin files, so the counts a reader sees name the Lean and Mathlib they belong to.
+pub fn pin() -> Result<Pin, Failure> {
+    let pins = read_pins()?;
+    Ok(Pin {
+        toolchain: pins.toolchain,
+        mathlib: pins.mathlib,
+    })
+}
+
 /// Run Lean over the emitted tree.
 pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let pins = read_pins()?;

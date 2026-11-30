@@ -152,7 +152,7 @@ impl<'a> Ctx<'a> {
             Term::Rats => format!("(Set.univ : Set {})", self.sort(&Sort::Rat)?),
             Term::Reals => format!("(Set.univ : Set {})", self.sort(&Sort::Real)?),
             Term::Complexes => format!("(Set.univ : Set {})", self.sort(&Sort::Complex)?),
-            Term::Any => return Err(refuse_any(term)),
+            Term::Any => format!("(Set.univ : Set {})", self.sort(&Sort::Any)?),
             Term::Empty => {
                 let element = self.element(&at)?;
                 format!("(∅ : Set {})", self.sort(&element)?)
@@ -164,7 +164,11 @@ impl<'a> Ctx<'a> {
                 Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => {
                     format!("({} - {})", self.term(a, &at)?, self.term(b, &at)?)
                 }
-                Sort::Any => return Err(refuse_any(term)),
+                Sort::Any => {
+                    return Err(format!(
+                        "`{term}` is at Any, which is neither a set nor a number"
+                    ));
+                }
                 Sort::Var(_) => return Err(refuse_set_or_number(term)),
             },
             Term::Union(a, b) => {
@@ -216,7 +220,7 @@ impl<'a> Ctx<'a> {
             Sort::Rat => "ℚ".to_owned(),
             Sort::Real => "ℝ".to_owned(),
             Sort::Complex => "ℂ".to_owned(),
-            Sort::Any => return Err(refuse_any_type()),
+            Sort::Any => "Any".to_owned(),
             Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
             Sort::Var(index) => {
                 self.collected.types.insert(index);
@@ -332,7 +336,7 @@ impl<'a> Ctx<'a> {
     fn set_sort(&mut self, sort: &Sort, term: &Term) -> Result<Sort, String> {
         match self.sorts.find(sort) {
             found @ Sort::Set(_) => Ok(found),
-            Sort::Any => Err(refuse_any(term)),
+            Sort::Any => Err(format!("`{term}` is at Any, and not a set")),
             Sort::Var(_) => Err(refuse_set_or_number(term)),
             found => Err(format!("`{term}` is a {found}, and not a set")),
         }
@@ -344,7 +348,7 @@ impl<'a> Ctx<'a> {
             Sort::Var(index) => Err(format!(
                 "a numeral sits at ?{index}, which the elaboration never fixed"
             )),
-            Sort::Any => Err(refuse_any_type()),
+            Sort::Any => Err("a numeral sits at Any, which is not a number".to_owned()),
             found => self.sort(&found),
         }
     }
@@ -359,7 +363,7 @@ impl<'a> Ctx<'a> {
                     "a rational sits at ?{index}, which the elaboration never fixed"
                 ));
             }
-            Sort::Any => return Err(refuse_any_type()),
+            Sort::Any => return Err("a rational sits at Any, which is not a number".to_owned()),
             found => format!("(↑({quotient}) : {})", self.sort(&found)?),
         })
     }
@@ -396,7 +400,7 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
         SortName::Rat => Sort::Rat,
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
-        SortName::Any => return Err(refuse_any_type()),
+        SortName::Any => Sort::Any,
     })
 }
 
@@ -450,14 +454,6 @@ pub fn reference(held: &ast::Ref) -> String {
     }
 }
 
-fn refuse_any(term: &Term) -> String {
-    format!("`{term}` is the opaque sort Any, which the translation refuses in this stage")
-}
-
-fn refuse_any_type() -> String {
-    "Any is an opaque sort, and the translation refuses it in this stage".to_owned()
-}
-
 fn refuse_set_or_number(term: &Term) -> String {
     format!(
         "`{term}` is a set or a number and the elaboration fixed neither, so no operator has a sort"
@@ -475,12 +471,14 @@ mod tests {
         env.declare_predicate(&Predicate {
             name: "P".to_owned(),
             arguments: vec![SortName::Int],
+            from: None,
         })
         .expect("P : Int -> Prop");
         env.declare_symbol(&Symbol {
             name: "f".to_owned(),
             arguments: vec![SortName::Int],
             result: SortName::Int,
+            from: None,
         })
         .expect("f : Int -> Int");
         env
@@ -773,10 +771,30 @@ mod tests {
     }
 
     #[test]
-    fn any_is_refused() {
-        let error = render(&eq(Term::Any, Term::Any), &[], &env())
-            .expect_err("Any is refused in this stage");
-        assert!(error.contains("Any"), "{error}");
+    fn any_is_set_univ_at_the_opaque_type() {
+        assert_eq!(
+            text(&eq(Term::Any, Term::Any), &[]),
+            "(Set.univ : Set Any) = (Set.univ : Set Any)"
+        );
+    }
+
+    #[test]
+    fn a_signature_at_any_is_the_opaque_type() {
+        let env = env();
+        let mut sorts = Sorts::default();
+        let mut collected = Collected::default();
+        let recorded = Recorded::default();
+        let mut ctx = Ctx::new(&env, &mut sorts, &recorded, &mut collected);
+        assert_eq!(
+            ctx.signature(&[SortName::Any], Some(&SortName::Any))
+                .expect("Any is a sort"),
+            "Any → Any"
+        );
+        assert_eq!(
+            ctx.signature(&[SortName::Any], None)
+                .expect("Any is a sort"),
+            "Any → Prop"
+        );
     }
 
     #[test]

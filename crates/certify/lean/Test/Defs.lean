@@ -5,7 +5,7 @@
 -/
 import Mathlib
 
-namespace Test
+namespace Test.Defs
 
 /-- A `Prop`-valued definition for a nullary predicate. -/
 def Short : Prop := True
@@ -16,4 +16,4 @@ def zeta : ℂ → ℂ := fun z => z
 /-- A function of the wrong result sort, for the case Lean must refuse. -/
 def ill : ℂ → ℝ := fun _ => 0
 
-end Test
+end Test.Defs

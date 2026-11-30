@@ -41,6 +41,77 @@ axiom Any : Type
 /// The module name of the emitted prelude.
 const PRELUDE_MODULE: &str = "Ledger.Prelude";
 
+/// Where a `from:` clause resolves: the Lean module the identifier names, and the constant there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Resolution {
+    module: String,
+    constant: String,
+}
+
+impl Resolution {
+    /// Resolve a `from:` clause against the Lake package `--lean-root` names. The system must be
+    /// `lean`, the identifier must name a module before its last dot, and the root must have built
+    /// that module: an import resolves an artefact and not a source file.
+    fn read(source: &ast::Source, root: Option<&Path>) -> Result<Resolution, String> {
+        if source.system != "lean" {
+            return Err(format!(
+                "`from: {source}` names another system, and only `lean` is resolved"
+            ));
+        }
+        let Some((module, constant)) = source.identifier.rsplit_once('.') else {
+            return Err(format!(
+                "`from: {source}` names no module, so no artefact resolves it"
+            ));
+        };
+        if module.is_empty() || constant.is_empty() {
+            return Err(format!(
+                "`from: {source}` names no module, so no artefact resolves it"
+            ));
+        }
+        let root = root.ok_or_else(|| {
+            format!("`from: {source}` resolves against `--lean-root`, and none was given")
+        })?;
+        let build = root.join(".lake/build/lib/lean");
+        let olean = build.join(module.replace('.', "/")).with_extension("olean");
+        if !olean.is_file() {
+            return Err(format!(
+                "`from: {source}` names module {module}, and {} has not built it",
+                build.display()
+            ));
+        }
+        Ok(Resolution {
+            module: module.to_owned(),
+            constant: source.identifier.clone(),
+        })
+    }
+}
+
+/// The `from:` clauses a file's `symbol` and `predicate` declarations carry, resolved, by name.
+type Backings = BTreeMap<Name, Resolution>;
+
+/// Resolve every `from:` clause a file writes before any of it is emitted, so a backed name is an
+/// abbreviation of a constant Lean can read, or a refusal that names the declaration.
+fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
+    let mut found = BTreeMap::new();
+    for declaration in &read.declarations {
+        let (name, source) = match declaration {
+            Decl::Symbol(symbol) => (&symbol.name, &symbol.from),
+            Decl::Predicate(predicate) => (&predicate.name, &predicate.from),
+            _ => continue,
+        };
+        let Some(source) = source else {
+            continue;
+        };
+        match Resolution::read(source, root) {
+            Ok(resolution) => {
+                found.insert(name.clone(), resolution);
+            }
+            Err(reason) => return Err(Failure::Refused(vec![refusal(name, &reason)])),
+        }
+    }
+    Ok(found)
+}
+
 /// One file of a read tree: where it is, what it says, and the source lines its declarations open
 /// at, so a Lean message names the `.ledger` line and step rather than the emitted position.
 struct Read {
@@ -127,6 +198,23 @@ impl Rooted {
             .is_some_and(|read| !read.declarations.is_empty())
     }
 
+    /// Whether the declaration a `use` names is written as a Lean name in the citing file. A `def`
+    /// is a macro the kernel unfolds, so the citing statement spells none of its module's names: no
+    /// import, and no edge in the import graph, where two `def`s would otherwise be a cycle.
+    fn written(&self, resolved: &modules::Resolved) -> bool {
+        let Some(read) = self
+            .layout
+            .file_of(&resolved.module)
+            .and_then(|file| self.files.get(file))
+        else {
+            return true;
+        };
+        !read
+            .declarations
+            .iter()
+            .any(|declaration| matches!(declaration, Decl::Def(def) if def.name == resolved.symbol))
+    }
+
     /// Every module, a module a file `use`s before the file that uses it, so the citing file reads
     /// the signature the declaring module wrote. A `use` cycle has no such order.
     fn order(&self) -> Result<Vec<modules::Module>, Failure> {
@@ -161,7 +249,7 @@ impl Rooted {
             .file_of(module)
             .expect("a module of the layout names a file");
         for (_short, resolved) in self.layout.imports(path) {
-            if &resolved.module != module {
+            if &resolved.module != module && self.written(resolved) {
                 self.visit(&resolved.module, state, order)?;
             }
         }
@@ -229,8 +317,9 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                     imported.absorb(held);
                 }
             }
-            let imports = imports(&rooted, &module, path, read);
-            let (text, own) = module_text(read, &lean, &imports, &used, imported)?;
+            let backings = backings(read, request.lean_root)?;
+            let imports = imports(&rooted, &module, path, read, &backings);
+            let (text, own) = module_text(read, &lean, &imports, &used, imported, &backings)?;
             written.insert(module, own);
             texts.push((target, text));
         }
@@ -261,10 +350,15 @@ fn write(target: &Path, text: &str) -> Result<(), Failure> {
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", target.display())))
 }
 
-/// The imports a module's file writes: the prelude, the module of every `mod` it declares, and the
-/// module every `use` line names, because a file reads a used declaration from the module that
-/// declares it.
-fn imports(rooted: &Rooted, module: &modules::Module, path: &str, read: &Read) -> Vec<String> {
+/// The imports a module's file writes: the prelude, the module of every `mod` it declares, the
+/// module every `use` line names as a Lean name, and the module of every `from:` clause.
+fn imports(
+    rooted: &Rooted,
+    module: &modules::Module,
+    path: &str,
+    read: &Read,
+    backings: &Backings,
+) -> Vec<String> {
     let mut imports = vec![format!("import {PRELUDE_MODULE}")];
     for declaration in &read.declarations {
         let Decl::Module(child) = declaration else {
@@ -276,9 +370,12 @@ fn imports(rooted: &Rooted, module: &modules::Module, path: &str, read: &Read) -
         }
     }
     for (_short, resolved) in rooted.layout.imports(path) {
-        if rooted.emits(&resolved.module) {
+        if rooted.emits(&resolved.module) && rooted.written(resolved) {
             imports.push(format!("import {}", rooted.lean(&resolved.module)));
         }
+    }
+    for resolution in backings.values() {
+        imports.push(format!("import {}", resolution.module));
     }
     let mut seen = std::collections::BTreeSet::new();
     imports.retain(|line| seen.insert(line.clone()));
@@ -490,6 +587,7 @@ fn module_text(
     imports: &[String],
     used: &[Used],
     imported: Signatures,
+    backings: &Backings,
 ) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
     let mut sorts = Sorts::default();
@@ -544,8 +642,12 @@ fn module_text(
                 },
                 &mut signatures,
             ),
-            Decl::Symbol(symbol) => symbol_text(&mut sorts, symbol, read),
-            Decl::Predicate(predicate) => predicate_text(&mut sorts, predicate, read),
+            Decl::Symbol(symbol) => {
+                symbol_text(&mut sorts, symbol, read, backings.get(&symbol.name))
+            }
+            Decl::Predicate(predicate) => {
+                predicate_text(&mut sorts, predicate, read, backings.get(&predicate.name))
+            }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
         };
         match emitted {
@@ -576,7 +678,12 @@ fn module_text(
     Ok((text, own))
 }
 
-fn symbol_text(sorts: &mut Sorts, symbol: &Symbol, read: &Read) -> Result<String, String> {
+fn symbol_text(
+    sorts: &mut Sorts,
+    symbol: &Symbol,
+    read: &Read,
+    backing: Option<&Resolution>,
+) -> Result<String, String> {
     let mut collected = Collected::default();
     let signature = translate_signature(
         &Env::default(),
@@ -585,14 +692,15 @@ fn symbol_text(sorts: &mut Sorts, symbol: &Symbol, read: &Read) -> Result<String
         &symbol.arguments,
         Some(&symbol.result),
     )?;
-    Ok(format!(
-        "{}axiom {} : {signature}\n\n",
-        header_marker(read, &symbol.name),
-        symbol.name
-    ))
+    Ok(declaration_text(read, &symbol.name, &signature, backing))
 }
 
-fn predicate_text(sorts: &mut Sorts, predicate: &Predicate, read: &Read) -> Result<String, String> {
+fn predicate_text(
+    sorts: &mut Sorts,
+    predicate: &Predicate,
+    read: &Read,
+    backing: Option<&Resolution>,
+) -> Result<String, String> {
     let mut collected = Collected::default();
     let signature = translate_signature(
         &Env::default(),
@@ -601,11 +709,26 @@ fn predicate_text(sorts: &mut Sorts, predicate: &Predicate, read: &Read) -> Resu
         &predicate.arguments,
         None,
     )?;
-    Ok(format!(
-        "{}axiom {} : {signature}\n\n",
-        header_marker(read, &predicate.name),
-        predicate.name
-    ))
+    Ok(declaration_text(read, &predicate.name, &signature, backing))
+}
+
+/// A symbol's or predicate's declaration: an `axiom` of the translated signature when nothing
+/// defines it, and an `abbrev` of the constant a `from:` clause names when something does. The
+/// arity and the sort are Lean's to check under the declaration's line.
+fn declaration_text(
+    read: &Read,
+    name: &str,
+    signature: &str,
+    backing: Option<&Resolution>,
+) -> String {
+    let marker = header_marker(read, name);
+    match backing {
+        Some(backing) => format!(
+            "{marker}abbrev {name} : {signature} := {}\n\n",
+            backing.constant
+        ),
+        None => format!("{marker}axiom {name} : {signature}\n\n"),
+    }
 }
 
 fn header_marker(read: &Read, name: &str) -> String {

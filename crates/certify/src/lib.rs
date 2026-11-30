@@ -5,6 +5,10 @@ pub mod emit;
 pub mod lean;
 pub mod translate;
 
+/// The version of the statement translation, printed by `primitives --certify` beside the pins so a
+/// reader knows which translation the counts belong to.
+pub const TRANSLATION_VERSION: &str = "1";
+
 use std::path::PathBuf;
 
 use kernel::Refusal;
