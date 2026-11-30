@@ -362,7 +362,7 @@ emitted tree mirrors the ledger tree:
 | --- | --- |
 | `mod lean;` in `assumptions/main.ledger` | `import lean`, for `assumptions/lean/mod.ledger` |
 | `mod Statements;` in `assumptions/lean/mod.ledger` | `import lean.Statements` |
-| `use crate::order::Nonneg;` | nothing: no line names the binding, and `modules` still refuses a `use` that resolves to no symbol |
+| `use crate::order::Nonneg;` | `import order`, and the citation written `order.Nonneg` |
 | `use super::super::root::Ring;` | the same, resolved from the file's module path |
 
 The Lean module name is `modules::Layout::build`'s module path for the file with `crate` dropped and
@@ -379,25 +379,24 @@ and not a flattening of it. Every emitted file also writes the prelude's import,
 one type for the tree and a copy in each file would be a second type, and because the prelude imports
 Mathlib, which is where `Set`, `ℂ`, `Complex.ext` and `Nat.find` come from and what puts
 `Classical.decPred` and the Lean tactics in scope: a file that imported only the prelude's `Any` could not
-state its first formula. A `use`
-names a symbol for the module tree and nothing else: `check_file` replays one file and registers no
-`use` binding, so a formula that spells one is refused, and `certify` runs the same elaboration and
-refuses it too. No emitted file writes an import for a `use`, and `crates/modules`
-still refuses a `use` that resolves to no symbol before Lean runs, because `Layout::build` resolves
-every one. The five `use` lines in the tree — `use crate::order::Nonneg;` and four like it — are of
-that kind: no line names what they bind, so none of them is an import edge. Each emitted file
-wraps its declarations in `namespace <its Lean module name>`, so no ledger name meets a Mathlib
-constant: `Statements.ledger` declares `riemannZeta` and `std/int/induction.ledger` declares `Zero`, and
-both are root-namespace names there. A citation is then the bare name, because the file that cites
-is the file that declares.
+state its first formula. A `use` names a symbol a file may cite from another module. `check <main.ledger>` binds it; a
+single-file `check` still replays one file and registers no `use`, so a formula that spells one is
+refused there. `certify` resolves the same binding, loads the target declaration's signature, emits
+the target module's `import`, and writes the citation under that module's namespace; a `use` that
+resolves to no symbol is refused before Lean runs, because `Layout::build` resolves every one. Each
+emitted file wraps its declarations in `namespace <its Lean module name>`, so no ledger name meets a
+Mathlib constant: `Statements.ledger` declares `riemannZeta` and `std/int/induction.ledger` declares
+`Zero`, and both are root-namespace names there. A same-file citation is the bare name; a `use`d
+citation is qualified by the target module's namespace.
 
-`check <main.ledger>` builds this tree; `check <file>` replays one file and `mod`/`use` are
-declarations the replay does not see (`shape.md` §6). `certify` resolves the same tree: the file it
-is given is the root of its walk, as `ledger structure` reads one. A root that declares a `mod` has
-its directory walked, and a file no `mod` reaches is refused because `layout` refuses it. A root
-that declares no `mod` is a module of its own with no import but the prelude, and nothing beside it
-is read — the standalone fixtures under `tests/` are that shape, while `std/main.ledger` reaches the
-library modules.
+`check <main.ledger>` builds this tree; `check <file>` replays one file and the per-file replay does
+not see `mod` or `use` (`shape.md` §6). `certify` resolves the same tree: the file it is given is the
+root of its walk, as `ledger structure` reads one. A root that declares a `mod` has its directory
+walked, and a file no `mod` reaches is refused because `layout` refuses it. A root that declares no
+`mod` is a module of its own with no import but the prelude, and nothing beside it is read — the
+standalone fixtures under `tests/` are that shape, while `std/main.ledger` reaches the library
+modules. A module that declares nothing writes no file and is not imported, so the empty
+`std/mathlib` does not shadow Mathlib on a case-insensitive filesystem.
 `certify` then
 checks the emitted graph with Lean's own import resolution, so a missing module or an import cycle is
 a refusal, not a warning, and a run that would write one module twice is refused before Lean is

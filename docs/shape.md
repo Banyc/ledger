@@ -446,7 +446,8 @@ Three statements about the addressing, which is where a proof script is easy to 
 `mod` and `use` say where the files are and what each one may name. They are the only declarations
 that are not statements, so the replay never sees them. `check <file>` replays one file;
 `check <main.ledger>` follows the root's `mod` and `use` and checks the tree, so a file's `use`
-lines bind the names it may cite from another file.
+lines bind the names it may cite from another file. `certify` emits the target module's `import`
+and qualifies the cited name.
 
 ```text
      …the proof…
