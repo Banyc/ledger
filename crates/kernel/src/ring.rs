@@ -1,7 +1,6 @@
-//! The polynomial decision procedure: constraints over `Int`, read as polynomials and decided by
-//! normalization, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact
-//! rationals. It is sound by being incomplete: a term or a formula it cannot read, and an
-//! arithmetic that would overflow, both refuse the step.
+//! The polynomial decision procedure: constraints over `Int`, decided by normalization, the products
+//! of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals. Sound by being
+//! incomplete: a term or formula it cannot read, and an arithmetic that would overflow, both refuse.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -365,10 +364,9 @@ fn products(premises: &[(Shape, Poly)]) -> Option<Vec<Inequality>> {
     Some(products)
 }
 
-/// Fourier–Motzkin: one monomial at a time, every constraint with a positive coefficient paired
-/// with every constraint with a negative one, the pair scaled and summed so the monomial leaves.
-/// Rigid over the rationals, so a strict parent keeps the sum strict. What the last monomial leaves
-/// is a constant, and a violated constant is an infeasible system. `None` is a refusal.
+/// Fourier–Motzkin: each monomial in turn, every constraint with a positive coefficient paired with
+/// every negative one and summed so the monomial leaves. Rigid over the rationals, so a strict parent
+/// keeps the sum strict; a violated constant is an infeasible system. `None` is a refusal.
 fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
     if system.len() > MAX_CONSTRAINTS {
         return None;

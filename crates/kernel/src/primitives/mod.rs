@@ -34,15 +34,14 @@ impl Display for Kind {
     }
 }
 
+/// The registry: `arith` decides a constraint on one integer, `rat_arith` one on a rational or an
+/// equation on each `Complex` coordinate, `ring` a polynomial constraint over `Int`; `well_ordering`
+/// is the one axiom, that a set inside `Z>=0` with an element has a least one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
-    /// Every integer constraint the premises' limits entail follows.
     Arith,
-    /// Every rational constraint the premise limits entail follows, coordinates for `Complex`.
     RatArith,
-    /// Every polynomial constraint over `Int` the premises entail follows.
     Ring,
-    /// A set inside `Z>=0` that has an element has a least one.
     WellOrdering,
 }
 
