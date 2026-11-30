@@ -257,8 +257,8 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 ## 4. The library
 
-`lib/*.ledger` is checked by one test that names each file (`crates/cli/tests/machinery.rs`). The
-spine, `lib/order.ledger` and `lib/induction.ledger`:
+The library files under `lib/` are checked by one test that names each file
+(`crates/cli/tests/machinery.rs`). The spine, `lib/order.ledger` and `lib/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -273,13 +273,14 @@ spine, `lib/order.ledger` and `lib/induction.ledger`:
 | `Positive(P/1, l)` | lemma | `arith`, `not_intro`, `classical`, `all_elim` |
 | `Zero(P/1, l)` | lemma | `eq_subst`, `not_elim` |
 
-`lib/induction.ledger` is the derivation the axiom `well_ordering` exists for: `lemma Induction(P/1)`
-takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches `all n in Nonneg: P(n)` in
-twenty-seven statements, and the three lemmas below it hold what a reader may choose to skip:
-`Nonneg_of_subset` the six statements that turn `v in F` into `0 < v || 0 = v`, and `Positive` and
-`Zero` the two branches of `0 < l || 0 = l`. A set parameter would not unfold, so each states the
-comprehension shape it needs. The witness `k` and its two projections are what the elimination hands over; `well_ordering` takes
-`k in F` itself, so no nonemptiness statement is needed.
+`lib/int/induction.ledger` is the derivation the axiom `well_ordering` exists for: `lemma
+Induction(P/1)` takes `P(0)` and `all n in Nonneg: P(n) => P(n + 1)`, and reaches
+`all n in Nonneg: P(n)` in twenty-seven statements, and the three lemmas below it hold what a reader
+may choose to skip: `Nonneg_of_subset` the six statements that turn `v in F` into
+`0 < v || 0 = v`, and `Positive` and `Zero` the two branches of `0 < l || 0 = l`. A set parameter
+would not unfold, so each states the comprehension shape it needs. The witness `k` and its two
+projections are what the elimination hands over; `well_ordering` takes `k in F` itself, so no
+nonemptiness statement is needed.
 
 | the spine | what it establishes | where the detail sits |
 | --- | --- | --- |

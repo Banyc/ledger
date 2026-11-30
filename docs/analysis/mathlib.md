@@ -10,7 +10,7 @@ A derivation is a finite tree whose nodes are the closed rule list (`ast::Rule::
 the grammar generates. More nodes enumerate the closure of the same rules; they add no formula
 former and no inference. A theorem whose statement the grammar cannot form is not a candidate, and a
 theorem whose proof needs a rule the kernel lacks has no derivation at any depth. Depth replaces a
-derived lemma, which is what `lib/order.ledger` and `lib/induction.ledger` do.
+derived lemma, which is what `lib/order.ledger` and `lib/int/induction.ledger` do.
 
 ## Ceiling 1: what can be stated
 

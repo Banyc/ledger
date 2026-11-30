@@ -5,15 +5,41 @@ produced it and the rows it read. The rule list is closed, and every convenience
 induction, transitive closure — is a `.ledger` file proved by that list.
 
 - `docs/shape.md` — the design: layers, primitives, the derivation policy, modules, the refusals
-- `lib/order.ledger`, `lib/induction.ledger` — the derived library
+- `lib/order.ledger`, `lib/int/induction.ledger`, `lib/rational.ledger`, `lib/zeta.ledger` — the
+  derived library
 - `crates/` — `ast` (wire), `parse` (winnow), `modules` (where a file's module lives), `kernel`
   (sorts, substitution, rules, replay), `cli` (clap)
 - `tests/notes`, `tests/machinery`, `tests/refusals` — fixtures by the question they answer
 
 ```console
-$ cargo run -p cli -- check lib/order.ledger lib/induction.ledger
-lib/order.ledger: 7 checked, 0 refused
-lib/induction.ledger: 5 checked, 0 refused
+$ cargo run -p cli -- check lib/order.ledger lib/int/induction.ledger lib/rational.ledger lib/zeta.ledger
+lib/order.ledger: ok   def   Subset
+lib/order.ledger: ok   def   Le
+lib/order.ledger: ok   lemma Subset_refl
+lib/order.ledger: ok   lemma Subset_id
+lib/order.ledger: ok   lemma Zero_lt_one
+lib/order.ledger: ok   lemma One_lt_two
+lib/order.ledger: ok   lemma Le_zero_zero
+lib/order.ledger: ok   lemma Subset_trans
+lib/order.ledger: 8 checked, 0 refused
+lib/int/induction.ledger: ok   def   Nonneg
+lib/int/induction.ledger: ok   lemma Induction
+lib/int/induction.ledger: ok   lemma Positive
+lib/int/induction.ledger: ok   lemma Zero
+lib/int/induction.ledger: ok   lemma Nonneg_of_subset
+lib/int/induction.ledger: 5 checked, 0 refused
+lib/rational.ledger: ok   lemma Zero_lt_half
+lib/rational.ledger: ok   lemma Half_lt_one
+lib/rational.ledger: ok   lemma Neg_one_lt_neg_half
+lib/rational.ledger: ok   lemma Neg_half_lt_zero
+lib/rational.ledger: ok   lemma Third_add_sixth
+lib/rational.ledger: ok   lemma Half_squared
+lib/rational.ledger: ok   lemma Half_shift
+lib/rational.ledger: ok   lemma Half_shift_down
+lib/rational.ledger: ok   lemma Half_between
+lib/rational.ledger: 9 checked, 0 refused
+lib/zeta.ledger: ok   lemma No_zero_with_real_part_above_one
+lib/zeta.ledger: 1 checked, 0 refused
 
 $ cargo run -p cli -- structure tests/machinery/tree/main.ledger
 crate = main.ledger
