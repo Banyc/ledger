@@ -18,3 +18,17 @@ fn the_unit_is_a_keyword_and_not_a_name() {
     let file = parse::parse_file("def Unit = i\n").expect("`i` parses as the unit");
     assert!(ast::render(&file).contains("def Unit = 1/1 i"));
 }
+
+/// A word a term can be spelled with is a keyword too: no declaration binds one as a variable, so
+/// the set a term names and a name a file writes are never the same word.
+#[test]
+fn a_term_spelling_is_not_a_name() {
+    for word in ["Z", "Rat", "Real", "Complex", "Any"] {
+        let source = format!("def {word} = 0\n");
+        let error = parse::parse_file(&source).expect_err("a term spelling is not a name");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{word}: {error:?}"
+        );
+    }
+}
