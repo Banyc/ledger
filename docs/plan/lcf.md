@@ -41,7 +41,10 @@ kernel's; no user writes it.
   elaboration — `well_sorted` and `sort_of` (`kernel/src/env.rs`) over one `Sorts` per file,
   declaration by declaration in `schedule`'s order and statement by statement in step order, binding
   each block's scope through `kernel::block`, as the replay does — and records the sort each node was
-  unified at. A later `sort_of` query would not do: `sort_of` on `{}` mints a fresh sort, so the
+  unified at. The recording is the elaboration's, not a second pass: `well_sorted` and `sort_of` take
+  a recorder and `check` passes it a no-op, so the sorts have one authority and the translation sees
+  the sorts the replay unified. A later `sort_of` query would not do: `sort_of` on `{}` mints a
+  fresh sort, so the
   query would name a `?n` the enclosing `unify` never met and the emitted `∅` would not carry the
   element sort its parameter has.
   Source order would not do: `Sorts` is one index space for the file and `bind_params` hands out
@@ -403,7 +406,7 @@ kernel is a proof in the sense a release may cite.
 
 | stage | buys | files | acceptance |
 | --- | --- | --- | --- |
-| K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json}`, `crates/kernel/src/{lib,block,schedule,check}.rs` (the 12 `rules::Expectation` reads follow the re-export, and `Opening`, `open`, `witness_name` and `escapes` move out), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
+| K1 | the translation, `--emit-lean`, the emitted prelude that imports Mathlib and declares `Any`, `--core` refused as version two, the block contract and the declaration order in their own modules, and `kernel::rules` made `pub(crate)`; no Lean invocation | `crates/certify/src/{lib,translate,emit}.rs`, `crates/certify/Cargo.toml`, `crates/certify/lean/{lean-toolchain,lakefile.toml,lake-manifest.json}`, `crates/kernel/src/{lib,block,schedule,check,env}.rs` (the 12 `rules::Expectation` reads follow the re-export, `Opening`, `open`, `witness_name` and `escapes` move out, and `well_sorted` and `sort_of` take the recorder), `crates/kernel/src/rules/{mod,blocks}.rs`, `crates/cli/src/main.rs`, `crates/cli/Cargo.toml`, `Cargo.toml`, `.gitignore` | one golden test per constructor; a translation that does not commute with `substitute` fails; `crates/certify` fails to compile against `kernel::rules`; a `forward.ledger`-shaped file emits its citing lemma second |
 | K2 | the propositional, quantifier and set-theoretic tactics, `hypothesis`, `eq_refl`, `eq_subst`, `set_ext`, `ex_falso`, `classical` and `duality`; the Lean runner, which reads the pin files and maps Lean's message to the step that failed, so `certify` invokes Lean | `crates/certify/src/{lib,lean}.rs`, `crates/certify/src/tactics/{mod,connectives,quantifiers,blocks,sets,structure,equality}.rs` | every `tests/notes/logic` fixture certifies; deleting one emitted `have` from an emitted fixture makes the run exit nonzero |
 | K3 | arithmetic certificates: `arith` to `omega`, `rat_arith` to `linarith`, `ring` to `ring` and `nlinarith`, `well_ordering` to `Nat.find` | `crates/certify/src/{lib,arith,order}.rs`, `crates/certify/src/tactics/mod.rs` (the arithmetic dispatch arms) | every file under `lib/` certifies, `induction.ledger`'s `well_ordering` step and `lib/int/division.ledger` included; `tests/machinery` certifies but for `tests/machinery/assumptions/opaque_sort.ledger`, which K4's `Any` cases close |
 | K4 | `from:` on `predicate` and `symbol`, `Any` in the translation, and `primitives --certify` with its `unbacked` count | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/parse/tests/roundtrip.rs`, `crates/certify/src/{translate,emit}.rs`, `crates/cli/src/main.rs`, `crates/cli/src/output.rs`, `crates/cli/tests/certify.rs`, `docs/shape.md` | a backed predicate certifies; an unbacked one prints `unbacked`; a `from:` under a system other than `lean`, with no `--lean-root`, or naming a module `--lean-root` has not built, is refused by `certify`; a definition of the wrong arity or sort fails Lean's elaboration under the declaration's line; `tests/machinery` certifies, `opaque_sort.ledger` included; the roundtrip test asserts the printed clause, which a dropped clause fails |
@@ -427,8 +430,8 @@ and the kernel's `Sort`, and it edits `crates/kernel/src/{check,env,sort,subst}.
 for it to land and rebase onto `main`; `Any`'s `sort` row, set-constant row and two
 `crates/certify/src/translate.rs` cases are then K4's, because
 `tests/machinery/assumptions/opaque_sort.ledger` arrives with the train. K1's new kernel files are
-disjoint from it; the three files both touch are `crates/kernel/src/check.rs`,
-`crates/cli/src/main.rs` and `Cargo.lock`, and K1 rebases on the train over all three if it lands
+disjoint from it; the four files both touch are `crates/kernel/src/{check,env}.rs`,
+`crates/cli/src/main.rs` and `Cargo.lock`, and K1 rebases on the train over all four if it lands
 first.
 
 The stage list is the order of work, not an order of belief: K1's translation is trusted as soon as
