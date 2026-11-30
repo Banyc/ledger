@@ -10,13 +10,18 @@ use kernel::{Refusal, Site};
 use crate::emit::{self, Marker};
 use crate::{Failure, Report};
 
+/// The directory `LEDGER_LEAN` names, when it names one: the pin the release gate points at.
+fn environment_pin() -> Option<PathBuf> {
+    match std::env::var_os("LEDGER_LEAN") {
+        Some(root) if !root.is_empty() => Some(PathBuf::from(root)),
+        _ => None,
+    }
+}
+
 /// The pin files: `LEDGER_LEAN` names the directory when it is set, so the release gate can point
 /// at a provisioned tree, and `crates/certify/lean` is the default pin.
 fn pin_directory() -> PathBuf {
-    match std::env::var_os("LEDGER_LEAN") {
-        Some(root) if !root.is_empty() => PathBuf::from(root),
-        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"),
-    }
+    environment_pin().unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"))
 }
 
 /// Where Lake writes a package's artefacts, under the package's root: the directory the runner
@@ -51,9 +56,9 @@ pub fn pin() -> Result<Pin, Failure> {
 /// Run Lean over the emitted tree.
 pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let pins = read_pins()?;
-    let environment = match std::env::var_os("LEDGER_LEAN") {
-        Some(root) if !root.is_empty() => PathBuf::from(root),
-        _ => lean_root
+    let environment = match environment_pin() {
+        Some(pin) => pin,
+        None => lean_root
             .map(Path::to_path_buf)
             .unwrap_or_else(|| pins.directory.clone()),
     };
