@@ -1,3 +1,5 @@
 /target
 _baseline/
 _reports/
+/.pi/.goals-pool-snapshot.json
+/.pi/goals/
