@@ -116,3 +116,106 @@ lemma Euclid(a, b, c):
           end
         end
       end
+
+lemma Common_divisor_shift(a, b, q, r, c):
+  given 1: a = b * q + r
+  given 2: Divides(c, a)
+  given 3: Divides(c, b)
+  prove: Divides(c, b) && Divides(c, r)
+  proof:
+    4. Divides(c, r) by some_elim(2)
+      5. s in Z && a = c * s by witness(2)
+      6. s in Z by and_elim_l(5)
+      7. a = c * s by and_elim_r(5)
+      8. Divides(c, r) by some_elim(3)
+        9. t in Z && b = c * t by witness(3)
+        10. t in Z by and_elim_l(9)
+        11. b = c * t by and_elim_r(9)
+        12. r = a - b * q by ring(1)
+        13. r = c * s - b * q by eq_subst(7, 12)
+        14. r = c * s - (c * t) * q by eq_subst(11, 13)
+        15. r = c * (s - t * q) by ring(14)
+        16. s - t * q in Z by z_in
+        17. Divides(c, r) by some_intro(16, 15) [s - t * q]
+        end
+      end
+    18. Divides(c, b) && Divides(c, r) by and_intro(3, 4)
+
+lemma Common_divisor_unshift(a, b, q, r, c):
+  given 1: a = b * q + r
+  given 2: Divides(c, b)
+  given 3: Divides(c, r)
+  prove: Divides(c, a) && Divides(c, b)
+  proof:
+    4. Divides(c, a) by some_elim(2)
+      5. t in Z && b = c * t by witness(2)
+      6. t in Z by and_elim_l(5)
+      7. b = c * t by and_elim_r(5)
+      8. Divides(c, a) by some_elim(3)
+        9. u in Z && r = c * u by witness(3)
+        10. u in Z by and_elim_l(9)
+        11. r = c * u by and_elim_r(9)
+        12. a = (c * t) * q + r by eq_subst(7, 1)
+        13. a = (c * t) * q + c * u by eq_subst(11, 12)
+        14. a = c * (t * q + u) by ring(13)
+        15. t * q + u in Z by z_in
+        16. Divides(c, a) by some_intro(15, 14) [t * q + u]
+        end
+      end
+    17. Divides(c, a) && Divides(c, b) by and_intro(4, 2)
+
+lemma Is_gcd_shift(a, b, q, r, d):
+  given 1: a = b * q + r
+  given 2: !(b = 0)
+  prove: Is_gcd(a, b, d) => Is_gcd(b, r, d)
+  proof:
+    3. Is_gcd(a, b, d) => Is_gcd(b, r, d) by imply_intro
+      4. Is_gcd(a, b, d) by suppose
+      5. Divides(d, a) && Divides(d, b) by and_elim_l(4)
+      6. Divides(d, a) by and_elim_l(5)
+      7. Divides(d, b) by and_elim_r(5)
+      8. all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d) by and_elim_r(4)
+      9. Divides(d, b) && Divides(d, r) by Common_divisor_shift(1, 6, 7, a = a, b = b, q = q, r = r, c = d)
+      10. Divides(d, r) by and_elim_r(9)
+      11. Divides(d, b) && Divides(d, r) by and_intro(7, 10)
+      12. all c in Z: Divides(c, b) && Divides(c, r) => Divides(c, d) by all_intro
+        13. c in Z by intro
+        14. Divides(c, b) && Divides(c, r) => Divides(c, d) by imply_intro
+          15. Divides(c, b) && Divides(c, r) by suppose
+          16. Divides(c, b) by and_elim_l(15)
+          17. Divides(c, r) by and_elim_r(15)
+          18. Divides(c, a) && Divides(c, b) by Common_divisor_unshift(1, 16, 17, a = a, b = b, q = q, r = r, c = c)
+          19. Divides(c, a) && Divides(c, b) => Divides(c, d) by all_elim(8, 13) [c]
+          20. Divides(c, d) by modus_ponens(18, 19)
+          end
+        end
+      21. Is_gcd(b, r, d) by and_intro(11, 12)
+      end
+
+lemma Is_gcd_unshift(a, b, q, r, d):
+  given 1: a = b * q + r
+  given 2: !(b = 0)
+  prove: Is_gcd(b, r, d) => Is_gcd(a, b, d)
+  proof:
+    3. Is_gcd(b, r, d) => Is_gcd(a, b, d) by imply_intro
+      4. Is_gcd(b, r, d) by suppose
+      5. Divides(d, b) && Divides(d, r) by and_elim_l(4)
+      6. Divides(d, b) by and_elim_l(5)
+      7. Divides(d, r) by and_elim_r(5)
+      8. all c in Z: Divides(c, b) && Divides(c, r) => Divides(c, d) by and_elim_r(4)
+      9. Divides(d, a) && Divides(d, b) by Common_divisor_unshift(1, 6, 7, a = a, b = b, q = q, r = r, c = d)
+      10. Divides(d, a) by and_elim_l(9)
+      11. Divides(d, a) && Divides(d, b) by and_intro(10, 6)
+      12. all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d) by all_intro
+        13. c in Z by intro
+        14. Divides(c, a) && Divides(c, b) => Divides(c, d) by imply_intro
+          15. Divides(c, a) && Divides(c, b) by suppose
+          16. Divides(c, a) by and_elim_l(15)
+          17. Divides(c, b) by and_elim_r(15)
+          18. Divides(c, b) && Divides(c, r) by Common_divisor_shift(1, 16, 17, a = a, b = b, q = q, r = r, c = c)
+          19. Divides(c, b) && Divides(c, r) => Divides(c, d) by all_elim(8, 13) [c]
+          20. Divides(c, d) by modus_ponens(18, 19)
+          end
+        end
+      21. Is_gcd(a, b, d) by and_intro(11, 12)
+      end
