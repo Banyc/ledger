@@ -54,11 +54,12 @@ lib/int/gcd.ledger: ok   lemma Combinations_are_nonnegative
 lib/int/gcd.ledger: ok   lemma Combinations_have_a_least
 lib/int/gcd.ledger: ok   lemma A_remainder_is_a_combination
 lib/int/gcd.ledger: ok   lemma A_small_combination_is_zero
+lib/int/gcd.ledger: ok   lemma A_least_remainder
 lib/int/gcd.ledger: ok   lemma Least_combination_divides
 lib/int/gcd.ledger: ok   lemma Every_common_divisor_divides_the_least
 lib/int/gcd.ledger: ok   lemma Combinations_are_not_empty
 lib/int/gcd.ledger: ok   lemma Gcd_is_a_combination
-lib/int/gcd.ledger: 11 checked, 0 refused
+lib/int/gcd.ledger: 12 checked, 0 refused
 
 $ cargo run -p cli -- structure tests/machinery/tree/main.ledger
 crate = main.ledger

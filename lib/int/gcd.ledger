@@ -71,203 +71,158 @@ lemma A_small_combination_is_zero(a, b, d, k):
       end
       27. k = 0 by suppose(22)
       end
+
+lemma A_least_remainder(d, x):
+  given 1: 0 < d
+  prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < d && x = d * q + r
+  proof:
+    let S = {r in Z: (0 < r || 0 = r) && some c in Z: x = d * c + r}
+    2. 1 < d || 1 = d by arith(1)
+    3. !!(0 < x || !(0 < x)) by not_intro
+      4. !(0 < x || !(0 < x)) by suppose
+      5. !(0 < x) by not_intro
+        6. 0 < x by suppose
+        7. 0 < x || !(0 < x) by or_intro_l(6)
+        8. false by not_elim(7, 4)
+        end
+      9. 0 < x || !(0 < x) by or_intro_r(5)
+      10. false by not_elim(9, 4)
+      end
+    11. 0 < x || !(0 < x) by classical(3)
+    12. x in Z by z_in
+    13. 0 in Z by z_in
+    14. some r in Z: r in S by or_elim(11)
+      15. 0 < x by suppose(11)
+      16. 0 < x || 0 = x by or_intro_l(15)
+      17. x = d * 0 + x by ring
+      18. some c in Z: x = d * c + x by some_intro(13, 17) [0]
+      19. (0 < x || 0 = x) && some c in Z: x = d * c + x by and_intro(16, 18)
+      20. x in S by comprehend_in(12, 19)
+      21. some r in Z: r in S by some_intro(12, 20) [x]
+      end
+      22. !(0 < x) by suppose(11)
+      23. x < 0 || x = 0 by arith(22)
+      24. some r in Z: r in S by or_elim(23)
+        25. x < 0 by suppose(23)
+        26. x - d * x in Z by z_in
+        27. 0 < x - d * x || 0 = x - d * x by ring(2, 25)
+        28. x = d * x + (x - d * x) by ring
+        29. some c in Z: x = d * c + (x - d * x) by some_intro(12, 28) [x]
+        30. (0 < x - d * x || 0 = x - d * x) && some c in Z: x = d * c + (x - d * x) by and_intro(27, 29)
+        31. x - d * x in S by comprehend_in(26, 30)
+        32. some r in Z: r in S by some_intro(26, 31) [x - d * x]
+        end
+        33. x = 0 by suppose(23)
+        34. 0 < 0 || 0 = 0 by arith
+        35. x = d * 0 + 0 by ring(33)
+        36. some c in Z: x = d * c + 0 by some_intro(13, 35) [0]
+        37. (0 < 0 || 0 = 0) && some c in Z: x = d * c + 0 by and_intro(34, 36)
+        38. 0 in S by comprehend_in(13, 37)
+        39. some r in Z: r in S by some_intro(13, 38) [0]
+        end
+      end
+    40. all v in S: 0 < v || 0 = v by all_intro
+      41. v in S by intro
+      42. v in Z && ((0 < v || 0 = v) && some c in Z: x = d * c + v) by comprehend_out(41)
+      43. (0 < v || 0 = v) && some c in Z: x = d * c + v by and_elim_r(42)
+      44. 0 < v || 0 = v by and_elim_l(43)
+      end
+    45. some rr in S: all k in S: rr < k || rr = k by some_elim(14)
+      46. r0 in Z && r0 in S by witness(14)
+      47. r0 in S by and_elim_r(46)
+      48. some rr in S: all k in S: rr < k || rr = k by well_ordering(47, 40) [S]
+      end
+    49. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && x = d * q + r by some_elim(45)
+      50. rr in S && all k in S: rr < k || rr = k by witness(45)
+      51. rr in S by and_elim_l(50)
+      52. all k in S: rr < k || rr = k by and_elim_r(50)
+      53. rr in Z && ((0 < rr || 0 = rr) && some c in Z: x = d * c + rr) by comprehend_out(51)
+      54. rr in Z by and_elim_l(53)
+      55. (0 < rr || 0 = rr) && some c in Z: x = d * c + rr by and_elim_r(53)
+      56. 0 < rr || 0 = rr by and_elim_l(55)
+      57. some c in Z: x = d * c + rr by and_elim_r(55)
+      58. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && x = d * q + r by some_elim(57)
+        59. c0 in Z && x = d * c0 + rr by witness(57)
+        60. c0 in Z by and_elim_l(59)
+        61. x = d * c0 + rr by and_elim_r(59)
+        62. !!(rr < d) by not_intro
+          63. !(rr < d) by suppose
+          64. d < rr || d = rr by ring(63)
+          65. 0 < rr - d || 0 = rr - d by ring(64)
+          66. c0 + 1 in Z by z_in
+          67. rr - d in Z by z_in
+          68. x = d * (c0 + 1) + (rr - d) by ring(61)
+          69. some c in Z: x = d * c + (rr - d) by some_intro(66, 68) [c0 + 1]
+          70. (0 < rr - d || 0 = rr - d) && some c in Z: x = d * c + (rr - d) by and_intro(65, 69)
+          71. rr - d in S by comprehend_in(67, 70)
+          72. rr < rr - d || rr = rr - d by all_elim(52, 71) [rr - d]
+          73. false by ring(72, 1)
+          end
+        74. rr < d by classical(62)
+        75. (0 < rr || 0 = rr) && rr < d by and_intro(56, 74)
+        76. ((0 < rr || 0 = rr) && rr < d) && x = d * c0 + rr by and_intro(75, 61)
+        77. some r in Z: (0 < r || 0 = r) && r < d && x = d * c0 + r by some_intro(54, 76) [rr]
+        78. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && x = d * q + r by some_intro(60, 77) [c0]
+        end
+      end
+
 lemma Least_combination_divides(a, b, d, m, n):
   given 1: 0 < d
   given 2: d = m * a + n * b
   given 3: all j in Combinations(a, b): d < j || d = j
   prove: Divides(d, a) && Divides(d, b)
   proof:
-    let S1 = {r in Z: (0 < r || 0 = r) && some c in Z: a = d * c + r}
-    let S2 = {r in Z: (0 < r || 0 = r) && some c in Z: b = d * c + r}
-    4. 1 < d || 1 = d by arith(1)
-    5. a in Z by z_in
-    6. 0 in Z by z_in
-    7. !!(0 < a || !(0 < a)) by not_intro
-      8. !(0 < a || !(0 < a)) by suppose
-      9. !(0 < a) by not_intro
-        10. 0 < a by suppose
-        11. 0 < a || !(0 < a) by or_intro_l(10)
-        12. false by not_elim(11, 8)
-        end
-      13. 0 < a || !(0 < a) by or_intro_r(9)
-      14. false by not_elim(13, 8)
-      end
-    15. 0 < a || !(0 < a) by classical(7)
-    16. some r in Z: r in S1 by or_elim(15)
-      17. 0 < a by suppose(15)
-      18. 0 < a || 0 = a by or_intro_l(17)
-      19. a = d * 0 + a by ring
-      20. some c in Z: a = d * c + a by some_intro(6, 19) [0]
-      21. (0 < a || 0 = a) && some c in Z: a = d * c + a by and_intro(18, 20)
-      22. a in S1 by comprehend_in(5, 21)
-      23. some r in Z: r in S1 by some_intro(5, 22) [a]
-      end
-      24. !(0 < a) by suppose(15)
-      25. a < 0 || a = 0 by arith(24)
-      26. some r in Z: r in S1 by or_elim(25)
-        27. a < 0 by suppose(25)
-        28. a - d * a in Z by z_in
-        29. 0 < a - d * a || 0 = a - d * a by ring(4, 27)
-        30. a = d * a + (a - d * a) by ring
-        31. some c in Z: a = d * c + (a - d * a) by some_intro(5, 30) [a]
-        32. (0 < a - d * a || 0 = a - d * a) && some c in Z: a = d * c + (a - d * a) by and_intro(29, 31)
-        33. a - d * a in S1 by comprehend_in(28, 32)
-        34. some r in Z: r in S1 by some_intro(28, 33) [a - d * a]
-        end
-        35. a = 0 by suppose(25)
-        36. 0 < 0 || 0 = 0 by arith
-        37. a = d * 0 + 0 by ring(35)
-        38. some c in Z: a = d * c + 0 by some_intro(6, 37) [0]
-        39. (0 < 0 || 0 = 0) && some c in Z: a = d * c + 0 by and_intro(36, 38)
-        40. 0 in S1 by comprehend_in(6, 39)
-        41. some r in Z: r in S1 by some_intro(6, 40) [0]
+    4. d = n * b + m * a by ring(2)
+    5. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && a = d * q + r by A_least_remainder(1, d = d, x = a)
+    6. Divides(d, a) by some_elim(5)
+      7. q0 in Z && some r in Z: (0 < r || 0 = r) && r < d && a = d * q0 + r by witness(5)
+      8. q0 in Z by and_elim_l(7)
+      9. some r in Z: (0 < r || 0 = r) && r < d && a = d * q0 + r by and_elim_r(7)
+      10. Divides(d, a) by some_elim(9)
+        11. r0 in Z && ((0 < r0 || 0 = r0) && r0 < d && a = d * q0 + r0) by witness(9)
+        12. (0 < r0 || 0 = r0) && r0 < d && a = d * q0 + r0 by and_elim_r(11)
+        13. a = d * q0 + r0 by and_elim_r(12)
+        14. (0 < r0 || 0 = r0) && r0 < d by and_elim_l(12)
+        15. 0 < r0 || 0 = r0 by and_elim_l(14)
+        16. r0 < d by and_elim_r(14)
+        17. some u in Z: some v in Z: r0 = u * a + v * b by A_remainder_is_a_combination(2, 13, a = a, b = b, d = d, m = m, n = n, q = q0, r = r0)
+        18. r0 = 0 by A_small_combination_is_zero(16, 3, 15, 17, a = a, b = b, d = d, k = r0)
+        19. a = d * q0 by ring(13, 18)
+        20. some c in Z: a = d * c by some_intro(8, 19) [q0]
         end
       end
-    42. all v in S1: 0 < v || 0 = v by all_intro
-      43. v in S1 by intro
-      44. v in Z && ((0 < v || 0 = v) && some c in Z: a = d * c + v) by comprehend_out(43)
-      45. (0 < v || 0 = v) && some c in Z: a = d * c + v by and_elim_r(44)
-      46. 0 < v || 0 = v by and_elim_l(45)
-      end
-    47. some rr in S1: all k in S1: rr < k || rr = k by some_elim(16)
-      48. r0 in Z && r0 in S1 by witness(16)
-      49. r0 in S1 by and_elim_r(48)
-      50. some rr in S1: all k in S1: rr < k || rr = k by well_ordering(49, 42) [S1]
-      end
-    51. Divides(d, a) by some_elim(47)
-      52. rr in S1 && all k in S1: rr < k || rr = k by witness(47)
-      53. rr in S1 by and_elim_l(52)
-      54. all k in S1: rr < k || rr = k by and_elim_r(52)
-      55. rr in Z && ((0 < rr || 0 = rr) && some c in Z: a = d * c + rr) by comprehend_out(53)
-      56. rr in Z by and_elim_l(55)
-      57. (0 < rr || 0 = rr) && some c in Z: a = d * c + rr by and_elim_r(55)
-      58. 0 < rr || 0 = rr by and_elim_l(57)
-      59. some c in Z: a = d * c + rr by and_elim_r(57)
-      60. Divides(d, a) by some_elim(59)
-        61. c0 in Z && a = d * c0 + rr by witness(59)
-        62. c0 in Z by and_elim_l(61)
-        63. a = d * c0 + rr by and_elim_r(61)
-        64. !!(rr < d) by not_intro
-          65. !(rr < d) by suppose
-          66. d < rr || d = rr by ring(65)
-          67. 0 < rr - d || 0 = rr - d by ring(66)
-          68. c0 + 1 in Z by z_in
-          69. rr - d in Z by z_in
-          70. a = d * (c0 + 1) + (rr - d) by ring(63)
-          71. some c in Z: a = d * c + (rr - d) by some_intro(68, 70) [c0 + 1]
-          72. (0 < rr - d || 0 = rr - d) && some c in Z: a = d * c + (rr - d) by and_intro(67, 71)
-          73. rr - d in S1 by comprehend_in(69, 72)
-          74. rr < rr - d || rr = rr - d by all_elim(54, 73) [rr - d]
-          75. false by ring(74, 1)
-          end
-        76. rr < d by classical(64)
-        77. some u in Z: some v in Z: rr = u * a + v * b by A_remainder_is_a_combination(2, 63, a = a, b = b, d = d, m = m, n = n, q = c0, r = rr)
-        78. rr = 0 by A_small_combination_is_zero(76, 3, 58, 77, a = a, b = b, d = d, k = rr)
-        79. a = d * c0 by ring(63, 78)
-        80. some c in Z: a = d * c by some_intro(62, 79) [c0]
-        end
-      end
-    81. b in Z by z_in
-    82. d = n * b + m * a by ring(2)
-    83. !!(0 < b || !(0 < b)) by not_intro
-      84. !(0 < b || !(0 < b)) by suppose
-      85. !(0 < b) by not_intro
-        86. 0 < b by suppose
-        87. 0 < b || !(0 < b) by or_intro_l(86)
-        88. false by not_elim(87, 84)
-        end
-      89. 0 < b || !(0 < b) by or_intro_r(85)
-      90. false by not_elim(89, 84)
-      end
-    91. 0 < b || !(0 < b) by classical(83)
-    92. some r in Z: r in S2 by or_elim(91)
-      93. 0 < b by suppose(91)
-      94. 0 < b || 0 = b by or_intro_l(93)
-      95. b = d * 0 + b by ring
-      96. some c in Z: b = d * c + b by some_intro(6, 95) [0]
-      97. (0 < b || 0 = b) && some c in Z: b = d * c + b by and_intro(94, 96)
-      98. b in S2 by comprehend_in(81, 97)
-      99. some r in Z: r in S2 by some_intro(81, 98) [b]
-      end
-      100. !(0 < b) by suppose(91)
-      101. b < 0 || b = 0 by arith(100)
-      102. some r in Z: r in S2 by or_elim(101)
-        103. b < 0 by suppose(101)
-        104. b - d * b in Z by z_in
-        105. 0 < b - d * b || 0 = b - d * b by ring(4, 103)
-        106. b = d * b + (b - d * b) by ring
-        107. some c in Z: b = d * c + (b - d * b) by some_intro(81, 106) [b]
-        108. (0 < b - d * b || 0 = b - d * b) && some c in Z: b = d * c + (b - d * b) by and_intro(105, 107)
-        109. b - d * b in S2 by comprehend_in(104, 108)
-        110. some r in Z: r in S2 by some_intro(104, 109) [b - d * b]
-        end
-        111. b = 0 by suppose(101)
-        112. 0 < 0 || 0 = 0 by arith
-        113. b = d * 0 + 0 by ring(111)
-        114. some c in Z: b = d * c + 0 by some_intro(6, 113) [0]
-        115. (0 < 0 || 0 = 0) && some c in Z: b = d * c + 0 by and_intro(112, 114)
-        116. 0 in S2 by comprehend_in(6, 115)
-        117. some r in Z: r in S2 by some_intro(6, 116) [0]
-        end
-      end
-    118. all v in S2: 0 < v || 0 = v by all_intro
-      119. v in S2 by intro
-      120. v in Z && ((0 < v || 0 = v) && some c in Z: b = d * c + v) by comprehend_out(119)
-      121. (0 < v || 0 = v) && some c in Z: b = d * c + v by and_elim_r(120)
-      122. 0 < v || 0 = v by and_elim_l(121)
-      end
-    123. some rr in S2: all k in S2: rr < k || rr = k by some_elim(92)
-      124. r1 in Z && r1 in S2 by witness(92)
-      125. r1 in S2 by and_elim_r(124)
-      126. some rr in S2: all k in S2: rr < k || rr = k by well_ordering(125, 118) [S2]
-      end
-    127. Divides(d, b) by some_elim(123)
-      128. rr in S2 && all k in S2: rr < k || rr = k by witness(123)
-      129. rr in S2 by and_elim_l(128)
-      130. all k in S2: rr < k || rr = k by and_elim_r(128)
-      131. rr in Z && ((0 < rr || 0 = rr) && some c in Z: b = d * c + rr) by comprehend_out(129)
-      132. rr in Z by and_elim_l(131)
-      133. (0 < rr || 0 = rr) && some c in Z: b = d * c + rr by and_elim_r(131)
-      134. 0 < rr || 0 = rr by and_elim_l(133)
-      135. some c in Z: b = d * c + rr by and_elim_r(133)
-      136. Divides(d, b) by some_elim(135)
-        137. c1 in Z && b = d * c1 + rr by witness(135)
-        138. c1 in Z by and_elim_l(137)
-        139. b = d * c1 + rr by and_elim_r(137)
-        140. !!(rr < d) by not_intro
-          141. !(rr < d) by suppose
-          142. d < rr || d = rr by ring(141)
-          143. 0 < rr - d || 0 = rr - d by ring(142)
-          144. c1 + 1 in Z by z_in
-          145. rr - d in Z by z_in
-          146. b = d * (c1 + 1) + (rr - d) by ring(139)
-          147. some c in Z: b = d * c + (rr - d) by some_intro(144, 146) [c1 + 1]
-          148. (0 < rr - d || 0 = rr - d) && some c in Z: b = d * c + (rr - d) by and_intro(143, 147)
-          149. rr - d in S2 by comprehend_in(145, 148)
-          150. rr < rr - d || rr = rr - d by all_elim(130, 149) [rr - d]
-          151. false by ring(150, 1)
-          end
-        152. rr < d by classical(140)
-        153. some u in Z: some v in Z: rr = u * b + v * a by A_remainder_is_a_combination(82, 139, a = b, b = a, d = d, m = n, n = m, q = c1, r = rr)
-        154. some u in Z: some v in Z: rr = u * a + v * b by some_elim(153)
-          155. u0 in Z && some v in Z: rr = u0 * b + v * a by witness(153)
-          156. u0 in Z by and_elim_l(155)
-          157. some v in Z: rr = u0 * b + v * a by and_elim_r(155)
-          158. some u in Z: some v in Z: rr = u * a + v * b by some_elim(157)
-            159. v0 in Z && rr = u0 * b + v0 * a by witness(157)
-            160. v0 in Z by and_elim_l(159)
-            161. rr = u0 * b + v0 * a by and_elim_r(159)
-            162. rr = v0 * a + u0 * b by ring(161)
-            163. some v in Z: rr = v0 * a + v * b by some_intro(156, 162) [u0]
-            164. some u in Z: some v in Z: rr = u * a + v * b by some_intro(160, 163) [v0]
+    21. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && b = d * q + r by A_least_remainder(1, d = d, x = b)
+    22. Divides(d, b) by some_elim(21)
+      23. q1 in Z && some r in Z: (0 < r || 0 = r) && r < d && b = d * q1 + r by witness(21)
+      24. q1 in Z by and_elim_l(23)
+      25. some r in Z: (0 < r || 0 = r) && r < d && b = d * q1 + r by and_elim_r(23)
+      26. Divides(d, b) by some_elim(25)
+        27. r1 in Z && ((0 < r1 || 0 = r1) && r1 < d && b = d * q1 + r1) by witness(25)
+        28. ((0 < r1 || 0 = r1) && r1 < d) && b = d * q1 + r1 by and_elim_r(27)
+        29. b = d * q1 + r1 by and_elim_r(28)
+        30. (0 < r1 || 0 = r1) && r1 < d by and_elim_l(28)
+        31. 0 < r1 || 0 = r1 by and_elim_l(30)
+        32. r1 < d by and_elim_r(30)
+        33. some u in Z: some v in Z: r1 = u * b + v * a by A_remainder_is_a_combination(4, 29, a = b, b = a, d = d, m = n, n = m, q = q1, r = r1)
+        34. some u in Z: some v in Z: r1 = u * a + v * b by some_elim(33)
+          35. u0 in Z && some v in Z: r1 = u0 * b + v * a by witness(33)
+          36. u0 in Z by and_elim_l(35)
+          37. some v in Z: r1 = u0 * b + v * a by and_elim_r(35)
+          38. some u in Z: some v in Z: r1 = u * a + v * b by some_elim(37)
+            39. v0 in Z && r1 = u0 * b + v0 * a by witness(37)
+            40. v0 in Z by and_elim_l(39)
+            41. r1 = u0 * b + v0 * a by and_elim_r(39)
+            42. r1 = v0 * a + u0 * b by ring(41)
+            43. some v in Z: r1 = v0 * a + v * b by some_intro(36, 42) [u0]
+            44. some u in Z: some v in Z: r1 = u * a + v * b by some_intro(40, 43) [v0]
             end
           end
-        165. rr = 0 by A_small_combination_is_zero(152, 3, 134, 154, a = a, b = b, d = d, k = rr)
-        166. b = d * c1 by ring(139, 165)
-        167. some c in Z: b = d * c by some_intro(138, 166) [c1]
+        45. r1 = 0 by A_small_combination_is_zero(32, 3, 31, 34, a = a, b = b, d = d, k = r1)
+        46. b = d * q1 by ring(29, 45)
+        47. some c in Z: b = d * c by some_intro(24, 46) [q1]
         end
       end
-    168. Divides(d, a) && Divides(d, b) by and_intro(51, 127)
+    48. Divides(d, a) && Divides(d, b) by and_intro(6, 22)
 
 lemma Every_common_divisor_divides_the_least(a, b, d, m, n):
   given 1: d = m * a + n * b
