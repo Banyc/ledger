@@ -50,7 +50,8 @@ it.
   stating `Short(i)` and a lemma citing a theorem about it are both checked against that definition.
   An unbacked declaration is emitted as a Lean `axiom` and the audit names it. The clause is the
   existing source token after the signature: `predicate Short from: lean:New.Endgame.Short`,
-  `symbol zeta : Complex -> Complex from: lean:New.zeta`.
+  `symbol zeta : Complex -> Complex from: lean:New.zeta`. The production is
+  `("from" ":" source)?`, optional, last, and the only addition §5 of `shape.md` takes.
 - A theorem cannot back a predicate. Naming one would make the ledger atom the proof term rather than
   the proposition, and recovering the proposition would mean re-elaborating Lean's printed type here,
   which is the translation trusting the printer. A theorem is cited by a lemma's `source:`, as today;
@@ -145,11 +146,14 @@ an `arity 0` one is `{P : Prop}`, so `Induction(P/1)` keeps its schematic statem
 `shape.md` §3 describes for a zero-argument instance is the same substitution the emitted term
 carries.
 
-`?n` is a parameter's sort before a use pins it. The elaboration resolves it or leaves it, and the
-translation emits the resolved sort; an unresolved `?n` becomes a type parameter `{α : Type}` and
-never sits under `<`, `+`, `-`, `*` or an oracle, because `Sorts::numeric` pins those to `Int`. A
-lemma whose `?n` stays unresolved is therefore emitted for every type, which is a stronger statement
-than the surface one and sound in that direction; no tactic may inspect `α`.
+`?n` is a parameter's sort before a use pins it. The elaboration resolves it or leaves it, and a
+resolved `?n` is emitted at its sort. An unresolved one becomes `{α : Type}`, and the operators the
+surface put over it decide the instance binders the emitted declaration carries: `[Add α]` for `+`,
+`[Mul α]` for `*`, `[Sub α]` for `-`, from the closed list the grammar's operators name. No binder is
+authored and no instance is reached by search, so such a lemma is emitted for every type with exactly
+the structure its formulas mention — `a + b = b + a` at two unresolved parameters, which `check`
+accepts today, is emitted and certified that way. `<` never leaves a `?n` unresolved, because
+`Sorts::numeric` pins an ordered comparison to `Int`.
 
 ## Rules and tactics
 
