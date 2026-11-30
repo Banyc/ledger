@@ -296,9 +296,11 @@ needs.
 
 Four unresolved shapes are refused instead of bound. A set-or-number operator at an unresolved
 sort — `a - b`, `a | b`, `a & b`: `-` is subtraction on a number and difference on a set, `∪` and
-`∩` are instances of `Set`, and the elaboration only unified the operands, so `a | b = b | a` at two
-parameters is a step `check` accepts (as a premise, `hypothesis` reads it back) and no one Lean
-spelling covers. And a primitive's step at an unresolved sort: the oracle gate is
+`∩` are instances of `Set`, and unification leaves both operands at the one unsolved sort rather
+than fixing them as sets, so `a | b = b | a` at two parameters is a step `check` accepts (as a
+premise, `hypothesis` reads it back) and the emitter has no set sort to write them at: forcing
+`Set α` would be the emitter fixing a sort the replay never fixed. And a primitive's step at an
+unresolved sort: the oracle gate is
 `Sorts::compatible`, which does not bind (`reads`, `kernel/src/check.rs:1005`), so `1. x = x by
 arith` is accepted today at a sort that is never fixed, while the recipes are about `ℤ` and `ℚ`. A
 term is emitted at its own sort or not at all, so such a step is refused rather than narrowed to the
@@ -373,8 +375,9 @@ directory its children become, which is the one layout Lean's import resolution 
 emits the import of `X`'s module in the file that declares it, so the import graph is the `mod` graph
 and not a flattening of it. Every emitted file also writes the prelude's import, because `Any` is
 one type for the tree and a copy in each file would be a second type, and because the prelude imports
-Mathlib, which is where `Set`, `ℂ`, `Complex.ext`, `Nat.find`, `Classical.decPred` and the tactics
-come from: a file that imported only the prelude's `Any` could not state its first formula. A `use`
+Mathlib, which is where `Set`, `ℂ`, `Complex.ext` and `Nat.find` come from and what puts
+`Classical.decPred` and the tactics in scope: a file that imported only the prelude's `Any` could not
+state its first formula. A `use`
 names a symbol for the module tree and nothing else: `check_file` replays one file and registers no
 `use` binding, so a formula that spells one is refused, and `certify` runs the same elaboration and
 refuses it too. No emitted file writes an import for a `use`, and `crates/modules`
@@ -481,7 +484,7 @@ Lean runs in the same stage that first calls it.
 | `kernel::{block,schedule}` | trusted | trusted | the frame, the block scope and the declaration order decide the terms and the order the translation sees |
 | `kernel::primitives` | trusted | trusted for the audit's unbacked, backed and attributed counts | `stood_on` and `declared` decide what the gate reads, and a second count would be a second authority |
 | `arith`, `rat_arith`, `ring` | trusted oracles | `omega`, `linarith`, `ring` and `nlinarith` | the certificate is checked |
-| `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Mathlib's `Nat.find` and `Classical.decPred`, Lean's `omega`; classical, hence noncomputable |
+| `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Mathlib's `Nat.find`, Lean's `Classical.decPred` and `omega`; classical, hence noncomputable |
 | `symbol`, `predicate` without `from:` | trusted | trusted axioms | nothing defines them |
 | `imported`, a lemma whose tail is `source:` | trusted | a Lean `axiom` of the translated statement, and the audit groups it under its system | nothing in either tree derives it |
 | `predicate`, `symbol` with `from:` | trusted | the named definition, by abbreviation | identity is the whole check; the definition's meaning is the author's |
