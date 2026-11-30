@@ -41,41 +41,48 @@ functionality and composition are writable. It does not preserve the statement:
 
 ## Ceiling 2: what can be derived on the shared language
 
-`all x in Z: all y in Z: x + y = y + x` is a Mathlib theorem (`Int.add_comm`) and a ledger formula.
-It is not a ledger theorem.
+`all x in Z: all y in Z: x + y = y + x` is a Mathlib theorem (`Int.add_comm`), a ledger formula,
+and now a ledger theorem: `ring` decides it, and commutativity, associativity and distributivity are
+`ring`'s, by normalization.
 
-- the rules that originate an arithmetic equality are `eq_refl`, `arith` and `rat_arith`;
+- the rules that originate an arithmetic equality are `eq_refl`, `arith`, `rat_arith` and `ring`;
   `eq_subst` only rewrites with an equality it is handed, and `hypothesis` only cites a premise;
 - `eq_refl` concludes `t = t` for one term, and term equality is structural (`ast::Term`), so
   `x + y` and `y + x` are two terms;
-- `arith` decides a constraint on one integer, and `kernel/src/linear.rs` refuses a constraint that
-  names a second variable, so it cannot decide `x + y = y + x`;
-- no other rule in the closed list concludes a commutation.
+- `ring` normalizes a polynomial term, so a monomial is an unknown and the two sides of a ring
+  identity are one polynomial (`kernel/src/ring.rs`);
+- `arith` and `rat_arith` keep their one-variable rule, and `kernel/src/linear.rs` refuses a
+  constraint that names a second variable and a product of two non-constant terms.
 
-The same argument covers associativity, distributivity and `x * y = y * x`; `Induction` does not
-reach them, because its step is itself a two-variable arithmetic fact. The trusted base is narrower
-than the formulas it can be asked about:
+The same normalization covers `x * y = y * x`; `Induction` does not reach it, because its step is
+itself a two-variable arithmetic fact. What `ring` cannot do is integrality across two variables, a
+quotient, and anything a product does not normalize to. The trusted base is still narrower than the
+formulas it can be asked about:
 
 | primitive | reads | refuses |
 | --- | --- | --- |
 | `arith` | one `Int`, linear, one variable | a second variable, a product of two variables |
 | `rat_arith` | one `Rat`, or two `Rat` coordinates of a `Complex`, equations | products of variables; `<` is not a formula over `Complex` |
+| `ring` | polynomials over one `Int`, each monomial an unknown | integrality across two variables, a quotient, a term a product does not normalize to |
 | `well_ordering` | `Set Int` | `Set Rat`, `Set Real`, `Set (Set Int)` |
 
 `Real` is an ordered arithmetic sort for stating, with no completeness axiom and no division: a
-supremum, a limit and the intermediate value theorem have no derivation. `Complex` has no algebraic
-closure. There is no quotient, no choice over sets, and no ring normalization. So `T_ledger` is a proper subset of
+supremum, a limit and the intermediate value theorem have no derivation, and `ring` reads no `Real`,
+so a ring identity stated over one is not decided. `Complex` has no algebraic closure. There is no
+quotient, no choice over sets, and no ring normalization outside `ring`. `ring` moves the boundary
+of what is derivable; it does not remove the ceiling. So `T_ledger` is a proper subset of
 `T_mathlib` on the formulas both can write, before counting the statements only Lean can write.
 
 ## The direction that is an embedding
 
-Every ledger rule has a Lean counterpart, and the three primitives are theorems there:
+Every ledger rule has a Lean counterpart, and the four primitives are theorems there:
 
 | ledger | Lean |
 | --- | --- |
 | the natural-deduction rules, with a block's assumption as context | the corresponding introduction and elimination lemmas |
 | `arith` | `omega` over `Int` |
 | `rat_arith` | `linarith` over `Rat`; twice, per coordinate, over `Complex` |
+| `ring` | `ring` for an identity, `nlinarith` for a polynomial constraint |
 | `well_ordering` | `Nat.find` |
 | `classical` | `Classical.byContradiction` |
 | `set_ext` | `Set.ext` |
@@ -95,7 +102,7 @@ systems can be compared at all.
   ledger can state, import the rest, compose propositionally. That is attribution, not equivalence,
   and the audit line is the measure.
 - The number worth counting is the fraction of declarations whose statement is a ledger formula and
-  whose proof stays inside the 31 rules and 3 primitives. `ledger gen --lean` counts naming skips; a
+  whose proof stays inside the 32 rules and 4 primitives. `ledger gen --lean` counts naming skips; a
   statement classifier would count this one.
 
 Same expressiveness: no. Same end theorem with the rest attributed: yes, and that is the claim the

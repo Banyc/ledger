@@ -2,8 +2,8 @@
 
 The surface stays the numbered-step language of `docs/shape.md` §5: one formula per line, a rule and
 its references, blocks that open and close. Behind it, every checked script compiles to a proof term
-that a kernel checks, so the trusted base is a kernel rather than the 31 rules `kernel/src/rules/`
-holds as 23 rule functions and two block dispatchers. The type theory is the kernel's; no user writes
+that a kernel checks, so the trusted base is a kernel rather than the 32 rules `kernel/src/rules/`
+holds as 24 rule functions and two block dispatchers. The type theory is the kernel's; no user writes
 it.
 
 ## Decisions
@@ -12,8 +12,8 @@ it.
   `symbol`. `def`, `lemma`, `symbol`, `predicate`, `mod`, `use`, the step syntax, the refusals, the
   numbering and the printed form do not change, so every file under `lib/`, `tests/` and
   `assumptions/` parses and checks exactly as it does today. `check` reads `from:` and ignores it.
-- Two backends read one file. `check` is the existing replay: fast, offline, trusted base of the 31
-  rules and the three primitives. `certify` is a subcommand that elaborates the same declarations to
+- Two backends read one file. `check` is the existing replay: fast, offline, trusted base of the 32
+  rules and the four primitives. `certify` is a subcommand that elaborates the same declarations to
   Lean and has Lean's kernel check them. `check` stays the default for every edit; `certify` is the
   release authority.
 - The kernel is Lean's, not a new implementation of the calculus of inductive constructions. Lean's
@@ -40,7 +40,7 @@ it.
   is required to use it.
 - `def` stays a macro at the surface and is unfolded by `kernel::env` before translation, so a
   certified file sees its body, as `check` does.
-- The 31 rules become tactics: one function per rule that emits the Lean term or tactic it names,
+- The 32 rules become tactics: one function per rule that emits the Lean term or tactic it names,
   and the recipe each one needs is in Rules and tactics. `arith` becomes `omega`, `rat_arith`
   becomes `linarith` over `ℚ` and `Complex.ext` plus `linarith` on each coordinate over `ℂ`, and
   `well_ordering` becomes `Nat.find` plus `omega` over `ℤ`, so none of the three is a ledger axiom of
@@ -77,7 +77,7 @@ it.
 | `parse` | the frozen surface grammar | reading | reading |
 | `ast` | terms, formulas, declarations | — | — |
 | `kernel::{env,subst,sort}` | unfolding, substitution, the sorted elaboration | yes | yes: they fix the terms and the coercions the translation sees |
-| `kernel::rules` | the 31 rules | yes | no; replaced by tactics |
+| `kernel::rules` | the 32 rules | yes | no; replaced by tactics |
 | `certify` | statement translation, tactics, Lean emission | absent | the translation and the emission |
 | Lean elaborator | emitted text to a term | absent | yes in version one, absent in version two |
 | Lean kernel | typing and definitional equality | absent | yes |
@@ -94,7 +94,7 @@ must depend on `kernel` for the elaboration and `crates/generate` already does.
 
 | mode | claim | when it runs |
 | --- | --- | --- |
-| `check` | this follows from these premises by these 31 rules and these three primitives | every edit; the pre-filter |
+| `check` | this follows from these premises by these 32 rules and these four primitives | every edit; the pre-filter |
 | `certify` | Lean's kernel accepts a proof of the translated statement, from the translated premises | the release set: `lib/`, `assumptions/`, and the files a release names |
 
 Both modes prove the same proposition: `check`'s sorts are approximations of the intended model that
@@ -264,7 +264,7 @@ Lean runs in the same stage that first calls it.
 
 | component | `check` | `certify` | why |
 | --- | --- | --- | --- |
-| the 31 rules, in `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
+| the 32 rules, in `kernel::rules` | trusted | untrusted tactics | a wrong term is rejected by the kernel |
 | `kernel::{env,subst,sort}` | trusted | trusted | the unfolding and the coercions decide the term |
 | `arith`, `rat_arith` | trusted oracles | `omega`, `linarith` | the certificate is checked |
 | `well_ordering` | trusted axiom | `Nat.find`, `Classical.decPred`, `omega` | Lean core, not Mathlib; classical, hence noncomputable |
@@ -352,7 +352,7 @@ today. The count the honesty paragraph needs is on that line: `unbacked: 10` bes
 
 ## Honesty
 
-`certify` moves trust from `kernel::rules` — 31 rules, 23 functions and two dispatchers — to Lean's
+`certify` moves trust from `kernel::rules` — 32 rules, 24 functions and two dispatchers — to Lean's
 kernel, its elaborator in version one, and Mathlib's definitions and axioms. It does not move trust
 out of the tree: a file whose `predicate`s are unbacked still rests on the author's claim about their
 meaning, and a file that imports a theorem still rests on the theorem. `primitives --certify` prints

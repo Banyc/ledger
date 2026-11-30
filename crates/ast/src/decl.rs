@@ -233,6 +233,7 @@ pub enum Rule {
     SetExt,
     Arith,
     RatArith,
+    Ring,
     WellOrdering,
     ZIn,
     Duality,
@@ -276,7 +277,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 31] = [
+    pub const ALL: [Rule; 32] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -297,6 +298,7 @@ impl Rule {
         Rule::SetExt,
         Rule::Arith,
         Rule::RatArith,
+        Rule::Ring,
         Rule::WellOrdering,
         Rule::ZIn,
         Rule::Duality,
@@ -333,6 +335,7 @@ impl Rule {
             Rule::SetExt => "set_ext",
             Rule::Arith => "arith",
             Rule::RatArith => "rat_arith",
+            Rule::Ring => "ring",
             Rule::WellOrdering => "well_ordering",
             Rule::ZIn => "z_in",
             Rule::Duality => "duality",
@@ -360,7 +363,7 @@ impl Rule {
     /// does not compile until it is classified here.
     pub fn primitive(self) -> Option<PrimitiveId> {
         match self {
-            Rule::Arith | Rule::RatArith | Rule::WellOrdering => {
+            Rule::Arith | Rule::RatArith | Rule::Ring | Rule::WellOrdering => {
                 Some(PrimitiveId(Id::Rule(self.spelling())))
             }
             Rule::Hypothesis
@@ -414,6 +417,7 @@ impl Rule {
             | Rule::SetExt
             | Rule::Arith
             | Rule::RatArith
+            | Rule::Ring
             | Rule::WellOrdering
             | Rule::ZIn
             | Rule::Duality

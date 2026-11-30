@@ -1,5 +1,5 @@
-//! The two oracles: `arith` decides one integer, `rat_arith` one rational, or one complex equality
-//! read as its two rational coordinates.
+//! The three oracles: `arith` decides one integer, `rat_arith` one rational, or one complex equality
+//! read as its two rational coordinates, and `ring` a polynomial constraint over one integer.
 
 use ast::{Atom, Formula, Ratio, Term};
 
@@ -7,6 +7,7 @@ use super::Facts;
 use crate::arith;
 use crate::linear;
 use crate::rational::Rational;
+use crate::ring;
 
 pub fn arith(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premises = facts.premises();
@@ -27,6 +28,14 @@ pub fn rat_arith(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         return Ok(());
     }
     Err(refused("rat_arith", premises.len(), statement))
+}
+
+pub fn ring(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let premises = facts.premises();
+    if ring::entails(premises, statement) {
+        return Ok(());
+    }
+    Err(refused("ring", premises.len(), statement))
 }
 
 fn refused(rule: &str, count: usize, statement: &Formula) -> String {

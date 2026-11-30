@@ -1,0 +1,105 @@
+# What `ring` decides, and the integrality `arith` keeps: the facts the division proof reads.
+
+lemma A_product_distributes_over_a_sum(a, b, q, r):
+  prove: a = b * q + r => a = b * (q + 1) + (r - b)
+  proof:
+    1. a = b * q + r => a = b * (q + 1) + (r - b) by imply_intro
+      2. a = b * q + r by suppose
+      3. a = b * (q + 1) + (r - b) by ring(2)
+      end
+
+lemma Two_representations_agree_on_the_difference(a, b, q, q2, r, r2):
+  given 1: a = b * q + r
+  given 2: a = b * q2 + r2
+  prove: b * (q - q2) = r2 - r
+  proof:
+    3. b * (q - q2) = r2 - r by ring(1, 2)
+
+lemma A_multiple_is_never_shorter_than_its_factor(b, c, d):
+  given 1: 0 < b
+  given 2: 1 < c || 1 = c
+  given 3: b * c = d
+  given 4: d < b
+  prove: false
+  proof:
+    5. false by ring(1, 2, 3, 4)
+
+lemma A_negative_multiple_is_never_shorter_than_its_factor(b, c, d):
+  given 1: 0 < b
+  given 2: c < 0 - 1 || c = 0 - 1
+  given 3: b * c = d
+  given 4: 0 - b < d
+  prove: false
+  proof:
+    5. false by ring(1, 2, 3, 4)
+
+lemma A_negated_cut_is_the_reverse_cut(b, m):
+  given 1: !(m < b)
+  prove: b < m || b = m
+  proof:
+    2. b < m || b = m by ring(1)
+
+lemma A_cut_carries_over_to_the_difference(b, m):
+  given 1: b < m || b = m
+  prove: 0 < m - b || 0 = m - b
+  proof:
+    2. 0 < m - b || 0 = m - b by ring(1)
+
+lemma A_negated_dividend_has_a_nonnegative_multiple(a, b):
+  given 1: a < 0
+  given 2: 1 < b || 1 = b
+  prove: 0 < a - b * a || 0 = a - b * a
+  proof:
+    3. 0 < a - b * a || 0 = a - b * a by ring(1, 2)
+
+lemma The_negated_quotient_is_the_quotient_of_the_negation(a, b, q, r):
+  prove: a = (0 - b) * q + r => a = b * (0 - q) + r
+  proof:
+    1. a = (0 - b) * q + r => a = b * (0 - q) + r by imply_intro
+      2. a = (0 - b) * q + r by suppose
+      3. a = b * (0 - q) + r by ring(2)
+      end
+
+lemma A_remainder_does_not_exceed_its_divisor(b, r):
+  given 1: r < b
+  prove: 0 < b - r || 0 = b - r
+  proof:
+    2. 0 < b - r || 0 = b - r by ring(1)
+
+lemma The_remainder_difference_clears_minus_b(b, r, r2):
+  given 1: r < b
+  given 2: 0 < r2 || 0 = r2
+  prove: 0 - b < r2 - r
+  proof:
+    3. 0 - b < r2 - r by ring(1, 2)
+
+lemma The_remainder_difference_stays_under_b(b, r, r2):
+  given 1: r2 < b
+  given 2: 0 < r || 0 = r
+  prove: r2 - r < b
+  proof:
+    3. r2 - r < b by ring(1, 2)
+
+lemma A_cut_has_an_integer_successor(c):
+  given 1: 0 < c
+  prove: 1 < c || 1 = c
+  proof:
+    2. 1 < c || 1 = c by arith(1)
+
+lemma A_cut_has_an_integer_predecessor(c):
+  given 1: c < 0
+  prove: c < 0 - 1 || c = 0 - 1
+  proof:
+    2. c < 0 - 1 || c = 0 - 1 by arith(1)
+
+lemma A_negated_cut_pins_the_sign(a):
+  given 1: !(0 < a)
+  prove: a < 0 || a = 0
+  proof:
+    2. a < 0 || a = 0 by arith(1)
+
+lemma A_negative_divisor_is_positive_when_negated(b):
+  given 1: b < 0
+  prove: 0 < 0 - b
+  proof:
+    2. 0 < 0 - b by arith(1)

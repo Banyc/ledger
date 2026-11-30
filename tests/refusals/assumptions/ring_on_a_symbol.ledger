@@ -1,0 +1,9 @@
+# `ring` reads a polynomial, and a symbol's application is not one: the term is well sorted and the
+# step refuses.
+
+symbol f : Int -> Int
+
+lemma A_symbol_is_not_a_polynomial(x):
+  prove: f(x) = f(x) + 0
+  proof:
+    1. f(x) = f(x) + 0 by ring

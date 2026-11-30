@@ -124,11 +124,11 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Thirty-one rules, and each one either reads statements or replays a nested proof.
+Thirty-two rules, and each one either reads statements or replays a nested proof.
 
-A primitive is not a rule: the rows below for the two arithmetic oracles and for the order axiom are
-not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled here
-because a line cites it the same way it cites a rule.
+A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
+are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
+here because a line cites it the same way it cites a rule.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -156,6 +156,7 @@ because a line cites it the same way it cites a rule.
 | `classical` | `!!P` | `P` |
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
+| `ring` | constraints on polynomials over one `Int` | a constraint the premises entail |
 | `z_in` | — | `t in Z` |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
@@ -170,6 +171,15 @@ Neither reads `Real`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`
 whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort for
 stating, not deciding`, `rat_arith` saying the same of itself. `Real` exists so that analysis can be
 *stated*; a decision procedure over reals is a separate claim this design has not made.
+
+`ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
+polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
+integer coefficients, and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one
+polynomial. The product of any two premises' nonnegative halves is added as a constraint, and the
+goal is decided from the premises by Fourier–Motzkin over exact rationals. The rational reading
+over-approximates the integers, so a step it accepts holds in every ordered commutative ring and
+hence in `Int`. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not in
+`Q`, so that step is `arith`'s. An overflow refuses.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
@@ -193,6 +203,7 @@ kinds, and the kind is part of the enum:
 | --- | --- | --- | --- |
 | `arith` | `decision` | one `Int` | the goal's constraint follows from the premises' constraints |
 | `rat_arith` | `decision` | one `Rat`, or two `Rat` coordinates of a `Complex` | the goal's constraint follows from the premises' constraints, and over `Complex` an equality does too |
+| `ring` | `decision` | one `Int` | the goal's polynomial constraint follows from the premises' |
 | `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
 
 A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
@@ -439,7 +450,7 @@ parser, no checker, no files of its own.
 
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
-output of this verb. `ledger primitives` reads the primitive enum the same way, so the three
+output of this verb. `ledger primitives` reads the primitive enum the same way, so the four
 built-in primitives have one list and this verb prints it rather than restating it. A `symbol`, a
 `predicate` and an import are not in that enum — a file declares them — so `files` is read and each
 is printed beside the enum, the import's id being the name it was declared under.
@@ -469,6 +480,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
+| `ring` on a term that is not a polynomial over `Int` | `ring does not decide ...` |
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
@@ -517,7 +529,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
-| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is three ids with no symbol among them, a file's symbols and predicates are printed beside it, and §2.5 and §10 are the enum |
+| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols and predicates are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
 | `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
@@ -548,11 +560,12 @@ fail — so the correspondence is a test, not care on the next edit.
 | --- | --- | --- |
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
+| `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
 `symbol`, a `predicate` and an `imported` are kinds a file supplies and not values of the enum, so
-the verb prints them only when a file supplies them, and the table keeps its three rows. An audit
+the verb prints them only when a file supplies them, and the table keeps its four rows. An audit
 line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on` walks
 the chain and the import's id is the name it was declared under. An audit line never names a symbol
 or a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that

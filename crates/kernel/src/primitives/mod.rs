@@ -1,7 +1,8 @@
-//! The trusted base: the two oracles and the one axiom the rule list relies on, named once.
+//! The trusted base: the three oracles and the one axiom the rule list relies on, named once.
 
 mod linear_int;
 mod linear_rat;
+mod ring;
 mod well_ordering;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,15 +40,18 @@ pub enum Primitive {
     Arith,
     /// Every rational constraint the premise limits entail follows, coordinates for `Complex`.
     RatArith,
+    /// Every polynomial constraint over `Int` the premises entail follows.
+    Ring,
     /// A set inside `Z>=0` that has an element has a least one.
     WellOrdering,
 }
 
 impl Primitive {
     /// Every primitive, in id order, which is the order the verb prints.
-    pub const ALL: [Primitive; 3] = [
+    pub const ALL: [Primitive; 4] = [
         Primitive::Arith,
         Primitive::RatArith,
+        Primitive::Ring,
         Primitive::WellOrdering,
     ];
 
@@ -56,6 +60,7 @@ impl Primitive {
         match self {
             Primitive::Arith => Rule::Arith,
             Primitive::RatArith => Rule::RatArith,
+            Primitive::Ring => Rule::Ring,
             Primitive::WellOrdering => Rule::WellOrdering,
         }
     }
@@ -69,7 +74,7 @@ impl Primitive {
 
     pub fn kind(self) -> Kind {
         match self {
-            Primitive::Arith | Primitive::RatArith => Kind::Decision,
+            Primitive::Arith | Primitive::RatArith | Primitive::Ring => Kind::Decision,
             Primitive::WellOrdering => Kind::Axiom,
         }
     }
@@ -88,6 +93,7 @@ impl Primitive {
         match self {
             Primitive::Arith => linear_int::sorts(),
             Primitive::RatArith => linear_rat::sorts(),
+            Primitive::Ring => ring::sorts(),
             Primitive::WellOrdering => well_ordering::sorts(),
         }
     }
