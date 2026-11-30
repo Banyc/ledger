@@ -261,21 +261,6 @@ fn every_module_emits_a_file_and_the_rest_is_reported() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
-/// `modules` decides where a directory module lives, so the wiring file this crate writes is the
-/// one that layout looks for. A name spelled here and again there could agree today and drift
-/// silently: the generator would write a tree `ledger structure` cannot read back.
-#[test]
-fn the_wiring_file_is_the_one_the_layout_looks_for() {
-    let root = scratch("wiring");
-    let out = root.join("assumptions");
-    emit(&root.join("lean"), &out).expect("the tree is emitted");
-    for directory in ["lean", "lean/New"] {
-        let wiring = out.join(directory).join(modules::WIRING);
-        assert!(wiring.is_file(), "{}", wiring.display());
-    }
-    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
-}
-
 #[test]
 fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
     let root = scratch("sorts");

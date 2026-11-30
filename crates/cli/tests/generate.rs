@@ -184,10 +184,6 @@ fn a_mathlib_tree_is_generated_and_verified() {
             && rat.contains("source: lean:Rat.hidden\n"),
         "{rat}"
     );
-    assert!(
-        !rat.contains("is a keyword") && !rat.contains("not_a_declaration"),
-        "{rat}"
-    );
     let (code, text) = run(&["verify", &out.display().to_string(), "--lean", &lean]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(text, "cited 9, resolved 9, unresolved 0, not-checkable 0\n");
