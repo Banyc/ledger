@@ -232,7 +232,7 @@ before translation like any other `def`, and `by Lemma(...)` becomes the Lean th
 parameters applied — a value parameter as its translated term, a predicate parameter as the lambda
 below — and then the cited premises in the cited order: an arity-one argument is `fun x => F*` at
 the parameter's sort, `x` being the argument's one free variable, and an arity-zero one is the
-translated formula, which is the whole atom the replay's `substitute_predicate` replaces. `Nonneg_of_subset(P = !P(n))` in `lib/induction.ledger` is
+translated formula, which is the whole atom the replay's `substitute_predicate` replaces. `Nonneg_of_subset(P = !P(n))` in `lib/int/induction.ledger` is
 `Nonneg_of_subset (P := fun n => ¬ P n)`. A `Param::Predicate{arity 1}` is a binder `{P : T → Prop}` at
 the one sort its applications have, which the translation collects because `well_sorted_atom`
 (`kernel/src/env.rs`) reads an application's argument sort and discards it, holding only the
@@ -284,7 +284,7 @@ reviewer has to doubt.
 | rule | emitted |
 | --- | --- |
 | `hypothesis(n)` | `exact h{n}` |
-| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `lib/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the tactic tries both |
+| `modus_ponens`, `and_*`, `or_intro_*`, `not_elim`, `ex_falso`, `all_elim` | the matching elimination or introduction, applied to the cited hypotheses; `modus_ponens` and `not_elim` read their two citations in either order (`kernel/src/rules/connectives.rs`), and `lib/int/induction.ledger` cites `not_elim` both ways, `:63` with the negation first and `:72` with it second, so the tactic tries both |
 | `some_intro` | `⟨t, h_mem, h_F⟩`: the witness, then the membership, then the body, which is the order `∃ x, x ∈ a ∧ F` reads |
 | `eq_refl` | `rfl` |
 | `eq_subst(h, F)` | `rw [h]` on `F`, in whichever direction closes the goal |
@@ -352,7 +352,7 @@ still refuses a `use` that resolves to no symbol before Lean runs, because `Layo
 every one. The five `use` lines in the tree — `use crate::order::Nonneg;` and four like it — are of
 that kind: no line names what they bind, so none of them is an import edge. Each emitted file
 wraps its declarations in `namespace <its Lean module name>`, so no ledger name meets a Mathlib
-constant: `Statements.ledger` declares `riemannZeta` and `lib/induction.ledger` declares `Zero`, and
+constant: `Statements.ledger` declares `riemannZeta` and `lib/int/induction.ledger` declares `Zero`, and
 both are root-namespace names there. A citation is then the bare name, because the file that cites
 is the file that declares.
 
@@ -360,9 +360,11 @@ is the file that declares.
 not see (`shape.md` §6). So `certify` resolves the tree itself: the file it is given is the root of
 its walk, as `ledger structure` reads one. A root that declares a `mod` has its directory walked,
 and a file no `mod` reaches is refused because `layout` refuses it. A root that declares no `mod` is
-a module of its own with no import but the prelude, and nothing beside it is read, because a
-directory holding four such roots is four crates and `layout` would refuse three of them —
-`lib/*.ledger`, four files named by their stems, and the standalone fixtures under `tests/`.
+a module of its own with no import but the prelude, and nothing beside it is read, because `lib/`
+and `lib/int/` hold five such roots and `layout` would refuse every one but the root —
+`lib/order.ledger`, `lib/rational.ledger`, `lib/zeta.ledger`, `lib/int/induction.ledger` and
+`lib/int/division.ledger`, each named by its stem — and the standalone fixtures under `tests/` add
+more.
 `certify` then
 checks the emitted graph with Lean's own import resolution, so a missing module or an import cycle is
 a refusal, not a warning.
