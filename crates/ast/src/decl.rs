@@ -15,6 +15,20 @@ pub enum Decl {
     Use(Path),
 }
 
+impl Decl {
+    /// The name a `use` line reaches: a declaration's own name, and `None` for a `mod` or a `use`,
+    /// which name no declaration. The one read of which declarations are cited by name.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Decl::Def(def) => Some(def.name.as_str()),
+            Decl::Lemma(lemma) => Some(lemma.name.as_str()),
+            Decl::Symbol(symbol) => Some(symbol.name.as_str()),
+            Decl::Predicate(predicate) => Some(predicate.name.as_str()),
+            Decl::Module(_) | Decl::Use(_) => None,
+        }
+    }
+}
+
 /// The name of a sort in a symbol's or predicate's signature. `Any` names the opaque sort: a
 /// signature may carry one, and nothing about the kind check changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

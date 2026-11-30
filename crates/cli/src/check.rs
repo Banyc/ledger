@@ -71,7 +71,7 @@ fn bindings<'a>(tree: &'a Tree, module: &Module) -> Result<Vec<&'a Decl>, Failur
         let declaration = tree
             .declarations(&resolved.module)
             .iter()
-            .find(|declaration| structure::name(declaration) == Some(symbol))
+            .find(|declaration| declaration.name() == Some(symbol))
             .ok_or_else(|| {
                 Failure::Refused(vec![modules::Error::new(
                     file,

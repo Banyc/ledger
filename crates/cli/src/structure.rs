@@ -134,7 +134,7 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
     let mut declares = Vec::new();
     let mut uses = Vec::new();
     for declaration in declarations {
-        if let Some(name) = name(declaration) {
+        if let Some(name) = declaration.name() {
             provides.push(name.to_owned());
         }
         match declaration {
@@ -148,17 +148,6 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
         provides,
         declares,
         uses,
-    }
-}
-
-/// The name a declaration gives the file: what another file's `use` line can reach.
-pub fn name(declaration: &Decl) -> Option<&str> {
-    match declaration {
-        Decl::Def(def) => Some(def.name.as_str()),
-        Decl::Lemma(lemma) => Some(lemma.name.as_str()),
-        Decl::Symbol(symbol) => Some(symbol.name.as_str()),
-        Decl::Predicate(predicate) => Some(predicate.name.as_str()),
-        Decl::Module(_) | Decl::Use(_) => None,
     }
 }
 

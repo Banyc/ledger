@@ -99,7 +99,7 @@ impl Rooted {
             let declaration = read
                 .declarations
                 .iter()
-                .find(|declaration| declaration_name(declaration) == Some(resolved.symbol.as_str()))
+                .find(|declaration| declaration.name() == Some(resolved.symbol.as_str()))
                 .ok_or_else(|| {
                     Failure::Refused(vec![refusal(
                         short,
@@ -168,17 +168,6 @@ impl Rooted {
         state.insert(module.clone(), 2);
         order.push(module.clone());
         Ok(())
-    }
-}
-
-/// The name a declaration gives its file: what another file's `use` line reaches.
-fn declaration_name(declaration: &Decl) -> Option<&str> {
-    match declaration {
-        Decl::Def(def) => Some(def.name.as_str()),
-        Decl::Lemma(lemma) => Some(lemma.name.as_str()),
-        Decl::Symbol(symbol) => Some(symbol.name.as_str()),
-        Decl::Predicate(predicate) => Some(predicate.name.as_str()),
-        Decl::Module(_) | Decl::Use(_) => None,
     }
 }
 
