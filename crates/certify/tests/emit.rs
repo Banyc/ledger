@@ -220,6 +220,56 @@ fn a_citation_argument_must_name_a_distinct_parameter() {
     }
 }
 
+/// A citation the writer cannot apply is refused there rather than written as a theorem application
+/// that names a declaration Lean does not have, an argument of the wrong kind, or a lambda it cannot
+/// build.
+#[test]
+fn a_citation_the_writer_cannot_apply_is_refused() {
+    let scratch = Scratch::new("citation-apply");
+    const BASE: &str = "lemma Base(a, b):\n  given 1: a = b\n  prove: a = b\n  proof:\n    2. a = b by hypothesis(1)\n";
+    const PREDICATE: &str = "lemma Base(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n";
+    const BINARY: &str = "lemma Base(R/2):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n";
+    for (stem, prefix, cited, reason) in [
+        ("no-lemma", "", "NotALemma()", "NotALemma is not a lemma"),
+        (
+            "value-kind",
+            BASE,
+            "Base(1, a = (0 = 0))",
+            "a value parameter takes a term, and `0 = 0` is a statement",
+        ),
+        (
+            "predicate-kind",
+            PREDICATE,
+            "Base(P = 0)",
+            "a predicate parameter takes a statement, not",
+        ),
+        (
+            "two-holes",
+            PREDICATE,
+            "Base(P = (a = b))",
+            "the argument for P must have exactly one free variable, not 2",
+        ),
+        (
+            "two-arguments",
+            BINARY,
+            "Base(R = (0 = 0))",
+            "only a zero- or one-argument predicate can be instantiated, not 2",
+        ),
+    ] {
+        let file = scratch.write(
+            &format!("{stem}.ledger"),
+            &format!("{prefix}\nlemma Uses(a, b):\n  given 1: a = b\n  prove: a = b\n  proof:\n    2. a = b by {cited}\n"),
+        );
+        let out = scratch.join(stem);
+        let failure = emit(&[file], &out).expect_err("the citation is refused");
+        assert!(
+            failure.message().contains(reason),
+            "{stem} must say `{reason}`: {}",
+            failure.message()
+        );
+    }
+}
+
 #[test]
 fn two_runs_write_identical_bytes() {
     let scratch = Scratch::new("identical");

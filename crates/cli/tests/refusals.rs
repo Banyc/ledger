@@ -93,6 +93,7 @@ fn each_refusal_names_its_reason() {
             "Base's parameter a is cited twice, and one parameter is one argument",
         ),
         ("unknown_argument", "Base has no parameter z"),
+        ("citation_out_of_scope", "step 3 is not in scope"),
         ("missing_premise", "Base needs 1 premises, and 0 were cited"),
         (
             "wrong_premise",
