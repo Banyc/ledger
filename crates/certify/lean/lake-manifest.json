@@ -12,7 +12,7 @@
       "manifestFile": "lake-manifest.json",
       "inputRev": "56a005855ea17e0b0958f73ec801ae140b0a1679",
       "inherited": false,
-      "configFile": "lakefile.toml"
+      "configFile": "lakefile.lean"
     },
     {
       "url": "https://github.com/leanprover-community/plausible",
