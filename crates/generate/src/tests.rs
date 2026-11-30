@@ -169,6 +169,16 @@ fn a_proposition_binder_is_a_dropped_hypothesis_not_a_sort() {
     assert_eq!(mapped.dropped, 2);
 }
 
+/// A default value after `:=` is not part of a binder's type. Read whole, `ℕ := 0` carries an `=`
+/// and would be a hypothesis: the parameter would vanish from the arity and land in the dropped
+/// count.
+#[test]
+fn a_default_value_is_not_part_of_a_binders_type() {
+    let mapped = sorts(" (n : ℕ := 0) {m : ℚ := 1/2} : True := trivial");
+    assert_eq!(mapped.sorts, [SortName::Int, SortName::Rat]);
+    assert_eq!(mapped.dropped, 0);
+}
+
 #[test]
 fn an_arrow_binder_is_a_dropped_hypothesis() {
     let mapped = sorts(" (f : ℕ → ℕ) (g : R →+* S) {x : ℝ} : True := trivial");
@@ -197,6 +207,13 @@ fn a_signature_that_cannot_be_read_is_reported_not_guessed() {
         mapped_err(" (h : True)) : True := trivial")
             .detail
             .contains("unbalanced")
+    );
+    // A blank line ends a signature that never reaches a `:`, so the reader stops there instead of
+    // reading the next declaration's `:` and its binders into this one.
+    assert!(
+        mapped_err(" (x : ℕ)\n\nlemma next : True := trivial")
+            .detail
+            .contains("before the body")
     );
 }
 
