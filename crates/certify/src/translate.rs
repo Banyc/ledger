@@ -108,6 +108,13 @@ impl<'a> Ctx<'a> {
     /// A term at the sort of the position it fills, with every coercion and every grouping written.
     pub fn term(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
         let at = self.sorts.find(at);
+        if let Some(own) = self.narrower(term, &at)? {
+            return Ok(format!(
+                "(↑{} : {})",
+                self.term(term, &own)?,
+                self.sort(&at)?
+            ));
+        }
         Ok(match term {
             Term::Var(name) => name.clone(),
             Term::Call(name, _) => {
@@ -162,6 +169,20 @@ impl<'a> Ctx<'a> {
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
         })
+    }
+
+    /// The sort a term stands at when it sits below the position it fills: `embed` widens a
+    /// relation or an operator's operands, so the narrower one needs its coercion written. A literal
+    /// is written at the position's sort instead, and a set never embeds into a number.
+    fn narrower(&mut self, term: &Term, at: &Sort) -> Result<Option<Sort>, String> {
+        if !matches!(
+            term,
+            Term::Var(_) | Term::Apply(..) | Term::Add(..) | Term::Mul(..) | Term::Sub(..)
+        ) {
+            return Ok(None);
+        }
+        let own = self.own(term)?;
+        Ok((own != *at && own.at_most(at)).then_some(own))
     }
 
     /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
@@ -667,6 +688,20 @@ mod tests {
         assert_eq!(
             text(&eq(half, var("x")), &[("x", Sort::Real)]),
             "(↑((1 : ℚ) / 2) : ℝ) = x"
+        );
+    }
+
+    #[test]
+    fn a_narrower_term_is_cast_into_the_wider_position() {
+        let half = Term::Rat(Ratio::new(1, 2).expect("1/2"));
+        assert_eq!(
+            text(&eq(var("x"), half), &[("x", int())]),
+            "(↑x : ℚ) = ((1 : ℚ) / 2)"
+        );
+        let sum = Term::Add(var("x").boxed(), int_literal(1).boxed());
+        assert_eq!(
+            text(&eq(sum, var("y")), &[("x", int()), ("y", Sort::Real)]),
+            "(↑(x + (1 : ℤ)) : ℝ) = y"
         );
     }
 
