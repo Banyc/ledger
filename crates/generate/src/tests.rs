@@ -447,9 +447,9 @@ fn a_module_named_like_a_ledger_keyword_takes_a_trailing_underscore() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
-/// Two modules that want one ledger name, and a module named `Mod`, which would be the wiring file
-/// a directory holds on a host that ignores case: each takes another `_`, so the tree is written
-/// and every file is reached, where a refusal would leave a Lean tree no tree could hold.
+/// Two modules that want one ledger name, a module named `Mod`, which would be the wiring file a
+/// directory holds on a host that ignores case, and a directory named `Rat__` that already holds the
+/// `_` a file's own escape would take: each takes another `_` until its name is free.
 #[test]
 fn a_name_another_entry_holds_takes_another_underscore() {
     let root = scratch("escaped-collide");
@@ -460,22 +460,30 @@ fn a_name_another_entry_holds_takes_another_underscore() {
         )
         .expect("the module");
     }
+    std::fs::create_dir_all(root.join("lean/Rat__")).expect("a directory beside the files");
+    std::fs::write(
+        root.join("lean/Rat__/Sub.lean"),
+        "lemma sub : True := trivial\n",
+    )
+    .expect("a module below the directory");
     let out = root.join("assumptions");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
-    assert_eq!(report.files, 6);
+    assert_eq!(report.files, 7);
     let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
     assert_eq!(
         wiring,
         concat!(
             "# The modules of lean: one `mod` per file and directory below it.\n",
-            "mod Mod_;\nmod Mod__;\nmod New;\nmod Rat_;\nmod Rat__;\nmod Statements;\n",
+            "mod Mod_;\nmod Mod__;\nmod New;\nmod Rat_;\nmod Rat__;\nmod Rat___;\n",
+            "mod Statements;\n",
         )
     );
     for (file, cited) in [
         ("lean/Mod_.ledger", "lean:Mod.Mod_decl"),
         ("lean/Mod__.ledger", "lean:Mod_.Mod__decl"),
         ("lean/Rat_.ledger", "lean:Rat.Rat_decl"),
-        ("lean/Rat__.ledger", "lean:Rat_.Rat__decl"),
+        ("lean/Rat___.ledger", "lean:Rat_.Rat__decl"),
+        ("lean/Rat__/Sub.ledger", "lean:Rat__.Sub.sub"),
     ] {
         let text = std::fs::read_to_string(out.join(file))
             .unwrap_or_else(|error| panic!("{file}: {error}"));
