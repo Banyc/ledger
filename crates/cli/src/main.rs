@@ -8,6 +8,7 @@ use kernel::primitives::{self, Primitive};
 mod check;
 mod output;
 mod position;
+mod renumber;
 mod report;
 mod structure;
 mod verify;
@@ -47,6 +48,16 @@ enum Command {
                          named; more are counted per system, and `--audit=full` names every one."
         )]
         audit: Option<output::Audit>,
+    },
+    #[command(
+        long_about = "Number every lemma's steps from one and rewrite the numbers its\n\
+                      justifications name, in place: a step's statement and every comment, blank\n\
+                      line and spacing stay as they are. A reference to a number no step carries\n\
+                      names the step before it, so closing a gap by citing the gap closes to the\n\
+                      step above. A file the parser refuses is refused and not rewritten."
+    )]
+    Renumber {
+        files: Vec<std::path::PathBuf>,
     },
     Show {
         file: std::path::PathBuf,
@@ -261,6 +272,23 @@ fn main() -> ExitCode {
                 Err(failure) => fail(&failure.message()),
             }
         }
+        Command::Renumber { files } => {
+            let mut failed = false;
+            for file in &files {
+                match renumber::run(file) {
+                    Ok(lemmas) => println!("{}: {lemmas} lemma(s) numbered", file.display()),
+                    Err(message) => {
+                        eprintln!("{message}");
+                        failed = true;
+                    }
+                }
+            }
+            if failed {
+                ExitCode::from(2)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
         Command::Show { file } => match read(&file).map(|declarations| render(&declarations)) {
             Ok(text) => {
                 print!("{text}");
@@ -328,11 +356,18 @@ fn line(id: &str, kind: impl std::fmt::Display, reads: &[String]) {
 }
 
 fn read(path: &Path) -> Result<Vec<Decl>, String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    parse::parse_file(&text).map_err(|error| {
-        let line = position::line(&text, error.offset);
-        let column = position::column(&text, error.offset);
+    let text = crate::read_text(path)?;
+    crate::parse_text(path, &text)
+}
+
+pub(crate) fn read_text(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+pub(crate) fn parse_text(path: &Path, text: &str) -> Result<Vec<Decl>, String> {
+    parse::parse_file(text).map_err(|error| {
+        let line = position::line(text, error.offset);
+        let column = position::column(text, error.offset);
         format!("{}:{line}:{column}: {}", path.display(), error.message)
     })
 }
