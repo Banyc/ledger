@@ -1,0 +1,11 @@
+# Every lemma in this tree is proved here, so the report's attributed count is a zero a reader sees.
+def Root = {n in Z: 0 = 0}
+
+lemma Zero_in_Root:
+  prove: 0 in Root
+  proof:
+    1. 0 in Z by z_in
+    2. 0 = 0 by eq_refl
+    3. 0 in Root by comprehend_in(1, 2)
+
+mod order;

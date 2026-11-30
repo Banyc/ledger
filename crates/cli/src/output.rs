@@ -16,6 +16,22 @@ pub enum Audit {
 /// 200 columns with its file and lemma prefix, and a wall of names is unreadable.
 const NAMES_AT_MOST: usize = 8;
 
+/// The known lemmas of a file, by name: the one map a citation resolves against and the audit and
+/// the report both read.
+pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
+    declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Decl::Lemma(lemma) => Some((lemma.name.as_str(), lemma)),
+            Decl::Def(_)
+            | Decl::Symbol(_)
+            | Decl::Predicate(_)
+            | Decl::Module(_)
+            | Decl::Use(_) => None,
+        })
+        .collect()
+}
+
 /// Print one line per declaration; the return value says whether anything was refused.
 pub fn print(
     file: &str,
@@ -34,17 +50,7 @@ pub fn print(
             )
         })
         .collect();
-    let lemmas: BTreeMap<&str, &Lemma> = declarations
-        .iter()
-        .filter_map(|declaration| match declaration {
-            Decl::Lemma(lemma) => Some((lemma.name.as_str(), lemma)),
-            Decl::Def(_)
-            | Decl::Symbol(_)
-            | Decl::Predicate(_)
-            | Decl::Module(_)
-            | Decl::Use(_) => None,
-        })
-        .collect();
+    let lemmas = lemmas(declarations);
     for (report, declaration) in reports.iter().zip(&subjects) {
         match &report.result {
             Ok(()) => {
@@ -78,24 +84,47 @@ pub fn print(
     refused
 }
 
+/// What a lemma stands on, split the way both verbs need it.
+pub struct StandsOn {
+    /// The rules' primitives the proof reads, the enum's own or none.
+    pub primitives: BTreeSet<PrimitiveId>,
+    /// The imports the citation chain reaches, grouped by the system their `source:` names.
+    pub systems: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// What a lemma rests on: `stood_on`'s one walk, split into primitives and imports by system, since
+/// an import is attributed to the system its `source:` names and a rule's primitive is not.
+pub fn rests_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> StandsOn {
+    let mut rests = StandsOn {
+        primitives: BTreeSet::new(),
+        systems: BTreeMap::new(),
+    };
+    for id in primitives::stood_on(lemma, known) {
+        let name = id.to_string();
+        match system(known, &name) {
+            Some(system) => {
+                rests
+                    .systems
+                    .entry(system.to_owned())
+                    .or_default()
+                    .insert(name);
+            }
+            None => {
+                rests.primitives.insert(id);
+            }
+        }
+    }
+    rests
+}
+
 /// What a lemma stands on: the primitives its proof stands on, then its own `given` premises by
 /// statement, then the imports its chain reaches, grouped by the system their `source:` names. A
 /// cited lemma's premises stay on its line, so `nothing` means rules alone.
 fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> String {
-    let read: BTreeSet<PrimitiveId> = primitives::stood_on(lemma, known);
-    let mut primitives: Vec<String> = Vec::new();
-    let mut systems: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for id in &read {
-        let name = id.to_string();
-        match system(known, &name) {
-            Some(system) => {
-                systems.entry(system.to_owned()).or_default().insert(name);
-            }
-            None => primitives.push(name),
-        }
-    }
+    let rests = rests_on(lemma, known);
     let mut parts: Vec<String> = Vec::new();
-    if !primitives.is_empty() {
+    if !rests.primitives.is_empty() {
+        let primitives: Vec<String> = rests.primitives.iter().map(ToString::to_string).collect();
         parts.push(primitives.join(", "));
     }
     if !lemma.given.is_empty() {
@@ -106,8 +135,8 @@ fn stands_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>, level: Audit) -> Str
             .collect();
         parts.push(format!("given: {}", givens.join("; ")));
     }
-    if !systems.is_empty() {
-        parts.push(imports(&systems, level));
+    if !rests.systems.is_empty() {
+        parts.push(imports(&rests.systems, level));
     }
     if parts.is_empty() {
         return "nothing".to_owned();

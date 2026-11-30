@@ -1,0 +1,11 @@
+# No lemma here has a proof: the report prints the zero rather than leaving it out.
+predicate Short
+predicate Deduction
+
+lemma Main_inequality:
+  prove: Short => Deduction
+  source: paper:Rubinstein2026.9
+
+lemma Lean_fact:
+  prove: Short
+  source: lean:New.Endgame.Data.short_forms

@@ -1,0 +1,14 @@
+# Three systems, told apart by the system each `source:` names; one fact is proved here.
+predicate Short
+
+lemma Two_lt_three:
+  prove: 2 < 3
+  proof:
+    1. 2 < 3 by arith
+
+lemma Lean_fact:
+  prove: Short
+  source: lean:New.Endgame.Data.short_forms
+
+mod mathlib;
+mod paper;

@@ -1,8 +1,10 @@
 //! `ledger structure`: the module tree of a crate root, as the files under it lay it out.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ast::{Decl, Path as UsePath};
+use modules::Module;
 
 /// Why `structure` could not print a tree: a refusal about the tree, or a file it could not read.
 pub enum Failure {
@@ -10,8 +12,25 @@ pub enum Failure {
     Unreadable(String),
 }
 
-/// The tree of modules, one line per module, with what it imports under it.
-pub fn run(root: &Path) -> Result<String, Failure> {
+/// A crate root read: every file under it, parsed, and the modules they lay out.
+pub struct Tree {
+    pub layout: modules::Layout,
+    files: BTreeMap<String, Vec<Decl>>,
+}
+
+impl Tree {
+    /// The declarations of the file a module lives in.
+    pub fn declarations(&self, module: &Module) -> &[Decl] {
+        self.layout
+            .file_of(module)
+            .and_then(|file| self.files.get(file))
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The tree `root` names, by the one walk: `structure` prints it and `report` counts it, so a file
+/// either verb reaches is the same file.
+pub fn tree(root: &Path) -> Result<Tree, Failure> {
     // A root named without a directory is read beside itself, which is what an empty parent means.
     let directory = root
         .parent()
@@ -22,9 +41,10 @@ pub fn run(root: &Path) -> Result<String, Failure> {
         .and_then(|name| name.to_str())
         .ok_or_else(|| Failure::Unreadable(format!("{}: not a file name", root.display())))?;
     let mut sources = Vec::new();
-    let mut files = Vec::new();
-    walk(directory, &mut files).map_err(Failure::Unreadable)?;
-    for file in files {
+    let mut files = BTreeMap::new();
+    let mut found = Vec::new();
+    walk(directory, &mut found).map_err(Failure::Unreadable)?;
+    for file in found {
         let text = std::fs::read_to_string(&file)
             .map_err(|error| Failure::Unreadable(format!("{}: {error}", file.display())))?;
         let declarations = parse::parse_file(&text).map_err(|error| {
@@ -36,13 +56,20 @@ pub fn run(root: &Path) -> Result<String, Failure> {
             .to_string_lossy()
             .trim_start_matches('/')
             .to_owned();
-        sources.push(source(path, &declarations));
+        sources.push(source(path.clone(), &declarations));
+        files.insert(path, declarations);
     }
     let layout = modules::Layout::build(name, sources).map_err(Failure::Refused)?;
+    Ok(Tree { layout, files })
+}
+
+/// The tree of modules, one line per module, with what it imports under it.
+pub fn run(root: &Path) -> Result<String, Failure> {
+    let tree = tree(root)?;
     let mut text = String::new();
-    for (module, file) in layout.modules() {
+    for (module, file) in tree.layout.modules() {
         text.push_str(&format!("{module} = {file}\n"));
-        for (short, resolved) in layout.imports(file) {
+        for (short, resolved) in tree.layout.imports(file) {
             text.push_str(&format!(
                 "  {short} = {}::{symbol}\n",
                 resolved.module,

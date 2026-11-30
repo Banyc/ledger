@@ -1,0 +1,5 @@
+predicate Nat_lt
+
+lemma Nat_two_lt_three:
+  prove: Nat_lt
+  source: mathlib:Mathlib.Data.Nat.Basic.nat_lt_three

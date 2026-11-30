@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use kernel::primitives::{self, Primitive};
 
 mod output;
+mod report;
 mod structure;
 
 #[derive(Parser)]
@@ -72,6 +73,11 @@ enum Command {
         #[arg(long, help = "the directory `<out>/lean` is written under")]
         out: std::path::PathBuf,
     },
+    /// Print what the tree under a crate root proves here and what it attributes, per file, per
+    /// module, and in total
+    Report {
+        root: std::path::PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -108,6 +114,19 @@ fn main() -> ExitCode {
             Err(failure) => fail(failure.message()),
         },
         Command::Structure { root } => match structure::run(&root) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(structure::Failure::Refused(errors)) => {
+                for error in errors {
+                    eprintln!("{error}");
+                }
+                ExitCode::from(1)
+            }
+            Err(structure::Failure::Unreadable(message)) => fail(&message),
+        },
+        Command::Report { root } => match report::run(&root) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS

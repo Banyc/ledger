@@ -1,0 +1,7 @@
+# One proof and one attributed file in the same tree: each is counted where it is.
+lemma Zero_is_zero:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by eq_refl
+
+mod paper;

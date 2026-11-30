@@ -1,0 +1,5 @@
+predicate Deduction
+
+lemma Main_inequality:
+  prove: Deduction
+  source: paper:Rubinstein2026.9

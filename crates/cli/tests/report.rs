@@ -1,0 +1,159 @@
+//! `ledger report`: how much of a tree is proved here and how much is attributed to a system.
+
+mod harness;
+
+use std::path::PathBuf;
+
+use harness::{assumption, run, tree};
+
+fn report(name: &str) -> String {
+    let root = format!("machinery/assumptions/report/{name}/main.ledger");
+    let (code, text) = run(&["report", &harness::tree(&root)]);
+    assert_eq!(code, 0, "{text}");
+    text
+}
+
+/// A tree of proofs attributes nothing, and the zero is on every line rather than left out.
+#[test]
+fn a_tree_with_no_imports_reports_zero_attributed() {
+    assert_eq!(
+        report("proved"),
+        concat!(
+            "main.ledger: 1 proved, 0 attributed\n",
+            "order.ledger: 1 proved, 0 attributed\n",
+            "crate::order: 1 proved, 0 attributed\n",
+            "tree: 2 proved, 0 attributed\n",
+        )
+    );
+}
+
+/// A tree with no proofs is the case the verb exists for: `0 proved` is printed, not omitted.
+#[test]
+fn a_tree_with_no_proofs_prints_the_zero() {
+    assert_eq!(
+        report("imports"),
+        concat!(
+            "main.ledger: 0 proved, 2 attributed (lean 1, paper 1)\n",
+            "tree: 0 proved, 2 attributed (lean 1, paper 1)\n",
+        )
+    );
+}
+
+/// Provenance is a line, not a fraction: a file that attributes now and a file that proves now are
+/// counted where they are, and a module's line is the sum of its subtree.
+#[test]
+fn a_mixed_tree_counts_each_file_and_module() {
+    assert_eq!(
+        report("mixed"),
+        concat!(
+            "main.ledger: 1 proved, 0 attributed\n",
+            "paper.ledger: 0 proved, 2 attributed (paper 2)\n",
+            "crate::paper: 0 proved, 2 attributed (paper 2)\n",
+            "tree: 1 proved, 2 attributed (paper 2)\n",
+        )
+    );
+}
+
+/// An import is worth the system its `source:` names, so a tree citing three systems reports three
+/// groups and no reader has to add them up.
+#[test]
+fn a_tree_reports_each_system_apart() {
+    assert_eq!(
+        report("many"),
+        concat!(
+            "main.ledger: 1 proved, 1 attributed (lean 1)\n",
+            "mathlib.ledger: 0 proved, 1 attributed (mathlib 1)\n",
+            "paper.ledger: 0 proved, 1 attributed (paper 1)\n",
+            "crate::mathlib: 0 proved, 1 attributed (mathlib 1)\n",
+            "crate::paper: 0 proved, 1 attributed (paper 1)\n",
+            "tree: 1 proved, 3 attributed (lean 1, mathlib 1, paper 1)\n",
+        )
+    );
+}
+
+/// The report's number for a file and the audit's for the lemma that reaches every import in it are
+/// one count and one grouping: both read `stood_on`, so neither can drift from the other.
+#[test]
+fn the_report_counts_what_the_audit_counts() {
+    let file = assumption("riemann.ledger");
+    let (code, audit) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{audit}");
+    let audited = audit
+        .lines()
+        .find_map(|line| line.split_once("audit lemma Riemann_hypothesis: "))
+        .map(|(_, rest)| rest)
+        .expect("the closed derivation is audited");
+    let audited = audited
+        .strip_prefix("imported: ")
+        .expect("its line is imports only");
+    assert!(audited.starts_with("10 ("), "{audit}");
+
+    let root = assumption("main.ledger");
+    let (code, text) = run(&["report", &root]);
+    assert_eq!(code, 0, "{text}");
+    let reported = text
+        .lines()
+        .find_map(|line| line.strip_prefix("riemann.ledger: 1 proved, "))
+        .expect("the report counts the closed derivation");
+    assert_eq!(reported.replace(" attributed", ""), audited, "{text}");
+}
+
+/// A directory module's line is its whole subtree: `lean/mod.ledger` declares nothing of its own
+/// and `crate::lean` counts the two files below it.
+#[test]
+fn a_module_line_sums_its_subtree() {
+    let root = assumption("main.ledger");
+    let (code, text) = run(&["report", &root]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("lean/mod.ledger: 0 proved, 0 attributed\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("crate::lean: 0 proved, 5 attributed (lean 5)\n"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("tree: 1 proved, 15 attributed (lean 10, paper 5)\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_unreadable_root_exits_2_with_the_reason() {
+    let (code, text) = run(&["report", "/nonexistent/absent.ledger"]);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("No such file or directory"), "{text}");
+}
+
+/// A file the parser refuses is the report's silence broken, never a zero it invented.
+#[test]
+fn an_unparsable_file_exits_2_with_the_reason() {
+    let scratch = std::env::temp_dir().join(format!("ledger-report-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let root = scratch.join("main.ledger");
+    std::fs::write(&root, "lemma Broken:\n  prove:\n").expect("a file the parser refuses");
+    let (code, text) = run(&["report", &root.display().to_string()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("main.ledger:"), "{text}");
+}
+
+/// A tree that cannot be a tree is refused by the same walk `structure` uses, not counted as one.
+#[test]
+fn a_tree_that_cannot_be_one_is_refused_like_structure() {
+    let root = harness::tree("structure/orphan/main.ledger");
+    let (code, text) = run(&["report", &root]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("no `mod` reaches this file"), "{text}");
+}
+
+/// `report` takes the root `structure` takes, so the directory a root is looked up in is not a
+/// second rule: a bare file name is read beside itself.
+#[test]
+fn a_root_named_without_a_directory_is_read_beside_itself() {
+    let directory = PathBuf::from(tree("machinery/assumptions/report/proved"));
+    let (code, text) = harness::run_in(Some(&directory), &["report", "main.ledger"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.ends_with("tree: 2 proved, 0 attributed\n"), "{text}");
+}
