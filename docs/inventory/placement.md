@@ -29,3 +29,10 @@ declarations are cited, so they are data in `assumptions/`, never code.
 ## Not in this inventory
 
 - Any Mathlib stub. This train makes the tree that will hold them; generating 200,000 of them is a later item with its own audit problem.
+
+## Status
+
+- Q1, Q2, Q3 landed: `assumptions/` is a crate tree, the audit counts by system with `--audit=full`, and `gen` emits `lean/` plus the `mod` wiring and checks the tree it emits.
+- Found in review and fixed: `structure`'s reachability walk swallowed `read_dir` errors, so a directory it could not read made it print a clean tree and exit 0; the system token had two spellings; two docs claimed a structural refusal leaves nothing on disk when it leaves the written tree.
+- Found and fixed by the master: `next/tree` was forked from `next/lean` before this inventory's commit, so `main` was not an ancestor of the train and forwarding would have dropped it. Rebased; 12 commits, no conflict.
+- Not a defect, checked: the audit cannot under-report — the summary count and `--audit=full`'s list come from one map, and a `source:` with no `:` still counts and still prints.
