@@ -251,6 +251,36 @@ fn one_emit_directory_holds_one_file_of_a_module_name() {
 }
 
 #[test]
+fn no_line_names_a_sort_a_later_statement_fixes() {
+    let scratch = Scratch::new("late-sort");
+    let late = scratch.write(
+        "late.ledger",
+        "lemma Late(a):\n  given 1: a in {}\n  given 2: a = 1\n  prove: a = 1\n  proof:\n    3. a = 1 by hypothesis(2)\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[late], &out).expect("the file emits");
+    let text = read(&out.join("late.lean"));
+    assert!(
+        !text.contains('α'),
+        "no type parameter is left over:\n{text}"
+    );
+    assert!(text.contains("(a : ℤ)"), "{text}");
+    assert!(text.contains("Set ℤ)"), "{text}");
+
+    let applied = scratch.write(
+        "applied.ledger",
+        "lemma Applied(P/1):\n  given 1: P({})\n  given 2: P(Z)\n  prove: P({})\n  proof:\n    3. P({}) by hypothesis(1)\n",
+    );
+    emit(&[applied], &out).expect("the file emits");
+    let text = read(&out.join("applied.lean"));
+    assert!(
+        !text.contains('α'),
+        "no type parameter is left over:\n{text}"
+    );
+    assert!(text.contains("{P : Set ℤ → Prop}"), "{text}");
+}
+
+#[test]
 fn a_set_difference_is_written_as_lean_set_difference() {
     let scratch = Scratch::new("difference");
     let file = scratch.write(

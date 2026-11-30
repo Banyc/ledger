@@ -333,7 +333,8 @@ impl<'a> Ctx<'a> {
 }
 
 /// Elaborate one statement of a translation's own walk, so the translation reads the sorts the
-/// elaboration unified rather than asking `sort_of` again.
+/// elaboration unified rather than asking `sort_of` again. The recording spans the declaration the
+/// caller is translating, because the sorts it holds are only final when that declaration is done.
 pub fn elaborate(
     env: &Env,
     sorts: &mut Sorts,
@@ -341,7 +342,6 @@ pub fn elaborate(
     formula: &Formula,
     scope: &Scope,
 ) -> Result<(), String> {
-    recorded.clear();
     kernel::env::well_sorted(formula, scope, env, sorts, recorded)
 }
 

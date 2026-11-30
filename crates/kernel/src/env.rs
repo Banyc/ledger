@@ -427,7 +427,7 @@ impl Recording for Quiet {
     fn relation(&mut self, _: &Atom, _: &Sort) {}
 }
 
-/// The sorts one statement's elaboration gave, by the identity of the node it gave them to. The
+/// The sorts one declaration's elaboration gave, by the identity of the node it gave them to. The
 /// statement is elaborated and translated without being rebuilt, so a node's address is its
 /// identity; a node with no entry is a refusal, never a guessed sort.
 #[derive(Default)]
@@ -447,12 +447,6 @@ impl Recording for Recorded {
 }
 
 impl Recorded {
-    /// Forget one statement's sorts, so the next statement's nodes start from nothing.
-    pub fn clear(&mut self) {
-        self.terms.clear();
-        self.relations.clear();
-    }
-
     /// The sort the elaboration gave this term, resolved through the file's `Sorts`.
     pub fn term(&self, term: &Term, sorts: &mut Sorts) -> Option<Sort> {
         self.terms.get(&address(term)).map(|sort| sorts.find(sort))

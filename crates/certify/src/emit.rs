@@ -367,9 +367,13 @@ fn lemma_text_of(
     lemma: &Lemma,
     scope: &Scope,
 ) -> Result<String, String> {
-    let mut recorded = Recorded::default();
-    let mut collected = Collected::default();
-    let mut givens = Vec::new();
+    let mut walk = Walk {
+        env,
+        sorts,
+        recorded: Recorded::default(),
+        collected: Collected::default(),
+        statements: BTreeMap::new(),
+    };
     let mut visible = BTreeMap::new();
     for (index, given) in lemma.given.iter().enumerate() {
         if given.number as usize != index + 1 {
@@ -378,25 +382,10 @@ fn lemma_text_of(
                 index, given.number
             ));
         }
-        let (normalized, text, _) = statement(
-            env,
-            sorts,
-            &mut recorded,
-            &mut collected,
-            &given.formula,
-            scope,
-        )?;
+        let normalized = walk.prepare(given.number, &given.formula, scope)?;
         visible.insert(given.number, normalized);
-        givens.push(format!("(h{} : {text})", given.number));
     }
-    let (_, conclusion, _) = statement(
-        env,
-        sorts,
-        &mut recorded,
-        &mut collected,
-        &lemma.prove,
-        scope,
-    )?;
+    walk.prepare(CONCLUSION, &lemma.prove, scope)?;
 
     let proof = match &lemma.body {
         LemmaBody::Import(_) => None,
@@ -408,24 +397,32 @@ fn lemma_text_of(
         }
         LemmaBody::Proof(proof) => Some(proof),
     };
-
-    let mut walk = Walk {
-        env,
-        sorts,
-        recorded,
-        collected,
-        steps: String::new(),
-    };
     if let Some(proof) = proof {
         let mut frame = Frame::new(scope.clone(), visible);
         let mut next = lemma.given.len() as u32 + 1;
-        walk.play(proof, &mut frame, &mut next, 1)?;
+        walk.play(proof, &mut frame, &mut next)?;
     }
+    // Every statement is translated once and discarded, in the order the text is written.
+    walk.settle(lemma, proof);
+    walk.collected = Collected::default();
+
+    let mut givens = Vec::new();
+    for given in &lemma.given {
+        givens.push(format!(
+            "(h{} : {})",
+            given.number,
+            walk.text(given.number, None)?
+        ));
+    }
+    let conclusion = walk.text(CONCLUSION, None)?;
+    let steps = match proof {
+        Some(proof) => walk.write(proof, 1)?,
+        None => String::new(),
+    };
     let Walk {
         env,
         sorts,
         mut collected,
-        steps,
         ..
     } = walk;
 
@@ -489,26 +486,15 @@ fn lemma_text_of(
     })
 }
 
-/// Elaborate one statement of the emission's own walk and translate it, so the text reads the sorts
-/// the elaboration unified. The unresolved-sort report is taken before the tree is moved, because
-/// the recording is keyed by each node's identity in the tree the elaboration walked.
-fn statement(
-    env: &Env,
-    sorts: &mut Sorts,
-    recorded: &mut Recorded,
-    collected: &mut Collected,
-    formula: &Formula,
-    scope: &Scope,
-) -> Result<(Formula, String, Option<String>), String> {
-    if let Some(reason) = kernel::check::shadowing(formula, env) {
-        return Err(reason);
+/// The number a lemma's conclusion is kept under: the premises and the steps are numbered from one.
+const CONCLUSION: u32 = 0;
+
+fn line(out: &mut String, depth: usize, text: &str) {
+    for _ in 0..depth {
+        out.push_str("  ");
     }
-    let normalized = env.normalize(formula)?;
-    translate::elaborate(env, sorts, recorded, &normalized, scope)?;
-    let unresolved = unresolved(&normalized, recorded, sorts);
-    let mut ctx = Ctx::new(env, sorts, recorded, collected);
-    let text = ctx.formula(&normalized)?;
-    Ok((normalized, text, unresolved))
+    out.push_str(text);
+    out.push('\n');
 }
 
 /// What the enclosing step says about its nested proofs: the rule, the fact it eliminates, the
@@ -528,27 +514,99 @@ struct Walk<'a> {
     sorts: &'a mut Sorts,
     recorded: Recorded,
     collected: Collected,
-    steps: String,
+    statements: BTreeMap<u32, Box<Formula>>,
 }
 
 impl Walk<'_> {
-    fn line(&mut self, depth: usize, text: &str) {
-        for _ in 0..depth {
-            self.steps.push_str("  ");
+    /// Normalize one statement, keep it by its number, and elaborate it into the file's `Sorts`.
+    /// The tree is kept because the recording is keyed by each node's identity in the tree the
+    /// elaboration walked, and no text is written until the lemma's sorts are final.
+    fn prepare(
+        &mut self,
+        number: u32,
+        formula: &Formula,
+        scope: &Scope,
+    ) -> Result<Formula, String> {
+        if let Some(reason) = kernel::check::shadowing(formula, self.env) {
+            return Err(reason);
         }
-        self.steps.push_str(text);
-        self.steps.push('\n');
+        let normalized = self.env.normalize(formula)?;
+        self.statements.insert(number, Box::new(normalized));
+        let held = &self.statements[&number];
+        translate::elaborate(self.env, self.sorts, &mut self.recorded, held, scope)?;
+        Ok((**held).clone())
     }
 
-    fn play(
-        &mut self,
-        proof: &Proof,
-        frame: &mut Frame,
-        next: &mut u32,
-        depth: usize,
-    ) -> Result<(), String> {
+    /// One statement's Lean text, at the sorts the whole lemma finally fixed.
+    fn text(&mut self, number: u32, primitive: Option<ast::PrimitiveId>) -> Result<String, String> {
+        let held = &self.statements[&number];
+        let unresolved = unresolved(held, &self.recorded, self.sorts);
+        if let (Some(primitive), Some(reason)) = (primitive, unresolved) {
+            return Err(format!("{primitive} reads one sort, and {reason}"));
+        }
+        let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        ctx.formula(held)
+    }
+
+    /// Run the translation over every statement and discard the text, so the sort a predicate
+    /// parameter's arguments were applied at is decided before any line is written.
+    fn settle(&mut self, lemma: &Lemma, proof: Option<&Proof>) {
+        for given in &lemma.given {
+            let _ = self.text(given.number, None);
+        }
+        let _ = self.text(CONCLUSION, None);
+        if let Some(proof) = proof {
+            self.settle_proof(proof);
+        }
+    }
+
+    fn settle_proof(&mut self, proof: &Proof) {
+        for step in &proof.steps {
+            let _ = self.text(step.number, None);
+            if let ast::Justification::Block { blocks, .. } = &step.justification {
+                for nested in blocks {
+                    self.settle_proof(nested);
+                }
+            }
+        }
+    }
+
+    /// Write the steps a proof holds, at the depth its blocks nest to.
+    fn write(&mut self, proof: &Proof, depth: usize) -> Result<String, String> {
+        let mut out = String::new();
+        for step in &proof.steps {
+            let primitive = match &step.justification {
+                ast::Justification::Rule { rule, .. } => rule.primitive(),
+                _ => None,
+            };
+            let text = self.text(step.number, primitive)?;
+            let label = translate::justification(&step.justification);
+            line(
+                &mut out,
+                depth,
+                &format!("have h{} : {text} := by", step.number),
+            );
+            line(&mut out, depth + 1, &format!("-- {label}"));
+            if let ast::Justification::Block { rule, blocks, .. } = &step.justification {
+                let statement = (*self.statements[&step.number]).clone();
+                let expectations = block::expectations(*rule, &statement)?;
+                for (nested, expectation) in blocks.iter().zip(&expectations) {
+                    line(
+                        &mut out,
+                        depth + 1,
+                        &format!("-- block: {}", expectation_label(expectation)),
+                    );
+                    out.push_str(&self.write(nested, depth + 1)?);
+                }
+            }
+            line(&mut out, depth + 1, "skip");
+        }
+        Ok(out)
+    }
+
+    fn play(&mut self, proof: &Proof, frame: &mut Frame, next: &mut u32) -> Result<(), String> {
         self.env.open_scope();
-        let played = self.play_scoped(proof, frame, next, depth);
+        let played = self.play_scoped(proof, frame, next);
         self.env.close_scope();
         played
     }
@@ -558,7 +616,6 @@ impl Walk<'_> {
         proof: &Proof,
         frame: &mut Frame,
         next: &mut u32,
-        depth: usize,
     ) -> Result<(), String> {
         for local in &proof.locals {
             kernel::check::define(self.env, local, frame.outer(), self.sorts, &mut Quiet)?;
@@ -571,23 +628,7 @@ impl Walk<'_> {
                 ));
             }
             *next += 1;
-            let (normalized, text, unresolved) = statement(
-                self.env,
-                self.sorts,
-                &mut self.recorded,
-                &mut self.collected,
-                &step.statement,
-                frame.outer(),
-            )?;
-            let label = translate::justification(&step.justification);
-            if let ast::Justification::Rule { rule, .. } = &step.justification
-                && let Some(primitive) = rule.primitive()
-                && let Some(reason) = unresolved
-            {
-                return Err(format!("{primitive} reads one sort, and {reason}"));
-            }
-            self.line(depth, &format!("have h{} : {text} := by", step.number));
-            self.line(depth + 1, &format!("-- {label}"));
+            let normalized = self.prepare(step.number, &step.statement, frame.outer())?;
             frame.see(step.number, normalized.clone());
             frame.hold(normalized.clone());
             if let ast::Justification::Block { rule, refs, blocks } = &step.justification {
@@ -598,14 +639,13 @@ impl Walk<'_> {
                     statement: &normalized,
                     frame,
                 };
-                self.block(&nesting, next, depth)?;
+                self.block(&nesting, next)?;
             }
-            self.line(depth + 1, "skip");
         }
         Ok(())
     }
 
-    fn block(&mut self, nesting: &Nesting, next: &mut u32, depth: usize) -> Result<(), String> {
+    fn block(&mut self, nesting: &Nesting, next: &mut u32) -> Result<(), String> {
         let expectations = block::expectations(*nesting.rule, nesting.statement)?;
         let conclusion = block::conclusion(*nesting.rule, nesting.statement)?;
         if expectations.len() != nesting.blocks.len() {
@@ -641,12 +681,8 @@ impl Walk<'_> {
                 self.env,
                 self.sorts,
             )?;
-            self.line(
-                depth + 1,
-                &format!("-- block: {}", expectation_label(expectation)),
-            );
             let mut child = nesting.frame.fork(opened.scope);
-            self.play(nested, &mut child, next, depth + 1)?;
+            self.play(nested, &mut child, next)?;
         }
         Ok(())
     }
