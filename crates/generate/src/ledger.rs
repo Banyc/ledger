@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use kernel::under_assumptions;
 use modules::WIRING;
 
-use ast::{SortName, Term};
+use ast::{Atom, Bind, Formula, SortName, Term};
 
 use crate::lean::{self, Module, Unread};
 
@@ -446,14 +446,14 @@ fn reason_of(unread: &Unread) -> Reason {
     }
 }
 
-/// `predicate Name : Int -> Rat`, or `predicate Name` when no binder is a ledger sort.
+/// `predicate Name : Int -> Rat`, or `predicate Name` when no binder is a ledger sort: the
+/// declaration's own printer is what spells it.
 fn predicate(name: &str, sorts: &[SortName]) -> String {
-    if sorts.is_empty() {
-        format!("predicate {name}")
-    } else {
-        let sorts: Vec<String> = sorts.iter().map(ToString::to_string).collect();
-        format!("predicate {name} : {}", sorts.join(" -> "))
+    ast::Predicate {
+        name: name.to_owned(),
+        arguments: sorts.to_vec(),
     }
+    .to_string()
 }
 
 /// The ledger set term whose elements have this sort, as `all x in …` writes its domain: the term
@@ -469,18 +469,20 @@ fn set(sort: SortName) -> Term {
 }
 
 /// The universal closure of the stand-in over its parameter sets: `all x0 in Z: all x1 in Rat:
-/// Name(x0, x1)`, and `Name` when the predicate is nullary.
+/// Name(x0, x1)`, and `Name` when the predicate is nullary. The formula's own printer spells it.
 fn closure(name: &str, sorts: &[SortName]) -> String {
-    let mut closure = String::new();
-    for (at, sort) in sorts.iter().enumerate() {
-        closure.push_str(&format!("all x{at} in {}: ", set(*sort)));
+    let arguments: Vec<Term> = (0..sorts.len())
+        .map(|at| Term::Var(format!("x{at}")))
+        .collect();
+    let mut formula = Formula::Atom(Atom::Call(name.to_owned(), arguments));
+    for (at, sort) in sorts.iter().enumerate().rev() {
+        formula = Formula::All(Bind {
+            var: format!("x{at}"),
+            set: set(*sort),
+            body: formula.boxed(),
+        });
     }
-    closure.push_str(name);
-    if !sorts.is_empty() {
-        let arguments: Vec<String> = (0..sorts.len()).map(|at| format!("x{at}")).collect();
-        closure.push_str(&format!("({})", arguments.join(", ")));
-    }
-    closure
+    formula.to_string()
 }
 
 /// The file header: what the module is, the counts, the naming rule, and the claim the file does and
