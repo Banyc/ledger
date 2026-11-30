@@ -7,6 +7,7 @@ use std::process::Command;
 
 use kernel::{Refusal, Site};
 
+use crate::emit::{self, Marker};
 use crate::{Failure, Report};
 
 /// The pin files in `crates/certify/lean`.
@@ -435,45 +436,19 @@ fn severity_named(text: &str) -> Option<&str> {
     matches!(name, "error" | "warning" | "info").then_some(name)
 }
 
-/// The marker a `.ledger` step wrote: where it is in the emitted file, and where it came from.
-struct Marker {
-    line: usize,
-    source: PathBuf,
-    source_line: usize,
-    step: u32,
-}
-
 fn markers(modules: &[PathBuf]) -> Result<BTreeMap<PathBuf, Vec<Marker>>, Failure> {
     let mut found: BTreeMap<PathBuf, Vec<Marker>> = BTreeMap::new();
     for module in modules {
         let text = std::fs::read_to_string(module)
             .map_err(|error| Failure::Unreadable(format!("{}: {error}", module.display())))?;
-        let mut lines = Vec::new();
-        for (index, line) in text.lines().enumerate() {
-            let Some(rest) = line.trim_start().strip_prefix("--@ ") else {
-                continue;
-            };
-            let Some(marker) = marker(rest, index + 1) else {
-                continue;
-            };
-            lines.push(marker);
-        }
+        let lines: Vec<Marker> = text
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| emit::marker_at(line, index + 1))
+            .collect();
         found.insert(canonical(module), lines);
     }
     Ok(found)
-}
-
-fn marker(text: &str, line: usize) -> Option<Marker> {
-    let mut parts = text.rsplitn(3, ':');
-    let step = parts.next()?.parse().ok()?;
-    let source_line = parts.next()?.parse().ok()?;
-    let source = PathBuf::from(parts.next()?);
-    Some(Marker {
-        line,
-        source,
-        source_line,
-        step,
-    })
 }
 
 fn site(error: &Error, markers: &BTreeMap<PathBuf, Vec<Marker>>) -> Refusal {

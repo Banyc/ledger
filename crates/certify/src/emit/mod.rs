@@ -445,10 +445,37 @@ fn translate_signature(
     ctx.signature(arguments, result)
 }
 
-/// The marker an emitted step carries: the `.ledger` file and line, and the step number, so the
-/// runner can read Lean's position back into the source. It is a comment, so Lean ignores it.
+/// The marker an emitted step carries: the `.ledger` file, line and step it came from, so the
+/// runner reads Lean's position back into the source. It is a comment, so Lean ignores it, and
+/// this module is the one place that writes and reads its spelling.
+const MARKER: &str = "--@";
+
+/// One marker: where it sits in the emitted file, and the `.ledger` line and step it came from.
+#[derive(Debug)]
+pub struct Marker {
+    pub line: usize,
+    pub source: PathBuf,
+    pub source_line: usize,
+    pub step: u32,
+}
+
 pub(super) fn marker(path: &Path, line: usize, step: u32) -> String {
-    format!("--@ {}:{line}:{step}", path.display())
+    format!("{MARKER} {}:{line}:{step}", path.display())
+}
+
+/// The marker on one line of an emitted file, or `None` for a line that carries none.
+pub fn marker_at(text: &str, line: usize) -> Option<Marker> {
+    let rest = text.trim_start().strip_prefix(MARKER)?.strip_prefix(' ')?;
+    let mut parts = rest.rsplitn(3, ':');
+    let step = parts.next()?.parse().ok()?;
+    let source_line = parts.next()?.parse().ok()?;
+    let source = PathBuf::from(parts.next()?);
+    Some(Marker {
+        line,
+        source,
+        source_line,
+        step,
+    })
 }
 
 pub(super) fn line(out: &mut String, depth: usize, text: &str) {
@@ -483,6 +510,16 @@ mod tests {
     use ast::{Atom, Formula, Term};
     use kernel::env::Recorded;
     use kernel::sort::{Scope, Sorts};
+
+    #[test]
+    fn the_marker_a_step_writes_reads_back() {
+        let written = marker(Path::new("tests/notes/logic/a.ledger"), 12, 3);
+        let read = marker_at(&written, 7).expect("the marker reads back");
+        assert_eq!(read.line, 7);
+        assert_eq!(read.source, PathBuf::from("tests/notes/logic/a.ledger"));
+        assert_eq!(read.source_line, 12);
+        assert_eq!(read.step, 3);
+    }
 
     #[test]
     fn an_unresolved_goal_sort_is_found() {
