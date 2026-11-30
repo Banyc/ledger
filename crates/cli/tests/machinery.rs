@@ -134,41 +134,22 @@ fn a_declaration_under_mathlib_is_trusted() {
     assert!(text.contains("ok   symbol Zeta_zero"), "{text}");
 }
 
+/// A library file that cites no other file checks per file. The two files that cite the excluded
+/// middle are checked by a tree root, which is where a `use` line is resolved.
 #[test]
-fn the_library_checks() {
-    let (code, text) = run(&[
-        "check",
-        &library("order.ledger"),
-        &library("int/induction.ledger"),
-        &library("rational.ledger"),
-        &library("zeta.ledger"),
-        &library("int/division.ledger"),
-        &library("int/gcd.ledger"),
-    ]);
-    assert_eq!(code, 0, "{text}");
-}
-
-#[test]
-fn the_derived_induction_checks() {
-    let (code, text) = run(&["check", &library("int/induction.ledger")]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.contains("ok   lemma Induction"), "{text}");
-}
-
-#[test]
-fn the_derived_division_checks() {
-    let (code, text) = run(&["check", &library("int/division.ledger")]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.contains("ok   lemma Division"), "{text}");
-    assert!(text.contains("0 refused"), "{text}");
-}
-
-#[test]
-fn the_derived_gcd_checks() {
-    let (code, text) = run(&["check", &library("int/gcd.ledger")]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
-    assert!(text.contains("0 refused"), "{text}");
+fn a_library_file_with_no_cross_file_citation_checks_alone() {
+    for name in [
+        "order.ledger",
+        "rational.ledger",
+        "zeta.ledger",
+        "logic/excluded_middle.ledger",
+        "int/induction.ledger",
+    ] {
+        let file = library(name);
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 0, "{name}: {text}");
+        assert!(text.contains("0 refused"), "{name}: {text}");
+    }
 }
 
 #[test]

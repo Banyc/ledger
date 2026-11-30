@@ -51,19 +51,44 @@ fn a_file_that_is_not_a_root_is_checked_alone() {
     assert!(text.contains("Zero_lt_one is not a lemma"), "{text}");
 }
 
-/// The library is one tree: its root reaches every file, and every module it reaches checks.
+/// The library is one tree: its root reaches every file, every module it reaches checks, and the one
+/// file that may assume nothing cites another's lemma.
 #[test]
 fn the_library_tree_checks() {
     let (code, text) = run(&["check", &library("main.ledger")]);
     assert_eq!(code, 0, "{text}");
     for line in [
+        "std/logic/excluded_middle.ledger: 1 checked",
         "std/order.ledger: 8 checked",
         "std/rational.ledger: 9 checked",
         "std/zeta.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/division.ledger: 6 checked",
         "std/int/gcd.ledger: 12 checked",
+        "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
+    }
+    assert!(text.contains("ok   lemma Division"), "{text}");
+    assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
+}
+
+/// The excluded middle is cited where it was expanded: `expanded` counts the case splits still
+/// written out, a disjunction closed by `classical`. The two-name split is the one the lemma cannot
+/// state, since a one-argument parameter takes exactly one free variable.
+#[test]
+fn a_case_split_cites_the_excluded_middle() {
+    for (name, expanded, cited) in [("int/division.ledger", 0, 2), ("int/gcd.ledger", 1, 3)] {
+        let text = std::fs::read_to_string(library(name)).expect("a library file");
+        let blocks = text
+            .lines()
+            .filter(|line| line.contains("|| !(") && line.contains("by classical("))
+            .count();
+        assert_eq!(blocks, expanded, "{name}");
+        assert_eq!(
+            text.matches("by Excluded_middle(P = ").count(),
+            cited,
+            "{name}"
+        );
     }
 }

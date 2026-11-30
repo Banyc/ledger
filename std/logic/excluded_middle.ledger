@@ -1,2 +1,22 @@
 # What the two connectives a proof can be built around settle, so a proof cites the lemma instead of
 # expanding it: the excluded middle is proved once here and used wherever a case split needs it.
+#
+# `P` is one-argument, so the case split is stated for a formula with one free variable and cited as
+# `Excluded_middle(P = 0 < a, x = a)`: the free variable of the argument is the hole `x` fills. The
+# kernel refuses a zero-argument argument with a free variable, and one with two, so a case split on
+# two names is not this lemma's form.
+
+lemma Excluded_middle(P/1, x):
+  prove: P(x) || !P(x)
+  proof:
+    1. !!(P(x) || !P(x)) by not_intro
+      2. !(P(x) || !P(x)) by suppose
+      3. !P(x) by not_intro
+        4. P(x) by suppose
+        5. P(x) || !P(x) by or_intro_l(4)
+        6. false by not_elim(5, 2)
+        end
+      7. P(x) || !P(x) by or_intro_r(3)
+      8. false by not_elim(7, 2)
+      end
+    9. P(x) || !P(x) by classical(1)

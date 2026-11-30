@@ -18,7 +18,9 @@ induction, transitive closure — is a `.ledger` file proved by that list.
 - `tests/notes`, `tests/machinery`, `tests/refusals` — fixtures by the question they answer
 
 ```console
-$ cargo run -p cli -- check std/order.ledger std/int/induction.ledger std/rational.ledger std/zeta.ledger std/int/division.ledger std/int/gcd.ledger
+$ cargo run -p cli -- check std/main.ledger
+std/main.ledger: 0 checked, 0 refused
+std/logic/mod.ledger: 0 checked, 0 refused
 std/order.ledger: ok   def   Subset
 std/order.ledger: ok   def   Le
 std/order.ledger: ok   lemma Subset_refl
@@ -28,12 +30,6 @@ std/order.ledger: ok   lemma One_lt_two
 std/order.ledger: ok   lemma Le_zero_zero
 std/order.ledger: ok   lemma Subset_trans
 std/order.ledger: 8 checked, 0 refused
-std/int/induction.ledger: ok   def   Nonneg
-std/int/induction.ledger: ok   lemma Induction
-std/int/induction.ledger: ok   lemma Positive
-std/int/induction.ledger: ok   lemma Zero
-std/int/induction.ledger: ok   lemma Nonneg_of_subset
-std/int/induction.ledger: 5 checked, 0 refused
 std/rational.ledger: ok   lemma Zero_lt_half
 std/rational.ledger: ok   lemma Half_lt_one
 std/rational.ledger: ok   lemma Neg_one_lt_neg_half
@@ -46,6 +42,16 @@ std/rational.ledger: ok   lemma Half_between
 std/rational.ledger: 9 checked, 0 refused
 std/zeta.ledger: ok   lemma No_zero_with_real_part_above_one
 std/zeta.ledger: 1 checked, 0 refused
+std/int/mod.ledger: 0 checked, 0 refused
+std/mathlib/mod.ledger: 0 checked, 0 refused
+std/logic/excluded_middle.ledger: ok   lemma Excluded_middle
+std/logic/excluded_middle.ledger: 1 checked, 0 refused
+std/int/induction.ledger: ok   def   Nonneg
+std/int/induction.ledger: ok   lemma Induction
+std/int/induction.ledger: ok   lemma Positive
+std/int/induction.ledger: ok   lemma Zero
+std/int/induction.ledger: ok   lemma Nonneg_of_subset
+std/int/induction.ledger: 5 checked, 0 refused
 std/int/division.ledger: ok   def   Nonneg
 std/int/division.ledger: ok   lemma Division
 std/int/division.ledger: ok   lemma No_small_multiple
@@ -78,7 +84,9 @@ crate::mathlib = mathlib/mod.ledger
 crate::logic::excluded_middle = logic/excluded_middle.ledger
 crate::int::induction = int/induction.ledger
 crate::int::division = int/division.ledger
+  Excluded_middle = crate::logic::excluded_middle::Excluded_middle
 crate::int::gcd = int/gcd.ledger
+  Excluded_middle = crate::logic::excluded_middle::Excluded_middle
 ```
 
 Exit `0` when every declaration checks, `1` for a refusal, `2` for a file that cannot be read or
