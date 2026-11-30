@@ -13,7 +13,7 @@ numbers below are measured from both trees, not remembered:
 | tree | files | lines | `theorem`/`lemma` | README's word for it |
 | --- | --- | --- | --- | --- |
 | `grh-compact` | 794 | 112,827 | 6,205 | “about 76,000 lines” |
-| `grh` | 803 | 477,124 | 17,406 | “about 300,000 lines, the readable edition” |
+| `grh` | 803 | 477,124 | 17,399 | “about 300,000 lines, the readable edition” |
 | `src/Statements.lean` | 1 | 16 | 0 | four `Prop`s; `RiemannHypothesis` is Mathlib's, defined in neither tree |
 | `src/Main.lean` | 1 | 22 | 5 | the five entry theorems, each one line from `New.*` |
 | Mathlib | — | ~1.5M | — | stubbed, as permitted |
