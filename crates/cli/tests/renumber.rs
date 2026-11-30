@@ -91,6 +91,7 @@ fn the_library_is_already_numbered() {
         "int/induction.ledger",
         "int/division.ledger",
         "int/gcd.ledger",
+        "int/euclid.ledger",
     ] {
         let directory =
             std::env::temp_dir().join(format!("ledger-renumber-lib-{}", std::process::id()));
