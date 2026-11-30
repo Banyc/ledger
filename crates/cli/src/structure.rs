@@ -42,6 +42,23 @@ impl Tree {
         &self.read(module).declarations
     }
 
+    /// Every module and the file that holds it, the root first.
+    pub fn modules(&self) -> impl Iterator<Item = (&Module, &str)> {
+        self.layout.modules()
+    }
+
+    /// The file a module lives in, as the tree read it, relative to the root's directory.
+    pub fn path(&self, module: &Module) -> &str {
+        self.layout
+            .file_of(module)
+            .expect("a module of the tree names a file")
+    }
+
+    /// What the module of a file `use`s, by short name, resolved by the layout.
+    pub fn imports(&self, module: &Module) -> impl Iterator<Item = (&String, &modules::Resolved)> {
+        self.layout.imports(self.path(module))
+    }
+
     /// The text of the file a module lives in, as the tree read it, so a verb that needs a line's
     /// number reads the text the declarations came from rather than the file a second time.
     pub fn text(&self, module: &Module) -> &str {
@@ -53,7 +70,7 @@ impl Tree {
 /// `verify` and `report` do not each decide which file is the root.
 pub fn root_file(root: &Path) -> PathBuf {
     if root.is_dir() {
-        root.join("main.ledger")
+        root.join(modules::ROOT)
     } else {
         root.to_path_buf()
     }
@@ -117,13 +134,13 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
     let mut declares = Vec::new();
     let mut uses = Vec::new();
     for declaration in declarations {
+        if let Some(name) = name(declaration) {
+            provides.push(name.to_owned());
+        }
         match declaration {
-            Decl::Def(def) => provides.push(def.name.clone()),
-            Decl::Lemma(lemma) => provides.push(lemma.name.clone()),
-            Decl::Symbol(symbol) => provides.push(symbol.name.clone()),
-            Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
-            Decl::Module(name) => declares.push(name.clone()),
+            Decl::Module(module) => declares.push(module.clone()),
             Decl::Use(path) => uses.push(named(path)),
+            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_) => {}
         }
     }
     modules::Source {
@@ -131,6 +148,17 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
         provides,
         declares,
         uses,
+    }
+}
+
+/// The name a declaration gives the file: what another file's `use` line can reach.
+pub fn name(declaration: &Decl) -> Option<&str> {
+    match declaration {
+        Decl::Def(def) => Some(def.name.as_str()),
+        Decl::Lemma(lemma) => Some(lemma.name.as_str()),
+        Decl::Symbol(symbol) => Some(symbol.name.as_str()),
+        Decl::Predicate(predicate) => Some(predicate.name.as_str()),
+        Decl::Module(_) | Decl::Use(_) => None,
     }
 }
 

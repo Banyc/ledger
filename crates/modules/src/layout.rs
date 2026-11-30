@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::error::Error;
 use crate::path::{Module, Named, Start};
 
+/// The file a directory names as its crate root: the file whose `mod` lines are the tree's wiring.
+pub const ROOT: &str = "main.ledger";
+
 /// The file a directory module is written in: `mod` naming a directory stands in
 /// `dir/name/mod.ledger`, beside `dir/name.ledger`, so the file and the `mod` that would be named
 /// after it are one name, and no module may be called `mod`.

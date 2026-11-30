@@ -1,0 +1,69 @@
+//! `ledger check` of a crate root: the modules a root's `mod` lines reach, and the names each
+//! file's `use` lines bind.
+
+mod harness;
+
+use harness::{library, run, tree};
+
+/// A citation of another file's lemma checks where a root says which file the module is, and the
+/// tree prints one line per declaration of every module it reaches.
+#[test]
+fn a_cross_file_citation_checks_in_tree_mode() {
+    let root = tree("structure/scoped/main.ledger");
+    let (code, text) = run(&["check", &root]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma One_is_positive"), "{text}");
+    assert!(text.contains("ok   lemma Zero_lt_one"), "{text}");
+    assert!(
+        text.contains("structure/scoped/order.ledger: 1 checked"),
+        "{text}"
+    );
+}
+
+/// A name no `use` line reaches is not in scope, so the file that cites it is refused.
+#[test]
+fn a_citation_with_no_use_is_refused() {
+    let root = tree("structure/missing_use/main.ledger");
+    let (code, text) = run(&["check", &root]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("Zero_lt_one is not a lemma"), "{text}");
+}
+
+/// A `use` binds in the file that carries it and nowhere else: the sibling that cites the same name
+/// is refused, and the file that names it is not.
+#[test]
+fn a_use_binding_is_local_to_its_file() {
+    let root = tree("structure/local/main.ledger");
+    let (code, text) = run(&["check", &root]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("local/a.ledger: ok"), "{text}");
+    assert!(text.contains("local/main.ledger: ok"), "{text}");
+    assert!(text.contains("local/b.ledger: FAIL"), "{text}");
+}
+
+/// A file that is not `main.ledger` is checked alone: its `use` lines name nothing, so a citation of
+/// another file's lemma is refused rather than resolved.
+#[test]
+fn a_file_that_is_not_a_root_is_checked_alone() {
+    let file = tree("structure/perfile/cite.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("Zero_lt_one is not a lemma"), "{text}");
+}
+
+/// The library is one tree: its root reaches every file, and every module it reaches checks.
+#[test]
+fn the_library_tree_checks() {
+    let (code, text) = run(&["check", &library("main.ledger")]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "std/order.ledger: 8 checked",
+        "std/rational.ledger: 9 checked",
+        "std/zeta.ledger: 1 checked",
+        "std/int/induction.ledger: 5 checked",
+        "std/int/division.ledger: 6 checked",
+        "std/int/gcd.ledger: 12 checked",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+}

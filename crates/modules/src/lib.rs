@@ -9,5 +9,5 @@ mod path;
 mod tests;
 
 pub use error::Error;
-pub use layout::{Layout, Source, WIRING};
+pub use layout::{Layout, ROOT, Resolved, Source, WIRING};
 pub use path::{Module, Named, Start};

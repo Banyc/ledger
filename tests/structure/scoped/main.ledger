@@ -1,0 +1,8 @@
+mod order;
+
+use crate::order::Zero_lt_one;
+
+lemma One_is_positive:
+  prove: 0 < 1
+  proof:
+    1. 0 < 1 by Zero_lt_one()

@@ -5,6 +5,7 @@ use ast::Decl;
 use clap::{Parser, Subcommand};
 use kernel::primitives::{self, Primitive};
 
+mod check;
 mod output;
 mod position;
 mod report;
@@ -23,6 +24,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(
+        long_about = "Check a file, or every module the tree of a `main.ledger` declares.\n\n\
+                      `main.ledger` is a crate root: every module its `mod` lines reach is checked,\n\
+                      and a file's `use` lines bind the names it may cite from the files they\n\
+                      name. Any other file is checked alone, and its `use` lines are not resolved."
+    )]
     Check {
         files: Vec<std::path::PathBuf>,
         #[arg(long)]
@@ -270,14 +277,29 @@ fn main() -> ExitCode {
             for file in &files {
                 match read(file) {
                     Ok(declarations) => {
-                        let reports = kernel::check_file(&declarations, file);
-                        refused |= output::print(
-                            &file.display().to_string(),
-                            &reports,
-                            &declarations,
-                            quiet,
-                            audit,
-                        );
+                        if check::root(file) {
+                            match check::tree(file, quiet, audit) {
+                                Ok(tree_refused) => refused |= tree_refused,
+                                Err(structure::Failure::Refused(errors)) => {
+                                    for error in errors {
+                                        eprintln!("{error}");
+                                    }
+                                    refused = true;
+                                }
+                                Err(structure::Failure::Unreadable(message)) => {
+                                    return fail(&message);
+                                }
+                            }
+                        } else {
+                            let reports = kernel::check_file(&declarations, file);
+                            refused |= output::print(
+                                &file.display().to_string(),
+                                &reports,
+                                &declarations,
+                                quiet,
+                                audit,
+                            );
+                        }
                     }
                     Err(message) => {
                         eprintln!("{message}");

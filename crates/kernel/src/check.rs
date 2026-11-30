@@ -27,11 +27,21 @@ pub struct Report {
 /// declaration that reaches itself is refused for the order. `origin` is the file, where a symbol,
 /// being trusted, may be declared; `mod` and `use` are not replayed, so the loop skips them.
 pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
+    check_file_with(declarations, origin, &[])
+}
+
+/// Replay the declarations of one file with what its `use` lines name already bound, so a citation
+/// reaches the file the module tree gives it and no other. `imported` holds the declarations the
+/// caller resolved, so a name no `use` reaches is as absent here as it is in the file.
+pub fn check_file_with(declarations: &[Decl], origin: &Path, imported: &[&Decl]) -> Vec<Report> {
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
     };
-    let gated = gate(declarations, &mut checker.env, origin);
+    let gated = match checker.import(imported) {
+        Ok(()) => gate(declarations, &mut checker.env, origin),
+        Err(reason) => vec![Some(reason); declarations.len()],
+    };
     let ordered = schedule::build(declarations);
     let Order {
         declarations: indices,
@@ -181,6 +191,28 @@ struct Checker {
 }
 
 impl Checker {
+    /// Bind what a file's `use` lines name: the declaration stands in as the file that holds it
+    /// declared it, so a symbol stays trusted, an import stays attributed, and a definition stays a
+    /// macro. The gate that admits a declaration ran in that declaration's own file.
+    fn import(&mut self, imported: &[&Decl]) -> Result<(), String> {
+        for declaration in imported {
+            match declaration {
+                Decl::Def(def) => define(
+                    &mut self.env,
+                    def,
+                    &Scope::default(),
+                    &mut self.sorts,
+                    &mut Quiet,
+                )?,
+                Decl::Lemma(lemma) => self.env.register_lemma(lemma)?,
+                Decl::Symbol(symbol) => self.env.declare_symbol(symbol)?,
+                Decl::Predicate(predicate) => self.env.declare_predicate(predicate)?,
+                Decl::Module(_) | Decl::Use(_) => {}
+            }
+        }
+        Ok(())
+    }
+
     fn declaration(&mut self, declaration: &Decl, site: &Site) -> Result<(), Refusal> {
         match declaration {
             Decl::Def(def) => {
