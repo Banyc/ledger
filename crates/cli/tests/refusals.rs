@@ -90,11 +90,11 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "symbol_outside",
-            "a symbol may be declared only in a file under `assumptions/`",
+            "a symbol may be declared only in a file under `assumptions/` or `std/mathlib/`",
         ),
         (
             "import_outside",
-            "an import may be declared only in a file under `assumptions/`",
+            "an import may be declared only in a file under `assumptions/` or `std/mathlib/`",
         ),
         (
             "source_and_proof",
@@ -110,7 +110,7 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "predicate_outside",
-            "a predicate may be declared only in a file under `assumptions/`",
+            "a predicate may be declared only in a file under `assumptions/` or `std/mathlib/`",
         ),
         (
             "predicate_wrong_sort",

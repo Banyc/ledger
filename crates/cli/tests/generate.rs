@@ -237,7 +237,7 @@ fn an_out_directory_outside_assumptions_is_refused() {
     let (code, text) = generate(&root);
     assert_eq!(code, 2, "{text}");
     assert!(
-        text.contains("`--out` must sit under a directory named `assumptions`"),
+        text.contains("`--out` must sit under a directory named `assumptions` or `std/mathlib`"),
         "{text}"
     );
     assert!(!root.exists(), "nothing is written: {}", root.display());

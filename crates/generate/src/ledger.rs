@@ -142,8 +142,8 @@ pub fn mapped(declaration: &str) -> Option<String> {
 pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
     if !under_assumptions(out) {
         return Err(Failure::Misplaced(format!(
-            "{}: `--out` must sit under a directory named `assumptions`, since a predicate and an \
-             import may be declared only in a file there",
+            "{}: `--out` must sit under a directory named `assumptions` or `std/mathlib`, since a \
+             predicate and an import may be declared only in a file there",
             out.display()
         )));
     }

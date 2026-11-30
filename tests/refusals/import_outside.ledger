@@ -1,4 +1,5 @@
-# An import is part of the trusted base, and the trusted base grows only under `assumptions/`.
+# An import is part of the trusted base, and the trusted base grows only under `assumptions/` or
+# `std/mathlib/`.
 
 lemma Euler_product:
   prove: 1 + 1 = 2

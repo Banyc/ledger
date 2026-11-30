@@ -62,7 +62,7 @@ enum Command {
                       declares its own children, so one root reaches the whole tree; after\n\
                       writing, `ledger structure <out>/main.ledger` must be clean, and a tree it\n\
                       refuses fails the run. `<out>` must sit under a directory named\n\
-                      `assumptions`, since a predicate and an import are declared there and\n\
+                      `assumptions` or `std/mathlib`, since a predicate and an import are declared\n\
                       nowhere else: `--out assumptions` writes `assumptions/lean/New/Main.ledger`.\n\
                       Every file is parsed and checked before any is written, so a file the\n\
                       parser or the kernel refuses writes no tree; a tree the structure check\n\

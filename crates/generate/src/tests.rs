@@ -482,7 +482,7 @@ fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
     assert!(
         failure
             .message()
-            .contains("under a directory named `assumptions`"),
+            .contains("under a directory named `assumptions` or `std/mathlib`"),
         "{}",
         failure.message()
     );

@@ -854,22 +854,29 @@ fn declare_predicate(env: &mut Env, predicate: &Predicate, origin: &Path) -> Res
 }
 
 /// Why a name in the trusted base -- a symbol, an import -- may be declared here, or may not: the
-/// base grows in one directory, so `assumptions/` is where a reader looks for what is assumed.
+/// base grows in two directories, so `assumptions/` and `std/mathlib/` are where a reader looks for
+/// what is assumed.
 fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
     if under_assumptions(origin) {
         return Ok(());
     }
     Err(format!(
-        "{what} may be declared only in a file under `assumptions/`"
+        "{what} may be declared only in a file under `assumptions/` or `std/mathlib/`"
     ))
 }
 
-/// Whether a path is under an `assumptions` directory, at any depth. The directory is the whole of
-/// the rule, so this is also what a generator asks of the directory it writes a tree under.
+/// Whether a path is in the trusted base: under an `assumptions` directory at any depth, where the
+/// Lean tree and the paper are stated, or under `std/mathlib`, the one module of the library that
+/// may assume Mathlib. A generator asks this of the directory it writes a tree under.
 pub fn under_assumptions(origin: &Path) -> bool {
-    origin
+    let components: Vec<&std::ffi::OsStr> = origin
         .components()
-        .any(|component| component.as_os_str() == "assumptions")
+        .map(std::path::Component::as_os_str)
+        .collect();
+    components.iter().any(|name| *name == "assumptions")
+        || components
+            .windows(2)
+            .any(|pair| pair[0] == "std" && pair[1] == "mathlib")
 }
 
 /// A name a definition owns cannot also be a bound variable: the macro would win. The certificate
@@ -950,5 +957,36 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Complexes
         | Term::Any
         | Term::Empty => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::under_assumptions;
+
+    /// The trusted base is two directories and no third: `assumptions` at any depth, and `std/mathlib`.
+    #[test]
+    fn only_the_two_trusted_directories_are_in_the_base() {
+        for path in [
+            "assumptions/lean/New/Main.ledger",
+            "assumptions/riemann.ledger",
+            "/a/b/assumptions/symbol.ledger",
+            "std/mathlib/mod.ledger",
+            "/home/x/std/mathlib/Rat.ledger",
+            "std/mathlib/deeper/mod.ledger",
+        ] {
+            assert!(under_assumptions(Path::new(path)), "{path}");
+        }
+        for path in [
+            "std/order.ledger",
+            "std/mathlib.ledger",
+            "crates/mathlib/mod.ledger",
+            "tests/machinery/assumptions.ledger",
+            "mathlib/mod.ledger",
+        ] {
+            assert!(!under_assumptions(Path::new(path)), "{path}");
+        }
     }
 }

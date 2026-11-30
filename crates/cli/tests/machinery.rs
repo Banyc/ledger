@@ -123,6 +123,17 @@ fn a_predicate_application_is_a_statement_and_prints_back() {
     assert!(text.contains("0 refused"), "{text}");
 }
 
+/// The trusted base is two directories: `assumptions/`, where the Lean tree and the paper are
+/// stated, and `std/mathlib/`, which is the one module of the derived library that may assume.
+#[test]
+fn a_declaration_under_mathlib_is_trusted() {
+    let file = harness::tree("machinery/std/mathlib/mod.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   symbol Zeta"), "{text}");
+    assert!(text.contains("ok   symbol Zeta_zero"), "{text}");
+}
+
 #[test]
 fn the_library_checks() {
     let (code, text) = run(&[
