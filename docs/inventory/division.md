@@ -74,19 +74,22 @@ pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool
 `lib/int/division.ledger` holds, in this order:
 
 - `def Nonneg = {n in Z: 0 < n || 0 = n}`, as `lib/int/induction.ledger` writes it.
-- `lemma Excluded(P/0): P || !P`, by `not_intro` and `classical`.
-- `lemma Nonneg_of_subset(P/1)`, the six statements `lib/int/induction.ledger` writes.
+- No helper lemma for the excluded middle or for `Nonneg`'s inclusion: a `P/0` argument must be a
+  statement with no free variable and `0 < a` has one, and a `P/1` argument takes exactly one free
+  variable while `some c in Z: a = b * c + n` carries two, so both are written inline where they
+  are read.
 - `lemma Division(a, b)`, `given 1: 0 < b`, `prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < b && a = b * q + r`.
   `1 < b || 1 = b` by `arith(1)`; the set `S = {r in Nonneg: some c in Z: a = b * c + r}`; its
   nonemptiness from the textbook's `q = 0` when `0 < a` and `q = a` when `a < 0`; its inclusion in
   `Nonneg`; the least element; the descent `m - b` contradicting it, by `ring`; then `m < b` by
   excluded middle on `m < b` and `classical`.
 - `lemma No_small_multiple(b, c, d)`, `given 1: 0 < b`, `given 2: b * c = d`, `given 3: 0 - b < d`,
-  `given 4: d < b`, `prove: c = 0`, by `Excluded` on `0 < c`, `arith`'s `1 < c || 1 = c` and
-  `c < 0 - 1 || c = 0 - 1`, and `ring` in each branch.
+  `given 4: d < b`, `prove: c = 0`, by the inline excluded middle on `0 < c`, `arith`'s
+  `1 < c || 1 = c` and `c < 0 - 1 || c = 0 - 1`, and `ring` in each branch.
 - `lemma Division_unique(a, b, q, r, q2, r2)`, `given 1: 0 < b`, the two representations and their
   two bounds, `prove: q2 = q && r2 = r`: `b * (q - q2) = r2 - r` by `ring`, the two bounds on
-  `r2 - r` by `ring`, then `No_small_multiple` at `c = q - q2` and `d = r2 - r`.
+  `r2 - r` by `ring`, then `No_small_multiple` at `c = q - q2` and `d = r2 - r`; `b * 0 = r2 - r`
+  comes by `eq_subst`, because `b * q` and `b * q2` are two monomials to `ring`.
 - `lemma Division_negative(a, b)`, `given 1: b < 0`, the same statement with `0 - b` in place of
   `b`: cite `Division` at the divisor `0 - b` and rewrite `(0 - b) * q` to `b * (0 - q)` by `ring`.
 - `lemma Division_negative_unique(a, b, q, r, q2, r2)`, `given 1: b < 0`: cite
@@ -123,3 +126,10 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
 - D3 landed: `Rule::Ring` and `Primitive::Ring` (32 rules, 4 primitives), the dispatch,
   §2.4, §2.5, §8, §9 and §10, the four-oracle counts in `docs/plan/lcf.md`, `Ceiling 2` revised,
   `tests/machinery/polynomial.ledger` and `tests/refusals/assumptions/ring_on_a_symbol.ledger`.
+- D4 landed: `lib/int/division.ledger`, six declarations, `6 checked, 0 refused`; `Division` stands
+  on `arith, ring, well_ordering` and `Division_unique` on `arith, ring`.
+- Found in review and fixed: `ax comments` was over budget on the new enum and module docs;
+  `docs/plan/lcf.md`'s trust-ledger row and its three-oracle counts; `docs/shape.md`'s "Neither
+  arithmetic oracle"; `docs/inventory/complete.md`'s stale count; the README console block.
+- Routed, not this train: `ast::Rule::ALL`'s doc says it is the documentation's order, and §2.4
+  lists `or_elim` after `some_elim` while `ALL` puts `or_elim` before `AllIntro`.
