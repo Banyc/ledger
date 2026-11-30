@@ -12,19 +12,40 @@ pub enum Failure {
     Unreadable(String),
 }
 
+/// One file the tree read: the text it holds and the declarations parsed from it.
+struct Read {
+    text: String,
+    declarations: Vec<Decl>,
+}
+
 /// A crate root read: every file under it, parsed, and the modules they lay out.
 pub struct Tree {
     pub layout: modules::Layout,
-    files: BTreeMap<String, Vec<Decl>>,
+    files: BTreeMap<String, Read>,
 }
 
 impl Tree {
+    /// The file a module lives in, as the tree read it. A module the layout built is a file the
+    /// walk handed in, so the two tables cannot disagree about one.
+    fn read(&self, module: &Module) -> &Read {
+        let file = self
+            .layout
+            .file_of(module)
+            .expect("a module of the tree names a file");
+        self.files
+            .get(file)
+            .expect("the walk handed in the file its module names")
+    }
+
     /// The declarations of the file a module lives in.
     pub fn declarations(&self, module: &Module) -> &[Decl] {
-        self.layout
-            .file_of(module)
-            .and_then(|file| self.files.get(file))
-            .map_or(&[], Vec::as_slice)
+        &self.read(module).declarations
+    }
+
+    /// The text of the file a module lives in, as the tree read it, so a verb that needs a line's
+    /// number reads the text the declarations came from rather than the file a second time.
+    pub fn text(&self, module: &Module) -> &str {
+        &self.read(module).text
     }
 }
 
@@ -68,7 +89,7 @@ pub fn tree(root: &Path) -> Result<Tree, Failure> {
             .trim_start_matches('/')
             .to_owned();
         sources.push(source(path.clone(), &declarations));
-        files.insert(path, declarations);
+        files.insert(path, Read { text, declarations });
     }
     let layout = modules::Layout::build(name, sources).map_err(Failure::Refused)?;
     Ok(Tree { layout, files })

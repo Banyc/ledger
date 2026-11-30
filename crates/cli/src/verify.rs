@@ -32,12 +32,7 @@ enum Outcome {
 pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
     std::fs::read_dir(lean)
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", lean.display())))?;
-    let root = structure::root_file(root);
-    let tree = structure::tree(&root)?;
-    let directory = root
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    let tree = structure::tree(root)?;
     let mut cache = BTreeMap::new();
     let mut lines = Vec::new();
     let mut cited = 0;
@@ -45,8 +40,7 @@ pub fn run(root: &Path, lean: &Path) -> Result<Report, Failure> {
     let mut unresolved = 0;
     let mut not_checkable = 0;
     for (module, file) in tree.layout.modules() {
-        let text = std::fs::read_to_string(directory.join(file))
-            .map_err(|error| Failure::Unreadable(format!("{}: {error}", file)))?;
+        let text = tree.text(module);
         let mut sources = text.lines().enumerate().filter_map(|(index, line)| {
             line.trim()
                 .strip_prefix("source:")
