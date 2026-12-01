@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use ast::SortName;
 
-use crate::lean::{Mapped, Unread, declarations, signature};
+use crate::lean::{Mapped, Unread, declarations, declared_names, signature};
 use crate::ledger::mapped;
 use crate::{Failure, Reason, emit};
 
@@ -42,6 +42,13 @@ fn a_declaration_is_a_keyword_at_column_zero_and_a_name() {
             "New.zeta_zeros_on_line"
         ]
     );
+}
+
+#[test]
+fn an_axiom_is_a_declaration_a_citation_may_point_at() {
+    let text = "axiom New.chosen (n : Nat) : 0 < n\n";
+    assert_eq!(names(text), ["New.chosen"]);
+    assert!(declared_names(text).contains("New.chosen"));
 }
 
 #[test]

@@ -41,7 +41,7 @@ citation names the tree it belongs to and the generator records which.
 | stage | what it buys | size |
 | --- | --- | --- |
 | P1 | the five statements and the five entry theorems, transcribed with real citations; the fabricated `Alpoege.RH.*` citations replaced | 2 files |
-| P2 | `ledger gen --lean <path>`: one ledger file per Lean module, one declaration per `theorem`/`lemma`, real citations; a checkable tree from either edition | a crate, 794 files, 6,205 declarations (compact) |
+| P2 | `ledger gen --lean <path>`: one ledger file per Lean module, one declaration per `theorem`, `lemma` or `axiom`, real citations; a checkable tree from either edition | a crate, 794 files, 6,205 declarations (compact) |
 | P3 | a `report` verb: per file and per tree, proved vs attributed, so the fraction is a number instead of an adjective | 1 crate |
 | P4 | repay: transcribe the declarations ledger can actually decide — integer and set-theoretic leaves of `New.*` first, since those need no analysis | unknown, bounded by P5 |
 | P5 | the analysis: real arithmetic as a decision primitive, then limits, then complex analysis. This is the wall, and every earlier stage is cheap next to it | Mathlib-scale |

@@ -600,7 +600,7 @@ verb reaches is a file every verb reaches.
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
-| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger` | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
+| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem`, `lemma` or `axiom`, and the `mod` wiring from `<dir>/main.ledger` | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 

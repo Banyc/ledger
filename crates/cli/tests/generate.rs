@@ -1,5 +1,5 @@
 //! `ledger gen --lean`: a Lean tree read into a ledger tree, one attributed declaration per
-//! `theorem` or `lemma`. The fixture is `tests/machinery/lean`, and `tests/machinery/generated` is
+//! `theorem`, `lemma` or `axiom`. The fixture is `tests/machinery/lean`, and `tests/machinery/generated` is
 //! the tree it emits, byte for byte, so the shape is pinned by a test rather than by a commit.
 
 mod harness;

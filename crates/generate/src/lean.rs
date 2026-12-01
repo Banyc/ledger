@@ -1,6 +1,6 @@
 //! The Lean side read as declaration shapes: a module is a path below the tree root, and a
-//! declaration is a head at column 0 that says `theorem` or `lemma` behind its attributes and
-//! modifiers, its name, and the binders before its top-level `:`. No Lean is parsed.
+//! declaration is a head at column 0 that says `theorem`, `lemma` or `axiom` behind its attributes
+//! and modifiers, its name, and the binders before its top-level `:`. No Lean is parsed.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -75,6 +75,7 @@ pub fn tree(root: &Path) -> Result<Vec<Module>, String> {
 pub enum Kind {
     Theorem,
     Lemma,
+    Axiom,
     Def,
 }
 
@@ -172,6 +173,7 @@ fn kind(word: &str) -> Option<Kind> {
     match word {
         "theorem" => Some(Kind::Theorem),
         "lemma" => Some(Kind::Lemma),
+        "axiom" => Some(Kind::Axiom),
         "def" => Some(Kind::Def),
         _ => None,
     }

@@ -79,7 +79,7 @@ enum Command {
     #[command(
         long_about = "Write a ledger tree from a Lean tree: one file per `.lean` file, under\n\
                       `<out>/lean`, and one `predicate` plus one `_attributed` import per\n\
-                      `theorem` or `lemma`, citing `lean:<module>.<declaration>`.\n\n\
+                      `theorem`, `lemma` or `axiom`, citing `lean:<module>.<declaration>`.\n\n\
                       A module file holds no proof: a statement stands in for the Lean one and the\n\
                       import attributes it. `<lean>` is the Lean source root, so a path below it\n\
                       is the module path: `<lean>/New/Main.lean` is module `New.Main`.\n\n\
