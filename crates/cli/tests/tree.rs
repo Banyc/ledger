@@ -67,6 +67,7 @@ fn the_library_tree_checks() {
         "std/int/gcd.ledger: 13 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 17 checked",
+        "std/int/prime.ledger: 3 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
