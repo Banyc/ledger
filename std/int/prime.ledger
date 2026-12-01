@@ -281,3 +281,37 @@ lemma Zero_is_prime:
         end
       end
     30. Prime(0) by and_intro(7, 8)
+
+lemma Zero_not_irreducible:
+  prove: !Irreducible(0)
+  proof:
+    1. !Irreducible(0) by not_intro
+      2. Irreducible(0) by suppose
+      3. !(0 = 1) && !(0 = 0 - 1) && (all d in Z: Divides(d, 0) => d = 1 || d = 0 - 1 || d = 0 || d = 0 - 0) by hypothesis(2)
+      4. all d in Z: Divides(d, 0) => d = 1 || d = 0 - 1 || d = 0 || d = 0 - 0 by and_elim_r(3)
+      5. 0 in Z by z_in
+      6. 0 = 2 * 0 by ring
+      7. Divides(2, 0) by some_intro(5, 6) [0]
+      8. 2 in Z by z_in
+      9. Divides(2, 0) => 2 = 1 || 2 = 0 - 1 || 2 = 0 || 2 = 0 - 0 by all_elim(4, 8) [2]
+      10. 2 = 1 || 2 = 0 - 1 || 2 = 0 || 2 = 0 - 0 by modus_ponens(7, 9)
+      11. false by or_elim(10)
+        12. 2 = 1 || 2 = 0 - 1 || 2 = 0 by suppose(10)
+        13. false by or_elim(12)
+          14. 2 = 1 || 2 = 0 - 1 by suppose(12)
+          15. false by or_elim(14)
+            16. 2 = 1 by suppose(14)
+            17. false by ring(16)
+            end
+            18. 2 = 0 - 1 by suppose(14)
+            19. false by ring(18)
+            end
+          end
+          20. 2 = 0 by suppose(12)
+          21. false by ring(20)
+          end
+        end
+        22. 2 = 0 - 0 by suppose(10)
+        23. false by ring(22)
+        end
+      end

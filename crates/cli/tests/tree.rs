@@ -67,7 +67,7 @@ fn the_library_tree_checks() {
         "std/int/gcd.ledger: 13 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 17 checked",
-        "std/int/prime.ledger: 12 checked",
+        "std/int/prime.ledger: 13 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
         "std/mathlib/mod.ledger: 0 checked",
