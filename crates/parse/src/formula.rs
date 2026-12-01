@@ -2,6 +2,7 @@ use ast::{Atom, Bind, Formula, Ratio, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
+use crate::decl::sort_name;
 use crate::lexeme::{ident, integer, keyword, ratio, refuse, symbol};
 
 /// A statement: `=>` is the loosest connective and right-associative.
@@ -159,6 +160,43 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         symbol(input, ")")?;
         return Ok(Term::Power(inner.boxed()));
     }
+    if keyword(input, "nil").is_ok() {
+        return Ok(Term::Nil);
+    }
+    if keyword(input, "cons").is_ok() {
+        let (head, tail) = pair(input)?;
+        return Ok(Term::Cons(head.boxed(), tail.boxed()));
+    }
+    if keyword(input, "product").is_ok() {
+        symbol(input, "(")?;
+        let inner = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Product(inner.boxed()));
+    }
+    if keyword(input, "length").is_ok() {
+        symbol(input, "(")?;
+        let inner = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Length(inner.boxed()));
+    }
+    if keyword(input, "nth").is_ok() {
+        let (list, index) = pair(input)?;
+        return Ok(Term::Nth(list.boxed(), index.boxed()));
+    }
+    if keyword(input, "append").is_ok() {
+        let (left, right) = pair(input)?;
+        return Ok(Term::Append(left.boxed(), right.boxed()));
+    }
+    if keyword(input, "Seq").is_ok() {
+        return Ok(Term::Seq(Box::new(sort_name(input)?)));
+    }
+    if symbol(input, "[").is_ok() {
+        let items = comma_list(term)(input)?;
+        symbol(input, "]")?;
+        return Ok(items.into_iter().rev().fold(Term::Nil, |tail, head| {
+            Term::Cons(head.boxed(), tail.boxed())
+        }));
+    }
     if symbol(input, "(").is_ok() {
         let inner = term(input)?;
         symbol(input, ")")?;
@@ -209,6 +247,16 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         Some(arguments) => Term::Call(name, arguments),
         None => Term::Var(name),
     })
+}
+
+/// A `(term, term)` pair, as `cons`, `nth` and `append` take one.
+fn pair(input: &mut &str) -> ModalResult<(Term, Term)> {
+    symbol(input, "(")?;
+    let left = term(input)?;
+    symbol(input, ",")?;
+    let right = term(input)?;
+    symbol(input, ")")?;
+    Ok((left, right))
 }
 
 /// A `,`-separated list, including the empty one.

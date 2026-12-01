@@ -33,7 +33,7 @@ impl Decl {
 
 /// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque
 /// sort: a signature may carry one, and nothing about the kind check changes. `Opaque` names a
-/// declared one by its own name.
+/// declared one by its own name. `Seq` is the finite-sequence family, and it nests.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SortName {
     Int,
@@ -41,6 +41,7 @@ pub enum SortName {
     Real,
     Complex,
     Any,
+    Seq(Box<SortName>),
     Opaque(Name),
 }
 
@@ -52,6 +53,7 @@ impl Display for SortName {
             SortName::Real => f.pad("Real"),
             SortName::Complex => f.pad("Complex"),
             SortName::Any => f.pad("Any"),
+            SortName::Seq(inner) => write!(f, "Seq {inner}"),
             SortName::Opaque(name) => f.pad(name),
         }
     }

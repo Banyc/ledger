@@ -8,6 +8,14 @@ pub(super) fn intro_var(var: &str, opening: u32) -> Vec<String> {
     vec![format!("intro {var} h{opening}")]
 }
 
+/// A `Seq` binder's intro: the variable alone, then the membership it would have assumed as `True`.
+pub(super) fn intro_var_seq(var: &str, opening: u32) -> Vec<String> {
+    vec![
+        format!("intro {var}"),
+        format!("have h{opening} : True := trivial"),
+    ]
+}
+
 pub(super) fn obtain(witness: &str, opening: u32, cited: &str) -> Vec<String> {
     vec![format!("obtain ⟨{witness}, h{opening}⟩ := {cited}")]
 }

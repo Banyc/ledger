@@ -37,6 +37,30 @@ fn bind(variable: &str, set: Term, body: Formula) -> Bind {
     }
 }
 
+/// The sequence term built over `variable`, so a rename can be checked to reach every operand.
+fn sequence_over(variable: &str) -> Term {
+    let element = var(variable);
+    Term::Append(
+        Term::Product(
+            Term::Length(Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed()).boxed(),
+        )
+        .boxed(),
+        Term::Nth(
+            Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
+            element.boxed(),
+        )
+        .boxed(),
+    )
+}
+
+#[test]
+fn a_rename_reaches_a_sequence_term_elementwise() {
+    assert_eq!(
+        sequence_over("x").rename("x", &name("y")),
+        sequence_over("y")
+    );
+}
+
 #[test]
 fn a_rename_reaches_a_terms_variable() {
     let statement = Formula::Atom(Atom::Call(

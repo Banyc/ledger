@@ -103,7 +103,14 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Comprehend(_)
         | Term::Union(..)
         | Term::Inter(..)
-        | Term::Power(_) => None,
+        | Term::Power(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..) => None,
     }
 }
 

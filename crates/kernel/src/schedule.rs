@@ -263,6 +263,11 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(b, named);
         }
         Term::Power(inner) => collect_term(inner, named),
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            collect_term(head, named);
+            collect_term(tail, named);
+        }
+        Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)
         | Term::Rat(_)
         | Term::Imag(_)
@@ -272,7 +277,9 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => {}
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil => {}
     }
 }
 

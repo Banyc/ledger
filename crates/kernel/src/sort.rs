@@ -3,8 +3,8 @@ use std::fmt::{self, Display, Formatter};
 
 use ast::Name;
 
-/// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack. `Rat` is
-/// exact, `Complex` is not ordered, `Real` is opaque, `Opaque` is a declared carrier, `Any` sits out.
+/// A sort. There is no sort of sorts: `Set` and `Seq` nest, and nothing quantifies over the stack.
+/// `Rat` is exact, `Complex` is not ordered, `Real` is opaque, `Opaque` is a declarable carrier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
@@ -14,6 +14,7 @@ pub enum Sort {
     Any,
     Opaque(Name),
     Set(Box<Sort>),
+    Seq(Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
     Var(u32),
 }
@@ -23,7 +24,7 @@ impl Sort {
     pub fn has_real(&self) -> bool {
         match self {
             Sort::Real => true,
-            Sort::Set(inner) => inner.has_real(),
+            Sort::Set(inner) | Sort::Seq(inner) => inner.has_real(),
             Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Opaque(_) | Sort::Var(_) => {
                 false
             }
@@ -37,7 +38,7 @@ impl Sort {
             Sort::Rat => Some(1),
             Sort::Real => Some(2),
             Sort::Complex => Some(3),
-            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Var(_) => None,
+            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Seq(_) | Sort::Var(_) => None,
         }
     }
 
@@ -73,6 +74,7 @@ impl Display for Sort {
             Sort::Any => write!(f, "Any"),
             Sort::Opaque(name) => write!(f, "{name}"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
+            Sort::Seq(inner) => write!(f, "Seq<{inner}>"),
             Sort::Var(index) => write!(f, "?{index}"),
         }
     }
@@ -126,6 +128,19 @@ impl Sorts {
         Ok(self.find(&element))
     }
 
+    /// The element sort, forcing `sort` to be a sequence of it. Resolved, so a caller's `has_real`
+    /// sees what the element ended at and not the variable it started as.
+    pub fn as_seq(&mut self, sort: &Sort) -> Result<Sort, String> {
+        let element = self.fresh();
+        let sequence = Sort::Seq(Box::new(element));
+        self.unify(sort, &sequence)?;
+        let sequence = self.find(&sequence);
+        let Sort::Seq(element) = sequence else {
+            return Err(format!("{sort} is not a sequence"));
+        };
+        Ok(self.find(&element))
+    }
+
     /// Whether two sorts could unify, without binding either: a caller that must not pin a
     /// parameter's sort asks this instead of `unify`.
     pub fn compatible(&mut self, left: &Sort, right: &Sort) -> bool {
@@ -133,7 +148,7 @@ impl Sorts {
         let right = self.find(right);
         match (left, right) {
             (Sort::Var(_), _) | (_, Sort::Var(_)) => true,
-            (Sort::Set(a), Sort::Set(b)) => self.compatible(&a, &b),
+            (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.compatible(&a, &b),
             (a, b) => a == b,
         }
     }
@@ -153,7 +168,7 @@ impl Sorts {
             (Sort::Complex, Sort::Complex) => Ok(()),
             (Sort::Any, Sort::Any) => Ok(()),
             (Sort::Opaque(a), Sort::Opaque(b)) if a == b => Ok(()),
-            (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
+            (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
         }
     }
@@ -183,7 +198,9 @@ impl Sorts {
             Sort::Int | Sort::Rat | Sort::Real => Ok(()),
             Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
             Sort::Complex => Ok(()),
-            Sort::Any | Sort::Opaque(_) | Sort::Set(_) => Err(format!("{found} is not a number")),
+            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Seq(_) => {
+                Err(format!("{found} is not a number"))
+            }
         }
     }
 }
@@ -246,5 +263,31 @@ mod tests {
     fn an_opaque_sort_is_not_a_set() {
         let mut sorts = Sorts::default();
         assert!(sorts.as_set(&opaque("Group")).is_err());
+    }
+
+    /// `Seq` unifies structurally, nests with `Set`, and sits off the tower: it is not a number.
+    #[test]
+    fn a_sequence_sort_nests_and_is_not_a_number() {
+        let mut sorts = Sorts::default();
+        let integers = Sort::Seq(Box::new(Sort::Int));
+        assert!(
+            sorts
+                .unify(&integers, &Sort::Seq(Box::new(Sort::Int)))
+                .is_ok()
+        );
+        assert!(
+            sorts
+                .unify(&integers, &Sort::Seq(Box::new(Sort::Rat)))
+                .is_err()
+        );
+        assert!(sorts.unify(&integers, &Sort::Int).is_err());
+        assert!(sorts.numeric(&integers, false).is_err());
+        let nested = Sort::Set(Box::new(integers.clone()));
+        assert_eq!(sorts.as_set(&nested).expect("a set of sequences"), integers);
+        assert_eq!(
+            sorts.as_seq(&integers).expect("a sequence of integers"),
+            Sort::Int
+        );
+        assert!(sorts.as_set(&integers).is_err());
     }
 }

@@ -39,6 +39,12 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
             collect_term(b, free);
         }
         Term::Power(inner) => collect_term(inner, free),
+        Term::Seq(_) | Term::Nil => {}
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            collect_term(head, free);
+            collect_term(tail, free);
+        }
+        Term::Product(inner) | Term::Length(inner) => collect_term(inner, free),
     }
 }
 
@@ -282,6 +288,22 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
         ),
         Term::Power(inner) => Term::Power(subst_term(inner, hole, to, fresh).boxed()),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(subst_bind(bind, hole, to, fresh))),
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Cons(head, tail) => Term::Cons(
+            subst_term(head, hole, to, fresh).boxed(),
+            subst_term(tail, hole, to, fresh).boxed(),
+        ),
+        Term::Product(inner) => Term::Product(subst_term(inner, hole, to, fresh).boxed()),
+        Term::Length(inner) => Term::Length(subst_term(inner, hole, to, fresh).boxed()),
+        Term::Nth(list, index) => Term::Nth(
+            subst_term(list, hole, to, fresh).boxed(),
+            subst_term(index, hole, to, fresh).boxed(),
+        ),
+        Term::Append(left, right) => Term::Append(
+            subst_term(left, hole, to, fresh).boxed(),
+            subst_term(right, hole, to, fresh).boxed(),
+        ),
     }
 }
 
@@ -484,7 +506,9 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             walk_predicate_term(b, name, body, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(walk_predicate_term(inner, name, body, fresh).boxed()),
-        Term::Var(_)
+        Term::Seq(_)
+        | Term::Nil
+        | Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
         | Term::Imag(_)
@@ -495,6 +519,19 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
         | Term::Any
         | Term::Opaque(_)
         | Term::Empty => term.clone(),
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            let head = walk_predicate_term(head, name, body, fresh);
+            let tail = walk_predicate_term(tail, name, body, fresh);
+            match term {
+                Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
+                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
+                _ => Term::Append(head.boxed(), tail.boxed()),
+            }
+        }
+        Term::Product(inner) => {
+            Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
+        }
+        Term::Length(inner) => Term::Length(walk_predicate_term(inner, name, body, fresh).boxed()),
     }
 }
 
@@ -604,6 +641,18 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
         Term::Comprehend(bind) => {
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
+        Term::Seq(_) | Term::Nil => term.clone(),
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            let head = replace_in_term(head, from, to, fresh);
+            let tail = replace_in_term(tail, from, to, fresh);
+            match term {
+                Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
+                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
+                _ => Term::Append(head.boxed(), tail.boxed()),
+            }
+        }
+        Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
+        Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
@@ -704,6 +753,12 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
         }
         Term::Power(inner) => mention_term(inner, names),
         Term::Comprehend(bind) => mention_bind(bind, names),
+        Term::Seq(_) | Term::Nil => {}
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            mention_term(head, names);
+            mention_term(tail, names);
+        }
+        Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
 
@@ -723,7 +778,13 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Union(a, b)
         | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
         Term::Power(inner) => mentions_term(inner, name),
-        Term::Var(_)
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            mentions_term(head, name) || mentions_term(tail, name)
+        }
+        Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
+        Term::Seq(_)
+        | Term::Nil
+        | Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
         | Term::Imag(_)
@@ -836,7 +897,20 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(a, name, body, fresh).boxed(),
             walk_atom_term(b, name, body, fresh).boxed(),
         ),
-        Term::Var(_)
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            let head = walk_atom_term(head, name, body, fresh);
+            let tail = walk_atom_term(tail, name, body, fresh);
+            match term {
+                Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
+                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
+                _ => Term::Append(head.boxed(), tail.boxed()),
+            }
+        }
+        Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::Seq(_)
+        | Term::Nil
+        | Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
         | Term::Imag(_)
@@ -847,5 +921,71 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
         | Term::Any
         | Term::Opaque(_)
         | Term::Empty => term.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Bind, Formula, SortName, Term};
+
+    use super::{Fresh, substitute, substitute_term};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    /// A substitution reaches a sequence term's head, tail, index and element operands.
+    #[test]
+    fn a_substitution_reaches_a_sequence_elementwise() {
+        let list = |name: &str| {
+            let element = var(name);
+            Term::Append(
+                Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
+                Term::Nth(
+                    Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
+                    element.boxed(),
+                )
+                .boxed(),
+            )
+        };
+        let replaced = substitute_term(&list("x"), "x", &Term::Int(1), &mut Fresh::default());
+        assert_eq!(
+            replaced,
+            Term::Append(
+                Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed()).boxed(),
+                Term::Nth(
+                    Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed()).boxed(),
+                    Term::Int(1).boxed(),
+                )
+                .boxed(),
+            )
+        );
+    }
+
+    /// A quantifier over a sequence sort captures its variable as a number sort's quantifier does.
+    #[test]
+    fn a_sequence_binder_captures() {
+        let formula = Formula::All(Bind {
+            var: "x".to_owned(),
+            set: Term::Seq(Box::new(SortName::Int)),
+            body: Formula::Atom(Atom::Eq(
+                Term::Cons(var("x").boxed(), Term::Nil.boxed()),
+                Term::Nil,
+            ))
+            .boxed(),
+        });
+        let Formula::All(bound) = substitute(&formula, "y", &var("x"), &mut Fresh::default())
+        else {
+            panic!("the substitution keeps the quantifier");
+        };
+        assert_ne!(
+            bound.var, "x",
+            "the binder is renamed so the argument is not captured"
+        );
+        assert!(
+            bound.body.to_string().contains(&bound.var),
+            "{}",
+            bound.body
+        );
     }
 }

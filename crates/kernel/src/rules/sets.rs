@@ -61,7 +61,7 @@ pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 }
 
 /// Every term is an element of the set constant of its own sort: `t in Z`, `t in Rat`, `t in Real`,
-/// `t in Complex`, `t in Any`, and `t in Group` for a term at a declared opaque sort. `well_sorted`
+/// `t in Complex`, `t in Any`, `t in Seq T`, and `t in Group` for a declared carrier. `well_sorted`
 /// has unified the term's sort with that constant's element sort, so the arm needs no environment.
 pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match statement {
@@ -70,12 +70,19 @@ pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     }
 }
 
-/// Whether a term is the set constant a sort names: the four number sets, `Any`, and the constant
-/// of a declared opaque sort, as `Rat` names both the sort and its constant.
+/// Whether a term is the set constant a sort names: the four number sets, `Any`, a sequence sort's
+/// own constant, and the constant of a declared opaque sort, as `Rat` names both the sort and its
+/// constant.
 fn is_sort_constant(term: &Term) -> bool {
     matches!(
         term,
-        Term::Ints | Term::Rats | Term::Reals | Term::Complexes | Term::Any | Term::Opaque(_)
+        Term::Ints
+            | Term::Rats
+            | Term::Reals
+            | Term::Complexes
+            | Term::Any
+            | Term::Seq(_)
+            | Term::Opaque(_)
     )
 }
 

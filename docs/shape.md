@@ -45,6 +45,7 @@ constructor:
 | `Any` | an opaque value, unordered, outside the tower |
 | `G` | an opaque value of the declared carrier `G` |
 | `Set T` | a set whose elements have sort `T` |
+| `Seq T` | a finite sequence whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
 `Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
@@ -62,6 +63,11 @@ number`, and no primitive reads it.
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
 `def` is polymorphic in the sorts of its parameters without a type language.
+
+`Seq` is the finite-sequence family: it nests on itself and with `Set` in both orders, and a
+sequence is not a number. `<` refuses it and no arithmetic oracle reads it (§2.5). `Seq T` also
+names the set constant its own elements belong to, so `all xs in Seq Int: F` ranges over every
+finite sequence of integers, `nil` included.
 
 The sort check exists for one soundness reason: an arithmetic oracle decides facts about numbers of
 one sort, so it may only be asked about those. `well_sorted` unifies that sort with every term the
@@ -87,6 +93,14 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
+| `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
+| `nil` | — | `Seq ?n` |
+| `cons(t, xs)` | `t : T` and `xs : Seq T` | `Seq T` |
+| `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
+| `product(xs)` | `xs : Seq Int` | `Int` |
+| `length(xs)` | `xs : Seq T` | `Int` |
+| `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T` |
+| `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -173,7 +187,7 @@ here because a line cites it the same way it cites a rule.
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
 | `ring` | constraints on polynomials over one `Int` | a constraint the premises entail |
-| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, or a declared carrier |
+| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, or a declared carrier |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
@@ -414,6 +428,7 @@ decl          := "def" name params? "=" formula
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
+               | "Seq" ("(" sort ")")?
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
@@ -440,6 +455,9 @@ term          := product (("|" | "&" | "+" | "-") product)*
 product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
                | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex" | "Any"
+               | "Seq" ("(" sort ")")? | "nil" | "cons(" term "," term ")"
+               | "product(" term ")" | "length(" term ")" | "nth(" term "," term ")"
+               | "append(" term "," term ")" | "[" (term ("," term)*)? "]"
                | ratio | "i" | ratio "i" | integer | name
                | call                 -- a `def` or a `symbol` applied, in term position
 ```

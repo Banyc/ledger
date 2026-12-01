@@ -17,3 +17,8 @@ pub(super) fn empty_elim(term: &str, held: &str) -> Vec<String> {
 pub(super) fn z_in() -> Vec<String> {
     vec!["exact Set.mem_univ _".to_owned()]
 }
+
+/// A sequence sort's membership is `True`, so its `z_in` step is discharged without a set.
+pub(super) fn z_in_seq() -> Vec<String> {
+    vec!["trivial".to_owned()]
+}

@@ -547,7 +547,16 @@ impl Checker {
             | Term::Complexes
             | Term::Any
             | Term::Opaque(_)
-            | Term::Empty => Ok(()),
+            | Term::Empty
+            | Term::Seq(_)
+            | Term::Nil => Ok(()),
+            Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+                self.read_term(rule, declared, head, scope)?;
+                self.read_term(rule, declared, tail, scope)
+            }
+            Term::Product(inner) | Term::Length(inner) => {
+                self.read_term(rule, declared, inner, scope)
+            }
         }
     }
 
@@ -960,6 +969,11 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
             walk_term(b, env, found);
         }
         Term::Power(inner) => walk_term(inner, env, found),
+        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            walk_term(head, env, found);
+            walk_term(tail, env, found);
+        }
+        Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, found),
         Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
@@ -970,7 +984,9 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => {}
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil => {}
     }
 }
 
@@ -980,7 +996,7 @@ mod tests {
 
     use ast::{
         Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param, Proof,
-        Ref, Rule, Step, Term,
+        Ratio, Ref, Rule, SortName, Step, Term,
     };
 
     use super::check_file;
@@ -1210,5 +1226,110 @@ mod tests {
         for result in check(&[member, reached]) {
             assert!(result.is_ok(), "{result:?}");
         }
+    }
+
+    fn sequence_of(sort: SortName) -> Term {
+        Term::Seq(Box::new(sort))
+    }
+
+    /// A lemma over `xs in Seq Int` whose one step states `statement`, so a sequence term the
+    /// elaboration refuses is refused where the statement enters the replay.
+    fn over_a_sequence(statement: Formula) -> Decl {
+        Decl::Lemma(Lemma {
+            name: "A_sequence_step".to_owned(),
+            params: vec![Param::Value("xs".to_owned())],
+            given: vec![Given {
+                number: 1,
+                formula: inside(var("xs"), sequence_of(SortName::Int)),
+            }],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 2,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        })
+    }
+
+    fn one_third() -> Term {
+        Term::Rat(Ratio::new(1, 3).expect("1/3"))
+    }
+
+    /// `product` is `Int` only over a sequence of `Int`.
+    #[test]
+    fn a_product_needs_an_integer_sequence() {
+        let rationals = Term::Cons(one_third().boxed(), Term::Nil.boxed());
+        let statement = equals(Term::Product(rationals.boxed()), Term::Int(0));
+        let reason = refusal(over_a_sequence(statement));
+        assert!(
+            reason.contains("product takes a sequence of Int"),
+            "{reason}"
+        );
+    }
+
+    /// `nth`'s index is an `Int`, and a leaf at any other number sort is refused.
+    #[test]
+    fn an_index_is_an_integer() {
+        let statement = equals(Term::Nth(var("xs").boxed(), var("i").boxed()), Term::Int(0));
+        let lemma = Decl::Lemma(Lemma {
+            name: "An_index_is_an_integer".to_owned(),
+            params: vec![Param::Value("xs".to_owned()), Param::Value("i".to_owned())],
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: inside(var("xs"), sequence_of(SortName::Int)),
+                },
+                Given {
+                    number: 2,
+                    formula: inside(var("i"), Term::Rats),
+                },
+            ],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        assert_eq!(refusal(lemma), "nth takes an Int index, and `i` is Rat");
+    }
+
+    /// A sequence has one element sort, so `cons` binds its head and its tail's elements together.
+    #[test]
+    fn cons_needs_matching_element_sorts() {
+        let tail = Term::Cons(one_third().boxed(), Term::Nil.boxed());
+        let listed = Term::Cons(Term::Int(1).boxed(), tail.boxed());
+        let reason = refusal(over_a_sequence(equals(listed, Term::Nil)));
+        assert!(
+            reason.contains("cons takes a tail of sequence Int"),
+            "{reason}"
+        );
+    }
+
+    /// `append` takes two sequences of one sort, and not of two.
+    #[test]
+    fn append_needs_one_element_sort() {
+        let integers = Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed());
+        let rationals = Term::Cons(one_third().boxed(), Term::Nil.boxed());
+        let joined = Term::Append(integers.boxed(), rationals.boxed());
+        let reason = refusal(over_a_sequence(equals(joined, Term::Nil)));
+        assert!(
+            reason.contains("append takes two sequences of one sort"),
+            "{reason}"
+        );
     }
 }

@@ -40,6 +40,7 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
+        SortName::Seq(inner) => Sort::Seq(Box::new(sort_of_name(inner))),
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     }
 }
@@ -432,6 +433,22 @@ impl Env {
                 let bind = self.normalize_bind(bind)?;
                 Term::Comprehend(Box::new(bind))
             }
+            Term::Seq(sort) => Term::Seq(sort.clone()),
+            Term::Nil => Term::Nil,
+            Term::Cons(head, tail) => Term::Cons(
+                self.normalize_term(head)?.boxed(),
+                self.normalize_term(tail)?.boxed(),
+            ),
+            Term::Product(inner) => Term::Product(self.normalize_term(inner)?.boxed()),
+            Term::Length(inner) => Term::Length(self.normalize_term(inner)?.boxed()),
+            Term::Nth(list, index) => Term::Nth(
+                self.normalize_term(list)?.boxed(),
+                self.normalize_term(index)?.boxed(),
+            ),
+            Term::Append(left, right) => Term::Append(
+                self.normalize_term(left)?.boxed(),
+                self.normalize_term(right)?.boxed(),
+            ),
         })
     }
 }
@@ -569,6 +586,51 @@ fn sort_of_unrecorded(
             sorts.find(&a)
         }
         Term::Power(inner) => Sort::Set(Box::new(sort_of(inner, scope, env, sorts, recorded)?)),
+        Term::Seq(sort) => Sort::Set(Box::new(Sort::Seq(Box::new(sort_of_name(sort))))),
+        Term::Nil => Sort::Seq(Box::new(sorts.fresh())),
+        Term::Cons(head, tail) => {
+            let element = sort_of(head, scope, env, sorts, recorded)?;
+            let element = sorts.find(&element);
+            let rest = sort_of(tail, scope, env, sorts, recorded)?;
+            let rest = sorts.find(&rest);
+            sorts
+                .unify(&rest, &Sort::Seq(Box::new(element.clone())))
+                .map_err(|_| {
+                    format!("cons takes a tail of sequence {element}, and its tail is {rest}")
+                })?;
+            Sort::Seq(Box::new(element))
+        }
+        Term::Product(inner) => {
+            let element = sequence_element(inner, scope, env, sorts, recorded)?;
+            sorts.unify(&element, &Sort::Int).map_err(|_| {
+                format!("product takes a sequence of Int, and `{inner}` is a sequence of {element}")
+            })?;
+            Sort::Int
+        }
+        Term::Length(inner) => {
+            sequence_element(inner, scope, env, sorts, recorded)?;
+            Sort::Int
+        }
+        Term::Nth(list, index) => {
+            let element = sequence_element(list, scope, env, sorts, recorded)?;
+            let at = sort_of(index, scope, env, sorts, recorded)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Int)
+                .map_err(|_| format!("nth takes an Int index, and `{index}` is {at}"))?;
+            element
+        }
+        Term::Append(left, right) => {
+            let element = sequence_element(left, scope, env, sorts, recorded)?;
+            let other = sort_of(right, scope, env, sorts, recorded)?;
+            let other = sorts.find(&other);
+            sorts
+                .unify(&other, &Sort::Seq(Box::new(element.clone())))
+                .map_err(|_| {
+                    format!("append takes two sequences of one sort, and `{right}` is {other}")
+                })?;
+            Sort::Seq(Box::new(element))
+        }
         Term::Comprehend(bind) => {
             let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&set)?;
@@ -578,6 +640,22 @@ fn sort_of_unrecorded(
             Sort::Set(Box::new(element))
         }
     })
+}
+
+/// The element sort of a sequence term, or a refusal naming what the term is instead.
+fn sequence_element(
+    term: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+) -> Result<Sort, String> {
+    let found = sort_of(term, scope, env, sorts, recorded)?;
+    let found = sorts.find(&found);
+    let element = sorts
+        .as_seq(&found)
+        .map_err(|_| format!("`{term}` is {found}, and not a sequence"))?;
+    Ok(sorts.find(&element))
 }
 
 /// Whether a statement is well sorted. This is what makes the arithmetic oracle sound: it is only

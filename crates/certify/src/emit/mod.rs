@@ -823,9 +823,171 @@ fn refusal(unit: &str, reason: &str) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ast::{Atom, Formula, Term};
+    use ast::{Atom, Formula, Given, Justification, Lemma, LemmaBody, Proof, Rule, Step, Term};
     use kernel::env::Recorded;
     use kernel::sort::{Scope, Sorts};
+
+    fn sequence() -> Term {
+        Term::Seq(Box::new(SortName::Int))
+    }
+
+    fn length_of(name: &str) -> Term {
+        Term::Length(Term::Var(name.to_owned()).boxed())
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    /// A lemma's Lean text, with no source markers to look up.
+    fn traced(lemma: &Lemma) -> String {
+        let lines = SourceLines::default();
+        let named = BTreeMap::new();
+        let file = structure::File {
+            path: Path::new("tests/machinery/sequences.ledger"),
+            lines: &lines,
+            named: &named,
+        };
+        let mut env = Env::default();
+        let mut sorts = Sorts::default();
+        let mut signatures = Signatures::default();
+        structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures)
+            .expect("the lemma translates")
+    }
+
+    /// `all xs in Seq Int: F` is a Lean `∀ xs : List ℤ, F`, so its block introduces the variable
+    /// alone and the membership the replay keeps is `True`.
+    #[test]
+    fn a_sequence_binder_is_a_lean_for_all_over_a_list() {
+        let statement = Formula::All(ast::Bind {
+            var: "xs".to_owned(),
+            set: sequence(),
+            body: equals(length_of("xs"), length_of("xs")).boxed(),
+        });
+        let lemma = Lemma {
+            name: "A_sequence_is_as_long_as_itself".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement,
+                    justification: Justification::Block {
+                        rule: Rule::AllIntro,
+                        refs: Vec::new(),
+                        blocks: vec![Proof {
+                            locals: Vec::new(),
+                            steps: vec![
+                                Step {
+                                    number: 2,
+                                    statement: Formula::Atom(Atom::In(
+                                        Term::Var("xs".to_owned()),
+                                        sequence(),
+                                    )),
+                                    justification: Justification::Rule {
+                                        rule: Rule::Intro,
+                                        refs: Vec::new(),
+                                        terms: Vec::new(),
+                                    },
+                                },
+                                Step {
+                                    number: 3,
+                                    statement: equals(length_of("xs"), length_of("xs")),
+                                    justification: Justification::Rule {
+                                        rule: Rule::EqRefl,
+                                        refs: Vec::new(),
+                                        terms: Vec::new(),
+                                    },
+                                },
+                            ],
+                        }],
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(
+            text.contains(": ∀ xs : List ℤ, (List.length xs) = (List.length xs) := by"),
+            "{text}"
+        );
+        assert!(text.contains("intro xs"), "{text}");
+        assert!(text.contains("have h2 : True := trivial"), "{text}");
+        assert!(!text.contains("intro xs h2"), "{text}");
+    }
+
+    /// A `Seq` binder states no membership guard, so `all_elim` applies it to the witness alone.
+    #[test]
+    fn a_sequence_all_elim_needs_no_membership() {
+        let universal = Formula::All(ast::Bind {
+            var: "xs".to_owned(),
+            set: sequence(),
+            body: equals(length_of("xs"), length_of("xs")).boxed(),
+        });
+        let one = || Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed());
+        let instance = || equals(Term::Length(one().boxed()), Term::Length(one().boxed()));
+        let lemma = Lemma {
+            name: "A_one_element_sequence_is_as_long_as_itself".to_owned(),
+            params: Vec::new(),
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: universal,
+                },
+                Given {
+                    number: 2,
+                    formula: Formula::Atom(Atom::In(one(), sequence())),
+                },
+            ],
+            prove: instance(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: instance(),
+                    justification: Justification::Rule {
+                        rule: Rule::AllElim,
+                        refs: vec![ast::Ref::Given(1), ast::Ref::Given(2)],
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(
+            text.contains("exact h1 (List.cons (1 : ℤ) ([] : List ℤ))"),
+            "{text}"
+        );
+    }
+
+    /// A membership in a sequence sort is `True`, so `z_in` is discharged by `trivial`.
+    #[test]
+    fn a_sequence_membership_is_true() {
+        let one = Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed());
+        let member = Formula::Atom(Atom::In(one, sequence()));
+        let lemma = Lemma {
+            name: "A_one_element_sequence_is_a_sequence".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: member.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement: member,
+                    justification: Justification::Rule {
+                        rule: Rule::ZIn,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(text.contains("have h1 : True := by"), "{text}");
+        assert!(text.contains("trivial"), "{text}");
+    }
 
     #[test]
     fn the_marker_a_step_writes_reads_back() {

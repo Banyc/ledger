@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
+use crate::decl::SortName;
 use crate::formula::Bind;
 
 /// A rational literal: `num/den`, reduced, with a positive denominator. The one form a `Rat`
@@ -115,6 +116,13 @@ pub enum Term {
     Inter(Box<Term>, Box<Term>),
     Sub(Box<Term>, Box<Term>),
     Power(Box<Term>),
+    Seq(Box<SortName>),
+    Nil,
+    Cons(Box<Term>, Box<Term>),
+    Product(Box<Term>),
+    Length(Box<Term>),
+    Nth(Box<Term>, Box<Term>),
+    Append(Box<Term>, Box<Term>),
 }
 
 impl Term {
@@ -170,6 +178,21 @@ impl Term {
             ),
             Term::Power(inner) => Term::Power(inner.rename(name, to).boxed()),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(bind.rename(name, to))),
+            Term::Seq(sort) => Term::Seq(sort.clone()),
+            Term::Nil => Term::Nil,
+            Term::Cons(head, tail) => {
+                Term::Cons(head.rename(name, to).boxed(), tail.rename(name, to).boxed())
+            }
+            Term::Product(inner) => Term::Product(inner.rename(name, to).boxed()),
+            Term::Length(inner) => Term::Length(inner.rename(name, to).boxed()),
+            Term::Nth(list, index) => Term::Nth(
+                list.rename(name, to).boxed(),
+                index.rename(name, to).boxed(),
+            ),
+            Term::Append(left, right) => Term::Append(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
         }
     }
 }
@@ -205,6 +228,35 @@ impl Term {
             Term::Inter(lhs, rhs) => format!("{} & {}", binary(lhs), binary(rhs)),
             Term::Sub(lhs, rhs) => format!("{} - {}", binary(lhs), binary(rhs)),
             Term::Power(inner) => format!("power_set({})", atom(inner)),
+            Term::Seq(sort) => format!("Seq {sort}"),
+            Term::Nil => "nil".to_owned(),
+            Term::Cons(head, tail) => match list(self) {
+                Some(items) => {
+                    let items: Vec<String> = items.iter().map(|item| item.text()).collect();
+                    format!("[{}]", items.join(", "))
+                }
+                None => format!("cons({}, {})", head.text(), tail.text()),
+            },
+            Term::Product(inner) => format!("product({})", inner.text()),
+            Term::Length(inner) => format!("length({})", inner.text()),
+            Term::Nth(list, index) => format!("nth({}, {})", list.text(), index.text()),
+            Term::Append(left, right) => format!("append({}, {})", left.text(), right.text()),
+        }
+    }
+}
+
+/// The elements of a cons spine that ends in `nil`, so the printer writes it as a list literal.
+fn list(term: &Term) -> Option<Vec<&Term>> {
+    let mut items = Vec::new();
+    let mut held = term;
+    loop {
+        match held {
+            Term::Nil => return Some(items),
+            Term::Cons(head, tail) => {
+                items.push(head.as_ref());
+                held = tail.as_ref();
+            }
+            _ => return None,
         }
     }
 }
@@ -223,6 +275,13 @@ fn binary(term: &Term) -> String {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Power(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -249,6 +308,13 @@ fn atom(term: &Term) -> String {
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Power(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

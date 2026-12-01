@@ -458,6 +458,7 @@ fn set(sort: SortName) -> Term {
         SortName::Real => Term::Reals,
         SortName::Complex => Term::Complexes,
         SortName::Any => Term::Any,
+        SortName::Seq(inner) => Term::Seq(inner),
         SortName::Opaque(name) => Term::Opaque(name),
     }
 }

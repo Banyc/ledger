@@ -626,10 +626,15 @@ impl Walk<'_> {
                 let all = self.name(refs, 0)?;
                 let membership = self.membership(refs, 1)?;
                 let witness = self.membership_term(membership)?;
-                lines_at(
-                    depth,
-                    &quantifiers::all_elim(&all, &witness, &membership_name(refs, 1)),
-                )
+                match self.fact(refs, 0)? {
+                    Formula::All(bind) if matches!(&bind.set, Term::Seq(_)) => {
+                        lines_at(depth, &quantifiers::all_elim_direct(&all, &witness))
+                    }
+                    _ => lines_at(
+                        depth,
+                        &quantifiers::all_elim(&all, &witness, &membership_name(refs, 1)),
+                    ),
+                }
             }
             Rule::SomeIntro => {
                 let membership = self.name(refs, 0)?;
@@ -685,7 +690,14 @@ impl Walk<'_> {
                 let term = self.membership_term(membership)?;
                 lines_at(depth, &sets::empty_elim(&term, &fact))
             }
-            Rule::ZIn => lines_at(depth, &sets::z_in()),
+            Rule::ZIn => {
+                let formula = self.statement(number)?.clone();
+                if matches!(&formula, Formula::Atom(Atom::In(_, Term::Seq(_)))) {
+                    lines_at(depth, &sets::z_in_seq())
+                } else {
+                    lines_at(depth, &sets::z_in())
+                }
+            }
             Rule::Duality => {
                 let first = self.fact(refs, 0)?.clone();
                 let held = self.name(refs, 0)?;
@@ -762,13 +774,17 @@ impl Walk<'_> {
                 out.push_str(&self.rest(nested, depth)?);
             }
             Rule::AllIntro => {
-                let Expectation::Intro { var, .. } = &expectations[0] else {
+                let Expectation::Intro { var, set } = &expectations[0] else {
                     return Err("all_intro opens on `intro`".to_owned());
                 };
                 let nested = &blocks[0];
                 let first = opening(nested)?;
                 self.mark(&mut out, depth, first.number);
-                out.push_str(&lines_at(depth, &blocks::intro_var(var, first.number)));
+                let lines = match set {
+                    Term::Seq(_) => blocks::intro_var_seq(var, first.number),
+                    _ => blocks::intro_var(var, first.number),
+                };
+                out.push_str(&lines_at(depth, &lines));
                 out.push_str(&self.rest(nested, depth)?);
             }
             Rule::SomeElim => {
@@ -1135,6 +1151,13 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(b, visit);
         }
         ast::Term::Power(inner) => walk_term(inner, visit),
+        ast::Term::Cons(head, tail)
+        | ast::Term::Nth(head, tail)
+        | ast::Term::Append(head, tail) => {
+            walk_term(head, visit);
+            walk_term(tail, visit);
+        }
+        ast::Term::Product(inner) | ast::Term::Length(inner) => walk_term(inner, visit),
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {
                 walk_term(arg, visit);
@@ -1154,6 +1177,8 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         | ast::Term::Complexes
         | ast::Term::Any
         | ast::Term::Opaque(_)
-        | ast::Term::Empty => {}
+        | ast::Term::Empty
+        | ast::Term::Seq(_)
+        | ast::Term::Nil => {}
     }
 }

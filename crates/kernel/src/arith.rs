@@ -34,7 +34,14 @@ impl Scalar for i64 {
             | Term::Union(..)
             | Term::Inter(..)
             | Term::Power(_)
-            | Term::Comprehend(_) => None,
+            | Term::Comprehend(_)
+            | Term::Seq(_)
+            | Term::Nil
+            | Term::Cons(..)
+            | Term::Product(_)
+            | Term::Length(_)
+            | Term::Nth(..)
+            | Term::Append(..) => None,
         }
     }
 

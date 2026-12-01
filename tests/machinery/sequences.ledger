@@ -1,0 +1,35 @@
+# The finite-sequence surface: the sort family `Seq T`, `nil`, `cons`, `product`, `length`, `nth`,
+# `append`, and a quantifier over the sort constant `Seq Int`.
+
+lemma Every_sequence_term_is_sorted:
+  prove: all xs in Seq Int:
+    length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil)))
+    && nth(cons(2, xs), 0) = nth(cons(2, xs), 0)
+    && product(cons(3, nil)) = product(cons(3, nil))
+    && append(nil, xs) = append(nil, xs)
+  proof:
+    1. all xs in Seq Int:
+      length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil)))
+      && nth(cons(2, xs), 0) = nth(cons(2, xs), 0)
+      && product(cons(3, nil)) = product(cons(3, nil))
+      && append(nil, xs) = append(nil, xs) by all_intro
+      2. xs in Seq Int by intro
+      3. length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil))) by eq_refl
+      4. nth(cons(2, xs), 0) = nth(cons(2, xs), 0) by eq_refl
+      5. product(cons(3, nil)) = product(cons(3, nil)) by eq_refl
+      6. append(nil, xs) = append(nil, xs) by eq_refl
+      7. length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil)))
+         && nth(cons(2, xs), 0) = nth(cons(2, xs), 0) by and_intro(3, 4)
+      8. length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil)))
+         && nth(cons(2, xs), 0) = nth(cons(2, xs), 0)
+         && product(cons(3, nil)) = product(cons(3, nil)) by and_intro(7, 5)
+      9. length(append(xs, cons(1, nil))) = length(append(xs, cons(1, nil)))
+         && nth(cons(2, xs), 0) = nth(cons(2, xs), 0)
+         && product(cons(3, nil)) = product(cons(3, nil))
+         && append(nil, xs) = append(nil, xs) by and_intro(8, 6)
+      end
+
+lemma A_sequence_is_in_its_own_set:
+  prove: cons(1, nil) in Seq Int
+  proof:
+    1. cons(1, nil) in Seq Int by z_in

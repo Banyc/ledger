@@ -135,7 +135,15 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
     })
 }
 
-fn sort_name(input: &mut &str) -> ModalResult<SortName> {
+pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
+    if symbol(input, "(").is_ok() {
+        let inner = sort_name(input)?;
+        symbol(input, ")")?;
+        return Ok(inner);
+    }
+    if keyword(input, "Seq").is_ok() {
+        return Ok(SortName::Seq(Box::new(sort_name(input)?)));
+    }
     for (word, sort) in [
         ("Int", SortName::Int),
         ("Rat", SortName::Rat),

@@ -109,9 +109,13 @@ impl<'a> Ctx<'a> {
             Formula::Imply(a, b) => format!("({}) → ({})", self.formula(a)?, self.formula(b)?),
             Formula::All(bind) => {
                 let element = self.element_of(&bind.set)?;
-                let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
                 let body = self.formula(&bind.body)?;
-                format!("∀ {}, {} ∈ {} → ({})", bind.var, bind.var, set, body)
+                if matches!(&bind.set, Term::Seq(_)) {
+                    format!("∀ {} : {}, {}", bind.var, self.sort(&element)?, body)
+                } else {
+                    let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
+                    format!("∀ {}, {} ∈ {} → ({})", bind.var, bind.var, set, body)
+                }
             }
             Formula::Some(bind) => {
                 let element = self.element_of(&bind.set)?;
@@ -178,6 +182,11 @@ impl<'a> Ctx<'a> {
                         "`{term}` is at {name}, which is neither a set nor a number"
                     ));
                 }
+                Sort::Seq(_) => {
+                    return Err(format!(
+                        "`{term}` is at {at}, which is neither a set nor a number"
+                    ));
+                }
                 Sort::Var(_) => return Err(refuse_set_or_number(term)),
             },
             Term::Union(a, b) => {
@@ -192,6 +201,53 @@ impl<'a> Ctx<'a> {
                 let element = self.element(&at)?;
                 let inner = self.term(inner, &Sort::Set(Box::new(element)))?;
                 format!("𝒫 {}", inner)
+            }
+            Term::Seq(name) => {
+                let element = Sort::Seq(Box::new(sort_name(name)?));
+                let text = self.sort(&element)?;
+                format!("(Set.univ : Set ({text}))")
+            }
+            Term::Nil => {
+                let found = self.sorts.find(&at);
+                let Sort::Seq(element) = found else {
+                    return Err(format!("`nil` is at {found}, and not a sequence"));
+                };
+                format!("([] : List {})", self.sort(&element)?)
+            }
+            Term::Cons(head, tail) => {
+                let found = self.sorts.find(&at);
+                let Sort::Seq(element) = found else {
+                    return Err(format!("`cons` is at {found}, and not a sequence"));
+                };
+                format!(
+                    "(List.cons {} {})",
+                    self.term(head, &element)?,
+                    self.term(tail, &at)?
+                )
+            }
+            Term::Product(inner) => {
+                let element = self.own(inner)?;
+                format!("(List.prod {})", self.term(inner, &element)?)
+            }
+            Term::Length(inner) => {
+                let element = self.own(inner)?;
+                format!("(List.length {})", self.term(inner, &element)?)
+            }
+            Term::Nth(list, index) => {
+                let element = self.own(list)?;
+                format!(
+                    "(List.get {} {})",
+                    self.term(list, &element)?,
+                    self.term(index, &Sort::Int)?
+                )
+            }
+            Term::Append(left, right) => {
+                let element = self.own(left)?;
+                format!(
+                    "(List.append {} {})",
+                    self.term(left, &element)?,
+                    self.term(right, &element)?
+                )
             }
             Term::Comprehend(bind) => {
                 let set = self.term(&bind.set, &at)?;
@@ -242,6 +298,13 @@ impl<'a> Ctx<'a> {
             Sort::Any => "Any".to_owned(),
             Sort::Opaque(name) => self.spell(&name),
             Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
+            Sort::Seq(inner) => {
+                let element = self.sort(&inner)?;
+                match self.sorts.find(&inner) {
+                    Sort::Set(_) | Sort::Seq(_) => format!("List ({element})"),
+                    _ => format!("List {element}"),
+                }
+            }
             Sort::Var(index) => {
                 self.collected.types.insert(index);
                 format!("α{index}")
@@ -300,6 +363,9 @@ impl<'a> Ctx<'a> {
             }
             Atom::In(a, b) => {
                 let element = self.relation(atom)?;
+                if matches!(b, Term::Seq(_)) {
+                    return Ok("True".to_owned());
+                }
                 let set = self.own(b)?;
                 Ok(format!(
                     "{} ∈ {}",
@@ -421,6 +487,7 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
+        SortName::Seq(inner) => Sort::Seq(Box::new(sort_name(inner)?)),
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     })
 }
@@ -1052,5 +1119,72 @@ mod tests {
             "substitute and rename agree"
         );
         assert_eq!(text(&substituted, &scope), before.replace(" y", " x"));
+    }
+
+    fn seq(sort: Sort) -> Sort {
+        Sort::Seq(Box::new(sort))
+    }
+
+    fn sequence() -> Term {
+        Term::Seq(Box::new(SortName::Int))
+    }
+
+    #[test]
+    fn a_sequence_sort_is_a_lean_list() {
+        let env = env();
+        let mut sorts = Sorts::default();
+        let mut collected = Collected::default();
+        let recorded = Recorded::default();
+        let mut ctx = Ctx::new(&env, &mut sorts, &recorded, &mut collected);
+        assert_eq!(ctx.sort(&seq(int())).expect("a sort"), "List ℤ");
+        assert_eq!(ctx.sort(&seq(set(int()))).expect("a sort"), "List (Set ℤ)");
+    }
+
+    #[test]
+    fn a_sequence_term_is_a_lean_list_operation() {
+        let list = Term::Cons(int_literal(1).boxed(), Term::Nil.boxed());
+        assert_eq!(
+            text(&eq(list.clone(), list), &[]),
+            "(List.cons (1 : ℤ) ([] : List ℤ)) = (List.cons (1 : ℤ) ([] : List ℤ))"
+        );
+        let scope = [("xs", seq(int()))];
+        let xs = || var("xs");
+        assert_eq!(
+            text(&eq(Term::Length(xs().boxed()), int_literal(1)), &scope),
+            "(List.length xs) = (1 : ℤ)"
+        );
+        assert_eq!(
+            text(&eq(Term::Product(xs().boxed()), int_literal(1)), &scope),
+            "(List.prod xs) = (1 : ℤ)"
+        );
+        assert_eq!(
+            text(
+                &eq(
+                    Term::Nth(xs().boxed(), int_literal(0).boxed()),
+                    int_literal(1)
+                ),
+                &scope
+            ),
+            "(List.get xs (0 : ℤ)) = (1 : ℤ)"
+        );
+        assert_eq!(
+            text(&eq(Term::Append(xs().boxed(), xs().boxed()), xs()), &scope),
+            "(List.append xs xs) = xs"
+        );
+        assert_eq!(
+            text(&eq(sequence(), sequence()), &[]),
+            "(Set.univ : Set (List ℤ)) = (Set.univ : Set (List ℤ))"
+        );
+    }
+
+    /// `all xs in Seq T: F` is a `∀ xs : List T, F`, and a membership in the sort constant is `True`.
+    #[test]
+    fn a_sequence_binder_states_no_membership_guard() {
+        let member = Formula::Atom(Atom::In(var("xs"), sequence()));
+        assert_eq!(
+            text(&all("xs", sequence(), member.clone()), &[]),
+            "∀ xs : List ℤ, True"
+        );
+        assert_eq!(text(&member, &[("xs", seq(int()))]), "True");
     }
 }

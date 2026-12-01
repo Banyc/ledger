@@ -98,7 +98,14 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Power(_)
-        | Term::Comprehend(_) => None,
+        | Term::Comprehend(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..) => None,
     }
 }
 
@@ -129,7 +136,14 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Power(_)
-        | Term::Comprehend(_) => None,
+        | Term::Comprehend(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..) => None,
     }
 }
 
@@ -200,7 +214,14 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Power(_)
-        | Term::Comprehend(_) => None,
+        | Term::Comprehend(_)
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..) => None,
     }
 }
 
@@ -241,6 +262,13 @@ fn has_unit(term: &Term) -> bool {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => false,
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Cons(..)
+        | Term::Product(_)
+        | Term::Length(_)
+        | Term::Nth(..)
+        | Term::Append(..) => false,
     }
 }
