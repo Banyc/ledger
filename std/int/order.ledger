@@ -239,3 +239,85 @@ lemma Divides_one(a):
         13. a = 1 || a = 0 - 1 by or_intro_r(12)
         end
       end
+
+lemma Nonzero_sign(a):
+  given 1: !(a = 0)
+  prove: 0 < a || a < 0
+  proof:
+    2. 0 < a || !(0 < a) by Excluded_middle(P = 0 < a, x = a)
+    3. 0 < a || a < 0 by or_elim(2)
+      4. 0 < a by suppose(2)
+      5. 0 < a || a < 0 by or_intro_l(4)
+      end
+      6. !(0 < a) by suppose(2)
+      7. a < 0 || a = 0 by arith(6)
+      8. 0 < a || a < 0 by or_elim(7)
+        9. a < 0 by suppose(7)
+        10. 0 < a || a < 0 by or_intro_r(9)
+        end
+        11. a = 0 by suppose(7)
+        12. false by not_elim(11, 1)
+        13. 0 < a || a < 0 by ex_falso(12)
+        end
+      end
+
+lemma Product_zero(a, b):
+  given 1: a * b = 0
+  prove: a = 0 || b = 0
+  proof:
+    2. !!(a = 0 || b = 0) by not_intro
+      3. !(a = 0 || b = 0) by suppose
+      4. !(a = 0) by not_intro
+        5. a = 0 by suppose
+        6. a = 0 || b = 0 by or_intro_l(5)
+        7. false by not_elim(6, 3)
+        end
+      8. !(b = 0) by not_intro
+        9. b = 0 by suppose
+        10. a = 0 || b = 0 by or_intro_r(9)
+        11. false by not_elim(10, 3)
+        end
+      12. 0 < a || a < 0 by Nonzero_sign(4)
+      13. 0 < b || b < 0 by Nonzero_sign(8, a = b)
+      14. false by or_elim(12)
+        15. 0 < a by suppose(12)
+        16. false by or_elim(13)
+          17. 0 < b by suppose(13)
+          18. 0 < a * b by Product_pos(15, 17)
+          19. false by ring(1, 18)
+          end
+          20. b < 0 by suppose(13)
+          21. a * b < 0 by Product_neg(15, 20)
+          22. false by ring(1, 21)
+          end
+        end
+        23. a < 0 by suppose(12)
+        24. false by or_elim(13)
+          25. 0 < b by suppose(13)
+          26. b * a < 0 by Product_neg(25, 23, a = b, b = a)
+          27. false by ring(1, 26)
+          end
+          28. b < 0 by suppose(13)
+          29. 0 < a * b by Product_neg_neg(23, 28)
+          30. false by ring(1, 29)
+          end
+        end
+      end
+    31. a = 0 || b = 0 by classical(2)
+
+lemma Cancel(a, b, c):
+  given 1: !(a = 0)
+  given 2: a * b = a * c
+  prove: b = c
+  proof:
+    3. a * b - a * c = 0 by ring(2)
+    4. a * (b - c) = 0 by ring(3)
+    5. a = 0 || b - c = 0 by Product_zero(4, a = a, b = b - c)
+    6. b = c by or_elim(5)
+      7. a = 0 by suppose(5)
+      8. false by not_elim(7, 1)
+      9. b = c by ex_falso(8)
+      end
+      10. b - c = 0 by suppose(5)
+      11. b = c by ring(10)
+      end

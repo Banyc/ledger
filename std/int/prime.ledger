@@ -1,4 +1,7 @@
 use crate::int::gcd::Divides;
+use crate::int::euclid::Euclid;
+use crate::int::order::Cancel;
+use crate::int::order::Product_one;
 use crate::int::gcd::Is_gcd;
 
 def Irreducible(p) =
@@ -70,3 +73,168 @@ lemma Irreducible_coprime(p, b):
         end
       end
     49. Is_gcd(p, b, 1) by and_intro(12, 13)
+
+lemma Divisor_is_unit(d, p):
+  given 1: d = 1
+  prove: d = 1 || d = 0 - 1 || d = p || d = 0 - p
+  proof:
+    2. d = 1 || d = 0 - 1 by or_intro_l(1)
+    3. d = 1 || d = 0 - 1 || d = p by or_intro_l(2)
+    4. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_intro_l(3)
+
+lemma Divisor_is_neg_unit(d, p):
+  given 1: d = 0 - 1
+  prove: d = 1 || d = 0 - 1 || d = p || d = 0 - p
+  proof:
+    2. d = 1 || d = 0 - 1 by or_intro_r(1)
+    3. d = 1 || d = 0 - 1 || d = p by or_intro_l(2)
+    4. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_intro_l(3)
+
+lemma Divisor_is_p(d, p):
+  given 1: d = p
+  prove: d = 1 || d = 0 - 1 || d = p || d = 0 - p
+  proof:
+    2. d = 1 || d = 0 - 1 || d = p by or_intro_r(1)
+    3. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_intro_l(2)
+
+lemma Divisor_is_neg_p(d, p):
+  given 1: d = 0 - p
+  prove: d = 1 || d = 0 - 1 || d = p || d = 0 - p
+  proof:
+    2. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_intro_r(1)
+
+lemma Prime_imp_Irreducible(p):
+  given 1: Prime(p)
+  given 2: !(p = 0)
+  prove: Irreducible(p)
+  proof:
+    3. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(1)
+    4. !(p = 1) && !(p = 0 - 1) by and_elim_l(3)
+    5. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(3)
+    6. !(p = 1) by and_elim_l(4)
+    7. !(p = 0 - 1) by and_elim_r(4)
+    8. all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p by all_intro
+      9. d in Z by intro
+      10. Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p by imply_intro
+        11. Divides(d, p) by suppose
+        12. d = 1 || d = 0 - 1 || d = p || d = 0 - p by some_elim(11)
+          13. q in Z && p = d * q by witness(11)
+          14. q in Z by and_elim_l(13)
+          15. p = d * q by and_elim_r(13)
+          16. 1 in Z by z_in
+          17. d * q = p * 1 by ring(15)
+          18. Divides(p, d * q) by some_intro(16, 17) [1]
+          19. all c in Z: Divides(p, d * c) => Divides(p, d) || Divides(p, c) by all_elim(5, 9) [d]
+          20. Divides(p, d * q) => Divides(p, d) || Divides(p, q) by all_elim(19, 14) [q]
+          21. Divides(p, d) || Divides(p, q) by modus_ponens(18, 20)
+          22. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_elim(21)
+            23. Divides(p, d) by suppose(21)
+            24. d = 1 || d = 0 - 1 || d = p || d = 0 - p by some_elim(23)
+              25. e in Z && d = p * e by witness(23)
+              26. e in Z by and_elim_l(25)
+              27. d = p * e by and_elim_r(25)
+              28. p = (p * e) * q by eq_subst(27, 15)
+              29. p = p * (e * q) by ring(28)
+              30. p * 1 = p * (e * q) by ring(29)
+              31. 1 = e * q by Cancel(2, 30, a = p, b = 1, c = e * q)
+              32. e * q = 1 by ring(31)
+              33. (e = 1 && q = 1) || (e = 0 - 1 && q = 0 - 1) by Product_one(32, a = e, b = q)
+              34. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_elim(33)
+                35. e = 1 && q = 1 by suppose(33)
+                36. e = 1 by and_elim_l(35)
+                37. d = p * 1 by eq_subst(36, 27)
+                38. d = p by ring(37)
+                39. d = 1 || d = 0 - 1 || d = p || d = 0 - p by Divisor_is_p(38, d = d, p = p)
+                end
+                40. e = 0 - 1 && q = 0 - 1 by suppose(33)
+                41. e = 0 - 1 by and_elim_l(40)
+                42. d = p * (0 - 1) by eq_subst(41, 27)
+                43. d = 0 - p by ring(42)
+                44. d = 1 || d = 0 - 1 || d = p || d = 0 - p by Divisor_is_neg_p(43, d = d, p = p)
+                end
+              end
+            end
+            45. Divides(p, q) by suppose(21)
+            46. d = 1 || d = 0 - 1 || d = p || d = 0 - p by some_elim(45)
+              47. e in Z && q = p * e by witness(45)
+              48. e in Z by and_elim_l(47)
+              49. q = p * e by and_elim_r(47)
+              50. p = d * (p * e) by eq_subst(49, 15)
+              51. p = p * (d * e) by ring(50)
+              52. p * 1 = p * (d * e) by ring(51)
+              53. 1 = d * e by Cancel(2, 52, a = p, b = 1, c = d * e)
+              54. d * e = 1 by ring(53)
+              55. (d = 1 && e = 1) || (d = 0 - 1 && e = 0 - 1) by Product_one(54, a = d, b = e)
+              56. d = 1 || d = 0 - 1 || d = p || d = 0 - p by or_elim(55)
+                57. d = 1 && e = 1 by suppose(55)
+                58. d = 1 by and_elim_l(57)
+                59. d = 1 || d = 0 - 1 || d = p || d = 0 - p by Divisor_is_unit(58, d = d, p = p)
+                end
+                60. d = 0 - 1 && e = 0 - 1 by suppose(55)
+                61. d = 0 - 1 by and_elim_l(60)
+                62. d = 1 || d = 0 - 1 || d = p || d = 0 - p by Divisor_is_neg_unit(61, d = d, p = p)
+                end
+              end
+            end
+          end
+        end
+      end
+    63. Irreducible(p) by and_intro(4, 8)
+
+lemma Divides_or_not(p, b):
+  prove: Divides(p, b) || !Divides(p, b)
+  proof:
+    1. !!(Divides(p, b) || !Divides(p, b)) by not_intro
+      2. !(Divides(p, b) || !Divides(p, b)) by suppose
+      3. !Divides(p, b) by not_intro
+        4. Divides(p, b) by suppose
+        5. Divides(p, b) || !Divides(p, b) by or_intro_l(4)
+        6. false by not_elim(5, 2)
+        end
+      7. Divides(p, b) || !Divides(p, b) by or_intro_r(3)
+      8. false by not_elim(7, 2)
+      end
+    9. Divides(p, b) || !Divides(p, b) by classical(1)
+
+lemma Irreducible_imp_Prime(p):
+  given 1: Irreducible(p)
+  prove: Prime(p)
+  proof:
+    2. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(1)
+    3. !(p = 1) && !(p = 0 - 1) by and_elim_l(2)
+    4. !(p = 1) by and_elim_l(3)
+    5. !(p = 0 - 1) by and_elim_r(3)
+    6. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by all_intro
+      7. b in Z by intro
+      8. all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by all_intro
+        9. c in Z by intro
+        10. Divides(p, b * c) => Divides(p, b) || Divides(p, c) by imply_intro
+          11. Divides(p, b * c) by suppose
+          12. Divides(p, b) || !Divides(p, b) by Divides_or_not(p = p, b = b)
+          13. Divides(p, b) || Divides(p, c) by or_elim(12)
+            14. Divides(p, b) by suppose(12)
+            15. Divides(p, b) || Divides(p, c) by or_intro_l(14)
+            end
+            16. !Divides(p, b) by suppose(12)
+            17. Is_gcd(p, b, 1) by Irreducible_coprime(1, 16, p = p, b = b)
+            18. Divides(p, c) by Euclid(11, 17, a = p, b = b, c = c)
+            19. Divides(p, b) || Divides(p, c) by or_intro_r(18)
+            end
+          end
+        end
+      end
+    20. Prime(p) by and_intro(3, 6)
+
+lemma Prime_iff_irreducible(p):
+  given 1: !(p = 0)
+  prove: (Prime(p) => Irreducible(p)) && (Irreducible(p) => Prime(p))
+  proof:
+    2. Prime(p) => Irreducible(p) by imply_intro
+      3. Prime(p) by suppose
+      4. Irreducible(p) by Prime_imp_Irreducible(3, 1, p = p)
+      end
+    5. Irreducible(p) => Prime(p) by imply_intro
+      6. Irreducible(p) by suppose
+      7. Prime(p) by Irreducible_imp_Prime(6, p = p)
+      end
+    8. (Prime(p) => Irreducible(p)) && (Irreducible(p) => Prime(p)) by and_intro(2, 5)
