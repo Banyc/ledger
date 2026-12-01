@@ -4,3 +4,4 @@ mod gcd;
 mod euclid;
 mod prime;
 mod modular;
+mod order;
