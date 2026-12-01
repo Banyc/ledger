@@ -225,6 +225,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Union(..)

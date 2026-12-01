@@ -470,6 +470,7 @@ fn set(sort: SortName) -> Term {
         SortName::Real => Term::Reals,
         SortName::Complex => Term::Complexes,
         SortName::Any => Term::Any,
+        SortName::Opaque(name) => Term::Opaque(name),
     }
 }
 
@@ -483,7 +484,7 @@ fn closure(name: &str, sorts: &[SortName]) -> String {
     for (at, sort) in sorts.iter().enumerate().rev() {
         formula = Formula::All(Bind {
             var: format!("x{at}"),
-            set: set(*sort),
+            set: set(sort.clone()),
             body: formula.boxed(),
         });
     }

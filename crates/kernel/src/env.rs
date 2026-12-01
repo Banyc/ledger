@@ -38,6 +38,7 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
+        SortName::Opaque(name) => Sort::Opaque(name.clone()),
     }
 }
 
@@ -381,6 +382,7 @@ impl Env {
             Term::Reals => Term::Reals,
             Term::Complexes => Term::Complexes,
             Term::Any => Term::Any,
+            Term::Opaque(name) => Term::Opaque(name.clone()),
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
                 self.normalize_term(a)?.boxed(),
@@ -523,6 +525,7 @@ fn sort_of_unrecorded(
         Term::Reals => Sort::Set(Box::new(Sort::Real)),
         Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
         Term::Any => Sort::Set(Box::new(Sort::Any)),
+        Term::Opaque(name) => Sort::Set(Box::new(Sort::Opaque(name.clone()))),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts, recorded)?;

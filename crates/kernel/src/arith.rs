@@ -26,6 +26,7 @@ impl Scalar for i64 {
             | Term::Reals
             | Term::Complexes
             | Term::Any
+            | Term::Opaque(_)
             | Term::Empty
             | Term::Add(..)
             | Term::Sub(..)

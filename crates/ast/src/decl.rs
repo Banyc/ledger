@@ -29,15 +29,17 @@ impl Decl {
     }
 }
 
-/// The name of a sort in a symbol's or predicate's signature. `Any` names the opaque sort: a
-/// signature may carry one, and nothing about the kind check changes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque
+/// sort: a signature may carry one, and nothing about the kind check changes. `Opaque` names a
+/// declared one by its own name.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SortName {
     Int,
     Rat,
     Real,
     Complex,
     Any,
+    Opaque(Name),
 }
 
 impl Display for SortName {
@@ -48,6 +50,7 @@ impl Display for SortName {
             SortName::Real => f.pad("Real"),
             SortName::Complex => f.pad("Complex"),
             SortName::Any => f.pad("Any"),
+            SortName::Opaque(name) => f.pad(name),
         }
     }
 }
@@ -67,7 +70,7 @@ impl Symbol {
     /// The sorts a use of the symbol must match, the result last.
     pub fn sorts(&self) -> Vec<SortName> {
         let mut sorts = self.arguments.clone();
-        sorts.push(self.result);
+        sorts.push(self.result.clone());
         sorts
     }
 }

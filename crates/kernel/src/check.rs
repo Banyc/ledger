@@ -495,6 +495,11 @@ impl Checker {
                 "{rule} does not read Any: an opaque sort is for stating, not deciding"
             ));
         }
+        if let Sort::Opaque(name) = &found {
+            return Err(format!(
+                "{rule} does not read {name}: an opaque sort is for stating, not deciding"
+            ));
+        }
         let names: Vec<String> = declared.iter().map(ToString::to_string).collect();
         Err(format!(
             "{rule} reads {}, and {term} is a {found}",
@@ -542,6 +547,7 @@ impl Checker {
             | Term::Reals
             | Term::Complexes
             | Term::Any
+            | Term::Opaque(_)
             | Term::Empty => Ok(()),
         }
     }
@@ -986,6 +992,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty => {}
     }
 }
@@ -994,7 +1001,12 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
 mod tests {
     use std::path::Path;
 
-    use super::under_assumptions;
+    use ast::{
+        Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule,
+        Step, Term,
+    };
+
+    use super::{check_file, under_assumptions};
 
     /// The trusted base is two directories and no third: `assumptions` at any depth, and `std/mathlib`.
     #[test]
@@ -1017,6 +1029,158 @@ mod tests {
             "mathlib/mod.ledger",
         ] {
             assert!(!under_assumptions(Path::new(path)), "{path}");
+        }
+    }
+
+    /// The carrier a declared opaque sort names, as the set constant it introduces.
+    fn carrier() -> Term {
+        Term::Opaque("Group".to_owned())
+    }
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn inside(element: Term, set: Term) -> Formula {
+        Formula::Atom(Atom::In(element, set))
+    }
+
+    /// A lemma over `a` and `b`, both members of the carrier, whose one step is the rule at
+    /// `statement`.
+    fn uses(rule: Rule, statement: Formula) -> Decl {
+        Decl::Lemma(Lemma {
+            name: format!("Uses_{}", rule.spelling()),
+            params: vec![Param::Value("a".to_owned()), Param::Value("b".to_owned())],
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: inside(var("a"), carrier()),
+                },
+                Given {
+                    number: 2,
+                    formula: inside(var("b"), carrier()),
+                },
+            ],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement,
+                    justification: Justification::Rule {
+                        rule,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        })
+    }
+
+    fn check(declarations: &[Decl]) -> Vec<Result<(), super::Refusal>> {
+        check_file(declarations, Path::new("assumptions/Structural.ledger"))
+            .into_iter()
+            .map(|report| report.result)
+            .collect()
+    }
+
+    fn refusal(declaration: Decl) -> String {
+        match check(&[declaration]).remove(0) {
+            Err(refusal) => refusal.reason,
+            Ok(()) => panic!("the declaration was accepted"),
+        }
+    }
+
+    /// The four primitives read a numeral and no carrier: a step of each over a term at a declared
+    /// opaque sort is refused, naming the sort.
+    #[test]
+    fn the_four_primitives_refuse_an_opaque_sort() {
+        for rule in [Rule::Arith, Rule::RatArith, Rule::Ring, Rule::WellOrdering] {
+            assert_eq!(
+                refusal(uses(rule, equals(var("a"), var("b")))),
+                format!(
+                    "{} does not read Group: an opaque sort is for stating, not deciding",
+                    rule.spelling()
+                )
+            );
+        }
+    }
+
+    /// `<` reads a number, and a carrier is not one.
+    #[test]
+    fn an_opaque_sort_is_not_ordered() {
+        assert_eq!(
+            refusal(uses(
+                Rule::Hypothesis,
+                Formula::Atom(Atom::Lt(var("a"), var("b")))
+            )),
+            "Group is not a number"
+        );
+    }
+
+    /// `=`, `in`, a comprehension over the carrier and the widened `z_in` all hold at an opaque
+    /// sort: a term of it is an element of the set constant, and nothing wider is assumed.
+    #[test]
+    fn a_carrier_is_stated_and_reached() {
+        let comprehension = Term::Comprehend(Box::new(Bind {
+            var: "x".to_owned(),
+            set: carrier(),
+            body: equals(var("x"), var("a")).boxed(),
+        }));
+        let member = Decl::Lemma(Lemma {
+            name: "The_condition_is_met".to_owned(),
+            params: vec![Param::Value("a".to_owned())],
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: inside(var("a"), carrier()),
+                },
+                Given {
+                    number: 2,
+                    formula: equals(var("a"), var("a")),
+                },
+            ],
+            prove: inside(var("a"), comprehension.clone()),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: inside(var("a"), comprehension),
+                    justification: Justification::Rule {
+                        rule: Rule::ComprehendIn,
+                        refs: vec![Ref::Given(1), Ref::Given(2)],
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        let reached = Decl::Lemma(Lemma {
+            name: "The_carrier_is_reached".to_owned(),
+            params: vec![Param::Value("a".to_owned())],
+            given: vec![Given {
+                number: 1,
+                formula: inside(var("a"), carrier()),
+            }],
+            prove: inside(var("a"), carrier()),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 2,
+                    statement: inside(var("a"), carrier()),
+                    justification: Justification::Rule {
+                        rule: Rule::ZIn,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        for result in check(&[member, reached]) {
+            assert!(result.is_ok(), "{result:?}");
         }
     }
 }

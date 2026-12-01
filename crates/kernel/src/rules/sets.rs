@@ -60,10 +60,52 @@ pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
     same(&Formula::falsum(), statement, "false")
 }
 
-/// Every integer is an element of `Z`.
+/// Every term is an element of the set constant of its own sort: `t in Z`, `t in Rat`, `t in Real`,
+/// `t in Complex`, `t in Any`, and `t in Group` for a term at a declared opaque sort. `well_sorted`
+/// has unified the term's sort with that constant's element sort, so the arm needs no environment.
 pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match statement {
-        Formula::Atom(Atom::In(_, set)) if *set == Term::Ints => Ok(()),
-        _ => Err("z_in concludes `t in Z`".to_owned()),
+        Formula::Atom(Atom::In(_, set)) if is_sort_constant(set) => Ok(()),
+        _ => Err("z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned()),
+    }
+}
+
+/// Whether a term is the set constant a sort names: the four number sets, `Any`, and the constant
+/// of a declared opaque sort, as `Rat` names both the sort and its constant.
+fn is_sort_constant(term: &Term) -> bool {
+    matches!(
+        term,
+        Term::Ints | Term::Rats | Term::Reals | Term::Complexes | Term::Any | Term::Opaque(_)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Formula, Rule, Term};
+
+    use crate::rules::check;
+
+    fn holds(set: Term) -> Result<(), String> {
+        let statement = Formula::Atom(Atom::In(Term::Var("a".to_owned()), set));
+        check(Rule::ZIn, &[], &[], &statement)
+    }
+
+    /// The rule concludes membership in the set constant a sort names, `t in Z` and `t in Group`
+    /// alike, and in no other set: not a variable, not an intersection, not a power set.
+    #[test]
+    fn z_in_reaches_the_set_constant_and_no_other_set() {
+        assert!(holds(Term::Ints).is_ok());
+        assert!(holds(Term::Opaque("Group".to_owned())).is_ok());
+        for other in [
+            Term::Empty,
+            Term::Var("Group".to_owned()),
+            Term::Inter(Term::Ints.boxed(), Term::Ints.boxed()),
+            Term::Power(Term::Opaque("Group".to_owned()).boxed()),
+        ] {
+            assert!(
+                holds(other.clone()).is_err(),
+                "z_in concluded `a in {other}`"
+            );
+        }
     }
 }

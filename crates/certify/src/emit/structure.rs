@@ -1153,6 +1153,7 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         | ast::Term::Reals
         | ast::Term::Complexes
         | ast::Term::Any
+        | ast::Term::Opaque(_)
         | ast::Term::Empty => {}
     }
 }

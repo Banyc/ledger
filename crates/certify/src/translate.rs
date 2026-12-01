@@ -153,6 +153,12 @@ impl<'a> Ctx<'a> {
             Term::Reals => format!("(Set.univ : Set {})", self.sort(&Sort::Real)?),
             Term::Complexes => format!("(Set.univ : Set {})", self.sort(&Sort::Complex)?),
             Term::Any => format!("(Set.univ : Set {})", self.sort(&Sort::Any)?),
+            Term::Opaque(name) => {
+                return Err(format!(
+                    "`{name}` is the set constant of an opaque sort, and the certificate does not \
+                     emit one"
+                ));
+            }
             Term::Empty => {
                 let element = self.element(&at)?;
                 format!("(∅ : Set {})", self.sort(&element)?)
@@ -167,6 +173,11 @@ impl<'a> Ctx<'a> {
                 Sort::Any => {
                     return Err(format!(
                         "`{term}` is at Any, which is neither a set nor a number"
+                    ));
+                }
+                Sort::Opaque(name) => {
+                    return Err(format!(
+                        "`{term}` is at {name}, which is neither a set nor a number"
                     ));
                 }
                 Sort::Var(_) => return Err(refuse_set_or_number(term)),
@@ -221,6 +232,11 @@ impl<'a> Ctx<'a> {
             Sort::Real => "ℝ".to_owned(),
             Sort::Complex => "ℂ".to_owned(),
             Sort::Any => "Any".to_owned(),
+            Sort::Opaque(name) => {
+                return Err(format!(
+                    "{name} is an opaque sort, and the certificate does not emit one"
+                ));
+            }
             Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
             Sort::Var(index) => {
                 self.collected.types.insert(index);
@@ -401,6 +417,7 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
+        SortName::Opaque(name) => Sort::Opaque(name.clone()),
     })
 }
 

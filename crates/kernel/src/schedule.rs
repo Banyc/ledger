@@ -261,6 +261,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty => {}
     }
 }

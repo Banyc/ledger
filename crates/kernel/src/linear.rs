@@ -98,6 +98,7 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Union(..)

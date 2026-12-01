@@ -102,12 +102,13 @@ pub enum Term {
     Imag(Ratio),
     Add(Box<Term>, Box<Term>),
     Mul(Box<Term>, Box<Term>),
-    /// The number sets and `Any`, constants no name can shadow.
+    /// The number sets, `Any`, and a declared opaque sort's set constant, named as its sort is.
     Ints,
     Rats,
     Reals,
     Complexes,
     Any,
+    Opaque(Name),
     Empty,
     Comprehend(Box<Bind>),
     Union(Box<Term>, Box<Term>),
@@ -145,6 +146,7 @@ impl Term {
             Term::Reals => Term::Reals,
             Term::Complexes => Term::Complexes,
             Term::Any => Term::Any,
+            Term::Opaque(name) => Term::Opaque(name.clone()),
             Term::Empty => Term::Empty,
             Term::Add(left, right) => Term::Add(
                 left.rename(name, to).boxed(),
@@ -196,6 +198,7 @@ impl Term {
             Term::Reals => "Real".to_owned(),
             Term::Complexes => "Complex".to_owned(),
             Term::Any => "Any".to_owned(),
+            Term::Opaque(name) => name.clone(),
             Term::Empty => "{}".to_owned(),
             Term::Comprehend(bind) => format!("{{{}}}", bind),
             Term::Union(lhs, rhs) => format!("{} | {}", binary(lhs), binary(rhs)),
@@ -217,6 +220,7 @@ fn binary(term: &Term) -> String {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty
         | Term::Power(_)
         | Term::Call(..)
@@ -241,6 +245,7 @@ fn atom(term: &Term) -> String {
         | Term::Reals
         | Term::Complexes
         | Term::Any
+        | Term::Opaque(_)
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Power(_)

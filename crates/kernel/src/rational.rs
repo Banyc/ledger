@@ -41,6 +41,7 @@ impl Scalar for Rational {
             | Term::Reals
             | Term::Complexes
             | Term::Any
+            | Term::Opaque(_)
             | Term::Empty
             | Term::Add(..)
             | Term::Sub(..)

@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Formatter};
 use ast::Name;
 
 /// A sort. There is no sort of sorts: `Set` stacks, and nothing quantifies over the stack. `Rat` is
-/// exact, `Complex` is not ordered, `Real` is opaque, and `Any` is outside the tower.
+/// exact, `Complex` is not ordered, `Real` is opaque, `Opaque` is a declared carrier, `Any` sits out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
@@ -12,6 +12,7 @@ pub enum Sort {
     Real,
     Complex,
     Any,
+    Opaque(Name),
     Set(Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
     Var(u32),
@@ -23,7 +24,9 @@ impl Sort {
         match self {
             Sort::Real => true,
             Sort::Set(inner) => inner.has_real(),
-            Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Var(_) => false,
+            Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Opaque(_) | Sort::Var(_) => {
+                false
+            }
         }
     }
 
@@ -34,7 +37,7 @@ impl Sort {
             Sort::Rat => Some(1),
             Sort::Real => Some(2),
             Sort::Complex => Some(3),
-            Sort::Any | Sort::Set(_) | Sort::Var(_) => None,
+            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Var(_) => None,
         }
     }
 
@@ -68,6 +71,7 @@ impl Display for Sort {
             Sort::Real => write!(f, "Real"),
             Sort::Complex => write!(f, "Complex"),
             Sort::Any => write!(f, "Any"),
+            Sort::Opaque(name) => write!(f, "{name}"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Var(index) => write!(f, "?{index}"),
         }
@@ -148,6 +152,7 @@ impl Sorts {
             (Sort::Real, Sort::Real) => Ok(()),
             (Sort::Complex, Sort::Complex) => Ok(()),
             (Sort::Any, Sort::Any) => Ok(()),
+            (Sort::Opaque(a), Sort::Opaque(b)) if a == b => Ok(()),
             (Sort::Set(a), Sort::Set(b)) => self.unify(&a, &b),
             (a, b) => Err(format!("{a} is not {b}")),
         }
@@ -178,7 +183,7 @@ impl Sorts {
             Sort::Int | Sort::Rat | Sort::Real => Ok(()),
             Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
             Sort::Complex => Ok(()),
-            Sort::Any | Sort::Set(_) => Err(format!("{found} is not a number")),
+            Sort::Any | Sort::Opaque(_) | Sort::Set(_) => Err(format!("{found} is not a number")),
         }
     }
 }
@@ -204,5 +209,42 @@ impl Scope {
 
     pub fn names(&self) -> BTreeSet<Name> {
         self.bindings.iter().map(|(name, _)| name.clone()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Sort, Sorts};
+
+    fn opaque(name: &str) -> Sort {
+        Sort::Opaque(name.to_owned())
+    }
+
+    /// Two opaque sorts unify when they are the one declared carrier, and no opaque sort unifies
+    /// with a sort off the tower or with another carrier.
+    #[test]
+    fn an_opaque_sort_unifies_with_its_own_name_only() {
+        let mut sorts = Sorts::default();
+        assert!(sorts.unify(&opaque("Group"), &opaque("Group")).is_ok());
+        for other in [
+            opaque("Ring"),
+            Sort::Int,
+            Sort::Any,
+            Sort::Set(Box::new(opaque("Group"))),
+        ] {
+            let mut sorts = Sorts::default();
+            assert!(
+                sorts.unify(&opaque("Group"), &other).is_err(),
+                "Group unified with {other}"
+            );
+        }
+    }
+
+    /// A carrier is not a set: the element sort comes from the set constant's `Set`, never from the
+    /// carrier itself.
+    #[test]
+    fn an_opaque_sort_is_not_a_set() {
+        let mut sorts = Sorts::default();
+        assert!(sorts.as_set(&opaque("Group")).is_err());
     }
 }
