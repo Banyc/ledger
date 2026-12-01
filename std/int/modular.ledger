@@ -232,3 +232,27 @@ lemma Range_classes_distinct(k, l, n):
       21. d = 0 && k = l by Division_unique(1, 19, 17, 18, 20, 12, 13, a = l, b = n, q = 0, r = l, q2 = d, r2 = k)
       22. k = l by and_elim_r(21)
       end
+
+def Classes_are_indexed(n) =
+  (all a in Z: some r in Range(n): Congruent(a, r, n)) &&
+  (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j)
+
+lemma Classes_are_indexed_by_range(n):
+  given 1: 0 < n
+  prove: Classes_are_indexed(n)
+  proof:
+    2. all a in Z: some r in Range(n): Congruent(a, r, n) by all_intro
+      3. a in Z by intro
+      4. some r in Range(n): Congruent(a, r, n) by Class_has_range_rep(1, a = a)
+      end
+    5. all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j by all_intro
+      6. k in Range(n) by intro
+      7. all j in Range(n): Class(k, n) = Class(j, n) => k = j by all_intro
+        8. j in Range(n) by intro
+        9. Class(k, n) = Class(j, n) => k = j by imply_intro
+          10. Class(k, n) = Class(j, n) by suppose
+          11. k = j by Range_classes_distinct(1, 6, 8, 10, l = j)
+          end
+        end
+      end
+    12. Classes_are_indexed(n) by and_intro(2, 5)
