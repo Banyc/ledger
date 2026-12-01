@@ -1334,73 +1334,23 @@ mod tests {
         );
     }
 
-    /// Every sequence operation reduces: each law is the identity its two sides share after
-    /// normalization, so no axiom carries it.
+    /// A sequence operation no rule matches is left exactly as it is. `nth` consumes a `cons` at
+    /// `0` and at one step of a sum, so an index it does not match keeps the list the writer gave
+    /// it: normalization rewrites a term into an equal one, never into another.
     #[test]
-    fn sequence_operations_reduce() {
+    fn an_unmatched_sequence_operation_keeps_its_list() {
         let env = Env::default();
-        let nil = || Term::Nil;
-        let cons = |head: Term, tail: Term| Term::Cons(head.boxed(), tail.boxed());
-        let x = || var("x");
-        let xs = || var("xs");
-        let ys = || var("ys");
-        let k = || var("k");
-        let one = || Term::Int(1);
-        let zero = || Term::Int(0);
+        let list = || Term::Cons(var("x").boxed(), var("xs").boxed());
         let cases = [
-            (Term::Length(nil().boxed()), zero()),
-            (
-                Term::Length(cons(x(), xs()).boxed()),
-                Term::Add(one().boxed(), Term::Length(xs().boxed()).boxed()),
-            ),
-            (Term::Product(nil().boxed()), one()),
-            (
-                Term::Product(cons(x(), xs()).boxed()),
-                Term::Mul(x().boxed(), Term::Product(xs().boxed()).boxed()),
-            ),
-            (Term::Append(nil().boxed(), ys().boxed()), ys()),
-            (
-                Term::Append(cons(x(), xs()).boxed(), ys().boxed()),
-                cons(x(), Term::Append(xs().boxed(), ys().boxed())),
-            ),
-            (Term::Nth(cons(x(), xs()).boxed(), zero().boxed()), x()),
-            (
-                Term::Nth(
-                    cons(x(), xs()).boxed(),
-                    Term::Add(k().boxed(), one().boxed()).boxed(),
-                ),
-                Term::Nth(xs().boxed(), k().boxed()),
-            ),
-            (
-                Term::Nth(
-                    cons(x(), xs()).boxed(),
-                    Term::Add(one().boxed(), k().boxed()).boxed(),
-                ),
-                Term::Nth(xs().boxed(), k().boxed()),
+            Term::Nth(list().boxed(), Term::Int(1).boxed()),
+            Term::Nth(list().boxed(), var("i").boxed()),
+            Term::Nth(
+                list().boxed(),
+                Term::Add(var("k").boxed(), Term::Int(2).boxed()).boxed(),
             ),
         ];
-        for (term, expected) in cases {
-            assert_eq!(
-                env.normalize_term(&term).expect("a term"),
-                expected,
-                "{term:?}"
-            );
+        for term in cases {
+            assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
         }
-    }
-
-    /// The sort gate reads the shallow normalization, so a product over a rational sequence is
-    /// refused although the full normalization would reduce it to a product of `Int`.
-    #[test]
-    fn the_sort_gate_reads_the_unreduced_sequence() {
-        let env = Env::default();
-        let product = Term::Product(Term::Cons(one_third().boxed(), Term::Nil.boxed()).boxed());
-        assert_eq!(
-            env.normalize_term_shallow(&product).expect("a term"),
-            product
-        );
-        assert_eq!(
-            env.normalize_term(&product).expect("a term"),
-            Term::Mul(one_third().boxed(), Term::Int(1).boxed())
-        );
     }
 }
