@@ -21,8 +21,8 @@ use crate::seq::perm::Perm_product;
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
-# The trusted addition is the structural law `Seq_induction` and the three `Perm` laws below; every
-# other sequence law this file states is a lemma.
+# The trusted addition is the structural law `Seq_induction`, the head law `All_irreducible_cons`
+# and the four `Perm` laws below; every other sequence law this file states is a lemma.
 def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
@@ -36,8 +36,8 @@ axiom Seq_induction(P/1) :
     all xs in Seq Int: P(xs)
 
 # `Perm` is uninterpreted, and its four laws name no constructor: none adds a head to a permutation,
-# splits one at an element, or carries a `Range` predicate across it, and `Seq_induction` builds no
-# `Perm` fact. So these three laws are taken as true, and no other `Perm` law is.
+# splits one at an element, carries a `Range` predicate across it, or moves an equality into it, and
+# `Seq_induction` builds no `Perm` fact. So these four laws are taken as true.
 axiom Perm_cons :
   all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))
 
