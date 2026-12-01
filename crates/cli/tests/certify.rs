@@ -166,6 +166,27 @@ fn a_core_file_pays_nothing_for_the_trusted_base() {
     assert!(!module.contains("\naxiom "), "{module}");
 }
 
+/// An `axiom` declaration is emitted with the marker its line names, as every other declaration is:
+/// the runner reads a Lean refusal back through the nearest marker, so a missing one moves the site
+/// to the certificate's own file or to a declaration above it.
+#[test]
+fn an_emitted_axiom_carries_the_marker_of_its_line() {
+    let file = harness::tree("machinery/axiom.ledger");
+    let scratch = Scratch::new("axiom-marker");
+    let out = scratch.join("out");
+    let (code, text) = run(&["certify", &file, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let tree = emitted(&out);
+    let axiom = tree
+        .get("axiom.lean")
+        .unwrap_or_else(|| panic!("the file writes axiom.lean: {:?}", tree.keys()));
+    let axiom = String::from_utf8_lossy(axiom);
+    assert!(
+        axiom.contains(&format!("--@ {file}:7:0\naxiom Short_holds")),
+        "the axiom carries the marker of its line: {axiom}"
+    );
+}
+
 /// The group toy tree certifies: Lean takes the carrier's abbreviation, the module its `from:`
 /// clauses name, and the imported laws as axioms, and the audit then names both backends and the
 /// carrier. The nested products are written with the parentheses Lean's application needs.

@@ -211,6 +211,31 @@ fn a_refused_carrier_is_not_audited() {
     );
 }
 
+/// An axiom the replay refuses is not a statement the file has, so no trust line names it: the line
+/// would claim the tree assumes a statement it never admitted.
+#[test]
+fn a_refused_axiom_is_not_audited() {
+    let scratch =
+        std::env::temp_dir().join(format!("ledger-audit-refused-axiom-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let file = scratch.join("refused.ledger");
+    std::fs::write(&file, "axiom Nothing_holds : all z in Nothing: Short(z)\n")
+        .expect("an axiom whose statement names an undeclared sort");
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", "--audit", &path]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("FAIL lemma Nothing_holds"),
+        "the axiom is refused: {text}"
+    );
+    assert!(
+        !text.contains("audit axiom"),
+        "a refused axiom is not audited: {text}"
+    );
+}
+
 /// Two declarations of one carrier leave one carrier: the duplicate is refused, so only the accepted
 /// declaration is audited.
 #[test]

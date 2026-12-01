@@ -501,7 +501,7 @@ fn scan_lines(text: &str) -> SourceLines {
                     .collect(),
             )
         };
-        if let Some(name) = header("lemma") {
+        if let Some(name) = header("lemma").or_else(|| header("axiom")) {
             lines.headers.insert(name.clone(), number);
             lines.steps.insert(name.clone(), BTreeMap::new());
             lemma = Some(name);

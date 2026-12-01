@@ -82,11 +82,13 @@ pub fn print(
             && let Decl::Lemma(lemma) = declaration
         {
             if matches!(lemma.body, LemmaBody::Axiom) {
-                println!(
-                    "{file}: audit axiom {}: {}",
-                    lemma.name,
-                    primitives::Trust::Unbacked
-                );
+                if report.result.is_ok() {
+                    println!(
+                        "{file}: audit axiom {}: {}",
+                        lemma.name,
+                        primitives::trust(primitives::Kind::Axiom, None)
+                    );
+                }
                 continue;
             }
             // The backends that accepted the lemma; a replay refusal is not a certify refusal.

@@ -96,19 +96,19 @@ impl Primitive {
     }
 }
 
-/// A name a file adds to the enum: a symbol, a predicate, or an import, which reads no sort.
+/// A name a file adds to the enum: a symbol, a predicate, an import or an `axiom`.
 pub struct Declared {
     pub id: Name,
     pub kind: Kind,
-    /// The sorts a use must match, the result last; empty for an import.
+    /// The sorts a use must match, the result last; empty for an import or an `axiom`.
     pub sorts: Vec<Sort>,
     /// The Lean definition a `from:` clause names, when the declaration is backed by one.
     pub from: Option<ast::Source>,
 }
 
-/// Where a declared name's meaning comes from, which `primitives --certify` counts apart: a symbol
-/// or predicate nothing defines, one a `from:` clause backs with a Lean definition, and a statement
-/// another system is trusted for.
+/// Where a declared name's meaning comes from, which `primitives --certify` counts apart: a symbol,
+/// predicate or `axiom` nothing defines, one a `from:` clause backs with a Lean definition, and a
+/// statement another system is trusted for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trust {
     Unbacked,
@@ -129,14 +129,14 @@ impl Display for Trust {
 impl Declared {
     /// What the name's meaning rests on. An import is attributed whatever it says; a symbol, a
     /// predicate or a carrier is backed when a `from:` clause names its definition, and unbacked
-    /// otherwise.
+    /// otherwise; an `axiom` is unbacked, since no clause of its own backs it.
     pub fn trust(&self) -> Trust {
         trust(self.kind, self.from.as_ref())
     }
 }
 
 /// What a declared name's meaning rests on, by the kind it is and the `from:` clause it carries:
-/// the one rule `Declared::trust` and the audit of a carrier both read.
+/// the one rule `Declared::trust`, the audit of a carrier and the audit of an `axiom` all read.
 pub fn trust(kind: Kind, from: Option<&ast::Source>) -> Trust {
     match kind {
         Kind::Imported => Trust::Attributed,
@@ -202,8 +202,8 @@ pub fn read_by(proof: &Proof) -> BTreeSet<PrimitiveId> {
 }
 
 /// The primitives a lemma stands on: what its own proof reads, and through a citation what the cited
-/// lemma stands on, to the end of the chain. An import stands on itself, and a premise stops at the
-/// lemma that declares it, so only a lemma with no primitive here and no premise is empty.
+/// lemma stands on, to the end of the chain. An import or an `axiom` stands on itself, and a premise
+/// stops at the lemma that declares it, so only a lemma with no primitive here and no premise is empty.
 pub fn stood_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> BTreeSet<PrimitiveId> {
     let mut read = BTreeSet::new();
     let mut seen = BTreeSet::new();
