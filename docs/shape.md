@@ -337,30 +337,39 @@ They are unbacked: no sequence term counts occurrences, so `certify` translates 
 
 #### The factorization axioms
 
-`std/int/factorization.ledger` states FTA over `Seq Int` and declares the sequence and
-permutation laws the proof needs. Each is generic over `Seq Int`, true of Lean's `List`, and
-names no FTA statement;
+`std/int/factorization.ledger` states FTA over `Seq Int` and trusts thirteen `axiom`
+declarations: eight sequence and `Range` laws, four `Perm` laws, and one number-theoretic law. None
+names FTA.
 
-| axiom | states |
-| --- | --- |
-| `Product_append` | `product(append(xs, ys)) = product(xs) * product(ys)` |
-| `Perm_cons` | `Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))` |
-| `Perm_split` | an element of `xs` moves to the front: `Perm(xs, cons(p, append(as, bs)))` |
-| `Perm_eq` | `xs = ys => Perm(xs, ys)` |
-| `Perm_preserves` | `Perm` carries `All_positive` and `All_irreducible` |
-| `Seq_cases` | `xs = nil` or `xs = cons(p, ys)` |
-| `Product_of_irreducibles` | a product of positive irreducibles is `1` only for `nil`, and above `1` otherwise |
-| `Nonempty_range_of_product` | `1 < product(xs)` puts `0` in `Range(length(xs))` |
-| `All_irreducible_cons` | `Irreducible(a)` and `All_irreducible(xs)` give `All_irreducible(cons(a, xs))` |
-| `All_irreducible_tail` | `All_irreducible(cons(a, xs))` gives `All_irreducible(xs)` |
-| `All_positive_tail` | `All_positive(cons(a, xs))` gives `All_positive(xs)` |
-| `All_irreducible_append` | `All_irreducible` is closed under `append` |
-| `Irreducible_divides_product` | an irreducible dividing a product is one of its factors, up to sign |
+| axiom | class | states |
+| --- | --- | --- |
+| `Product_append` | sequence | `product(append(xs, ys)) = product(xs) * product(ys)` |
+| `Seq_cases` | sequence | `xs = nil` or `xs = cons(p, ys)` |
+| `Nonempty_range_of_product` | sequence | `1 < product(xs)` puts `0` in `Range(length(xs))` |
+| `Product_of_irreducibles` | sequence | a product of positive irreducibles is `1` only for `nil`, and above `1` otherwise |
+| `All_irreducible_cons` | sequence | `Irreducible(a)` and `All_irreducible(xs)` give `All_irreducible(cons(a, xs))` |
+| `All_irreducible_tail` | sequence | `All_irreducible(cons(a, xs))` gives `All_irreducible(xs)` |
+| `All_positive_tail` | sequence | `All_positive(cons(a, xs))` gives `All_positive(xs)` |
+| `All_irreducible_append` | sequence | `All_irreducible` is closed under `append` |
+| `Perm_cons` | `Perm` | `Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))` |
+| `Perm_split` | `Perm` | an element of `xs` moves to the front: `Perm(xs, cons(p, append(as, bs)))` |
+| `Perm_eq` | `Perm` | `xs = ys => Perm(xs, ys)` |
+| `Perm_preserves` | `Perm` | `Perm` carries `All_positive` and `All_irreducible` |
+| `Irreducible_divides_product` | number theory | an irreducible dividing a product is one of its factors, up to sign |
+
+`Irreducible_divides_product` is Euclid for a list of irreducibles: `Prime_iff_irreducible` and
+`Euclid` give the two-factor form and the axiom is that form's induction over the list, so the
+matching-factor step of `FTA_uniqueness` is trusted. `docs/plan/finite.md` §4 authorizes four `Perm`
+laws; the four further ones above, the eight sequence laws and `Irreducible_divides_product` are
+trusted past it.
 
 The kernel normalizes a statement before a rule reads it, and a rule that substitutes a term does
 not normalize the instance it builds. A constructor substituted under `length`, `nth` or `product`
-therefore never meets the normalized statement, so the `cons`, tail, `append` and non-emptiness
-laws above are the forms that gap is closed with. `FTA_uniqueness` carries `All_positive(xs)` and
+therefore never meets the normalized statement: no step can state `product(cons(1, xs)) = n`,
+because it normalizes to `1 * product(xs) = n`, and `eq_subst` builds the unnormalized form and
+compares it structurally. The `cons`, tail, `append` and non-emptiness laws above are the forms
+that gap is closed with, and reducing them to checked lemmas needs the kernel to normalize the
+instance a rule builds. `FTA_uniqueness` carries `All_positive(xs)` and
 `All_positive(ys)`: `[2, -3]` and `[-2, 3]` are two irreducible factorizations of `-6` that are
 not `Perm`, so the theorem holds for the positive sequences and a negative product moves one sign
 into one factor.

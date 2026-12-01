@@ -17,10 +17,8 @@ use crate::seq::perm::Perm_product;
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
-# The sequence laws below are the trusted addition, generic over `Seq Int` and true of Lean's
-# `List`: `product` distributes over `append`, `Perm` commutes with `cons`, an element moves to the
-# front, a sequence is `nil` or a `cons`, an irreducible dividing a product is one of the factors up
-# to sign, and a product of positive irreducibles is one only when the sequence is empty.
+# The laws below are the trusted addition: twelve sequence and `Perm` laws generic over `Seq Int`,
+# and `Irreducible_divides_product`, Euclid for a list of irreducibles up to sign.
 def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))

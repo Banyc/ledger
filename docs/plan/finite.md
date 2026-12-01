@@ -18,7 +18,7 @@ term    := ... | "nil" | "cons" term "," term
 ```
 
 - `Seq T` is the sort of finite sequences of `T`; `Seq T` is also the set constant
-  a quantifier ranges over: `all xs in Seq Z: ...` ranges over every finite
+  a quantifier ranges over: `all xs in Seq Int: ...` ranges over every finite
   sequence of integers, including `nil`.
 - `nil` is `Seq ?T`; `cons(t, xs)` is `Seq T` when `t : T` and `xs : Seq T`.
 - `product(xs)` is `Int` only for `xs : Seq Int`.
@@ -108,7 +108,7 @@ sequence terms without a recursive count. The statement is:
 
 ```
 theorem FTA_uniqueness:
-  all xs in Seq Z: all ys in Seq Z:
+  all xs in Seq Int: all ys in Seq Int:
     All_positive(xs) && All_positive(ys) &&
     All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys)
       => Perm(xs, ys)
@@ -125,16 +125,18 @@ the argument. `append` supplies the concatenation in the existence proof and the
 reassembly in uniqueness. Up to signs, the same statement holds for negative `n`
 by moving one sign into one factor.
 
-The thirteen further axiom declarations in `std/int/factorization.ledger` state the
-sequence laws the proof cites — `Product_append`, `Perm_cons`, `Perm_split`,
-`Perm_eq`, `Perm_preserves`, `Seq_cases`, `Product_of_irreducibles`,
-`Nonempty_range_of_product`, `All_irreducible_cons`, `All_irreducible_tail`,
-`All_positive_tail`, `All_irreducible_append` and `Irreducible_divides_product`.
-Each is generic over `Seq Int`, true of Lean's `List`, names no FTA statement, and
-is recorded in `docs/shape.md` §2.5. The kernel substitutes a term into a
+`std/int/factorization.ledger` trusts thirteen further `axiom` declarations, recorded
+in `docs/shape.md` §2.5: eight sequence and `Range` laws — `Product_append`,
+`Seq_cases`, `Nonempty_range_of_product`, `Product_of_irreducibles`,
+`All_irreducible_cons`, `All_irreducible_tail`, `All_positive_tail`,
+`All_irreducible_append`; the four further `Perm` laws `Perm_cons`, `Perm_split`,
+`Perm_eq` and `Perm_preserves`, past the four above; and
+`Irreducible_divides_product`, Euclid for a list of irreducibles, which is the
+matching-factor step uniqueness turns on. The kernel substitutes a term into a
 normalized statement without normalizing the result, so a constructor under
-`length`, `nth` or `product` never meets the statement it should; these forms are
-where that gap is closed.
+`length`, `nth` or `product` never meets the statement it should; the sequence
+laws above are where that gap is closed, and reducing any of the thirteen to a
+checked lemma needs the kernel to normalize a rule's substitution instance.
 
 ## 5. Size of `Z/nZ`
 
@@ -179,13 +181,14 @@ is not needed and is not part of this plan.
 
 - F1 adds terms, not rules. It adds no assumption.
 - `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
-- The four `Perm` axiom declarations are the trusted addition and are recorded in
-  `docs/shape.md` §2.5.
-- The thirteen `axiom` declarations in `std/int/factorization.ledger` are the F4
-  trusted addition, recorded in `docs/shape.md` §2.5. Each is a sequence or
-  permutation law, not an FTA statement.
-- `product` itself has no laws until F3 proves them from `cons`; it is a term
-  constructor, not an axiom.
+- The four `Perm` axiom declarations of §4 are the trusted addition and are
+  recorded in `docs/shape.md` §2.5.
+- `std/int/factorization.ledger` trusts four further `Perm` laws, eight sequence
+  laws and `Irreducible_divides_product`, recorded in `docs/shape.md` §2.5: an
+  expansion past the four `Perm` laws of §4, whose reduction to checked lemmas
+  needs the kernel to normalize a rule's substitution instance.
+- `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
+  are its two trusted laws.
 
 ## 8. Gates
 
