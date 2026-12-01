@@ -250,17 +250,18 @@ that. So it is part of the trusted base, and it may be declared only in a file w
 declared anywhere else is refused.
 A `predicate` is that kind and not one of its own: the kind already says *trusted to denote*, so
 `predicate Short : Complex` is a `symbol`-kind primitive trusted to denote a relation of its
-argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a theorem whose
-statement this language cannot formulate — `Short(s)` is the statement, and an `import` in that
-directory attributes the proof.
+argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a
+theorem whose statement this language cannot formulate — `Short(s)` is the statement, and an
+`import` in that directory attributes the proof.
 
 An `imported` is the last kind, and it is a `lemma` whose tail is a `source:` clause rather than a
 `proof:` block: the statement is attributed to another system instead of derived here, and nothing
-in this tree justifies it. Its id is the name it was declared under, so it is cited like any lemma —
-`by Euler_product()` — and it is confined to `assumptions/` or `std/mathlib/` by the same check as a symbol. Its
-statement may be a predicate's application: `lemma Short_forms: prove: Short(i)` attributes the
-proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
-an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
+in this tree justifies it. Its id is the name it was declared under, so it is cited like any
+lemma — `by Euler_product()` — and it is confined to `assumptions/` or `std/mathlib/` by the
+same check as a symbol. Its statement may be a predicate's application: `lemma Short_forms: prove:
+Short(i)` attributes the proof of that statement and nothing else. An axiom is a claim `ledger`
+makes on its own authority; an import is one it attributes, so the two are different kinds and the
+audit keeps their ids apart.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier and import
 those files declare, since a list that stops at the enum would leave out the kinds a file adds. A
 `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or type it
