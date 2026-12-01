@@ -213,7 +213,7 @@ element rather than for `!(a = {})`, because an element is what an elimination h
 
 ### 2.5 What the language cannot derive: the trusted base
 
-A primitive is a named thing with an id and a kind. Two of the four kinds are held as one value of
+A primitive is a named thing with an id and a kind. Two of the five kinds are held as one value of
 a closed enum in `kernel/src/primitives`: that enum is the only list of the built-in ones,
 `ledger primitives` prints it, and §10 has one row per id. Every built-in primitive is one of two
 kinds, and the kind is part of the enum:
@@ -234,7 +234,7 @@ premises a decision is asked about, are written by the user.
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one.
 
-An `opaque` declares a carrier, and it is the `symbol` kind: trusted to denote the Lean type its
+An `opaque` declares a carrier, and it is a kind of its own: trusted to denote the Lean type its
 `from:` names, or an unbacked type when it names none. Its name is a sort a signature may take and
 the set constant its members belong to, so a `symbol` over it applies exactly as over a number
 sort. It may be declared only under `assumptions/` or `std/mathlib/`, by the same check as a symbol,
@@ -248,21 +248,21 @@ function of exactly the signature it is declared with, and nothing in the tree j
 is part of the trusted base, and it may be declared only in a file whose path has an `assumptions/`
 or `std/mathlib/` component — the directory is the whole of the rule, and a symbol declared anywhere
 else is refused.
-A `predicate` is that kind and not a fifth one: the kind already says *trusted to denote*, so
+A `predicate` is that kind and not one of its own: the kind already says *trusted to denote*, so
 `predicate Short : Complex` is a `symbol`-kind primitive trusted to denote a relation of its
 argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a theorem whose
 statement this language cannot formulate — `Short(s)` is the statement, and an `import` in that
 directory attributes the proof.
 
-An `imported` is the fourth kind, and it is a `lemma` whose tail is a `source:` clause rather than a
+An `imported` is the last kind, and it is a `lemma` whose tail is a `source:` clause rather than a
 `proof:` block: the statement is attributed to another system instead of derived here, and nothing
 in this tree justifies it. Its id is the name it was declared under, so it is cited like any lemma —
 `by Euler_product()` — and it is confined to `assumptions/` or `std/mathlib/` by the same check as a symbol. Its
 statement may be a predicate's application: `lemma Short_forms: prove: Short(i)` attributes the
 proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
-`ledger primitives <files...>` prints the enum and then every symbol, predicate and import those
-files declare, since a list that stops at the enum would leave out the kinds a file adds. A
+`ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier and import
+those files declare, since a list that stops at the enum would leave out the kinds a file adds. A
 `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or type it
 abbreviates: the
 emitted `abbrev` is checked against that definition rather than taken as an axiom. The system must
@@ -524,7 +524,7 @@ verb reaches is a file every verb reaches.
 | `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing` | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger certify <files...> [--emit-lean <dir>] [--lean-root <dir>] [--audit] [--core]` | elaborate each declaration to Lean, resolve the `use` bindings and `from:` clauses, and run the kernel on the emitted tree; `--emit-lean` writes only, `--audit` prints `backend: check, certify`, `--core` is version two and refused | `0` the kernel accepts, `1` a refusal, `2` unreadable/unparsable or a pin the run cannot find |
-| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate` and import it declares: a symbol or predicate with its signature as the sorts it reads, an import with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
+| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate`, carrier and import it declares: a symbol or predicate with its signature as the sorts it reads, a carrier with its set constant and its own `opaque` kind, an import with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
@@ -536,8 +536,8 @@ verb reaches is a file every verb reaches.
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
 output of this verb. `ledger primitives` reads the primitive enum the same way, so the four
 built-in primitives have one list and this verb prints it rather than restating it. A `symbol`, a
-`predicate` and an import are not in that enum — a file declares them — so `files` is read and each
-is printed beside the enum, the import's id being the name it was declared under.
+`predicate`, a carrier and an import are not in that enum — a file declares them — so `files` is read
+and each is printed beside the enum, the import's id being the name it was declared under.
 
 ## 8. What the build refuses
 
@@ -623,7 +623,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
-| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols and predicates are printed beside it, and §2.5 and §10 are the enum |
+| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
 | `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
@@ -664,8 +664,8 @@ fail — so the correspondence is a test, not care on the next edit.
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
-`symbol`, a `predicate` and an `imported` are kinds a file supplies and not values of the enum, so
-the verb prints them only when a file supplies them, and the table keeps its four rows. An audit
+`symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not values of the
+enum, so the verb prints them only when a file supplies them, and the table keeps its four rows. An audit
 line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on` walks
 the chain and the import's id is the name it was declared under. An audit line never names a symbol
 or a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
