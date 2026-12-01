@@ -1046,7 +1046,7 @@ mod tests {
     #[test]
     fn a_builtin_predicate_emits_no_declaration() {
         let read = Read {
-            path: PathBuf::from("tests/machinery/perm.ledger"),
+            path: PathBuf::from("std/seq/perm.ledger"),
             declarations: Vec::new(),
             lines: SourceLines::default(),
         };
