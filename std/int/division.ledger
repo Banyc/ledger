@@ -178,3 +178,12 @@ lemma Division_negative_unique(a, b, q, r, q2, r2):
     13. r2 = r by and_elim_r(11)
     14. q2 = q by ring(12)
     15. q2 = q && r2 = r by and_intro(14, 13)
+
+# Checked instance: 7 by 2.
+example:
+  given 1: 0 < 2
+  prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < 2 && 7 = 2 * q + r
+  proof:
+    2. some q in Z: some r in Z: (0 < r || 0 = r) && r < 2 && 7 = 2 * q + r by Division(1, a = 7, b = 2)
+
+# Edge case: b = 0 fails 0 < b; b < 0 is Division_negative.

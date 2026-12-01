@@ -41,3 +41,13 @@ lemma Subset_trans(A, B, C):
       5. x in B by all_elim(1, 4) [x]
       6. x in C by all_elim(2, 5) [x]
       end
+
+# Checked instance at A = {n in Z: n = 0}.
+example: prove: all x in {n in Z: n = 0}: x in {n in Z: n = 0}
+proof:
+  1. all x in {n in Z: n = 0}: x in {n in Z: n = 0} by all_intro
+    2. x in {n in Z: n = 0} by intro
+    3. x in {n in Z: n = 0} by hypothesis(2)
+    end
+
+# Counterexample: {0} <= {0, 1}, but not the reverse.

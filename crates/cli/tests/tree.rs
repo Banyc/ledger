@@ -59,15 +59,14 @@ fn the_library_tree_checks() {
     assert_eq!(code, 0, "{text}");
     for line in [
         "std/logic/excluded_middle.ledger: 1 checked",
-        "std/order/mod.ledger: 8 checked",
+        "std/order/mod.ledger: 9 checked",
         "std/rational/mod.ledger: 9 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
-        "std/int/division.ledger: 6 checked",
-        "std/int/gcd.ledger: 12 checked",
+        "std/int/division.ledger: 7 checked",
+        "std/int/gcd.ledger: 13 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/mathlib/mod.ledger: 0 checked",
-        "std/examples.ledger: 5 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }

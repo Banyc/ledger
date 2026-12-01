@@ -398,3 +398,10 @@ lemma Gcd_is_a_combination(a, b):
           end
         end
       end
+
+# Checked instance: the gcd of 12 and 18.
+example: prove: some d in Z: some m in Z: some n in Z: (0 < d || 0 = d) && d = m * 12 + n * 18 && Is_gcd(12, 18, d)
+proof:
+  1. some d in Z: some m in Z: some n in Z: (0 < d || 0 = d) && d = m * 12 + n * 18 && Is_gcd(12, 18, d) by Gcd_is_a_combination(a = 12, b = 18)
+
+# Edge case: 0, 0 gives d = 0, and no positive combination exists.
