@@ -624,6 +624,8 @@ fn the_sequence_translation_certifies_under_the_pinned_lean() {
         &file.display().to_string(),
         "--emit-lean",
         &out.display().to_string(),
+        "--lean-root",
+        &pin(),
     ]);
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
