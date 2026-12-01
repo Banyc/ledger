@@ -162,6 +162,50 @@ fn the_audit_names_the_carrier_and_every_imported_law() {
     );
 }
 
+/// A carrier the replay refuses is not a declaration the file has, so no trust line names it: the
+/// exit status is not enough, since the line would claim a provenance the file never gained.
+#[test]
+fn a_refused_carrier_is_not_audited() {
+    let file = harness::tree("refusals/opaque_outside.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("FAIL opaque Group"),
+        "the carrier is refused: {text}"
+    );
+    assert!(
+        !text.contains("audit opaque"),
+        "a refused carrier is not audited: {text}"
+    );
+}
+
+/// Two declarations of one carrier leave one carrier: the duplicate is refused, so only the accepted
+/// declaration is audited.
+#[test]
+fn a_duplicate_carrier_is_audited_once() {
+    let scratch =
+        std::env::temp_dir().join(format!("ledger-audit-duplicate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let file = scratch.join("assumptions/duplicate.ledger");
+    std::fs::create_dir_all(file.parent().expect("the trusted base directory"))
+        .expect("a scratch directory");
+    std::fs::write(
+        &file,
+        "opaque Group : Type from: lean:Algebra.Group\n\
+         opaque Group : Type from: lean:Algebra.Group\n",
+    )
+    .expect("a file the replay refuses twice");
+    let (code, text) = run(&["check", "--audit", &file.display().to_string()]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 1, "{text}");
+    assert_eq!(
+        text.matches("audit opaque Group: backed: lean:Algebra.Group")
+            .count(),
+        1,
+        "one carrier, one line: {text}"
+    );
+}
+
 /// A carrier with no `from:` clause is `unbacked` in the audit, as `primitives --certify` counts
 /// it: the audit never reads an unbacked carrier as a proved one.
 #[test]

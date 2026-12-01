@@ -95,7 +95,10 @@ pub fn print(
                 stands_on(lemma, &lemmas, level, &accepted)
             );
         }
+        // A trust line names a declaration the file has: a refused carrier is not in the file, so
+        // it is not audited, where a refused lemma still says `backend: nothing`.
         if audit.is_some()
+            && report.result.is_ok()
             && let Decl::Opaque(opaque) = declaration
         {
             let from = opaque.from.as_ref();
