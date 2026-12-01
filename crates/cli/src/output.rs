@@ -41,7 +41,7 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
         .collect()
 }
 
-/// Print one line per declaration; the return value says whether anything was refused.
+/// Print one line per declaration, an audit line per lemma and per accepted carrier, and whether it was refused.
 pub fn print(
     file: &str,
     reports: &[Report],
@@ -95,8 +95,6 @@ pub fn print(
                 stands_on(lemma, &lemmas, level, &accepted)
             );
         }
-        // A trust line names a declaration the file has: a refused carrier is not in the file, so
-        // it is not audited, where a refused lemma still says `backend: nothing`.
         if audit.is_some()
             && report.result.is_ok()
             && let Decl::Opaque(opaque) = declaration
