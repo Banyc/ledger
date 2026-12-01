@@ -213,10 +213,10 @@ element rather than for `!(a = {})`, because an element is what an elimination h
 
 ### 2.5 What the language cannot derive: the trusted base
 
-A primitive is a named thing with an id and a kind. Two of the five kinds are held as one value of
-a closed enum in `kernel/src/primitives`: that enum is the only list of the built-in ones,
-`ledger primitives` prints it, and §10 has one row per id. Every built-in primitive is one of two
-kinds, and the kind is part of the enum:
+A primitive is a named thing with an id and a kind. The built-in ones are the values of one closed
+enum in `kernel/src/primitives`: it is the only list of them, `ledger primitives` prints it, and
+§10 has one row per id. The kind is a closed enum of its own, five values wide — `decision`,
+`axiom`, `symbol`, `opaque` and `imported` — and every built-in primitive is one of the first two:
 
 | id | kind | sorts it reads | claim |
 | --- | --- | --- | --- |
@@ -243,11 +243,11 @@ and `primitives` counts it as backed or unbacked.
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.
 
-A `symbol` is the third kind, and a file's rather than the enum's: it is trusted to denote a
-function of exactly the signature it is declared with, and nothing in the tree justifies that. So it
-is part of the trusted base, and it may be declared only in a file whose path has an `assumptions/`
-or `std/mathlib/` component — the directory is the whole of the rule, and a symbol declared anywhere
-else is refused.
+A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
+denote a function of exactly the signature it is declared with, and nothing in the tree justifies
+that. So it is part of the trusted base, and it may be declared only in a file whose path has an
+`assumptions/` or `std/mathlib/` component — the directory is the whole of the rule, and a symbol
+declared anywhere else is refused.
 A `predicate` is that kind and not one of its own: the kind already says *trusted to denote*, so
 `predicate Short : Complex` is a `symbol`-kind primitive trusted to denote a relation of its
 argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a theorem whose
@@ -663,8 +663,9 @@ fail — so the correspondence is a test, not care on the next edit.
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
-`symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not values of the
-enum, so the verb prints them only when a file supplies them, and the table keeps its four rows. An
+`symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not ids of the
+built-in list, so the verb prints them only when a file supplies them, and the table keeps its four
+rows. An
 audit line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on`
 walks the chain and the import's id is the name it was declared under. An audit line never names a symbol
 or a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
