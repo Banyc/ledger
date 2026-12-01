@@ -516,7 +516,6 @@ fn sort_of_unrecorded(
         Term::Imag(_) => Sort::Complex,
         Term::Var(name) => match scope.sort(name) {
             Some(sort) => sort.clone(),
-            None if env.is_carrier(name) => set_constant(name),
             None => return Err(format!("{name} is not in scope")),
         },
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
