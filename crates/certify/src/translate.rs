@@ -141,14 +141,7 @@ impl<'a> Ctx<'a> {
                 let mut text = self.spell(name);
                 for argument in args {
                     let sort = self.own(argument)?;
-                    let rendered = self.term(argument, &sort)?;
-                    // Lean's application is left-associative, so an argument that is itself an
-                    // application or a `𝒫` term is written in parentheses.
-                    if matches!(argument, Term::Apply(..) | Term::Power(_)) {
-                        text.push_str(&format!(" ({rendered})"));
-                    } else {
-                        text.push_str(&format!(" {rendered}"));
-                    }
+                    text.push_str(&self.argument(argument, &sort)?);
                 }
                 text
             }
@@ -205,6 +198,16 @@ impl<'a> Ctx<'a> {
                 let body = self.formula(&bind.body)?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
+        })
+    }
+
+    /// An argument at the sort the elaboration gave it, with the grouping Lean's left-associative
+    /// application needs: a nested application or a `𝒫` term is an argument only in parentheses.
+    fn argument(&mut self, argument: &Term, at: &Sort) -> Result<String, String> {
+        let rendered = self.term(argument, at)?;
+        Ok(match argument {
+            Term::Apply(..) | Term::Power(_) => format!(" ({rendered})"),
+            _ => format!(" {rendered}"),
         })
     }
 
@@ -313,7 +316,7 @@ impl<'a> Ctx<'a> {
                         self.collected
                             .applied(self.sorts, name, position, arity, &sort)?;
                     }
-                    text.push_str(&format!(" {}", self.term(argument, &sort)?));
+                    text.push_str(&self.argument(argument, &sort)?);
                 }
                 Ok(text)
             }
@@ -607,11 +610,13 @@ mod tests {
     }
 
     /// Lean's application is left-associative, so an argument that is itself an application is
-    /// written in parentheses: `f (f x)` is `f` of `f x`, and `f f x` is `f` of `f`.
+    /// written in parentheses: `f (f x)` is `f` of `f x`, and `f f x` is `f` of `f`. A predicate is
+    /// a Lean application too, so `P f x` is `P` of `f`.
     #[test]
     fn a_nested_application_is_parenthesised() {
         let nested = Term::Apply("f".to_owned(), vec![f(var("x"))]);
         assert_eq!(text(&eq(nested, var("x")), &[("x", int())]), "f (f x) = x");
+        assert_eq!(text(&p(f(var("x"))), &[("x", int())]), "P (f x)");
     }
 
     #[test]
