@@ -111,12 +111,12 @@ names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` stat
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
 the last are the arguments and the last is the result, and every one of them is a number sort,
-`Any`, or a declared carrier: `zeta` is over the numbers, `symbol f : Any -> Int` takes an opaque value and returns an
-integer. An application sorts **exactly** against the signature: the tower widens an operator's
-operands and never a symbol's argument, so `zeta(1)` is refused rather than read as `zeta(1/1)`, and
-the refusal names the position the wrong
-argument sits in. Nothing unfolds a symbol — it is not a macro but a name whose only content is its
-signature — and every substitution and rename reaches its arguments the way it reaches a call's.
+`Any`, or a declared carrier: `zeta` is over the numbers, `symbol f : Any -> Int` takes an opaque
+value and returns an integer. An application sorts **exactly** against the signature: the tower
+widens an operator's operands and never a symbol's argument, so `zeta(1)` is refused rather than read
+as `zeta(1/1)`, and the refusal names the position the wrong argument sits in. Nothing unfolds a
+symbol — it is not a macro but a name whose only content is its signature — and every substitution
+and rename reaches its arguments the way it reaches a call's.
 
 ### 2.3 Formulas
 
@@ -186,10 +186,10 @@ Only the literals their scalar reads and the verdict they offer over `Complex` t
 Neither reads `Real` or `Any`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, so a
 constraint whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort
 for stating, not deciding`, and one over `Any` with `arith does not read Any: an opaque sort is for
-stating, not deciding`, `rat_arith` saying the same of itself in each case. A declared carrier is refused by the same
-check, `<rule> does not read Group: an opaque sort is for stating, not deciding`. `Real` exists so that
-analysis can be *stated*; a decision procedure over reals is a separate claim this design has not
-made.
+stating, not deciding`, `rat_arith` saying the same of itself in each case. A declared carrier is
+refused by the same check, `<rule> does not read Group: an opaque sort is for stating, not deciding`.
+`Real` exists so that analysis can be *stated*; a decision procedure over reals is a separate claim
+this design has not made.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
 polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
@@ -264,12 +264,11 @@ an import is one it attributes, so the two are different kinds and the audit kee
 `ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier and import
 those files declare, since a list that stops at the enum would leave out the kinds a file adds. A
 `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or type it
-abbreviates: the
-emitted `abbrev` is checked against that definition rather than taken as an axiom. The system must
-be `lean`, the identifier a module and a constant, and `certify` resolves the module's `.olean` under
-`--lean-root`. An unbacked name is emitted as an axiom and the audit prints it as `unbacked`; a
-backed one prints `backed` with the constant. A theorem cannot back a name, because its type is a
-proposition and the abbreviation's annotation is its type.
+abbreviates: the emitted `abbrev` is checked against that definition rather than taken as an axiom.
+The system must be `lean`, the identifier a module and a constant, and `certify` resolves the
+module's `.olean` under `--lean-root`. An unbacked name is emitted as an axiom and the audit prints
+it as `unbacked`; a backed one prints `backed` with the constant. A theorem cannot back a name,
+because its type is a proposition and the abbreviation's annotation is its type.
 
 Reading — parsing, printing, and the check that a script is a script — is trusted too, and is not a
 primitive: reading is not a fact about numbers or sets, so no `.ledger` file can justify it, and no
@@ -536,8 +535,8 @@ verb reaches is a file every verb reaches.
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
 output of this verb. `ledger primitives` reads the primitive enum the same way, so the four
 built-in primitives have one list and this verb prints it rather than restating it. A `symbol`, a
-`predicate`, a carrier and an import are not in that enum — a file declares them — so `files` is read
-and each is printed beside the enum, the import's id being the name it was declared under.
+`predicate`, a carrier and an import are not in that enum — a file declares them — so `files` is
+read and each is printed beside the enum, the import's id being the name it was declared under.
 
 ## 8. What the build refuses
 
@@ -665,9 +664,9 @@ fail — so the correspondence is a test, not care on the next edit.
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
 `symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not values of the
-enum, so the verb prints them only when a file supplies them, and the table keeps its four rows. An audit
-line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on` walks
-the chain and the import's id is the name it was declared under. An audit line never names a symbol
+enum, so the verb prints them only when a file supplies them, and the table keeps its four rows. An
+audit line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on`
+walks the chain and the import's id is the name it was declared under. An audit line never names a symbol
 or a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
 `zeta` denotes a function of its signature, and what one that states `Short(s)` assumes is that
 `Short` denotes a relation — both checked as a sort (§2.2, §2.3), and declared only where the
