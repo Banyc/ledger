@@ -49,7 +49,7 @@ fn fixture(path: &str) -> String {
         .to_string()
 }
 
-/// The group toy tree: a carrier Lean names, two operations on it, and the laws Mathlib proves.
+/// The group toy tree: a carrier Lean names, two operations on it, and the three laws it imports.
 fn structural() -> String {
     fixture("tests/structure/std/mathlib/structural.ledger")
 }

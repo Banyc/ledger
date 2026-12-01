@@ -27,7 +27,7 @@ fn systems_fixture() -> String {
         .expect("tests/machinery/assumptions holds the systems fixture")
 }
 
-/// The group toy tree: a carrier Lean names, two operations on it, and the laws Mathlib proves.
+/// The group toy tree: a carrier Lean names, two operations on it, and the three laws it imports.
 fn structural_fixture() -> String {
     harness::tree("structure/std/mathlib/structural.ledger")
 }

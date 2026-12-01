@@ -1,12 +1,12 @@
-# The group toy tree: a carrier Lean names, the two operations on it, and the laws Mathlib proves
-# about them. The path holds `std/mathlib`, which is the one directory pair the trusted base accepts,
-# so every assumption here is stated where a reader looks for what the library assumes.
+# The group toy tree: a carrier Lean names, the two operations on it, and the three laws ledger
+# imports from Lean. The path holds `std/mathlib`, which is the one directory pair the trusted base
+# accepts, so every assumption here is stated where a reader looks for what the library assumes.
 #
 # `Group` is `Mathlib.Tactic.Linarith.Sum`, a real Lean type. Ledger never unfolds the carrier,
 # and `mul` and `one` carry no `from:`: a clause resolves a constant of the form `<module>.<name>`,
 # and `Sum.mul` and `Sum.one` sit one namespace deeper than the module `Mathlib.Tactic.Linarith`
-# that the pin has built. The laws are imported, and the consequence the kernel replays is
-# first-order.
+# that the pin has built. The laws are imported: `source:` names the module they are attributed to,
+# not a theorem it states about this carrier, and the consequence the kernel replays is first-order.
 
 opaque Group : Type from: lean:Mathlib.Tactic.Linarith.Sum
 
@@ -29,9 +29,9 @@ lemma One_mul:
   prove: all a in Group: mul(one, a) = a
   source: lean:Mathlib.Tactic.Linarith
 
-# `mul(a, b) = one` and `mul(b, c) = one` leave `a = c`: two laws do not reach it, because an
-# associativity and a one-sided unit leave `mul(one, c)` and `mul(a, one)` unequal to each other.
-# `a = a * one = a * (b * c) = (a * b) * c = one * c = c` reads the chain in one direction.
+# `mul(a, b) = one` and `mul(b, c) = one` leave `a = c`: an associativity alone reduces neither
+# `mul(one, c)` nor `mul(a, one)`, so the tree states the unit on each side.
+# `a = a * one = a * (b * c) = (a * b) * c = one * c = c` is the chain.
 
 lemma Inverse_unique(a, b, c):
   given 1: a in Group
@@ -58,7 +58,7 @@ lemma Inverse_unique(a, b, c):
       end
 
 # `z_in` reads the carrier's set constant: a product of two members is a member, so the widening
-# reaches a term whose sort is opaque. `mul(a, b)` and `mul(b, c)` above are the same terms.
+# reaches a term whose sort is opaque.
 
 lemma The_product_is_a_member(a, b):
   given 1: a in Group
