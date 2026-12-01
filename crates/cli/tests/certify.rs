@@ -91,6 +91,23 @@ fn an_unbacked_name_prints_unbacked() {
     );
 }
 
+/// A carrier is a name the trusted base grows: it is one Lean type, so the count says whether the
+/// declaration names it.
+#[test]
+fn a_carrier_prints_backed_with_the_type_it_names() {
+    let file = fixture("tests/machinery/assumptions/opaque_carrier.ledger");
+    let (code, text) = run(&["primitives", "--certify", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("Group  backed: lean:Algebra.Group"),
+        "the carrier names its Lean type: {text}"
+    );
+    assert!(
+        counts(&text).contains("unbacked: 3, backed: 1, attributed: 0"),
+        "{text}"
+    );
+}
+
 #[test]
 fn an_import_prints_attributed() {
     let file = fixture("tests/machinery/assumptions/import.ledger");

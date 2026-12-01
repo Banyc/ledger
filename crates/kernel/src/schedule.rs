@@ -12,6 +12,7 @@ pub enum Kind {
     Def,
     Lemma,
     Symbol,
+    Opaque,
 }
 
 /// A file's declarations, ordered: the replay's view of what to check, and the certificate's view of
@@ -34,7 +35,11 @@ pub fn build(file: &[Decl]) -> Order {
         .filter(|(_, declaration)| {
             matches!(
                 declaration,
-                Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
+                Decl::Def(_)
+                    | Decl::Lemma(_)
+                    | Decl::Symbol(_)
+                    | Decl::Predicate(_)
+                    | Decl::Opaque(_)
             )
         })
         .map(|(index, _)| index)
@@ -65,6 +70,7 @@ pub fn build(file: &[Decl]) -> Order {
             Decl::Def(_) => Kind::Def,
             Decl::Lemma(_) => Kind::Lemma,
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
+            Decl::Opaque(_) => Kind::Opaque,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -108,9 +114,11 @@ fn schedule(
             match kinds[index] {
                 Kind::Def => format!("{} mentions itself", names[index]),
                 Kind::Lemma => format!("{} cites itself", names[index]),
-                // A signature holds no term, so a symbol depends on nothing and cannot be held
-                // back here.
-                Kind::Symbol => unreachable!("a symbol is never pending"),
+                // A signature and a carrier hold no term, so neither depends on anything and cannot
+                // be held back here.
+                Kind::Symbol | Kind::Opaque => {
+                    unreachable!("a declaration with no body is never pending")
+                }
             }
         } else if reaches(uses, index) {
             format!(
@@ -133,6 +141,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Lemma(lemma) => lemma.name.clone(),
         Decl::Symbol(symbol) => symbol.name.clone(),
         Decl::Predicate(predicate) => predicate.name.clone(),
+        Decl::Opaque(opaque) => opaque.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -158,7 +167,8 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 LemmaBody::Import(_) => {}
             }
         }
-        Decl::Symbol(_) | Decl::Predicate(_) | Decl::Module(_) | Decl::Use(_) => {}
+        Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {
+        }
     }
 }
 

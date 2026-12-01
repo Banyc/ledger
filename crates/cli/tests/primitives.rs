@@ -120,6 +120,22 @@ fn a_file_adds_the_predicates_it_declares_to_the_enum() {
 }
 
 #[test]
+fn a_file_adds_the_carriers_it_declares_to_the_enum() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/machinery/assumptions/opaque_carrier.ledger")
+        .display()
+        .to_string();
+    let (code, text) = run(&["primitives", &file]);
+    assert_eq!(code, 0, "{text}");
+    let carrier = text
+        .lines()
+        .find(|line| line.starts_with("Group"))
+        .unwrap_or_else(|| panic!("the declared carrier is missing: {text}"));
+    assert!(carrier.contains("kind: opaque"), "{carrier}");
+    assert!(carrier.contains("reads: Set<Group>"), "{carrier}");
+}
+
+#[test]
 fn the_registry_alone_holds_no_symbol() {
     let (code, text) = run(&["primitives"]);
     assert_eq!(code, 0, "{text}");

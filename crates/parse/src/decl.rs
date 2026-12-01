@@ -1,6 +1,6 @@
 use ast::{
-    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Param, Path,
-    Predicate, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param,
+    Path, Predicate, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -62,6 +62,9 @@ fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
     if keyword(input, "predicate").is_ok() {
         return Ok(Decl::Predicate(predicate_declaration(input, origin)?));
     }
+    if keyword(input, "opaque").is_ok() {
+        return Ok(Decl::Opaque(opaque_declaration(input, origin)?));
+    }
     keyword(input, "lemma")?;
     lemma_body(input, origin)
 }
@@ -102,14 +105,26 @@ fn predicate_declaration(input: &mut &str, origin: &str) -> ModalResult<Predicat
     })
 }
 
-/// The optional, last clause a `symbol` or a `predicate` may carry: `from: lean:New.Endgame.Short`.
-/// `from` is read only here, so no other production sees it.
+/// The optional, last clause a `symbol`, a `predicate` or an `opaque` may carry:
+/// `from: lean:New.Endgame.Short`. `from` is read only here, so no other production sees it.
 fn backing(input: &mut &str, origin: &str) -> ModalResult<Option<Source>> {
     if keyword(input, "from").is_err() {
         return Ok(None);
     }
     symbol(input, ":")?;
     Ok(Some(source(input, origin)?))
+}
+
+/// `opaque Group : Type from: lean:Algebra.Group`: a carrier ledger names and never unfolds. `Type`
+/// is the one sort a carrier is, so the declaration writes it and no other.
+fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
+    let name = ident(input)?;
+    symbol(input, ":")?;
+    keyword(input, "Type")?;
+    Ok(Opaque {
+        name,
+        from: backing(input, origin)?,
+    })
 }
 
 fn sort_name(input: &mut &str) -> ModalResult<SortName> {
@@ -124,7 +139,7 @@ fn sort_name(input: &mut &str) -> ModalResult<SortName> {
             return Ok(sort);
         }
     }
-    crate::lexeme::refuse()
+    Ok(SortName::Opaque(ident(input)?))
 }
 
 fn definition(input: &mut &str) -> ModalResult<Def> {

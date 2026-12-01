@@ -193,6 +193,11 @@ pub fn claimed(env: &Env, name: &str) -> Option<String> {
     if env.predicate(name).is_some() {
         return Some(format!("{name} is a predicate, and cannot also be bound"));
     }
+    if env.is_carrier(name) {
+        return Some(format!(
+            "{name} is a declared carrier, and cannot also be bound"
+        ));
+    }
     None
 }
 

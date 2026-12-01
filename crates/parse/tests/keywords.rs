@@ -49,3 +49,23 @@ fn a_term_spelling_is_not_a_name() {
         );
     }
 }
+
+/// `opaque` and `Type` are the carrier declaration's words, so no declaration binds either as a
+/// name and a sort name cannot be `Type`.
+#[test]
+fn a_carrier_declaration_word_is_not_a_name() {
+    for word in ["opaque", "Type"] {
+        let source = format!("def {word} = 0\n");
+        let error = parse::parse_file(&source).expect_err("a declaration word is not a name");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{word}: {error:?}"
+        );
+    }
+    let error = parse::parse_file("symbol identity : Type -> Type\n")
+        .expect_err("`Type` is the carrier's sort, not a ledger sort name");
+    assert!(
+        format!("{error:?}").contains("a declaration was expected"),
+        "{error:?}"
+    );
+}

@@ -11,6 +11,7 @@ pub enum Decl {
     Lemma(Lemma),
     Symbol(Symbol),
     Predicate(Predicate),
+    Opaque(Opaque),
     Module(Name),
     Use(Path),
 }
@@ -24,6 +25,7 @@ impl Decl {
             Decl::Lemma(lemma) => Some(lemma.name.as_str()),
             Decl::Symbol(symbol) => Some(symbol.name.as_str()),
             Decl::Predicate(predicate) => Some(predicate.name.as_str()),
+            Decl::Opaque(opaque) => Some(opaque.name.as_str()),
             Decl::Module(_) | Decl::Use(_) => None,
         }
     }
@@ -51,6 +53,27 @@ impl Display for SortName {
             SortName::Complex => f.pad("Complex"),
             SortName::Any => f.pad("Any"),
             SortName::Opaque(name) => f.pad(name),
+        }
+    }
+}
+
+/// A declared carrier: `opaque Group : Type from: lean:Algebra.Group`. It introduces two names, the
+/// sort `Group` a signature may take and the set constant `Group` a quantifier or a membership
+/// reaches, as `Rat` names both. The carrier is the Lean type the `from:` clause names, and ledger
+/// never unfolds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opaque {
+    pub name: Name,
+    /// The Lean type that is the carrier, when a `from:` clause names one.
+    pub from: Option<Source>,
+}
+
+impl Display for Opaque {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "opaque {} : Type", self.name)?;
+        match &self.from {
+            Some(source) => write!(f, " from: {source}"),
+            None => Ok(()),
         }
     }
 }
@@ -519,6 +542,7 @@ impl Display for Decl {
             Decl::Use(path) => write!(f, "use {path};"),
             Decl::Symbol(symbol) => write!(f, "{symbol}"),
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
+            Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Lemma(lemma) => {
                 writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
                 for given in &lemma.given {
@@ -670,7 +694,7 @@ pub fn render(declarations: &[Decl]) -> String {
     let subjects = declarations.iter().filter(|declaration| {
         matches!(
             declaration,
-            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_)
+            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_)
         )
     });
     let names = declarations

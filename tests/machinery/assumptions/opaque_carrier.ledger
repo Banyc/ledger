@@ -1,0 +1,42 @@
+# A declared carrier: `Group` is a sort a signature may take and the set constant its members
+# belong to, as `Rat` names both a sort and its set. The carrier is the Lean type the `from:` clause
+# names, and ledger never unfolds it.
+
+opaque Group : Type from: lean:Algebra.Group
+
+symbol mul : Group -> Group -> Group
+
+symbol one : Group
+
+predicate Subgroup : Group
+
+lemma The_carrier_is_a_set_constant(a, b):
+  given 1: a in Group
+  given 2: b in Group
+  prove: mul(a, b) in Group
+  proof:
+    3. mul(a, b) in Group by z_in
+
+lemma The_carrier_is_quantified_over(a):
+  given 1: a in Group
+  prove: all g in Group: g = g
+  proof:
+    2. all g in Group: g = g by all_intro
+      3. g in Group by intro
+      4. g = g by eq_refl
+      end
+
+lemma The_symbol_is_a_term(g):
+  given 1: g in Group
+  prove: one = one
+  proof:
+    2. one = one by eq_refl
+
+lemma The_predicate_reads_the_carrier(g):
+  given 1: g in Group
+  given 2: Subgroup(g)
+  prove: Subgroup(g) => Subgroup(g)
+  proof:
+    3. Subgroup(g) => Subgroup(g) by imply_intro
+      4. Subgroup(g) by suppose
+      end

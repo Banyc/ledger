@@ -129,6 +129,10 @@ fn each_refusal_names_its_reason() {
             "a predicate may be declared only in a file under `assumptions/` or `std/mathlib/`",
         ),
         (
+            "opaque_outside",
+            "an opaque sort may be declared only in a file under `assumptions/` or `std/mathlib/`",
+        ),
+        (
             "predicate_wrong_sort",
             "predicate Short argument 1 has sort Int, and its signature says Complex",
         ),

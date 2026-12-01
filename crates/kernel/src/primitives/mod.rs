@@ -14,12 +14,14 @@ use crate::sort::Sort;
 
 /// What a primitive is. A `decision` can be wrong by being incomplete, an `axiom` cannot be wrong
 /// by being silent, and the two are trusted differently; a `symbol` denotes a function or a relation
-/// of its signature; an `imported` is the statement the system it names makes.
+/// of its signature; an `imported` is the statement the system it names makes; an `opaque` is a
+/// carrier, the Lean type its `from:` clause names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Decision,
     Axiom,
     Symbol,
+    Opaque,
     Imported,
 }
 
@@ -29,6 +31,7 @@ impl Display for Kind {
             Kind::Decision => f.pad("decision"),
             Kind::Axiom => f.pad("axiom"),
             Kind::Symbol => f.pad("symbol"),
+            Kind::Opaque => f.pad("opaque"),
             Kind::Imported => f.pad("imported"),
         }
     }
@@ -129,18 +132,19 @@ impl Display for Trust {
 }
 
 impl Declared {
-    /// What the name's meaning rests on. An import is attributed whatever it says; a symbol or a
-    /// predicate is backed when a `from:` clause names its definition, and unbacked otherwise.
+    /// What the name's meaning rests on. An import is attributed whatever it says; a symbol, a
+    /// predicate or a carrier is backed when a `from:` clause names its definition, and unbacked
+    /// otherwise.
     pub fn trust(&self) -> Trust {
         match self.kind {
             Kind::Imported => Trust::Attributed,
-            Kind::Symbol if self.from.is_some() => Trust::Backed,
-            Kind::Decision | Kind::Axiom | Kind::Symbol => Trust::Unbacked,
+            Kind::Symbol | Kind::Opaque if self.from.is_some() => Trust::Backed,
+            Kind::Decision | Kind::Axiom | Kind::Symbol | Kind::Opaque => Trust::Unbacked,
         }
     }
 }
 
-/// Every symbol, predicate and import the declarations declare, in name order.
+/// Every symbol, predicate, carrier and import the declarations declare, in name order.
 pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
     let mut found: Vec<Declared> = declarations
         .iter()
@@ -156,6 +160,12 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 kind: Kind::Symbol,
                 sorts: sorts_of(&predicate.arguments),
                 from: predicate.from.clone(),
+            }),
+            Decl::Opaque(opaque) => Some(Declared {
+                id: opaque.name.clone(),
+                kind: Kind::Opaque,
+                sorts: vec![crate::env::set_constant(&opaque.name)],
+                from: opaque.from.clone(),
             }),
             Decl::Lemma(lemma) => match &lemma.body {
                 LemmaBody::Import(_) => Some(Declared {

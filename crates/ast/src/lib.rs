@@ -10,8 +10,8 @@ pub mod term;
 mod tests;
 
 pub use decl::{
-    Argument, Body, Decl, Def, Given, Justification, Lemma, LemmaBody, Param, Path, Predicate,
-    PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value, render,
+    Argument, Body, Decl, Def, Given, Justification, Lemma, LemmaBody, Opaque, Param, Path,
+    Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value, render,
 };
 pub use formula::{Atom, Bind, Formula};
 pub use term::{Ratio, Term};

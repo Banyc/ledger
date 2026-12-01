@@ -88,9 +88,12 @@ fn unresolved_line(file: &str, line: usize, citation: &Source, reason: &str) -> 
 fn source(declaration: &Decl) -> Option<&Source> {
     match declaration {
         Decl::Lemma(lemma) => lemma.body.source(),
-        Decl::Def(_) | Decl::Symbol(_) | Decl::Predicate(_) | Decl::Module(_) | Decl::Use(_) => {
-            None
-        }
+        Decl::Def(_)
+        | Decl::Symbol(_)
+        | Decl::Predicate(_)
+        | Decl::Opaque(_)
+        | Decl::Module(_)
+        | Decl::Use(_) => None,
     }
 }
 

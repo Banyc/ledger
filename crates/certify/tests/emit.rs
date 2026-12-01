@@ -668,3 +668,26 @@ fn a_from_clause_is_refused_when_it_resolves_nothing() {
         );
     }
 }
+
+/// A carrier's `from:` clause is resolved by the same mechanism as a symbol's: the Lean type it
+/// names must be one the root built, and the refusal names the declaration.
+#[test]
+fn an_opaque_from_clause_is_refused_when_it_resolves_nothing() {
+    let scratch = Scratch::new("opaque-from");
+    let file = scratch.write(
+        "assumptions/opaque.ledger",
+        "opaque Group : Type from: lean:Algebra.Group\n",
+    );
+    let out = scratch.join("lean");
+    let failure = emit(std::slice::from_ref(&file), &out).expect_err("the clause resolves nothing");
+    let Failure::Refused(refusals) = &failure else {
+        panic!("a refusal, not {}", failure.message());
+    };
+    assert!(
+        refusals.iter().any(
+            |refusal| refusal.reason.contains("resolves against `--lean-root`")
+                && refusal.site.unit == "Group"
+        ),
+        "{refusals:?}"
+    );
+}

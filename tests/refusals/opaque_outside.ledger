@@ -1,0 +1,4 @@
+# A carrier is the Lean type its `from:` clause names, so it is stated in the trusted base and
+# nowhere else, where a reader looks for what a claim rests on.
+
+opaque Group : Type from: lean:Algebra.Group

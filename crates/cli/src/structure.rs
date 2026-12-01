@@ -140,7 +140,11 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
         match declaration {
             Decl::Module(module) => declares.push(module.clone()),
             Decl::Use(path) => uses.push(named(path)),
-            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_) => {}
+            Decl::Def(_)
+            | Decl::Lemma(_)
+            | Decl::Symbol(_)
+            | Decl::Predicate(_)
+            | Decl::Opaque(_) => {}
         }
     }
     modules::Source {

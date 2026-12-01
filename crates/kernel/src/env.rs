@@ -1,6 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, Body, Def, Formula, Lemma, Name, Param, Predicate, SortName, Symbol, Term};
+use ast::{
+    Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, Term,
+};
 
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term};
@@ -42,6 +44,12 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
     }
 }
 
+/// The sort of the set constant a carrier names: `Group` as a term is the set of its elements, so a
+/// quantifier or a membership over it has the carrier's own sort.
+pub(crate) fn set_constant(name: &Name) -> Sort {
+    Sort::Set(Box::new(Sort::Opaque(name.clone())))
+}
+
 /// Every declaration read so far. A definition is a macro, so nothing here is an assumption; a
 /// symbol is trusted, so its signature is recorded whole.
 #[derive(Default)]
@@ -51,6 +59,8 @@ pub struct Env {
     lemmas: BTreeMap<Name, Signature>,
     symbols: BTreeMap<Name, SymbolSignature>,
     predicates: BTreeMap<Name, Vec<Sort>>,
+    /// The declared carriers: a name that is both a sort and the set constant of its elements.
+    carriers: BTreeSet<Name>,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
 }
@@ -82,14 +92,9 @@ impl Env {
         Ok(())
     }
 
-    /// Refuse a name already carried by a definition, a lemma, a symbol, or a variable in scope.
+    /// Refuse a name already carried by a declaration, or a variable in scope.
     fn refuse_reused(&self, name: &str, bound: &[Name]) -> Result<(), String> {
-        if self.defines(name)
-            || self.lemmas.contains_key(name)
-            || self.symbols.contains_key(name)
-            || self.predicates.contains_key(name)
-            || bound.iter().any(|held| held == name)
-        {
+        if self.taken(name) || bound.iter().any(|held| held == name) {
             return Err(format!(
                 "{name} is already a name, so it cannot be defined again"
             ));
@@ -97,15 +102,22 @@ impl Env {
         Ok(())
     }
 
+    /// Whether a name already belongs to a declaration: a definition, a lemma, a symbol, a
+    /// predicate, or a carrier, whose name is both a sort and a set constant. The one read of a
+    /// name the environment owns.
+    fn taken(&self, name: &str) -> bool {
+        self.defines(name)
+            || self.lemmas.contains_key(name)
+            || self.symbols.contains_key(name)
+            || self.predicates.contains_key(name)
+            || self.carriers.contains(name)
+    }
+
     /// Record a symbol's signature. A symbol is a name no declaration may reuse, and its signature
     /// is all there is to it: nothing in the tree justifies a symbol, so nothing is unfolded.
     pub fn declare_symbol(&mut self, symbol: &Symbol) -> Result<(), String> {
         let name = &symbol.name;
-        if self.defines(name)
-            || self.lemmas.contains_key(name)
-            || self.symbols.contains_key(name)
-            || self.predicates.contains_key(name)
-        {
+        if self.taken(name) {
             return Err(format!(
                 "{name} is already a name, so it cannot be declared as a symbol"
             ));
@@ -119,11 +131,7 @@ impl Env {
     /// so it is part of the trusted base like a symbol, and its application is a statement.
     pub fn declare_predicate(&mut self, predicate: &Predicate) -> Result<(), String> {
         let name = &predicate.name;
-        if self.defines(name)
-            || self.lemmas.contains_key(name)
-            || self.symbols.contains_key(name)
-            || self.predicates.contains_key(name)
-        {
+        if self.taken(name) {
             return Err(format!(
                 "{name} is already a name, so it cannot be declared as a predicate"
             ));
@@ -131,6 +139,24 @@ impl Env {
         let arguments = predicate.arguments.iter().map(sort_of_name).collect();
         self.predicates.insert(name.clone(), arguments);
         Ok(())
+    }
+
+    /// Record a declared carrier. Its name is a sort a signature may take and the set constant its
+    /// elements belong to, so no other declaration and no binder may claim it.
+    pub fn declare_opaque(&mut self, opaque: &Opaque) -> Result<(), String> {
+        let name = &opaque.name;
+        if self.taken(name) {
+            return Err(format!(
+                "{name} is already a name, so it cannot be declared as an opaque sort"
+            ));
+        }
+        self.carriers.insert(name.clone());
+        Ok(())
+    }
+
+    /// Whether a name is a declared carrier, whose set constant a term of that sort names.
+    pub fn is_carrier(&self, name: &str) -> bool {
+        self.carriers.contains(name)
     }
 
     /// The signature a predicate was declared with, and `None` for a name that is not one.
@@ -203,10 +229,7 @@ impl Env {
         if self.lemmas.contains_key(&lemma.name) {
             return Err(format!("{} is declared twice", lemma.name));
         }
-        if self.defines(&lemma.name)
-            || self.symbols.contains_key(&lemma.name)
-            || self.predicates.contains_key(&lemma.name)
-        {
+        if self.taken(&lemma.name) {
             return Err(format!(
                 "{} is already a name, so it cannot be declared as a lemma",
                 lemma.name
@@ -349,6 +372,7 @@ impl Env {
                     self.normalize_term(&body)?
                 }
                 None if self.is_symbol(name) => Term::Apply(name.clone(), Vec::new()),
+                None if self.is_carrier(name) => Term::Opaque(name.clone()),
                 None => Term::Var(name.clone()),
             },
             Term::Call(name, args) => {
@@ -491,10 +515,11 @@ fn sort_of_unrecorded(
         Term::Int(_) => Sort::Int,
         Term::Rat(_) => Sort::Rat,
         Term::Imag(_) => Sort::Complex,
-        Term::Var(name) => scope
-            .sort(name)
-            .cloned()
-            .ok_or_else(|| format!("{name} is not in scope"))?,
+        Term::Var(name) => match scope.sort(name) {
+            Some(sort) => sort.clone(),
+            None if env.is_carrier(name) => set_constant(name),
+            None => return Err(format!("{name} is not in scope")),
+        },
         Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
         Term::Apply(name, args) => {
             let Some(signature) = env.symbol(name) else {
@@ -525,7 +550,7 @@ fn sort_of_unrecorded(
         Term::Reals => Sort::Set(Box::new(Sort::Real)),
         Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
         Term::Any => Sort::Set(Box::new(Sort::Any)),
-        Term::Opaque(name) => Sort::Set(Box::new(Sort::Opaque(name.clone()))),
+        Term::Opaque(name) => set_constant(name),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts, recorded)?;

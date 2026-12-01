@@ -112,6 +112,23 @@ fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
     Ok(found)
 }
 
+/// Resolve the `from:` clause of every carrier a file declares: the Lean type the clause names is
+/// what the carrier is, so a clause the root has not built is refused. No text abbreviates it.
+fn carriers(read: &Read, root: Option<&Path>) -> Result<(), Failure> {
+    for declaration in &read.declarations {
+        let Decl::Opaque(opaque) = declaration else {
+            continue;
+        };
+        let Some(source) = &opaque.from else {
+            continue;
+        };
+        if let Err(reason) = Resolution::read(source, root) {
+            return Err(Failure::Refused(vec![refusal(&opaque.name, &reason)]));
+        }
+    }
+    Ok(())
+}
+
 /// One file of a read tree: where it is, what it says, and the source lines its declarations open
 /// at, so a Lean message names the `.ledger` line and step rather than the emitted position.
 struct Read {
@@ -318,6 +335,7 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 }
             }
             let backings = backings(read, request.lean_root)?;
+            carriers(read, request.lean_root)?;
             let imports = imports(&rooted, &module, path, read, &backings);
             let (text, own) = module_text(read, &lean, &imports, &used, imported, &backings)?;
             written.insert(module, own);
@@ -541,6 +559,7 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Lemma(lemma) => provides.push(lemma.name.clone()),
             Decl::Symbol(symbol) => provides.push(symbol.name.clone()),
             Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
+            Decl::Opaque(opaque) => provides.push(opaque.name.clone()),
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(modules::Named {
                 start: match path.start {
@@ -648,7 +667,7 @@ fn module_text(
             Decl::Predicate(predicate) => {
                 predicate_text(&mut sorts, predicate, read, backings.get(&predicate.name))
             }
-            Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
+            Decl::Module(_) | Decl::Use(_) | Decl::Opaque(_) => Ok(String::new()),
         };
         match emitted {
             Ok(text) => body.push_str(&text),

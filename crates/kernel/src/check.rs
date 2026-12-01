@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Param, Predicate, Proof, Ref,
-    Rule, Step, Symbol, Term,
+    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Opaque, Param, Predicate,
+    Proof, Ref, Rule, Step, Symbol, Term,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -128,6 +128,9 @@ pub fn gate(declarations: &[Decl], env: &mut Env, origin: &Path) -> Vec<Option<S
             Decl::Predicate(predicate) => {
                 refused[index] = declare_predicate(env, predicate, origin).err();
             }
+            Decl::Opaque(opaque) => {
+                refused[index] = declare_opaque(env, opaque, origin).err();
+            }
             Decl::Lemma(lemma) => {
                 if let LemmaBody::Import(_) = &lemma.body {
                     refused[index] = trusted_base_only(origin, "an import").err();
@@ -195,6 +198,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Lemma(lemma) => env.register_lemma(lemma)?,
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
+            Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
             Decl::Module(_) | Decl::Use(_) => {}
         }
     }
@@ -218,7 +222,7 @@ impl Checker {
                 self.definition(def, &scope, site)
             }
             Decl::Lemma(lemma) => self.lemma(lemma),
-            Decl::Symbol(_) | Decl::Predicate(_) => Ok(()),
+            Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
             Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
@@ -889,9 +893,16 @@ fn declare_predicate(env: &mut Env, predicate: &Predicate, origin: &Path) -> Res
     env.declare_predicate(predicate)
 }
 
-/// Why a name in the trusted base -- a symbol, an import -- may be declared here, or may not: the
-/// base grows in two directories, so `assumptions/` and `std/mathlib/` are where a reader looks for
-/// what is assumed.
+/// Declare a carrier, under the same rule: ledger never unfolds it, so where it is stated is where a
+/// reader looks for the Lean type that is what it means.
+fn declare_opaque(env: &mut Env, opaque: &Opaque, origin: &Path) -> Result<(), String> {
+    trusted_base_only(origin, "an opaque sort")?;
+    env.declare_opaque(opaque)
+}
+
+/// Why a name in the trusted base -- a symbol, a predicate, a carrier, an import -- may be declared
+/// here, or may not: the base grows in two directories, so `assumptions/` and `std/mathlib/` are
+/// where a reader looks for what is assumed.
 fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
     if under_assumptions(origin) {
         return Ok(());
@@ -1002,8 +1013,8 @@ mod tests {
     use std::path::Path;
 
     use ast::{
-        Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule,
-        Step, Term,
+        Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param, Proof,
+        Ref, Rule, Step, Term,
     };
 
     use super::{check_file, under_assumptions};
@@ -1035,6 +1046,14 @@ mod tests {
     /// The carrier a declared opaque sort names, as the set constant it introduces.
     fn carrier() -> Term {
         Term::Opaque("Group".to_owned())
+    }
+
+    /// The declaration that introduces the carrier the other tests name.
+    fn declared() -> Decl {
+        Decl::Opaque(Opaque {
+            name: "Group".to_owned(),
+            from: None,
+        })
     }
 
     fn var(name: &str) -> Term {
@@ -1093,6 +1112,79 @@ mod tests {
             Err(refusal) => refusal.reason,
             Ok(()) => panic!("the declaration was accepted"),
         }
+    }
+
+    /// `Group` written in a statement is the set constant of the declared carrier, so a term of its
+    /// sort reaches it with no premise and the declaration is no assumption the replay unfolds.
+    #[test]
+    fn a_declared_carrier_is_the_set_constant_of_its_members() {
+        let reached = Decl::Lemma(Lemma {
+            name: "The_carrier_is_reached".to_owned(),
+            params: vec![Param::Value("a".to_owned())],
+            given: vec![],
+            prove: inside(var("a"), var("Group")),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement: inside(var("a"), carrier()),
+                    justification: Justification::Rule {
+                        rule: Rule::ZIn,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        for result in check(&[declared(), reached]) {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
+
+    /// A carrier's name is a sort and a set constant, so a binder may not claim it: the declaration
+    /// would lose to the binder at every use.
+    #[test]
+    fn a_binder_may_not_claim_a_declared_carrier() {
+        let lemma = Decl::Lemma(Lemma {
+            name: "The_carrier_is_bound".to_owned(),
+            params: vec![Param::Value("Group".to_owned())],
+            given: vec![],
+            prove: equals(var("Group"), var("Group")),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement: equals(var("Group"), var("Group")),
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        let refused = check(&[declared(), lemma]);
+        assert_eq!(
+            refused[1]
+                .as_ref()
+                .expect_err("the binder was accepted")
+                .reason,
+            "Group is a declared carrier, and cannot also be bound"
+        );
+    }
+
+    /// A carrier is trusted, so it may be declared only where the trusted base is stated.
+    #[test]
+    fn an_opaque_sort_is_refused_outside_the_trusted_base() {
+        let reports = check_file(&[declared()], Path::new("std/order.ledger"));
+        assert_eq!(
+            reports[0]
+                .result
+                .as_ref()
+                .expect_err("the carrier was declared outside the base")
+                .reason,
+            "an opaque sort may be declared only in a file under `assumptions/` or `std/mathlib/`"
+        );
     }
 
     /// The four primitives read a numeral and no carrier: a step of each over a term at a declared
