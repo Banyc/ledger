@@ -1,5 +1,8 @@
-# The sequence operations reduce on `nil` and on `cons`, so each law below is an identity the
-# kernel settles rather than an assumption. `k + 1` is the successor shape `nth` reduces.
+# The sequence operations reduce on `nil` and on `cons` at a literal index, so each law below is an
+# identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
+# the successor law holds only inside the range, and the guarded form is the axiom below.
+
+use crate::int::modular::Range;
 
 lemma Length_nil:
   prove: length(nil) = 0
@@ -36,9 +39,11 @@ lemma Nth_zero(x, xs):
   proof:
     1. x = x by eq_refl
 
-lemma Nth_succ(x, xs, k):
-  prove: nth(cons(x, xs), k + 1) = nth(xs, k)
-  proof:
-    1. nth(xs, k) = nth(xs, k) by eq_refl
+# `nth(cons(x, xs), k + 1)` is `nth(xs, k)` only inside the range: at `k = -1` the unconditional
+# form forces `x = nth(xs, -1)` for every `x`, and no law of a total `nth` states that. The kernel
+# reduces a literal index alone, so the guarded successor law is taken as true.
+axiom Nth_succ :
+  all t in Z: all xs in Seq Int: all k in Z:
+    k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)
 
 mod perm;

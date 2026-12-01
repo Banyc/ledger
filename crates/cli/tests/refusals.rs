@@ -132,6 +132,11 @@ fn each_refusal_names_its_reason() {
             "capture",
             "the instance is `all v?0 in Z: all u in {z in Z: v?0 = z}: v?0 + v?0 = u`",
         ),
+        (
+            "nth_succ_unguarded",
+            "the proof ends at `nth(xs, k) = nth(xs, k)`, and the lemma states `nth(cons(x, xs), k + \
+             1) = nth(xs, k)`",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

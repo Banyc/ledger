@@ -131,6 +131,15 @@ over a predicate parameter; one sequence head law, `All_irreducible_cons`; and
 the four further `Perm` laws `Perm_cons`, `Perm_split`, `Perm_eq` and
 `Perm_preserves`, past the four above.
 
+`std/seq/mod.ledger` declares the eleventh `axiom` in `std/`, the guarded successor
+law `Nth_succ`: `k in Range(length(xs))` gives `nth(cons(t, xs), k + 1) =
+nth(xs, k)`. The guard is not decoration. The unguarded form is false at `k = -1`, where it
+forces every head `t` to equal `nth(xs, -1)`, and no law of a total `nth` states
+that; the kernel therefore reduces `nth` at a literal nonnegative index alone,
+`nth(cons(t, xs), 2)` to `nth(xs, 1)` and a symbolic index unchanged. That is
+also why the factorization tails cite the law through `Nth_succ_use` with the
+`Range` membership `Range_step` supplies, instead of rewriting the index away.
+
 `Seq_induction` is the one structural principle the sequence sort has. `Seq_cases`
 and the nonnegativity of `length` are derived from it, and so are `Product_append`,
 `All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
@@ -143,12 +152,14 @@ or moves an equality into it, and no sequence induction builds a `Perm` fact.
 `All_irreducible_cons` stays an axiom because `nth(cons(a, xs), j)` does not reduce
 for the generic index `j` a `Range` quantifier binds, so the head law is not
 reachable from `Irreducible(a)` and `All_irreducible(xs)` by a checked step; the
-head itself is, at `nth(…, 0)`.
+head itself is, at `nth(…, 0)`. The tails reach `nth(xs, j)` through `Nth_succ`,
+whose premise `j in Range(length(xs))` is the one the tail's binder gives.
 
 The replay reduces a rule's instance by the same sequence laws it applies to a
 statement (`kernel/src/reduce.rs`), so a constructor under `length`, `nth`,
 `product` or `append` meets the statement it should; that is why the laws above are
-lemmas rather than assumptions.
+lemmas rather than assumptions. `nth` reduces at a literal index alone, so a rule's
+instance keeps a symbolic index and the guarded law supplies the step.
 
 ## 5. Size of `Z/nZ`
 
@@ -199,6 +210,10 @@ is not needed and is not part of this plan.
   sequence head law and four `Perm` laws, recorded in `docs/shape.md` §2.5; the
   other sequence laws it states are checked lemmas, and the kernel reduces a rule's
   substitution instance so that a constructor meets the statement it should.
+- `std/seq/mod.ledger` declares the guarded successor law `Nth_succ`, the eleventh
+  `axiom` in `std/`, recorded in `docs/shape.md` §2.5. The unguarded form
+  is false at `k = -1`, so the law carries `k in Range(length(xs))` and every use
+  discharges it; the kernel reduces `nth` at a literal index alone.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
   are checked lemmas.
 

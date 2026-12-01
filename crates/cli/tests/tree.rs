@@ -3,6 +3,8 @@
 
 mod harness;
 
+use std::path::Path;
+
 use harness::{library, run, tree};
 
 /// A citation of another file's lemma checks where a root says which file the module is, and the
@@ -70,7 +72,7 @@ fn the_library_tree_checks() {
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 19 checked",
         "std/int/prime.ledger: 13 checked",
-        "std/int/factorization.ledger: 74 checked",
+        "std/int/factorization.ledger: 75 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
         "std/mathlib/mod.ledger: 0 checked",
@@ -101,4 +103,56 @@ fn a_case_split_cites_the_excluded_middle() {
             "{name}"
         );
     }
+}
+
+/// A copy of the library at a scratch root, with `extra` appended to its `main.ledger`.
+fn library_copy(name: &str, extra: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("ledger-tree-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let source = Path::new(&library("main.ledger"))
+        .parent()
+        .expect("the library has a directory")
+        .to_path_buf();
+    copy(&source, &root);
+    let main = root.join("main.ledger");
+    let mut text = std::fs::read_to_string(&main).expect("the root is read");
+    text.push_str(extra);
+    std::fs::write(&main, text).expect("the root is written");
+    main
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a scratch directory");
+    for entry in std::fs::read_dir(from).expect("the library is read") {
+        let path = entry.expect("an entry").path();
+        let target = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            copy(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).expect("a library file");
+        }
+    }
+}
+
+/// The successor law is citable only with its premise: at `k = -1` the unconditional form forces
+/// the head to equal `nth(xs, -1)`, so the law's conclusion carries `k in Range(length(xs))` and a
+/// step that drops the premise does not reach its statement.
+#[test]
+fn the_successor_law_needs_the_range_premise() {
+    let main = library_copy(
+        "nth",
+        "\nuse crate::int::modular::Range;\nuse crate::seq::Nth_succ;\n\n\
+         lemma Nth_succ_without_the_range:\n  \
+         prove: all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1) = nth(xs, k)\n  \
+         proof:\n    \
+         1. all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1) = nth(xs, k) by \
+         Nth_succ()\n",
+    );
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("k in {k in Z: (0 < k || 0 = k) && k < length(xs)} =>"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }

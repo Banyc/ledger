@@ -1,0 +1,8 @@
+# The successor law is false at `k = -1`, where it forces the head to equal `nth(xs, -1)`, and the
+# kernel reduces `nth` at a literal index alone: the two sides do not reduce alike, so no step
+# states the unguarded law.
+
+lemma Nth_succ(x, xs, k):
+  prove: nth(cons(x, xs), k + 1) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl

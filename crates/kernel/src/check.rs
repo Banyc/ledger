@@ -1401,24 +1401,41 @@ mod tests {
         );
     }
 
-    /// A sequence operation no rule matches is left exactly as it is. `nth` consumes a `cons` at
-    /// `0` and at one step of a sum, so an index it does not match keeps the list the writer gave
-    /// it: normalization rewrites a term into an equal one, never into another.
+    /// A sequence operation no rule matches is left exactly as it is. `nth` consumes a `cons` at a
+    /// literal nonnegative index, so an index it does not match keeps the list the writer gave it:
+    /// normalization rewrites a term into an equal one, never into another.
     #[test]
     fn an_unmatched_sequence_operation_keeps_its_list() {
         let env = Env::default();
         let list = || Term::Cons(var("x").boxed(), var("xs").boxed());
         let cases = [
-            Term::Nth(list().boxed(), Term::Int(1).boxed()),
             Term::Nth(list().boxed(), var("i").boxed()),
+            Term::Nth(
+                list().boxed(),
+                Term::Add(var("k").boxed(), Term::Int(1).boxed()).boxed(),
+            ),
             Term::Nth(
                 list().boxed(),
                 Term::Add(var("k").boxed(), Term::Int(2).boxed()).boxed(),
             ),
+            Term::Nth(list().boxed(), Term::Int(-1).boxed()),
         ];
         for term in cases {
             assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
         }
+    }
+
+    /// The literal index is the one `nth` consumes: `nth(cons(x, xs), 2)` is `nth(xs, 1)`, and the
+    /// rewrite continues while the tail is a `cons`.
+    #[test]
+    fn a_literal_index_sheds_the_head() {
+        let env = Env::default();
+        let list = Term::Cons(var("x").boxed(), var("xs").boxed());
+        let two = Term::Nth(list.boxed(), Term::Int(2).boxed());
+        assert_eq!(
+            env.normalize_term(&two).expect("a term"),
+            Term::Nth(var("xs").boxed(), Term::Int(1).boxed())
+        );
     }
 
     /// The list `[3, 5]`, whose product and `nth` a rule's instance reduces.

@@ -117,15 +117,18 @@ primitive rather than an axiom, so no proof may assume it:
 | `append(nil, ys)` | `ys` |
 | `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
 | `nth(cons(t, xs), 0)` | `t` |
-| `nth(cons(t, xs), k + 1)` | `nth(xs, k)`, and `1 + k` is the same shape |
+| `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
 
-A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a successor index, so the
-reduction terminates; on a well-sorted term it lands on a term of the same sort. An operation no row
-matches is kept as written: `nth(cons(t, xs), 2)` keeps its list, because `2` is not the `k + 1`
-shape, and `nth(cons(t, xs), i)` keeps it for an index that is not a sum. `well_sorted` reads the
-unreduced form because of the ill-sorted case: `product(cons(1/3, nil))` reduces to `1/3 * 1`, a
-`Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a sequence of Int`). The
-eight laws in `std/seq/mod.ledger` are the check of this table, one per row.
+A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a literal nonnegative
+index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort. An
+operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
+is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
+`t = nth(xs, -1)`; `nth(cons(t, xs), i)` keeps it for an index that is not an integer literal.
+`well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
+reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
+sequence of Int`). The eight laws in `std/seq/mod.ledger` are the check of this table: seven lemmas
+for the constructor rows and the axiom `Nth_succ` for the index row, guarded by
+`k in Range(length(xs))` because the unguarded law is false at `k = -1`.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -365,11 +368,11 @@ constructor, so no rule adds a head to a permutation (`Perm_cons`), splits one a
 it (`Perm_eq`). `Seq_induction` constructs no `Perm` fact, so these are the forms the trusted base
 carries past `docs/plan/finite.md` §4.
 
-`All_irreducible_cons` is an axiom because the kernel's sequence laws match a literal `0` or a
-syntactic successor: `nth(cons(a, xs), j)` does not reduce for the generic index `j` a
-`Range(length(cons(a, xs)))` quantifier binds, so no statement about an arbitrary index follows
-from `Irreducible(a)` and `All_irreducible(xs)`. The head is `Irreducible(a)` by `nth(…)` at `0`,
-which does reduce, and every law below the head is a lemma.
+`All_irreducible_cons` is an axiom because the kernel reduces `nth` at a literal index alone:
+`nth(cons(a, xs), j)` does not reduce for the generic index `j` a `Range(length(cons(a, xs)))`
+quantifier binds, so no statement about an arbitrary index follows from `Irreducible(a)` and
+`All_irreducible(xs)`. The head is `Irreducible(a)` by `nth(…)` at `0`, which does reduce, and
+every law below the head is a lemma.
 
 The replay reduces a rule's instance by the same sequence laws it applies to a statement, so a
 constructor a rule substitutes under `length`, `nth`, `product` or `append` meets the statement it
@@ -379,6 +382,24 @@ definitions are unfolded before a rule sees it. `FTA_uniqueness` carries `All_po
 `All_positive(ys)`: `[2, -3]` and `[-2, 3]` are two irreducible factorizations of `-6` that are
 not `Perm`, so the theorem holds for the positive sequences and a negative product moves one sign
 into one factor.
+
+#### The guarded successor law
+
+`std/seq/mod.ledger` declares the eleventh `axiom` declaration in `std/`, beside the ten the `Perm`
+and factorization files carry:
+
+| axiom | class | states |
+| --- | --- | --- |
+| `Nth_succ` | sequence | `k in Range(length(xs))` gives `nth(cons(t, xs), k + 1) = nth(xs, k)` |
+
+It is guarded because the unconditional form is false: at `k = -1` it forces `t = nth(xs, -1)` for
+every `t`, and `nth` is total on the integers. The reducer states a literal index alone for the
+same reason, so `nth(cons(t, xs), 2)` is `nth(xs, 1)` while `nth(cons(t, xs), k + 1)` stays
+written, and the successor step the factorization tails need is an assumption with the range as
+its premise. `Nth_succ_use` is the wrapper that discharges it, and `All_irreducible_tail`,
+`All_positive_tail` and `Irreducible_divides_product` each supply the `Range` membership
+`Range_step` produces before they cite it. A file that cites the law imports `Range` with it,
+because the statement names the definition.
 
 ## 3. Deriving
 

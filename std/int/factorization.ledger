@@ -16,13 +16,15 @@ use crate::seq::perm::Perm_refl;
 use crate::seq::perm::Perm_symm;
 use crate::seq::perm::Perm_trans;
 use crate::seq::perm::Perm_product;
+use crate::seq::Nth_succ;
 
 # Every factor of `xs` is irreducible, and every factor is positive. `Factorable(n, xs)` says the
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
 # The trusted addition is the structural law `Seq_induction`, the head law `All_irreducible_cons`
-# and the four `Perm` laws below; every other sequence law this file states is a lemma.
+# and the four `Perm` laws below, beside the guarded successor law `Nth_succ` from `crate::seq`;
+# every other sequence law this file states is a lemma.
 def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
@@ -97,6 +99,19 @@ lemma Range_step(n, k):
     8. k + 1 in Z by z_in
     9. (0 < k + 1 || 0 = k + 1) && k + 1 < 1 + n by and_intro(6, 7)
     10. k + 1 in Range(1 + n) by comprehend_in(8, 9)
+
+lemma Nth_succ_use(t, xs, k):
+  given 1: k in Range(length(xs))
+  prove: nth(cons(t, xs), k + 1) = nth(xs, k)
+  proof:
+    2. all t in Z: all xs in Seq Int: all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by Nth_succ()
+    3. t in Z by z_in
+    4. all xs in Seq Int: all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_elim(2, 3) [t]
+    5. xs in Seq Int by z_in
+    6. all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_elim(4, 5) [xs]
+    7. k in Z by z_in
+    8. k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_elim(6, 7) [k]
+    9. nth(cons(t, xs), k + 1) = nth(xs, k) by modus_ponens(1, 8)
 
 lemma All_irreducible_nth(xs, m):
   given 1: All_irreducible(xs)
@@ -220,15 +235,17 @@ lemma All_irreducible_tail:
             9. j in Range(length(xs)) by intro
             10. j + 1 in Range(1 + length(xs)) by Range_step(9, n = length(xs), k = j)
             11. Irreducible(nth(cons(a, xs), j + 1)) by all_elim(7, 10) [j + 1]
+            12. nth(cons(a, xs), j + 1) = nth(xs, j) by Nth_succ_use(9, t = a, xs = xs, k = j)
+            13. Irreducible(nth(xs, j)) by eq_subst(12, 11)
             end
-          12. All_irreducible(xs) by hypothesis(8)
+          14. All_irreducible(xs) by hypothesis(8)
           end
         end
       end
 
-# `nth(cons(a, xs), j)` does not reduce for a variable `j`: the kernel's sequence laws match a
-# literal `0` or a syntactic successor, and `Seq_induction` supplies no rule for a generic index.
-# The head law is therefore taken as true, beside the structural principle.
+# `nth(cons(a, xs), j)` does not reduce for a variable `j`: the kernel reduces `nth` at a literal
+# index alone, and `Seq_induction` supplies no rule for a generic index. The head law is therefore
+# taken as true, beside the structural principle.
 axiom All_irreducible_cons :
   all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>
     All_irreducible(cons(a, xs))
@@ -477,8 +494,10 @@ lemma All_positive_tail:
             9. j in Range(length(xs)) by intro
             10. j + 1 in Range(1 + length(xs)) by Range_step(9, n = length(xs), k = j)
             11. 0 < nth(cons(a, xs), j + 1) by all_elim(7, 10) [j + 1]
+            12. nth(cons(a, xs), j + 1) = nth(xs, j) by Nth_succ_use(9, t = a, xs = xs, k = j)
+            13. 0 < nth(xs, j) by eq_subst(12, 11)
             end
-          12. All_positive(xs) by hypothesis(8)
+          14. All_positive(xs) by hypothesis(8)
           end
         end
       end
@@ -629,25 +648,26 @@ lemma Irreducible_divides_product:
                     69. nth(xs, k) = p || nth(xs, k) = 0 - p by and_elim_r(67)
                     70. k + 1 in Range(1 + length(xs)) by Range_step(68, n = length(xs), k = k)
                     71. k + 1 in Range(length(cons(a, xs))) by hypothesis(70)
-                    72. nth(cons(a, xs), k + 1) = p || nth(cons(a, xs), k + 1) = 0 - p by hypothesis(69)
-                    73. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_intro(71, 72) [k + 1]
+                    72. nth(cons(a, xs), k + 1) = nth(xs, k) by Nth_succ_use(68, t = a, xs = xs, k = k)
+                    73. nth(cons(a, xs), k + 1) = p || nth(cons(a, xs), k + 1) = 0 - p by eq_subst(72, 69)
+                    74. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_intro(71, 73) [k + 1]
                     end
                   end
-                74. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(56)
+                75. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(56)
                 end
-                75. Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(45)
+                76. Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(45)
               end
-            76. all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(43)
+            77. all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(43)
             end
-          77. All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(36)
+          78. All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(36)
           end
-        78. (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(34)
+        79. (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(34)
         end
-      79. all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(32)
+      80. all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(32)
       end
-    80. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(30)
-    81. ((All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p))) by and_intro(2, 30)
-    82. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(81, 1)
+    81. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(30)
+    82. ((All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p))) by and_intro(2, 30)
+    83. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(82, 1)
 
 # Each law is cited through one wrapper: the wrapper's parameters are the law's quantified
 # variables, so a citation substitutes and normalizes in one step.

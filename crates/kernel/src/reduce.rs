@@ -1,5 +1,5 @@
 //! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth` and
-//! `append` over `nil`, `cons` and a successor index. A rule builds its instance by substitution, and
+//! `append` over `nil`, `cons` and a literal index. A rule builds its instance by substitution, and
 //! a statement is normalized before the rule reads it, so the instance is reduced here to meet it.
 
 use ast::{Atom, Bind, Formula, Term};
@@ -94,22 +94,16 @@ fn length(inner: Term) -> Term {
     }
 }
 
-/// `nth(cons(a, xs), 0)` is `a`, `nth(cons(a, xs), 1 + i)` and `nth(cons(a, xs), i + 1)` are
-/// `nth(xs, i)`, and another list or index is the operator on them. Both arguments are already
-/// reduced.
+/// `nth(cons(a, xs), 0)` is `a` and `nth(cons(a, xs), n)` is `nth(xs, n - 1)` for a literal `n >
+/// 0`; another list or index is the operator on them. A symbolic index is kept as written, because
+/// `nth(cons(a, xs), k + 1) = nth(xs, k)` is false at `k = -1`; `std/seq/mod.ledger` guards it.
 fn nth(list: Term, index: Term) -> Term {
     let Term::Cons(head, tail) = list else {
         return Term::Nth(list.boxed(), index.boxed());
     };
     match index {
         Term::Int(0) => *head,
-        Term::Add(left, right) => match (*left, *right) {
-            (Term::Int(1), rest) | (rest, Term::Int(1)) => nth(*tail, rest),
-            (left, right) => Term::Nth(
-                Term::Cons(head, tail).boxed(),
-                Term::Add(left.boxed(), right.boxed()).boxed(),
-            ),
-        },
+        Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1)),
         index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
     }
 }
@@ -121,5 +115,47 @@ fn append(left: Term, right: Term) -> Term {
         Term::Nil => right,
         Term::Cons(head, tail) => Term::Cons(head, append(*tail, right).boxed()),
         other => Term::Append(other.boxed(), right.boxed()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::Term;
+
+    use super::term;
+
+    fn cons(head: Term, tail: Term) -> Term {
+        Term::Cons(head.boxed(), tail.boxed())
+    }
+
+    fn nth(list: Term, index: Term) -> Term {
+        Term::Nth(list.boxed(), index.boxed())
+    }
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    /// The head is shed for a literal index alone: at `-1` the rewrite would state
+    /// `nth(cons(t, xs), -1) = nth(xs, -2)`, and a symbolic `k + 1` states a law that is false at
+    /// `k = -1`.
+    #[test]
+    fn a_nonnegative_literal_index_sheds_the_head_and_no_other_does() {
+        let t = Term::Int(7);
+        let xs = var("xs");
+        assert_eq!(term(&nth(cons(t.clone(), xs.clone()), Term::Int(0))), t);
+        assert_eq!(
+            term(&nth(cons(t.clone(), xs.clone()), Term::Int(2))),
+            nth(xs.clone(), Term::Int(1))
+        );
+        assert_eq!(
+            term(&nth(cons(t.clone(), xs.clone()), Term::Int(-1))),
+            nth(cons(t.clone(), xs.clone()), Term::Int(-1))
+        );
+        let successor = Term::Add(var("k").boxed(), Term::Int(1).boxed());
+        assert_eq!(
+            term(&nth(cons(t.clone(), xs.clone()), successor.clone())),
+            nth(cons(t, xs), successor)
+        );
     }
 }
