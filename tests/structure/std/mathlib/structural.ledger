@@ -14,15 +14,15 @@ symbol mul : Group -> Group -> Group
 
 symbol one : Group
 
-# The associativity of `mul`, and the unit on each side. `Mul_one` is stated `a = mul(a, one)`
-# because the kernel has no symmetry rule and the chain below runs from `a` to `c`.
+# The associativity of `mul`, the unit on the left (`One_mul`) and the unit on the right
+# (`Mul_one`). `eq_subst` rewrites in either direction, so the chain below needs no symmetry rule.
 
 lemma Assoc:
   prove: all a in Group: all b in Group: all c in Group: mul(mul(a, b), c) = mul(a, mul(b, c))
   source: lean:Mathlib.Tactic.Linarith
 
 lemma Mul_one:
-  prove: all a in Group: a = mul(a, one)
+  prove: all a in Group: mul(a, one) = a
   source: lean:Mathlib.Tactic.Linarith
 
 lemma One_mul:
@@ -47,14 +47,14 @@ lemma Inverse_unique(a, b, c):
       9. all b in Group: all c in Group: mul(mul(a, b), c) = mul(a, mul(b, c)) by all_elim(8, 1) [a]
       10. all c in Group: mul(mul(a, b), c) = mul(a, mul(b, c)) by all_elim(9, 2) [b]
       11. mul(mul(a, b), c) = mul(a, mul(b, c)) by all_elim(10, 3) [c]
-      12. all a in Group: a = mul(a, one) by Mul_one()
-      13. a = mul(a, one) by all_elim(12, 1) [a]
-      14. a = mul(a, mul(b, c)) by eq_subst(7, 13)
-      15. a = mul(mul(a, b), c) by eq_subst(11, 14)
-      16. a = mul(one, c) by eq_subst(6, 15)
-      17. all a in Group: mul(one, a) = a by One_mul()
-      18. mul(one, c) = c by all_elim(17, 3) [c]
-      19. a = c by eq_subst(18, 16)
+      12. all a in Group: mul(a, one) = a by Mul_one()
+      13. mul(a, one) = a by all_elim(12, 1) [a]
+      14. all a in Group: mul(one, a) = a by One_mul()
+      15. mul(one, c) = c by all_elim(14, 3) [c]
+      16. mul(mul(a, b), c) = c by eq_subst(6, 15)
+      17. mul(a, mul(b, c)) = c by eq_subst(11, 16)
+      18. mul(a, one) = c by eq_subst(7, 17)
+      19. a = c by eq_subst(13, 18)
       end
 
 # `z_in` reads the carrier's set constant: a product of two members is a member, so the widening
