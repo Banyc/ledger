@@ -1,0 +1,234 @@
+use crate::int::division::Division;
+use crate::int::division::Division_unique;
+use crate::int::gcd::Divides;
+
+def Congruent(a, b, n) = Divides(n, b - a)
+
+def Class(a, n) = {b in Z: Congruent(a, b, n)}
+
+def Range(n) = {k in Z: (0 < k || 0 = k) && k < n}
+
+lemma Congruent_refl(a, n):
+  prove: Congruent(a, a, n)
+  proof:
+    1. 0 in Z by z_in
+    2. a - a = n * 0 by ring
+    3. Congruent(a, a, n) by some_intro(1, 2) [0]
+
+lemma Congruent_symm(a, b, n):
+  given 1: Congruent(a, b, n)
+  prove: Congruent(b, a, n)
+  proof:
+    2. Congruent(b, a, n) by some_elim(1)
+      3. k in Z && b - a = n * k by witness(1)
+      4. k in Z by and_elim_l(3)
+      5. b - a = n * k by and_elim_r(3)
+      6. 0 - k in Z by z_in
+      7. a - b = n * (0 - k) by ring(5)
+      8. Congruent(b, a, n) by some_intro(6, 7) [0 - k]
+      end
+
+lemma Congruent_trans(a, b, c, n):
+  given 1: Congruent(a, b, n)
+  given 2: Congruent(b, c, n)
+  prove: Congruent(a, c, n)
+  proof:
+    3. Congruent(a, c, n) by some_elim(1)
+      4. k in Z && b - a = n * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. b - a = n * k by and_elim_r(4)
+      7. Congruent(a, c, n) by some_elim(2)
+        8. l in Z && c - b = n * l by witness(2)
+        9. l in Z by and_elim_l(8)
+        10. c - b = n * l by and_elim_r(8)
+        11. k + l in Z by z_in
+        12. c - a = n * (k + l) by ring(6, 10)
+        13. Congruent(a, c, n) by some_intro(11, 12) [k + l]
+        end
+      end
+
+lemma Congruent_add(a, a2, b, b2, n):
+  given 1: Congruent(a, a2, n)
+  given 2: Congruent(b, b2, n)
+  prove: Congruent(a + b, a2 + b2, n)
+  proof:
+    3. Congruent(a + b, a2 + b2, n) by some_elim(1)
+      4. k in Z && a2 - a = n * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. a2 - a = n * k by and_elim_r(4)
+      7. Congruent(a + b, a2 + b2, n) by some_elim(2)
+        8. l in Z && b2 - b = n * l by witness(2)
+        9. l in Z by and_elim_l(8)
+        10. b2 - b = n * l by and_elim_r(8)
+        11. k + l in Z by z_in
+        12. (a2 + b2) - (a + b) = n * (k + l) by ring(6, 10)
+        13. Congruent(a + b, a2 + b2, n) by some_intro(11, 12) [k + l]
+        end
+      end
+
+lemma Congruent_mul(a, a2, b, b2, n):
+  given 1: Congruent(a, a2, n)
+  given 2: Congruent(b, b2, n)
+  prove: Congruent(a * b, a2 * b2, n)
+  proof:
+    3. Congruent(a * b, a2 * b2, n) by some_elim(1)
+      4. k in Z && a2 - a = n * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. a2 - a = n * k by and_elim_r(4)
+      7. Congruent(a * b, a2 * b2, n) by some_elim(2)
+        8. l in Z && b2 - b = n * l by witness(2)
+        9. l in Z by and_elim_l(8)
+        10. b2 - b = n * l by and_elim_r(8)
+        11. k * b + a2 * l in Z by z_in
+        12. a2 * b2 - a * b = (a2 - a) * b + a2 * (b2 - b) by ring
+        13. a2 * b2 - a * b = (n * k) * b + a2 * (b2 - b) by eq_subst(6, 12)
+        14. a2 * b2 - a * b = (n * k) * b + a2 * (n * l) by eq_subst(10, 13)
+        15. a2 * b2 - a * b = n * (k * b + a2 * l) by ring(14)
+        16. Congruent(a * b, a2 * b2, n) by some_intro(11, 15) [k * b + a2 * l]
+        end
+      end
+
+lemma Congruent_zero(a, b):
+  prove: (Congruent(a, b, 0) => a = b) && (a = b => Congruent(a, b, 0))
+  proof:
+    1. Congruent(a, b, 0) => a = b by imply_intro
+      2. Congruent(a, b, 0) by suppose
+      3. a = b by some_elim(2)
+        4. k in Z && b - a = 0 * k by witness(2)
+        5. b - a = 0 * k by and_elim_r(4)
+        6. b = a by ring(5)
+        7. b - a = 0 by ring(6)
+        8. a - b = 0 by ring(7)
+        9. a = b by ring(8)
+        end
+      end
+    10. a = b => Congruent(a, b, 0) by imply_intro
+      11. a = b by suppose
+      12. b - a = 0 * 0 by ring(11)
+      13. 0 in Z by z_in
+      14. Congruent(a, b, 0) by some_intro(13, 12) [0]
+      end
+    15. (Congruent(a, b, 0) => a = b) && (a = b => Congruent(a, b, 0)) by and_intro(1, 10)
+
+lemma Class_in(a, b, n):
+  given 1: Congruent(a, b, n)
+  prove: b in Class(a, n)
+  proof:
+    2. b in Z by z_in
+    3. b in Class(a, n) by comprehend_in(2, 1)
+
+lemma Class_out(a, b, n):
+  given 1: b in Class(a, n)
+  prove: Congruent(a, b, n)
+  proof:
+    2. b in Z && Congruent(a, b, n) by comprehend_out(1)
+    3. Congruent(a, b, n) by and_elim_r(2)
+
+lemma Class_eq_iff(a, b, n):
+  prove: (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n))
+  proof:
+    1. Class(a, n) = Class(b, n) => Congruent(a, b, n) by imply_intro
+      2. Class(a, n) = Class(b, n) by suppose
+      3. Congruent(a, a, n) by Congruent_refl(a = a, n = n)
+      4. a in Class(a, n) by Class_in(3, b = a)
+      5. a in Class(b, n) by eq_subst(2, 4)
+      6. Congruent(b, a, n) by Class_out(5, a = b, b = a)
+      7. Congruent(a, b, n) by Congruent_symm(6, a = b, b = a)
+      end
+    8. Congruent(a, b, n) => Class(a, n) = Class(b, n) by imply_intro
+      9. Congruent(a, b, n) by suppose
+      10. all x in Class(a, n): x in Class(b, n) by all_intro
+        11. x in Class(a, n) by intro
+        12. Congruent(a, x, n) by Class_out(11, b = x)
+        13. Congruent(b, a, n) by Congruent_symm(9)
+        14. Congruent(b, x, n) by Congruent_trans(13, 12, a = b, b = a, c = x)
+        15. x in Class(b, n) by Class_in(14, a = b, b = x)
+        end
+      16. all x in Class(b, n): x in Class(a, n) by all_intro
+        17. x in Class(b, n) by intro
+        18. Congruent(b, x, n) by Class_out(17, a = b, b = x)
+        19. Congruent(a, b, n) by hypothesis(9)
+        20. Congruent(a, x, n) by Congruent_trans(19, 18, c = x)
+        21. x in Class(a, n) by Class_in(20, a = a, b = x)
+        end
+      22. Class(a, n) = Class(b, n) by set_ext(10, 16)
+      end
+    23. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by and_intro(1, 8)
+
+lemma Class_eq_congruent(a, b, n):
+  given 1: Class(a, n) = Class(b, n)
+  prove: Congruent(a, b, n)
+  proof:
+    2. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by Class_eq_iff(a = a, b = b, n = n)
+    3. Class(a, n) = Class(b, n) => Congruent(a, b, n) by and_elim_l(2)
+    4. Congruent(a, b, n) by modus_ponens(1, 3)
+
+lemma Congruent_class_eq(a, b, n):
+  given 1: Congruent(a, b, n)
+  prove: Class(a, n) = Class(b, n)
+  proof:
+    2. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by Class_eq_iff(a = a, b = b, n = n)
+    3. Congruent(a, b, n) => Class(a, n) = Class(b, n) by and_elim_r(2)
+    4. Class(a, n) = Class(b, n) by modus_ponens(1, 3)
+
+lemma Class_remainder(a, n, q, r):
+  given 1: a = n * q + r
+  prove: Class(a, n) = Class(r, n)
+  proof:
+    2. r - a = n * (0 - q) by ring(1)
+    3. 0 - q in Z by z_in
+    4. Congruent(a, r, n) by some_intro(3, 2) [0 - q]
+    5. Class(a, n) = Class(r, n) by Congruent_class_eq(4, b = r)
+
+lemma Class_has_range_rep(a, n):
+  given 1: 0 < n
+  prove: some r in Range(n): Congruent(a, r, n)
+  proof:
+    2. some q in Z: some r in Z: (0 < r || 0 = r) && r < n && a = n * q + r by Division(1, a = a, b = n)
+    3. some r in Range(n): Congruent(a, r, n) by some_elim(2)
+      4. q in Z && some r in Z: (0 < r || 0 = r) && r < n && a = n * q + r by witness(2)
+      5. q in Z by and_elim_l(4)
+      6. some r in Z: (0 < r || 0 = r) && r < n && a = n * q + r by and_elim_r(4)
+      7. some r in Range(n): Congruent(a, r, n) by some_elim(6)
+        8. r in Z && ((0 < r || 0 = r) && r < n && a = n * q + r) by witness(6)
+        9. r in Z by and_elim_l(8)
+        10. (0 < r || 0 = r) && r < n && a = n * q + r by and_elim_r(8)
+        11. (0 < r || 0 = r) && r < n by and_elim_l(10)
+        12. a = n * q + r by and_elim_r(10)
+        13. 0 < r || 0 = r by and_elim_l(11)
+        14. r < n by and_elim_r(11)
+        15. (0 < r || 0 = r) && r < n by and_intro(13, 14)
+        16. r in Range(n) by comprehend_in(9, 15)
+        17. r - a = n * (0 - q) by ring(12)
+         18. 0 - q in Z by z_in
+         19. Congruent(a, r, n) by some_intro(18, 17) [0 - q]
+         20. some r in Range(n): Congruent(a, r, n) by some_intro(16, 19) [r]
+        end
+      end
+
+lemma Range_classes_distinct(k, l, n):
+  given 1: 0 < n
+  given 2: k in Range(n)
+  given 3: l in Range(n)
+  given 4: Class(k, n) = Class(l, n)
+  prove: k = l
+  proof:
+    5. Congruent(k, l, n) by Class_eq_congruent(4, a = k, b = l, n = n)
+    6. k = l by some_elim(5)
+      7. d in Z && l - k = n * d by witness(5)
+      8. l - k = n * d by and_elim_r(7)
+      9. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(2)
+      10. k in Z by and_elim_l(9)
+      11. (0 < k || 0 = k) && k < n by and_elim_r(9)
+      12. 0 < k || 0 = k by and_elim_l(11)
+      13. k < n by and_elim_r(11)
+      14. l in Z && ((0 < l || 0 = l) && l < n) by comprehend_out(3)
+      15. l in Z by and_elim_l(14)
+      16. (0 < l || 0 = l) && l < n by and_elim_r(14)
+      17. 0 < l || 0 = l by and_elim_l(16)
+      18. l < n by and_elim_r(16)
+      19. l = n * 0 + l by ring
+      20. l = n * d + k by ring(8)
+      21. d = 0 && k = l by Division_unique(1, 19, 17, 18, 20, 12, 13, a = l, b = n, q = 0, r = l, q2 = d, r2 = k)
+      22. k = l by and_elim_r(21)
+      end

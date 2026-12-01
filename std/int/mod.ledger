@@ -2,3 +2,4 @@ mod induction;
 mod division;
 mod gcd;
 mod euclid;
+mod modular;
