@@ -1,6 +1,6 @@
 # An import is a lemma with a `source:` line and no `proof:` block: the statement is attributed to
 # another system rather than proved here. The kernel checks the shape -- the source is one token, the
-# file is under `std/trusted/`, the statement is well sorted -- and never the fidelity, which is the
+# lemma's kind is `imported`, the statement is well sorted -- and never the fidelity, which is the
 # author's claim. An import is cited exactly like a lemma, and the audit names it in every lemma
 # whose citation chain reaches it.
 

@@ -1,6 +1,6 @@
 # The trusted base as one small tree: one symbol, one theorem attributed to Lean, one reduction
-# attributed to a paper, and the composition that reads both. The library beneath `std/trusted/`
-# assumes nothing; this file is the shape a real tree takes.
+# attributed to a paper, and the composition that reads both. The library around it
+# assumes nothing; this file is the shape a real trusted declaration takes.
 
 symbol scale : Complex -> Complex
 

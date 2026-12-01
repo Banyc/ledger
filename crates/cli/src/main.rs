@@ -86,9 +86,9 @@ enum Command {
                       `<out>/main.ledger` declares `mod lean;` and every directory below it\n\
                       declares its own children, so one root reaches the whole tree; after\n\
                       writing, `ledger structure <out>/main.ledger` must be clean, and a tree it\n\
-                      refuses fails the run. `<out>` must sit under `std/trusted/` or
-                      `std/mathlib`, since a predicate and an import are declared nowhere else:
-                      `--out std/trusted` writes `std/trusted/lean/New/Main.ledger`.\n\
+                      refuses fails the run. `<out>` may be any directory: a predicate, a symbol,\n\
+                      a carrier and an import are trusted by their kind, not by where they\n\
+                      stand.\n\
                       Every file is parsed and checked before any is written, so a file the\n\
                       parser or the kernel refuses writes no tree; a tree the structure check\n\
                       refuses is the one on disk, and its lines name the files. The emitted tree is\n\

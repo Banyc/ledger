@@ -472,24 +472,6 @@ fn a_signature_that_cannot_be_read_is_skipped_not_guessed() {
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
-/// Nothing is written before the directory is refused: a half-written tree is not a report.
-#[test]
-fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
-    let root = scratch("misplaced");
-    let out = root.join("not-std");
-    let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
-    assert!(matches!(failure, Failure::Misplaced(_)), "{failure:?}");
-    assert!(
-        failure
-            .message()
-            .contains("under `std/trusted/` or `std/mathlib/`"),
-        "{}",
-        failure.message()
-    );
-    assert!(!root.join("not-std").exists(), "{root:?}");
-    std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
-}
-
 /// A component a `mod` line cannot name would leave a file nothing reaches, so the tree is refused
 /// and nothing is written: not the good modules, and not the wiring either.
 #[test]

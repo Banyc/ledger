@@ -600,7 +600,7 @@ fn module_text(
         check::import(&mut env, &mut sorts, &[entry.declaration])
             .map_err(|reason| Failure::Refused(vec![refusal(&entry.short, &reason)]))?;
     }
-    let gated = kernel::check::gate(&read.declarations, &mut env, &read.path);
+    let gated = kernel::check::gate(&read.declarations, &mut env);
     let ordered = schedule::build(&read.declarations);
     let mut refused: Vec<Option<String>> = ordered.refused.clone();
     for (position, index) in ordered.declarations.iter().enumerate() {

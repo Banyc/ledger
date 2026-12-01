@@ -1,4 +1,0 @@
-# A predicate is part of the trusted base, and the trusted base grows only under `std/trusted/` or
-# `std/mathlib/`.
-
-predicate Short : Complex

@@ -75,7 +75,7 @@ fn a_tree_reports_each_system_apart() {
 /// count: both read `stood_on`, so neither can drift from the other.
 #[test]
 fn the_report_counts_what_the_audit_counts() {
-    let file = assumption("sample.ledger");
+    let file = assumption("trusted.ledger");
     let (code, audit) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{audit}");
     let audited = audit
@@ -90,12 +90,12 @@ fn the_report_counts_what_the_audit_counts() {
         .expect("its line is imports only");
     assert!(audited.starts_with("2 "), "{audit}");
 
-    let root = assumption("mod.ledger");
+    let root = harness::library("main.ledger");
     let (code, text) = run(&["report", &root]);
     assert_eq!(code, 0, "{text}");
     let reported = text
         .lines()
-        .find_map(|line| line.strip_prefix("sample.ledger: 1 proved, "))
+        .find_map(|line| line.strip_prefix("trusted.ledger: 1 proved, "))
         .expect("the report counts the example");
     assert!(reported.starts_with("2 attributed"), "{text}");
 }

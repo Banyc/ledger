@@ -166,8 +166,18 @@ fn the_audit_names_the_carrier_and_every_imported_law() {
 /// exit status is not enough, since the line would claim a provenance the file never gained.
 #[test]
 fn a_refused_carrier_is_not_audited() {
-    let file = harness::tree("refusals/opaque_outside.ledger");
-    let (code, text) = run(&["check", "--audit", &file]);
+    let scratch = std::env::temp_dir().join(format!("ledger-audit-refused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let file = scratch.join("refused.ledger");
+    std::fs::write(
+        &file,
+        "symbol Group : Complex\nopaque Group : Type from: lean:Algebra.Group\n",
+    )
+    .expect("a carrier whose name a symbol already owns");
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", "--audit", &path]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
     assert_eq!(code, 1, "{text}");
     assert!(
         text.contains("FAIL opaque Group"),
@@ -230,7 +240,7 @@ fn the_audit_names_an_unbacked_carrier() {
 /// is the only thing that notices a deleted declaration line.
 #[test]
 fn the_example_declares_the_statements_it_attributes() {
-    let file = assumption("sample.ledger");
+    let file = assumption("trusted.ledger");
     let (code, text) = run(&["primitives", &file]);
     assert_eq!(code, 0, "{text}");
     let declared: std::collections::BTreeSet<&str> = text
@@ -250,7 +260,7 @@ fn the_example_declares_the_statements_it_attributes() {
 /// names both, grouped by the system each `source:` names, and the summary counts the same two.
 #[test]
 fn the_example_names_its_two_attributions() {
-    let file = assumption("sample.ledger");
+    let file = assumption("trusted.ledger");
     let (code, summary) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{summary}");
     assert!(summary.contains("0 refused"), "{summary}");

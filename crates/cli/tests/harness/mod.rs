@@ -54,7 +54,7 @@ pub fn library(name: &str) -> String {
 }
 
 pub fn assumption(name: &str) -> String {
-    at("std/trusted", name)
+    at("std", name)
 }
 
 fn at(directory: &str, name: &str) -> String {

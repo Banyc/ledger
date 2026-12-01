@@ -105,14 +105,6 @@ fn each_refusal_names_its_reason() {
             "the lemma's conclusion is `a = a`, and the step says `a = b`",
         ),
         (
-            "symbol_outside",
-            "a symbol may be declared only in a file under `std/trusted/` or `std/mathlib/`",
-        ),
-        (
-            "import_outside",
-            "an import may be declared only in a file under `std/trusted/` or `std/mathlib/`",
-        ),
-        (
             "source_and_proof",
             "Both carries both a proof and a source, and a lemma is one or the other",
         ),
@@ -123,14 +115,6 @@ fn each_refusal_names_its_reason() {
         (
             "symbol_wrong_sort",
             "symbol zeta argument 1 has sort Int, and its signature says Complex",
-        ),
-        (
-            "predicate_outside",
-            "a predicate may be declared only in a file under `std/trusted/` or `std/mathlib/`",
-        ),
-        (
-            "opaque_outside",
-            "an opaque sort may be declared only in a file under `std/trusted/` or `std/mathlib/`",
         ),
         (
             "predicate_wrong_sort",

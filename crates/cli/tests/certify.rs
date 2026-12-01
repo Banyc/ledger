@@ -279,21 +279,17 @@ fn a_from_clause_that_resolves_nothing_is_refused() {
     }
 }
 
-/// The declaration gate is the kernel's, not the parser's: a `from:` is read anywhere and a symbol
-/// or predicate outside `std/trusted/` or `std/mathlib/` is refused with it.
+/// A `from:` is read anywhere: the declaration's kind is what makes it trusted, not its path.
 #[test]
-fn a_from_clause_outside_the_trusted_directory_is_refused() {
+fn a_from_clause_is_read_wherever_the_declaration_stands() {
     let scratch = Scratch::new("gate");
     let file = scratch.write(
         "notes/backed.ledger",
         "predicate Short : Complex from: lean:New.Endgame.Short\n",
     );
     let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(
-        text.contains("may be declared only in a file under `std/trusted/`"),
-        "{text}"
-    );
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   symbol Short"), "{text}");
 }
 
 /// `check` reads the clause and ignores it: the declaration still checks as it did, and the printed

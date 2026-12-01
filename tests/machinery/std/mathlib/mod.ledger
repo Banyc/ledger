@@ -1,5 +1,5 @@
-# A symbol declared under `std/mathlib` is part of the trusted base, as one declared under
-# `std/trusted/` is: the two directories are where a name the library assumes may stand.
+# A `symbol` declared here is part of the trusted base, as one declared anywhere else is: the
+# declaration's kind is the tag, and this module is where Mathlib's own names are stated.
 
 symbol Zeta : Complex -> Complex
 

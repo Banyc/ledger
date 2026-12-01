@@ -33,8 +33,8 @@ consequences and composes them.** It is not a type theory, and it does not make 
 - `check` treats an opaque sort as an atom: the 32 rule ids are unchanged, `z_in` widening its
   statement and no rule added, and a file with no `opaque` declaration parses, checks and prints
   exactly as today. `certify` emits the Lean type and the constants a `from:` names.
-- An `opaque`, `symbol`, `predicate` or `imported` declaration may live only in `std/mathlib` or
-  `std/trusted/`, by the trusted-base rule the build already enforces. The 99% tree never sees one.
+- An `opaque`, `symbol`, `predicate` or `imported` declaration is trusted by its kind, wherever it
+  stands; the audit names every such declaration. The 99% tree never sees one.
 - A `structure` declaration, typeclasses and instances are **not** in this plan. They are sugar over
   opaque sorts and can be a later item; the first-order core is the deliverable.
 
@@ -63,9 +63,8 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   constructs S1's `SortName::Opaque` — and owns `Decl::Opaque`'s arms in `crates/parse/`,
   `crates/kernel/src/{schedule,primitives/mod}.rs`, `crates/generate/src/lean.rs` and
   `crates/cli/src/{output,verify,renumber,structure}.rs`.
-- S4 writes the toy tree at `tests/structure/std/mathlib/structural.ledger`, because the trusted
-  base's rule reads the path and refuses a `symbol`, `predicate`, `imported` or `opaque` anywhere
-  whose components are not `std/trusted/` or `std/mathlib/`.
+- S4 writes the toy tree at `tests/structure/std/mathlib/structural.ledger`; the path is a fixture
+  location, not a trust rule, because trust is the declaration's kind.
 - The toy tree is one fixture file whose module is its own stem, and `std/mathlib/mod.ledger` keeps
   declaring nothing: a module that declares anything writes `<module>.lean`, the emit directory
   precedes the pin on `LEAN_PATH`, and on a case-insensitive filesystem a `mathlib` module is the
@@ -91,8 +90,8 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   pays nothing.
 - `--audit` prints the opaque sort and every imported law; `primitives --certify` counts the
   unbacked, backed and attributed names.
-- A `from:` of the wrong type or arity fails Lean under the declaration's line; an opaque declaration
-  outside the trusted base is refused.
+- A `from:` of the wrong type or arity fails Lean under the declaration's line; an opaque
+  declaration's kind is the tag the audit names, wherever the declaration stands.
 
 ## Not in this plan
 

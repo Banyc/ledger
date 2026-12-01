@@ -33,13 +33,13 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
 /// Replay the declarations of one file with what its `use` lines name already bound, so a citation
 /// reaches the file the module tree gives it and no other. `imported` holds the declarations the
 /// caller resolved, so a name no `use` reaches is as absent here as it is in the file.
-pub fn check_file_with(declarations: &[Decl], origin: &Path, imported: &[&Decl]) -> Vec<Report> {
+pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Vec<Report> {
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
     };
     let gated = match checker.import(imported) {
-        Ok(()) => gate(declarations, &mut checker.env, origin),
+        Ok(()) => gate(declarations, &mut checker.env),
         Err(reason) => vec![Some(reason); declarations.len()],
     };
     let ordered = schedule::build(declarations);
@@ -117,26 +117,21 @@ pub fn check_file_with(declarations: &[Decl], origin: &Path, imported: &[&Decl])
         .collect()
 }
 
-/// The declaration gate: every symbol and predicate declared, every lemma registered, and every
-/// import confined to the trusted base, so a use site may come before what it uses. It is the same
-/// gate in both backends, so a declaration the replay refuses is a declaration `certify` refuses.
-pub fn gate(declarations: &[Decl], env: &mut Env, origin: &Path) -> Vec<Option<String>> {
+/// The declaration gate: every symbol and predicate declared, every lemma registered, so a use
+/// site may come before what it uses. It is the same gate in both backends, so a declaration the
+/// replay refuses is a declaration `certify` refuses. Trust is the declaration's kind, not a path.
+pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
     let mut refused = vec![None; declarations.len()];
     for (index, declaration) in declarations.iter().enumerate() {
         match declaration {
-            Decl::Symbol(symbol) => refused[index] = declare(env, symbol, origin).err(),
+            Decl::Symbol(symbol) => refused[index] = declare(env, symbol).err(),
             Decl::Predicate(predicate) => {
-                refused[index] = declare_predicate(env, predicate, origin).err();
+                refused[index] = declare_predicate(env, predicate).err();
             }
             Decl::Opaque(opaque) => {
-                refused[index] = declare_opaque(env, opaque, origin).err();
+                refused[index] = declare_opaque(env, opaque).err();
             }
-            Decl::Lemma(lemma) => {
-                if let LemmaBody::Import(_) = &lemma.body {
-                    refused[index] = trusted_base_only(origin, "an import").err();
-                }
-            }
-            Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Lemma(_) | Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     for (index, declaration) in declarations.iter().enumerate() {
@@ -880,49 +875,21 @@ fn reads(sorts: &mut Sorts, found: &Sort, declared: &[Sort]) -> bool {
     })
 }
 
-/// Declare a symbol, if the file is one that may declare it. A symbol is trusted to denote a
-/// function of its signature, so the trusted base grows only where the assumptions are stated.
-fn declare(env: &mut Env, symbol: &Symbol, origin: &Path) -> Result<(), String> {
-    trusted_base_only(origin, "a symbol")?;
+/// Declare a symbol: its kind is the whole of what makes it trusted, and its signature is the
+/// contract a use must match.
+fn declare(env: &mut Env, symbol: &Symbol) -> Result<(), String> {
     env.declare_symbol(symbol)
 }
 
-/// Declare a predicate, under the same rule: it is trusted to denote a relation of its signature.
-fn declare_predicate(env: &mut Env, predicate: &Predicate, origin: &Path) -> Result<(), String> {
-    trusted_base_only(origin, "a predicate")?;
+/// Declare a predicate, by the same rule: its kind says *trusted to denote*, its signature says what.
+fn declare_predicate(env: &mut Env, predicate: &Predicate) -> Result<(), String> {
     env.declare_predicate(predicate)
 }
 
-/// Declare a carrier, under the same rule: ledger never unfolds it, so where it is stated is where a
-/// reader looks for the Lean type that is what it means.
-fn declare_opaque(env: &mut Env, opaque: &Opaque, origin: &Path) -> Result<(), String> {
-    trusted_base_only(origin, "an opaque sort")?;
+/// Declare a carrier, by the same rule: ledger never unfolds it, and the `from:` clause names the
+/// Lean type that is what it means.
+fn declare_opaque(env: &mut Env, opaque: &Opaque) -> Result<(), String> {
     env.declare_opaque(opaque)
-}
-
-/// Why a name in the trusted base -- a symbol, a predicate, a carrier, an import -- may be declared
-/// here, or may not: the base grows in two directories, so `std/trusted/` and `std/mathlib/` are
-/// where a reader looks for what is assumed.
-fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
-    if under_assumptions(origin) {
-        return Ok(());
-    }
-    Err(format!(
-        "{what} may be declared only in a file under `std/trusted/` or `std/mathlib/`"
-    ))
-}
-
-/// Whether a path is in the trusted base: under `std/trusted`, where the assumed statements are
-/// stated, or under `std/mathlib`, the one module of the library that may assume Mathlib. A
-/// generator asks this of the directory it writes a tree under.
-pub fn under_assumptions(origin: &Path) -> bool {
-    let components: Vec<&std::ffi::OsStr> = origin
-        .components()
-        .map(std::path::Component::as_os_str)
-        .collect();
-    components
-        .windows(2)
-        .any(|pair| pair[0] == "std" && (pair[1] == "trusted" || pair[1] == "mathlib"))
 }
 
 /// A name a definition owns cannot also be a bound variable: the macro would win. The certificate
@@ -1016,32 +983,7 @@ mod tests {
         Ref, Rule, Step, Term,
     };
 
-    use super::{check_file, under_assumptions};
-
-    /// The trusted base is two directories and no third: `std/trusted` and `std/mathlib`.
-    #[test]
-    fn only_the_two_trusted_directories_are_in_the_base() {
-        for path in [
-            "std/trusted/example.ledger",
-            "std/trusted/mod.ledger",
-            "/a/b/std/trusted/symbol.ledger",
-            "std/mathlib/mod.ledger",
-            "/home/x/std/mathlib/Rat.ledger",
-            "std/mathlib/deeper/mod.ledger",
-        ] {
-            assert!(under_assumptions(Path::new(path)), "{path}");
-        }
-        for path in [
-            "std/order.ledger",
-            "std/trusted.ledger",
-            "assumptions/symbol.ledger",
-            "tests/machinery/assumptions.ledger",
-            "crates/mathlib/mod.ledger",
-            "mathlib/mod.ledger",
-        ] {
-            assert!(!under_assumptions(Path::new(path)), "{path}");
-        }
-    }
+    use super::check_file;
 
     /// The carrier a declared opaque sort names, as the set constant it introduces.
     fn carrier() -> Term {
@@ -1173,18 +1115,12 @@ mod tests {
         );
     }
 
-    /// A carrier is trusted, so it may be declared only where the trusted base is stated.
+    /// A carrier's kind is the whole of what makes it trusted: it may be declared wherever it
+    /// stands, and its name cannot also be bound.
     #[test]
-    fn an_opaque_sort_is_refused_outside_the_trusted_base() {
+    fn an_opaque_sort_is_declared_wherever_it_stands() {
         let reports = check_file(&[declared()], Path::new("std/order.ledger"));
-        assert_eq!(
-            reports[0]
-                .result
-                .as_ref()
-                .expect_err("the carrier was declared outside the base")
-                .reason,
-            "an opaque sort may be declared only in a file under `std/trusted/` or `std/mathlib/`"
-        );
+        assert!(reports[0].result.is_ok(), "{:?}", reports[0].result);
     }
 
     /// The four primitives read a numeral and no carrier: a step of each over a term at a declared

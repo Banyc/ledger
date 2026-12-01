@@ -5,19 +5,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use kernel::under_assumptions;
 use modules::{ROOT, WIRING};
 
 use ast::{Atom, Bind, Formula, SortName, Term};
 
 use crate::lean::{self, Module, Unread};
 
-/// Why a tree could not be emitted: the output is not somewhere a declaration may stand, the Lean
-/// tree or the output could not be read or written, or the text written was refused by the parser or
-/// the kernel.
+/// Why a tree could not be emitted: the Lean tree or the output could not be read or written, or the
+/// text written was refused by the parser or the kernel.
 #[derive(Debug)]
 pub enum Failure {
-    Misplaced(String),
     Unreadable(String),
     Refused(String),
 }
@@ -25,9 +22,7 @@ pub enum Failure {
 impl Failure {
     pub fn message(&self) -> &str {
         match self {
-            Failure::Misplaced(message)
-            | Failure::Unreadable(message)
-            | Failure::Refused(message) => message,
+            Failure::Unreadable(message) | Failure::Refused(message) => message,
         }
     }
 }
@@ -137,16 +132,9 @@ pub fn mapped(declaration: &str) -> Option<String> {
 }
 
 /// Emit one file per Lean module under `<out>/lean` and the `mod` wiring from `<out>/main.ledger`.
-/// `out` is refused before the Lean tree is read; every file is parsed and checked before any is
-/// written, so a refused file writes nothing; whether that tree is one tree is the caller's check.
+/// Every file is parsed and checked before any is written, so a refused file writes nothing;
+/// whether that tree is one tree is the caller's check.
 pub fn emit(root: &Path, out: &Path) -> Result<Report, Failure> {
-    if !under_assumptions(out) {
-        return Err(Failure::Misplaced(format!(
-            "{}: `--out` must sit under `std/trusted/` or `std/mathlib/`, since a \
-             predicate and an import may be declared only in a file there",
-            out.display()
-        )));
-    }
     let modules = lean::tree(root).map_err(Failure::Unreadable)?;
     let plan = Plan::build(&modules)?;
     let mut report = Report {

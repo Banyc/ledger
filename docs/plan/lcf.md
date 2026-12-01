@@ -1,7 +1,7 @@
 # Plan: a kernel-checked ledger, surface unchanged
 
-> The trusted base moved from `assumptions/` to `std/trusted/` after this plan landed; the paths
-> below name the tree as it was.
+> Trust is a declaration's kind — `symbol`, `predicate`, `opaque` or `source:` — not a directory;
+> the paths below name the tree as it was when the plan landed.
 
 The surface stays the numbered-step language of `docs/shape.md` §5: one formula per line, a rule and
 its references, blocks that open and close. Behind it, every certified script compiles to a proof term

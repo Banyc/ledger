@@ -4,7 +4,7 @@ mod harness;
 
 use harness::{fixtures, library, run};
 
-/// The one fixture that declares a symbol, which only a file under `std/trusted/` may do.
+/// The one fixture that declares a symbol, which its kind makes trusted.
 fn symbol_fixture() -> String {
     fixtures("machinery")
         .into_iter()
@@ -12,7 +12,7 @@ fn symbol_fixture() -> String {
         .expect("tests/machinery/std/trusted holds the symbol fixture")
 }
 
-/// The one fixture that imports a claim, which only a file under `std/trusted/` may do.
+/// The one fixture that imports a claim, which its kind makes trusted.
 fn import_fixture() -> String {
     fixtures("machinery")
         .into_iter()
@@ -20,7 +20,7 @@ fn import_fixture() -> String {
         .expect("tests/machinery/std/trusted holds the import fixture")
 }
 
-/// The one fixture that declares a predicate, which only a file under `std/trusted/` may do.
+/// The one fixture that declares a predicate, which its kind makes trusted.
 fn predicate_fixture() -> String {
     fixtures("machinery")
         .into_iter()
@@ -50,18 +50,16 @@ fn every_machinery_fixture_checks() {
     }
 }
 
-/// The trusted base is one tree: the root reaches every file, so no assumption is orphaned and a
-/// consumer cites a fact by `use` instead of carrying a second copy.
+/// The trusted declarations are one tree: the root reaches every file, so no assumption is
+/// orphaned and a consumer cites a fact by `use` instead of carrying a second copy.
 #[test]
 fn the_trusted_crate_is_one_tree() {
-    let root = harness::assumption("mod.ledger");
+    let root = library("main.ledger");
     let (code, text) = run(&["structure", &root]);
     assert_eq!(code, 0, "{text}");
-    let modules: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
-    assert_eq!(
-        modules,
-        ["crate = mod.ledger", "crate::sample = sample.ledger"],
-        "{text}"
+    assert!(
+        text.contains("crate::trusted = trusted.ledger"),
+        "the trusted file is reached from the root: {text}"
     );
 }
 

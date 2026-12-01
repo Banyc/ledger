@@ -230,19 +230,6 @@ fn the_emitted_tree_checks() {
     assert_eq!(code, 0, "{text}");
 }
 
-#[test]
-fn an_out_directory_outside_assumptions_is_refused() {
-    let root = std::env::temp_dir().join(format!("ledger-gen-out-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let (code, text) = generate(&root);
-    assert_eq!(code, 2, "{text}");
-    assert!(
-        text.contains("`--out` must sit under `std/trusted/` or `std/mathlib/`"),
-        "{text}"
-    );
-    assert!(!root.exists(), "nothing is written: {}", root.display());
-}
-
 /// A module component that no `mod` line can name exits `1`, and writes no file.
 #[test]
 fn a_lean_tree_that_cannot_be_wired_exits_one_and_writes_nothing() {
