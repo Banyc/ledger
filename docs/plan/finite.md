@@ -81,10 +81,24 @@ Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
 Perm(xs, ys) => product(xs) = product(ys)
 ```
 
-`Perm` is a statement, not a term, so it joins `predicate` in §2.3. The four laws
-are kernel axioms, recorded in `docs/shape.md` §2.5 beside `well_ordering`; they
-are not derivable from the sequence terms without a recursive count. The
-statement is:
+`Perm` is a statement, not a term, so it joins `predicate` in §2.3:
+`predicate Perm : Seq Int -> Seq Int`.
+
+The four laws enter through a new `axiom` declaration kind:
+
+```
+axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)
+axiom Perm_symm : all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
+axiom Perm_trans : all xs in Seq Int: all ys in Seq Int: all zs in Seq Int:
+  Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+axiom Perm_product : all xs in Seq Int: all ys in Seq Int:
+  Perm(xs, ys) => product(xs) = product(ys)
+```
+
+An `axiom` reuses `Kind::Axiom`, adds no inference rule (the rule count stays 32),
+and `certify` emits it as a Lean `axiom`. The four declarations are the trusted
+addition recorded in `docs/shape.md` §2.5. They are not derivable from the
+sequence terms without a recursive count. The statement is:
 
 ```
 theorem FTA_uniqueness:
@@ -141,7 +155,8 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `Perm` adds four axioms; they are the trusted addition and are recorded in
+- `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
+- The four `Perm` axiom declarations are the trusted addition and are recorded in
   `docs/shape.md` §2.5.
 - `product` itself has no laws until F3 proves them from `cons`; it is a term
   constructor, not an axiom.
