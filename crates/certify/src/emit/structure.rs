@@ -487,25 +487,29 @@ impl Walk<'_> {
     }
 
     /// A value term at the cited parameter's sort, or at its own when the declaration left it open.
+    /// The term is unfolded first, as the replay unfolds the citation, so a name that is a macro
+    /// stands as its body.
     fn value_text(&mut self, number: u32, wanted: &Sort, term: &Term) -> Result<String, String> {
         let scope = self
             .scopes
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let term = self.env.normalize_term(term)?;
         let mut recorded = Recorded::default();
-        let own = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
+        let own = kernel::env::sort_of(&term, &scope, self.env, self.sorts, &mut recorded)?;
         let at = match self.sorts.find(wanted) {
             Sort::Var(_) => own,
             found => found,
         };
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
-        ctx.term(term, &at)
+        ctx.term(&term, &at)
     }
 
     /// One argument as the Lean value its parameter takes: a term at the parameter's sort, a lambda
-    /// over its hole, or a proposition.
+    /// over its hole, or a proposition. An argument is unfolded first, as the replay unfolds the
+    /// citation, so a name that is a macro stands as its body.
     fn argument(
         &mut self,
         number: u32,
@@ -521,6 +525,7 @@ impl Walk<'_> {
                         "a predicate parameter takes a statement, not `{value:?}`"
                     ));
                 };
+                let body = &self.env.normalize(body)?;
                 let mut scope = self
                     .scopes
                     .get(&number)

@@ -394,6 +394,56 @@ fn the_release_set_certifies_twice_with_identical_bytes() {
     }
 }
 
+/// A macro writes both a statement and a set, so a citation's argument may name one where a schema
+/// parameter or a value parameter takes it: the argument is unfolded before its sort is read, as the
+/// replay unfolds the citation, and the emitted line is the unfolded body.
+#[test]
+fn a_citation_argument_that_names_a_def_is_unfolded() {
+    let scratch = Scratch::new("citation-def");
+    let file = scratch.write(
+        "schema.ledger",
+        "def Same(n) = n = n\n\n\
+         def Universe = Z\n\n\
+         lemma Every(P/1):\n  prove: all v in Z: P(v) => P(v)\n  proof:\n    1. all v in Z: P(v) => P(v) by all_intro\n      2. v in Z by intro\n      3. P(v) => P(v) by imply_intro\n        4. P(v) by suppose\n        5. P(v) by hypothesis(4)\n        end\n      end\n\n\
+         lemma Cites_every:\n  prove: all v in Z: Same(v) => Same(v)\n  proof:\n    1. all v in Z: Same(v) => Same(v) by Every(P = Same(v))\n\n\
+         lemma Member(x, S):\n  given 1: x in S\n  prove: x in S\n  proof:\n    2. x in S by hypothesis(1)\n\n\
+         lemma Cites_member(x):\n  given 1: x in Universe\n  prove: x in Universe\n  proof:\n    2. x in Universe by Member(1, S = Universe)\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("schema.lean")).expect("the emitted module");
+    assert!(
+        module.contains("exact Every (P := fun v => v = v)"),
+        "the schema argument is unfolded: {module}"
+    );
+    assert!(
+        module.contains("exact Member (x := x) (S := (Set.univ : Set ℤ)) h1"),
+        "the value argument is unfolded: {module}"
+    );
+}
+
+/// The release set emits: a `def` named in `Induction`'s schema parameter is unfolded where it is
+/// written, so `Product_nonneg` is emitted and the lemmas citing it find its parameters' sorts.
+#[test]
+fn the_release_set_leaves_no_def_macro_unfolded() {
+    let scratch = Scratch::new("release-unfolded");
+    let out = scratch.join("lean");
+    let file = fixture("std/main.ledger");
+    let (code, text) = run(&["certify", &file, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("is a macro and was not unfolded"), "{text}");
+    assert!(
+        !text.contains("is cited before this file writes it"),
+        "{text}"
+    );
+}
+
 /// A copy of a release file with one step's formula changed: `check` reads the new formula as
 /// well-sorted and `certify` refuses it under the `.ledger` line and step that wrote it.
 #[test]
