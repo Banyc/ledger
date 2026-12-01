@@ -231,6 +231,9 @@ lemma — a proof of "these bounds leave no integer above `k`" is the bound arit
 arithmetic is code — and §2.4 says what each decides and §10 where it lives. The statement, and the
 premises a decision is asked about, are written by the user.
 
+`check` runs these oracles and is a pre-filter, not the release authority: `certify` asks Lean the
+same question, so a lemma accepted by `check` alone audits as `backend: check` and is not certified.
+
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one.
 

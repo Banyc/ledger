@@ -1,10 +1,5 @@
 //! The trusted base: the three oracles and the one axiom the rule list relies on, named once.
 
-mod linear_int;
-mod linear_rat;
-mod ring;
-mod well_ordering;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
@@ -90,12 +85,12 @@ impl Primitive {
     }
 
     /// The sorts the primitive reads, which is what `well_sorted` must have settled first.
+    /// The verdict is decided in `linear.rs`, `rational.rs`, `ring.rs` or `rules/order.rs`.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
-            Primitive::Arith => linear_int::sorts(),
-            Primitive::RatArith => linear_rat::sorts(),
-            Primitive::Ring => ring::sorts(),
-            Primitive::WellOrdering => well_ordering::sorts(),
+            Primitive::Arith | Primitive::Ring => vec![Sort::Int],
+            Primitive::RatArith => vec![Sort::Rat, Sort::Complex],
+            Primitive::WellOrdering => vec![Sort::Set(Box::new(Sort::Int))],
         }
     }
 }
