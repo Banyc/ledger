@@ -1,0 +1,82 @@
+# Plan: first-order structural expressiveness over opaque sorts
+
+`ledger` proves first-order facts over `Int`, `Rat`, `Real`, `Complex` and sets of them. Structural
+facts — a group, a ring, a module, a topological space — are Lean's. This plan adds the *carrier*
+and the *laws* of a structure to ledger as imported facts, so a ledger proof can state and prove
+their first-order consequences, while the 99% path stays byte-identical.
+
+The contract is: **Lean proves the laws of a structure; ledger proves their first-order
+consequences and composes them.** It is not a type theory, and it does not make `∀ α`, quotients or
+`funext` statable.
+
+## Decisions
+
+- An **opaque sort** is a declaration: `opaque Group : Type from: lean:Algebra.Group`. The carrier
+  is the Lean type the token names; ledger never unfolds it. `Any` is the existing anonymous one.
+- A `symbol` or `predicate` signature may mention an opaque sort. `mul : Group -> Group -> Group`
+  and `Subgroup : Group -> Group` are applications of uninterpreted constants; nothing decides them.
+- `all g in Group: F` and `some g in Group: F` are the existing set-bounded quantifier over the set
+  constant `Group`. `=` and `in` unify; `<`, `arith`, `rat_arith`, `ring` and `well_ordering` refuse
+  an opaque sort, as they refuse `Any`.
+- The laws are **`imported` lemmas** or `from:`-backed predicates/operations. No new axiom kind:
+  `imported lemma Assoc: prove: all a in Group: ... source: lean:...` is a law, and the audit names
+  it. A law proved in ledger would be a structural proof; that is not this plan.
+- `check` treats an opaque sort as an atom: the 32 rules are unchanged, and a file with no `opaque`
+  declaration parses, checks and prints exactly as today. `certify` emits the Lean type and the
+  constants a `from:` names.
+- An `opaque`, `symbol`, `predicate` or `imported` declaration may live only in `std/mathlib` or
+  `assumptions/`, by the trusted-base rule the build already enforces. The 99% tree never sees one.
+- A `structure` declaration, typeclasses and instances are **not** in this plan. They are sugar over
+  opaque sorts and can be a later item; the first-order core is the deliverable.
+
+## Items
+
+| id | item | expected files | cluster |
+| --- | --- | --- | --- |
+| S1 | `Sort::Opaque(Name)` in the kernel: `well_sorted`, `sort_of`, substitution, printing; `=`/`in`/sets; `<` and the four primitives refuse; `check` fixtures | `crates/kernel/src/{sort,env,subst}.rs`, `crates/ast/src/{decl,term,formula}.rs`, `tests/notes/structural/*.ledger` | kernel |
+| S2 | `opaque` declaration and signatures over opaque sorts; `from:` resolution on `opaque`/`symbol`/`predicate`; roundtrip; the trusted-base gate | `crates/ast/src/decl.rs`, `crates/parse/src/decl.rs`, `crates/parse/tests/roundtrip.rs`, `crates/kernel/src/{check,lib}.rs` | surface |
+| S3 | `certify` emits the Lean type and constants; `import` the module; a backed opaque; wrong arity/type fails Lean under the declaration | `crates/certify/src/{translate,emit}.rs`, `crates/certify/tests/structural.rs` | certify |
+| S4 | `imported` laws over an opaque sort: the group toy tree (`Group`, `mul`, `one`, `Assoc`, `One_mul`, `Inverse_unique`); `--audit` prints opaque and imported | `std/mathlib/structural.ledger` or `tests/structure/group/*`, `crates/cli/tests/{audit,certify}.rs` | library |
+| S5 | the design records the sort, the declarations, the refusals and the contract | `docs/shape.md`, `docs/plan/structural.md` | docs |
+
+S1 is the gate: no surface work starts until `Sort::Opaque` and the set-bounded quantifier agree.
+S2 and S3 are disjoint after S1. S4 depends on S2 and S3. S5 is the master's.
+
+## Acceptance
+
+- The group toy tree checks and certifies: `opaque Group`, `mul`, `one`, `imported Assoc` and
+  `One_mul`, and a ledger `Inverse_unique(a, b, c)` proved by `all_elim` and `eq_subst`.
+- `arith`, `rat_arith`, `ring` and `well_ordering` on a `Group` constraint refuse; `<` over `Group`
+  refuses; `=`, `in`, `all`, `some`, `comprehend_in/out` and `set_ext` work on it.
+- A core tree with no `opaque`/`imported` is byte-identical in `check` and `certify`; the 99% path
+  pays nothing.
+- `--audit` prints the opaque sort and every imported law; `primitives --certify` counts the
+  unbacked, backed and attributed names.
+- A `from:` of the wrong type or arity fails Lean under the declaration's line; an opaque declaration
+  outside the trusted base is refused.
+
+## Not in this plan
+
+- `∀ α : Type`, dependent pairs, universes, typeclasses/instances, quotients, `funext`, `propext`.
+  Those need the type theory; they stay Lean's.
+- Proving a structural law in ledger. The law is imported; the plan proves its consequences.
+- `structure`/`class` sugar; a later item over S2.
+- First-class functions or function spaces. A function is a `symbol` of a fixed signature.
+
+## Risks
+
+- `Set::Opaque` and `power_set` need a set of opaque elements; the sort checker must not widen them.
+- `eq_subst` on an opaque term; `Formula::rename` and `Fresh` must not invent an opaque name.
+- Lean instance resolution for `Group.mul`/`Group.one`; a missing instance is a Lean refusal, not a
+  ledger one.
+- The `std/mathlib` empty-module and case-insensitive module-name rules already exist; a structural
+  module must not reintroduce the `lean`/`mathlib` collision.
+- The audit must count opaque/imported, or a toy tree reads as “proved” when its laws are imported.
+
+## Review contract
+
+The plan pass follows `implwork/SKILL.md` §Plan pass: one reviewer at a time, a `SOUND` or `DEFECT`
+verdict, fixes appended at the tip. Only a **fundamental** defect blocks: one whose fix changes the
+trusted base, the statement or translation language, the kernel or toolchain, a stage boundary, or
+whether the acceptance set can be met. Names, paths, counts, citations, prose, fixtures and flags go
+to `DEFERRED`; `SOUND` needs no fundamental defect, not an empty `DEFERRED`.
