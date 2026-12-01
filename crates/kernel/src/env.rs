@@ -507,9 +507,12 @@ impl Env {
                                     .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
                                 (rest, Term::Int(1)) => self
                                     .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
-                                (a, b) => Term::Nth(head, Term::Add(a.boxed(), b.boxed()).boxed()),
+                                (a, b) => Term::Nth(
+                                    Term::Cons(head, tail).boxed(),
+                                    Term::Add(a.boxed(), b.boxed()).boxed(),
+                                ),
                             },
-                            index => Term::Nth(head, index.boxed()),
+                            index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
                         }
                     }
                     (true, list) => Term::Nth(list.boxed(), index.boxed()),
