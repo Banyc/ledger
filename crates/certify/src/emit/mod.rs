@@ -1040,6 +1040,39 @@ mod tests {
         assert!(!text.contains(":= by"), "{text}");
     }
 
+    /// Lean defines `Perm`, so the file that declares the predicate emits no declaration for it: a
+    /// second one would shadow `List.Perm`, which the statements already name. A predicate Lean does
+    /// not define is still declared, so the emit step cannot be read as dropping predicates.
+    #[test]
+    fn a_builtin_predicate_emits_no_declaration() {
+        let read = Read {
+            path: PathBuf::from("tests/machinery/perm.ledger"),
+            declarations: Vec::new(),
+            lines: SourceLines::default(),
+        };
+        let mut sorts = Sorts::default();
+        let perm = ast::Predicate {
+            name: "Perm".to_owned(),
+            arguments: vec![SortName::Seq(Box::new(SortName::Int)); 2],
+            from: None,
+        };
+        assert_eq!(
+            predicate_declaration(&mut sorts, &perm, &read, None).expect("the predicate reads"),
+            ""
+        );
+        let short = ast::Predicate {
+            name: "Short".to_owned(),
+            arguments: vec![SortName::Complex],
+            from: None,
+        };
+        assert!(
+            predicate_declaration(&mut sorts, &short, &read, None)
+                .expect("the predicate reads")
+                .contains("axiom Short"),
+            "a predicate Lean does not define is declared"
+        );
+    }
+
     #[test]
     fn the_marker_a_step_writes_reads_back() {
         let written = marker(Path::new("tests/notes/logic/a.ledger"), 12, 3);
