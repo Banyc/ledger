@@ -42,9 +42,9 @@ consequences and composes them.** It is not a type theory, and it does not make 
 
 | id | item | expected files | cluster |
 | --- | --- | --- | --- |
-| S1 | `Sort::Opaque(Name)` in the kernel: `well_sorted`, `sort_of`, substitution, printing; `=`/`in`/sets; the widened `z_in`; `<` and the four primitives refuse; `check` fixtures | `crates/ast/src/{decl,term,formula}.rs`, `crates/kernel/src/{sort,env,subst,check,schedule,arith,linear,ring,rational}.rs`, `crates/kernel/src/rules/{arithmetic,sets}.rs`, `crates/certify/src/{translate.rs,emit/structure.rs}`, `tests/notes/structural/*.ledger` | kernel |
+| S1 | `Sort::Opaque(Name)`, `SortName::Opaque(Name)` and the opaque set constant: `well_sorted`, `sort_of`, substitution, printing; `=`/`in`/sets; the widened `z_in`; `<` and the four primitives refuse; `check` fixtures | `crates/ast/src/{decl,term,formula}.rs`, `crates/kernel/src/{sort,env,subst,check,schedule,arith,linear,ring,rational}.rs`, `crates/kernel/src/rules/{arithmetic,sets}.rs`, `crates/certify/src/{translate.rs,emit/structure.rs}`, `crates/generate/src/ledger.rs`, `tests/notes/structural/*.ledger` | kernel |
 | S2 | `opaque` declaration and signatures over opaque sorts; `from:` resolution on `opaque`/`symbol`/`predicate`; roundtrip; the trusted-base gate | `crates/ast/src/decl.rs`, `crates/parse/src/{decl,lexeme}.rs`, `crates/parse/tests/roundtrip.rs`, `crates/kernel/src/{check,schedule,lib}.rs`, `crates/kernel/src/primitives/mod.rs`, `crates/certify/src/emit/mod.rs`, `crates/generate/src/lean.rs`, `crates/cli/src/{output,verify,renumber,structure}.rs` | surface |
-| S3 | `certify` emits the Lean type and constants; `import` the module; a backed opaque; wrong arity/type fails Lean under the declaration | `crates/certify/src/{translate,emit}.rs`, `crates/certify/tests/structural.rs` | certify |
+| S3 | `certify` emits the Lean type and constants; `import` the module; a backed opaque; wrong arity/type fails Lean under the declaration | `crates/certify/src/{translate.rs,emit/structure.rs}`, `crates/certify/tests/structural.rs` | certify |
 | S4 | `imported` laws over an opaque sort: the group toy tree (`Group`, `mul`, `one`, `Assoc`, `One_mul`, `Mul_one`, `Inverse_unique`); `--audit` prints opaque and imported | `std/mathlib/structural.ledger` or `tests/structure/group/*`, `crates/cli/tests/{audit,certify}.rs` | library |
 | S5 | the design records the sort, the declarations, the refusals and the contract | `docs/shape.md`, `docs/plan/structural.md` | docs |
 
@@ -54,11 +54,19 @@ S2 and S3 are disjoint after S1. S4 depends on S2 and S3. S5 is the master's.
 A variant added to `Sort`, `Term`, `SortName` or `Decl` breaks every exhaustive match on it, so the
 stage that adds one owns the arms, or the workspace does not compile at its tip.
 
-- S1 owns the kernel's `Term` and `Sort` arms and the refusal arms in
+- S1 adds the `Sort` variant, the `SortName` variant and the opaque set constant, so S1 owns
+  every arm those three force: the kernel's `Term` and `Sort` arms, `sort_of_name` in
+  `crates/kernel/src/env.rs` and `sort_name` in `crates/certify/src/translate.rs`, the sort name to
+  set constant `set` in `crates/generate/src/ledger.rs`, and the refusal arms in
   `crates/certify/src/{translate.rs,emit/structure.rs}` that S3 replaces.
-- S2 owns the `SortName` and `Decl::Opaque` arms in `crates/parse/`, `crates/kernel/src/{schedule,primitives/mod}.rs`,
-  `crates/generate/src/lean.rs` and `crates/cli/src/{output,verify,renumber,structure}.rs`.
+- S2 adds `Decl::Opaque` and the parser production for an opaque sort in a signature — which
+  constructs S1's `SortName::Opaque` — and owns `Decl::Opaque`'s arms in `crates/parse/`,
+  `crates/kernel/src/{schedule,primitives/mod}.rs`, `crates/generate/src/lean.rs` and
+  `crates/cli/src/{output,verify,renumber,structure}.rs`.
 - S1 and S3 are serial on those two `crates/certify` files; S2 and S3 stay disjoint.
+- Four exhaustive matches on `SortName` exist, and S1 writes all four: `kernel/src/env.rs:36`,
+  `ast/src/decl.rs:46`, `generate/src/ledger.rs:468` and `certify/src/translate.rs:399`. The last is
+  a file S3 also writes, so a `SortName` variant added in S2 would make S2 and S3 one cluster.
 
 ## Acceptance
 
