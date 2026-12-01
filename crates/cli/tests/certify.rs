@@ -428,6 +428,34 @@ fn a_citation_argument_that_names_a_def_is_unfolded() {
     );
 }
 
+/// The kernel replaces the equality's left by its right when that is the direction that reaches the
+/// statement, so `eq_subst` rewrites the cited fact forward and the emitted line says `rw [h]`.
+#[test]
+fn an_eq_subst_step_takes_the_direction_the_kernel_replayed() {
+    let scratch = Scratch::new("eq-subst-direction");
+    let file = scratch.write(
+        "shift.ledger",
+        "lemma Shift(a, b):\n  given 1: a = 1\n  given 2: a * b = 1\n  prove: 1 * b = 1\n  proof:\n    3. 1 * b = 1 by eq_subst(1, 2)\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("shift.lean")).expect("the emitted module");
+    assert!(
+        module.contains("rw [h1] at h2"),
+        "the kernel replaces `a` by `1`, so the rewrite is forward: {module}"
+    );
+    assert!(
+        !module.contains("rw [← h1]"),
+        "the backward rewrite would spell `a * b = a`: {module}"
+    );
+}
+
 /// The release set emits: a `def` named in `Induction`'s schema parameter is unfolded where it is
 /// written, so `Product_nonneg` is emitted and the lemmas citing it find its parameters' sorts.
 #[test]

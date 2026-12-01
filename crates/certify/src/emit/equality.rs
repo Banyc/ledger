@@ -4,14 +4,20 @@ pub(super) fn eq_refl() -> Vec<String> {
     vec!["exact rfl".to_owned()]
 }
 
-/// `h : a = b` used right to left, so the goal goes back to the cited statement.
+/// `h : a = b` read right to left: the cited fact is rewritten until it states the goal.
 pub(super) fn eq_subst_back(equality: &str, subject: &str) -> Vec<String> {
-    vec![format!("rw [← {equality}]"), format!("exact {subject}")]
+    vec![
+        format!("rw [← {equality}] at {subject}"),
+        format!("exact {subject}"),
+    ]
 }
 
-/// `h : a = b` used left to right, so the goal goes back to the cited statement.
+/// `h : a = b` read left to right: the cited fact is rewritten until it states the goal.
 pub(super) fn eq_subst_forward(equality: &str, subject: &str) -> Vec<String> {
-    vec![format!("rw [{equality}]"), format!("exact {subject}")]
+    vec![
+        format!("rw [{equality}] at {subject}"),
+        format!("exact {subject}"),
+    ]
 }
 
 /// Two `all` facts, each stating membership in the other set.

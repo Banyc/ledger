@@ -664,11 +664,11 @@ impl Walk<'_> {
                 };
                 let mut fresh = Fresh::default();
                 if replace_term(&subject, left, right, &mut fresh) == statement {
-                    lines_at(depth, &equality::eq_subst_back(&held, &content))
+                    lines_at(depth, &equality::eq_subst_forward(&held, &content))
                 } else {
                     let mut fresh = Fresh::default();
                     if replace_term(&subject, right, left, &mut fresh) == statement {
-                        lines_at(depth, &equality::eq_subst_forward(&held, &content))
+                        lines_at(depth, &equality::eq_subst_back(&held, &content))
                     } else {
                         return Err(format!(
                             "eq_subst finds no `{statement}` in `{subject}` with `{equality}`"
