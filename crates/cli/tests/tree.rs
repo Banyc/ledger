@@ -61,6 +61,7 @@ fn the_library_tree_checks() {
         "std/logic/excluded_middle.ledger: 1 checked",
         "std/order/mod.ledger: 9 checked",
         "std/rational/mod.ledger: 9 checked",
+        "std/seq/mod.ledger: 8 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/division.ledger: 8 checked",

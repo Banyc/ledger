@@ -303,73 +303,104 @@ impl Env {
         }
     }
 
-    /// Unfold every definition, so a statement never compares a macro against its body.
+    /// Unfold every definition and reduce every sequence operation, so a statement never compares
+    /// a macro against its body and a sequence law is the identity it reduces to.
     pub fn normalize(&self, formula: &Formula) -> Result<Formula, String> {
+        self.normalize_with(formula, true)
+    }
+
+    /// Unfold every definition but leave the sequence operations unreduced. The sort gate reads
+    /// this, so `product(cons(1/3, nil))` is still refused rather than reduced to a product of
+    /// `Int`.
+    pub fn normalize_shallow(&self, formula: &Formula) -> Result<Formula, String> {
+        self.normalize_with(formula, false)
+    }
+
+    fn normalize_with(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
         match formula {
             Formula::Atom(Atom::Call(name, args)) => {
                 let Some(def) = self.def(name) else {
                     return Ok(Formula::Atom(Atom::Call(
                         name.clone(),
                         args.iter()
-                            .map(|arg| self.normalize_term(arg))
+                            .map(|arg| self.normalize_term_with(arg, reduce))
                             .collect::<Result<_, _>>()?,
                     )));
                 };
                 let Body::Formula(body) = self.unfold(name, args, &def.body.clone())? else {
                     return Err(format!("{name} is a set, not a statement"));
                 };
-                self.normalize(&body)
+                self.normalize_with(&body, reduce)
             }
-            Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom)?)),
-            Formula::Not(inner) => Ok(Formula::Not(self.normalize(inner)?.boxed())),
+            Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom, reduce)?)),
+            Formula::Not(inner) => Ok(Formula::Not(self.normalize_with(inner, reduce)?.boxed())),
             Formula::And(a, b) => Ok(Formula::And(
-                self.normalize(a)?.boxed(),
-                self.normalize(b)?.boxed(),
+                self.normalize_with(a, reduce)?.boxed(),
+                self.normalize_with(b, reduce)?.boxed(),
             )),
             Formula::Or(a, b) => Ok(Formula::Or(
-                self.normalize(a)?.boxed(),
-                self.normalize(b)?.boxed(),
+                self.normalize_with(a, reduce)?.boxed(),
+                self.normalize_with(b, reduce)?.boxed(),
             )),
             Formula::Imply(a, b) => Ok(Formula::Imply(
-                self.normalize(a)?.boxed(),
-                self.normalize(b)?.boxed(),
+                self.normalize_with(a, reduce)?.boxed(),
+                self.normalize_with(b, reduce)?.boxed(),
             )),
-            Formula::All(bind) => Ok(Formula::All(self.normalize_bind(bind)?)),
-            Formula::Some(bind) => Ok(Formula::Some(self.normalize_bind(bind)?)),
+            Formula::All(bind) => Ok(Formula::All(self.normalize_bind(bind, reduce)?)),
+            Formula::Some(bind) => Ok(Formula::Some(self.normalize_bind(bind, reduce)?)),
         }
     }
 
-    fn normalize_bind(&self, bind: &Bind) -> Result<Bind, String> {
+    fn normalize_bind(&self, bind: &Bind, reduce: bool) -> Result<Bind, String> {
         Ok(Bind {
             var: bind.var.clone(),
-            set: self.normalize_term(&bind.set)?,
-            body: self.normalize(&bind.body)?.boxed(),
+            set: self.normalize_term_with(&bind.set, reduce)?,
+            body: self.normalize_with(&bind.body, reduce)?.boxed(),
         })
     }
 
-    fn normalize_atom(&self, atom: &Atom) -> Result<Atom, String> {
+    fn normalize_atom(&self, atom: &Atom, reduce: bool) -> Result<Atom, String> {
         Ok(match atom {
-            Atom::Eq(a, b) => Atom::Eq(self.normalize_term(a)?, self.normalize_term(b)?),
-            Atom::Lt(a, b) => Atom::Lt(self.normalize_term(a)?, self.normalize_term(b)?),
-            Atom::In(a, b) => Atom::In(self.normalize_term(a)?, self.normalize_term(b)?),
+            Atom::Eq(a, b) => Atom::Eq(
+                self.normalize_term_with(a, reduce)?,
+                self.normalize_term_with(b, reduce)?,
+            ),
+            Atom::Lt(a, b) => Atom::Lt(
+                self.normalize_term_with(a, reduce)?,
+                self.normalize_term_with(b, reduce)?,
+            ),
+            Atom::In(a, b) => Atom::In(
+                self.normalize_term_with(a, reduce)?,
+                self.normalize_term_with(b, reduce)?,
+            ),
             Atom::Call(name, args) => Atom::Call(
                 name.clone(),
                 args.iter()
-                    .map(|arg| self.normalize_term(arg))
+                    .map(|arg| self.normalize_term_with(arg, reduce))
                     .collect::<Result<_, _>>()?,
             ),
             Atom::Falsum => Atom::Falsum,
         })
     }
 
+    /// Unfold every definition and reduce every sequence operation.
     pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
+        self.normalize_term_with(term, true)
+    }
+
+    /// Unfold every definition but leave the sequence operations unreduced.
+    pub fn normalize_term_shallow(&self, term: &Term) -> Result<Term, String> {
+        self.normalize_term_with(term, false)
+    }
+
+    fn normalize_term_with(&self, term: &Term, reduce: bool) -> Result<Term, String> {
         Ok(match term {
             Term::Var(name) => match self.def(name) {
                 Some(def) => {
                     let Body::Term(body) = self.unfold(name, &[], &def.body.clone())? else {
                         return Err(format!("{name} is a statement, not a set"));
                     };
-                    self.normalize_term(&body)?
+                    self.normalize_term_with(&body, reduce)?
                 }
                 None if self.is_symbol(name) => Term::Apply(name.clone(), Vec::new()),
                 None if self.is_carrier(name) => Term::Opaque(name.clone()),
@@ -381,7 +412,7 @@ impl Env {
                         return Ok(Term::Apply(
                             name.clone(),
                             args.iter()
-                                .map(|arg| self.normalize_term(arg))
+                                .map(|arg| self.normalize_term_with(arg, reduce))
                                 .collect::<Result<_, _>>()?,
                         ));
                     }
@@ -390,12 +421,12 @@ impl Env {
                 let Body::Term(body) = self.unfold(name, args, &def.body.clone())? else {
                     return Err(format!("{name} is a statement, not a set"));
                 };
-                self.normalize_term(&body)?
+                self.normalize_term_with(&body, reduce)?
             }
             Term::Apply(name, args) => Term::Apply(
                 name.clone(),
                 args.iter()
-                    .map(|arg| self.normalize_term(arg))
+                    .map(|arg| self.normalize_term_with(arg, reduce))
                     .collect::<Result<_, _>>()?,
             ),
             Term::Int(value) => Term::Int(*value),
@@ -409,46 +440,94 @@ impl Env {
             Term::Opaque(name) => Term::Opaque(name.clone()),
             Term::Empty => Term::Empty,
             Term::Add(a, b) => Term::Add(
-                self.normalize_term(a)?.boxed(),
-                self.normalize_term(b)?.boxed(),
+                self.normalize_term_with(a, reduce)?.boxed(),
+                self.normalize_term_with(b, reduce)?.boxed(),
             ),
             Term::Sub(a, b) => Term::Sub(
-                self.normalize_term(a)?.boxed(),
-                self.normalize_term(b)?.boxed(),
+                self.normalize_term_with(a, reduce)?.boxed(),
+                self.normalize_term_with(b, reduce)?.boxed(),
             ),
             Term::Mul(a, b) => Term::Mul(
-                self.normalize_term(a)?.boxed(),
-                self.normalize_term(b)?.boxed(),
+                self.normalize_term_with(a, reduce)?.boxed(),
+                self.normalize_term_with(b, reduce)?.boxed(),
             ),
             Term::Union(a, b) => Term::Union(
-                self.normalize_term(a)?.boxed(),
-                self.normalize_term(b)?.boxed(),
+                self.normalize_term_with(a, reduce)?.boxed(),
+                self.normalize_term_with(b, reduce)?.boxed(),
             ),
             Term::Inter(a, b) => Term::Inter(
-                self.normalize_term(a)?.boxed(),
-                self.normalize_term(b)?.boxed(),
+                self.normalize_term_with(a, reduce)?.boxed(),
+                self.normalize_term_with(b, reduce)?.boxed(),
             ),
-            Term::Power(inner) => Term::Power(self.normalize_term(inner)?.boxed()),
+            Term::Power(inner) => Term::Power(self.normalize_term_with(inner, reduce)?.boxed()),
             Term::Comprehend(bind) => {
-                let bind = self.normalize_bind(bind)?;
+                let bind = self.normalize_bind(bind, reduce)?;
                 Term::Comprehend(Box::new(bind))
             }
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
             Term::Cons(head, tail) => Term::Cons(
-                self.normalize_term(head)?.boxed(),
-                self.normalize_term(tail)?.boxed(),
+                self.normalize_term_with(head, reduce)?.boxed(),
+                self.normalize_term_with(tail, reduce)?.boxed(),
             ),
-            Term::Product(inner) => Term::Product(self.normalize_term(inner)?.boxed()),
-            Term::Length(inner) => Term::Length(self.normalize_term(inner)?.boxed()),
-            Term::Nth(list, index) => Term::Nth(
-                self.normalize_term(list)?.boxed(),
-                self.normalize_term(index)?.boxed(),
-            ),
-            Term::Append(left, right) => Term::Append(
-                self.normalize_term(left)?.boxed(),
-                self.normalize_term(right)?.boxed(),
-            ),
+            Term::Product(inner) => {
+                let inner = self.normalize_term_with(inner, reduce)?;
+                match (reduce, inner) {
+                    (false, inner) => Term::Product(inner.boxed()),
+                    (true, Term::Nil) => Term::Int(1),
+                    (true, Term::Cons(head, tail)) => self.normalize_term_with(
+                        &Term::Mul(head, Term::Product(tail).boxed()),
+                        reduce,
+                    )?,
+                    (true, other) => Term::Product(other.boxed()),
+                }
+            }
+            Term::Length(inner) => {
+                let inner = self.normalize_term_with(inner, reduce)?;
+                match (reduce, inner) {
+                    (false, inner) => Term::Length(inner.boxed()),
+                    (true, Term::Nil) => Term::Int(0),
+                    (true, Term::Cons(_, tail)) => self.normalize_term_with(
+                        &Term::Add(Term::Int(1).boxed(), Term::Length(tail).boxed()),
+                        reduce,
+                    )?,
+                    (true, other) => Term::Length(other.boxed()),
+                }
+            }
+            Term::Nth(list, index) => {
+                let list = self.normalize_term_with(list, reduce)?;
+                let index = self.normalize_term_with(index, reduce)?;
+                match (reduce, list) {
+                    (false, list) => Term::Nth(list.boxed(), index.boxed()),
+                    (true, Term::Cons(head, tail)) => {
+                        match index {
+                            Term::Int(0) => *head,
+                            Term::Add(a, b) => match (*a, *b) {
+                                (Term::Int(1), rest) => self
+                                    .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
+                                (rest, Term::Int(1)) => self
+                                    .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
+                                (a, b) => Term::Nth(head, Term::Add(a.boxed(), b.boxed()).boxed()),
+                            },
+                            index => Term::Nth(head, index.boxed()),
+                        }
+                    }
+                    (true, list) => Term::Nth(list.boxed(), index.boxed()),
+                }
+            }
+            Term::Append(left, right) => {
+                let left = self.normalize_term_with(left, reduce)?;
+                let right = self.normalize_term_with(right, reduce)?;
+                match (reduce, left) {
+                    (false, left) => Term::Append(left.boxed(), right.boxed()),
+                    (true, Term::Nil) => right,
+                    (true, Term::Cons(head, tail)) => self.normalize_term_with(
+                        &Term::Cons(head, Term::Append(tail, right.boxed()).boxed()),
+                        reduce,
+                    )?,
+                    (true, left) => Term::Append(left.boxed(), right.boxed()),
+                }
+            }
         })
     }
 }
