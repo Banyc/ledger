@@ -14,6 +14,7 @@ term    := ... | "nil" | "cons" term "," term
                | "product" "(" term ")"
                | "length" "(" term ")"
                | "nth" "(" term "," term ")"
+               | "append" "(" term "," term ")"
 ```
 
 - `Seq T` is the sort of finite sequences of `T`; `Seq T` is also the set constant
@@ -25,6 +26,7 @@ term    := ... | "nil" | "cons" term "," term
 - `nth(xs, i)` is `T` for `xs : Seq T`; it is a term only when `i` is in
   `Range(length(xs))`, which the checker enforces as a side condition, not a
   definedness claim.
+- `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
 No new inference rule is added. `Seq` is a sort family, not a rule; the rule count
@@ -69,22 +71,20 @@ irreducible, so it has a proper positive divisor; the two factors are smaller an
 therefore factorable, and the two sequences concatenate.
 
 Uniqueness needs a way to say "the same multiset of factors". A sequence alone
-cannot: `cons(2, cons(2, nil))` and `cons(2, cons(2, cons(1, nil)))` have different
-lengths, but two sequences with the same product can differ by order and by units.
-The plan offers one of:
+cannot: two sequences with the same product can differ by order and by units.
+The chosen design is a builtin `Perm` relation with four laws:
 
-- **U1 (preferred): add a builtin `Perm(xs, ys)` relation with two laws**:
-  `Perm` is an equivalence, and `product` is invariant under `Perm`. This adds a
-  predicate to the trusted base; it is not derivable from the terms above
-  without a recursive `count`.
-- **U2: add `count(xs, p) : Int` with the two defining equations**
-  `count(nil, p) = 0` and `count(cons(x, xs), p) = (1 if x = p else 0) + count(xs, p)`.
-  This requires a conditional term or a definitional unfolding in the kernel; it
-  is a larger change than the sequence sort.
-- **U3: state uniqueness only up to a fixed finite set of irreducibles**, which
-  avoids `Perm` but does not state FTA.
+```
+Perm(xs, xs)
+Perm(xs, ys) => Perm(ys, xs)
+Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+Perm(xs, ys) => product(xs) = product(ys)
+```
 
-The statement under U1/U2 is:
+`Perm` is a statement, not a term, so it joins `predicate` in §2.3. The four laws
+are kernel axioms, recorded in `docs/shape.md` §2.5 beside `well_ordering`; they
+are not derivable from the sequence terms without a recursive count. The
+statement is:
 
 ```
 theorem FTA_uniqueness:
@@ -93,9 +93,11 @@ theorem FTA_uniqueness:
       => Perm(xs, ys)
 ```
 
-The proof is the book's: cancel a common irreducible head, then appeal to the
-least counterexample. Up to signs, the same statement holds for negative `n` by
-moving one sign into one factor.
+The proof follows the book: a common irreducible factor is cancelled from both
+sequences, the remaining sequences permute, and the least counterexample closes
+the argument. `append` supplies the concatenation in the existence proof and the
+reassembly in uniqueness. Up to signs, the same statement holds for negative `n`
+by moving one sign into one factor.
 
 ## 5. Size of `Z/nZ`
 
@@ -139,10 +141,8 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- U1 adds `Perm` as a predicate with two laws; that is a trusted addition and
-  must be recorded in `docs/shape.md` §2.5.
-- U2 adds recursive definitions; it changes the kernel's notion of definitional
-  equality and is a separate plan.
+- `Perm` adds four axioms; they are the trusted addition and are recorded in
+  `docs/shape.md` §2.5.
 - `product` itself has no laws until F3 proves them from `cons`; it is a term
   constructor, not an axiom.
 
