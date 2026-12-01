@@ -54,12 +54,6 @@ fn structural() -> String {
     fixture("tests/structure/std/mathlib/structural.ledger")
 }
 
-/// The package a `from:` clause resolves against: the pin's own build holds `Test` alone, and its
-/// Mathlib is a package Lake built under `.lake/packages`.
-fn mathlib() -> PathBuf {
-    certify::lean::pin_directory().join(".lake/packages/mathlib")
-}
-
 /// The three counts a file's line carries, whatever the names above it.
 const COUNTS: [&str; 3] = ["unbacked: ", "backed: ", "attributed: "];
 
@@ -185,7 +179,7 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
         "certify",
         &file,
         "--lean-root",
-        &mathlib().display().to_string(),
+        &certify::lean::mathlib_package().display().to_string(),
         "--emit-lean",
         &out.display().to_string(),
         "--audit",

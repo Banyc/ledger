@@ -98,10 +98,12 @@ pub fn print(
         if audit.is_some()
             && let Decl::Opaque(opaque) = declaration
         {
+            let from = opaque.from.as_ref();
+            let trust = primitives::trust(primitives::Kind::Opaque, from);
             println!(
                 "{file}: audit opaque {}: {}",
                 opaque.name,
-                carrier_trust(opaque.from.as_ref())
+                provenance(trust, from)
             );
         }
     }
@@ -216,10 +218,9 @@ fn imports(systems: &BTreeMap<String, BTreeSet<String>>, level: Audit) -> String
     format!("imported: {total} ({})", groups.join(separator))
 }
 
-/// What a carrier's meaning rests on: the constant its `from:` clause names, as `primitives
-/// --certify` counts it, or `unbacked` when it names none.
-fn carrier_trust(from: Option<&ast::Source>) -> String {
-    let trust = primitives::trust(primitives::Kind::Opaque, from);
+/// What a declared name's meaning rests on, as `primitives --certify` prints it: the trust, and the
+/// constant its `from:` clause names when it names one.
+fn provenance(trust: primitives::Trust, from: Option<&ast::Source>) -> String {
     match from {
         Some(source) => format!("{trust}: {source}"),
         None => trust.to_string(),
@@ -248,10 +249,7 @@ pub fn trust(file: &str, declared: &[primitives::Declared]) {
             primitives::Trust::Backed => 1,
             primitives::Trust::Attributed => 2,
         }] += 1;
-        match &entry.from {
-            Some(source) => println!("  {}  {trust}: {source}", entry.id),
-            None => println!("  {}  {trust}", entry.id),
-        }
+        println!("  {}  {}", entry.id, provenance(trust, entry.from.as_ref()));
     }
     if counts == [0; 3] {
         println!("  nothing");

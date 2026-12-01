@@ -24,6 +24,12 @@ pub fn pin_directory() -> PathBuf {
     environment_pin().unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"))
 }
 
+/// The Mathlib package inside the pin: the Lake package a `from: lean:Mathlib...` clause resolves
+/// against, because the pin's own build holds `Test` alone.
+pub fn mathlib_package() -> PathBuf {
+    pin_directory().join(".lake/packages/mathlib")
+}
+
 /// Where Lake writes a package's artefacts, under the package's root: the directory the runner
 /// prepends to `LEAN_PATH` and the one a `from:` resolves an `.olean` in, so a clause resolves an
 /// artefact in the tree an import reads it from.

@@ -33,18 +33,11 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// The package a `from:` clause resolves against: an identifier resolves an `.olean` under
-/// `.lake/build/lib/lean`, the pin's own build holds `Test` alone, and its Mathlib is a package Lake
-/// built under `.lake/packages`.
-fn mathlib() -> PathBuf {
-    certify::lean::pin_directory().join(".lake/packages/mathlib")
-}
-
 fn certify(root: &Path, out: Option<&Path>) -> Result<Report, Failure> {
     run(&Request {
         roots: std::slice::from_ref(&root.to_path_buf()),
         out,
-        lean_root: Some(&mathlib()),
+        lean_root: Some(&certify::lean::mathlib_package()),
         audit: false,
         core: false,
         run: true,
