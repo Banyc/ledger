@@ -45,7 +45,7 @@ consequences and composes them.** It is not a type theory, and it does not make 
 | S1 | `Sort::Opaque(Name)`, `SortName::Opaque(Name)` and the opaque set constant: `well_sorted`, `sort_of`, substitution, printing; `=`/`in`/sets; the widened `z_in`; `<` and the four primitives refuse; `check` fixtures | `crates/ast/src/{decl,term,formula}.rs`, `crates/kernel/src/{sort,env,subst,check,schedule,arith,linear,ring,rational}.rs`, `crates/kernel/src/rules/{arithmetic,sets}.rs`, `crates/certify/src/{translate.rs,emit/structure.rs}`, `crates/generate/src/ledger.rs`, `tests/notes/structural/*.ledger` | kernel |
 | S2 | `opaque` declaration and signatures over opaque sorts; `from:` resolution on `opaque`/`symbol`/`predicate`; roundtrip; the trusted-base gate | `crates/ast/src/decl.rs`, `crates/parse/src/{decl,lexeme}.rs`, `crates/parse/tests/roundtrip.rs`, `crates/kernel/src/{check,schedule,lib}.rs`, `crates/kernel/src/primitives/mod.rs`, `crates/certify/src/emit/mod.rs`, `crates/generate/src/lean.rs`, `crates/cli/src/{output,verify,renumber,structure}.rs` | surface |
 | S3 | `certify` emits the Lean type and constants; `import` the module; a backed opaque; wrong arity/type fails Lean under the declaration | `crates/certify/src/{translate.rs,emit/structure.rs}`, `crates/certify/tests/structural.rs` | certify |
-| S4 | `imported` laws over an opaque sort: the group toy tree (`Group`, `mul`, `one`, `Assoc`, `One_mul`, `Mul_one`, `Inverse_unique`); `--audit` prints opaque and imported | `std/mathlib/structural.ledger` or `tests/structure/group/*`, `crates/cli/tests/{audit,certify}.rs` | library |
+| S4 | `imported` laws over an opaque sort: the group toy tree (`Group`, `mul`, `one`, `Assoc`, `One_mul`, `Mul_one`, `Inverse_unique`); `--audit` prints opaque and imported | `tests/structure/std/mathlib/structural.ledger`, `crates/cli/tests/{audit,certify}.rs` | library |
 | S5 | the design records the sort, the declarations, the refusals and the contract | `docs/shape.md`, `docs/plan/structural.md` | docs |
 
 S1 is the gate: no surface work starts until `Sort::Opaque` and the set-bounded quantifier agree.
@@ -63,6 +63,13 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   constructs S1's `SortName::Opaque` — and owns `Decl::Opaque`'s arms in `crates/parse/`,
   `crates/kernel/src/{schedule,primitives/mod}.rs`, `crates/generate/src/lean.rs` and
   `crates/cli/src/{output,verify,renumber,structure}.rs`.
+- S4 writes the toy tree at `tests/structure/std/mathlib/structural.ledger`, because the trusted
+  base's rule reads the path and refuses a `symbol`, `predicate`, `imported` or `opaque` anywhere
+  whose components are not `assumptions/` or `std/mathlib/`.
+- The toy tree is one fixture file whose module is its own stem, and `std/mathlib/mod.ledger` keeps
+  declaring nothing: a module that declares anything writes `<module>.lean`, the emit directory
+  precedes the pin on `LEAN_PATH`, and on a case-insensitive filesystem a `mathlib` module is the
+  `Mathlib` the prelude imports.
 - S1 and S3 are serial on those two `crates/certify` files; S2 and S3 stay disjoint.
 - Four exhaustive matches on `SortName` exist, and S1 writes all four: `kernel/src/env.rs:36`,
   `ast/src/decl.rs:46`, `generate/src/ledger.rs:468` and `certify/src/translate.rs:399`. The last is
