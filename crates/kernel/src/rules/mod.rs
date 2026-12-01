@@ -80,8 +80,12 @@ pub fn check(
     }
 }
 
-/// The one message shape: what the rule built, and what the step says.
+/// The one message shape: what the rule built, and what the step says. A rule builds its instance
+/// by substitution, and the replay normalizes the statement before the rule reads it, so both sides
+/// are reduced by the sequence laws here rather than compared as terms.
 pub fn same(left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
+    let left = crate::reduce::formula(left);
+    let right = crate::reduce::formula(right);
     if left == right {
         return Ok(());
     }

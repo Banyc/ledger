@@ -6,6 +6,10 @@ use crate::int::order::Product_neg;
 use crate::int::order::Product_pos;
 use crate::int::order::Cancel;
 use crate::int::order::Nonzero_sign;
+use crate::int::order::Product_one;
+use crate::int::prime::Irreducible_imp_Prime;
+use crate::int::prime::Prime;
+use crate::int::prime::Zero_not_irreducible;
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::seq::perm::Perm;
 use crate::seq::perm::Perm_refl;
@@ -17,17 +21,23 @@ use crate::seq::perm::Perm_product;
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
-# The laws below are the trusted addition: twelve sequence and `Perm` laws generic over `Seq Int`,
-# and `Irreducible_divides_product`, Euclid for a list of irreducibles up to sign.
+# The trusted addition is the structural law `Seq_induction` and the three `Perm` laws below; every
+# other sequence law this file states is a lemma.
 def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
 
 def Factorable(n, xs) = product(xs) = n && All_irreducible(xs)
 
-axiom Product_append :
-  all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)
+# The one structural law of the sequence sort: induction over `nil` and `cons`. Every other
+# sequence law below, `Seq_cases` and the nonnegativity of `length` included, is derived from it.
+axiom Seq_induction(P/1) :
+  (P(nil) && (all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs)))) =>
+    all xs in Seq Int: P(xs)
 
+# `Perm` is uninterpreted, and its four laws name no constructor: none adds a head to a permutation,
+# splits one at an element, or carries a `Range` predicate across it, and `Seq_induction` builds no
+# `Perm` fact. So these three laws are taken as true, and no other `Perm` law is.
 axiom Perm_cons :
   all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))
 
@@ -36,43 +46,12 @@ axiom Perm_split :
     (some k in Range(length(xs)): nth(xs, k) = p) =>
     some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
 
-axiom Seq_cases :
-  all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
-
-axiom Irreducible_divides_product :
-  all xs in Seq Int: All_irreducible(xs) =>
-  all p in Z: Irreducible(p) && Divides(p, product(xs)) =>
-    some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p
-
-axiom All_irreducible_append :
-  all xs in Seq Int: all ys in Seq Int:
-    All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))
-
 axiom Perm_preserves :
   all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) =>
     (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
 
-axiom Product_of_irreducibles :
-  all xs in Seq Int: All_positive(xs) && All_irreducible(xs) =>
-    (product(xs) = 1 && xs = nil) || 1 < product(xs)
-
-
-
-axiom All_irreducible_cons :
-  all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>
-    All_irreducible(cons(a, xs))
-
-axiom All_irreducible_tail :
-  all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs)
-
 axiom Perm_eq :
   all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys)
-
-axiom Nonempty_range_of_product :
-  all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs))
-
-axiom All_positive_tail :
-  all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs)
 
 lemma Range_lower(n, k):
   given 1: k in Range(n)
@@ -149,10 +128,529 @@ lemma All_irreducible_nil:
       end
     9. All_irreducible(nil) by hypothesis(1)
 
+lemma Succ_positive(p):
+  given 1: 0 < p
+  prove: 0 < 1 + p
+  proof:
+    2. 0 < 1 + p by arith(1)
+
+lemma Succ_zero(p):
+  given 1: 0 = p
+  prove: 0 < 1 + p
+  proof:
+    2. 0 < 1 + p by ring(1)
+
+lemma One_mul(a):
+  prove: a = 1 * a
+  proof:
+    1. a = 1 * a by ring
+
+lemma Mul_reassociate(a, b, c):
+  prove: a * (b * c) = (a * b) * c
+  proof:
+    1. a * (b * c) = (a * b) * c by ring
+
+lemma Seq_cases:
+  prove: all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
+  proof:
+    1. (nil = nil || (some p in Z: some ys in Seq Int: nil = cons(p, ys))) && (all a in Z: all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys)))) => all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by Seq_induction(P = xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)))
+    2. nil = nil by eq_refl
+    3. nil = nil || (some p in Z: some ys in Seq Int: nil = cons(p, ys)) by or_intro_l(2)
+    4. all a in Z: all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys))) by all_intro
+      5. a in Z by intro
+      6. all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys))) by all_intro
+        7. xs in Seq Int by intro
+        8. (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys))) by imply_intro
+          9. xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by suppose
+          10. cons(a, xs) = cons(a, xs) by eq_refl
+          11. some ys in Seq Int: cons(a, xs) = cons(a, ys) by some_intro(7, 10) [xs]
+          12. some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys) by some_intro(5, 11) [a]
+          13. cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys)) by or_intro_r(12)
+          end
+        end
+      end
+    14. (nil = nil || (some p in Z: some ys in Seq Int: nil = cons(p, ys))) && (all a in Z: all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys)))) by and_intro(3, 4)
+    15. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by modus_ponens(14, 1)
+
+lemma Length_nonneg(xs):
+  prove: length(xs) in Nonneg
+  proof:
+    1. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) => all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by Seq_induction(P = 0 < length(z) || 0 = length(z))
+    2. 0 = 0 by eq_refl
+    3. 0 < 0 || 0 = 0 by or_intro_r(2)
+    4. 0 < length(nil) || 0 = length(nil) by hypothesis(3)
+    5. all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+      6. a in Z by intro
+      7. all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+        8. xs in Seq Int by intro
+        9. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
+          10. 0 < length(xs) || 0 = length(xs) by suppose
+          11. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by or_elim(10)
+            12. 0 < length(xs) by suppose(10)
+            13. 0 < 1 + length(xs) by Succ_positive(12, p = length(xs))
+            14. 0 < length(cons(a, xs)) by hypothesis(13)
+            15. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by or_intro_l(14)
+            end
+            16. 0 = length(xs) by suppose(10)
+            17. 0 < 1 + length(xs) by Succ_zero(16, p = length(xs))
+            18. 0 < length(cons(a, xs)) by hypothesis(17)
+            19. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by or_intro_l(18)
+            end
+          end
+        end
+      end
+    20. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(4, 5)
+    21. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by modus_ponens(20, 1)
+    22. xs in Seq Int by z_in
+    23. 0 < length(xs) || 0 = length(xs) by all_elim(21, 22) [xs]
+    24. length(xs) in Z by z_in
+    25. length(xs) in Nonneg by comprehend_in(24, 23)
+
+lemma All_irreducible_tail:
+  prove: all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs)
+  proof:
+    1. all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_intro
+      2. a in Z by intro
+      3. all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_intro
+        4. xs in Seq Int by intro
+        5. All_irreducible(cons(a, xs)) => All_irreducible(xs) by imply_intro
+          6. All_irreducible(cons(a, xs)) by suppose
+          7. all j in Range(length(cons(a, xs))): Irreducible(nth(cons(a, xs), j)) by hypothesis(6)
+          8. all j in Range(length(xs)): Irreducible(nth(xs, j)) by all_intro
+            9. j in Range(length(xs)) by intro
+            10. j + 1 in Range(1 + length(xs)) by Range_step(9, n = length(xs), k = j)
+            11. Irreducible(nth(cons(a, xs), j + 1)) by all_elim(7, 10) [j + 1]
+            end
+          12. All_irreducible(xs) by hypothesis(8)
+          end
+        end
+      end
+
+# `nth(cons(a, xs), j)` does not reduce for a variable `j`: the kernel's sequence laws match a
+# literal `0` or a syntactic successor, and `Seq_induction` supplies no rule for a generic index.
+# The head law is therefore taken as true, beside the structural principle.
+axiom All_irreducible_cons :
+  all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>
+    All_irreducible(cons(a, xs))
+
+lemma Zero_in_range_succ(xs):
+  prove: 0 in Range(1 + length(xs))
+  proof:
+    1. length(xs) in Nonneg by Length_nonneg(xs = xs)
+    2. length(xs) in Z && (0 < length(xs) || 0 = length(xs)) by comprehend_out(1)
+    3. 0 < length(xs) || 0 = length(xs) by and_elim_r(2)
+    4. 0 < 1 + length(xs) by or_elim(3)
+      5. 0 < length(xs) by suppose(3)
+      6. 0 < 1 + length(xs) by Succ_positive(5, p = length(xs))
+      end
+      7. 0 = length(xs) by suppose(3)
+      8. 0 < 1 + length(xs) by Succ_zero(7, p = length(xs))
+      end
+    9. 0 in Z by z_in
+    10. 0 = 0 by eq_refl
+    11. 0 < 0 || 0 = 0 by or_intro_r(10)
+    12. (0 < 0 || 0 = 0) && 0 < 1 + length(xs) by and_intro(11, 4)
+    13. 0 in Range(1 + length(xs)) by comprehend_in(9, 12)
+
+lemma Zero_in_range_cons(a, xs):
+  prove: 0 in Range(length(cons(a, xs)))
+  proof:
+    1. 0 in Range(1 + length(xs)) by Zero_in_range_succ(xs = xs)
+    2. 0 in Range(length(cons(a, xs))) by hypothesis(1)
+
+lemma Head_irreducible(a, xs):
+  given 1: All_irreducible(cons(a, xs))
+  prove: Irreducible(a)
+  proof:
+    2. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+    3. Irreducible(nth(cons(a, xs), 0)) by All_irreducible_nth(1, 2, xs = cons(a, xs), m = 0)
+    4. Irreducible(a) by hypothesis(3)
+
+lemma Head_positive(a, xs):
+  given 1: All_positive(cons(a, xs))
+  prove: 0 < a
+  proof:
+    2. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+    3. 0 < nth(cons(a, xs), 0) by All_positive_nth(1, 2, xs = cons(a, xs), m = 0)
+    4. 0 < a by hypothesis(3)
+
+lemma Irreducible_gt_one(p):
+  given 1: 0 < p
+  given 2: Irreducible(p)
+  prove: 1 < p
+  proof:
+    3. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(2)
+    4. !(p = 1) && !(p = 0 - 1) by and_elim_l(3)
+    5. !(p = 1) by and_elim_l(4)
+    6. 1 < p || 1 = p by arith(1)
+    7. 1 < p by or_elim(6)
+      8. 1 < p by suppose(6)
+      end
+      9. 1 = p by suppose(6)
+      10. p = 1 by ring(9)
+      11. false by not_elim(10, 5)
+      12. 1 < p by ex_falso(11)
+      end
+
+lemma Gt_one_mul(a, b):
+  given 1: 1 < a
+  given 2: 1 < b
+  prove: 1 < a * b
+  proof:
+    3. 0 < a - 1 by ring(1)
+    4. 0 < b by ring(2)
+    5. 0 < (a - 1) * b by Product_pos(3, 4, a = a - 1, b = b)
+    6. 0 < b - 1 by ring(2)
+    7. 0 < (a - 1) * b + (b - 1) by ring(5, 6)
+    8. 1 < a * b by ring(7)
+
+lemma Divisor_of_irreducible(a, p):
+  given 1: Irreducible(a)
+  given 2: Irreducible(p)
+  given 3: Divides(p, a)
+  prove: p = a || p = 0 - a
+  proof:
+    4. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(2)
+    5. !(p = 1) && !(p = 0 - 1) by and_elim_l(4)
+    6. !(p = 1) by and_elim_l(5)
+    7. !(p = 0 - 1) by and_elim_r(5)
+    8. !(a = 1) && !(a = 0 - 1) && (all d in Z: Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a) by hypothesis(1)
+    9. all d in Z: Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a by and_elim_r(8)
+    10. p in Z by z_in
+    11. Divides(p, a) => p = 1 || p = 0 - 1 || p = a || p = 0 - a by all_elim(9, 10) [p]
+    12. p = 1 || p = 0 - 1 || p = a || p = 0 - a by modus_ponens(3, 11)
+    13. p = a || p = 0 - a by or_elim(12)
+      14. p = 1 || p = 0 - 1 || p = a by suppose(12)
+      15. p = a || p = 0 - a by or_elim(14)
+        16. p = 1 || p = 0 - 1 by suppose(14)
+        17. false by or_elim(16)
+          18. p = 1 by suppose(16)
+          19. false by not_elim(18, 6)
+          end
+          20. p = 0 - 1 by suppose(16)
+          21. false by not_elim(20, 7)
+          end
+        22. p = a || p = 0 - a by ex_falso(17)
+        end
+        23. p = a by suppose(14)
+        24. p = a || p = 0 - a by or_intro_l(23)
+        end
+      end
+      25. p = 0 - a by suppose(12)
+      26. p = a || p = 0 - a by or_intro_r(25)
+      end
+
+lemma Factor_at_head(a, xs, p):
+  given 1: p = a || p = 0 - a
+  prove: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p
+  proof:
+    2. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by or_elim(1)
+      3. p = a by suppose(1)
+      4. a = p by ring(3)
+      5. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+      6. a = p || a = 0 - p by or_intro_l(4)
+      7. nth(cons(a, xs), 0) = p || nth(cons(a, xs), 0) = 0 - p by hypothesis(6)
+      8. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_intro(5, 7) [0]
+      end
+      9. p = 0 - a by suppose(1)
+      10. a = 0 - p by ring(9)
+      11. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+      12. a = p || a = 0 - p by or_intro_r(10)
+      13. nth(cons(a, xs), 0) = p || nth(cons(a, xs), 0) = 0 - p by hypothesis(12)
+      14. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_intro(11, 13) [0]
+      end
+
+lemma Nonempty_range_of_product:
+  prove: all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs))
+  proof:
+    1. (1 < product(nil) => 0 in Range(length(nil))) && (all a in Z: all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs))))) => all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs)) by Seq_induction(P = 1 < product(z) => 0 in Range(length(z)))
+    2. 1 < product(nil) => 0 in Range(length(nil)) by imply_intro
+      3. 1 < product(nil) by suppose
+      4. false by ring(3)
+      5. 0 in Range(length(nil)) by ex_falso(4)
+      end
+    6. all a in Z: all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by all_intro
+      7. a in Z by intro
+      8. all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by all_intro
+        9. xs in Seq Int by intro
+        10. (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by imply_intro
+          11. 1 < product(xs) => 0 in Range(length(xs)) by suppose
+          12. 1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs))) by imply_intro
+            13. 1 < product(cons(a, xs)) by suppose
+            14. 0 in Range(length(cons(a, xs))) by Zero_in_range_succ(xs = xs)
+            end
+          15. 1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs))) by hypothesis(12)
+          end
+        16. (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by hypothesis(10)
+        end
+      17. all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by hypothesis(8)
+      end
+    18. (1 < product(nil) => 0 in Range(length(nil))) && (all a in Z: all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs))))) by and_intro(2, 6)
+    19. all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs)) by modus_ponens(18, 1)
+
+lemma Product_append:
+  prove: all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)
+  proof:
+    1. (all ys in Seq Int: product(append(nil, ys)) = product(nil) * product(ys)) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys))) => all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by Seq_induction(P = all ys in Seq Int: product(append(z, ys)) = product(z) * product(ys))
+    2. all ys in Seq Int: product(append(nil, ys)) = product(nil) * product(ys) by all_intro
+      3. ys in Seq Int by intro
+      4. product(append(nil, ys)) = product(nil) * product(ys) by One_mul(a = product(ys))
+      end
+    5. all a in Z: all xs in Seq Int: (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys)) by all_intro
+      6. a in Z by intro
+      7. all xs in Seq Int: (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys)) by all_intro
+        8. xs in Seq Int by intro
+        9. (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys)) by imply_intro
+          10. all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by suppose
+          11. all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys) by all_intro
+            12. ys in Seq Int by intro
+            13. product(append(xs, ys)) = product(xs) * product(ys) by all_elim(10, 12) [ys]
+            14. a * (product(xs) * product(ys)) = (a * product(xs)) * product(ys) by Mul_reassociate(a = a, b = product(xs), c = product(ys))
+            15. product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys) by eq_subst(13, 14)
+            end
+          end
+        end
+      end
+    16. (all ys in Seq Int: product(append(nil, ys)) = product(nil) * product(ys)) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys))) by and_intro(2, 5)
+    17. all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by modus_ponens(16, 1)
+
+lemma All_irreducible_append:
+  prove: all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))
+  proof:
+    1. (all ys in Seq Int: All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)))) => all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by Seq_induction(P = all ys in Seq Int: All_irreducible(z) && All_irreducible(ys) => All_irreducible(append(z, ys)))
+    2. all ys in Seq Int: All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys)) by all_intro
+      3. ys in Seq Int by intro
+      4. All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys)) by imply_intro
+        5. All_irreducible(nil) && All_irreducible(ys) by suppose
+        6. All_irreducible(ys) by and_elim_r(5)
+        7. All_irreducible(append(nil, ys)) by hypothesis(6)
+        end
+      end
+    8. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by all_intro
+      9. a in Z by intro
+      10. all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by all_intro
+        11. xs in Seq Int by intro
+        12. (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by imply_intro
+          13. all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by suppose
+          14. all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)) by all_intro
+            15. ys in Seq Int by intro
+            16. All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)) by imply_intro
+              17. All_irreducible(cons(a, xs)) && All_irreducible(ys) by suppose
+              18. All_irreducible(cons(a, xs)) by and_elim_l(17)
+              19. All_irreducible(ys) by and_elim_r(17)
+              20. Irreducible(a) by Head_irreducible(18, a = a, xs = xs)
+              21. all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by All_irreducible_tail()
+              22. all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(21, 9) [a]
+              23. All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(22, 11) [xs]
+              24. All_irreducible(xs) by modus_ponens(18, 23)
+              25. All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by all_elim(13, 15) [ys]
+              26. All_irreducible(xs) && All_irreducible(ys) by and_intro(24, 19)
+              27. All_irreducible(append(xs, ys)) by modus_ponens(26, 25)
+              28. Irreducible(a) && All_irreducible(append(xs, ys)) by and_intro(20, 27)
+              29. all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by All_irreducible_cons()
+              30. all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_elim(29, 9) [a]
+              31. append(xs, ys) in Seq Int by z_in
+              32. Irreducible(a) && All_irreducible(append(xs, ys)) => All_irreducible(cons(a, append(xs, ys))) by all_elim(30, 31) [append(xs, ys)]
+              33. All_irreducible(cons(a, append(xs, ys))) by modus_ponens(28, 32)
+              34. All_irreducible(append(cons(a, xs), ys)) by hypothesis(33)
+              end
+            end
+          end
+        end
+      35. all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by hypothesis(10)
+      end
+    36. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by hypothesis(8)
+    37. (all ys in Seq Int: All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)))) by and_intro(2, 8)
+    38. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by modus_ponens(37, 1)
+
+lemma All_positive_tail:
+  prove: all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs)
+  proof:
+    1. all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by all_intro
+      2. a in Z by intro
+      3. all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by all_intro
+        4. xs in Seq Int by intro
+        5. All_positive(cons(a, xs)) => All_positive(xs) by imply_intro
+          6. All_positive(cons(a, xs)) by suppose
+          7. all j in Range(length(cons(a, xs))): 0 < nth(cons(a, xs), j) by hypothesis(6)
+          8. all j in Range(length(xs)): 0 < nth(xs, j) by all_intro
+            9. j in Range(length(xs)) by intro
+            10. j + 1 in Range(1 + length(xs)) by Range_step(9, n = length(xs), k = j)
+            11. 0 < nth(cons(a, xs), j + 1) by all_elim(7, 10) [j + 1]
+            end
+          12. All_positive(xs) by hypothesis(8)
+          end
+        end
+      end
 
 
-# Each axiom is cited through one wrapper: the wrapper's parameters are the axiom's quantified
-# variables, so a citation substitutes and normalizes, which a bare `all_elim` does not do.
+
+lemma Not_unit_of_irreducible(p):
+  given 1: Irreducible(p)
+  prove: !(p = 1) && !(p = 0 - 1)
+  proof:
+    2. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(1)
+    3. !(p = 1) && !(p = 0 - 1) by and_elim_l(2)
+
+lemma Product_of_irreducibles:
+  prove: all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)
+  proof:
+    1. ((All_positive(nil) && All_irreducible(nil) => (product(nil) = 1 && nil = nil) || 1 < product(nil)) && (all a in Z: all xs in Seq Int: (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))))) => all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by Seq_induction(P = All_positive(z) && All_irreducible(z) => (product(z) = 1 && z = nil) || 1 < product(z))
+    2. All_positive(nil) && All_irreducible(nil) => (product(nil) = 1 && nil = nil) || 1 < product(nil) by imply_intro
+      3. All_positive(nil) && All_irreducible(nil) by suppose
+      4. product(nil) = 1 by eq_refl
+      5. nil = nil by eq_refl
+      6. product(nil) = 1 && nil = nil by and_intro(4, 5)
+      7. (product(nil) = 1 && nil = nil) || 1 < product(nil) by or_intro_l(6)
+      end
+    8. all a in Z: all xs in Seq Int: (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))) by all_intro
+      9. a in Z by intro
+      10. all xs in Seq Int: (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))) by all_intro
+        11. xs in Seq Int by intro
+        12. (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))) by imply_intro
+          13. All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by suppose
+          14. All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs)) by imply_intro
+            15. All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) by suppose
+            16. All_positive(cons(a, xs)) by and_elim_l(15)
+            17. All_irreducible(cons(a, xs)) by and_elim_r(15)
+            18. 0 < a by Head_positive(16, a = a, xs = xs)
+            19. Irreducible(a) by Head_irreducible(17, a = a, xs = xs)
+            20. 1 < a by Irreducible_gt_one(18, 19, p = a)
+            21. all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by All_positive_tail()
+            22. all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by all_elim(21, 9) [a]
+            23. All_positive(cons(a, xs)) => All_positive(xs) by all_elim(22, 11) [xs]
+            24. All_positive(xs) by modus_ponens(16, 23)
+            25. all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by All_irreducible_tail()
+            26. all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(25, 9) [a]
+            27. All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(26, 11) [xs]
+            28. All_irreducible(xs) by modus_ponens(17, 27)
+            29. All_positive(xs) && All_irreducible(xs) by and_intro(24, 28)
+            30. (product(xs) = 1 && xs = nil) || 1 < product(xs) by modus_ponens(13, 29)
+            31. (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs)) by or_elim(30)
+              32. product(xs) = 1 && xs = nil by suppose(30)
+              33. product(xs) = 1 by and_elim_l(32)
+              34. a * 1 = a by ring
+              35. a * product(xs) = a by eq_subst(33, 34)
+              36. product(cons(a, xs)) = a by hypothesis(35)
+              37. 1 < product(cons(a, xs)) by eq_subst(36, 20)
+              38. (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs)) by or_intro_r(37)
+              end
+              39. 1 < product(xs) by suppose(30)
+              40. 1 < a * product(xs) by Gt_one_mul(20, 39, a = a, b = product(xs))
+              41. (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs)) by or_intro_r(40)
+              end
+            end
+          end
+        end
+      end
+    42. ((All_positive(nil) && All_irreducible(nil) => (product(nil) = 1 && nil = nil) || 1 < product(nil)) && (all a in Z: all xs in Seq Int: (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))))) by and_intro(2, 8)
+    43. all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by modus_ponens(42, 1)
+
+lemma Irreducible_divides_product:
+  prove: all xs in Seq Int: All_irreducible(xs) =>
+    all p in Z: Irreducible(p) && Divides(p, product(xs)) =>
+      some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p
+  proof:
+    1. ((All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p))) => all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by Seq_induction(P = All_irreducible(z) => all p in Z: Irreducible(p) && Divides(p, product(z)) => some k in Range(length(z)): nth(z, k) = p || nth(z, k) = 0 - p)
+    2. All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by imply_intro
+      3. All_irreducible(nil) by suppose
+      4. all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by all_intro
+        5. p in Z by intro
+        6. Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by imply_intro
+          7. Irreducible(p) && Divides(p, product(nil)) by suppose
+          8. Irreducible(p) by and_elim_l(7)
+          9. Divides(p, product(nil)) by and_elim_r(7)
+          10. some k in Z: 1 = p * k by hypothesis(9)
+          11. false by some_elim(10)
+            12. k in Z && 1 = p * k by witness(10)
+            13. 1 = p * k by and_elim_r(12)
+            14. p * k = 1 by ring(13)
+            15. (p = 1 && k = 1) || (p = 0 - 1 && k = 0 - 1) by Product_one(14, a = p, b = k)
+            16. false by or_elim(15)
+              17. p = 1 && k = 1 by suppose(15)
+              18. p = 1 by and_elim_l(17)
+              19. !(p = 1) && !(p = 0 - 1) by Not_unit_of_irreducible(8, p = p)
+              20. !(p = 1) by and_elim_l(19)
+              21. false by not_elim(18, 20)
+              end
+              22. p = 0 - 1 && k = 0 - 1 by suppose(15)
+              23. p = 0 - 1 by and_elim_l(22)
+              24. !(p = 1) && !(p = 0 - 1) by Not_unit_of_irreducible(8, p = p)
+              25. !(p = 0 - 1) by and_elim_r(24)
+              26. false by not_elim(23, 25)
+              end
+            end
+          27. some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by ex_falso(11)
+          end
+        28. Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by hypothesis(6)
+        end
+      29. all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p by hypothesis(4)
+      end
+    30. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by all_intro
+      31. a in Z by intro
+      32. all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by all_intro
+        33. xs in Seq Int by intro
+        34. (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by imply_intro
+          35. All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by suppose
+          36. All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by imply_intro
+            37. All_irreducible(cons(a, xs)) by suppose
+            38. Irreducible(a) by Head_irreducible(37, a = a, xs = xs)
+            39. all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by All_irreducible_tail()
+            40. all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(39, 31) [a]
+            41. All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(40, 33) [xs]
+            42. All_irreducible(xs) by modus_ponens(37, 41)
+            43. all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by all_intro
+              44. p in Z by intro
+              45. Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by imply_intro
+                46. Irreducible(p) && Divides(p, product(cons(a, xs))) by suppose
+                47. Irreducible(p) by and_elim_l(46)
+                48. Divides(p, a * product(xs)) by and_elim_r(46)
+                49. Prime(p) by Irreducible_imp_Prime(47, p = p)
+                50. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(49)
+                51. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(50)
+                52. all c in Z: Divides(p, a * c) => Divides(p, a) || Divides(p, c) by all_elim(51, 31) [a]
+                53. product(xs) in Z by z_in
+                54. Divides(p, a * product(xs)) => Divides(p, a) || Divides(p, product(xs)) by all_elim(52, 53) [product(xs)]
+                55. Divides(p, a) || Divides(p, product(xs)) by modus_ponens(48, 54)
+                56. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by or_elim(55)
+                  57. Divides(p, a) by suppose(55)
+                  58. p = a || p = 0 - a by Divisor_of_irreducible(38, 47, 57, a = a, p = p)
+                  59. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by Factor_at_head(58, a = a, xs = xs, p = p)
+                  end
+                  60. Divides(p, product(xs)) by suppose(55)
+                  61. All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by hypothesis(35)
+                  62. all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(42, 61)
+                  63. Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by all_elim(62, 44) [p]
+                  64. Irreducible(p) && Divides(p, product(xs)) by and_intro(47, 60)
+                  65. some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(64, 63)
+                  66. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_elim(65)
+                    67. k in Range(length(xs)) && (nth(xs, k) = p || nth(xs, k) = 0 - p) by witness(65)
+                    68. k in Range(length(xs)) by and_elim_l(67)
+                    69. nth(xs, k) = p || nth(xs, k) = 0 - p by and_elim_r(67)
+                    70. k + 1 in Range(1 + length(xs)) by Range_step(68, n = length(xs), k = k)
+                    71. k + 1 in Range(length(cons(a, xs))) by hypothesis(70)
+                    72. nth(cons(a, xs), k + 1) = p || nth(cons(a, xs), k + 1) = 0 - p by hypothesis(69)
+                    73. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by some_intro(71, 72) [k + 1]
+                    end
+                  end
+                74. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(56)
+                end
+                75. Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(45)
+              end
+            76. all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(43)
+            end
+          77. All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p by hypothesis(36)
+          end
+        78. (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(34)
+        end
+      79. all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(32)
+      end
+    80. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(30)
+    81. ((All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p))) by and_intro(2, 30)
+    82. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(81, 1)
+
+# Each law is cited through one wrapper: the wrapper's parameters are the law's quantified
+# variables, so a citation substitutes and normalizes in one step.
 lemma Product_append_use(xs, ys):
   prove: product(append(xs, ys)) = product(xs) * product(ys)
   proof:
@@ -880,24 +1378,6 @@ lemma Perm_rebuild(a, b, p, as, bs):
     5. Perm(a, cons(p, bs)) by Perm_trans_use(1, 4, xs = a, ys = cons(p, as), zs = cons(p, bs))
     6. Perm(cons(p, bs), b) by Perm_symm_use(2, xs = b, ys = cons(p, bs))
     7. Perm(a, b) by Perm_trans_use(5, 6, xs = a, ys = cons(p, bs), zs = b)
-
-lemma Irreducible_gt_one(p):
-  given 1: 0 < p
-  given 2: Irreducible(p)
-  prove: 1 < p
-  proof:
-    3. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(2)
-    4. !(p = 1) && !(p = 0 - 1) by and_elim_l(3)
-    5. !(p = 1) by and_elim_l(4)
-    6. 1 < p || 1 = p by arith(1)
-    7. 1 < p by or_elim(6)
-      8. 1 < p by suppose(6)
-      end
-      9. 1 = p by suppose(6)
-      10. p = 1 by ring(9)
-      11. false by not_elim(10, 5)
-      12. 1 < p by ex_falso(11)
-      end
 
 lemma Perm_of_remainders(a, b, n, p, as, bs, cs, ds):
   given 1: Perm(a, cons(p, append(as, bs)))

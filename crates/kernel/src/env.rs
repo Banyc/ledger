@@ -394,13 +394,23 @@ impl Env {
     }
 
     fn normalize_term_with(&self, term: &Term, reduce: bool) -> Result<Term, String> {
+        let unfolded = self.unfold_term(term)?;
+        Ok(if reduce {
+            crate::reduce::term(&unfolded)
+        } else {
+            unfolded
+        })
+    }
+
+    /// Unfold every definition in a term, leaving the sequence operations to `reduce`.
+    fn unfold_term(&self, term: &Term) -> Result<Term, String> {
         Ok(match term {
             Term::Var(name) => match self.def(name) {
                 Some(def) => {
                     let Body::Term(body) = self.unfold(name, &[], &def.body.clone())? else {
                         return Err(format!("{name} is a statement, not a set"));
                     };
-                    self.normalize_term_with(&body, reduce)?
+                    self.unfold_term(&body)?
                 }
                 None if self.is_symbol(name) => Term::Apply(name.clone(), Vec::new()),
                 None if self.is_carrier(name) => Term::Opaque(name.clone()),
@@ -412,7 +422,7 @@ impl Env {
                         return Ok(Term::Apply(
                             name.clone(),
                             args.iter()
-                                .map(|arg| self.normalize_term_with(arg, reduce))
+                                .map(|arg| self.unfold_term(arg))
                                 .collect::<Result<_, _>>()?,
                         ));
                     }
@@ -421,12 +431,12 @@ impl Env {
                 let Body::Term(body) = self.unfold(name, args, &def.body.clone())? else {
                     return Err(format!("{name} is a statement, not a set"));
                 };
-                self.normalize_term_with(&body, reduce)?
+                self.unfold_term(&body)?
             }
             Term::Apply(name, args) => Term::Apply(
                 name.clone(),
                 args.iter()
-                    .map(|arg| self.normalize_term_with(arg, reduce))
+                    .map(|arg| self.unfold_term(arg))
                     .collect::<Result<_, _>>()?,
             ),
             Term::Int(value) => Term::Int(*value),
@@ -439,98 +449,48 @@ impl Env {
             Term::Any => Term::Any,
             Term::Opaque(name) => Term::Opaque(name.clone()),
             Term::Empty => Term::Empty,
-            Term::Add(a, b) => Term::Add(
-                self.normalize_term_with(a, reduce)?.boxed(),
-                self.normalize_term_with(b, reduce)?.boxed(),
-            ),
-            Term::Sub(a, b) => Term::Sub(
-                self.normalize_term_with(a, reduce)?.boxed(),
-                self.normalize_term_with(b, reduce)?.boxed(),
-            ),
-            Term::Mul(a, b) => Term::Mul(
-                self.normalize_term_with(a, reduce)?.boxed(),
-                self.normalize_term_with(b, reduce)?.boxed(),
-            ),
-            Term::Union(a, b) => Term::Union(
-                self.normalize_term_with(a, reduce)?.boxed(),
-                self.normalize_term_with(b, reduce)?.boxed(),
-            ),
-            Term::Inter(a, b) => Term::Inter(
-                self.normalize_term_with(a, reduce)?.boxed(),
-                self.normalize_term_with(b, reduce)?.boxed(),
-            ),
-            Term::Power(inner) => Term::Power(self.normalize_term_with(inner, reduce)?.boxed()),
-            Term::Comprehend(bind) => {
-                let bind = self.normalize_bind(bind, reduce)?;
-                Term::Comprehend(Box::new(bind))
+            Term::Add(a, b) => {
+                Term::Add(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
             }
+            Term::Sub(a, b) => {
+                Term::Sub(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
+            }
+            Term::Mul(a, b) => {
+                Term::Mul(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
+            }
+            Term::Union(a, b) => {
+                Term::Union(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
+            }
+            Term::Inter(a, b) => {
+                Term::Inter(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
+            }
+            Term::Power(inner) => Term::Power(self.unfold_term(inner)?.boxed()),
+            Term::Comprehend(bind) => Term::Comprehend(Box::new(self.unfold_bind(bind)?)),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
             Term::Cons(head, tail) => Term::Cons(
-                self.normalize_term_with(head, reduce)?.boxed(),
-                self.normalize_term_with(tail, reduce)?.boxed(),
+                self.unfold_term(head)?.boxed(),
+                self.unfold_term(tail)?.boxed(),
             ),
-            Term::Product(inner) => {
-                let inner = self.normalize_term_with(inner, reduce)?;
-                match (reduce, inner) {
-                    (false, inner) => Term::Product(inner.boxed()),
-                    (true, Term::Nil) => Term::Int(1),
-                    (true, Term::Cons(head, tail)) => self.normalize_term_with(
-                        &Term::Mul(head, Term::Product(tail).boxed()),
-                        reduce,
-                    )?,
-                    (true, other) => Term::Product(other.boxed()),
-                }
-            }
-            Term::Length(inner) => {
-                let inner = self.normalize_term_with(inner, reduce)?;
-                match (reduce, inner) {
-                    (false, inner) => Term::Length(inner.boxed()),
-                    (true, Term::Nil) => Term::Int(0),
-                    (true, Term::Cons(_, tail)) => self.normalize_term_with(
-                        &Term::Add(Term::Int(1).boxed(), Term::Length(tail).boxed()),
-                        reduce,
-                    )?,
-                    (true, other) => Term::Length(other.boxed()),
-                }
-            }
-            Term::Nth(list, index) => {
-                let list = self.normalize_term_with(list, reduce)?;
-                let index = self.normalize_term_with(index, reduce)?;
-                match (reduce, list) {
-                    (false, list) => Term::Nth(list.boxed(), index.boxed()),
-                    (true, Term::Cons(head, tail)) => {
-                        match index {
-                            Term::Int(0) => *head,
-                            Term::Add(a, b) => match (*a, *b) {
-                                (Term::Int(1), rest) => self
-                                    .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
-                                (rest, Term::Int(1)) => self
-                                    .normalize_term_with(&Term::Nth(tail, rest.boxed()), reduce)?,
-                                (a, b) => Term::Nth(
-                                    Term::Cons(head, tail).boxed(),
-                                    Term::Add(a.boxed(), b.boxed()).boxed(),
-                                ),
-                            },
-                            index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
-                        }
-                    }
-                    (true, list) => Term::Nth(list.boxed(), index.boxed()),
-                }
-            }
-            Term::Append(left, right) => {
-                let left = self.normalize_term_with(left, reduce)?;
-                let right = self.normalize_term_with(right, reduce)?;
-                match (reduce, left) {
-                    (false, left) => Term::Append(left.boxed(), right.boxed()),
-                    (true, Term::Nil) => right,
-                    (true, Term::Cons(head, tail)) => self.normalize_term_with(
-                        &Term::Cons(head, Term::Append(tail, right.boxed()).boxed()),
-                        reduce,
-                    )?,
-                    (true, left) => Term::Append(left.boxed(), right.boxed()),
-                }
-            }
+            Term::Product(inner) => Term::Product(self.unfold_term(inner)?.boxed()),
+            Term::Length(inner) => Term::Length(self.unfold_term(inner)?.boxed()),
+            Term::Nth(list, index) => Term::Nth(
+                self.unfold_term(list)?.boxed(),
+                self.unfold_term(index)?.boxed(),
+            ),
+            Term::Append(left, right) => Term::Append(
+                self.unfold_term(left)?.boxed(),
+                self.unfold_term(right)?.boxed(),
+            ),
+        })
+    }
+
+    /// Unfold every definition in a binder, leaving the sequence operations to `reduce`.
+    fn unfold_bind(&self, bind: &Bind) -> Result<Bind, String> {
+        Ok(Bind {
+            var: bind.var.clone(),
+            set: self.unfold_term(&bind.set)?,
+            body: self.normalize_with(&bind.body, false)?.boxed(),
         })
     }
 }

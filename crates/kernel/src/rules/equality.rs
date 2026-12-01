@@ -22,7 +22,13 @@ pub fn eq_subst(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     };
     let mut fresh = Fresh::default();
     let forwards = replace_term(subject, left, right, &mut fresh);
-    if forwards == *statement {
+    if same(
+        &forwards,
+        statement,
+        "the statement with the equal term replaced",
+    )
+    .is_ok()
+    {
         return Ok(());
     }
     let mut fresh = Fresh::default();

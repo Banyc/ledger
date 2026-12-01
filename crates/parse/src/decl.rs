@@ -231,13 +231,15 @@ fn clauses(
 }
 
 /// `axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)`: a statement the tree takes as true. It is a
-/// lemma with no parameters, no premises and no proof, so a citation reads it exactly as one.
+/// lemma with no premises and no proof, so a citation reads it exactly as one; a parameter is the
+/// predicate an induction principle is stated over, which is what `Seq_induction` needs.
 fn axiom_declaration(input: &mut &str) -> ModalResult<Lemma> {
     let name = ident(input)?;
+    let params = parameters(input)?;
     symbol(input, ":")?;
     Ok(Lemma {
         name,
-        params: Vec::new(),
+        params,
         given: Vec::new(),
         prove: formula(input)?,
         body: LemmaBody::Axiom,

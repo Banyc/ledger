@@ -173,7 +173,8 @@ too, so `predicate Perm : Seq Int -> Seq Int` is the permutation statement `Perm
 
 An `axiom` is a declaration whose statement the tree takes as true: `axiom Name : <formula>` has no
 `proof:` and no `source:`, so the `<formula>` is well-sorted and nothing is replayed. It carries no
-parameters and no premises, quantifiers inside the formula bind what it speaks of, and a citation
+premises, and its parameters — none, or the predicate an induction principle is stated over — are
+the ones a citation supplies; quantifiers inside the formula bind what it speaks of, and a citation
 reads its name exactly as it reads a proved lemma's.
 
 `all x in a: F` is `∀x. x ∈ a ⇒ F`, so a block opened by `intro x in a` receives `x in a` as an
@@ -335,41 +336,46 @@ They are unbacked: no sequence term counts occurrences, so `certify` translates 
 | `Perm_trans` | a permutation relation is transitive |
 | `Perm_product` | permuted sequences have one product |
 
-#### The factorization axioms
+#### The factorization laws
 
-`std/int/factorization.ledger` states FTA over `Seq Int` and trusts thirteen `axiom`
-declarations: eight sequence and `Range` laws, four `Perm` laws, and one number-theoretic law. None
-names FTA.
+`std/int/factorization.ledger` states FTA over `Seq Int` and trusts six `axiom` declarations: one
+structural induction principle, one sequence head law, and four `Perm` laws. None names FTA, and
+every other sequence law the file states is a checked lemma.
 
 | axiom | class | states |
 | --- | --- | --- |
-| `Product_append` | sequence | `product(append(xs, ys)) = product(xs) * product(ys)` |
-| `Seq_cases` | sequence | `xs = nil` or `xs = cons(p, ys)` |
-| `Nonempty_range_of_product` | sequence | `1 < product(xs)` puts `0` in `Range(length(xs))` |
-| `Product_of_irreducibles` | sequence | a product of positive irreducibles is `1` only for `nil`, and above `1` otherwise |
+| `Seq_induction` | sequence | `P(nil)` and `P(xs) => P(cons(a, xs))` give `P(xs)`, for a predicate parameter `P/1` |
 | `All_irreducible_cons` | sequence | `Irreducible(a)` and `All_irreducible(xs)` give `All_irreducible(cons(a, xs))` |
-| `All_irreducible_tail` | sequence | `All_irreducible(cons(a, xs))` gives `All_irreducible(xs)` |
-| `All_positive_tail` | sequence | `All_positive(cons(a, xs))` gives `All_positive(xs)` |
-| `All_irreducible_append` | sequence | `All_irreducible` is closed under `append` |
 | `Perm_cons` | `Perm` | `Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))` |
 | `Perm_split` | `Perm` | an element of `xs` moves to the front: `Perm(xs, cons(p, append(as, bs)))` |
 | `Perm_eq` | `Perm` | `xs = ys => Perm(xs, ys)` |
 | `Perm_preserves` | `Perm` | `Perm` carries `All_positive` and `All_irreducible` |
-| `Irreducible_divides_product` | number theory | an irreducible dividing a product is one of its factors, up to sign |
 
-`Irreducible_divides_product` is Euclid for a list of irreducibles: `Prime_iff_irreducible` and
-`Euclid` give the two-factor form and the axiom is that form's induction over the list, so the
-matching-factor step of `FTA_uniqueness` is trusted. `docs/plan/finite.md` §4 authorizes four `Perm`
-laws; the four further ones above, the eight sequence laws and `Irreducible_divides_product` are
-trusted past it.
+`Seq_induction` is the one structural principle the sequence sort has, and it is an axiom because an
+`axiom` may now take a predicate parameter, as an induction principle must. `Seq_cases`,
+`Length_nonneg` and every other sequence law below it are derived: `Product_append`,
+`All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
+`Nonempty_range_of_product`, `Product_of_irreducibles` and `Irreducible_divides_product` are
+checked lemmas, and `Irreducible_divides_product` — Euclid for a list of irreducibles — follows the
+same induction with `Prime_iff_irreducible` and `Euclid`'s two-factor form.
 
-The kernel normalizes a statement before a rule reads it, and a rule that substitutes a term does
-not normalize the instance it builds. A constructor substituted under `length`, `nth` or `product`
-therefore never meets the normalized statement: no step can state `product(cons(1, xs)) = n`,
-because it normalizes to `1 * product(xs) = n`, and `eq_subst` builds the unnormalized form and
-compares it structurally. The `cons`, tail, `append` and non-emptiness laws above are the forms
-that gap is closed with, and reducing them to checked lemmas needs the kernel to normalize the
-instance a rule builds. `FTA_uniqueness` carries `All_positive(xs)` and
+The four further `Perm` laws are axioms because `Perm` is uninterpreted: its four laws name no
+constructor, so no rule adds a head to a permutation (`Perm_cons`), splits one at an element
+(`Perm_split`), carries a `Range` predicate across it (`Perm_preserves`), or moves an equality into
+it (`Perm_eq`). `Seq_induction` constructs no `Perm` fact, so these are the forms the trusted base
+carries past `docs/plan/finite.md` §4.
+
+`All_irreducible_cons` is an axiom because the kernel's sequence laws match a literal `0` or a
+syntactic successor: `nth(cons(a, xs), j)` does not reduce for the generic index `j` a
+`Range(length(cons(a, xs)))` quantifier binds, so no statement about an arbitrary index follows
+from `Irreducible(a)` and `All_irreducible(xs)`. The head is `Irreducible(a)` by `nth(…)` at `0`,
+which does reduce, and every law below the head is a lemma.
+
+The replay reduces a rule's instance by the same sequence laws it applies to a statement, so a
+constructor a rule substitutes under `length`, `nth`, `product` or `append` meets the statement it
+should: `product(cons(1, xs))` is `1 * product(xs)` on both sides, and `eq_subst` compares the
+reduced form. `kernel/src/reduce.rs` is that reducer, and it reads no `Env` because an instance's
+definitions are unfolded before a rule sees it. `FTA_uniqueness` carries `All_positive(xs)` and
 `All_positive(ys)`: `[2, -3]` and `[-2, 3]` are two irreducible factorizations of `-6` that are
 not `Perm`, so the theorem holds for the positive sequences and a negative product moves one sign
 into one factor.
@@ -502,7 +508,7 @@ decl          := "def" name params? "=" formula
                  ("proof" ":" proof | "source" ":" source)
                | "example" params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
-               | "axiom" name ":" formula      -- a statement taken as true, with no proof
+               | "axiom" name params? ":" formula   -- a statement taken as true, with no proof
                | "symbol" name ":" signature ("from" ":" source)?
                | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
                  -- every sort an argument; no result
@@ -560,9 +566,11 @@ An `example` is a lemma with no name: it is checked and certified like one, its 
 `example?<n>`, and no surface identifier can spell the `?`, so it cannot be cited or imported.
 The audit prints that generated name where a lemma's name would stand.
 
-An `axiom` is a lemma with no parameters, no premises and no proof: it is registered before any proof
-is checked, so a citation reaches it exactly as it reaches a lemma, and it declares no new rule. Its
-statement is `axiom Name: <formula>`, and a proof that cites it rests on it (§2.5).
+An `axiom` is a lemma with no premises and no proof: it is registered before any proof is checked,
+so a citation reaches it exactly as it reaches a lemma, and it declares no new rule. Its parameters
+are a citation's arguments, as a proved lemma's are, which is what lets `Seq_induction` be stated
+over a predicate parameter. Its statement is `axiom Name: <formula>`, and a proof that cites it rests
+on it (§2.5).
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 

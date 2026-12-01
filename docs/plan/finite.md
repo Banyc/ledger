@@ -125,18 +125,30 @@ the argument. `append` supplies the concatenation in the existence proof and the
 reassembly in uniqueness. Up to signs, the same statement holds for negative `n`
 by moving one sign into one factor.
 
-`std/int/factorization.ledger` trusts thirteen further `axiom` declarations, recorded
-in `docs/shape.md` §2.5: eight sequence and `Range` laws — `Product_append`,
-`Seq_cases`, `Nonempty_range_of_product`, `Product_of_irreducibles`,
-`All_irreducible_cons`, `All_irreducible_tail`, `All_positive_tail`,
-`All_irreducible_append`; the four further `Perm` laws `Perm_cons`, `Perm_split`,
-`Perm_eq` and `Perm_preserves`, past the four above; and
-`Irreducible_divides_product`, Euclid for a list of irreducibles, which is the
-matching-factor step uniqueness turns on. The kernel substitutes a term into a
-normalized statement without normalizing the result, so a constructor under
-`length`, `nth` or `product` never meets the statement it should; the sequence
-laws above are where that gap is closed, and reducing any of the thirteen to a
-checked lemma needs the kernel to normalize a rule's substitution instance.
+`std/int/factorization.ledger` trusts six `axiom` declarations, recorded in
+`docs/shape.md` §2.5: one structural induction principle, `Seq_induction`, stated
+over a predicate parameter; one sequence head law, `All_irreducible_cons`; and
+the four further `Perm` laws `Perm_cons`, `Perm_split`, `Perm_eq` and
+`Perm_preserves`, past the four above.
+
+`Seq_induction` is the one structural principle the sequence sort has. `Seq_cases`
+and the nonnegativity of `length` are derived from it, and so are `Product_append`,
+`All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
+`Nonempty_range_of_product`, `Product_of_irreducibles` and
+`Irreducible_divides_product` — Euclid for a list of irreducibles, which is the
+matching-factor step uniqueness turns on. The four `Perm` laws stay axioms because
+`Perm` is uninterpreted: its four laws name no constructor, so nothing adds a head
+to a permutation, splits one at an element, carries a `Range` predicate across it,
+or moves an equality into it, and no sequence induction builds a `Perm` fact.
+`All_irreducible_cons` stays an axiom because `nth(cons(a, xs), j)` does not reduce
+for the generic index `j` a `Range` quantifier binds, so the head law is not
+reachable from `Irreducible(a)` and `All_irreducible(xs)` by a checked step; the
+head itself is, at `nth(…, 0)`.
+
+The replay reduces a rule's instance by the same sequence laws it applies to a
+statement (`kernel/src/reduce.rs`), so a constructor under `length`, `nth`,
+`product` or `append` meets the statement it should; that is why the laws above are
+lemmas rather than assumptions.
 
 ## 5. Size of `Z/nZ`
 
@@ -183,12 +195,12 @@ is not needed and is not part of this plan.
 - `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
 - The four `Perm` axiom declarations of §4 are the trusted addition and are
   recorded in `docs/shape.md` §2.5.
-- `std/int/factorization.ledger` trusts four further `Perm` laws, eight sequence
-  laws and `Irreducible_divides_product`, recorded in `docs/shape.md` §2.5: an
-  expansion past the four `Perm` laws of §4, whose reduction to checked lemmas
-  needs the kernel to normalize a rule's substitution instance.
+- `std/int/factorization.ledger` trusts one structural induction principle, one
+  sequence head law and four `Perm` laws, recorded in `docs/shape.md` §2.5; the
+  other sequence laws it states are checked lemmas, and the kernel reduces a rule's
+  substitution instance so that a constructor meets the statement it should.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
-  are its two trusted laws.
+  are checked lemmas.
 
 ## 8. Gates
 

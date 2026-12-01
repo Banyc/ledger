@@ -1,0 +1,125 @@
+//! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth` and
+//! `append` over `nil`, `cons` and a successor index. A rule builds its instance by substitution, and
+//! a statement is normalized before the rule reads it, so the instance is reduced here to meet it.
+
+use ast::{Atom, Bind, Formula, Term};
+
+/// The statement with every sequence operation reduced.
+pub fn formula(given: &Formula) -> Formula {
+    match given {
+        Formula::Atom(atom) => Formula::Atom(atom_of(atom)),
+        Formula::Not(inner) => Formula::Not(formula(inner).boxed()),
+        Formula::And(left, right) => Formula::And(formula(left).boxed(), formula(right).boxed()),
+        Formula::Or(left, right) => Formula::Or(formula(left).boxed(), formula(right).boxed()),
+        Formula::Imply(left, right) => {
+            Formula::Imply(formula(left).boxed(), formula(right).boxed())
+        }
+        Formula::All(bind) => Formula::All(bind_of(bind)),
+        Formula::Some(bind) => Formula::Some(bind_of(bind)),
+    }
+}
+
+/// The term with every sequence operation reduced.
+pub fn term(given: &Term) -> Term {
+    match given {
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Call(name, args) => Term::Call(name.clone(), terms(args)),
+        Term::Apply(name, args) => Term::Apply(name.clone(), terms(args)),
+        Term::Int(value) => Term::Int(*value),
+        Term::Rat(value) => Term::Rat(*value),
+        Term::Imag(value) => Term::Imag(*value),
+        Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Reals => Term::Reals,
+        Term::Complexes => Term::Complexes,
+        Term::Any => Term::Any,
+        Term::Opaque(name) => Term::Opaque(name.clone()),
+        Term::Empty => Term::Empty,
+        Term::Add(left, right) => Term::Add(term(left).boxed(), term(right).boxed()),
+        Term::Sub(left, right) => Term::Sub(term(left).boxed(), term(right).boxed()),
+        Term::Mul(left, right) => Term::Mul(term(left).boxed(), term(right).boxed()),
+        Term::Union(left, right) => Term::Union(term(left).boxed(), term(right).boxed()),
+        Term::Inter(left, right) => Term::Inter(term(left).boxed(), term(right).boxed()),
+        Term::Power(inner) => Term::Power(term(inner).boxed()),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(bind_of(bind))),
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Cons(head, tail) => Term::Cons(term(head).boxed(), term(tail).boxed()),
+        Term::Product(inner) => product(term(inner)),
+        Term::Length(inner) => length(term(inner)),
+        Term::Nth(list, index) => nth(term(list), term(index)),
+        Term::Append(left, right) => append(term(left), term(right)),
+    }
+}
+
+fn terms(items: &[Term]) -> Vec<Term> {
+    items.iter().map(term).collect()
+}
+
+fn atom_of(atom: &Atom) -> Atom {
+    match atom {
+        Atom::Eq(left, right) => Atom::Eq(term(left), term(right)),
+        Atom::Lt(left, right) => Atom::Lt(term(left), term(right)),
+        Atom::In(left, right) => Atom::In(term(left), term(right)),
+        Atom::Call(name, args) => Atom::Call(name.clone(), terms(args)),
+        Atom::Falsum => Atom::Falsum,
+    }
+}
+
+fn bind_of(bind: &Bind) -> Bind {
+    Bind {
+        var: bind.var.clone(),
+        set: term(&bind.set),
+        body: formula(&bind.body).boxed(),
+    }
+}
+
+/// `product(nil)` is `1`, `product(cons(a, xs))` is `a * product(xs)`, and another list is the
+/// operator on it. The argument is already reduced.
+fn product(inner: Term) -> Term {
+    match inner {
+        Term::Nil => Term::Int(1),
+        Term::Cons(head, tail) => Term::Mul(head, product(*tail).boxed()),
+        other => Term::Product(other.boxed()),
+    }
+}
+
+/// `length(nil)` is `0`, `length(cons(_, xs))` is `1 + length(xs)`, and another list is the
+/// operator on it. The argument is already reduced.
+fn length(inner: Term) -> Term {
+    match inner {
+        Term::Nil => Term::Int(0),
+        Term::Cons(_, tail) => Term::Add(Term::Int(1).boxed(), length(*tail).boxed()),
+        other => Term::Length(other.boxed()),
+    }
+}
+
+/// `nth(cons(a, xs), 0)` is `a`, `nth(cons(a, xs), 1 + i)` and `nth(cons(a, xs), i + 1)` are
+/// `nth(xs, i)`, and another list or index is the operator on them. Both arguments are already
+/// reduced.
+fn nth(list: Term, index: Term) -> Term {
+    let Term::Cons(head, tail) = list else {
+        return Term::Nth(list.boxed(), index.boxed());
+    };
+    match index {
+        Term::Int(0) => *head,
+        Term::Add(left, right) => match (*left, *right) {
+            (Term::Int(1), rest) | (rest, Term::Int(1)) => nth(*tail, rest),
+            (left, right) => Term::Nth(
+                Term::Cons(head, tail).boxed(),
+                Term::Add(left.boxed(), right.boxed()).boxed(),
+            ),
+        },
+        index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
+    }
+}
+
+/// `append(nil, ys)` is `ys`, `append(cons(a, xs), ys)` is `cons(a, append(xs, ys))`, and another
+/// list is the operator on it. Both arguments are already reduced.
+fn append(left: Term, right: Term) -> Term {
+    match left {
+        Term::Nil => right,
+        Term::Cons(head, tail) => Term::Cons(head, append(*tail, right).boxed()),
+        other => Term::Append(other.boxed(), right.boxed()),
+    }
+}

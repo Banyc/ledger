@@ -1420,4 +1420,392 @@ mod tests {
             assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
         }
     }
+
+    /// The list `[3, 5]`, whose product and `nth` a rule's instance reduces.
+    fn spine() -> Term {
+        Term::Cons(
+            Term::Int(3).boxed(),
+            Term::Cons(Term::Int(5).boxed(), Term::Nil.boxed()).boxed(),
+        )
+    }
+
+    /// A statement with `xs` under `product` and `nth`: `product(xs) = product(xs)` and
+    /// `nth(xs, 0) = 3`.
+    fn under_sequence_operations(xs: Term) -> Formula {
+        Formula::And(
+            equals(
+                Term::Product(xs.clone().boxed()),
+                Term::Product(xs.clone().boxed()),
+            )
+            .boxed(),
+            equals(Term::Nth(xs.boxed(), Term::Int(0).boxed()), Term::Int(3)).boxed(),
+        )
+    }
+
+    /// `all_elim` builds its instance by substitution, and that instance reduces by the same
+    /// sequence laws the statement did: a constructor under `product` and `nth` meets the statement
+    /// it should. Without the reduction the unreduced instance is refused.
+    #[test]
+    fn a_substituted_instance_reduces_under_the_sequence_operations() {
+        let quantified = Formula::All(Bind {
+            var: "xs".to_owned(),
+            set: sequence_of(SortName::Int),
+            body: under_sequence_operations(var("xs")).boxed(),
+        });
+        let lemma = Decl::Lemma(Lemma {
+            name: "The_instance_reduces".to_owned(),
+            params: Vec::new(),
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: quantified,
+                },
+                Given {
+                    number: 2,
+                    formula: inside(spine(), sequence_of(SortName::Int)),
+                },
+            ],
+            prove: under_sequence_operations(spine()),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: under_sequence_operations(spine()),
+                    justification: Justification::Rule {
+                        rule: Rule::AllElim,
+                        refs: vec![Ref::Given(1), Ref::Given(2)],
+                        terms: vec![spine()],
+                    },
+                }],
+            }),
+        });
+        let result = check(&[lemma]).remove(0);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// `eq_subst` replaces one side of an equality throughout a statement, and the result it builds
+    /// reduces: substituting a `cons` spine into `product(xs) = 6` meets `product(cons(3, ...)) = 6`
+    /// at the product of the spine.
+    #[test]
+    fn a_substituted_instance_reduces_under_eq_subst() {
+        let lemma = Decl::Lemma(Lemma {
+            name: "The_equality_substitutes".to_owned(),
+            params: vec![Param::Value("xs".to_owned())],
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: equals(spine(), var("xs")),
+                },
+                Given {
+                    number: 2,
+                    formula: equals(Term::Product(var("xs").boxed()), Term::Int(6)),
+                },
+            ],
+            prove: equals(Term::Product(spine().boxed()), Term::Int(6)),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: equals(Term::Product(spine().boxed()), Term::Int(6)),
+                    justification: Justification::Rule {
+                        rule: Rule::EqSubst,
+                        refs: vec![Ref::Given(1), Ref::Given(2)],
+                        terms: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        let result = check(&[lemma]).remove(0);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// `xs = nil` or `xs = cons(p, ys)`, the one structural law a sequence has.
+    fn seq_cases() -> Formula {
+        let splits = |xs: Term| {
+            Formula::Or(
+                equals(xs.clone(), Term::Nil).boxed(),
+                Formula::Some(Bind {
+                    var: "p".to_owned(),
+                    set: Term::Ints,
+                    body: Formula::Some(Bind {
+                        var: "ys".to_owned(),
+                        set: sequence_of(SortName::Int),
+                        body: equals(xs, Term::Cons(var("p").boxed(), var("ys").boxed())).boxed(),
+                    })
+                    .boxed(),
+                })
+                .boxed(),
+            )
+        };
+        Formula::All(Bind {
+            var: "xs".to_owned(),
+            set: sequence_of(SortName::Int),
+            body: splits(var("xs")).boxed(),
+        })
+    }
+
+    /// The goal the destructuring proof reaches: `xs = nil`, or some `cons` spine has product `6`.
+    fn destructured() -> Formula {
+        let spine_has_six = |ys: Term| {
+            equals(
+                Term::Product(Term::Cons(var("p").boxed(), Box::new(ys)).boxed()),
+                Term::Int(6),
+            )
+        };
+        Formula::Or(
+            equals(var("xs"), Term::Nil).boxed(),
+            Formula::Some(Bind {
+                var: "p".to_owned(),
+                set: Term::Ints,
+                body: Formula::Some(Bind {
+                    var: "ys".to_owned(),
+                    set: sequence_of(SortName::Int),
+                    body: spine_has_six(var("ys")).boxed(),
+                })
+                .boxed(),
+            })
+            .boxed(),
+        )
+    }
+
+    fn given(number: u32, formula: Formula) -> Given {
+        Given { number, formula }
+    }
+
+    fn step(number: u32, statement: Formula, justification: Justification) -> Step {
+        Step {
+            number,
+            statement,
+            justification,
+        }
+    }
+
+    fn by(rule: Rule, refs: Vec<Ref>, terms: Vec<Term>) -> Justification {
+        Justification::Rule { rule, refs, terms }
+    }
+
+    /// `Seq_cases` destructures a sequence, and the case equation rewrites the product into the
+    /// `cons` form: the witness block hands back `product(cons(p, ys)) = 6`, and without the kernel
+    /// reducing a rule's instance the statement `p * product(ys) = 6` never meets it.
+    #[test]
+    fn seq_cases_destructures_a_sequence() {
+        let goal = destructured();
+        let left = Proof {
+            locals: Vec::new(),
+            steps: vec![
+                step(
+                    7,
+                    equals(var("xs"), Term::Nil),
+                    by(Rule::Suppose, vec![Ref::Step(5)], Vec::new()),
+                ),
+                step(
+                    8,
+                    goal.clone(),
+                    by(Rule::OrIntroL, vec![Ref::Step(7)], Vec::new()),
+                ),
+            ],
+        };
+        let conclusion = Formula::Some(Bind {
+            var: "p".to_owned(),
+            set: Term::Ints,
+            body: Formula::Some(Bind {
+                var: "ys".to_owned(),
+                set: sequence_of(SortName::Int),
+                body: equals(var("xs"), Term::Cons(var("p").boxed(), var("ys").boxed())).boxed(),
+            })
+            .boxed(),
+        });
+        let cases = Formula::Some(Bind {
+            var: "ys".to_owned(),
+            set: sequence_of(SortName::Int),
+            body: equals(var("xs"), Term::Cons(var("p0").boxed(), var("ys").boxed())).boxed(),
+        });
+        let inner_most = Proof {
+            locals: Vec::new(),
+            steps: vec![
+                step(
+                    14,
+                    Formula::And(
+                        inside(var("ys0"), sequence_of(SortName::Int)).boxed(),
+                        equals(var("xs"), Term::Cons(var("p0").boxed(), var("ys0").boxed()))
+                            .boxed(),
+                    ),
+                    by(Rule::Witness, vec![Ref::Step(12)], Vec::new()),
+                ),
+                step(
+                    15,
+                    equals(var("xs"), Term::Cons(var("p0").boxed(), var("ys0").boxed())),
+                    by(Rule::AndElimR, vec![Ref::Step(14)], Vec::new()),
+                ),
+                step(
+                    16,
+                    equals(
+                        Term::Product(Term::Cons(var("p0").boxed(), var("ys0").boxed()).boxed()),
+                        Term::Int(6),
+                    ),
+                    by(
+                        Rule::EqSubst,
+                        vec![Ref::Step(15), Ref::Given(2)],
+                        Vec::new(),
+                    ),
+                ),
+                step(
+                    17,
+                    inside(var("ys0"), sequence_of(SortName::Int)),
+                    by(Rule::AndElimL, vec![Ref::Step(14)], Vec::new()),
+                ),
+                step(
+                    18,
+                    inside(var("p0"), Term::Ints),
+                    by(Rule::AndElimL, vec![Ref::Step(11)], Vec::new()),
+                ),
+                step(
+                    19,
+                    Formula::Some(Bind {
+                        var: "ys".to_owned(),
+                        set: sequence_of(SortName::Int),
+                        body: equals(
+                            Term::Product(Term::Cons(var("p0").boxed(), var("ys").boxed()).boxed()),
+                            Term::Int(6),
+                        )
+                        .boxed(),
+                    }),
+                    by(
+                        Rule::SomeIntro,
+                        vec![Ref::Step(17), Ref::Step(16)],
+                        vec![var("ys0")],
+                    ),
+                ),
+                step(
+                    20,
+                    Formula::Some(Bind {
+                        var: "p".to_owned(),
+                        set: Term::Ints,
+                        body: Formula::Some(Bind {
+                            var: "ys".to_owned(),
+                            set: sequence_of(SortName::Int),
+                            body: equals(
+                                Term::Product(
+                                    Term::Cons(var("p").boxed(), var("ys").boxed()).boxed(),
+                                ),
+                                Term::Int(6),
+                            )
+                            .boxed(),
+                        })
+                        .boxed(),
+                    }),
+                    by(
+                        Rule::SomeIntro,
+                        vec![Ref::Step(18), Ref::Step(19)],
+                        vec![var("p0")],
+                    ),
+                ),
+                step(
+                    21,
+                    goal.clone(),
+                    by(Rule::OrIntroR, vec![Ref::Step(20)], Vec::new()),
+                ),
+            ],
+        };
+        let inner = Proof {
+            locals: Vec::new(),
+            steps: vec![
+                step(
+                    11,
+                    Formula::And(inside(var("p0"), Term::Ints).boxed(), cases.clone().boxed()),
+                    by(Rule::Witness, vec![Ref::Step(9)], Vec::new()),
+                ),
+                step(
+                    12,
+                    cases,
+                    by(Rule::AndElimR, vec![Ref::Step(11)], Vec::new()),
+                ),
+                step(
+                    13,
+                    goal.clone(),
+                    Justification::Block {
+                        rule: Rule::SomeElim,
+                        refs: vec![Ref::Step(12)],
+                        blocks: vec![inner_most],
+                    },
+                ),
+            ],
+        };
+        let right = Proof {
+            locals: Vec::new(),
+            steps: vec![
+                step(
+                    9,
+                    conclusion.clone(),
+                    by(Rule::Suppose, vec![Ref::Step(5)], Vec::new()),
+                ),
+                step(
+                    10,
+                    goal.clone(),
+                    Justification::Block {
+                        rule: Rule::SomeElim,
+                        refs: vec![Ref::Step(9)],
+                        blocks: vec![inner],
+                    },
+                ),
+            ],
+        };
+        let lemma = Decl::Lemma(Lemma {
+            name: "Seq_cases_destructures".to_owned(),
+            params: vec![Param::Value("xs".to_owned())],
+            given: vec![
+                given(1, inside(var("xs"), sequence_of(SortName::Int))),
+                given(2, equals(Term::Product(var("xs").boxed()), Term::Int(6))),
+            ],
+            prove: goal.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![
+                    step(
+                        3,
+                        seq_cases(),
+                        Justification::Cite {
+                            lemma: "Seq_cases".to_owned(),
+                            refs: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    ),
+                    step(
+                        4,
+                        inside(var("xs"), sequence_of(SortName::Int)),
+                        by(Rule::ZIn, Vec::new(), Vec::new()),
+                    ),
+                    step(
+                        5,
+                        Formula::Or(equals(var("xs"), Term::Nil).boxed(), conclusion.boxed()),
+                        by(
+                            Rule::AllElim,
+                            vec![Ref::Step(3), Ref::Step(4)],
+                            vec![var("xs")],
+                        ),
+                    ),
+                    step(
+                        6,
+                        goal.clone(),
+                        Justification::Block {
+                            rule: Rule::OrElim,
+                            refs: vec![Ref::Step(5)],
+                            blocks: vec![left, right],
+                        },
+                    ),
+                ],
+            }),
+        });
+        let axiom = Decl::Lemma(Lemma {
+            name: "Seq_cases".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: seq_cases(),
+            body: LemmaBody::Axiom,
+        });
+        let results = check(&[axiom, lemma]);
+        for result in results {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
 }
