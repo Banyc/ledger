@@ -138,7 +138,8 @@ forces every head `t` to equal `nth(xs, -1)`, and no law of a total `nth` states
 that; the kernel therefore reduces `nth` at a literal nonnegative index alone,
 `nth(cons(t, xs), 2)` to `nth(xs, 1)` and a symbolic index unchanged. That is
 also why the factorization tails cite the law through `Nth_succ_use` with the
-`Range` membership `Range_step` supplies, instead of rewriting the index away.
+guard their binder or witness gives, instead of rewriting the index away; `Range_step`
+supplies the successor membership the `cons` instantiation needs.
 
 `Seq_induction` is the one structural principle the sequence sort has. `Seq_cases`
 and the nonnegativity of `length` are derived from it, and so are `Product_append`,

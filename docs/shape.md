@@ -397,9 +397,10 @@ every `t`, and `nth` is total on the integers. The reducer states a literal inde
 same reason, so `nth(cons(t, xs), 2)` is `nth(xs, 1)` while `nth(cons(t, xs), k + 1)` stays
 written, and the successor step the factorization tails need is an assumption with the range as
 its premise. `Nth_succ_use` is the wrapper that discharges it, and `All_irreducible_tail`,
-`All_positive_tail` and `Irreducible_divides_product` each supply the `Range` membership
-`Range_step` produces before they cite it. A file that cites the law imports `Range` with it,
-because the statement names the definition.
+`All_positive_tail` and `Irreducible_divides_product` each supply the guard from the `Range`
+membership their binder or witness gives, beside the successor membership `Range_step` produces
+for the `cons` instantiation. A file that cites the law imports `Range` with it, because the
+statement names the definition.
 
 ## 3. Deriving
 
@@ -508,10 +509,11 @@ midpoint.
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`std/seq/perm.ledger` declares `Perm` and its four axioms; no other trusted declaration stands in
-`std/`. The fixtures under `tests/machinery/std/trusted` show the shape: a `symbol`, one lemma
-attributed to Lean, one attribution to a paper, and `Conclusion` composing them by `modus_ponens`
-alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
+`std/seq/perm.ledger` declares `Perm` and its four axioms, `std/int/factorization.ledger` the six
+laws §2.5 records, and `std/seq/mod.ledger` the guarded `Nth_succ`; those are the trusted
+declarations `std/` carries. The fixtures under `tests/machinery/std/trusted` show the shape: a
+`symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
+by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
 supplies no premise there. What the line cannot
 show is whether an attributed formula is the statement it cites — `verify` resolves the name, not
 the meaning — which is the author's claim (§2.5, §10).
