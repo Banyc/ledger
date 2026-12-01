@@ -34,7 +34,7 @@ consequences and composes them.** It is not a type theory, and it does not make 
   statement and no rule added, and a file with no `opaque` declaration parses, checks and prints
   exactly as today. `certify` emits the Lean type and the constants a `from:` names.
 - An `opaque`, `symbol`, `predicate` or `imported` declaration may live only in `std/mathlib` or
-  `assumptions/`, by the trusted-base rule the build already enforces. The 99% tree never sees one.
+  `std/trusted/`, by the trusted-base rule the build already enforces. The 99% tree never sees one.
 - A `structure` declaration, typeclasses and instances are **not** in this plan. They are sugar over
   opaque sorts and can be a later item; the first-order core is the deliverable.
 
@@ -65,7 +65,7 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   `crates/cli/src/{output,verify,renumber,structure}.rs`.
 - S4 writes the toy tree at `tests/structure/std/mathlib/structural.ledger`, because the trusted
   base's rule reads the path and refuses a `symbol`, `predicate`, `imported` or `opaque` anywhere
-  whose components are not `assumptions/` or `std/mathlib/`.
+  whose components are not `std/trusted/` or `std/mathlib/`.
 - The toy tree is one fixture file whose module is its own stem, and `std/mathlib/mod.ledger` keeps
   declaring nothing: a module that declares anything writes `<module>.lean`, the emit directory
   precedes the pin on `LEAN_PATH`, and on a case-insensitive filesystem a `mathlib` module is the

@@ -1,7 +1,0 @@
-# The trusted base as one crate: the root reaches every file, and `ledger structure` reads the tree
-# from it.
-#
-# `riemann` is the closed 2026 reduction; `lean` is the development, one file per Lean module.
-
-mod riemann;
-mod lean;

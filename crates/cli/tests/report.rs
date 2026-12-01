@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use harness::{assumption, run, tree};
 
 fn report(name: &str) -> String {
-    let root = format!("machinery/assumptions/report/{name}/main.ledger");
+    let root = format!("machinery/std/trusted/report/{name}/main.ledger");
     let (code, text) = run(&["report", &harness::tree(&root)]);
     assert_eq!(code, 0, "{text}");
     text
@@ -71,52 +71,52 @@ fn a_tree_reports_each_system_apart() {
     );
 }
 
-/// The report's number for a file and the audit's for the lemma that reaches every import in it are
-/// one count and one grouping: both read `stood_on`, so neither can drift from the other.
+/// The report's number for a file and the audit's for the lemma that reaches its imports are one
+/// count: both read `stood_on`, so neither can drift from the other.
 #[test]
 fn the_report_counts_what_the_audit_counts() {
-    let file = assumption("riemann.ledger");
+    let file = assumption("sample.ledger");
     let (code, audit) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{audit}");
     let audited = audit
         .lines()
-        .find_map(|line| line.split_once("audit lemma Riemann_hypothesis: "))
+        .find_map(|line| line.split_once("audit lemma Conclusion: "))
         .map(|(_, rest)| rest)
-        .expect("the closed derivation is audited");
+        .expect("the example is audited");
     let audited = audited
         .strip_prefix("backend: check, ")
         .expect("the replay is named before its imports")
         .strip_prefix("imported: ")
         .expect("its line is imports only");
-    assert!(audited.starts_with("10 ("), "{audit}");
+    assert!(audited.starts_with("2 "), "{audit}");
 
-    let root = assumption("main.ledger");
+    let root = assumption("mod.ledger");
     let (code, text) = run(&["report", &root]);
     assert_eq!(code, 0, "{text}");
     let reported = text
         .lines()
-        .find_map(|line| line.strip_prefix("riemann.ledger: 1 proved, "))
-        .expect("the report counts the closed derivation");
-    assert_eq!(reported.replace(" attributed", ""), audited, "{text}");
+        .find_map(|line| line.strip_prefix("sample.ledger: 1 proved, "))
+        .expect("the report counts the example");
+    assert!(reported.starts_with("2 attributed"), "{text}");
 }
 
-/// A directory module's line is its whole subtree: `lean/mod.ledger` declares nothing of its own
-/// and `crate::lean` counts the two files below it.
+/// A directory module's line is its whole subtree: `group/mod.ledger` declares nothing of its own
+/// and `crate::group` counts the two files below it.
 #[test]
 fn a_module_line_sums_its_subtree() {
-    let root = assumption("main.ledger");
+    let root = harness::tree("machinery/std/trusted/report/directory/main.ledger");
     let (code, text) = run(&["report", &root]);
     assert_eq!(code, 0, "{text}");
     assert!(
-        text.contains("lean/mod.ledger: 0 proved, 0 attributed\n"),
+        text.contains("group/mod.ledger: 0 proved, 0 attributed\n"),
         "{text}"
     );
     assert!(
-        text.contains("crate::lean: 0 proved, 5 attributed (lean 5)\n"),
+        text.contains("crate::group: 1 proved, 2 attributed (lean 2)\n"),
         "{text}"
     );
     assert!(
-        text.ends_with("tree: 1 proved, 15 attributed (lean 10, paper 5)\n"),
+        text.ends_with("tree: 1 proved, 2 attributed (lean 2)\n"),
         "{text}"
     );
 }
@@ -175,7 +175,7 @@ fn a_lemma_that_proves_and_cites_is_proved_here() {
 /// one rule rather than one per verb.
 #[test]
 fn a_directory_root_is_the_crate_root_it_holds() {
-    let directory = tree("machinery/assumptions/report/proved");
+    let directory = tree("machinery/std/trusted/report/proved");
     let (code, text) = run(&["report", &directory]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(text, report("proved"));
@@ -194,7 +194,7 @@ fn a_tree_that_cannot_be_one_is_refused_like_structure() {
 /// second rule: a bare file name is read beside itself.
 #[test]
 fn a_root_named_without_a_directory_is_read_beside_itself() {
-    let directory = PathBuf::from(tree("machinery/assumptions/report/proved"));
+    let directory = PathBuf::from(tree("machinery/std/trusted/report/proved"));
     let (code, text) = harness::run_in(Some(&directory), &["report", "main.ledger"]);
     assert_eq!(code, 0, "{text}");
     assert!(text.ends_with("tree: 2 proved, 0 attributed\n"), "{text}");

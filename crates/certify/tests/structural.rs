@@ -29,7 +29,7 @@ impl Drop for Scratch {
 /// A fixture of the trusted base, which is the only tree a carrier may be declared in.
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions")
+        .join("../../tests/machinery/std/trusted")
         .join(name)
 }
 

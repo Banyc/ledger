@@ -9,7 +9,7 @@
 - Before the commit, in this order: `cargo fmt --all`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo nextest run --test-threads 50`, `ax comments .`, `ax gate`.
-- The release gate is part of the pre-commit checks: `certify` for `std/` and `assumptions/`, with
+- The release gate is part of the pre-commit checks: `certify` for `std/`, with
   `LEDGER_LEAN` naming the pin. `crates/cli/tests/certify.rs` is `#[ignore]`d so the fast suite stays
   offline; run `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E
   'binary_id(/certify/)'`, which selects every `certify` test binary.

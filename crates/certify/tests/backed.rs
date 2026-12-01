@@ -59,7 +59,7 @@ fn certify(root: &Path) -> Result<(), Failure> {
 fn a_backed_predicate_and_symbol_certify() {
     let scratch = Scratch::new("backed");
     let file = scratch.write(
-        "assumptions/backed.ledger",
+        "std/trusted/backed.ledger",
         concat!(
             "predicate Short from: lean:Test.Defs.Short\n",
             "\n",
@@ -88,7 +88,7 @@ fn a_backed_predicate_and_symbol_certify() {
 fn a_definition_of_the_wrong_sort_fails_under_the_declaration_line() {
     let scratch = Scratch::new("wrong-sort");
     let file = scratch.write(
-        "assumptions/wrong_sort.ledger",
+        "std/trusted/wrong_sort.ledger",
         concat!(
             "symbol zeta : Complex -> Complex from: lean:Test.Defs.ill\n",
             "\n",
@@ -117,7 +117,7 @@ fn a_definition_of_the_wrong_sort_fails_under_the_declaration_line() {
 fn a_definition_of_the_wrong_arity_fails_under_the_declaration_line() {
     let scratch = Scratch::new("wrong-arity");
     let file = scratch.write(
-        "assumptions/wrong_arity.ledger",
+        "std/trusted/wrong_arity.ledger",
         concat!(
             "symbol zeta : Complex -> Complex -> Complex from: lean:Test.Defs.zeta\n",
             "\n",

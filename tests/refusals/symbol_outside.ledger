@@ -1,4 +1,4 @@
-# A symbol is part of the trusted base, and the trusted base grows only under `assumptions/` or
+# A symbol is part of the trusted base, and the trusted base grows only under `std/trusted/` or
 # `std/mathlib/`.
 
 symbol zeta : Complex -> Complex

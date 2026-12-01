@@ -1,0 +1,10 @@
+predicate First
+predicate Second
+
+lemma From_lean_first:
+  prove: First
+  source: lean:Report.first
+
+lemma From_lean_second:
+  prove: Second
+  source: lean:Report.second

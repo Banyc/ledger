@@ -12,7 +12,7 @@ use harness::{run, tree};
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("ledger-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    root.join("assumptions")
+    root.join("std/trusted")
 }
 
 fn generate(out: &Path) -> (i32, String) {
@@ -67,7 +67,7 @@ fn the_emitted_shape_is_the_sample_the_tree_holds() {
     let out = scratch("gen-shape");
     let (code, text) = generate(&out);
     assert_eq!(code, 0, "{text}");
-    let sample = tree("machinery/generated/assumptions");
+    let sample = tree("machinery/generated/std/trusted");
     let sample = Path::new(&sample);
     let emitted = files(&out);
     assert!(!emitted.is_empty(), "the generator emitted nothing");
@@ -121,7 +121,7 @@ fn a_file_and_a_directory_of_one_name_are_both_reached() {
         "lemma nested : True := trivial\n",
     )
     .expect("the nested module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let (code, text) = run(&[
         "gen",
         "--lean",
@@ -217,7 +217,7 @@ fn the_same_tree_in_gives_the_same_bytes_out() {
 
 #[test]
 fn the_emitted_tree_checks() {
-    let sample = tree("machinery/generated/assumptions");
+    let sample = tree("machinery/generated/std/trusted");
     let emitted = files(Path::new(&sample));
     assert!(!emitted.is_empty(), "the sample holds nothing");
     let arguments: Vec<String> = emitted
@@ -237,7 +237,7 @@ fn an_out_directory_outside_assumptions_is_refused() {
     let (code, text) = generate(&root);
     assert_eq!(code, 2, "{text}");
     assert!(
-        text.contains("`--out` must sit under a directory named `assumptions` or `std/mathlib`"),
+        text.contains("`--out` must sit under `std/trusted/` or `std/mathlib/`"),
         "{text}"
     );
     assert!(!root.exists(), "nothing is written: {}", root.display());
@@ -252,7 +252,7 @@ fn a_lean_tree_that_cannot_be_wired_exits_one_and_writes_nothing() {
     std::fs::create_dir_all(lean.join("My Dir")).expect("a scratch tree");
     std::fs::write(lean.join("My Dir/Mod.lean"), "lemma x : True := trivial\n")
         .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let (code, text) = run(&[
         "gen",
         "--lean",
@@ -275,7 +275,7 @@ fn an_empty_lean_tree_is_one_tree() {
     let _ = std::fs::remove_dir_all(&root);
     let lean = root.join("lean");
     std::fs::create_dir_all(&lean).expect("a scratch tree");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let (code, text) = run(&[
         "gen",
         "--lean",
@@ -304,7 +304,7 @@ fn a_module_named_like_a_keyword_is_escaped_and_the_tree_reaches_it() {
     std::fs::create_dir_all(&lean).expect("a scratch tree");
     std::fs::write(lean.join("Rat.lean"), "lemma rat_decl : True := trivial\n")
         .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let (code, text) = run(&[
         "gen",
         "--lean",

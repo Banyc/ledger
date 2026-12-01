@@ -341,7 +341,7 @@ fn a_primitive_step_at_an_unresolved_sort_is_refused() {
 #[test]
 fn the_opaque_sort_is_one_type_for_the_whole_tree() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions/opaque_sort.ledger");
+        .join("../../tests/machinery/std/trusted/opaque_sort.ledger");
     let scratch = Scratch::new("any");
     let out = scratch.join("lean");
     emit(&[fixture], &out).expect("Any is a sort the translation emits");
@@ -593,7 +593,7 @@ fn a_backed_name_abbreviates_the_constant_and_imports_its_module() {
         .expect("a built module");
     std::fs::write(root.join(".lake/build/lib/lean/New.olean"), b"").expect("a built module");
     let file = scratch.write(
-        "assumptions/backed.ledger",
+        "std/trusted/backed.ledger",
         "predicate Short : Complex from: lean:New.Endgame.Short\n\nsymbol zeta : Complex -> Complex from: lean:New.zeta\n",
     );
     let out = scratch.join("lean");
@@ -644,7 +644,7 @@ fn a_from_clause_is_refused_when_it_resolves_nothing() {
         ),
     ] {
         let file = scratch.write(
-            &format!("assumptions/{stem}.ledger"),
+            &format!("std/trusted/{stem}.ledger"),
             &format!("predicate Short : Complex {clause}\n"),
         );
         let out = scratch.join(&format!("lean-{stem}"));
@@ -675,7 +675,7 @@ fn a_from_clause_is_refused_when_it_resolves_nothing() {
 fn an_opaque_from_clause_is_refused_when_it_resolves_nothing() {
     let scratch = Scratch::new("opaque-from");
     let file = scratch.write(
-        "assumptions/opaque.ledger",
+        "std/trusted/opaque.ledger",
         "opaque Group : Type from: lean:Algebra.Group\n",
     );
     let out = scratch.join("lean");

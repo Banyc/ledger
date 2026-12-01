@@ -1,5 +1,5 @@
 # A symbol declared under `std/mathlib` is part of the trusted base, as one declared under
-# `assumptions/` is: the two directories are where a name the library assumes may stand.
+# `std/trusted/` is: the two directories are where a name the library assumes may stand.
 
 symbol Zeta : Complex -> Complex
 

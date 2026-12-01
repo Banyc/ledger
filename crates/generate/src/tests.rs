@@ -267,7 +267,7 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 fn every_module_emits_a_file_and_the_rest_is_reported() {
     let root = scratch("emit");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     assert_eq!(report.modules, 4);
     assert_eq!(report.files, 2);
@@ -326,7 +326,7 @@ fn a_predicate_carries_its_sorts_and_the_import_claims_their_closure() {
         ),
     )
     .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     assert_eq!(report.declarations, 5);
     assert_eq!(report.parameters, 3);
@@ -365,7 +365,7 @@ fn one_dropped_hypothesis_is_one_binder() {
         "lemma tagged (h : 0 < x) : True := trivial\n",
     )
     .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     assert_eq!(report.parameters, 0);
     assert_eq!(report.hypotheses, 1);
@@ -399,7 +399,7 @@ fn a_name_that_collides_with_an_attribution_is_skipped_not_merged() {
         ),
     )
     .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     let collide: Vec<&crate::Skip> = report
         .skipped
@@ -440,7 +440,7 @@ fn a_signature_that_cannot_be_read_is_skipped_not_guessed() {
         ),
     )
     .expect("the module");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     let unread: Vec<&crate::Skip> = report
         .skipped
@@ -476,17 +476,17 @@ fn a_signature_that_cannot_be_read_is_skipped_not_guessed() {
 #[test]
 fn a_misplaced_out_directory_is_refused_before_anything_is_written() {
     let root = scratch("misplaced");
-    let out = root.join("not-assumptions");
+    let out = root.join("not-std");
     let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
     assert!(matches!(failure, Failure::Misplaced(_)), "{failure:?}");
     assert!(
         failure
             .message()
-            .contains("under a directory named `assumptions` or `std/mathlib`"),
+            .contains("under `std/trusted/` or `std/mathlib/`"),
         "{}",
         failure.message()
     );
-    assert!(!root.join("not-assumptions").exists(), "{root:?}");
+    assert!(!root.join("not-std").exists(), "{root:?}");
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }
 
@@ -502,7 +502,7 @@ fn a_component_that_cannot_be_a_mod_name_writes_nothing() {
         let path = root.join("lean").join(file);
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("a scratch tree");
         std::fs::write(&path, "lemma x : True := trivial\n").expect("the module");
-        let out = root.join("assumptions");
+        let out = root.join("std/trusted");
         let failure = emit(&root.join("lean"), &out).expect_err("nothing is emitted");
         assert!(
             matches!(failure, Failure::Refused(_)),
@@ -536,7 +536,7 @@ fn a_module_named_like_a_ledger_keyword_takes_a_trailing_underscore() {
         "lemma sub : True := trivial\n",
     )
     .expect("a module below a keyword directory");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&lean, &out).expect("the tree is emitted");
     assert_eq!(report.files, 4);
     let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
@@ -582,7 +582,7 @@ fn a_name_another_entry_holds_takes_another_underscore() {
         "lemma sub : True := trivial\n",
     )
     .expect("a module below the directory");
-    let out = root.join("assumptions");
+    let out = root.join("std/trusted");
     let report = emit(&root.join("lean"), &out).expect("the tree is emitted");
     assert_eq!(report.files, 7);
     let wiring = std::fs::read_to_string(out.join("lean/mod.ledger")).expect("the wiring");
@@ -611,8 +611,8 @@ fn a_name_another_entry_holds_takes_another_underscore() {
 #[test]
 fn one_tree_in_gives_the_same_bytes_out() {
     let root = scratch("twice");
-    emit(&root.join("lean"), &root.join("first/assumptions")).expect("the tree is emitted");
-    emit(&root.join("lean"), &root.join("second/assumptions")).expect("the tree is emitted again");
+    emit(&root.join("lean"), &root.join("first/std/trusted")).expect("the tree is emitted");
+    emit(&root.join("lean"), &root.join("second/std/trusted")).expect("the tree is emitted again");
     for path in [
         "main.ledger",
         "lean/mod.ledger",
@@ -621,9 +621,9 @@ fn one_tree_in_gives_the_same_bytes_out() {
         "lean/Statements.ledger",
     ] {
         let first =
-            std::fs::read(root.join("first/assumptions").join(path)).expect("the first tree");
+            std::fs::read(root.join("first/std/trusted").join(path)).expect("the first tree");
         let second =
-            std::fs::read(root.join("second/assumptions").join(path)).expect("the second tree");
+            std::fs::read(root.join("second/std/trusted").join(path)).expect("the second tree");
         assert_eq!(first, second, "{path}");
     }
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
@@ -633,7 +633,7 @@ fn one_tree_in_gives_the_same_bytes_out() {
 fn a_tree_that_is_not_there_is_unreadable() {
     let root = scratch("absent");
     let missing = root.join("nowhere");
-    let failure = emit(&missing, &root.join("out/assumptions")).expect_err("nothing is emitted");
+    let failure = emit(&missing, &root.join("out/std/trusted")).expect_err("nothing is emitted");
     assert!(matches!(failure, Failure::Unreadable(_)));
     std::fs::remove_dir_all(&root).expect("the scratch tree is gone");
 }

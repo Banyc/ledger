@@ -1,0 +1,4 @@
+lemma One_is_one:
+  prove: 1 = 1
+  proof:
+    1. 1 = 1 by eq_refl

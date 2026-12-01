@@ -901,29 +901,28 @@ fn declare_opaque(env: &mut Env, opaque: &Opaque, origin: &Path) -> Result<(), S
 }
 
 /// Why a name in the trusted base -- a symbol, a predicate, a carrier, an import -- may be declared
-/// here, or may not: the base grows in two directories, so `assumptions/` and `std/mathlib/` are
+/// here, or may not: the base grows in two directories, so `std/trusted/` and `std/mathlib/` are
 /// where a reader looks for what is assumed.
 fn trusted_base_only(origin: &Path, what: &str) -> Result<(), String> {
     if under_assumptions(origin) {
         return Ok(());
     }
     Err(format!(
-        "{what} may be declared only in a file under `assumptions/` or `std/mathlib/`"
+        "{what} may be declared only in a file under `std/trusted/` or `std/mathlib/`"
     ))
 }
 
-/// Whether a path is in the trusted base: under an `assumptions` directory at any depth, where the
-/// Lean tree and the paper are stated, or under `std/mathlib`, the one module of the library that
-/// may assume Mathlib. A generator asks this of the directory it writes a tree under.
+/// Whether a path is in the trusted base: under `std/trusted`, where the assumed statements are
+/// stated, or under `std/mathlib`, the one module of the library that may assume Mathlib. A
+/// generator asks this of the directory it writes a tree under.
 pub fn under_assumptions(origin: &Path) -> bool {
     let components: Vec<&std::ffi::OsStr> = origin
         .components()
         .map(std::path::Component::as_os_str)
         .collect();
-    components.iter().any(|name| *name == "assumptions")
-        || components
-            .windows(2)
-            .any(|pair| pair[0] == "std" && pair[1] == "mathlib")
+    components
+        .windows(2)
+        .any(|pair| pair[0] == "std" && (pair[1] == "trusted" || pair[1] == "mathlib"))
 }
 
 /// A name a definition owns cannot also be a bound variable: the macro would win. The certificate
@@ -1019,13 +1018,13 @@ mod tests {
 
     use super::{check_file, under_assumptions};
 
-    /// The trusted base is two directories and no third: `assumptions` at any depth, and `std/mathlib`.
+    /// The trusted base is two directories and no third: `std/trusted` and `std/mathlib`.
     #[test]
     fn only_the_two_trusted_directories_are_in_the_base() {
         for path in [
-            "assumptions/lean/New/Main.ledger",
-            "assumptions/riemann.ledger",
-            "/a/b/assumptions/symbol.ledger",
+            "std/trusted/example.ledger",
+            "std/trusted/mod.ledger",
+            "/a/b/std/trusted/symbol.ledger",
             "std/mathlib/mod.ledger",
             "/home/x/std/mathlib/Rat.ledger",
             "std/mathlib/deeper/mod.ledger",
@@ -1034,9 +1033,10 @@ mod tests {
         }
         for path in [
             "std/order.ledger",
-            "std/mathlib.ledger",
-            "crates/mathlib/mod.ledger",
+            "std/trusted.ledger",
+            "assumptions/symbol.ledger",
             "tests/machinery/assumptions.ledger",
+            "crates/mathlib/mod.ledger",
             "mathlib/mod.ledger",
         ] {
             assert!(!under_assumptions(Path::new(path)), "{path}");
@@ -1101,7 +1101,7 @@ mod tests {
     }
 
     fn check(declarations: &[Decl]) -> Vec<Result<(), super::Refusal>> {
-        check_file(declarations, Path::new("assumptions/Structural.ledger"))
+        check_file(declarations, Path::new("std/trusted/Structural.ledger"))
             .into_iter()
             .map(|report| report.result)
             .collect()
@@ -1183,7 +1183,7 @@ mod tests {
                 .as_ref()
                 .expect_err("the carrier was declared outside the base")
                 .reason,
-            "an opaque sort may be declared only in a file under `assumptions/` or `std/mathlib/`"
+            "an opaque sort may be declared only in a file under `std/trusted/` or `std/mathlib/`"
         );
     }
 

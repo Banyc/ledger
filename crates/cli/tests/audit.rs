@@ -16,15 +16,15 @@ fn audit_fixture() -> String {
 fn import_fixture() -> String {
     fixtures("machinery")
         .into_iter()
-        .find(|file| file.ends_with("assumptions/import.ledger"))
-        .expect("tests/machinery/assumptions holds the import fixture")
+        .find(|file| file.ends_with("std/trusted/import.ledger"))
+        .expect("tests/machinery/std/trusted holds the import fixture")
 }
 
 fn systems_fixture() -> String {
     fixtures("machinery")
         .into_iter()
-        .find(|file| file.ends_with("assumptions/systems.ledger"))
-        .expect("tests/machinery/assumptions holds the systems fixture")
+        .find(|file| file.ends_with("std/trusted/systems.ledger"))
+        .expect("tests/machinery/std/trusted holds the systems fixture")
 }
 
 /// The group toy tree: a carrier Lean names, two operations on it, and the three laws it imports.
@@ -101,16 +101,16 @@ fn the_audit_names_imports_grouped_by_their_system() {
     );
 }
 
-/// Past eight imports the summary counts them per system: the closed derivation attributes ten facts,
-/// five Lean theorems and five results of the paper, and the line says so without naming one.
+/// Past eight imports the summary counts them per system: ten attributed facts, five from Lean and
+/// five from a paper, and the line says so without naming one.
 #[test]
 fn the_audit_counts_imports_past_the_naming_threshold() {
-    let file = assumption("riemann.ledger");
+    let file = harness::tree("machinery/std/trusted/chain.ledger");
     let (code, text) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(
         text.contains(&format!(
-            "{file}: audit lemma Riemann_hypothesis: backend: check, imported: 10 (lean 5, paper 5)\n"
+            "{file}: audit lemma All: backend: check, imported: 10 (lean 5, paper 5)\n"
         )),
         "{text}"
     );
@@ -186,7 +186,7 @@ fn a_duplicate_carrier_is_audited_once() {
     let scratch =
         std::env::temp_dir().join(format!("ledger-audit-duplicate-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
-    let file = scratch.join("assumptions/duplicate.ledger");
+    let file = scratch.join("std/trusted/duplicate.ledger");
     std::fs::create_dir_all(file.parent().expect("the trusted base directory"))
         .expect("a scratch directory");
     std::fs::write(
@@ -216,7 +216,7 @@ fn a_duplicate_carrier_is_audited_once() {
 /// it: the audit never reads an unbacked carrier as a proved one.
 #[test]
 fn the_audit_names_an_unbacked_carrier() {
-    let file = harness::tree("machinery/assumptions/opaque_carrier_unbacked.ledger");
+    let file = harness::tree("machinery/std/trusted/opaque_carrier_unbacked.ledger");
     let (code, text) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(
@@ -225,12 +225,12 @@ fn the_audit_names_an_unbacked_carrier() {
     );
 }
 
-/// The ten statements the composition names are ten declared predicates. `check` accepts an
-/// undeclared name in statement position, so deleting a `predicate` line leaves the audit green and
-/// `ledger primitives` is the only thing that notices.
+/// The two attributed statements the example composes are declared predicates, and the symbol is a
+/// declaration too. `check` accepts an undeclared name in statement position, so `ledger primitives`
+/// is the only thing that notices a deleted declaration line.
 #[test]
-fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
-    let file = assumption("riemann.ledger");
+fn the_example_declares_the_statements_it_attributes() {
+    let file = assumption("sample.ledger");
     let (code, text) = run(&["primitives", &file]);
     assert_eq!(code, 0, "{text}");
     let declared: std::collections::BTreeSet<&str> = text
@@ -238,99 +238,19 @@ fn the_closed_derivation_declares_the_ten_statements_it_attributes() {
         .filter(|line| line.contains("kind: symbol"))
         .map(|line| line.split_whitespace().next().expect("an id"))
         .collect();
-    let statements = [
-        "Bound",
-        "Criterion_met",
-        "Deduction",
-        "Enough",
-        "Long",
-        "One_sided",
-        "Rh",
-        "Short",
-        "Twist_free",
-        "Zero_density",
-    ];
+    let statements = ["Reduced", "Scalable", "scale"];
     assert_eq!(
         declared,
         statements.into_iter().collect(),
-        "the closed derivation declares the ten statements it names: {text}"
+        "the example declares what it names: {text}"
     );
 }
 
-/// The statements file declares the three symbols its four defs read and the three predicates that
-/// stand in for the character quantifier. `check` accepts an undeclared name in statement position,
-/// so only `primitives` notices a deleted declaration line.
+/// The example's trust: two imports, no built-in primitive and no premise of its own. The full line
+/// names both, grouped by the system each `source:` names, and the summary counts the same two.
 #[test]
-fn the_statements_declare_the_symbols_and_predicates_they_read() {
-    let file = assumption("lean/Statements.ledger");
-    let (code, text) = run(&["check", &file]);
-    assert_eq!(code, 0, "{text}");
-    assert!(
-        text.ends_with("10 checked, 0 refused\n"),
-        "four defs and six declared symbols: {text}"
-    );
-    let (code, text) = run(&["primitives", &file]);
-    assert_eq!(code, 0, "{text}");
-    let declared: std::collections::BTreeSet<&str> = text
-        .lines()
-        .filter(|line| line.contains("kind: symbol"))
-        .map(|line| line.split_whitespace().next().expect("an id"))
-        .collect();
-    let statements = [
-        "DirichletL",
-        "PrimitiveCharacter",
-        "PrincipalCharacter",
-        "Re",
-        "TrivialZero",
-        "riemannZeta",
-    ];
-    assert_eq!(
-        declared,
-        statements.into_iter().collect(),
-        "the statements declare what they read: {text}"
-    );
-}
-
-/// The five entry theorems are five imports and nothing else: no proof, no premise, and an audit
-/// line that names each one under the system it comes from. A sixth lemma relating them would need a
-/// formula linking the five predicates, and no such formula is in this language.
-#[test]
-fn the_five_entry_theorems_are_five_imports() {
-    let file = assumption("lean/Main.ledger");
-    let (code, text) = run(&["check", "--audit", &file]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.ends_with("10 checked, 0 refused\n"), "{text}");
-    let names = [
-        "riemannHypothesis",
-        "riemannZeta_eq_zero_re",
-        "LFunction_ne_zero_of_half_lt_re",
-        "LFunction_eq_zero_re",
-        "LFunction_eq_zero_re_of_isPrimitive",
-    ];
-    for name in names {
-        let line = format!("audit lemma {name}: backend: check, imported: 1 (lean {name})\n");
-        assert!(text.contains(&line), "{name} is audited as itself: {text}");
-    }
-    let (code, text) = run(&["primitives", &file]);
-    assert_eq!(code, 0, "{text}");
-    let imported: std::collections::BTreeSet<&str> = text
-        .lines()
-        .filter(|line| line.contains("kind: imported"))
-        .map(|line| line.split_whitespace().next().expect("an id"))
-        .collect();
-    assert_eq!(
-        imported,
-        names.into_iter().collect(),
-        "five imports and no sixth: {text}"
-    );
-}
-
-/// The closed derivation's trust: the ten imports it attributes, and no built-in primitive and no
-/// premise of its own. `--audit=full` names all ten, grouped by the system each `source:` names, and
-/// the summary counts the same ten, so the counts never stand for fewer names than the full line has.
-#[test]
-fn the_closed_derivation_names_its_ten_attributions() {
-    let file = assumption("riemann.ledger");
+fn the_example_names_its_two_attributions() {
+    let file = assumption("sample.ledger");
     let (code, summary) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{summary}");
     assert!(summary.contains("0 refused"), "{summary}");
@@ -338,49 +258,19 @@ fn the_closed_derivation_names_its_ten_attributions() {
     assert_eq!(code, 0, "{full}");
     let line = full
         .lines()
-        .find(|line| line.contains("audit lemma Riemann_hypothesis: "))
-        .unwrap_or_else(|| panic!("the closed derivation is audited: {full}"));
+        .find(|line| line.contains("audit lemma Conclusion: "))
+        .unwrap_or_else(|| panic!("the example is audited: {full}"));
     assert!(!line.contains("given: "), "{full}");
     assert_eq!(
-        line.rsplit_once("Riemann_hypothesis: ")
+        line.rsplit_once("Conclusion: ")
             .expect("the audit names the lemma before its imports")
             .1,
-        "backend: check, imported: 10 (lean Landau_criterion, Theorem_A, Theorem_B, Theorem_C, \
-         Zero_density_estimate; paper Criterion_hypotheses_from_twist_and_bound, \
-         Hypothesis_from_one_sided, Main_inequality_from_ABC, One_sided_bound_from_M, \
-         Twist_from_zero_density)",
-        "the closed derivation attributes ten facts and nothing else: {full}"
+        "backend: check, imported: 2 (lean Lean_step; paper Paper_step)",
+        "the example attributes two facts and nothing else: {full}"
     );
-    let named: std::collections::BTreeSet<&str> = line
-        .rsplit_once(", imported: 10 (")
-        .expect("the full line counts then names")
-        .1
-        .trim_end_matches(')')
-        .split("; ")
-        .flat_map(|group| {
-            group
-                .split_once(' ')
-                .expect("a system then its names")
-                .1
-                .split(", ")
-        })
-        .collect();
-    let attributed = [
-        "Criterion_hypotheses_from_twist_and_bound",
-        "Hypothesis_from_one_sided",
-        "Landau_criterion",
-        "Main_inequality_from_ABC",
-        "One_sided_bound_from_M",
-        "Theorem_A",
-        "Theorem_B",
-        "Theorem_C",
-        "Twist_from_zero_density",
-        "Zero_density_estimate",
-    ];
-    assert_eq!(
-        named,
-        attributed.into_iter().collect(),
-        "the full line names the ten imports it counts: {full}"
+    assert!(
+        summary.contains("imported: 2 (lean Lean_step; paper Paper_step)"),
+        "the summary groups the two the full line names: {summary}"
     );
 }
 

@@ -61,7 +61,7 @@ fn printed() -> BTreeMap<String, String> {
 #[test]
 fn a_file_adds_the_symbols_it_declares_to_the_enum() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions/symbol.ledger")
+        .join("../../tests/machinery/std/trusted/symbol.ledger")
         .display()
         .to_string();
     let (code, text) = run(&["primitives", &file]);
@@ -84,7 +84,7 @@ fn a_file_adds_the_symbols_it_declares_to_the_enum() {
 #[test]
 fn a_file_adds_the_imports_it_declares_to_the_enum() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions/import.ledger")
+        .join("../../tests/machinery/std/trusted/import.ledger")
         .display()
         .to_string();
     let (code, text) = run(&["primitives", &file]);
@@ -100,7 +100,7 @@ fn a_file_adds_the_imports_it_declares_to_the_enum() {
 #[test]
 fn a_file_adds_the_predicates_it_declares_to_the_enum() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions/predicate.ledger")
+        .join("../../tests/machinery/std/trusted/predicate.ledger")
         .display()
         .to_string();
     let (code, text) = run(&["primitives", &file]);
@@ -122,7 +122,7 @@ fn a_file_adds_the_predicates_it_declares_to_the_enum() {
 #[test]
 fn a_file_adds_the_carriers_it_declares_to_the_enum() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/machinery/assumptions/opaque_carrier.ledger")
+        .join("../../tests/machinery/std/trusted/opaque_carrier.ledger")
         .display()
         .to_string();
     let (code, text) = run(&["primitives", &file]);

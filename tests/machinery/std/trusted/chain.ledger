@@ -1,0 +1,76 @@
+# Ten attributed facts, five from Lean and five from a paper, composed into one conclusion; the
+# audit summary groups them past the naming threshold.
+
+predicate Step_1
+predicate Step_2
+predicate Step_3
+predicate Step_4
+predicate Step_5
+predicate Step_6
+predicate Step_7
+predicate Step_8
+predicate Step_9
+predicate Step_10
+
+lemma Lean_1:
+  prove: Step_1
+  source: lean:Chain.1
+
+lemma Lean_2:
+  prove: Step_2
+  source: lean:Chain.2
+
+lemma Lean_3:
+  prove: Step_3
+  source: lean:Chain.3
+
+lemma Lean_4:
+  prove: Step_4
+  source: lean:Chain.4
+
+lemma Lean_5:
+  prove: Step_5
+  source: lean:Chain.5
+
+lemma Paper_1:
+  prove: Step_6
+  source: paper:Chain.6
+
+lemma Paper_2:
+  prove: Step_7
+  source: paper:Chain.7
+
+lemma Paper_3:
+  prove: Step_8
+  source: paper:Chain.8
+
+lemma Paper_4:
+  prove: Step_9
+  source: paper:Chain.9
+
+lemma Paper_5:
+  prove: Step_10
+  source: paper:Chain.10
+
+lemma All:
+  prove: Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 && Step_7 && Step_8 && Step_9 && Step_10
+  proof:
+    1. Step_1 by Lean_1()
+    2. Step_2 by Lean_2()
+    3. Step_3 by Lean_3()
+    4. Step_4 by Lean_4()
+    5. Step_5 by Lean_5()
+    6. Step_6 by Paper_1()
+    7. Step_7 by Paper_2()
+    8. Step_8 by Paper_3()
+    9. Step_9 by Paper_4()
+    10. Step_10 by Paper_5()
+    11. Step_1 && Step_2 by and_intro(1, 2)
+    12. Step_1 && Step_2 && Step_3 by and_intro(11, 3)
+    13. Step_1 && Step_2 && Step_3 && Step_4 by and_intro(12, 4)
+    14. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 by and_intro(13, 5)
+    15. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 by and_intro(14, 6)
+    16. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 && Step_7 by and_intro(15, 7)
+    17. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 && Step_7 && Step_8 by and_intro(16, 8)
+    18. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 && Step_7 && Step_8 && Step_9 by and_intro(17, 9)
+    19. Step_1 && Step_2 && Step_3 && Step_4 && Step_5 && Step_6 && Step_7 && Step_8 && Step_9 && Step_10 by and_intro(18, 10)

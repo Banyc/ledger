@@ -1,0 +1,4 @@
+# A directory module: `report` sums `group` over the two files below it.
+
+mod a;
+mod b;

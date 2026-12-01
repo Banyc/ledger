@@ -4,7 +4,7 @@ A proof script checker. A proof is a numbered list of statements; each statement
 produced it and the rows it read. The rule list is closed, and every convenience — subsets, order,
 induction, transitive closure — is a `.ledger` file proved by that list.
 
-`docs/shape.md` is the design. `std/` is the derived library; `assumptions/` and `std/mathlib/` are
+`docs/shape.md` is the design. `std/` is the derived library; `std/trusted/` and `std/mathlib/` are
 the trusted base.
 
 `check` prints one line per declaration and the count that follows. A `main.ledger` is a crate root:

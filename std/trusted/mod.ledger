@@ -1,0 +1,4 @@
+# The trusted base as one crate: the root reaches every file, and `ledger structure` reads the
+# tree from it.
+
+mod sample;

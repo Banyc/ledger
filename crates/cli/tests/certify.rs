@@ -67,7 +67,7 @@ fn counts(text: &str) -> &str {
 fn a_backed_predicate_prints_backed_with_the_constant_it_names() {
     let scratch = Scratch::new("backed");
     let file = scratch.write(
-        "assumptions/backed.ledger",
+        "std/trusted/backed.ledger",
         "predicate Short : Complex from: lean:New.Endgame.Short\n",
     );
     let (code, text) = run(&["primitives", "--certify", &file.display().to_string()]);
@@ -86,7 +86,7 @@ fn a_backed_predicate_prints_backed_with_the_constant_it_names() {
 
 #[test]
 fn an_unbacked_name_prints_unbacked() {
-    let file = fixture("tests/machinery/assumptions/predicate.ledger");
+    let file = fixture("tests/machinery/std/trusted/predicate.ledger");
     let (code, text) = run(&["primitives", "--certify", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("Short  unbacked"), "{text}");
@@ -100,7 +100,7 @@ fn an_unbacked_name_prints_unbacked() {
 /// declaration names it.
 #[test]
 fn a_carrier_prints_backed_with_the_type_it_names() {
-    let file = fixture("tests/machinery/assumptions/opaque_carrier.ledger");
+    let file = fixture("tests/machinery/std/trusted/opaque_carrier.ledger");
     let (code, text) = run(&["primitives", "--certify", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(
@@ -209,7 +209,7 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
 
 #[test]
 fn an_import_prints_attributed() {
-    let file = fixture("tests/machinery/assumptions/import.ledger");
+    let file = fixture("tests/machinery/std/trusted/import.ledger");
     let (code, text) = run(&["primitives", "--certify", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("Euler_product  attributed"), "{text}");
@@ -260,7 +260,7 @@ fn a_from_clause_that_resolves_nothing_is_refused() {
         ),
     ] {
         let file = scratch.write(
-            &format!("assumptions/{stem}.ledger"),
+            &format!("std/trusted/{stem}.ledger"),
             &format!("predicate Short : Complex {clause}\n"),
         );
         let out = scratch.join(&format!("lean-{stem}"));
@@ -280,7 +280,7 @@ fn a_from_clause_that_resolves_nothing_is_refused() {
 }
 
 /// The declaration gate is the kernel's, not the parser's: a `from:` is read anywhere and a symbol
-/// or predicate outside `assumptions/` or `std/mathlib/` is refused with it.
+/// or predicate outside `std/trusted/` or `std/mathlib/` is refused with it.
 #[test]
 fn a_from_clause_outside_the_trusted_directory_is_refused() {
     let scratch = Scratch::new("gate");
@@ -291,7 +291,7 @@ fn a_from_clause_outside_the_trusted_directory_is_refused() {
     let (code, text) = run(&["check", &file.display().to_string()]);
     assert_eq!(code, 1, "{text}");
     assert!(
-        text.contains("may be declared only in a file under `assumptions/`"),
+        text.contains("may be declared only in a file under `std/trusted/`"),
         "{text}"
     );
 }
@@ -302,7 +302,7 @@ fn a_from_clause_outside_the_trusted_directory_is_refused() {
 fn check_reads_and_ignores_the_clause() {
     let scratch = Scratch::new("check");
     let file = scratch.write(
-        "assumptions/backed.ledger",
+        "std/trusted/backed.ledger",
         "predicate Short : Complex from: lean:New.Endgame.Short\n\nlemma One:\n  prove: Short(i) => Short(i)\n  proof:\n    1. Short(i) => Short(i) by imply_intro\n      2. Short(i) by suppose\n      end\n",
     );
     let (code, text) = run(&["check", &file.display().to_string()]);
@@ -343,19 +343,6 @@ fn emitted(directory: &Path) -> BTreeMap<String, Vec<u8>> {
     found
 }
 
-/// Whether the filesystem holding the emitted tree tells cases apart. `assumptions/main.ledger`
-/// declares `mod lean;`, whose emitted module is `Lean`, so a folding filesystem collapses the two
-/// names and Lean imports its own `Lean.Elab.Command` instead of the ledger's `lean`.
-fn folding() -> bool {
-    let directory = std::env::temp_dir().join(format!("ledger-cli-case-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).expect("a scratch directory");
-    std::fs::write(directory.join("lean.probe"), "").expect("a probe file");
-    let folds = directory.join("Lean.probe").exists();
-    let _ = std::fs::remove_dir_all(&directory);
-    folds
-}
-
 /// The release set's first leg: `std/` is certified unconditionally and twice in a row, and the two
 /// emitted trees are identical. `std/int/...` is reached from `std/main.ledger`, never as a root.
 #[test]
@@ -381,47 +368,19 @@ fn the_release_set_certifies_twice_with_identical_bytes() {
             text.contains("audit lemma Zero_lt_one: arith, backend: check, certify\n"),
             "std/{pass} names the backend that accepted a lemma: {text}"
         );
+        assert!(
+            text.contains(
+                "audit lemma Conclusion: backend: check, certify, \
+                 imported: 2 (lean Lean_step; paper Paper_step)\n"
+            ),
+            "std/{pass} audits the trusted tree's two attributions: {text}"
+        );
         let bytes = emitted(&out);
         assert!(!bytes.is_empty(), "std/{pass} wrote no tree");
         match &first {
             None => first = Some(bytes),
             Some(previous) => assert_eq!(previous, &bytes, "the two emitted trees differ"),
         }
-    }
-}
-
-/// The release set's second leg: `assumptions/` certifies on a filesystem that tells cases apart and
-/// is refused by the one that does not. The refusal is environmental and the branch is loud: the
-/// probe decides which leg runs, and neither leg skips.
-#[test]
-#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn the_assumptions_tree_certifies_or_the_filesystem_refuses_it() {
-    let folding = folding();
-    eprintln!(
-        "assumptions/ is checked on a filesystem that {} cases",
-        if folding { "folds" } else { "distinguishes" }
-    );
-    let pin = pin();
-    let root = fixture("assumptions/main.ledger");
-    let (code, text) = run(&["certify", &root, "--lean-root", &pin, "--audit"]);
-    if folding {
-        assert_eq!(
-            code, 1,
-            "a folding filesystem refuses `mod lean` over `Lean`: {text}"
-        );
-        assert!(
-            text.contains("Lean/Elab/Command.olean"),
-            "the refusal names the shadowed module: {text}"
-        );
-    } else {
-        assert_eq!(code, 0, "{text}");
-        assert!(
-            text.contains(
-                "audit lemma Riemann_hypothesis: backend: check, certify, \
-                 imported: 10 (lean 5, paper 5)\n"
-            ),
-            "the release set audits both backends and the ten attributions: {text}"
-        );
     }
 }
 

@@ -4,35 +4,35 @@ mod harness;
 
 use harness::{fixtures, library, run};
 
-/// The one fixture that declares a symbol, which only a file under `assumptions/` may do.
+/// The one fixture that declares a symbol, which only a file under `std/trusted/` may do.
 fn symbol_fixture() -> String {
     fixtures("machinery")
         .into_iter()
-        .find(|file| file.ends_with("assumptions/symbol.ledger"))
-        .expect("tests/machinery/assumptions holds the symbol fixture")
+        .find(|file| file.ends_with("std/trusted/symbol.ledger"))
+        .expect("tests/machinery/std/trusted holds the symbol fixture")
 }
 
-/// The one fixture that imports a claim, which only a file under `assumptions/` may do.
+/// The one fixture that imports a claim, which only a file under `std/trusted/` may do.
 fn import_fixture() -> String {
     fixtures("machinery")
         .into_iter()
-        .find(|file| file.ends_with("assumptions/import.ledger"))
-        .expect("tests/machinery/assumptions holds the import fixture")
+        .find(|file| file.ends_with("std/trusted/import.ledger"))
+        .expect("tests/machinery/std/trusted holds the import fixture")
 }
 
-/// The one fixture that declares a predicate, which only a file under `assumptions/` may do.
+/// The one fixture that declares a predicate, which only a file under `std/trusted/` may do.
 fn predicate_fixture() -> String {
     fixtures("machinery")
         .into_iter()
-        .find(|file| file.ends_with("assumptions/predicate.ledger"))
-        .expect("tests/machinery/assumptions holds the predicate fixture")
+        .find(|file| file.ends_with("std/trusted/predicate.ledger"))
+        .expect("tests/machinery/std/trusted holds the predicate fixture")
 }
 
 /// The shown text is read again under a directory that may declare what it declares, so a
 /// declaration survives printing it.
 fn round_trip(shown: &str, name: &str) -> String {
     let scratch = std::env::temp_dir().join(format!("ledger-{name}-{}", std::process::id()));
-    let directory = scratch.join("assumptions");
+    let directory = scratch.join("std/trusted");
     std::fs::create_dir_all(&directory).expect("a scratch directory");
     let written = directory.join(format!("{name}.ledger"));
     std::fs::write(&written, shown).expect("the shown text is written");
@@ -53,20 +53,14 @@ fn every_machinery_fixture_checks() {
 /// The trusted base is one tree: the root reaches every file, so no assumption is orphaned and a
 /// consumer cites a fact by `use` instead of carrying a second copy.
 #[test]
-fn the_assumptions_crate_is_one_tree() {
-    let root = harness::assumption("main.ledger");
+fn the_trusted_crate_is_one_tree() {
+    let root = harness::assumption("mod.ledger");
     let (code, text) = run(&["structure", &root]);
     assert_eq!(code, 0, "{text}");
     let modules: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
     assert_eq!(
         modules,
-        [
-            "crate = main.ledger",
-            "crate::riemann = riemann.ledger",
-            "crate::lean = lean/mod.ledger",
-            "crate::lean::Statements = lean/Statements.ledger",
-            "crate::lean::Main = lean/Main.ledger",
-        ],
+        ["crate = mod.ledger", "crate::sample = sample.ledger"],
         "{text}"
     );
 }
@@ -123,7 +117,7 @@ fn a_predicate_application_is_a_statement_and_prints_back() {
     assert!(text.contains("0 refused"), "{text}");
 }
 
-/// The trusted base is two directories: `assumptions/`, where the Lean tree and the paper are
+/// The trusted base is two directories: `std/trusted/`, where the assumed statements are
 /// stated, and `std/mathlib/`, which is the one module of the derived library that may assume.
 #[test]
 fn a_declaration_under_mathlib_is_trusted() {

@@ -17,13 +17,13 @@ const ROOTS: [&str; 18] = [
     "rules.ledger",
     "sets.ledger",
     "substitution.ledger",
-    "assumptions/opaque_sort.ledger",
-    "assumptions/predicate.ledger",
-    "assumptions/symbol.ledger",
-    "assumptions/systems.ledger",
-    "assumptions/report/imports/main.ledger",
-    "assumptions/report/mixed/main.ledger",
-    "assumptions/report/proved/main.ledger",
+    "std/trusted/opaque_sort.ledger",
+    "std/trusted/predicate.ledger",
+    "std/trusted/symbol.ledger",
+    "std/trusted/systems.ledger",
+    "std/trusted/report/imports/main.ledger",
+    "std/trusted/report/mixed/main.ledger",
+    "std/trusted/report/proved/main.ledger",
     "std/mathlib/mod.ledger",
     "tree/main.ledger",
 ];
@@ -32,14 +32,14 @@ const ROOTS: [&str; 18] = [
 /// `lean` onto `Lean`, `mathlib` onto `Mathlib`. The expected text is the imported name, not a step.
 const COLLIDING: [(&str, &str); 2] = [
     (
-        "generated/assumptions/main.ledger",
+        "generated/std/trusted/main.ledger",
         "Lean/Elab/Command.olean",
     ),
-    ("assumptions/report/many/main.ledger", "Stack overflow"),
+    ("std/trusted/report/many/main.ledger", "Stack overflow"),
 ];
 
 /// The one root every host refuses, because a stem is the module name and `import` is a keyword.
-const KEYWORD: (&str, &str) = ("assumptions/import.ledger", "unexpected token 'import'");
+const KEYWORD: (&str, &str) = ("std/trusted/import.ledger", "unexpected token 'import'");
 
 fn root(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

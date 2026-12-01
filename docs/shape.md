@@ -240,7 +240,7 @@ way to state a type and no way to decide one.
 An `opaque` declares a carrier, and it is a kind of its own: trusted to denote the Lean type its
 `from:` names, or an unbacked type when it names none. Its name is a sort a signature may take and
 the set constant its members belong to, so a `symbol` over it applies exactly as over a number
-sort. It may be declared only under `assumptions/` or `std/mathlib/`, by the same check as a symbol,
+sort. It may be declared only under `std/trusted/` or `std/mathlib/`, by the same check as a symbol,
 and `primitives` counts it as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
@@ -248,19 +248,19 @@ is the one such value.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
-that. So it is part of the trusted base, and it may be declared only in a file whose path has an
-`assumptions/` or `std/mathlib/` component — the directory is the whole of the rule, and a symbol
+that. So it is part of the trusted base, and it may be declared only in a file whose path has
+`std/trusted/` or `std/mathlib/` in it — the directory is the whole of the rule, and a symbol
 declared anywhere else is refused.
 A `predicate` is that kind and not one of its own: the kind already says *trusted to denote*, so
 `predicate Short : Complex` is a `symbol`-kind primitive trusted to denote a relation of its
-argument sorts, declared under `assumptions/` or `std/mathlib/` by the same check. It exists for a
+argument sorts, declared under `std/trusted/` or `std/mathlib/` by the same check. It exists for a
 theorem whose statement this language cannot formulate — `Short(s)` is the statement, and an
 `import` in that directory attributes the proof.
 
 An `imported` is the last kind, and it is a `lemma` whose tail is a `source:` clause rather than a
 `proof:` block: the statement is attributed to another system instead of derived here, and nothing
 in this tree justifies it. Its id is the name it was declared under, so it is cited like any
-lemma — `by Euler_product()` — and it is confined to `assumptions/` or `std/mathlib/` by the
+lemma — `by Euler_product()` — and it is confined to `std/trusted/` or `std/mathlib/` by the
 same check as a symbol. Its statement may be a predicate's application: `lemma Short_forms: prove:
 Short(i)` attributes the proof of that statement and nothing else. An axiom is a claim `ledger`
 makes on its own authority; an import is one it attributes, so the two are different kinds and the
@@ -388,13 +388,12 @@ midpoint.
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`assumptions/riemann.ledger` is the closed derivation, and the one place its trust is written: ten
-`imported` primitives attribute ten statements to Lean and to the sections of the paper, and
-`Riemann_hypothesis` composes them by `and_intro` and `modus_ponens` alone. Its audit line is those
-ten ids and no `given` premise, so the kernel decides nothing and supplies no premise there. What
-the line cannot show is whether an attributed formula is the statement it cites — `verify` resolves
-the name, not the meaning — which is the author's claim (§2.5, §10); a proof of the Riemann
-hypothesis is not here.
+`std/trusted/sample.ledger` is the shape a trusted tree takes, and the one place its trust is
+written: a symbol, one lemma attributed to Lean, one attribution to a paper, and `Conclusion`
+composing them by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so
+the kernel decides nothing and supplies no premise there. What the line cannot show is whether an
+attributed formula is the statement it cites — `verify` resolves the name, not the meaning — which
+is the author's claim (§2.5, §10).
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition
@@ -531,7 +530,7 @@ verb reaches is a file every verb reaches.
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
-| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under a directory named `assumptions` or `std/mathlib` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
+| `ledger gen --lean <tree> --out <dir>` | write the tree `<tree>` implies: one file per Lean module under `<dir>/lean`, a `predicate` and an attributed import per `theorem` or `lemma`, and the `mod` wiring from `<dir>/main.ledger`; `<dir>` must lie under `std/trusted/` or `std/mathlib` | `0`, `1` a tree that cannot be one or a path no declaration may stand in, `2` unreadable or unparsable |
 | `ledger show <file>` | print the parsed declarations, `mod` and `use` last | `0`, `2` |
 | `ledger rules` | print the rule list with the number of nested proofs each reads | `0` |
 
@@ -556,7 +555,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a file no `mod` reaches | `no `mod` reaches this file` |
 | two files for one module | `finds both` |
 | a module component no `mod` line can name | `cannot be a `mod` name, so no `mod` line could reach it` |
-| a `gen --out` that no `assumptions` or `std/mathlib` directory holds | `--out` must sit under a directory named `assumptions` or `std/mathlib` |
+| a `gen --out` that no `std/trusted/` or `std/mathlib` directory holds | `--out` must sit under `std/trusted/` or `std/mathlib` |
 | a `use` naming nothing, or walking above the root | `declares no X`, `walks above the crate root` |
 | a header rule outside a block | `<rule> opens a block, and no block is here` |
 | a block-owning step naming no fact, or two | `<rule> names the fact it eliminates, and this line names n` |
@@ -586,17 +585,17 @@ Each of these is a refusal with a message, not a silent pass:
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |
-| a `symbol` declared outside a file under `assumptions/` or `std/mathlib/` | `a symbol may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| a `symbol` declared outside a file under `std/trusted/` or `std/mathlib/` | `a symbol may be declared only in a file under `std/trusted/` or `std/mathlib/`` |
 | a `symbol` applied at the wrong sort | `symbol zeta argument 1 has sort Int, and its signature says Complex` |
 | a `symbol` applied to the wrong number of arguments | `symbol zeta takes n arguments, not m` |
 | a `symbol` written where a statement belongs | `<name> is a symbol, and its application is a term, not a statement` |
 | a symbol's name claimed as a binder, parameter, or witness | `<name> is a symbol, and cannot also be bound` |
-| a `predicate` declared outside a file under `assumptions/` or `std/mathlib/` | `a predicate may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| a `predicate` declared outside a file under `std/trusted/` or `std/mathlib/` | `a predicate may be declared only in a file under `std/trusted/` or `std/mathlib/`` |
 | a `predicate` applied at the wrong sort | `predicate Short argument 1 has sort Int, and its signature says Complex` |
 | a `predicate` applied to the wrong number of arguments | `predicate Short takes n arguments, not m` |
 | a predicate's name claimed as a binder, parameter, or witness | `<name> is a predicate, and cannot also be bound` |
-| an import declared outside a file under `assumptions/` or `std/mathlib/` | `an import may be declared only in a file under `assumptions/` or `std/mathlib/`` |
-| an `opaque` declared outside a file under `assumptions/` or `std/mathlib/` | `an opaque sort may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| an import declared outside a file under `std/trusted/` or `std/mathlib/` | `an import may be declared only in a file under `std/trusted/` or `std/mathlib/`` |
+| an `opaque` declared outside a file under `std/trusted/` or `std/mathlib/` | `an opaque sort may be declared only in a file under `std/trusted/` or `std/mathlib/`` |
 | a carrier's name claimed as a binder, parameter, or witness | `<name> is a declared carrier, and cannot also be bound` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
@@ -679,7 +678,7 @@ a predicate, because no rule reads either: what a lemma that applies `zeta` assu
 trusted base is declared (§2.5).
 
 An import's shape is settled, its fidelity is not. The kernel checks the shape: the source is one
-`<system>:<identifier>` token, the file sits under `assumptions/` or `std/mathlib/`, and the statement is well sorted.
+`<system>:<identifier>` token, the file sits under `std/trusted/` or `std/mathlib/`, and the statement is well sorted.
 The kernel never reads the cited declaration. `ledger verify <root> --lean <src>` checks resolution:
 every `source: lean:<Module>.<decl>` must name a module file that exists and a declaration of that
 name in it, and its line `cited N, resolved M, unresolved K, not-checkable J` counts what did, exit
