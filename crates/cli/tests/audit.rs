@@ -194,14 +194,20 @@ fn a_duplicate_carrier_is_audited_once() {
         "opaque Group : Type from: lean:Algebra.Group\n\
          opaque Group : Type from: lean:Algebra.Group\n",
     )
-    .expect("a file the replay refuses twice");
-    let (code, text) = run(&["check", "--audit", &file.display().to_string()]);
+    .expect("a file that declares the carrier twice");
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", "--audit", &path]);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
     assert_eq!(code, 1, "{text}");
+    let audited: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("audit opaque"))
+        .collect();
     assert_eq!(
-        text.matches("audit opaque Group: backed: lean:Algebra.Group")
-            .count(),
-        1,
+        audited,
+        vec![format!(
+            "{path}: audit opaque Group: backed: lean:Algebra.Group"
+        )],
         "one carrier, one line: {text}"
     );
 }

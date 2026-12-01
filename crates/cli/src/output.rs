@@ -41,7 +41,8 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
         .collect()
 }
 
-/// Print one line per declaration, an audit line per lemma and per accepted carrier, and whether it was refused.
+/// Print one line per declaration, an audit line per lemma and per accepted carrier; the return
+/// value says whether anything was refused.
 pub fn print(
     file: &str,
     reports: &[Report],
@@ -80,8 +81,7 @@ pub fn print(
         if let Some(level) = audit
             && let Decl::Lemma(lemma) = declaration
         {
-            // The backends that accepted the lemma, in the audit's order; a replay refusal is not a
-            // certify refusal, and a lemma neither accepted has none.
+            // The backends that accepted the lemma; a replay refusal is not a certify refusal.
             let mut accepted: Vec<&str> = Vec::new();
             if report.result.is_ok() {
                 accepted.push("check");
