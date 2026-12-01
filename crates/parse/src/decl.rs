@@ -72,6 +72,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
         let name = format!("example?{}", examples);
         return lemma_body(input, origin, name);
     }
+    if keyword(input, "axiom").is_ok() {
+        return Ok(Decl::Lemma(axiom_declaration(input)?));
+    }
     keyword(input, "lemma")?;
     let name = ident(input)?;
     lemma_body(input, origin, name)
@@ -225,6 +228,20 @@ fn clauses(
         Some(prove) => Ok((prove, attribution, proof_block)),
         None => crate::lexeme::refuse(),
     }
+}
+
+/// `axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)`: a statement the tree takes as true. It is a
+/// lemma with no parameters, no premises and no proof, so a citation reads it exactly as one.
+fn axiom_declaration(input: &mut &str) -> ModalResult<Lemma> {
+    let name = ident(input)?;
+    symbol(input, ":")?;
+    Ok(Lemma {
+        name,
+        params: Vec::new(),
+        given: Vec::new(),
+        prove: formula(input)?,
+        body: LemmaBody::Axiom,
+    })
 }
 
 fn parameters(input: &mut &str) -> ModalResult<Vec<Param>> {

@@ -1,0 +1,14 @@
+# `Perm` is Lean's `List.Perm`, so the four laws below are the trusted addition: no sequence term
+# counts occurrences, and a statement the tree cannot derive is taken as true rather than faked.
+
+predicate Perm : Seq Int -> Seq Int
+
+axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)
+
+axiom Perm_symm : all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
+
+axiom Perm_trans :
+  all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+
+axiom Perm_product :
+  all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys)

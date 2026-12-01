@@ -20,6 +20,28 @@ fn import_fixture() -> String {
         .expect("tests/machinery/std/trusted holds the import fixture")
 }
 
+/// An axiom is a kind the audit names, and a citation of one is a primitive a lemma stands on.
+#[test]
+fn the_audit_names_an_axiom_as_one() {
+    let file = fixtures("machinery")
+        .into_iter()
+        .find(|file| file.ends_with("machinery/axiom.ledger"))
+        .expect("tests/machinery holds the axiom fixture");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "{file}: ok   symbol Short\n\
+             {file}: ok   lemma Short_holds\n\
+             {file}: audit axiom Short_holds: unbacked\n\
+             {file}: ok   lemma The_axiom_instantiates\n\
+             {file}: audit lemma The_axiom_instantiates: Short_holds, backend: check, given: 1/1 i in Complex\n\
+             {file}: 3 checked, 0 refused\n"
+        )
+    );
+}
+
 fn systems_fixture() -> String {
     fixtures("machinery")
         .into_iter()

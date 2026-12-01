@@ -198,13 +198,18 @@ impl Lemma {
     }
 }
 
-/// How a lemma comes to be known: a claim is proved here or attributed elsewhere. This is the wire
-/// format, so `Both` records what a file wrote and the kernel is what refuses it.
+/// How a lemma comes to be known: a claim is proved here, attributed elsewhere, or taken as true.
+/// This is the wire format, so `Both` records what a file wrote and the kernel is what refuses it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LemmaBody {
     Proof(Proof),
     Import(Source),
-    Both { proof: Proof, source: Source },
+    Both {
+        proof: Proof,
+        source: Source,
+    },
+    /// An `axiom`: a statement the tree assumes, cited exactly as a proved lemma is.
+    Axiom,
 }
 
 impl LemmaBody {
@@ -213,7 +218,7 @@ impl LemmaBody {
     pub fn source(&self) -> Option<&Source> {
         match self {
             LemmaBody::Import(source) | LemmaBody::Both { source, .. } => Some(source),
-            LemmaBody::Proof(_) => None,
+            LemmaBody::Proof(_) | LemmaBody::Axiom => None,
         }
     }
 }
@@ -334,8 +339,8 @@ pub enum Rule {
 }
 
 /// The stable id a primitive is known by: a rule's id is the spelling of the one rule that reads it,
-/// an import's is the name it was declared under. The field is private, and `Rule::primitive` and
-/// `PrimitiveId::imported` are its only constructors.
+/// an import's is the name it was declared under, an `axiom`'s is its own. The field is private, and
+/// `Rule::primitive`, `PrimitiveId::imported` and `PrimitiveId::axiom` are its only constructors.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PrimitiveId(Id);
 
@@ -343,6 +348,7 @@ pub struct PrimitiveId(Id);
 enum Id {
     Rule(&'static str),
     Imported(Name),
+    Axiom(Name),
 }
 
 impl PrimitiveId {
@@ -350,13 +356,19 @@ impl PrimitiveId {
     pub fn imported(name: &Name) -> Self {
         PrimitiveId(Id::Imported(name.clone()))
     }
+
+    /// The id of an `axiom` declaration: the name it was declared under, so a proof that cites one
+    /// stands on an assumed statement rather than on nothing.
+    pub fn axiom(name: &Name) -> Self {
+        PrimitiveId(Id::Axiom(name.clone()))
+    }
 }
 
 impl Display for PrimitiveId {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.0 {
             Id::Rule(spelling) => f.pad(spelling),
-            Id::Imported(name) => f.pad(name),
+            Id::Imported(name) | Id::Axiom(name) => f.pad(name),
         }
     }
 }
@@ -552,7 +564,10 @@ impl Display for Decl {
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Lemma(lemma) => {
-                let head = if lemma.is_example() {
+                let axiom = matches!(lemma.body, LemmaBody::Axiom);
+                let head = if axiom {
+                    format!("axiom {}", header(&lemma.name, &lemma.params))
+                } else if lemma.is_example() {
                     format!("example{}", header("", &lemma.params))
                 } else {
                     format!("lemma {}", header(&lemma.name, &lemma.params))
@@ -561,8 +576,13 @@ impl Display for Decl {
                 for given in &lemma.given {
                     writeln!(f, "  given {}: {}", given.number, given.formula)?;
                 }
-                writeln!(f, "  prove: {}", lemma.prove)?;
+                if axiom {
+                    writeln!(f, "  {}", lemma.prove)?;
+                } else {
+                    writeln!(f, "  prove: {}", lemma.prove)?;
+                }
                 match &lemma.body {
+                    LemmaBody::Axiom => Ok(()),
                     LemmaBody::Proof(proof) => write!(f, "  {proof}"),
                     LemmaBody::Import(source) => write!(f, "  source: {source}"),
                     LemmaBody::Both { proof, source } => {

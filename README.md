@@ -5,7 +5,8 @@ produced it and the rows it read. The rule list is closed, and every convenience
 induction, transitive closure — is a `.ledger` file proved by that list.
 
 `docs/shape.md` is the design. `std/` is the derived library; the trusted declarations are those
-whose kind is `symbol`, `predicate`, `opaque` or `imported`, and `ledger primitives` lists them.
+whose kind is `symbol`, `predicate`, `opaque`, `imported` or `axiom`, and `ledger primitives` lists
+them.
 
 `check` prints one line per declaration and the count that follows. A `main.ledger` is a crate root:
 `check` of it reaches every module its `mod` lines reach, and each file's `use` lines bind the names

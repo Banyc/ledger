@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Decl, Lemma, PrimitiveId};
+use ast::{Decl, Lemma, LemmaBody, PrimitiveId};
 use clap::ValueEnum;
 use kernel::{Kind, Report, primitives};
 
@@ -81,6 +81,14 @@ pub fn print(
         if let Some(level) = audit
             && let Decl::Lemma(lemma) = declaration
         {
+            if matches!(lemma.body, LemmaBody::Axiom) {
+                println!(
+                    "{file}: audit axiom {}: {}",
+                    lemma.name,
+                    primitives::Trust::Unbacked
+                );
+                continue;
+            }
             // The backends that accepted the lemma; a replay refusal is not a certify refusal.
             let mut accepted: Vec<&str> = Vec::new();
             if report.result.is_ok() {

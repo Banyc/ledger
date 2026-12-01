@@ -8,6 +8,14 @@ use ast::{Atom, Formula, Justification, Name, Ratio, SortName, Term};
 use kernel::env::{Env, Recorded};
 use kernel::sort::{Scope, Sort, Sorts};
 
+/// The Lean constant a name is, when Lean already defines the relation: `Perm` is `List.Perm`, so no
+/// declaration of it is emitted. The one table, read by the formula translation and the emitter.
+pub(crate) fn builtin(name: &str) -> Option<&'static str> {
+    [("Perm", "List.Perm")]
+        .into_iter()
+        .find_map(|(called, constant)| (called == name).then_some(constant))
+}
+
 /// The types a lemma's translation needs and the sort each of its predicate parameters is applied
 /// at, collected while the lemma's statements are translated.
 #[derive(Default)]
@@ -375,7 +383,10 @@ impl<'a> Ctx<'a> {
             }
             Atom::Call(name, args) => {
                 let parameter = self.env.parameter(name);
-                let mut text = self.spell(name);
+                let mut text = match builtin(name) {
+                    Some(constant) => constant.to_owned(),
+                    None => self.spell(name),
+                };
                 for (position, argument) in args.iter().enumerate() {
                     let sort = self.own(argument)?;
                     if let Some(arity) = parameter {

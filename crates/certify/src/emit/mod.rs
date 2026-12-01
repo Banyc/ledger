@@ -19,7 +19,7 @@ use kernel::schedule;
 use kernel::sort::{Scope, Sorts};
 use kernel::{Refusal, Site};
 
-use crate::translate::{Collected, Ctx};
+use crate::translate::{self, Collected, Ctx};
 use crate::{Failure, Report, Request};
 
 use structure::Signatures;
@@ -651,7 +651,7 @@ fn module_text(
                 symbol_text(&mut sorts, symbol, read, backings.get(&symbol.name))
             }
             Decl::Predicate(predicate) => {
-                predicate_text(&mut sorts, predicate, read, backings.get(&predicate.name))
+                predicate_declaration(&mut sorts, predicate, read, backings.get(&predicate.name))
             }
             Decl::Opaque(opaque) => Ok(declaration_text(
                 read,
@@ -704,6 +704,20 @@ fn symbol_text(
         Some(&symbol.result),
     )?;
     Ok(declaration_text(read, &symbol.name, &signature, backing))
+}
+
+/// The predicate's Lean declaration, or nothing when Lean already defines the relation: the
+/// statements then name Lean's own constant and the ledger's name is declared nowhere.
+fn predicate_declaration(
+    sorts: &mut Sorts,
+    predicate: &Predicate,
+    read: &Read,
+    backing: Option<&Resolution>,
+) -> Result<String, String> {
+    match translate::builtin(&predicate.name) {
+        Some(_) => Ok(String::new()),
+        None => predicate_text(sorts, predicate, read, backing),
+    }
 }
 
 fn predicate_text(
@@ -839,7 +853,8 @@ mod tests {
         Formula::Atom(Atom::Eq(left, right))
     }
 
-    /// A lemma's Lean text, with no source markers to look up.
+    /// A lemma's Lean text, with no source markers to look up. `Perm` is declared, as a file that
+    /// states a permutation declares it.
     fn traced(lemma: &Lemma) -> String {
         let lines = SourceLines::default();
         let named = BTreeMap::new();
@@ -849,6 +864,13 @@ mod tests {
             named: &named,
         };
         let mut env = Env::default();
+        let sequence = || SortName::Seq(Box::new(SortName::Int));
+        env.declare_predicate(&ast::Predicate {
+            name: "Perm".to_owned(),
+            arguments: vec![sequence(), sequence()],
+            from: None,
+        })
+        .expect("the predicate is new");
         let mut sorts = Sorts::default();
         let mut signatures = Signatures::default();
         structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures)
@@ -987,6 +1009,35 @@ mod tests {
         let text = traced(&lemma);
         assert!(text.contains("have h1 : True := by"), "{text}");
         assert!(text.contains("trivial"), "{text}");
+    }
+
+    /// An `axiom` declaration is a Lean axiom, and `Perm` is Lean's own permutation relation, so a
+    /// certificate names `List.Perm` and writes no proof either way.
+    #[test]
+    fn an_axiom_is_a_lean_axiom_and_perm_is_list_perm() {
+        let permutes = || {
+            Formula::Atom(Atom::Call(
+                "Perm".to_owned(),
+                vec![Term::Var("xs".to_owned()), Term::Var("xs".to_owned())],
+            ))
+        };
+        let lemma = Lemma {
+            name: "Assumed".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: Formula::All(ast::Bind {
+                var: "xs".to_owned(),
+                set: sequence(),
+                body: permutes().boxed(),
+            }),
+            body: LemmaBody::Axiom,
+        };
+        let text = traced(&lemma);
+        assert!(
+            text.contains("axiom Assumed: ∀ xs : List ℤ, List.Perm xs xs"),
+            "{text}"
+        );
+        assert!(!text.contains(":= by"), "{text}");
     }
 
     #[test]

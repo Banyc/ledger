@@ -1,0 +1,14 @@
+# An `axiom` is a declaration kind, not a rule: the statement is taken as true, no proof is
+# replayed, and it is cited exactly as a proved lemma is. Its kind is `axiom`, so `primitives` prints
+# it as one and the audit names it rather than reading it as a proved lemma.
+
+predicate Short : Complex
+
+axiom Short_holds : all z in Complex: Short(z)
+
+lemma The_axiom_instantiates:
+  given 1: i in Complex
+  prove: Short(i)
+  proof:
+    2. all z in Complex: Short(z) by Short_holds()
+    3. Short(i) by all_elim(2, 1) [i]

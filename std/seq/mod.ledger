@@ -40,3 +40,5 @@ lemma Nth_succ(x, xs, k):
   prove: nth(cons(x, xs), k + 1) = nth(xs, k)
   proof:
     1. nth(xs, k) = nth(xs, k) by eq_refl
+
+mod perm;

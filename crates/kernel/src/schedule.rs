@@ -164,7 +164,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                     let cited = jumps(proof, named);
                     named.extend(cited);
                 }
-                LemmaBody::Import(_) => {}
+                LemmaBody::Import(_) | LemmaBody::Axiom => {}
             }
         }
         Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {

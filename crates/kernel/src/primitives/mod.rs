@@ -1,4 +1,5 @@
-//! The trusted base: the three oracles and the one axiom the rule list relies on, named once.
+//! The trusted base: the three oracles, the one axiom the rule list relies on, and every `axiom` a
+//! file declares, named once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
@@ -144,7 +145,7 @@ pub fn trust(kind: Kind, from: Option<&ast::Source>) -> Trust {
     }
 }
 
-/// Every symbol, predicate, carrier and import the declarations declare, in name order.
+/// Every symbol, predicate, carrier, import and `axiom` the declarations declare, in name order.
 pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
     let mut found: Vec<Declared> = declarations
         .iter()
@@ -171,6 +172,13 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 LemmaBody::Import(_) => Some(Declared {
                     id: lemma.name.clone(),
                     kind: Kind::Imported,
+                    sorts: Vec::new(),
+                    from: None,
+                }),
+                // An axiom is a statement the tree assumes, so it is a kind a file supplies.
+                LemmaBody::Axiom => Some(Declared {
+                    id: lemma.name.clone(),
+                    kind: Kind::Axiom,
                     sorts: Vec::new(),
                     from: None,
                 }),
@@ -216,6 +224,10 @@ fn stand(
         LemmaBody::Proof(proof) => proof,
         LemmaBody::Import(_) => {
             read.insert(PrimitiveId::imported(&lemma.name));
+            return;
+        }
+        LemmaBody::Axiom => {
+            read.insert(PrimitiveId::axiom(&lemma.name));
             return;
         }
         // A refused declaration, still audited for the proof it wrote.

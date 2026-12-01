@@ -168,7 +168,13 @@ A `predicate` is a relation the file does not define. `predicate Short : Complex
 one argument and `predicate Rh` one of none, every sort an argument because an application is a
 statement and never a term, so `Rh` alone is a statement. A predicate may name `Any` among its sorts:
 `predicate Opaque : Any` is the relation a term of the opaque sort may satisfy. An application sorts
-**exactly** against the signature, as a symbol's does, and prints as a statement.
+**exactly** against the signature, as a symbol's does, and prints as a statement. It may name `Seq T`
+too, so `predicate Perm : Seq Int -> Seq Int` is the permutation statement `Perm(xs, ys)`.
+
+An `axiom` is a declaration whose statement the tree takes as true: `axiom Name : <formula>` has no
+`proof:` and no `source:`, so the `<formula>` is well-sorted and nothing is replayed. It carries no
+parameters and no premises, quantifiers inside the formula bind what it speaks of, and a citation
+reads its name exactly as it reads a proved lemma's.
 
 `all x in a: F` is `∀x. x ∈ a ⇒ F`, so a block opened by `intro x in a` receives `x in a` as an
 assumption, and `all_elim` asks for the instance's membership as a premise. Without the two, the
@@ -281,7 +287,8 @@ sort. Its kind is the whole of the rule: it may be declared in any file, and `pr
 as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
-is the one such value.
+is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
+declaration kind and not a rule, so the rule count stays 32.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -299,11 +306,11 @@ lemma — `by Euler_product()` — and its kind is the tag: it may be declared i
 statement may be a predicate's application: `lemma Short_forms: prove: Short(i)` attributes the
 proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
-`ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier and import
-those files declare, since a list that stops at the enum would leave out the kinds a file adds. A
-`symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or type it
-abbreviates: the emitted `abbrev` is checked against that definition rather than taken as an axiom.
-The system must be `lean`, the identifier a module and a constant, and `certify` resolves the
+`ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier, import and
+`axiom` those files declare, since a list that stops at the enum would leave out the kinds a file
+adds. A `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or
+type it abbreviates: the emitted `abbrev` is checked against that definition rather than taken as an
+axiom. The system must be `lean`, the identifier a module and a constant, and `certify` resolves the
 module's `.olean` under `--lean-root`. An unbacked name is emitted as an axiom and the audit prints
 it as `unbacked`; a backed one prints `backed` with the constant. A theorem cannot back a name,
 because its type is a proposition and the abbreviation's annotation is its type.
@@ -314,6 +321,19 @@ step can cite it.
 
 Everything else must be derived. A rule whose justification is a theorem and whose statement is not
 in the rule table in §2.4 is a defect in this design, not a missing feature.
+
+#### The `Perm` axioms
+
+`std/seq/perm.ledger` declares the four laws of `Perm`, the trusted addition beside `well_ordering`.
+They are unbacked: no sequence term counts occurrences, so `certify` translates `Perm` to Lean's
+`List.Perm` and the four are `axiom` declarations in the certificate as they are here.
+
+| axiom | states |
+| --- | --- |
+| `Perm_refl` | every sequence permutes itself |
+| `Perm_symm` | a permutation relation is symmetric |
+| `Perm_trans` | a permutation relation is transitive |
+| `Perm_product` | permuted sequences have one product |
 
 ## 3. Deriving
 
@@ -422,10 +442,11 @@ midpoint.
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`std/` declares no trusted declaration today. The fixtures under `tests/machinery/std/trusted`
-show the shape: a `symbol`, one lemma attributed to Lean, one attribution to a paper, and
-`Conclusion` composing them by `modus_ponens` alone. Its audit line is the two imports and no
-`given` premise, so the kernel decides nothing and supplies no premise there. What the line cannot
+`std/seq/perm.ledger` declares `Perm` and its four axioms; no other trusted declaration stands in
+`std/`. The fixtures under `tests/machinery/std/trusted` show the shape: a `symbol`, one lemma
+attributed to Lean, one attribution to a paper, and `Conclusion` composing them by `modus_ponens`
+alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
+supplies no premise there. What the line cannot
 show is whether an attributed formula is the statement it cites — `verify` resolves the name, not
 the meaning — which is the author's claim (§2.5, §10).
 
@@ -442,6 +463,7 @@ decl          := "def" name params? "=" formula
                  ("proof" ":" proof | "source" ":" source)
                | "example" params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
+               | "axiom" name ":" formula      -- a statement taken as true, with no proof
                | "symbol" name ":" signature ("from" ":" source)?
                | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
                  -- every sort an argument; no result
@@ -498,6 +520,10 @@ system it names, and free prose after it does not parse. The clause may stand be
 An `example` is a lemma with no name: it is checked and certified like one, its generated name is
 `example?<n>`, and no surface identifier can spell the `?`, so it cannot be cited or imported.
 The audit prints that generated name where a lemma's name would stand.
+
+An `axiom` is a lemma with no parameters, no premises and no proof: it is registered before any proof
+is checked, so a citation reaches it exactly as it reaches a lemma, and it declares no new rule. Its
+statement is `axiom Name: <formula>`, and a proof that cites it rests on it (§2.5).
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
@@ -568,9 +594,9 @@ verb reaches is a file every verb reaches.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing`; per accepted carrier, print the trust its `from:` names as `audit opaque <name>: unbacked` or `backed: <source>`, and no line for a carrier the replay refused | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import and `axiom` the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing`; per accepted carrier, print the trust its `from:` names as `audit opaque <name>: unbacked` or `backed: <source>`, and per `axiom` print `audit axiom <name>: unbacked`, with no line for either the replay refused | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger certify <files...> [--emit-lean <dir>] [--lean-root <dir>] [--audit] [--core]` | elaborate each declaration to Lean, resolve the `use` bindings and `from:` clauses, and run the kernel on the emitted tree; `--emit-lean` writes only, `--audit` prints `backend: check, certify`, `--core` is version two and refused | `0` the kernel accepts, `1` a refusal, `2` unreadable/unparsable or a pin the run cannot find |
-| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate`, carrier and import it declares: a symbol or predicate with its signature as the sorts it reads, a carrier with its set constant and its own `opaque` kind, an import with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
+| `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate`, carrier, import and `axiom` it declares: a symbol or predicate with its signature as the sorts it reads, a carrier with its set constant and its own `opaque` kind, an import and an `axiom` with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger report <root>` | print per file, per module and for the tree how many declarations are `proved` (a `proof:` block) and how many are `attributed`, the latter broken down by the system each `source:` names | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
 | `ledger verify <root> --lean <src>` | resolve every `source: lean:<Module>.<decl>` against the Lean sources under `<src>`: the module file must exist and contain a declaration of that name; print one line per unresolved citation, then `cited N, resolved M, unresolved K, not-checkable J` | `0` all citations resolved, `1` a tree that cannot be one or `K > 0`, `2` unreadable or unparsable |
@@ -705,12 +731,14 @@ fail — so the correspondence is a test, not care on the next edit.
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
-`symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not ids of the
-built-in list, so the verb prints them only when a file supplies them, and the table keeps its four
-rows. An audit line names an import, because a citation reaches it exactly as it reaches a lemma:
-`stood_on` walks the chain and the import's id is the name it was declared under. It names a carrier
-too, since a declared sort rests on the Lean type its `from:` names: `audit opaque Group: backed:
-lean:Algebra.Group`, or `unbacked` for one that names no type. An audit line never names a symbol or
+`symbol`, a `predicate`, a carrier, an `imported` and an `axiom` are kinds a file supplies and not
+ids of the built-in list, so the verb prints them only when a file supplies them, and the table keeps
+its four rows. An audit line names an import, because a citation reaches it exactly as it reaches a
+lemma: `stood_on` walks the chain and the import's id is the name it was declared under. It names an
+`axiom` the same way, under the name it was declared with, and prints that axiom's own line as
+`audit axiom <name>: unbacked`. It names a carrier too, since a declared sort rests on the Lean type
+its `from:` names: `audit opaque Group: backed: lean:Algebra.Group`, or `unbacked` for one that
+names no type. An audit line never names a symbol or
 a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
 `zeta` denotes a function of its signature, and what one that states `Short(s)` assumes is that
 `Short` denotes a relation — both checked as a sort (§2.2, §2.3), and trusted by their kind (§2.5).

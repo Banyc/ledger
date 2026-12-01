@@ -266,9 +266,10 @@ impl Checker {
         let goal = self.statement(&lemma.prove, &scope, &site)?;
         let proof = match &lemma.body {
             // An import is attributed, not asserted: the kernel settles the shape and never that the
-            // statement is the one the source names, so fidelity is the author's claim and the one
-            // thing here a reader checks outside the tree.
+            // statement is the one the source names, so fidelity is the author's claim.
             LemmaBody::Import(_) => return Ok(()),
+            // An axiom is taken as true: its statement is settled above and nothing is replayed.
+            LemmaBody::Axiom => return Ok(()),
             LemmaBody::Both { .. } => {
                 return Err(Refusal {
                     site,
@@ -1130,6 +1131,72 @@ mod tests {
                 .reason,
             "Group is a declared carrier, and cannot also be bound"
         );
+    }
+
+    /// An axiom is taken as true, so it checks with no proof, and a citation reaches it exactly as
+    /// it reaches a lemma's statement.
+    #[test]
+    fn an_axiom_checks_with_no_proof_and_a_citation_reaches_it() {
+        let sequence = Term::Seq(Box::new(SortName::Int));
+        let holds = || Atom::Call("Holds".to_owned(), vec![var("xs")]);
+        let universal = Formula::All(Bind {
+            var: "xs".to_owned(),
+            set: sequence,
+            body: Formula::Atom(holds()).boxed(),
+        });
+        let axiom = Decl::Lemma(Lemma {
+            name: "Holds_of_any_sequence".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: universal.clone(),
+            body: LemmaBody::Axiom,
+        });
+        let cited = Decl::Lemma(Lemma {
+            name: "Holds_of_nothing".to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: Formula::Atom(Atom::Call("Holds".to_owned(), vec![Term::Nil])),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![
+                    Step {
+                        number: 1,
+                        statement: universal,
+                        justification: Justification::Cite {
+                            lemma: "Holds_of_any_sequence".to_owned(),
+                            refs: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    },
+                    Step {
+                        number: 2,
+                        statement: inside(Term::Nil, Term::Seq(Box::new(SortName::Int))),
+                        justification: Justification::Rule {
+                            rule: Rule::ZIn,
+                            refs: Vec::new(),
+                            terms: Vec::new(),
+                        },
+                    },
+                    Step {
+                        number: 3,
+                        statement: Formula::Atom(Atom::Call("Holds".to_owned(), vec![Term::Nil])),
+                        justification: Justification::Rule {
+                            rule: Rule::AllElim,
+                            refs: vec![Ref::Step(1), Ref::Step(2)],
+                            terms: vec![Term::Nil],
+                        },
+                    },
+                ],
+            }),
+        });
+        let declared = Decl::Predicate(ast::Predicate {
+            name: "Holds".to_owned(),
+            arguments: vec![SortName::Seq(Box::new(SortName::Int))],
+            from: None,
+        });
+        for result in check(&[declared, axiom, cited]) {
+            assert!(result.is_ok(), "{result:?}");
+        }
     }
 
     /// A carrier's kind is the whole of what makes it trusted: it may be declared wherever it

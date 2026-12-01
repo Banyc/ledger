@@ -99,7 +99,8 @@ pub(super) struct File<'a> {
     pub named: &'a BTreeMap<ast::Name, String>,
 }
 
-/// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed statement.
+/// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed or assumed
+/// statement.
 pub(super) fn lemma_text(
     env: &mut Env,
     sorts: &mut Sorts,
@@ -150,7 +151,7 @@ fn lemma_text_of(
     walk.prepare(CONCLUSION, &lemma.prove, scope)?;
 
     let proof = match &lemma.body {
-        LemmaBody::Import(_) => None,
+        LemmaBody::Import(_) | LemmaBody::Axiom => None,
         LemmaBody::Both { .. } => {
             return Err(format!(
                 "{} carries both a proof and a source, and a lemma is one or the other",
