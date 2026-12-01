@@ -328,9 +328,10 @@ in the rule table in §2.4 is a defect in this design, not a missing feature.
 
 #### The `Perm` axioms
 
-`std/seq/perm.ledger` declares the four laws of `Perm`, the trusted addition beside `well_ordering`.
-They are unbacked: no sequence term counts occurrences, so `certify` translates `Perm` to Lean's
-`List.Perm` and the four are `axiom` declarations in the certificate as they are here.
+`std/seq/perm.ledger` declares the four laws of `Perm`, the first four of the eleven `axiom`
+declarations `std/` carries. They are unbacked: no sequence term counts occurrences, so `certify`
+translates `Perm` to Lean's `List.Perm` and the four are `axiom` declarations in the certificate as
+they are here.
 
 | axiom | states |
 | --- | --- |
@@ -510,7 +511,7 @@ midpoint.
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
 `std/seq/perm.ledger` declares `Perm` and its four axioms, `std/int/factorization.ledger` the six
-laws §2.5 records, and `std/seq/mod.ledger` the guarded `Nth_succ`; those are the trusted
+laws §2.5 records, and `std/seq/mod.ledger` the guarded `Nth_succ`; those eleven are the trusted
 declarations `std/` carries. The fixtures under `tests/machinery/std/trusted` show the shape: a
 `symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
 by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and

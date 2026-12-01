@@ -7,6 +7,6 @@ Plan: `docs/plan/finite.md`.
 | F1 | sequence sort, terms, parser, printer, sort check, Lean translation | `crates/ast`, `crates/parse`, `crates/kernel`, `crates/certify`, `docs/shape.md` | done |
 | F2 | sequence reduction and the checked laws | `crates/kernel/src/env.rs`, `crates/kernel/src/check.rs`, `std/seq/mod.ledger`, `std/main.ledger`, `crates/cli/tests/tree.rs` | done |
 | F3 | `axiom` declaration kind, `Perm` predicate and its four axioms, parser, Lean `List.Perm` | `crates/ast`, `crates/parse`, `crates/kernel`, `crates/certify`, `docs/shape.md` | done |
-| F4 | FTA existence and uniqueness over `Seq` | `std/int/factorization.ledger`, `std/int/mod.ledger`, `crates/cli/tests/tree.rs` | |
+| F4 | FTA existence and uniqueness over `Seq` | `std/int/factorization.ledger`, `std/int/mod.ledger`, `crates/cli/tests/tree.rs` | done |
 | F6 | certify unfolds a `def` macro used as a schema argument | `crates/certify`, `crates/kernel/src/env.rs`, `crates/cli/tests/certify.rs` | done |
 | F5 | classes indexed by `Range(n)` | `std/int/modular.ledger`, `crates/cli/tests/tree.rs` | done |

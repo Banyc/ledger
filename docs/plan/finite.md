@@ -102,8 +102,8 @@ axiom Perm_product : all xs in Seq Int: all ys in Seq Int:
 ```
 
 An `axiom` reuses `Kind::Axiom`, adds no inference rule (the rule count stays 32),
-and `certify` emits it as a Lean `axiom`. The four declarations are the trusted
-addition recorded in `docs/shape.md` §2.5. They are not derivable from the
+and `certify` emits it as a Lean `axiom`. These four are the first of the eleven `axiom`
+declarations `std/` carries, recorded in `docs/shape.md` §2.5. They are not derivable from the
 sequence terms without a recursive count. The statement is:
 
 ```
@@ -205,8 +205,8 @@ is not needed and is not part of this plan.
 
 - F1 adds terms, not rules. It adds no assumption.
 - `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
-- The four `Perm` axiom declarations of §4 are the trusted addition and are
-  recorded in `docs/shape.md` §2.5.
+- The four `Perm` axiom declarations of §4 are the first of the eleven `axiom`
+  declarations `std/` carries, all recorded in `docs/shape.md` §2.5.
 - `std/int/factorization.ledger` trusts one structural induction principle, one
   sequence head law and four `Perm` laws, recorded in `docs/shape.md` §2.5; the
   other sequence laws it states are checked lemmas, and the kernel reduces a rule's
