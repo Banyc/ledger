@@ -36,6 +36,22 @@ import Mathlib
 
 /-- The ledger's opaque sort: a type with no equations, so an unbacked symbol keeps its freedom. -/
 axiom Any : Type
+
+/-- The ledger's `length`: `ℤ`-valued, and reducing on `nil` and `cons` as the ledger's rule
+reduces it, so an emitted statement and the instance a citation reaches agree definitionally. -/
+def Ledger.length : List α → Int
+  | [] => 0
+  | _ :: xs => 1 + Ledger.length xs
+
+/-- The ledger's `nth`: the head at a literal index inside the list, and the element sort's
+`default` at every other index, so it is total at every `ℤ` as the ledger's index is. It reduces
+where the ledger's rule does: `Ledger.nth (x :: xs) 0` is `x`, and a literal `n + 1` walks the
+tail; a symbolic index stays put, as the guarded successor law needs. -/
+def Ledger.nth [Inhabited α] : List α → Int → α
+  | [], _ => default
+  | a :: _, Int.ofNat 0 => a
+  | _ :: xs, Int.ofNat (n + 1) => Ledger.nth xs (Int.ofNat n)
+  | _ :: _, Int.negSucc _ => default
 ";
 
 /// The module name of the emitted prelude.
@@ -931,7 +947,7 @@ mod tests {
         };
         let text = traced(&lemma);
         assert!(
-            text.contains(": ∀ xs : List ℤ, (List.length xs) = (List.length xs) := by"),
+            text.contains(": ∀ xs : List ℤ, (Ledger.length xs) = (Ledger.length xs) := by"),
             "{text}"
         );
         assert!(text.contains("intro xs"), "{text}");
@@ -981,6 +997,27 @@ mod tests {
             text.contains("exact h1 (List.cons (1 : ℤ) ([] : List ℤ))"),
             "{text}"
         );
+    }
+
+    /// The one place the sequence operations are defined: `nth` takes the ledger's `ℤ` index and is
+    /// total at every one of them, because it names no `Fin`, and `length` is the `Int` the ledger's
+    /// `length` is, reducing on `nil` and `cons` as the ledger's rule does.
+    #[test]
+    fn the_prelude_defines_the_ledger_nth_and_length() {
+        assert!(
+            PRELUDE.contains("def Ledger.nth [Inhabited α] : List α → Int → α"),
+            "{PRELUDE}"
+        );
+        assert!(PRELUDE.contains("| [], _ => default"), "{PRELUDE}");
+        assert!(
+            PRELUDE.contains("def Ledger.length : List α → Int"),
+            "{PRELUDE}"
+        );
+        assert!(
+            PRELUDE.contains("| _ :: xs => 1 + Ledger.length xs"),
+            "{PRELUDE}"
+        );
+        assert!(!PRELUDE.contains("Fin "), "no index is a `Fin`: {PRELUDE}");
     }
 
     /// A membership in a sequence sort is `True`, so `z_in` is discharged by `trivial`.

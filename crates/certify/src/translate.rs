@@ -16,12 +16,13 @@ pub(crate) fn builtin(name: &str) -> Option<&'static str> {
         .find_map(|(called, constant)| (called == name).then_some(constant))
 }
 
-/// The types a lemma's translation needs and the sort each of its predicate parameters is applied
-/// at, collected while the lemma's statements are translated.
+/// The types and predicate-parameter sorts a lemma's translation needs, collected while it reads.
 #[derive(Default)]
 pub struct Collected {
     types: BTreeSet<u32>,
     parameters: BTreeMap<Name, Vec<Option<Sort>>>,
+    /// The element sort the declaration's `nil`s are one instantiation of.
+    nil: Option<Sort>,
 }
 
 impl Collected {
@@ -32,6 +33,28 @@ impl Collected {
     /// The sort each argument of a predicate parameter is applied at, if it is applied at all.
     pub fn parameter_sorts(&self, name: &str) -> Option<&[Option<Sort>]> {
         self.parameters.get(name).map(Vec::as_slice)
+    }
+
+    /// One element sort for the declaration's `nil`s, because Lean's `List.nil` is one polymorphic
+    /// constant: a `nil` the elaboration never fixed takes the sort a later one did, and two that
+    /// disagree keep the sorts they had. A cited declaration's instantiation enters here too.
+    pub fn nil_sort(&mut self, sorts: &mut Sorts, element: &Sort) -> Sort {
+        let found = sorts.find(element);
+        match &self.nil {
+            None => self.nil = Some(found.clone()),
+            Some(held) => {
+                if held != &found && sorts.unify(held, &found).is_err() {
+                    return found;
+                }
+                self.nil = Some(sorts.find(held));
+            }
+        }
+        sorts.find(&found)
+    }
+
+    /// The element sort the declaration's `nil`s are one instantiation of, if it wrote one.
+    pub fn nil(&self) -> Option<Sort> {
+        self.nil.clone()
     }
 
     /// Note that a predicate parameter was applied with an argument at `sort`. One parameter is one
@@ -220,6 +243,7 @@ impl<'a> Ctx<'a> {
                 let Sort::Seq(element) = found else {
                     return Err(format!("`nil` is at {found}, and not a sequence"));
                 };
+                let element = self.collected.nil_sort(self.sorts, &element);
                 format!("([] : List {})", self.sort(&element)?)
             }
             Term::Cons(head, tail) => {
@@ -238,14 +262,14 @@ impl<'a> Ctx<'a> {
                 format!("(List.prod {})", self.term(inner, &element)?)
             }
             Term::Length(inner) => {
-                let element = self.own(inner)?;
-                format!("(List.length {})", self.term(inner, &element)?)
+                let sequence = self.own(inner)?;
+                format!("(Ledger.length {})", self.term(inner, &sequence)?)
             }
             Term::Nth(list, index) => {
-                let element = self.own(list)?;
+                let sequence = self.own(list)?;
                 format!(
-                    "(List.get {} {})",
-                    self.term(list, &element)?,
+                    "(Ledger.nth {} {})",
+                    self.term(list, &sequence)?,
                     self.term(index, &Sort::Int)?
                 )
             }
@@ -1162,7 +1186,7 @@ mod tests {
         let xs = || var("xs");
         assert_eq!(
             text(&eq(Term::Length(xs().boxed()), int_literal(1)), &scope),
-            "(List.length xs) = (1 : ℤ)"
+            "(Ledger.length xs) = (1 : ℤ)"
         );
         assert_eq!(
             text(&eq(Term::Product(xs().boxed()), int_literal(1)), &scope),
@@ -1176,7 +1200,7 @@ mod tests {
                 ),
                 &scope
             ),
-            "(List.get xs (0 : ℤ)) = (1 : ℤ)"
+            "(Ledger.nth xs (0 : ℤ)) = (1 : ℤ)"
         );
         assert_eq!(
             text(&eq(Term::Append(xs().boxed(), xs().boxed()), xs()), &scope),
@@ -1185,6 +1209,36 @@ mod tests {
         assert_eq!(
             text(&eq(sequence(), sequence()), &[]),
             "(Set.univ : Set (List ℤ)) = (Set.univ : Set (List ℤ))"
+        );
+    }
+
+    /// The ledger's `length` is an `Int`, so it adds into an integer sum: Lean's `List.length` is a
+    /// `ℕ`, and `(1 : ℤ) + List.length xs` is not a term.
+    #[test]
+    fn length_is_the_int_the_ledger_term_is() {
+        let sum = Term::Add(
+            int_literal(1).boxed(),
+            Term::Length(var("xs").boxed()).boxed(),
+        );
+        assert_eq!(
+            text(&eq(sum, var("y")), &[("xs", seq(int())), ("y", int())]),
+            "((1 : ℤ) + (Ledger.length xs)) = y"
+        );
+    }
+
+    /// `nth` takes the ledger's `ℤ` index at any value, so a symbolic one is a term: the Lean
+    /// `List.get` takes a `Fin`, which no `ℤ` is.
+    #[test]
+    fn nth_is_the_total_helper_at_an_int_index() {
+        assert_eq!(
+            text(
+                &eq(
+                    Term::Nth(var("xs").boxed(), var("k").boxed()),
+                    int_literal(0)
+                ),
+                &[("xs", seq(int())), ("k", int())]
+            ),
+            "(Ledger.nth xs k) = (0 : ℤ)"
         );
     }
 

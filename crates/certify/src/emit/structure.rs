@@ -18,12 +18,12 @@ use super::{
 };
 use crate::translate::{self, Collected, Ctx};
 
-/// The elaborated sort of each parameter of every lemma already emitted in this file. The kernel's
-/// `Signature` holds a parameter's name, kind and arity and no sort, so a declaration's sorts live
-/// here and nowhere else.
+/// The elaborated sort of each parameter of every lemma already emitted in this file, and the
+/// element sort each one's `nil`s are one instantiation of: the kernel's `Signature` holds no sort.
 #[derive(Default)]
 pub(super) struct Signatures {
     lemmas: BTreeMap<String, BTreeMap<String, Elaborated>>,
+    nils: BTreeMap<String, Sort>,
 }
 
 #[derive(Clone)]
@@ -63,10 +63,23 @@ impl Signatures {
             held.insert(name.clone(), elaborated);
         }
         self.lemmas.insert(lemma.name.clone(), held);
+        match collected.nil() {
+            Some(nil) => {
+                self.nils.insert(lemma.name.clone(), nil);
+            }
+            None => {
+                self.nils.remove(&lemma.name);
+            }
+        }
     }
 
     fn get(&self, lemma: &str, param: &str) -> Option<&Elaborated> {
         self.lemmas.get(lemma)?.get(param)
+    }
+
+    /// The element sort the declaration's `nil`s are one instantiation of, if it wrote one.
+    fn nil(&self, lemma: &str) -> Option<&Sort> {
+        self.nils.get(lemma)
     }
 
     /// Copy every lemma a used module wrote, so a citing file reads the cited declaration's sorts
@@ -75,18 +88,24 @@ impl Signatures {
         for (name, held) in &other.lemmas {
             self.lemmas.insert(name.clone(), held.clone());
         }
+        for (name, nil) in &other.nils {
+            self.nils.insert(name.clone(), nil.clone());
+        }
     }
 
     /// The signatures this module wrote for its own lemmas, without the ones it used: a file that
     /// uses this module reads only what this module declares.
     pub(super) fn only<'a>(&self, names: impl Iterator<Item = &'a str>) -> Signatures {
-        let mut held = BTreeMap::new();
+        let mut held = Signatures::default();
         for name in names {
             if let Some(elaborated) = self.lemmas.get(name) {
-                held.insert(name.to_owned(), elaborated.clone());
+                held.lemmas.insert(name.to_owned(), elaborated.clone());
+            }
+            if let Some(nil) = self.nils.get(name) {
+                held.nils.insert(name.to_owned(), nil.clone());
             }
         }
-        Signatures { lemmas: held }
+        held
     }
 }
 
@@ -369,6 +388,9 @@ impl Walk<'_> {
             Justification::Rule { rule, .. } => rule.primitive(),
             _ => None,
         };
+        if let Justification::Cite { lemma, .. } = &step.justification {
+            self.unite_nils(lemma);
+        }
         let text = self.text(step.number, primitive)?;
         let mut out = String::new();
         self.mark(&mut out, depth, step.number);
@@ -462,6 +484,15 @@ impl Walk<'_> {
         Ok(lines_at(depth, &[format!("exact {application}")]))
     }
 
+    /// A declaration's free `nil` element sorts are one instantiation, and a cited declaration
+    /// states one: the step and the instance it reaches are one Lean type once the citation's
+    /// `nil` element sort is the calling declaration's.
+    fn unite_nils(&mut self, lemma: &str) {
+        if let Some(held) = self.signatures.nil(lemma).cloned() {
+            self.collected.nil_sort(self.sorts, &held);
+        }
+    }
+
     /// What the cited declaration fixed about one of its parameters. A citation names a lemma of its
     /// own file, which the schedule writes first, so a miss is a refusal and not a bare signature.
     fn elaborated(&self, lemma: &str, param: &str) -> Result<Elaborated, String> {
@@ -486,9 +517,7 @@ impl Walk<'_> {
         }
     }
 
-    /// A value term at the cited parameter's sort, or at its own when the declaration left it open.
-    /// The term is unfolded first, as the replay unfolds the citation, so a name that is a macro
-    /// stands as its body.
+    /// A value term at the cited parameter's sort, unfolded first as the replay unfolds it.
     fn value_text(&mut self, number: u32, wanted: &Sort, term: &Term) -> Result<String, String> {
         let scope = self
             .scopes
@@ -500,7 +529,12 @@ impl Walk<'_> {
         let own = kernel::env::sort_of(&term, &scope, self.env, self.sorts, &mut recorded)?;
         let at = match self.sorts.find(wanted) {
             Sort::Var(_) => own,
-            found => found,
+            found => {
+                // Lean applies the argument at the cited parameter's type, so that is the citing
+                // lemma's sort for it. A disagreement is left for Lean to refuse.
+                let _ = self.sorts.unify(&own, &found);
+                self.sorts.find(&found)
+            }
         };
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);

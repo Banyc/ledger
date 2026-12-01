@@ -581,3 +581,77 @@ fn the_audit_forces_the_lean_run() {
     );
     assert_eq!(code, 0, "`--emit-lean` alone calls no Lean: {text}");
 }
+
+/// The sequence translation the release set rests on: `nth` is total at the ledger's `ℤ` index,
+/// `length` is the `ℤ` the ledger term is, and a `Seq_induction` citation is the structural
+/// induction at the citation's predicate, with the declaration's `nil`s one instantiation.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_sequence_translation_certifies_under_the_pinned_lean() {
+    let scratch = Scratch::new("sequence");
+    let file = scratch.write(
+        "seq.ledger",
+        "axiom Seq_induction(P/1) :\n\
+         \x20 (P(nil) && (all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs)))) =>\n\
+         \x20   all xs in Seq Int: P(xs)\n\n\
+         axiom Nth_total :\n\
+         \x20 all xs in Seq Int: all k in Z: nth(xs, k) = nth(xs, k)\n\n\
+         axiom Length_added :\n\
+         \x20 all xs in Seq Int: length(xs) + 1 = 1 + length(xs)\n\n\
+         lemma Every_sequence_is_itself(xs):\n\
+         \x20 prove: xs = xs\n\
+         \x20 proof:\n\
+         \x20   1. (nil = nil && (all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)))) => all xs in Seq Int: xs = xs by Seq_induction(P = z = z)\n\
+         \x20   2. nil = nil by eq_refl\n\
+         \x20   3. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n\
+         \x20     4. a in Z by intro\n\
+         \x20     5. all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n\
+         \x20       6. xs in Seq Int by intro\n\
+         \x20       7. (xs = xs) => (cons(a, xs) = cons(a, xs)) by imply_intro\n\
+         \x20         8. xs = xs by suppose\n\
+         \x20         9. cons(a, xs) = cons(a, xs) by eq_refl\n\
+         \x20         end\n\
+         \x20       end\n\
+         \x20     end\n\
+         \x20   10. nil = nil && (all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs))) by and_intro(2, 3)\n\
+         \x20   11. all xs in Seq Int: xs = xs by modus_ponens(10, 1)\n\
+         \x20   12. xs in Seq Int by z_in\n\
+         \x20   13. xs = xs by all_elim(11, 12) [xs]\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
+    assert!(
+        module.contains("axiom Nth_total: ∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) → ((Ledger.nth xs k) = (Ledger.nth xs k))"),
+        "{module}"
+    );
+    assert!(
+        module.contains("axiom Length_added: ∀ xs : List ℤ, ((Ledger.length xs) + (1 : ℤ)) = ((1 : ℤ) + (Ledger.length xs))"),
+        "{module}"
+    );
+    assert!(
+        module.contains("exact Seq_induction (P := fun z => z = z)"),
+        "{module}"
+    );
+    assert!(
+        module.contains("theorem Every_sequence_is_itself (xs : List ℤ) : xs = xs := by"),
+        "the `nil`s are one instantiation, so no type parameter is left: {module}"
+    );
+}
+
+/// The release gate: the pinned Lean reads every declaration `std/main.ledger` reaches, so a
+/// statement the translation writes ill-typed refuses the release. The pin is the one `LEDGER_LEAN`
+/// names, which the binary reads for itself and an inherited environment supplies here.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_release_gate_certifies_std_main() {
+    let file = fixture("std/main.ledger");
+    let (code, text) = run(&["certify", &file]);
+    assert_eq!(code, 0, "{text}");
+}

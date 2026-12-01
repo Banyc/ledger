@@ -47,8 +47,11 @@ stays 32 and the four primitives stay four.
 ## 3. Certify and Lean
 
 - `Seq T` translates to `List T`.
-- `nil`, `cons`, `length`, `nth` translate to `[]`, `List.cons`, `List.length`,
-  `List.get`.
+- `nil` and `cons` translate to `[]` and `List.cons`; `length` to the prelude's
+  `Ledger.length`, which is the `Int` the ledger's `length` is and reduces on `nil`
+  and `cons` as the kernel's rule does; `nth` to the prelude's `Ledger.nth`, which
+  is total at every `Int` index and is the element at an index inside the list, so
+  no `Fin` and no partial `List.get`.
 - `product` translates to `List.prod` at `Int`.
 - A quantified `all xs in Seq T: F` translates to `forall xs : List T, F`; the
   membership is `True` and is discharged by the emitter, as `z_in` is today.
