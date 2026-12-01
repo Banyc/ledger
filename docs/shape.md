@@ -521,7 +521,7 @@ verb reaches is a file every verb reaches.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing` | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing`; per accepted carrier, print the trust its `from:` names as `audit opaque <name>: unbacked` or `backed: <source>`, and no line for a carrier the replay refused | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger certify <files...> [--emit-lean <dir>] [--lean-root <dir>] [--audit] [--core]` | elaborate each declaration to Lean, resolve the `use` bindings and `from:` clauses, and run the kernel on the emitted tree; `--emit-lean` writes only, `--audit` prints `backend: check, certify`, `--core` is version two and refused | `0` the kernel accepts, `1` a refusal, `2` unreadable/unparsable or a pin the run cannot find |
 | `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate`, carrier and import it declares: a symbol or predicate with its signature as the sorts it reads, a carrier with its set constant and its own `opaque` kind, an import with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
@@ -665,10 +665,11 @@ fail — so the correspondence is a test, not care on the next edit.
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
 `symbol`, a `predicate`, a carrier and an `imported` are kinds a file supplies and not ids of the
 built-in list, so the verb prints them only when a file supplies them, and the table keeps its four
-rows. An
-audit line names an import, because a citation reaches it exactly as it reaches a lemma: `stood_on`
-walks the chain and the import's id is the name it was declared under. An audit line never names a symbol
-or a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
+rows. An audit line names an import, because a citation reaches it exactly as it reaches a lemma:
+`stood_on` walks the chain and the import's id is the name it was declared under. It names a carrier
+too, since a declared sort rests on the Lean type its `from:` names: `audit opaque Group: backed:
+lean:Algebra.Group`, or `unbacked` for one that names no type. An audit line never names a symbol or
+a predicate, because no rule reads either: what a lemma that applies `zeta` assumes is that
 `zeta` denotes a function of its signature, and what one that states `Short(s)` assumes is that
 `Short` denotes a relation — both checked as a sort (§2.2, §2.3), and declared only where the
 trusted base is declared (§2.5).
