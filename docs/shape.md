@@ -23,11 +23,12 @@ no environment, so what it cannot see it cannot depend on — and it can be read
 own.
 
 There is one AST, not two. A second "core" type would need a second printer and a second
-substitution engine, and the two would drift; the validated layer is a *judgement* (`normalize` then
-`well_sorted`), applied to every statement at the moment it enters the replay. The cost: an
-ill-sorted node is representable in memory, so every kernel entry point that takes a formula calls
-`well_sorted` first, and none forgets that call — `Checker::statement` is the single place that
-does.
+substitution engine, and the two would drift; the validated layer is a *judgement*
+(`normalize_shallow` then `well_sorted` then `normalize`), applied to every statement at the moment
+it enters the replay: the gate reads the form whose definitions are unfolded and whose sequence
+operations are not, and the rule reads the fully reduced one (§2.2). The cost: an ill-sorted node is
+representable in memory, so every kernel entry point that takes a formula calls `well_sorted` before
+any rule reads it, and none forgets that call — `Checker::statement` is the single place that does.
 
 ## 2. Primitives
 
@@ -103,6 +104,28 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
+
+`length`, `product`, `append` and `nth` reduce, and each reduction is the defining equation of a
+primitive rather than an axiom, so no proof may assume it:
+
+| term | reduces to |
+| --- | --- |
+| `length(nil)` | `0` |
+| `length(cons(t, xs))` | `1 + length(xs)` |
+| `product(nil)` | `1` |
+| `product(cons(t, xs))` | `t * product(xs)` |
+| `append(nil, ys)` | `ys` |
+| `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
+| `nth(cons(t, xs), 0)` | `t` |
+| `nth(cons(t, xs), k + 1)` | `nth(xs, k)`, and `1 + k` is the same shape |
+
+A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a successor index, so the
+reduction terminates; on a well-sorted term it lands on a term of the same sort. An operation no row
+matches is kept as written: `nth(cons(t, xs), 2)` keeps its list, because `2` is not the `k + 1`
+shape, and `nth(cons(t, xs), i)` keeps it for an index that is not a sum. `well_sorted` reads the
+unreduced form because of the ill-sorted case: `product(cons(1/3, nil))` reduces to `1/3 * 1`, a
+`Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a sequence of Int`). The
+eight laws in `std/seq/mod.ledger` are the check of this table, one per row.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.

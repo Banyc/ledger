@@ -310,8 +310,8 @@ impl Env {
     }
 
     /// Unfold every definition but leave the sequence operations unreduced. The sort gate reads
-    /// this, so `product(cons(1/3, nil))` is still refused rather than reduced to a product of
-    /// `Int`.
+    /// this, so the `Seq Rat` argument of `product(cons(1/3, nil))` is still visible and refused:
+    /// the reduction to `1/3 * 1` sorts as a `Rat`, and the refusal would be lost.
     pub fn normalize_shallow(&self, formula: &Formula) -> Result<Formula, String> {
         self.normalize_with(formula, false)
     }
