@@ -9,7 +9,8 @@ induction, transitive closure — is a `.ledger` file proved by that list.
   `std/logic/excluded_middle.ledger`, `std/order.ledger`, `std/rational.ledger`, `std/zeta.ledger`,
   `std/int/induction.ledger`, `std/int/division.ledger`, `std/int/gcd.ledger`
 - `std/mathlib/mod.ledger` — the Mathlib trusted base: the one module of `std/` that may declare a
-  `symbol`, a `predicate` or an `import`, so a name the library assumes is Mathlib's and not its own
+  `symbol`, a `predicate`, an `opaque` or an `import`, so a name the library assumes is Mathlib's and
+  not its own
 - `assumptions/` — the other trusted base: `assumptions/lean` and `assumptions/riemann.ledger`
 - `crates/` — `ast` (wire), `parse` (winnow), `modules` (where a file's module lives), `kernel`
   (sorts, substitution, rules, replay), `cli` (clap)
