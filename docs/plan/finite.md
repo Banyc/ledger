@@ -59,16 +59,22 @@ stays 32 and the four primitives stay four.
 With sequences, existence is statable:
 
 ```
-def All_irreducible(xs) = all i in Range(length(xs)): Irreducible(nth(xs, i))
+def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
+def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
 def Factorable(n, xs) = product(xs) = n && All_irreducible(xs)
 
 theorem FTA_existence:
-  all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Z: Factorable(n, xs)
+  all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs)
 ```
+
+The binder is `j`, not `i`: `i` is the imaginary literal on this surface, and the
+set constant is `Seq Int`, not `Seq Z`, because a sort name is `Int` there.
 
 The proof is the book's well-ordering argument: the least counterexample is not
 irreducible, so it has a proper positive divisor; the two factors are smaller and
-therefore factorable, and the two sequences concatenate.
+therefore factorable, and the two sequences concatenate. `Z` is not well-sorted
+for `well_ordering` once a set mentions `Seq`, so the induction is `Strong_induction`
+over a predicate parameter, which is stated and proved in the file.
 
 Uniqueness needs a way to say "the same multiset of factors". A sequence alone
 cannot: two sequences with the same product can differ by order and by units.
@@ -103,15 +109,32 @@ sequence terms without a recursive count. The statement is:
 ```
 theorem FTA_uniqueness:
   all xs in Seq Z: all ys in Seq Z:
+    All_positive(xs) && All_positive(ys) &&
     All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys)
       => Perm(xs, ys)
 ```
+
+`All_positive(xs)` is `all i in Range(length(xs)): 0 < nth(xs, i)`. The positivity
+hypothesis is part of the theorem: `[2, -3]` and `[-2, 3]` are irreducible
+factorizations of `-6` that are not `Perm`, so the sign-agnostic form is false and
+the statement is made for the positive factors the existence proof builds.
 
 The proof follows the book: a common irreducible factor is cancelled from both
 sequences, the remaining sequences permute, and the least counterexample closes
 the argument. `append` supplies the concatenation in the existence proof and the
 reassembly in uniqueness. Up to signs, the same statement holds for negative `n`
 by moving one sign into one factor.
+
+The thirteen further axiom declarations in `std/int/factorization.ledger` state the
+sequence laws the proof cites — `Product_append`, `Perm_cons`, `Perm_split`,
+`Perm_eq`, `Perm_preserves`, `Seq_cases`, `Product_of_irreducibles`,
+`Nonempty_range_of_product`, `All_irreducible_cons`, `All_irreducible_tail`,
+`All_positive_tail`, `All_irreducible_append` and `Irreducible_divides_product`.
+Each is generic over `Seq Int`, true of Lean's `List`, names no FTA statement, and
+is recorded in `docs/shape.md` §2.5. The kernel substitutes a term into a
+normalized statement without normalizing the result, so a constructor under
+`length`, `nth` or `product` never meets the statement it should; these forms are
+where that gap is closed.
 
 ## 5. Size of `Z/nZ`
 
@@ -158,6 +181,9 @@ is not needed and is not part of this plan.
 - `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
 - The four `Perm` axiom declarations are the trusted addition and are recorded in
   `docs/shape.md` §2.5.
+- The thirteen `axiom` declarations in `std/int/factorization.ledger` are the F4
+  trusted addition, recorded in `docs/shape.md` §2.5. Each is a sequence or
+  permutation law, not an FTA statement.
 - `product` itself has no laws until F3 proves them from `cons`; it is a term
   constructor, not an axiom.
 

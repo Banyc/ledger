@@ -3,6 +3,7 @@ mod division;
 mod gcd;
 mod euclid;
 mod prime;
+mod factorization;
 mod modular;
 mod order;
 mod absolute;

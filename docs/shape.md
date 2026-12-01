@@ -335,6 +335,36 @@ They are unbacked: no sequence term counts occurrences, so `certify` translates 
 | `Perm_trans` | a permutation relation is transitive |
 | `Perm_product` | permuted sequences have one product |
 
+#### The factorization axioms
+
+`std/int/factorization.ledger` states FTA over `Seq Int` and declares the sequence and
+permutation laws the proof needs. Each is generic over `Seq Int`, true of Lean's `List`, and
+names no FTA statement;
+
+| axiom | states |
+| --- | --- |
+| `Product_append` | `product(append(xs, ys)) = product(xs) * product(ys)` |
+| `Perm_cons` | `Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))` |
+| `Perm_split` | an element of `xs` moves to the front: `Perm(xs, cons(p, append(as, bs)))` |
+| `Perm_eq` | `xs = ys => Perm(xs, ys)` |
+| `Perm_preserves` | `Perm` carries `All_positive` and `All_irreducible` |
+| `Seq_cases` | `xs = nil` or `xs = cons(p, ys)` |
+| `Product_of_irreducibles` | a product of positive irreducibles is `1` only for `nil`, and above `1` otherwise |
+| `Nonempty_range_of_product` | `1 < product(xs)` puts `0` in `Range(length(xs))` |
+| `All_irreducible_cons` | `Irreducible(a)` and `All_irreducible(xs)` give `All_irreducible(cons(a, xs))` |
+| `All_irreducible_tail` | `All_irreducible(cons(a, xs))` gives `All_irreducible(xs)` |
+| `All_positive_tail` | `All_positive(cons(a, xs))` gives `All_positive(xs)` |
+| `All_irreducible_append` | `All_irreducible` is closed under `append` |
+| `Irreducible_divides_product` | an irreducible dividing a product is one of its factors, up to sign |
+
+The kernel normalizes a statement before a rule reads it, and a rule that substitutes a term does
+not normalize the instance it builds. A constructor substituted under `length`, `nth` or `product`
+therefore never meets the normalized statement, so the `cons`, tail, `append` and non-emptiness
+laws above are the forms that gap is closed with. `FTA_uniqueness` carries `All_positive(xs)` and
+`All_positive(ys)`: `[2, -3]` and `[-2, 3]` are two irreducible factorizations of `-6` that are
+not `Perm`, so the theorem holds for the positive sequences and a negative product moves one sign
+into one factor.
+
 ## 3. Deriving
 
 | construct | cost | why it is safe |

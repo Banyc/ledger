@@ -1,0 +1,1183 @@
+use crate::int::prime::Irreducible;
+use crate::int::modular::Range;
+use crate::int::gcd::Divides;
+use crate::int::division::Nonneg;
+use crate::int::order::Product_neg;
+use crate::int::order::Product_pos;
+use crate::int::order::Cancel;
+use crate::int::order::Nonzero_sign;
+use crate::logic::excluded_middle::Excluded_middle;
+use crate::seq::perm::Perm;
+use crate::seq::perm::Perm_refl;
+use crate::seq::perm::Perm_symm;
+use crate::seq::perm::Perm_trans;
+use crate::seq::perm::Perm_product;
+
+# Every factor of `xs` is irreducible, and every factor is positive. `Factorable(n, xs)` says the
+# product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
+# [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
+#
+# The sequence laws below are the trusted addition, generic over `Seq Int` and true of Lean's
+# `List`: `product` distributes over `append`, `Perm` commutes with `cons`, an element moves to the
+# front, a sequence is `nil` or a `cons`, an irreducible dividing a product is one of the factors up
+# to sign, and a product of positive irreducibles is one only when the sequence is empty.
+def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
+
+def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
+
+def Factorable(n, xs) = product(xs) = n && All_irreducible(xs)
+
+axiom Product_append :
+  all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)
+
+axiom Perm_cons :
+  all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))
+
+axiom Perm_split :
+  all xs in Seq Int: all p in Z:
+    (some k in Range(length(xs)): nth(xs, k) = p) =>
+    some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
+
+axiom Seq_cases :
+  all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
+
+axiom Irreducible_divides_product :
+  all xs in Seq Int: All_irreducible(xs) =>
+  all p in Z: Irreducible(p) && Divides(p, product(xs)) =>
+    some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p
+
+axiom All_irreducible_append :
+  all xs in Seq Int: all ys in Seq Int:
+    All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))
+
+axiom Perm_preserves :
+  all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) =>
+    (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
+
+axiom Product_of_irreducibles :
+  all xs in Seq Int: All_positive(xs) && All_irreducible(xs) =>
+    (product(xs) = 1 && xs = nil) || 1 < product(xs)
+
+
+
+axiom All_irreducible_cons :
+  all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>
+    All_irreducible(cons(a, xs))
+
+axiom All_irreducible_tail :
+  all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs)
+
+axiom Perm_eq :
+  all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys)
+
+axiom Nonempty_range_of_product :
+  all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs))
+
+axiom All_positive_tail :
+  all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs)
+
+lemma Range_lower(n, k):
+  given 1: k in Range(n)
+  prove: 0 < k || 0 = k
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < n by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+
+lemma Range_upper(n, k):
+  given 1: k in Range(n)
+  prove: k < n
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < n by and_elim_r(2)
+    4. k < n by and_elim_r(3)
+
+lemma Range_pred(n, k):
+  given 1: k in Range(1 + n)
+  given 2: 0 < k
+  prove: k - 1 in Range(n)
+  proof:
+    3. k in Z && ((0 < k || 0 = k) && k < 1 + n) by comprehend_out(1)
+    4. k in Z by and_elim_l(3)
+    5. (0 < k || 0 = k) && k < 1 + n by and_elim_r(3)
+    6. k < 1 + n by and_elim_r(5)
+    7. k - 1 in Z by z_in
+    8. 0 < k - 1 || 0 = k - 1 by arith(2)
+    9. k - 1 < n by ring(6)
+    10. (0 < k - 1 || 0 = k - 1) && k - 1 < n by and_intro(8, 9)
+    11. k - 1 in Range(n) by comprehend_in(7, 10)
+
+lemma Range_step(n, k):
+  given 1: k in Range(n)
+  prove: k + 1 in Range(1 + n)
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < n by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+    5. k < n by and_elim_r(3)
+    6. 0 < k + 1 || 0 = k + 1 by arith(4)
+    7. k + 1 < 1 + n by ring(5)
+    8. k + 1 in Z by z_in
+    9. (0 < k + 1 || 0 = k + 1) && k + 1 < 1 + n by and_intro(6, 7)
+    10. k + 1 in Range(1 + n) by comprehend_in(8, 9)
+
+lemma All_irreducible_nth(xs, m):
+  given 1: All_irreducible(xs)
+  given 2: m in Range(length(xs))
+  prove: Irreducible(nth(xs, m))
+  proof:
+    3. all j in Range(length(xs)): Irreducible(nth(xs, j)) by hypothesis(1)
+    4. Irreducible(nth(xs, m)) by all_elim(3, 2) [m]
+
+lemma All_positive_nth(xs, m):
+  given 1: All_positive(xs)
+  given 2: m in Range(length(xs))
+  prove: 0 < nth(xs, m)
+  proof:
+    3. all j in Range(length(xs)): 0 < nth(xs, j) by hypothesis(1)
+    4. 0 < nth(xs, m) by all_elim(3, 2) [m]
+
+lemma All_irreducible_nil:
+  prove: All_irreducible(nil)
+  proof:
+    1. all j in Range(0): Irreducible(nth(nil, j)) by all_intro
+      2. j in Range(0) by intro
+      3. j in Z && ((0 < j || 0 = j) && j < 0) by comprehend_out(2)
+      4. (0 < j || 0 = j) && j < 0 by and_elim_r(3)
+      5. 0 < j || 0 = j by and_elim_l(4)
+      6. j < 0 by and_elim_r(4)
+      7. false by arith(5, 6)
+      8. Irreducible(nth(nil, j)) by ex_falso(7)
+      end
+    9. All_irreducible(nil) by hypothesis(1)
+
+
+
+# Each axiom is cited through one wrapper: the wrapper's parameters are the axiom's quantified
+# variables, so a citation substitutes and normalizes, which a bare `all_elim` does not do.
+lemma Product_append_use(xs, ys):
+  prove: product(append(xs, ys)) = product(xs) * product(ys)
+  proof:
+    1. all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by Product_append()
+    2. xs in Seq Int by z_in
+    3. all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by all_elim(1, 2) [xs]
+    4. ys in Seq Int by z_in
+    5. product(append(xs, ys)) = product(xs) * product(ys) by all_elim(3, 4) [ys]
+
+lemma Perm_cons_use(a, xs, ys):
+  given 1: Perm(xs, ys)
+  prove: Perm(cons(a, xs), cons(a, ys))
+  proof:
+    2. all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by Perm_cons()
+    3. a in Z by z_in
+    4. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(2, 3) [a]
+    5. xs in Seq Int by z_in
+    6. all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(4, 5) [xs]
+    7. ys in Seq Int by z_in
+    8. Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(6, 7) [ys]
+    9. Perm(cons(a, xs), cons(a, ys)) by modus_ponens(1, 8)
+
+lemma Perm_split_use(xs, p):
+  given 1: some k in Range(length(xs)): nth(xs, k) = p
+  prove: some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
+  proof:
+    2. all xs in Seq Int: all p in Z: (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by Perm_split()
+    3. xs in Seq Int by z_in
+    4. all p in Z: (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by all_elim(2, 3) [xs]
+    5. p in Z by z_in
+    6. (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by all_elim(4, 5) [p]
+    7. some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by modus_ponens(1, 6)
+
+lemma Seq_cases_use(xs):
+  prove: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
+  proof:
+    1. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by Seq_cases()
+    2. xs in Seq Int by z_in
+    3. xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by all_elim(1, 2) [xs]
+
+lemma Irreducible_divides_product_use(xs, p):
+  given 1: All_irreducible(xs)
+  given 2: Irreducible(p) && Divides(p, product(xs))
+  prove: some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p
+  proof:
+    3. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => (some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) by Irreducible_divides_product()
+    4. xs in Seq Int by z_in
+    5. All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => (some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) by all_elim(3, 4) [xs]
+    6. all p in Z: Irreducible(p) && Divides(p, product(xs)) => (some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) by modus_ponens(1, 5)
+    7. p in Z by z_in
+    8. Irreducible(p) && Divides(p, product(xs)) => (some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) by all_elim(6, 7) [p]
+    9. some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(2, 8)
+
+lemma All_irreducible_append_use(xs, ys):
+  given 1: All_irreducible(xs)
+  given 2: All_irreducible(ys)
+  prove: All_irreducible(append(xs, ys))
+  proof:
+    3. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by All_irreducible_append()
+    4. xs in Seq Int by z_in
+    5. all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by all_elim(3, 4) [xs]
+    6. ys in Seq Int by z_in
+    7. All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by all_elim(5, 6) [ys]
+    8. All_irreducible(xs) && All_irreducible(ys) by and_intro(1, 2)
+    9. All_irreducible(append(xs, ys)) by modus_ponens(8, 7)
+
+lemma Perm_preserves_use(xs, ys):
+  given 1: Perm(xs, ys)
+  prove: (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
+  proof:
+    2. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by Perm_preserves()
+    3. xs in Seq Int by z_in
+    4. all ys in Seq Int: Perm(xs, ys) => (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by all_elim(2, 3) [xs]
+    5. ys in Seq Int by z_in
+    6. Perm(xs, ys) => ((All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))) by all_elim(4, 5) [ys]
+    7. (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by modus_ponens(1, 6)
+
+lemma Product_of_irreducibles_use(xs):
+  given 1: All_positive(xs) && All_irreducible(xs)
+  prove: (product(xs) = 1 && xs = nil) || 1 < product(xs)
+  proof:
+    2. all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by Product_of_irreducibles()
+    3. xs in Seq Int by z_in
+    4. All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by all_elim(2, 3) [xs]
+    5. (product(xs) = 1 && xs = nil) || 1 < product(xs) by modus_ponens(1, 4)
+
+lemma All_irreducible_cons_use(a, xs):
+  given 1: Irreducible(a) && All_irreducible(xs)
+  prove: All_irreducible(cons(a, xs))
+  proof:
+    2. all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by All_irreducible_cons()
+    3. a in Z by z_in
+    4. all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_elim(2, 3) [a]
+    5. xs in Seq Int by z_in
+    6. Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_elim(4, 5) [xs]
+    7. All_irreducible(cons(a, xs)) by modus_ponens(1, 6)
+
+lemma All_irreducible_tail_use(a, xs):
+  given 1: All_irreducible(cons(a, xs))
+  prove: All_irreducible(xs)
+  proof:
+    2. all a in Z: all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by All_irreducible_tail()
+    3. a in Z by z_in
+    4. all xs in Seq Int: All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(2, 3) [a]
+    5. xs in Seq Int by z_in
+    6. All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(4, 5) [xs]
+    7. All_irreducible(xs) by modus_ponens(1, 6)
+
+lemma All_positive_tail_use(a, xs):
+  given 1: All_positive(cons(a, xs))
+  prove: All_positive(xs)
+  proof:
+    2. all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by All_positive_tail()
+    3. a in Z by z_in
+    4. all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by all_elim(2, 3) [a]
+    5. xs in Seq Int by z_in
+    6. All_positive(cons(a, xs)) => All_positive(xs) by all_elim(4, 5) [xs]
+    7. All_positive(xs) by modus_ponens(1, 6)
+
+lemma Nonempty_range_of_product_use(xs):
+  given 1: 1 < product(xs)
+  prove: 0 in Range(length(xs))
+  proof:
+    2. all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs)) by Nonempty_range_of_product()
+    3. xs in Seq Int by z_in
+    4. 1 < product(xs) => 0 in Range(length(xs)) by all_elim(2, 3) [xs]
+    5. 0 in Range(length(xs)) by modus_ponens(1, 4)
+
+lemma All_irreducible_single(a):
+  given 1: Irreducible(a)
+  prove: All_irreducible(cons(a, nil))
+  proof:
+    2. All_irreducible(nil) by All_irreducible_nil()
+    3. Irreducible(a) && All_irreducible(nil) by and_intro(1, 2)
+    4. All_irreducible(cons(a, nil)) by All_irreducible_cons_use(3, a = a, xs = nil)
+
+lemma Factorable_single(p):
+  given 1: Irreducible(p)
+  prove: Factorable(p, cons(p, nil))
+  proof:
+    2. product(cons(p, nil)) = p by ring
+    3. All_irreducible(cons(p, nil)) by All_irreducible_single(1, a = p)
+    4. product(cons(p, nil)) = p && All_irreducible(cons(p, nil)) by and_intro(2, 3)
+    5. Factorable(p, cons(p, nil)) by hypothesis(4)
+
+lemma Factorable_mul(xs, ys, a, b):
+  given 1: Factorable(a, xs)
+  given 2: Factorable(b, ys)
+  prove: Factorable(a * b, append(xs, ys))
+  proof:
+    3. product(xs) = a && All_irreducible(xs) by hypothesis(1)
+    4. product(xs) = a by and_elim_l(3)
+    5. All_irreducible(xs) by and_elim_r(3)
+    6. product(ys) = b && All_irreducible(ys) by hypothesis(2)
+    7. product(ys) = b by and_elim_l(6)
+    8. All_irreducible(ys) by and_elim_r(6)
+    9. product(append(xs, ys)) = product(xs) * product(ys) by Product_append_use(xs = xs, ys = ys)
+    10. product(append(xs, ys)) = a * product(ys) by eq_subst(4, 9)
+    11. product(append(xs, ys)) = a * b by eq_subst(7, 10)
+    12. All_irreducible(append(xs, ys)) by All_irreducible_append_use(5, 8, xs = xs, ys = ys)
+    13. product(append(xs, ys)) = a * b && All_irreducible(append(xs, ys)) by and_intro(11, 12)
+    14. Factorable(a * b, append(xs, ys)) by hypothesis(13)
+
+lemma Positive_divisor_pos(m, d):
+  given 1: 1 < m
+  given 2: 0 < d
+  given 3: Divides(d, m)
+  given 4: !(d = 1)
+  given 5: !(d = m)
+  prove: some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q
+  proof:
+    6. some k in Z: m = d * k by hypothesis(3)
+    7. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by some_elim(6)
+      8. b in Z && m = d * b by witness(6)
+      9. b in Z by and_elim_l(8)
+      10. m = d * b by and_elim_r(8)
+      11. !(b = 0) by not_intro
+        12. b = 0 by suppose
+        13. m = d * 0 by eq_subst(12, 10)
+        14. m = 0 by ring(13)
+        15. false by ring(1, 14)
+        end
+      16. !(b < 0) by not_intro
+        17. b < 0 by suppose
+        18. d * b < 0 by Product_neg(2, 17, a = d, b = b)
+        19. m < 0 by ring(10, 18)
+        20. false by ring(1, 19)
+        end
+      21. 0 < b || b < 0 by Nonzero_sign(11, a = b)
+      22. 0 < b by or_elim(21)
+        23. 0 < b by suppose(21)
+        end
+        24. b < 0 by suppose(21)
+        25. false by not_elim(24, 16)
+        26. 0 < b by ex_falso(25)
+        end
+      27. 1 < d || 1 = d by arith(2)
+      28. 1 < d by or_elim(27)
+        29. 1 < d by suppose(27)
+        end
+        30. 1 = d by suppose(27)
+        31. d = 1 by ring(30)
+        32. false by not_elim(31, 4)
+        33. 1 < d by ex_falso(32)
+        end
+      34. 1 < b || 1 = b by arith(22)
+      35. 1 < b by or_elim(34)
+        36. 1 < b by suppose(34)
+        end
+        37. 1 = b by suppose(34)
+        38. m = d * 1 by eq_subst(37, 10)
+        39. m = d by ring(38)
+        40. d = m by ring(39)
+        41. false by not_elim(40, 5)
+        42. 1 < b by ex_falso(41)
+        end
+      43. 0 < b - 1 by ring(35)
+      44. 0 < d * (b - 1) by Product_pos(2, 43, a = d, b = b - 1)
+      45. d < m by ring(10, 44)
+      46. 0 < d - 1 by ring(28)
+      47. 0 < (d - 1) * b by Product_pos(46, 22, a = d - 1, b = b)
+      48. b < m by ring(10, 47)
+      49. 1 < d && d < m by and_intro(28, 45)
+      50. 1 < d && d < m && 1 < b by and_intro(49, 35)
+      51. 1 < d && d < m && 1 < b && b < m by and_intro(50, 48)
+      52. 1 < d && d < m && 1 < b && b < m && m = d * b by and_intro(51, 10)
+      53. some q in Z: 1 < d && d < m && 1 < q && q < m && m = d * q by some_intro(9, 52) [b]
+      54. d in Z by z_in
+      55. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by some_intro(54, 53) [d]
+      end
+
+lemma Positive_divisor(m, d):
+  given 1: 1 < m
+  given 2: Divides(d, m)
+  given 3: !(d = 1) && !(d = 0 - 1) && !(d = m) && !(d = 0 - m)
+  prove: some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q
+  proof:
+    4. (!(d = 1) && !(d = 0 - 1) && !(d = m)) && !(d = 0 - m) by hypothesis(3)
+    5. !(d = 0 - m) by and_elim_r(4)
+    6. !(d = 1) && !(d = 0 - 1) && !(d = m) by and_elim_l(4)
+    7. !(d = m) by and_elim_r(6)
+    8. !(d = 1) && !(d = 0 - 1) by and_elim_l(6)
+    9. !(d = 1) by and_elim_l(8)
+    10. !(d = 0 - 1) by and_elim_r(8)
+    11. !(d = 0) by not_intro
+      12. d = 0 by suppose
+      13. some k in Z: m = d * k by hypothesis(2)
+      14. false by some_elim(13)
+        15. k in Z && m = d * k by witness(13)
+        16. m = d * k by and_elim_r(15)
+        17. m = 0 * k by eq_subst(12, 16)
+        18. m = 0 by ring(17)
+        19. false by ring(1, 18)
+        end
+      end
+    20. 0 < d || d < 0 by Nonzero_sign(11, a = d)
+    21. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by or_elim(20)
+      22. 0 < d by suppose(20)
+      23. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by Positive_divisor_pos(1, 22, 2, 9, 7, m = m, d = d)
+      end
+      24. d < 0 by suppose(20)
+      25. 0 < 0 - d by ring(24)
+      26. some k in Z: m = d * k by hypothesis(2)
+      27. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by some_elim(26)
+        28. k in Z && m = d * k by witness(26)
+        29. k in Z by and_elim_l(28)
+        30. m = d * k by and_elim_r(28)
+        31. 0 - k in Z by z_in
+        32. m = (0 - d) * (0 - k) by ring(30)
+        33. Divides(0 - d, m) by some_intro(31, 32) [0 - k]
+        34. !(0 - d = 1) by not_intro
+          35. 0 - d = 1 by suppose
+          36. d = 0 - 1 by ring(35)
+          37. false by not_elim(36, 10)
+          end
+        38. !(0 - d = m) by not_intro
+          39. 0 - d = m by suppose
+          40. d = 0 - m by ring(39)
+          41. false by not_elim(40, 5)
+          end
+        42. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by Positive_divisor_pos(1, 25, 33, 34, 38, m = m, d = 0 - d)
+        end
+      end
+
+lemma Not_or_eq_four(c1, c2, c3, c4, x):
+  given 1: !(x = c1 || x = c2 || x = c3 || x = c4)
+  prove: !(x = c1) && !(x = c2) && !(x = c3) && !(x = c4)
+  proof:
+    2. !(x = c1) by not_intro
+      3. x = c1 by suppose
+      4. x = c1 || x = c2 by or_intro_l(3)
+      5. x = c1 || x = c2 || x = c3 by or_intro_l(4)
+      6. x = c1 || x = c2 || x = c3 || x = c4 by or_intro_l(5)
+      7. false by not_elim(6, 1)
+      end
+    8. !(x = c2) by not_intro
+      9. x = c2 by suppose
+      10. x = c1 || x = c2 by or_intro_r(9)
+      11. x = c1 || x = c2 || x = c3 by or_intro_l(10)
+      12. x = c1 || x = c2 || x = c3 || x = c4 by or_intro_l(11)
+      13. false by not_elim(12, 1)
+      end
+    14. !(x = c3) by not_intro
+      15. x = c3 by suppose
+      16. x = c1 || x = c2 || x = c3 by or_intro_r(15)
+      17. x = c1 || x = c2 || x = c3 || x = c4 by or_intro_l(16)
+      18. false by not_elim(17, 1)
+      end
+    19. !(x = c4) by not_intro
+      20. x = c4 by suppose
+      21. x = c1 || x = c2 || x = c3 || x = c4 by or_intro_r(20)
+      22. false by not_elim(21, 1)
+      end
+    23. !(x = c1) && !(x = c2) by and_intro(2, 8)
+    24. !(x = c1) && !(x = c2) && !(x = c3) by and_intro(23, 14)
+    25. !(x = c1) && !(x = c2) && !(x = c3) && !(x = c4) by and_intro(24, 19)
+
+lemma Not_irreducible_divisor(n):
+  given 1: !(n = 1) && !(n = 0 - 1)
+  given 2: !Irreducible(n)
+  prove: some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))
+  proof:
+    3. !(all d in Z: Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n) by not_intro
+      4. all d in Z: Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n by suppose
+      5. !(n = 1) && !(n = 0 - 1) by hypothesis(1)
+      6. !(n = 1) && !(n = 0 - 1) && (all d in Z: Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n) by and_intro(5, 4)
+      7. Irreducible(n) by hypothesis(6)
+      8. false by not_elim(7, 2)
+      end
+    9. some d in Z: !(Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n) by duality(3)
+    10. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by some_elim(9)
+      11. d in Z && !(Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n) by witness(9)
+      12. d in Z by and_elim_l(11)
+      13. !(Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n) by and_elim_r(11)
+      14. !!Divides(d, n) by not_intro
+        15. !Divides(d, n) by suppose
+        16. Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n by imply_intro
+          17. Divides(d, n) by suppose
+          18. false by not_elim(17, 15)
+          19. d = 1 || d = 0 - 1 || d = n || d = 0 - n by ex_falso(18)
+          end
+        20. false by not_elim(16, 13)
+        end
+      21. Divides(d, n) by classical(14)
+      22. !(d = 1 || d = 0 - 1 || d = n || d = 0 - n) by not_intro
+        23. d = 1 || d = 0 - 1 || d = n || d = 0 - n by suppose
+        24. Divides(d, n) => d = 1 || d = 0 - 1 || d = n || d = 0 - n by imply_intro
+          25. Divides(d, n) by suppose
+          26. d = 1 || d = 0 - 1 || d = n || d = 0 - n by hypothesis(23)
+          end
+        27. false by not_elim(24, 13)
+        end
+      28. !(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n) by Not_or_eq_four(22, c1 = 1, c2 = 0 - 1, c3 = n, c4 = 0 - n, x = d)
+      29. Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by and_intro(21, 28)
+      30. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by some_intro(12, 29) [d]
+      end
+
+lemma Strong_induction(P/1):
+  given 1: all n in Nonneg: (all t in Nonneg: t < n => P(t)) => P(n)
+  prove: all n in Nonneg: P(n)
+  proof:
+    let G = all n in Nonneg: P(n)
+    let F = {n in Nonneg: !P(n)}
+    2. !!G by not_intro
+      3. !G by suppose
+      4. some n in Nonneg: !P(n) by duality(3)
+      5. false by some_elim(4)
+        6. t in Nonneg && !P(t) by witness(4)
+        7. t in Nonneg by and_elim_l(6)
+        8. !P(t) by and_elim_r(6)
+        9. t in F by comprehend_in(7, 8)
+        10. all v in F: 0 < v || 0 = v by all_intro
+          11. v in F by intro
+          12. v in Nonneg && !P(v) by comprehend_out(11)
+          13. v in Nonneg by and_elim_l(12)
+          14. v in Z && (0 < v || 0 = v) by comprehend_out(13)
+          15. 0 < v || 0 = v by and_elim_r(14)
+          end
+        16. some b in F: all n in F: b < n || b = n by well_ordering(9, 10) [F]
+        17. false by some_elim(16)
+          18. l in F && all n in F: l < n || l = n by witness(16)
+          19. l in F by and_elim_l(18)
+          20. all n in F: l < n || l = n by and_elim_r(18)
+          21. l in Nonneg && !P(l) by comprehend_out(19)
+          22. !P(l) by and_elim_r(21)
+          23. l in Nonneg by and_elim_l(21)
+          24. all t in Nonneg: t < l => P(t) by all_intro
+            25. t in Nonneg by intro
+            26. t < l => P(t) by imply_intro
+              27. t < l by suppose
+              28. !!P(t) by not_intro
+                29. !P(t) by suppose
+                30. t in F by comprehend_in(25, 29)
+                31. l < t || l = t by all_elim(20, 30) [t]
+                32. false by ring(27, 31)
+                end
+              33. P(t) by classical(28)
+              end
+            end
+          34. (all t in Nonneg: t < l => P(t)) => P(l) by all_elim(1, 23) [l]
+          35. P(l) by modus_ponens(24, 34)
+          36. false by not_elim(35, 22)
+          end
+        end
+      end
+      37. G by classical(2)
+
+lemma Not_irreducible_divisor_pos(n):
+  given 1: 1 < n
+  given 2: !Irreducible(n)
+  prove: some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))
+  proof:
+    3. !(n = 1) by not_intro
+      4. n = 1 by suppose
+      5. false by ring(1, 4)
+      end
+    6. !(n = 0 - 1) by not_intro
+      7. n = 0 - 1 by suppose
+      8. false by ring(1, 7)
+      end
+    9. !(n = 1) && !(n = 0 - 1) by and_intro(3, 6)
+    10. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by Not_irreducible_divisor(9, 2, n = n)
+
+lemma Not_irreducible_divisor_neg(n):
+  given 1: 1 < n
+  given 2: !Irreducible(0 - n)
+  prove: some d in Z: Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n)))
+  proof:
+    3. !(0 - n = 1) by not_intro
+      4. 0 - n = 1 by suppose
+      5. n = 0 - 1 by ring(4)
+      6. false by ring(1, 5)
+      end
+    7. !(0 - n = 0 - 1) by not_intro
+      8. 0 - n = 0 - 1 by suppose
+      9. n = 1 by ring(8)
+      10. false by ring(1, 9)
+      end
+    11. !(0 - n = 1) && !(0 - n = 0 - 1) by and_intro(3, 7)
+    12. some d in Z: Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n))) by Not_irreducible_divisor(11, 2, n = 0 - n)
+
+lemma Some_factorable(ys, n):
+  given 1: ys in Seq Int
+  given 2: Factorable(n, ys)
+  prove: some xs in Seq Int: Factorable(n, xs)
+  proof:
+    3. some xs in Seq Int: Factorable(n, xs) by some_intro(1, 2) [ys]
+
+lemma Existence_positive(n):
+  given 1: 1 < n
+  prove: some xs in Seq Int: Factorable(n, xs)
+  proof:
+    2. all n in Nonneg: (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs)) by all_intro
+      3. n in Nonneg by intro
+      4. (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs)) by imply_intro
+        5. all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs)) by suppose
+        6. 1 < n => some xs in Seq Int: Factorable(n, xs) by imply_intro
+          7. 1 < n by suppose
+          8. Irreducible(n) || !Irreducible(n) by Excluded_middle(P = Irreducible(x), x = n)
+          9. some xs in Seq Int: Factorable(n, xs) by or_elim(8)
+            10. Irreducible(n) by suppose(8)
+            11. Factorable(n, cons(n, nil)) by Factorable_single(10, p = n)
+            12. cons(n, nil) in Seq Int by z_in
+            13. some xs in Seq Int: Factorable(n, xs) by Some_factorable(12, 11, ys = cons(n, nil), n = n)
+            end
+            14. !Irreducible(n) by suppose(8)
+            15. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by Not_irreducible_divisor_pos(7, 14, n = n)
+            16. some xs in Seq Int: Factorable(n, xs) by some_elim(15)
+              17. d in Z && (Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))) by witness(15)
+              18. d in Z by and_elim_l(17)
+              19. Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by and_elim_r(17)
+              20. Divides(d, n) by and_elim_l(19)
+              21. !(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n) by and_elim_r(19)
+              22. some e in Z: some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by Positive_divisor(7, 20, 21, m = n, d = d)
+              23. some xs in Seq Int: Factorable(n, xs) by some_elim(22)
+                24. e in Z && some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by witness(22)
+                25. e in Z by and_elim_l(24)
+                26. some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(24)
+                27. some xs in Seq Int: Factorable(n, xs) by some_elim(26)
+                  28. q in Z && (1 < e && e < n && 1 < q && q < n && n = e * q) by witness(26)
+                  29. q in Z by and_elim_l(28)
+                  30. 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(28)
+                  31. n = e * q by and_elim_r(30)
+                  32. (1 < e && e < n) && 1 < q && q < n by and_elim_l(30)
+                  33. q < n by and_elim_r(32)
+                  34. (1 < e && e < n) && 1 < q by and_elim_l(32)
+                  35. 1 < q by and_elim_r(34)
+                  36. 1 < e && e < n by and_elim_l(34)
+                  37. e < n by and_elim_r(36)
+                  38. 1 < e by and_elim_l(36)
+                  39. 0 < e || 0 = e by arith(38)
+                  40. e in Nonneg by comprehend_in(25, 39)
+                  41. e < n => (1 < e => some xs in Seq Int: Factorable(e, xs)) by all_elim(5, 40) [e]
+                  42. 1 < e => some xs in Seq Int: Factorable(e, xs) by modus_ponens(37, 41)
+                  43. some xs in Seq Int: Factorable(e, xs) by modus_ponens(38, 42)
+                  44. 0 < q || 0 = q by arith(35)
+                  45. q in Nonneg by comprehend_in(29, 44)
+                  46. q < n => (1 < q => some xs in Seq Int: Factorable(q, xs)) by all_elim(5, 45) [q]
+                  47. 1 < q => some xs in Seq Int: Factorable(q, xs) by modus_ponens(33, 46)
+                  48. some xs in Seq Int: Factorable(q, xs) by modus_ponens(35, 47)
+                  49. some xs in Seq Int: Factorable(n, xs) by some_elim(43)
+                    50. xs0 in Seq Int && Factorable(e, xs0) by witness(43)
+                    51. Factorable(e, xs0) by and_elim_r(50)
+                    52. some xs in Seq Int: Factorable(n, xs) by some_elim(48)
+                      53. ys0 in Seq Int && Factorable(q, ys0) by witness(48)
+                      54. Factorable(q, ys0) by and_elim_r(53)
+                      55. Factorable(e * q, append(xs0, ys0)) by Factorable_mul(51, 54, xs = xs0, ys = ys0, a = e, b = q)
+                      56. e * q = n by ring(31)
+                      57. Factorable(n, append(xs0, ys0)) by eq_subst(56, 55)
+                      58. append(xs0, ys0) in Seq Int by z_in
+                      59. some xs in Seq Int: Factorable(n, xs) by Some_factorable(58, 57, ys = append(xs0, ys0), n = n)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    60. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(n, xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(x, xs))
+    61. n in Z by z_in
+    62. 0 < n || 0 = n by arith(1)
+    63. n in Nonneg by comprehend_in(61, 62)
+    64. 1 < n => some xs in Seq Int: Factorable(n, xs) by all_elim(60, 63) [n]
+    65. some xs in Seq Int: Factorable(n, xs) by modus_ponens(1, 64)
+
+lemma Existence_negative(n):
+  given 1: 1 < n
+  prove: some xs in Seq Int: Factorable(0 - n, xs)
+  proof:
+    2. all n in Nonneg: (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(0 - t, xs))) => (1 < n => some xs in Seq Int: Factorable(0 - n, xs)) by all_intro
+      3. n in Nonneg by intro
+      4. (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(0 - t, xs))) => (1 < n => some xs in Seq Int: Factorable(0 - n, xs)) by imply_intro
+        5. all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(0 - t, xs)) by suppose
+        6. 1 < n => some xs in Seq Int: Factorable(0 - n, xs) by imply_intro
+          7. 1 < n by suppose
+          8. Irreducible(0 - n) || !Irreducible(0 - n) by Excluded_middle(P = Irreducible(0 - x), x = n)
+          9. some xs in Seq Int: Factorable(0 - n, xs) by or_elim(8)
+            10. Irreducible(0 - n) by suppose(8)
+            11. Factorable(0 - n, cons(0 - n, nil)) by Factorable_single(10, p = 0 - n)
+            12. cons(0 - n, nil) in Seq Int by z_in
+            13. some xs in Seq Int: Factorable(0 - n, xs) by Some_factorable(12, 11, ys = cons(0 - n, nil), n = 0 - n)
+            end
+            14. !Irreducible(0 - n) by suppose(8)
+            15. 0 < n || 0 = n by arith(7)
+            16. some d in Z: Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n))) by Not_irreducible_divisor_neg(7, 14, n = n)
+            17. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(16)
+              18. d in Z && (Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n)))) by witness(16)
+              19. d in Z by and_elim_l(18)
+              20. Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n))) by and_elim_r(18)
+              21. Divides(d, 0 - n) by and_elim_l(20)
+              22. !(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n)) by and_elim_r(20)
+              23. some k in Z: (0 - n) = d * k by hypothesis(21)
+              24. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(23)
+                25. k in Z && (0 - n) = d * k by witness(23)
+                26. (0 - n) = d * k by and_elim_r(25)
+                27. k in Z by z_in
+                28. n = (0 - d) * k by ring(26)
+                29. Divides(0 - d, n) by some_intro(27, 28) [k]
+                30. (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n)) && !(d = 0 - (0 - n)) by hypothesis(22)
+                31. !(d = 0 - (0 - n)) by and_elim_r(30)
+                32. !(d = 1) && !(d = 0 - 1) && !(d = 0 - n) by and_elim_l(30)
+                33. !(d = 0 - n) by and_elim_r(32)
+                34. !(d = 1) && !(d = 0 - 1) by and_elim_l(32)
+                35. !(d = 1) by and_elim_l(34)
+                36. !(d = 0 - 1) by and_elim_r(34)
+                37. !(0 - d = 1) by not_intro
+                  38. 0 - d = 1 by suppose
+                  39. d = 0 - 1 by ring(38)
+                  40. false by not_elim(39, 36)
+                  end
+                41. !(0 - d = 0 - 1) by not_intro
+                  42. 0 - d = 0 - 1 by suppose
+                  43. d = 1 by ring(42)
+                  44. false by not_elim(43, 35)
+                  end
+                45. !(0 - d = n) by not_intro
+                  46. 0 - d = n by suppose
+                  47. d = 0 - n by ring(46)
+                  48. false by not_elim(47, 33)
+                  end
+                49. !(0 - d = 0 - n) by not_intro
+                  50. 0 - d = 0 - n by suppose
+                  51. d = 0 - (0 - n) by ring(50)
+                  52. false by not_elim(51, 31)
+                  end
+                53. !(0 - d = 1) && !(0 - d = 0 - 1) by and_intro(37, 41)
+                54. !(0 - d = 1) && !(0 - d = 0 - 1) && !(0 - d = n) by and_intro(53, 45)
+                55. !(0 - d = 1) && !(0 - d = 0 - 1) && !(0 - d = n) && !(0 - d = 0 - n) by and_intro(54, 49)
+                56. some e in Z: some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by Positive_divisor(7, 29, 55, m = n, d = 0 - d)
+                57. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(56)
+                  58. e in Z && some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by witness(56)
+                  59. e in Z by and_elim_l(58)
+                  60. some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(58)
+                  61. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(60)
+                    62. q in Z && (1 < e && e < n && 1 < q && q < n && n = e * q) by witness(60)
+                    63. q in Z by and_elim_l(62)
+                    64. 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(62)
+                    65. n = e * q by and_elim_r(64)
+                    66. (1 < e && e < n) && 1 < q && q < n by and_elim_l(64)
+                    67. q < n by and_elim_r(66)
+                    68. (1 < e && e < n) && 1 < q by and_elim_l(66)
+                    69. 1 < q by and_elim_r(68)
+                    70. 1 < e && e < n by and_elim_l(68)
+                    71. e < n by and_elim_r(70)
+                    72. 1 < e by and_elim_l(70)
+                    73. 0 < e || 0 = e by arith(72)
+                    74. e in Nonneg by comprehend_in(59, 73)
+                    75. e < n => (1 < e => some xs in Seq Int: Factorable(0 - e, xs)) by all_elim(5, 74) [e]
+                    76. 1 < e => some xs in Seq Int: Factorable(0 - e, xs) by modus_ponens(71, 75)
+                    77. some xs in Seq Int: Factorable(0 - e, xs) by modus_ponens(72, 76)
+                    78. some xs in Seq Int: Factorable(q, xs) by Existence_positive(69, n = q)
+                    79. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(77)
+                      80. xs0 in Seq Int && Factorable(0 - e, xs0) by witness(77)
+                      81. Factorable(0 - e, xs0) by and_elim_r(80)
+                      82. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(78)
+                        83. ys0 in Seq Int && Factorable(q, ys0) by witness(78)
+                        84. Factorable(q, ys0) by and_elim_r(83)
+                        85. Factorable((0 - e) * q, append(xs0, ys0)) by Factorable_mul(81, 84, xs = xs0, ys = ys0, a = 0 - e, b = q)
+                        86. (0 - e) * q = 0 - n by ring(65)
+                        87. Factorable(0 - n, append(xs0, ys0)) by eq_subst(86, 85)
+                        88. append(xs0, ys0) in Seq Int by z_in
+                        89. some xs in Seq Int: Factorable(0 - n, xs) by Some_factorable(88, 87, ys = append(xs0, ys0), n = 0 - n)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    90. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(0 - n, xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(0 - x, xs))
+    91. n in Z by z_in
+    92. 0 < n || 0 = n by arith(1)
+    93. n in Nonneg by comprehend_in(91, 92)
+    94. 1 < n => some xs in Seq Int: Factorable(0 - n, xs) by all_elim(90, 93) [n]
+    95. some xs in Seq Int: Factorable(0 - n, xs) by modus_ponens(1, 94)
+
+lemma FTA_existence:
+  prove: all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs)
+  proof:
+    1. all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by all_intro
+      2. n in Z by intro
+      3. (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by imply_intro
+        4. 1 < n || n < 0 - 1 by suppose
+        5. some xs in Seq Int: Factorable(n, xs) by or_elim(4)
+          6. 1 < n by suppose(4)
+          7. some xs in Seq Int: Factorable(n, xs) by Existence_positive(6, n = n)
+          end
+          8. n < 0 - 1 by suppose(4)
+          9. 1 < 0 - n by ring(8)
+          10. some xs in Seq Int: Factorable(0 - (0 - n), xs) by Existence_negative(9, n = 0 - n)
+          11. 0 - (0 - n) = n by ring
+          12. some xs in Seq Int: Factorable(n, xs) by eq_subst(11, 10)
+          end
+        end
+      end
+    13. all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by hypothesis(1)
+
+lemma Perm_refl_use(xs):
+  prove: Perm(xs, xs)
+  proof:
+    1. all xs in Seq Int: Perm(xs, xs) by Perm_refl()
+    2. xs in Seq Int by z_in
+    3. Perm(xs, xs) by all_elim(1, 2) [xs]
+
+lemma Perm_symm_use(xs, ys):
+  given 1: Perm(xs, ys)
+  prove: Perm(ys, xs)
+  proof:
+    2. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs) by Perm_symm()
+    3. xs in Seq Int by z_in
+    4. all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs) by all_elim(2, 3) [xs]
+    5. ys in Seq Int by z_in
+    6. Perm(xs, ys) => Perm(ys, xs) by all_elim(4, 5) [ys]
+    7. Perm(ys, xs) by modus_ponens(1, 6)
+
+lemma Perm_trans_use(xs, ys, zs):
+  given 1: Perm(xs, ys)
+  given 2: Perm(ys, zs)
+  prove: Perm(xs, zs)
+  proof:
+    3. all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by Perm_trans()
+    4. xs in Seq Int by z_in
+    5. all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_elim(3, 4) [xs]
+    6. ys in Seq Int by z_in
+    7. all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_elim(5, 6) [ys]
+    8. zs in Seq Int by z_in
+    9. Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_elim(7, 8) [zs]
+    10. Perm(xs, ys) && Perm(ys, zs) by and_intro(1, 2)
+    11. Perm(xs, zs) by modus_ponens(10, 9)
+
+lemma Perm_product_use(xs, ys):
+  given 1: Perm(xs, ys)
+  prove: product(xs) = product(ys)
+  proof:
+    2. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys) by Perm_product()
+    3. xs in Seq Int by z_in
+    4. all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys) by all_elim(2, 3) [xs]
+    5. ys in Seq Int by z_in
+    6. Perm(xs, ys) => product(xs) = product(ys) by all_elim(4, 5) [ys]
+    7. product(xs) = product(ys) by modus_ponens(1, 6)
+
+lemma Perm_eq_use(xs, ys):
+  given 1: xs = ys
+  prove: Perm(xs, ys)
+  proof:
+    2. all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys) by Perm_eq()
+    3. xs in Seq Int by z_in
+    4. all ys in Seq Int: xs = ys => Perm(xs, ys) by all_elim(2, 3) [xs]
+    5. ys in Seq Int by z_in
+    6. xs = ys => Perm(xs, ys) by all_elim(4, 5) [ys]
+    7. Perm(xs, ys) by modus_ponens(1, 6)
+
+lemma Perm_rebuild(a, b, p, as, bs):
+  given 1: Perm(a, cons(p, as))
+  given 2: Perm(b, cons(p, bs))
+  given 3: Perm(as, bs)
+  prove: Perm(a, b)
+  proof:
+    4. Perm(cons(p, as), cons(p, bs)) by Perm_cons_use(3, a = p, xs = as, ys = bs)
+    5. Perm(a, cons(p, bs)) by Perm_trans_use(1, 4, xs = a, ys = cons(p, as), zs = cons(p, bs))
+    6. Perm(cons(p, bs), b) by Perm_symm_use(2, xs = b, ys = cons(p, bs))
+    7. Perm(a, b) by Perm_trans_use(5, 6, xs = a, ys = cons(p, bs), zs = b)
+
+lemma Irreducible_gt_one(p):
+  given 1: 0 < p
+  given 2: Irreducible(p)
+  prove: 1 < p
+  proof:
+    3. !(p = 1) && !(p = 0 - 1) && (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p) by hypothesis(2)
+    4. !(p = 1) && !(p = 0 - 1) by and_elim_l(3)
+    5. !(p = 1) by and_elim_l(4)
+    6. 1 < p || 1 = p by arith(1)
+    7. 1 < p by or_elim(6)
+      8. 1 < p by suppose(6)
+      end
+      9. 1 = p by suppose(6)
+      10. p = 1 by ring(9)
+      11. false by not_elim(10, 5)
+      12. 1 < p by ex_falso(11)
+      end
+
+lemma Perm_of_remainders(a, b, n, p, as, bs, cs, ds):
+  given 1: Perm(a, cons(p, append(as, bs)))
+  given 2: Perm(b, cons(p, append(cs, ds)))
+  given 3: All_positive(a)
+  given 4: All_positive(b)
+  given 5: All_irreducible(a)
+  given 6: All_irreducible(b)
+  given 7: all t in Nonneg: t < n => Unique(t)
+  given 8: product(a) = n
+  given 9: product(b) = n
+  given 10: 1 < p
+  prove: Perm(a, b)
+  proof:
+    11. (All_positive(a) => All_positive(cons(p, append(as, bs)))) && (All_irreducible(a) => All_irreducible(cons(p, append(as, bs)))) by Perm_preserves_use(1, xs = a, ys = cons(p, append(as, bs)))
+    12. All_positive(a) => All_positive(cons(p, append(as, bs))) by and_elim_l(11)
+    13. All_irreducible(a) => All_irreducible(cons(p, append(as, bs))) by and_elim_r(11)
+    14. All_positive(cons(p, append(as, bs))) by modus_ponens(3, 12)
+    15. All_irreducible(cons(p, append(as, bs))) by modus_ponens(5, 13)
+    16. All_positive(append(as, bs)) by All_positive_tail_use(14, a = p, xs = append(as, bs))
+    17. All_irreducible(append(as, bs)) by All_irreducible_tail_use(15, a = p, xs = append(as, bs))
+    18. (All_positive(b) => All_positive(cons(p, append(cs, ds)))) && (All_irreducible(b) => All_irreducible(cons(p, append(cs, ds)))) by Perm_preserves_use(2, xs = b, ys = cons(p, append(cs, ds)))
+    19. All_positive(b) => All_positive(cons(p, append(cs, ds))) by and_elim_l(18)
+    20. All_irreducible(b) => All_irreducible(cons(p, append(cs, ds))) by and_elim_r(18)
+    21. All_positive(cons(p, append(cs, ds))) by modus_ponens(4, 19)
+    22. All_irreducible(cons(p, append(cs, ds))) by modus_ponens(6, 20)
+    23. All_positive(append(cs, ds)) by All_positive_tail_use(21, a = p, xs = append(cs, ds))
+    24. All_irreducible(append(cs, ds)) by All_irreducible_tail_use(22, a = p, xs = append(cs, ds))
+    25. product(a) = product(cons(p, append(as, bs))) by Perm_product_use(1, xs = a, ys = cons(p, append(as, bs)))
+    26. product(b) = product(cons(p, append(cs, ds))) by Perm_product_use(2, xs = b, ys = cons(p, append(cs, ds)))
+    27. product(b) = product(a) by eq_subst(8, 9)
+    28. product(b) = p * product(append(as, bs)) by eq_subst(25, 27)
+    29. p * product(append(cs, ds)) = p * product(append(as, bs)) by eq_subst(26, 28)
+    30. !(p = 0) by not_intro
+      31. p = 0 by suppose
+      32. false by ring(10, 31)
+      end
+    33. product(append(cs, ds)) = product(append(as, bs)) by Cancel(30, 29, a = p, b = product(append(cs, ds)), c = product(append(as, bs)))
+    34. product(append(as, bs)) in Z by z_in
+    35. product(append(as, bs)) = product(append(as, bs)) by eq_refl
+    36. some q1 in Z: product(append(as, bs)) = q1 by some_intro(34, 35) [product(append(as, bs))]
+    37. Perm(a, b) by some_elim(36)
+      38. q1 in Z && product(append(as, bs)) = q1 by witness(36)
+      39. q1 in Z by and_elim_l(38)
+      40. product(append(as, bs)) = q1 by and_elim_r(38)
+      41. product(append(cs, ds)) in Z by z_in
+      42. product(append(cs, ds)) = product(append(cs, ds)) by eq_refl
+      43. some q2 in Z: product(append(cs, ds)) = q2 by some_intro(41, 42) [product(append(cs, ds))]
+      44. Perm(a, b) by some_elim(43)
+        45. q2 in Z && product(append(cs, ds)) = q2 by witness(43)
+        46. q2 in Z by and_elim_l(45)
+        47. product(append(cs, ds)) = q2 by and_elim_r(45)
+        48. q2 = product(append(as, bs)) by eq_subst(47, 33)
+        49. q2 = q1 by eq_subst(40, 48)
+        50. product(append(cs, ds)) = q1 by eq_subst(40, 33)
+        51. All_positive(append(as, bs)) && All_irreducible(append(as, bs)) by and_intro(16, 17)
+        52. (product(append(as, bs)) = 1 && append(as, bs) = nil) || 1 < product(append(as, bs)) by Product_of_irreducibles_use(51, xs = append(as, bs))
+        53. (q1 = 1 && append(as, bs) = nil) || 1 < q1 by eq_subst(40, 52)
+        54. Perm(a, b) by or_elim(53)
+          55. q1 = 1 && append(as, bs) = nil by suppose(53)
+          56. q1 = 1 by and_elim_l(55)
+          57. All_positive(append(cs, ds)) && All_irreducible(append(cs, ds)) by and_intro(23, 24)
+          58. (product(append(cs, ds)) = 1 && append(cs, ds) = nil) || 1 < product(append(cs, ds)) by Product_of_irreducibles_use(57, xs = append(cs, ds))
+          59. (q2 = 1 && append(cs, ds) = nil) || 1 < q2 by eq_subst(47, 58)
+          60. Perm(append(as, bs), append(cs, ds)) by or_elim(59)
+            61. q2 = 1 && append(cs, ds) = nil by suppose(59)
+            62. append(cs, ds) = nil by and_elim_r(61)
+            63. append(as, bs) = nil by and_elim_r(55)
+            64. append(as, bs) = append(cs, ds) by eq_subst(62, 63)
+            65. Perm(append(as, bs), append(cs, ds)) by Perm_eq_use(64, xs = append(as, bs), ys = append(cs, ds))
+            end
+            66. 1 < q2 by suppose(59)
+            67. 1 < q1 by eq_subst(49, 66)
+            68. 1 < 1 by eq_subst(56, 67)
+            69. false by ring(68)
+            70. Perm(append(as, bs), append(cs, ds)) by ex_falso(69)
+            end
+          71. Perm(a, b) by Perm_rebuild(1, 2, 60, p = p, as = append(as, bs), bs = append(cs, ds))
+          end
+          72. 1 < q1 by suppose(53)
+          73. product(a) = p * q1 by eq_subst(40, 25)
+          74. n = p * q1 by eq_subst(8, 73)
+          75. 0 < p - 1 by ring(10)
+          76. 0 < q1 by ring(72)
+          77. 0 < q1 * (p - 1) by Product_pos(76, 75, a = q1, b = p - 1)
+          78. q1 < n by ring(74, 77)
+          79. 0 < q1 || 0 = q1 by arith(72)
+          80. q1 in Nonneg by comprehend_in(39, 79)
+          81. q1 < n => (all a in Seq Int: all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = q1 && product(b) = q1 => Perm(a, b)) by all_elim(7, 80) [q1]
+          82. all a in Seq Int: all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = q1 && product(b) = q1 => Perm(a, b) by modus_ponens(78, 81)
+          83. append(as, bs) in Seq Int by z_in
+          84. all b in Seq Int: All_positive(append(as, bs)) && All_positive(b) && All_irreducible(append(as, bs)) && All_irreducible(b) && product(append(as, bs)) = q1 && product(b) = q1 => Perm(append(as, bs), b) by all_elim(82, 83) [append(as, bs)]
+          85. append(cs, ds) in Seq Int by z_in
+          86. All_positive(append(as, bs)) && All_positive(append(cs, ds)) && All_irreducible(append(as, bs)) && All_irreducible(append(cs, ds)) && product(append(as, bs)) = q1 && product(append(cs, ds)) = q1 => Perm(append(as, bs), append(cs, ds)) by all_elim(84, 85) [append(cs, ds)]
+          87. All_positive(append(as, bs)) && All_positive(append(cs, ds)) by and_intro(16, 23)
+          88. All_positive(append(as, bs)) && All_positive(append(cs, ds)) && All_irreducible(append(as, bs)) by and_intro(87, 17)
+          89. All_positive(append(as, bs)) && All_positive(append(cs, ds)) && All_irreducible(append(as, bs)) && All_irreducible(append(cs, ds)) by and_intro(88, 24)
+          90. All_positive(append(as, bs)) && All_positive(append(cs, ds)) && All_irreducible(append(as, bs)) && All_irreducible(append(cs, ds)) && product(append(as, bs)) = q1 by and_intro(89, 40)
+          91. All_positive(append(as, bs)) && All_positive(append(cs, ds)) && All_irreducible(append(as, bs)) && All_irreducible(append(cs, ds)) && product(append(as, bs)) = q1 && product(append(cs, ds)) = q1 by and_intro(90, 50)
+          92. Perm(append(as, bs), append(cs, ds)) by modus_ponens(91, 86)
+          93. Perm(a, b) by Perm_rebuild(1, 2, 92, p = p, as = append(as, bs), bs = append(cs, ds))
+          end
+        end
+      end
+
+lemma Uniqueness_step(a, b, n):
+  given 1: All_positive(a)
+  given 2: All_positive(b)
+  given 3: All_irreducible(a)
+  given 4: All_irreducible(b)
+  given 5: product(a) = n
+  given 6: product(b) = n
+  given 7: all t in Nonneg: t < n => Unique(t)
+  prove: Perm(a, b)
+  proof:
+    8. All_positive(a) && All_irreducible(a) by and_intro(1, 3)
+    9. (product(a) = 1 && a = nil) || 1 < product(a) by Product_of_irreducibles_use(8, xs = a)
+    10. Perm(a, b) by or_elim(9)
+      11. product(a) = 1 && a = nil by suppose(9)
+      12. product(a) = 1 by and_elim_l(11)
+      13. a = nil by and_elim_r(11)
+      14. product(b) = product(a) by eq_subst(5, 6)
+      15. product(b) = 1 by eq_subst(12, 14)
+      16. All_positive(b) && All_irreducible(b) by and_intro(2, 4)
+      17. (product(b) = 1 && b = nil) || 1 < product(b) by Product_of_irreducibles_use(16, xs = b)
+      18. Perm(a, b) by or_elim(17)
+        19. product(b) = 1 && b = nil by suppose(17)
+        20. b = nil by and_elim_r(19)
+        21. a = b by eq_subst(20, 13)
+        22. Perm(a, b) by Perm_eq_use(21, xs = a, ys = b)
+        end
+        23. 1 < product(b) by suppose(17)
+        24. 1 < 1 by eq_subst(15, 23)
+        25. false by ring(24)
+        26. Perm(a, b) by ex_falso(25)
+        end
+      end
+      27. 1 < product(a) by suppose(9)
+      28. 0 in Range(length(a)) by Nonempty_range_of_product_use(27, xs = a)
+      29. 0 < nth(a, 0) by All_positive_nth(1, 28, xs = a, m = 0)
+      30. Irreducible(nth(a, 0)) by All_irreducible_nth(3, 28, xs = a, m = 0)
+      31. nth(a, 0) in Z by z_in
+      32. nth(a, 0) = nth(a, 0) by eq_refl
+      33. some p in Z: nth(a, 0) = p by some_intro(31, 32) [nth(a, 0)]
+      34. Perm(a, b) by some_elim(33)
+        35. p in Z && nth(a, 0) = p by witness(33)
+        36. p in Z by and_elim_l(35)
+        37. nth(a, 0) = p by and_elim_r(35)
+        38. 0 < p by eq_subst(37, 29)
+        39. Irreducible(p) by eq_subst(37, 30)
+        40. 1 < p by Irreducible_gt_one(38, 39, p = p)
+        41. some k in Range(length(a)): nth(a, k) = p by some_intro(28, 37) [0]
+        42. some as in Seq Int: some bs in Seq Int: Perm(a, cons(p, append(as, bs))) by Perm_split_use(41, xs = a, p = p)
+        43. Perm(a, b) by some_elim(42)
+          44. as in Seq Int && some bs in Seq Int: Perm(a, cons(p, append(as, bs))) by witness(42)
+          45. as in Seq Int by and_elim_l(44)
+          46. some bs in Seq Int: Perm(a, cons(p, append(as, bs))) by and_elim_r(44)
+          47. Perm(a, b) by some_elim(46)
+            48. bs in Seq Int && Perm(a, cons(p, append(as, bs))) by witness(46)
+            49. bs in Seq Int by and_elim_l(48)
+            50. Perm(a, cons(p, append(as, bs))) by and_elim_r(48)
+            51. product(b) = product(a) by eq_subst(5, 6)
+            52. product(a) = p * product(append(as, bs)) by Perm_product_use(50, xs = a, ys = cons(p, append(as, bs)))
+            53. product(append(as, bs)) in Z by z_in
+            54. Divides(p, product(a)) by some_intro(53, 52) [product(append(as, bs))]
+            55. Divides(p, product(b)) by eq_subst(51, 54)
+            56. Irreducible(p) && Divides(p, product(b)) by and_intro(39, 55)
+            57. some k in Range(length(b)): nth(b, k) = p || nth(b, k) = 0 - p by Irreducible_divides_product_use(4, 56, xs = b, p = p)
+            58. Perm(a, b) by some_elim(57)
+              59. k in Range(length(b)) && (nth(b, k) = p || nth(b, k) = 0 - p) by witness(57)
+              60. k in Range(length(b)) by and_elim_l(59)
+              61. nth(b, k) = p || nth(b, k) = 0 - p by and_elim_r(59)
+              62. Perm(a, b) by or_elim(61)
+                63. nth(b, k) = p by suppose(61)
+                64. some k in Range(length(b)): nth(b, k) = p by some_intro(60, 63) [k]
+                65. some as in Seq Int: some bs in Seq Int: Perm(b, cons(p, append(as, bs))) by Perm_split_use(64, xs = b, p = p)
+                66. Perm(a, b) by some_elim(65)
+                  67. cs in Seq Int && some bs in Seq Int: Perm(b, cons(p, append(cs, bs))) by witness(65)
+                  68. cs in Seq Int by and_elim_l(67)
+                  69. some bs in Seq Int: Perm(b, cons(p, append(cs, bs))) by and_elim_r(67)
+                  70. Perm(a, b) by some_elim(69)
+                    71. ds in Seq Int && Perm(b, cons(p, append(cs, ds))) by witness(69)
+                    72. Perm(b, cons(p, append(cs, ds))) by and_elim_r(71)
+                    73. Perm(a, b) by Perm_of_remainders(50, 72, 1, 2, 3, 4, 7, 5, 6, 40, a = a, b = b, n = n, p = p, as = as, bs = bs, cs = cs, ds = ds)
+                    end
+                  end
+                end
+                74. nth(b, k) = 0 - p by suppose(61)
+                75. 0 < nth(b, k) by All_positive_nth(2, 60, xs = b, m = k)
+                76. 0 < 0 - p by eq_subst(74, 75)
+                77. false by arith(76, 38)
+                78. Perm(a, b) by ex_falso(77)
+                end
+              end
+            end
+          end
+        end
+      end
+
+def Unique(m) =
+  all a in Seq Int: all b in Seq Int:
+    All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = m && product(b) = m => Perm(a, b)
+
+lemma FTA_uniqueness:
+  prove: all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm(xs, ys)
+  proof:
+    1. all n in Nonneg: (all t in Nonneg: t < n => (all a in Seq Int: all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = t && product(b) = t => Perm(a, b))) => (all a in Seq Int: all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = n && product(b) = n => Perm(a, b)) by all_intro
+      2. n in Nonneg by intro
+      3. (all t in Nonneg: t < n => Unique(t)) => Unique(n) by imply_intro
+        4. all t in Nonneg: t < n => Unique(t) by suppose
+        5. Unique(n) by all_intro
+          6. a in Seq Int by intro
+          7. all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = n && product(b) = n => Perm(a, b) by all_intro
+            8. b in Seq Int by intro
+            9. All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = n && product(b) = n => Perm(a, b) by imply_intro
+              10. All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = n && product(b) = n by suppose
+              11. All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = n by and_elim_l(10)
+              12. product(b) = n by and_elim_r(10)
+              13. All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) by and_elim_l(11)
+              14. product(a) = n by and_elim_r(11)
+              15. All_positive(a) && All_positive(b) && All_irreducible(a) by and_elim_l(13)
+              16. All_irreducible(b) by and_elim_r(13)
+              17. All_positive(a) && All_positive(b) by and_elim_l(15)
+              18. All_irreducible(a) by and_elim_r(15)
+              19. All_positive(a) by and_elim_l(17)
+              20. All_positive(b) by and_elim_r(17)
+              21. Perm(a, b) by Uniqueness_step(19, 20, 18, 16, 14, 12, 4, a = a, b = b, n = n)
+              end
+            end
+          end
+        end
+      end
+    22. all n in Nonneg: Unique(n) by Strong_induction(1, P = Unique(x))
+    23. all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm(xs, ys) by all_intro
+      24. xs in Seq Int by intro
+      25. all ys in Seq Int: All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm(xs, ys) by all_intro
+        26. ys in Seq Int by intro
+        27. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm(xs, ys) by imply_intro
+          28. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) by suppose
+          29. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) by and_elim_l(28)
+          30. product(xs) = product(ys) by and_elim_r(28)
+          31. All_positive(xs) && All_positive(ys) && All_irreducible(xs) by and_elim_l(29)
+          32. All_irreducible(ys) by and_elim_r(29)
+          33. All_positive(xs) && All_positive(ys) by and_elim_l(31)
+          34. All_irreducible(xs) by and_elim_r(31)
+          35. All_positive(xs) by and_elim_l(33)
+          36. All_positive(ys) by and_elim_r(33)
+          37. All_positive(ys) && All_irreducible(ys) by and_intro(36, 32)
+          38. (product(ys) = 1 && ys = nil) || 1 < product(ys) by Product_of_irreducibles_use(37, xs = ys)
+          39. product(ys) in Z by z_in
+          40. product(ys) = product(ys) by eq_refl
+          41. some m in Z: product(ys) = m by some_intro(39, 40) [product(ys)]
+          42. Perm(xs, ys) by some_elim(41)
+            43. m in Z && product(ys) = m by witness(41)
+            44. m in Z by and_elim_l(43)
+            45. product(ys) = m by and_elim_r(43)
+            46. (m = 1 && ys = nil) || 1 < m by eq_subst(45, 38)
+            47. product(xs) = m by eq_subst(45, 30)
+            48. 0 < m by or_elim(46)
+              49. m = 1 && ys = nil by suppose(46)
+              50. m = 1 by and_elim_l(49)
+              51. 0 < m by ring(50)
+              end
+              52. 1 < m by suppose(46)
+              53. 0 < m by ring(52)
+              end
+            54. 0 < m || 0 = m by or_intro_l(48)
+            55. m in Nonneg by comprehend_in(44, 54)
+            56. all a in Seq Int: all b in Seq Int: All_positive(a) && All_positive(b) && All_irreducible(a) && All_irreducible(b) && product(a) = m && product(b) = m => Perm(a, b) by all_elim(22, 55) [m]
+            57. all b in Seq Int: All_positive(xs) && All_positive(b) && All_irreducible(xs) && All_irreducible(b) && product(xs) = m && product(b) = m => Perm(xs, b) by all_elim(56, 24) [xs]
+            58. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = m && product(ys) = m => Perm(xs, ys) by all_elim(57, 26) [ys]
+            59. All_positive(xs) && All_positive(ys) by and_intro(35, 36)
+            60. All_positive(xs) && All_positive(ys) && All_irreducible(xs) by and_intro(59, 34)
+            61. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) by and_intro(60, 32)
+            62. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = m by and_intro(61, 47)
+            63. All_positive(xs) && All_positive(ys) && All_irreducible(xs) && All_irreducible(ys) && product(xs) = m && product(ys) = m by and_intro(62, 45)
+            64. Perm(xs, ys) by modus_ponens(63, 58)
+            end
+          end
+        end
+      end
