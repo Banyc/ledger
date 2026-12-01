@@ -38,7 +38,7 @@ impl Drop for Scratch {
 /// The pin package, which builds `Test/Defs.lean`: `Test.Defs.Short` is a `Prop`, `Test.Defs.zeta`
 /// a `ℂ → ℂ`, and `Test.Defs.ill` a `ℂ → ℝ` for the case Lean must refuse.
 fn pin() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("lean")
+    certify::lean::pin_directory()
 }
 
 /// Certify one root, Lean included, against the pin package.

@@ -20,7 +20,7 @@ fn environment_pin() -> Option<PathBuf> {
 
 /// The pin files: `LEDGER_LEAN` names the directory when it is set, so the release gate can point
 /// at a provisioned tree, and `crates/certify/lean` is the default pin.
-fn pin_directory() -> PathBuf {
+pub fn pin_directory() -> PathBuf {
     environment_pin().unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"))
 }
 

@@ -49,7 +49,7 @@ fn root(name: &str) -> PathBuf {
 
 /// The pin package Lean runs in.
 fn pin() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("lean")
+    certify::lean::pin_directory()
 }
 
 fn certify(root: &Path) -> Result<(), Failure> {

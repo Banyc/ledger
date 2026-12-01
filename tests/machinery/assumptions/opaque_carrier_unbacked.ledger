@@ -1,0 +1,14 @@
+# A carrier with no `from:` clause is `axiom G : Type` in the emitted file: Lean takes the type on
+# trust, and certify admits the file, because nothing in this crate asks Lean which axioms a proof
+# names.
+
+opaque G : Type
+
+lemma The_carrier_is_quantified_over(g):
+  given 1: g in G
+  prove: all z in G: z = z
+  proof:
+    2. all z in G: z = z by all_intro
+      3. z in G by intro
+      4. z = z by eq_refl
+      end

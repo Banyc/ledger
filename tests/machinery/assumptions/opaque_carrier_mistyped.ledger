@@ -1,0 +1,5 @@
+# A `from:` of the wrong type: `SumOfMonom` is a function from `Monom` to `Sum`, not a type, so the
+# abbreviation `Bad : Type := Mathlib.Tactic.Linarith.SumOfMonom` is Lean's to refuse under this
+# declaration's line.
+
+opaque Bad : Type from: lean:Mathlib.Tactic.Linarith.SumOfMonom

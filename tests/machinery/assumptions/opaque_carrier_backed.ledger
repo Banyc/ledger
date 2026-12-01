@@ -1,0 +1,24 @@
+# A carrier is the Lean type its `from:` clause names: `Monom` and `Sum` are the types Linarith
+# declares, and `sum_of` is the function between them. A member of a carrier is a member of its set
+# constant, and a quantifier over the carrier ranges over that set.
+
+opaque Monom : Type from: lean:Mathlib.Tactic.Linarith.Monom
+
+opaque Sum : Type from: lean:Mathlib.Tactic.Linarith.Sum
+
+symbol sum_of : Monom -> Sum from: lean:Mathlib.Tactic.Linarith.SumOfMonom
+
+lemma The_carrier_is_a_set_constant(m):
+  given 1: m in Monom
+  prove: sum_of(m) in Sum
+  proof:
+    2. sum_of(m) in Sum by z_in
+
+lemma The_carrier_is_quantified_over(m):
+  given 1: m in Monom
+  prove: all z in Monom: z = z
+  proof:
+    2. all z in Monom: z = z by all_intro
+      3. z in Monom by intro
+      4. z = z by eq_refl
+      end

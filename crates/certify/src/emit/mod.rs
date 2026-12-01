@@ -507,7 +507,10 @@ fn scan_lines(text: &str) -> SourceLines {
             lemma = Some(name);
             continue;
         }
-        if let Some(name) = header("symbol").or_else(|| header("predicate")) {
+        if let Some(name) = header("symbol")
+            .or_else(|| header("predicate"))
+            .or_else(|| header("opaque"))
+        {
             lines.headers.insert(name, number);
             continue;
         }
@@ -650,7 +653,13 @@ fn module_text(
             Decl::Predicate(predicate) => {
                 predicate_text(&mut sorts, predicate, read, backings.get(&predicate.name))
             }
-            Decl::Module(_) | Decl::Use(_) | Decl::Opaque(_) => Ok(String::new()),
+            Decl::Opaque(opaque) => Ok(declaration_text(
+                read,
+                &opaque.name,
+                "Type",
+                backings.get(&opaque.name),
+            )),
+            Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
         };
         match emitted {
             Ok(text) => body.push_str(&text),
@@ -714,9 +723,9 @@ fn predicate_text(
     Ok(declaration_text(read, &predicate.name, &signature, backing))
 }
 
-/// A symbol's or predicate's declaration: an `axiom` of the translated signature when nothing
-/// defines it, and an `abbrev` of the constant a `from:` clause names when something does. The
-/// arity and the sort are Lean's to check under the declaration's line.
+/// A symbol's, predicate's or carrier's declaration: an `axiom` of the translated signature when
+/// nothing defines it, and an `abbrev` of the constant a `from:` clause names when something does.
+/// The arity and the sort are Lean's to check under the declaration's line.
 fn declaration_text(
     read: &Read,
     name: &str,

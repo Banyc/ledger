@@ -153,12 +153,10 @@ impl<'a> Ctx<'a> {
             Term::Reals => format!("(Set.univ : Set {})", self.sort(&Sort::Real)?),
             Term::Complexes => format!("(Set.univ : Set {})", self.sort(&Sort::Complex)?),
             Term::Any => format!("(Set.univ : Set {})", self.sort(&Sort::Any)?),
-            Term::Opaque(name) => {
-                return Err(format!(
-                    "`{name}` is the set constant of an opaque sort, and the certificate does not \
-                     emit one"
-                ));
-            }
+            Term::Opaque(name) => format!(
+                "(Set.univ : Set {})",
+                self.sort(&Sort::Opaque(name.clone()))?
+            ),
             Term::Empty => {
                 let element = self.element(&at)?;
                 format!("(∅ : Set {})", self.sort(&element)?)
@@ -232,11 +230,7 @@ impl<'a> Ctx<'a> {
             Sort::Real => "ℝ".to_owned(),
             Sort::Complex => "ℂ".to_owned(),
             Sort::Any => "Any".to_owned(),
-            Sort::Opaque(name) => {
-                return Err(format!(
-                    "{name} is an opaque sort, and the certificate does not emit one"
-                ));
-            }
+            Sort::Opaque(name) => self.spell(&name),
             Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
             Sort::Var(index) => {
                 self.collected.types.insert(index);
