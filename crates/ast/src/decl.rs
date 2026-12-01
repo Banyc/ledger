@@ -188,6 +188,14 @@ pub struct Lemma {
     pub body: LemmaBody,
 }
 
+impl Lemma {
+    /// Whether the parser made this from an `example:`: the generated name carries the fresh-name
+    /// separator, so no surface identifier can spell it and nothing can cite it.
+    pub fn is_example(&self) -> bool {
+        self.name.starts_with("example?")
+    }
+}
+
 /// How a lemma comes to be known: a claim is proved here or attributed elsewhere. This is the wire
 /// format, so `Both` records what a file wrote and the kernel is what refuses it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -542,7 +550,12 @@ impl Display for Decl {
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Lemma(lemma) => {
-                writeln!(f, "lemma {}:", header(&lemma.name, &lemma.params))?;
+                let head = if lemma.is_example() {
+                    format!("example{}", header("", &lemma.params))
+                } else {
+                    format!("lemma {}", header(&lemma.name, &lemma.params))
+                };
+                writeln!(f, "{head}:")?;
                 for given in &lemma.given {
                     writeln!(f, "  given {}: {}", given.number, given.formula)?;
                 }

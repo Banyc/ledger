@@ -50,6 +50,16 @@ fn a_term_spelling_is_not_a_name() {
     }
 }
 
+/// `example` is a declaration word, so no declaration binds it as a name.
+#[test]
+fn an_example_word_is_not_a_name() {
+    let error = parse::parse_file("def example = 0\n").expect_err("`example` is a keyword");
+    assert!(
+        format!("{error:?}").contains("a declaration was expected"),
+        "{error:?}"
+    );
+}
+
 /// `opaque` and `Type` are the carrier declaration's words, so no declaration binds either as a
 /// name and a sort name cannot be `Type`.
 #[test]

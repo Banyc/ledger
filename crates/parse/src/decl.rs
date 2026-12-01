@@ -11,28 +11,30 @@ use crate::lexeme::{consumed, decimal, ident, keyword, source, symbol, word, ws}
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
     let mut input = source;
-    let parsed = repeat(0.., |input: &mut &str| declaration(input, source))
-        .fold(Vec::new, |mut all: Vec<Decl>, next| {
-            all.push(next);
-            all
-        })
-        .parse_next(&mut input);
-    match parsed {
-        Ok(declarations) => {
-            let _ = ws(&mut input);
-            if input.is_empty() {
-                Ok(declarations)
-            } else {
-                Err(ParseError {
-                    offset: consumed(source, input),
-                    message: "a declaration was expected".to_owned(),
-                })
+    let mut examples = 0usize;
+    let mut declarations = Vec::new();
+    loop {
+        let _ = ws(&mut input);
+        if input.is_empty() {
+            return Ok(declarations);
+        }
+        let before = input;
+        match declaration(&mut input, source, &mut examples) {
+            Ok(declaration) => declarations.push(declaration),
+            Err(_) => {
+                input = before;
+                break;
             }
         }
-        Err(error) => Err(ParseError {
+    }
+    let _ = ws(&mut input);
+    if input.is_empty() {
+        Ok(declarations)
+    } else {
+        Err(ParseError {
             offset: consumed(source, input),
-            message: format!("{error}"),
-        }),
+            message: "a declaration was expected".to_owned(),
+        })
     }
 }
 
@@ -42,7 +44,7 @@ pub struct ParseError {
     pub message: String,
 }
 
-fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
+fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalResult<Decl> {
     if keyword(input, "def").is_ok() {
         return Ok(Decl::Def(definition(input)?));
     }
@@ -65,8 +67,14 @@ fn declaration(input: &mut &str, origin: &str) -> ModalResult<Decl> {
     if keyword(input, "opaque").is_ok() {
         return Ok(Decl::Opaque(opaque_declaration(input, origin)?));
     }
+    if keyword(input, "example").is_ok() {
+        *examples += 1;
+        let name = format!("example?{}", examples);
+        return lemma_body(input, origin, name);
+    }
     keyword(input, "lemma")?;
-    lemma_body(input, origin)
+    let name = ident(input)?;
+    lemma_body(input, origin, name)
 }
 
 /// `symbol zeta : Complex -> Complex`: the name, then the sorts it takes and the sort it returns,
@@ -157,8 +165,7 @@ fn definition(input: &mut &str) -> ModalResult<Def> {
     Ok(Def { name, params, body })
 }
 
-fn lemma_body(input: &mut &str, origin: &str) -> ModalResult<Decl> {
-    let name = ident(input)?;
+fn lemma_body(input: &mut &str, origin: &str, name: String) -> ModalResult<Decl> {
     let params = parameters(input)?;
     let _ = symbol(input, ":");
     let given = repeat(0.., premise)

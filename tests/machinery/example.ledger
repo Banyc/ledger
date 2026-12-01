@@ -1,0 +1,20 @@
+# An example is a lemma the file checks and cannot name: it has no identifier, so nothing can cite
+# it, and the audit prints `example?<offset>` where a lemma name would stand.
+
+example:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by eq_refl
+
+example:
+  prove: all n in Z: n = n
+  proof:
+    1. all n in Z: n = n by all_intro
+      2. n in Z by intro
+      3. n = n by eq_refl
+      end
+
+# An example may also be attributed; it is checked as an import exactly as a lemma is.
+example:
+  prove: 1 + 1 = 2
+  source: lean:Mathlib.Data.Nat.Basic

@@ -65,6 +65,17 @@ fn the_library_is_one_tree() {
     }
 }
 
+/// An example is checked like a lemma, and its generated name cannot be spelled by the surface, so
+/// nothing can cite it.
+#[test]
+fn an_example_is_checked_like_a_lemma() {
+    let file = harness::tree("machinery/example.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("3 checked, 0 refused"), "{text}");
+    assert!(text.contains("ok   lemma example?"), "{text}");
+}
+
 #[test]
 fn a_symbol_application_is_a_term_and_prints_back() {
     let file = symbol_fixture();

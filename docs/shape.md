@@ -403,6 +403,8 @@ file          := decl*
 decl          := "def" name params? "=" formula
                | "lemma" name params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
+               | "example" params? ":" premise* "prove" ":" formula
+                 ("proof" ":" proof | "source" ":" source)
                | "symbol" name ":" signature ("from" ":" source)?
                | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
                  -- every sort an argument; no result
@@ -451,6 +453,10 @@ A lemma's tail is one of the two clauses, never both and never neither. The `sou
 second colon. One token is the whole rule, so a citation is greppable and checkable against the
 system it names, and free prose after it does not parse. The clause may stand before or after
 `prove:`.
+
+An `example` is a lemma with no name: it is checked and certified like one, its generated name is
+`example?<n>`, and no surface identifier can spell the `?`, so it cannot be cited or imported.
+The audit prints that generated name where a lemma's name would stand.
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
