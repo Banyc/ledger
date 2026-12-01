@@ -86,7 +86,7 @@ impl Resolution {
     }
 }
 
-/// The `from:` clauses a file's `symbol` and `predicate` declarations carry, resolved, by name.
+/// The `from:` clauses a file's declarations carry, resolved, by name.
 type Backings = BTreeMap<Name, Resolution>;
 
 /// Resolve every `from:` clause a file writes before any of it is emitted, so a backed name is an
@@ -97,6 +97,7 @@ fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
         let (name, source) = match declaration {
             Decl::Symbol(symbol) => (&symbol.name, &symbol.from),
             Decl::Predicate(predicate) => (&predicate.name, &predicate.from),
+            Decl::Opaque(opaque) => (&opaque.name, &opaque.from),
             _ => continue,
         };
         let Some(source) = source else {
@@ -110,23 +111,6 @@ fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
         }
     }
     Ok(found)
-}
-
-/// Resolve the `from:` clause of every carrier a file declares: the Lean type the clause names is
-/// what the carrier is, so a clause the root has not built is refused. No text abbreviates it.
-fn carriers(read: &Read, root: Option<&Path>) -> Result<(), Failure> {
-    for declaration in &read.declarations {
-        let Decl::Opaque(opaque) = declaration else {
-            continue;
-        };
-        let Some(source) = &opaque.from else {
-            continue;
-        };
-        if let Err(reason) = Resolution::read(source, root) {
-            return Err(Failure::Refused(vec![refusal(&opaque.name, &reason)]));
-        }
-    }
-    Ok(())
 }
 
 /// One file of a read tree: where it is, what it says, and the source lines its declarations open
@@ -335,7 +319,6 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 }
             }
             let backings = backings(read, request.lean_root)?;
-            carriers(read, request.lean_root)?;
             let imports = imports(&rooted, &module, path, read, &backings);
             let (text, own) = module_text(read, &lean, &imports, &used, imported, &backings)?;
             written.insert(module, own);
