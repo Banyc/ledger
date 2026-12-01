@@ -50,8 +50,7 @@ pub(crate) fn set_constant(name: &Name) -> Sort {
     Sort::Set(Box::new(Sort::Opaque(name.clone())))
 }
 
-/// Every declaration read so far. A definition is a macro, so nothing here is an assumption; a
-/// symbol is trusted, so its signature is recorded whole.
+/// Every declaration read so far: a definition is a macro, so nothing here is an assumption.
 #[derive(Default)]
 pub struct Env {
     defs: BTreeMap<Name, Def>,

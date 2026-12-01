@@ -13,9 +13,8 @@ use ast::{Decl, Justification, Lemma, LemmaBody, Name, PrimitiveId, Proof, Rule,
 use crate::sort::Sort;
 
 /// What a primitive is. A `decision` can be wrong by being incomplete, an `axiom` cannot be wrong
-/// by being silent, and the two are trusted differently; a `symbol` denotes a function or a relation
-/// of its signature; an `imported` is the statement the system it names makes; an `opaque` is a
-/// carrier, the Lean type its `from:` clause names.
+/// by being silent, and the two are trusted differently; a `symbol` denotes a function of its
+/// signature, an `opaque` is a carrier, an `imported` is the statement the system it names makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Decision,

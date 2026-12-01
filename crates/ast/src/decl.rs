@@ -57,10 +57,8 @@ impl Display for SortName {
     }
 }
 
-/// A declared carrier: `opaque Group : Type from: lean:Algebra.Group`. It introduces two names, the
-/// sort `Group` a signature may take and the set constant `Group` a quantifier or a membership
-/// reaches, as `Rat` names both. The carrier is the Lean type the `from:` clause names, and ledger
-/// never unfolds it.
+/// A declared carrier: `opaque Group : Type from: lean:Algebra.Group`, whose name is both the sort a
+/// signature takes and the set constant a quantifier reaches, as `Rat` names both.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opaque {
     pub name: Name,
