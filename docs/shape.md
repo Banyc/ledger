@@ -33,7 +33,8 @@ does.
 
 ### 2.1 Sorts
 
-There are four number sorts, one anonymous opaque sort, a declared carrier, and one constructor:
+There are four number sorts, one anonymous opaque sort, any number of declared carriers, and one
+constructor:
 
 | sort | denotes |
 | --- | --- |
@@ -55,8 +56,8 @@ file states but does not decide, and no primitive reads it (§2.5).
 
 A declared carrier `G` is the named opaque sort an `opaque G : Type` declaration introduces: its
 name is both the sort a signature may take and the set constant `G` a quantifier or membership
-reaches, as `Z` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a number`,
-and no primitive reads it.
+reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a
+number`, and no primitive reads it.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
