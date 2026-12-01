@@ -33,7 +33,7 @@ does.
 
 ### 2.1 Sorts
 
-There are four number sorts, one opaque sort, and one constructor:
+There are four number sorts, one anonymous opaque sort, a declared carrier, and one constructor:
 
 | sort | denotes |
 | --- | --- |
@@ -42,6 +42,7 @@ There are four number sorts, one opaque sort, and one constructor:
 | `Real` | a real number, ordered |
 | `Complex` | a complex number, not ordered |
 | `Any` | an opaque value, unordered, outside the tower |
+| `G` | an opaque value of the declared carrier `G` |
 | `Set T` | a set whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
@@ -51,6 +52,11 @@ into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
 `Any` is not a number and does not sit on `Int < Rat < Real < Complex`: nothing widens into it,
 it widens into nothing, and `<` over it is refused with `Any is not a number`. It names a type a
 file states but does not decide, and no primitive reads it (§2.5).
+
+A declared carrier `G` is the named opaque sort an `opaque G : Type` declaration introduces: its
+name is both the sort a signature may take and the set constant `G` a quantifier or membership
+reaches, as `Z` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a number`,
+and no primitive reads it.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
@@ -73,6 +79,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `Real` | — | `Set Real` |
 | `Complex` | — | `Set Complex` |
 | `Any` | — | `Set Any` |
+| `G` | — (a declared carrier's set constant) | `Set G` |
 | `{}` | — | `Set ?n` |
 | `a + b`, `a * b` | operands of number sorts | the wider of the two |
 | `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
@@ -102,8 +109,8 @@ names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` stat
 
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
-the last are the arguments and the last is the result, and every one of them is a number sort or
-`Any`: `zeta` is over the numbers, `symbol f : Any -> Int` takes an opaque value and returns an
+the last are the arguments and the last is the result, and every one of them is a number sort,
+`Any`, or a declared carrier: `zeta` is over the numbers, `symbol f : Any -> Int` takes an opaque value and returns an
 integer. An application sorts **exactly** against the signature: the tower widens an operator's
 operands and never a symbol's argument, so `zeta(1)` is refused rather than read as `zeta(1/1)`, and
 the refusal names the position the wrong
@@ -165,7 +172,7 @@ here because a line cites it the same way it cites a rule.
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
 | `ring` | constraints on polynomials over one `Int` | a constraint the premises entail |
-| `z_in` | — | `t in Z` |
+| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, or a declared carrier |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
@@ -178,7 +185,8 @@ Only the literals their scalar reads and the verdict they offer over `Complex` t
 Neither reads `Real` or `Any`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, so a
 constraint whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort
 for stating, not deciding`, and one over `Any` with `arith does not read Any: an opaque sort is for
-stating, not deciding`, `rat_arith` saying the same of itself in each case. `Real` exists so that
+stating, not deciding`, `rat_arith` saying the same of itself in each case. A declared carrier is refused by the same
+check, `<rule> does not read Group: an opaque sort is for stating, not deciding`. `Real` exists so that
 analysis can be *stated*; a decision procedure over reals is a separate claim this design has not
 made.
 
@@ -225,6 +233,12 @@ premises a decision is asked about, are written by the user.
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one.
 
+An `opaque` declares a carrier, and it is the `symbol` kind: trusted to denote the Lean type its
+`from:` names, or an unbacked type when it names none. Its name is a sort a signature may take and
+the set constant its members belong to, so a `symbol` over it applies exactly as over a number
+sort. It may be declared only under `assumptions/` or `std/mathlib/`, by the same check as a symbol,
+and `primitives` counts it as backed or unbacked.
+
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value.
 
@@ -248,7 +262,8 @@ proof of that statement and nothing else. An axiom is a claim `ledger` makes on 
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate and import those
 files declare, since a list that stops at the enum would leave out the kinds a file adds. A
-`symbol` or `predicate` may carry a `from:` clause naming the Lean definition it abbreviates: the
+`symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or type it
+abbreviates: the
 emitted `abbrev` is checked against that definition rather than taken as an axiom. The system must
 be `lean`, the identifier a module and a constant, and `certify` resolves the module's `.olean` under
 `--lean-root`. An unbacked name is emitted as an axiom and the audit prints it as `unbacked`; a
@@ -290,8 +305,8 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic/`, `std/int/` and
 the three files beside it; one test checks the root and every file (`crates/cli/tests/machinery.rs`).
-`std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate` or an
-`import`; it is empty today. The spine, `std/order.ledger` and `std/int/induction.ledger`:
+`std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate`, an
+`opaque` or an `import`; it is empty today. The spine, `std/order.ledger` and `std/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -391,11 +406,12 @@ decl          := "def" name params? "=" formula
                | "symbol" name ":" signature ("from" ":" source)?
                | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
                  -- every sort an argument; no result
+               | "opaque" name ":" "Type" ("from" ":" source)?
                | "mod" name ";"
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
-sort          := "Int" | "Rat" | "Real" | "Complex" | "Any"
+sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
@@ -551,7 +567,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
 | `<` between terms of sort `Any` | `Any is not a number` |
+| `<` between terms of sort a declared carrier `G` | `Group is not a number` |
 | `arith` or `rat_arith` on a constraint whose terms are of sort `Any` | `<rule> does not read Any: an opaque sort is for stating, not deciding` |
+| `arith`, `rat_arith`, `ring` or `well_ordering` on constraints naming a declared carrier `G` | `<rule> does not read Group: an opaque sort is for stating, not deciding` |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
 | `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is a sort for stating, not deciding` |
 | `well_ordering` on a set whose element sort is not `Int` | `well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>` |
@@ -574,6 +592,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a `predicate` applied to the wrong number of arguments | `predicate Short takes n arguments, not m` |
 | a predicate's name claimed as a binder, parameter, or witness | `<name> is a predicate, and cannot also be bound` |
 | an import declared outside a file under `assumptions/` or `std/mathlib/` | `an import may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| an `opaque` declared outside a file under `assumptions/` or `std/mathlib/` | `an opaque sort may be declared only in a file under `assumptions/` or `std/mathlib/`` |
+| a carrier's name claimed as a binder, parameter, or witness | `<name> is a declared carrier, and cannot also be bound` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
 | a `from:` with no `--lean-root` | `\`from: <source>\` resolves against \`--lean-root\`, and none was given` |
@@ -624,6 +644,12 @@ Soundness rests on three things, each of which can be argued but none of which i
 - `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
 - every primitive id below is trusted, and a proof that cites one is worth exactly that much.
+
+A declared carrier is the one place a structural fact enters, and the contract is one sentence: Lean
+supplies the type and the laws, ledger proves their first-order consequences. The laws are
+`source:`-attributed (§2.5), the carrier's `from:` names the Lean type, and the kernel replays only
+the first-order steps. Nothing makes `∀ α`, a quotient, `funext` or a typeclass statable: a carrier
+is one unanalysed sort, not a type theory.
 
 The primitive table is the audit's built-in primitives, and it is the enum of §2.5 with one row per
 id and no others. A test pins the two together — a row without an id and an id without a row both
