@@ -4,4 +4,3 @@ mod rational;
 mod zeta;
 mod int;
 mod mathlib;
-mod trusted;

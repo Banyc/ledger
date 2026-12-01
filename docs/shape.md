@@ -307,7 +307,7 @@ analysed, and a citation cannot launder a proof that was never accepted.
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic/`, `std/int/` and
 the three files beside it; one test checks the root and every file (`crates/cli/tests/machinery.rs`).
 `std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate`, an
-`opaque` or an `import`; it is empty today. The spine, `std/order.ledger` and `std/int/induction.ledger`:
+`opaque` or an `import`; it is empty today. The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -378,19 +378,19 @@ no element to pick: `d = 0` divides both by the witness `0`, and the universal p
 its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `ring` and
 `well_ordering`, and no `given` premise.
 
-`std/rational.ledger` holds the same kind of facts for the rationals: the order facts and the
+`std/rational/mod.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint.
 
-`std/zeta.ledger` states what a zero-free region would rest on and proves nothing about it:
+`std/zeta/mod.ledger` states what a zero-free region would rest on and proves nothing about it:
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`std/trusted.ledger` is the shape a trusted tree takes, and the one place its trust is
-written: a symbol, one lemma attributed to Lean, one attribution to a paper, and `Conclusion`
-composing them by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so
-the kernel decides nothing and supplies no premise there. What the line cannot show is whether an
-attributed formula is the statement it cites — `verify` resolves the name, not the meaning — which
-is the author's claim (§2.5, §10).
+`std/` declares no trusted declaration today. The fixtures under `tests/machinery/std/trusted`
+show the shape: a `symbol`, one lemma attributed to Lean, one attribution to a paper, and
+`Conclusion` composing them by `modus_ponens` alone. Its audit line is the two imports and no
+`given` premise, so the kernel decides nothing and supplies no premise there. What the line cannot
+show is whether an attributed formula is the statement it cites — `verify` resolves the name, not
+the meaning — which is the author's claim (§2.5, §10).
 
 Transitive closure is the second derivation, and it needs no new rule: `power_set` and `&` are
 already terms, so `^R = &{S in power_set(X x X): R <= S && S.S <= S}` is writable, given a definition

@@ -1,0 +1,23 @@
+# The trusted base as one small tree: one symbol, one theorem attributed to Lean, one reduction
+# attributed to a paper, and the composition that reads both. The library around it
+# assumes nothing; this file is the shape a real trusted declaration takes.
+
+symbol scale : Complex -> Complex
+
+predicate Scalable
+predicate Reduced
+
+lemma Lean_step:
+  prove: Scalable
+  source: lean:Example.scalable
+
+lemma Paper_step:
+  prove: Scalable => Reduced
+  source: paper:Example.1
+
+lemma Conclusion:
+  prove: Reduced
+  proof:
+    1. Scalable by Lean_step()
+    2. Scalable => Reduced by Paper_step()
+    3. Reduced by modus_ponens(1, 2)

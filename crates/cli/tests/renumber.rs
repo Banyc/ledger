@@ -85,9 +85,9 @@ fn a_file_the_parser_refuses_is_not_rewritten() {
 #[test]
 fn the_library_is_already_numbered() {
     for name in [
-        "order.ledger",
-        "rational.ledger",
-        "zeta.ledger",
+        "order/mod.ledger",
+        "rational/mod.ledger",
+        "zeta/mod.ledger",
         "int/induction.ledger",
         "int/division.ledger",
         "int/gcd.ledger",

@@ -50,17 +50,19 @@ fn every_machinery_fixture_checks() {
     }
 }
 
-/// The trusted declarations are one tree: the root reaches every file, so no assumption is
-/// orphaned and a consumer cites a fact by `use` instead of carrying a second copy.
+/// The library is one tree: every module is a directory with a `mod.ledger`, reached from the root.
 #[test]
-fn the_trusted_crate_is_one_tree() {
+fn the_library_is_one_tree() {
     let root = library("main.ledger");
     let (code, text) = run(&["structure", &root]);
     assert_eq!(code, 0, "{text}");
-    assert!(
-        text.contains("crate::trusted = trusted.ledger"),
-        "the trusted file is reached from the root: {text}"
-    );
+    for module in [
+        "crate::order = order/mod.ledger",
+        "crate::rational = rational/mod.ledger",
+        "crate::zeta = zeta/mod.ledger",
+    ] {
+        assert!(text.contains(module), "{module} is reached: {text}");
+    }
 }
 
 #[test]
@@ -131,9 +133,9 @@ fn a_declaration_under_mathlib_is_trusted() {
 #[test]
 fn a_library_file_with_no_cross_file_citation_checks_alone() {
     for name in [
-        "order.ledger",
-        "rational.ledger",
-        "zeta.ledger",
+        "order/mod.ledger",
+        "rational/mod.ledger",
+        "zeta/mod.ledger",
         "logic/excluded_middle.ledger",
         "int/induction.ledger",
     ] {

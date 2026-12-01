@@ -4,7 +4,7 @@
 
 mod harness;
 
-use harness::{assumption, fixtures, library, run};
+use harness::{fixtures, library, run};
 
 fn audit_fixture() -> String {
     fixtures("machinery")
@@ -118,7 +118,7 @@ fn the_audit_counts_imports_past_the_naming_threshold() {
 
 #[test]
 fn the_zeta_reduction_stands_on_its_five_givens() {
-    let file = library("zeta.ledger");
+    let file = library("zeta/mod.ledger");
     let (code, text) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(
@@ -240,7 +240,7 @@ fn the_audit_names_an_unbacked_carrier() {
 /// is the only thing that notices a deleted declaration line.
 #[test]
 fn the_example_declares_the_statements_it_attributes() {
-    let file = assumption("trusted.ledger");
+    let file = harness::tree("machinery/std/trusted/pair.ledger");
     let (code, text) = run(&["primitives", &file]);
     assert_eq!(code, 0, "{text}");
     let declared: std::collections::BTreeSet<&str> = text
@@ -260,7 +260,7 @@ fn the_example_declares_the_statements_it_attributes() {
 /// names both, grouped by the system each `source:` names, and the summary counts the same two.
 #[test]
 fn the_example_names_its_two_attributions() {
-    let file = assumption("trusted.ledger");
+    let file = harness::tree("machinery/std/trusted/pair.ledger");
     let (code, summary) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{summary}");
     assert!(summary.contains("0 refused"), "{summary}");

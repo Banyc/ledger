@@ -13,7 +13,7 @@ it may cite from another file. Any other file is checked alone.
 
 ```console
 $ cargo run -p cli -- check std/main.ledger
-std/order.ledger: ok   def   Subset
+std/order/mod.ledger: ok   def   Subset
 ...
 std/int/gcd.ledger: 12 checked, 0 refused
 ```

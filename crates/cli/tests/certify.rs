@@ -141,7 +141,7 @@ fn the_group_toy_tree_counts_the_carrier_and_the_attributed_laws() {
 /// nothing, and emits no `abbrev` or `axiom` of its own. Two runs write the same bytes.
 #[test]
 fn a_core_file_pays_nothing_for_the_trusted_base() {
-    let file = fixture("std/order.ledger");
+    let file = fixture("std/order/mod.ledger");
     let (code, text) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{text}");
     assert!(!text.contains("audit opaque"), "{text}");
@@ -364,13 +364,6 @@ fn the_release_set_certifies_twice_with_identical_bytes() {
             text.contains("audit lemma Zero_lt_one: arith, backend: check, certify\n"),
             "std/{pass} names the backend that accepted a lemma: {text}"
         );
-        assert!(
-            text.contains(
-                "audit lemma Conclusion: backend: check, certify, \
-                 imported: 2 (lean Lean_step; paper Paper_step)\n"
-            ),
-            "std/{pass} audits the trusted tree's two attributions: {text}"
-        );
         let bytes = emitted(&out);
         assert!(!bytes.is_empty(), "std/{pass} wrote no tree");
         match &first {
@@ -386,7 +379,8 @@ fn the_release_set_certifies_twice_with_identical_bytes() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn a_mutated_step_is_refused() {
     let scratch = Scratch::new("mutated");
-    let source = std::fs::read_to_string(fixture("std/order.ledger")).expect("a release fixture");
+    let source =
+        std::fs::read_to_string(fixture("std/order/mod.ledger")).expect("a release fixture");
     let mutated = source.replace("  prove: 0 < 1\n", "  prove: 0 < 0\n");
     let mutated = mutated.replace("    1. 0 < 1 by arith\n", "    1. 0 < 0 by arith\n");
     assert_ne!(mutated, source, "the mutation changed the step it names");

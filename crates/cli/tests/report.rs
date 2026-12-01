@@ -4,7 +4,7 @@ mod harness;
 
 use std::path::PathBuf;
 
-use harness::{assumption, run, tree};
+use harness::{run, tree};
 
 fn report(name: &str) -> String {
     let root = format!("machinery/std/trusted/report/{name}/main.ledger");
@@ -75,7 +75,7 @@ fn a_tree_reports_each_system_apart() {
 /// count: both read `stood_on`, so neither can drift from the other.
 #[test]
 fn the_report_counts_what_the_audit_counts() {
-    let file = assumption("trusted.ledger");
+    let file = harness::tree("machinery/std/trusted/report/pair/pair.ledger");
     let (code, audit) = run(&["check", "--audit", &file]);
     assert_eq!(code, 0, "{audit}");
     let audited = audit
@@ -90,12 +90,12 @@ fn the_report_counts_what_the_audit_counts() {
         .expect("its line is imports only");
     assert!(audited.starts_with("2 "), "{audit}");
 
-    let root = harness::library("main.ledger");
+    let root = harness::tree("machinery/std/trusted/report/pair/main.ledger");
     let (code, text) = run(&["report", &root]);
     assert_eq!(code, 0, "{text}");
     let reported = text
         .lines()
-        .find_map(|line| line.strip_prefix("trusted.ledger: 1 proved, "))
+        .find_map(|line| line.strip_prefix("pair.ledger: 1 proved, "))
         .expect("the report counts the example");
     assert!(reported.starts_with("2 attributed"), "{text}");
 }
