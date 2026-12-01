@@ -90,12 +90,24 @@ mod tests {
         check(Rule::ZIn, &[], &[], &statement)
     }
 
-    /// The rule concludes membership in the set constant a sort names, `t in Z` and `t in Group`
-    /// alike, and in no other set: not a variable, not an intersection, not a power set.
+    /// The rule concludes membership in the set constant a sort names, `t in Z`, `t in Rat`,
+    /// `t in Real`, `t in Complex`, `t in Any` and `t in Group` alike, and in no other set: not a
+    /// variable, not an intersection, not a power set.
     #[test]
     fn z_in_reaches_the_set_constant_and_no_other_set() {
-        assert!(holds(Term::Ints).is_ok());
-        assert!(holds(Term::Opaque("Group".to_owned())).is_ok());
+        for constant in [
+            Term::Ints,
+            Term::Rats,
+            Term::Reals,
+            Term::Complexes,
+            Term::Any,
+            Term::Opaque("Group".to_owned()),
+        ] {
+            assert!(
+                holds(constant.clone()).is_ok(),
+                "z_in refused `a in {constant}`"
+            );
+        }
         for other in [
             Term::Empty,
             Term::Var("Group".to_owned()),
