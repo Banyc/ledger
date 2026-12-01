@@ -141,7 +141,14 @@ impl<'a> Ctx<'a> {
                 let mut text = self.spell(name);
                 for argument in args {
                     let sort = self.own(argument)?;
-                    text.push_str(&format!(" {}", self.term(argument, &sort)?));
+                    let rendered = self.term(argument, &sort)?;
+                    // Lean's application is left-associative, so an argument that is itself an
+                    // application or a `𝒫` term is written in parentheses.
+                    if matches!(argument, Term::Apply(..) | Term::Power(_)) {
+                        text.push_str(&format!(" ({rendered})"));
+                    } else {
+                        text.push_str(&format!(" {rendered}"));
+                    }
                 }
                 text
             }
@@ -540,6 +547,10 @@ mod tests {
         Formula::Atom(Atom::Call("P".to_owned(), vec![term]))
     }
 
+    fn f(term: Term) -> Term {
+        Term::Apply("f".to_owned(), vec![term])
+    }
+
     fn all(var: &str, set: Term, body: Formula) -> Formula {
         Formula::All(Bind {
             var: var.to_owned(),
@@ -593,6 +604,14 @@ mod tests {
     #[test]
     fn atom_call_is_a_lean_application() {
         assert_eq!(text(&p(var("x")), &[("x", int())]), "P x");
+    }
+
+    /// Lean's application is left-associative, so an argument that is itself an application is
+    /// written in parentheses: `f (f x)` is `f` of `f x`, and `f f x` is `f` of `f`.
+    #[test]
+    fn a_nested_application_is_parenthesised() {
+        let nested = Term::Apply("f".to_owned(), vec![f(var("x"))]);
+        assert_eq!(text(&eq(nested, var("x")), &[("x", int())]), "f (f x) = x");
     }
 
     #[test]

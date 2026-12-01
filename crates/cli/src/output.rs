@@ -95,6 +95,15 @@ pub fn print(
                 stands_on(lemma, &lemmas, level, &accepted)
             );
         }
+        if audit.is_some()
+            && let Decl::Opaque(opaque) = declaration
+        {
+            println!(
+                "{file}: audit opaque {}: {}",
+                opaque.name,
+                carrier_trust(opaque.from.as_ref())
+            );
+        }
     }
     if !quiet {
         let passed = reports
@@ -205,6 +214,16 @@ fn imports(systems: &BTreeMap<String, BTreeSet<String>>, level: Audit) -> String
         .collect();
     let separator = if named { "; " } else { ", " };
     format!("imported: {total} ({})", groups.join(separator))
+}
+
+/// What a carrier's meaning rests on: the constant its `from:` clause names, as `primitives
+/// --certify` counts it, or `unbacked` when it names none.
+fn carrier_trust(from: Option<&ast::Source>) -> String {
+    let trust = primitives::trust(primitives::Kind::Opaque, from);
+    match from {
+        Some(source) => format!("{trust}: {source}"),
+        None => trust.to_string(),
+    }
 }
 
 fn kind(kind: Kind) -> &'static str {

@@ -135,11 +135,17 @@ impl Declared {
     /// predicate or a carrier is backed when a `from:` clause names its definition, and unbacked
     /// otherwise.
     pub fn trust(&self) -> Trust {
-        match self.kind {
-            Kind::Imported => Trust::Attributed,
-            Kind::Symbol | Kind::Opaque if self.from.is_some() => Trust::Backed,
-            Kind::Decision | Kind::Axiom | Kind::Symbol | Kind::Opaque => Trust::Unbacked,
-        }
+        trust(self.kind, self.from.as_ref())
+    }
+}
+
+/// What a declared name's meaning rests on, by the kind it is and the `from:` clause it carries:
+/// the one rule `Declared::trust` and the audit of a carrier both read.
+pub fn trust(kind: Kind, from: Option<&ast::Source>) -> Trust {
+    match kind {
+        Kind::Imported => Trust::Attributed,
+        Kind::Symbol | Kind::Opaque if from.is_some() => Trust::Backed,
+        Kind::Decision | Kind::Axiom | Kind::Symbol | Kind::Opaque => Trust::Unbacked,
     }
 }
 

@@ -27,6 +27,11 @@ fn systems_fixture() -> String {
         .expect("tests/machinery/assumptions holds the systems fixture")
 }
 
+/// The group toy tree: a carrier Lean names, two operations on it, and the laws Mathlib proves.
+fn structural_fixture() -> String {
+    harness::tree("structure/std/mathlib/structural.ledger")
+}
+
 #[test]
 fn the_audit_prints_each_lemma_and_what_it_stands_on() {
     let file = audit_fixture();
@@ -123,6 +128,49 @@ fn the_zeta_reduction_stands_on_its_five_givens() {
              Euler_product && Absolute_convergence && Every_factor_nonzero => \
              Product_value_nonzero; Product_value_nonzero => No_zero_above_one\n"
         )),
+        "{text}"
+    );
+}
+
+/// The group toy tree's audit names the carrier and the constant it abbreviates, then every law the
+/// tree imports and the lemmas those laws reach. A toy tree whose laws are all imported would
+/// otherwise read as proved.
+#[test]
+fn the_audit_names_the_carrier_and_every_imported_law() {
+    let file = structural_fixture();
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "{file}: ok   opaque Group\n\
+             {file}: audit opaque Group: backed: lean:Mathlib.Tactic.Linarith.Sum\n\
+             {file}: ok   symbol mul\n\
+             {file}: ok   symbol one\n\
+             {file}: ok   lemma Assoc\n\
+             {file}: audit lemma Assoc: backend: check, imported: 1 (lean Assoc)\n\
+             {file}: ok   lemma Mul_one\n\
+             {file}: audit lemma Mul_one: backend: check, imported: 1 (lean Mul_one)\n\
+             {file}: ok   lemma One_mul\n\
+             {file}: audit lemma One_mul: backend: check, imported: 1 (lean One_mul)\n\
+             {file}: ok   lemma Inverse_unique\n\
+             {file}: audit lemma Inverse_unique: backend: check, given: a in Group; b in Group; c in Group, imported: 3 (lean Assoc, Mul_one, One_mul)\n\
+             {file}: ok   lemma The_product_is_a_member\n\
+             {file}: audit lemma The_product_is_a_member: backend: check, given: a in Group; b in Group\n\
+             {file}: 8 checked, 0 refused\n"
+        )
+    );
+}
+
+/// A carrier with no `from:` clause is `unbacked` in the audit, as `primitives --certify` counts
+/// it: the audit never reads an unbacked carrier as a proved one.
+#[test]
+fn the_audit_names_an_unbacked_carrier() {
+    let file = harness::tree("machinery/assumptions/opaque_carrier_unbacked.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains(&format!("{file}: audit opaque G: unbacked\n")),
         "{text}"
     );
 }

@@ -49,6 +49,17 @@ fn fixture(path: &str) -> String {
         .to_string()
 }
 
+/// The group toy tree: a carrier Lean names, two operations on it, and the laws Mathlib proves.
+fn structural() -> String {
+    fixture("tests/structure/std/mathlib/structural.ledger")
+}
+
+/// The package a `from:` clause resolves against: the pin's own build holds `Test` alone, and its
+/// Mathlib is a package Lake built under `.lake/packages`.
+fn mathlib() -> PathBuf {
+    certify::lean::pin_directory().join(".lake/packages/mathlib")
+}
+
 /// The three counts a file's line carries, whatever the names above it.
 const COUNTS: [&str; 3] = ["unbacked: ", "backed: ", "attributed: "];
 
@@ -105,6 +116,100 @@ fn a_carrier_prints_backed_with_the_type_it_names() {
     assert!(
         counts(&text).contains("unbacked: 3, backed: 1, attributed: 0"),
         "{text}"
+    );
+}
+
+/// The group toy tree's trust: the carrier the `from:` clause backs, the two operations nothing
+/// defines, and the three laws attributed to Lean. A toy tree whose laws are all imported would
+/// otherwise read as proved.
+#[test]
+fn the_group_toy_tree_counts_the_carrier_and_the_attributed_laws() {
+    let file = structural();
+    let (code, text) = run(&["primitives", "--certify", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("Group  backed: lean:Mathlib.Tactic.Linarith.Sum"),
+        "the carrier names its Lean type: {text}"
+    );
+    for law in ["Assoc", "Mul_one", "One_mul"] {
+        assert!(
+            text.contains(&format!("{law}  attributed")),
+            "{law} is attributed to Lean: {text}"
+        );
+    }
+    assert!(
+        counts(&text).contains("unbacked: 2, backed: 1, attributed: 3"),
+        "{text}"
+    );
+}
+
+/// The 99% path pays nothing: a file with no carrier and no import audits no carrier, counts
+/// nothing, and emits no `abbrev` or `axiom` of its own. Two runs write the same bytes.
+#[test]
+fn a_core_file_pays_nothing_for_the_trusted_base() {
+    let file = fixture("std/order.ledger");
+    let (code, text) = run(&["check", "--audit", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("audit opaque"), "{text}");
+    assert!(!text.contains("imported:"), "{text}");
+    let (code, text) = run(&["primitives", "--certify", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.trim_end().ends_with("nothing"), "{text}");
+    let scratch = Scratch::new("core");
+    let mut trees = Vec::new();
+    for pass in ["first", "second"] {
+        let out = scratch.join(pass);
+        let (code, text) = run(&["certify", &file, "--emit-lean", &out.display().to_string()]);
+        assert_eq!(code, 0, "{pass}: {text}");
+        trees.push(emitted(&out));
+    }
+    assert_eq!(trees[0], trees[1], "the two emitted core trees differ");
+    let module = trees[0]
+        .get("order.lean")
+        .unwrap_or_else(|| panic!("the core file writes order.lean: {:?}", trees[0].keys()));
+    let module = String::from_utf8_lossy(module);
+    assert!(!module.contains("abbrev "), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The group toy tree certifies: Lean takes the carrier's abbreviation, the module its `from:`
+/// clauses name, and the imported laws as axioms, and the audit then names both backends and the
+/// carrier. The nested products are written with the parentheses Lean's application needs.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_group_toy_tree_certifies_and_audits_its_carrier() {
+    let scratch = Scratch::new("group");
+    let out = scratch.join("lean");
+    let file = structural();
+    let (code, text) = run(&[
+        "certify",
+        &file,
+        "--lean-root",
+        &mathlib().display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+        "--audit",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("audit opaque Group: backed: lean:Mathlib.Tactic.Linarith.Sum\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "audit lemma Inverse_unique: backend: check, certify, given: a in Group; b in Group; \
+             c in Group, imported: 3 (lean Assoc, Mul_one, One_mul)\n"
+        ),
+        "{text}"
+    );
+    let module = std::fs::read_to_string(out.join("structural.lean")).expect("the emitted module");
+    assert!(
+        module.contains("abbrev Group : Type := Mathlib.Tactic.Linarith.Sum\n"),
+        "{module}"
+    );
+    assert!(
+        module.contains("mul (mul a b) c = mul a (mul b c)"),
+        "{module}"
     );
 }
 
