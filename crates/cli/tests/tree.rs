@@ -63,7 +63,7 @@ fn the_library_tree_checks() {
         "std/rational/mod.ledger: 9 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
-        "std/int/division.ledger: 7 checked",
+        "std/int/division.ledger: 8 checked",
         "std/int/gcd.ledger: 13 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/mathlib/mod.ledger: 0 checked",

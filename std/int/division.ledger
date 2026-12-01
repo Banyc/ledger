@@ -179,7 +179,14 @@ lemma Division_negative_unique(a, b, q, r, q2, r2):
     14. q2 = q by ring(12)
     15. q2 = q && r2 = r by and_intro(14, 13)
 
-# Checked instance: 7 = 2 * 3 + 1, so q = 3 and r = 1.
+# Checked instance: the existential `Division` gives for 7 by 2.
+example:
+  given 1: 0 < 2
+  prove: some q in Z: some r in Z: (0 < r || 0 = r) && r < 2 && 7 = 2 * q + r
+  proof:
+    2. some q in Z: some r in Z: (0 < r || 0 = r) && r < 2 && 7 = 2 * q + r by Division(1, a = 7, b = 2)
+
+# The same instance with its witnesses plugged in: q = 3 and r = 1.
 example: prove: 7 = 2 * 3 + 1 && 1 < 2 && (0 < 1 || 0 = 1)
 proof:
   1. 0 < 1 by arith
