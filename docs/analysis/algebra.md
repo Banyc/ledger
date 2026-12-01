@@ -15,6 +15,8 @@ checked ledger proof, and which do not.
 | Euclidean step: `gcd(a,b)=gcd(b,r)` when `a=bq+r` | `std/int/euclid.ledger`, `Is_gcd_shift`, `Is_gcd_unshift` |
 | Lemma 1.18: an irreducible `p` not dividing `b` is coprime to `b` | `std/int/prime.ledger`, `Irreducible_coprime` |
 | Theorem 1.21: `p != 0` prime iff irreducible | `std/int/prime.ledger`, `Prime_iff_irreducible` |
+| `0` is prime | `std/int/prime.ledger`, `Zero_is_prime` |
+| Lemma 1.2: `b|a` and `a != 0` imply `|b| <= |a|` | `std/int/absolute.ledger`, `Divisor_le_abs` |
 | products: nonnegative, signs, units, zero, cancellation | `std/int/order.ledger`, `Product_nonneg` through `Cancel` |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
 | `+` and `*` are well defined on classes | `std/int/modular.ledger`, `Congruent_add`, `Congruent_mul` |
@@ -25,9 +27,6 @@ checked ledger proof, and which do not.
 
 ## Not in `std/`
 
-- **Lemma 1.2**, `b|a` and `a != 0` imply `|b| <= |a|`. The statement is
-  expressible once absolute value is defined, but `std/` has no absolute-value
-  lemmas yet.
 - **The fundamental theorem of arithmetic.** Its finite product
   `n = q_1 * ... * q_r` and the uniqueness-up-to-reordering clause need a
   sequence or a finite-product term. The surface has neither, so the theorem

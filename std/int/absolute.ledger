@@ -1,0 +1,265 @@
+use crate::int::division::Nonneg;
+use crate::int::gcd::Divides;
+use crate::int::order::Nonzero_sign;
+use crate::int::order::Product_neg;
+use crate::int::order::Product_neg_neg;
+use crate::int::order::Product_nonneg;
+use crate::int::order::Product_one;
+use crate::int::order::Product_pos;
+use crate::logic::excluded_middle::Excluded_middle;
+
+def Abs(a, r) = (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r)
+
+def Abs_le(a, b) = some x in Z: some y in Z: Abs(a, x) && Abs(b, y) && (x < y || x = y)
+
+lemma Abs_pos(a):
+  given 1: 0 < a
+  prove: Abs(a, a)
+  proof:
+    2. a = a by eq_refl
+    3. 0 < a && a = a by and_intro(1, 2)
+    4. (0 < a && a = a) || (a < 0 && a = 0 - a) by or_intro_l(3)
+    5. Abs(a, a) by or_intro_l(4)
+
+lemma Abs_neg(a):
+  given 1: a < 0
+  prove: Abs(a, 0 - a)
+  proof:
+    2. 0 - a = 0 - a by eq_refl
+    3. a < 0 && 0 - a = 0 - a by and_intro(1, 2)
+    4. (0 < a && 0 - a = a) || (a < 0 && 0 - a = 0 - a) by or_intro_r(3)
+    5. Abs(a, 0 - a) by or_intro_l(4)
+
+lemma Abs_zero(a):
+  given 1: 0 = a
+  prove: Abs(a, 0)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. 0 = a && 0 = 0 by and_intro(1, 2)
+    4. Abs(a, 0) by or_intro_r(3)
+
+lemma Abs_exists(a):
+  prove: some r in Z: Abs(a, r)
+  proof:
+    1. 0 < a || !(0 < a) by Excluded_middle(P = 0 < a, x = a)
+    2. some r in Z: Abs(a, r) by or_elim(1)
+      3. 0 < a by suppose(1)
+      4. a in Z by z_in
+      5. Abs(a, a) by Abs_pos(3)
+      6. some r in Z: Abs(a, r) by some_intro(4, 5) [a]
+      end
+      7. !(0 < a) by suppose(1)
+      8. a < 0 || a = 0 by arith(7)
+      9. some r in Z: Abs(a, r) by or_elim(8)
+        10. a < 0 by suppose(8)
+        11. 0 - a in Z by z_in
+        12. Abs(a, 0 - a) by Abs_neg(10)
+        13. some r in Z: Abs(a, r) by some_intro(11, 12) [0 - a]
+        end
+        14. a = 0 by suppose(8)
+        15. 0 = a by ring(14)
+        16. 0 in Z by z_in
+        17. Abs(a, 0) by Abs_zero(15)
+        18. some r in Z: Abs(a, r) by some_intro(16, 17) [0]
+        end
+      end
+
+lemma Abs_nonneg(a, r):
+  given 1: Abs(a, r)
+  prove: r in Nonneg
+  proof:
+    2. (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r) by hypothesis(1)
+    3. (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r) by hypothesis(1)
+    4. r in Nonneg by or_elim(3)
+      5. (0 < a && r = a) || (a < 0 && r = 0 - a) by suppose(3)
+      6. r in Nonneg by or_elim(5)
+        7. 0 < a && r = a by suppose(5)
+        8. 0 < a by and_elim_l(7)
+        9. r = a by and_elim_r(7)
+        10. 0 < r by ring(8, 9)
+        11. r in Z by z_in
+        12. 0 < r || 0 = r by or_intro_l(10)
+        13. r in Nonneg by comprehend_in(11, 12)
+        end
+        14. a < 0 && r = 0 - a by suppose(5)
+        15. a < 0 by and_elim_l(14)
+        16. r = 0 - a by and_elim_r(14)
+        17. 0 < r by ring(15, 16)
+        18. r in Z by z_in
+        19. 0 < r || 0 = r by or_intro_l(17)
+        20. r in Nonneg by comprehend_in(18, 19)
+        end
+      end
+      21. 0 = a && 0 = r by suppose(3)
+      22. 0 = r by and_elim_r(21)
+      23. r in Z by z_in
+      24. 0 < r || 0 = r by or_intro_r(22)
+      25. r in Nonneg by comprehend_in(23, 24)
+      end
+
+lemma Abs_pos_value(a, r):
+  given 1: Abs(a, r)
+  given 2: 0 < a
+  prove: r = a
+  proof:
+    3. r = a by or_elim(1)
+      4. (0 < a && r = a) || (a < 0 && r = 0 - a) by suppose(1)
+      5. r = a by or_elim(4)
+        6. 0 < a && r = a by suppose(4)
+        7. r = a by and_elim_r(6)
+        end
+        8. a < 0 && r = 0 - a by suppose(4)
+        9. a < 0 by and_elim_l(8)
+        10. false by arith(2, 9)
+        11. r = a by ex_falso(10)
+        end
+      end
+      12. 0 = a && 0 = r by suppose(1)
+      13. 0 = a by and_elim_l(12)
+      14. false by arith(2, 13)
+      15. r = a by ex_falso(14)
+      end
+
+lemma Abs_neg_value(a, r):
+  given 1: Abs(a, r)
+  given 2: a < 0
+  prove: r = 0 - a
+  proof:
+    3. r = 0 - a by or_elim(1)
+      4. (0 < a && r = a) || (a < 0 && r = 0 - a) by suppose(1)
+      5. r = 0 - a by or_elim(4)
+        6. 0 < a && r = a by suppose(4)
+        7. 0 < a by and_elim_l(6)
+        8. false by arith(2, 7)
+        9. r = 0 - a by ex_falso(8)
+        end
+        10. a < 0 && r = 0 - a by suppose(4)
+        11. r = 0 - a by and_elim_r(10)
+        end
+      end
+      12. 0 = a && 0 = r by suppose(1)
+      13. 0 = a by and_elim_l(12)
+      14. false by arith(2, 13)
+      15. r = 0 - a by ex_falso(14)
+      end
+
+lemma Abs_le_mul(r, t):
+  given 1: 0 < r
+  given 2: 0 < t
+  prove: r < r * t || r = r * t
+  proof:
+    3. r in Z by z_in
+    4. 0 < r || 0 = r by or_intro_l(1)
+    5. r in Nonneg by comprehend_in(3, 4)
+    6. 0 < t - 1 || 0 = t - 1 by arith(2)
+    7. t - 1 in Z by z_in
+    8. t - 1 in Nonneg by comprehend_in(7, 6)
+    9. r * (t - 1) in Nonneg by Product_nonneg(5, 8, a = r, b = t - 1)
+    10. r * (t - 1) in Z && (0 < r * (t - 1) || 0 = r * (t - 1)) by comprehend_out(9)
+    11. 0 < r * (t - 1) || 0 = r * (t - 1) by and_elim_r(10)
+    12. r * t = r + r * (t - 1) by ring
+    13. r < r * t || r = r * t by or_elim(11)
+      14. 0 < r * (t - 1) by suppose(11)
+      15. r < r * t by ring(12, 14)
+      16. r < r * t || r = r * t by or_intro_l(15)
+      end
+      17. 0 = r * (t - 1) by suppose(11)
+      18. r = r * t by ring(12, 17)
+      19. r < r * t || r = r * t by or_intro_r(18)
+      end
+
+lemma Divisor_le_abs(a, b):
+  given 1: Divides(b, a)
+  given 2: !(a = 0)
+  prove: Abs_le(b, a)
+  proof:
+    3. Abs_le(b, a) by some_elim(1)
+      4. k in Z && a = b * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. a = b * k by and_elim_r(4)
+      7. !(k = 0) by not_intro
+        8. k = 0 by suppose
+        9. a = b * 0 by eq_subst(8, 6)
+        10. a = 0 by ring(9)
+        11. false by not_elim(10, 2)
+        end
+      12. !(b = 0) by not_intro
+        13. b = 0 by suppose
+        14. a = 0 * k by eq_subst(13, 6)
+        15. a = 0 by ring(14)
+        16. false by not_elim(15, 2)
+        end
+      17. 0 < b || b < 0 by Nonzero_sign(12, a = b)
+      18. Abs_le(b, a) by or_elim(17)
+        19. 0 < b by suppose(17)
+        20. 0 < k || k < 0 by Nonzero_sign(7, a = k)
+        21. Abs_le(b, a) by or_elim(20)
+          22. 0 < k by suppose(20)
+          23. 0 < b * k by Product_pos(19, 22, a = b, b = k)
+          24. 0 < a by ring(23, 6)
+          25. Abs(b, b) by Abs_pos(19, a = b)
+          26. Abs(a, a) by Abs_pos(24)
+          27. b < b * k || b = b * k by Abs_le_mul(19, 22, r = b, t = k)
+          28. b * k = a by ring(6)
+          29. b < a || b = a by eq_subst(28, 27)
+          30. b in Z by z_in
+          31. a in Z by z_in
+          32. Abs(b, b) && Abs(a, a) by and_intro(25, 26)
+          33. Abs(b, b) && Abs(a, a) && (b < a || b = a) by and_intro(32, 29)
+          34. some y in Z: Abs(b, b) && Abs(a, y) && (b < y || b = y) by some_intro(31, 33) [a]
+          35. Abs_le(b, a) by some_intro(30, 34) [b]
+          end
+          36. k < 0 by suppose(20)
+          37. 0 < 0 - k by ring(36)
+          38. 0 < b * (0 - k) by Product_pos(19, 37, a = b, b = 0 - k)
+          39. a = 0 - b * (0 - k) by ring(6)
+          40. a < 0 by ring(38, 39)
+          41. Abs(b, b) by Abs_pos(19, a = b)
+          42. Abs(a, 0 - a) by Abs_neg(40)
+          43. b < b * (0 - k) || b = b * (0 - k) by Abs_le_mul(19, 37, r = b, t = 0 - k)
+          44. b * (0 - k) = 0 - a by ring(6)
+          45. b < 0 - a || b = 0 - a by eq_subst(44, 43)
+          46. b in Z by z_in
+          47. 0 - a in Z by z_in
+          48. Abs(b, b) && Abs(a, 0 - a) by and_intro(41, 42)
+          49. Abs(b, b) && Abs(a, 0 - a) && (b < 0 - a || b = 0 - a) by and_intro(48, 45)
+          50. some y in Z: Abs(b, b) && Abs(a, y) && (b < y || b = y) by some_intro(47, 49) [0 - a]
+          51. Abs_le(b, a) by some_intro(46, 50) [b]
+          end
+        end
+        52. b < 0 by suppose(17)
+        53. 0 < 0 - b by ring(52)
+        54. Abs(b, 0 - b) by Abs_neg(52, a = b)
+        55. 0 < k || k < 0 by Nonzero_sign(7, a = k)
+        56. Abs_le(b, a) by or_elim(55)
+          57. 0 < k by suppose(55)
+          58. k * b < 0 by Product_neg(57, 52, a = k, b = b)
+          59. a < 0 by ring(58, 6)
+          60. Abs(a, 0 - a) by Abs_neg(59)
+          61. 0 - b < (0 - b) * k || 0 - b = (0 - b) * k by Abs_le_mul(53, 57, r = 0 - b, t = k)
+          62. (0 - b) * k = 0 - a by ring(6)
+          63. 0 - b < 0 - a || 0 - b = 0 - a by eq_subst(62, 61)
+          64. 0 - b in Z by z_in
+          65. 0 - a in Z by z_in
+          66. Abs(b, 0 - b) && Abs(a, 0 - a) by and_intro(54, 60)
+          67. Abs(b, 0 - b) && Abs(a, 0 - a) && (0 - b < 0 - a || 0 - b = 0 - a) by and_intro(66, 63)
+          68. some y in Z: Abs(b, 0 - b) && Abs(a, y) && (0 - b < y || 0 - b = y) by some_intro(65, 67) [0 - a]
+          69. Abs_le(b, a) by some_intro(64, 68) [0 - b]
+          end
+          70. k < 0 by suppose(55)
+          71. 0 < 0 - k by ring(70)
+          72. 0 < b * k by Product_neg_neg(52, 70, a = b, b = k)
+          73. 0 < a by ring(72, 6)
+          74. Abs(a, a) by Abs_pos(73)
+          75. 0 - b < (0 - b) * (0 - k) || 0 - b = (0 - b) * (0 - k) by Abs_le_mul(53, 71, r = 0 - b, t = 0 - k)
+          76. (0 - b) * (0 - k) = a by ring(6)
+          77. 0 - b < a || 0 - b = a by eq_subst(76, 75)
+          78. 0 - b in Z by z_in
+          79. a in Z by z_in
+          80. Abs(b, 0 - b) && Abs(a, a) by and_intro(54, 74)
+          81. Abs(b, 0 - b) && Abs(a, a) && (0 - b < a || 0 - b = a) by and_intro(80, 77)
+          82. some y in Z: Abs(b, 0 - b) && Abs(a, y) && (0 - b < y || 0 - b = y) by some_intro(79, 81) [a]
+          83. Abs_le(b, a) by some_intro(78, 82) [0 - b]
+          end
+        end
+      end

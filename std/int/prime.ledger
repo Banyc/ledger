@@ -2,6 +2,7 @@ use crate::int::gcd::Divides;
 use crate::int::euclid::Euclid;
 use crate::int::order::Cancel;
 use crate::int::order::Product_one;
+use crate::int::order::Product_zero;
 use crate::int::gcd::Is_gcd;
 
 def Irreducible(p) =
@@ -238,3 +239,45 @@ lemma Prime_iff_irreducible(p):
       7. Prime(p) by Irreducible_imp_Prime(6, p = p)
       end
     8. (Prime(p) => Irreducible(p)) && (Irreducible(p) => Prime(p)) by and_intro(2, 5)
+
+lemma Zero_is_prime:
+  prove: Prime(0)
+  proof:
+    1. !(0 = 1) by not_intro
+      2. 0 = 1 by suppose
+      3. false by ring(2)
+      end
+    4. !(0 = 0 - 1) by not_intro
+      5. 0 = 0 - 1 by suppose
+      6. false by ring(5)
+      end
+    7. !(0 = 1) && !(0 = 0 - 1) by and_intro(1, 4)
+    8. all b in Z: all c in Z: Divides(0, b * c) => Divides(0, b) || Divides(0, c) by all_intro
+      9. b in Z by intro
+      10. all c in Z: Divides(0, b * c) => Divides(0, b) || Divides(0, c) by all_intro
+        11. c in Z by intro
+        12. Divides(0, b * c) => Divides(0, b) || Divides(0, c) by imply_intro
+          13. Divides(0, b * c) by suppose
+          14. Divides(0, b) || Divides(0, c) by some_elim(13)
+            15. k in Z && b * c = 0 * k by witness(13)
+            16. b * c = 0 * k by and_elim_r(15)
+            17. b * c = 0 by ring(16)
+            18. b = 0 || c = 0 by Product_zero(17, a = b, b = c)
+            19. Divides(0, b) || Divides(0, c) by or_elim(18)
+              20. b = 0 by suppose(18)
+              21. 0 in Z by z_in
+              22. b = 0 * 0 by ring(20)
+              23. Divides(0, b) by some_intro(21, 22) [0]
+              24. Divides(0, b) || Divides(0, c) by or_intro_l(23)
+              end
+              25. c = 0 by suppose(18)
+              26. 0 in Z by z_in
+              27. c = 0 * 0 by ring(25)
+              28. Divides(0, c) by some_intro(26, 27) [0]
+              29. Divides(0, b) || Divides(0, c) by or_intro_r(28)
+              end
+            end
+          end
+        end
+      end
+    30. Prime(0) by and_intro(7, 8)
