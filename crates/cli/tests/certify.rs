@@ -51,7 +51,7 @@ fn fixture(path: &str) -> String {
 
 /// The group toy tree: a carrier Lean names, two operations on it, and the three laws it imports.
 fn structural() -> String {
-    fixture("tests/structure/std/mathlib/structural.ledger")
+    harness::tree("structure/std/mathlib/structural.ledger")
 }
 
 /// The three counts a file's line carries, whatever the names above it.
