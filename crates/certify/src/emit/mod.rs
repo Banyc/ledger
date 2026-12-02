@@ -1080,8 +1080,8 @@ mod tests {
         }
     }
 
-    /// A membership in a power set is the two directions of `Set.mem_powerset_iff`: the `all` a
-    /// subset writes is the `⊆` the fact carries.
+    /// A membership in a power set is the two directions of `Set.mem_powerset_iff`, which takes the
+    /// two sets explicitly: the `all` a subset writes is the `⊆` the fact carries.
     #[test]
     fn a_power_set_membership_reads_as_a_subset() {
         let subset = || {
@@ -1121,8 +1121,8 @@ mod tests {
             };
             let text = traced(&lemma);
             let tactic = match rule {
-                Rule::PowerSetIn => "exact Set.mem_powerset_iff.mpr h1",
-                _ => "exact Set.mem_powerset_iff.mp h1",
+                Rule::PowerSetIn => "exact (Set.mem_powerset_iff _ _).mpr h1",
+                _ => "exact (Set.mem_powerset_iff _ _).mp h1",
             };
             assert!(text.contains(tactic), "{tactic}: {text}");
         }
