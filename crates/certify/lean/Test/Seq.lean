@@ -547,10 +547,6 @@ private theorem mem_hits {xs : List Int} {p : Int} {k : Int} :
     refine List.mem_map.mpr ⟨m, mem_hitNats.mpr ⟨hlt, ?_⟩, rfl⟩
     rw [List.getElem?_eq_getElem hlt, ← nth_ofNat_eq_getElem xs m hlt, hread]
 
-/-- A `Nat` index below a list's length is an integer index in the list's range. -/
-private theorem ofNat_mem_length_range {ys : List Int} {i : Nat} (h : i < ys.length) :
-    (Int.ofNat i) ∈ Ledger.Range (Ledger.length ys) := ofNat_mem_range h
-
 /-- Distinct positions of a list with no repeats read distinct values. -/
 private theorem eq_of_nth_eq {ys : List Int} (h : ys.Nodup) {k j : Int}
     (hk : k ∈ Ledger.Range (Ledger.length ys))
@@ -583,10 +579,10 @@ private theorem count_length {xs : List Int} {p c : Int} (h : Count xs p c) :
     intro i j hij
     have hi : (Int.ofNat i.val) ∈ Ledger.Range c := by
       rw [← hlen]
-      exact ofNat_mem_length_range i.isLt
+      exact ofNat_mem_range i.isLt
     have hj : (Int.ofNat j.val) ∈ Ledger.Range c := by
       rw [← hlen]
-      exact ofNat_mem_length_range j.isLt
+      exact ofNat_mem_range j.isLt
     have he : Ledger.nth ys (Int.ofNat i.val) = Ledger.nth ys (Int.ofNat j.val) := by
       rw [nth_ofNat_eq_getElem ys i.val i.isLt, nth_ofNat_eq_getElem ys j.val j.isLt]
       exact hij
@@ -599,7 +595,7 @@ private theorem count_length {xs : List Int} {p c : Int} (h : Count xs p c) :
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
       have hk : (Int.ofNat i) ∈ Ledger.Range c := by
         rw [← hlen]
-        exact ofNat_mem_length_range hi
+        exact ofNat_mem_range hi
       have hnth : Ledger.nth ys (Int.ofNat i) = ys[i] := nth_ofNat_eq_getElem ys i hi
       have hHits := hmem _ hk
       rw [hnth] at hHits
@@ -639,7 +635,7 @@ theorem Count_iff (xs : List Int) (p c : Int) :
       obtain ⟨i, hi, hix⟩ := List.mem_iff_getElem.mp hx'
       refine ⟨(Int.ofNat i), ?_, ?_⟩
       · rw [← hc]
-        exact ofNat_mem_length_range hi
+        exact ofNat_mem_range hi
       · show Ledger.nth (hits xs p) (Int.ofNat i) = x
         rw [nth_ofNat_eq_getElem (hits xs p) i hi, hix]
     · intro k hk j hj hkj
