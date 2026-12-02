@@ -93,3 +93,27 @@ lemma Every_sequence_is_itself:
         end
       end
     9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = xs = xs)
+
+lemma The_least_element(A, t):
+  given 1: t in A
+  given 2: all v in A: 0 < v || 0 = v
+  prove: some b in A: all n in A: b < n || b = n
+  proof:
+    3. some b in A: all n in A: b < n || b = n by well_ordering(1, 2) [A]
+
+lemma An_integer_constraint(a):
+  given 1: a = 1
+  prove: a = 1 + 0
+  proof:
+    2. a = 1 + 0 by arith(1)
+
+lemma A_rational_constraint(a):
+  given 1: a = 1/2
+  prove: a + a = 1
+  proof:
+    2. a + a = 1 by rat_arith(1)
+
+lemma A_polynomial_identity(a, b):
+  prove: a = b * 0 + a
+  proof:
+    1. a = b * 0 + a by ring

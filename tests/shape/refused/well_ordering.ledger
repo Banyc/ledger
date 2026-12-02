@@ -1,0 +1,9 @@
+# `well_ordering` reads a set, an element of it, and a floor, all of the set it concludes over. `t`
+# is in `A` and the floor ranges over `A`, so nothing is known of `B`'s least element.
+
+lemma The_wrong_set(A, B, t):
+  given 1: t in A
+  given 2: all v in A: 0 < v || 0 = v
+  prove: some b in B: all n in B: b < n || b = n
+  proof:
+    3. some b in B: all n in B: b < n || b = n by well_ordering(1, 2) [B]

@@ -722,8 +722,9 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 11] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 15] = [
     ("all_elim", "the instance's membership", Layer::Lean),
+    ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
     ("comprehend_out", "comprehend_out needs", Layer::Lean),
     ("empty_elim", "empty_elim needs", Layer::Lean),
@@ -734,8 +735,11 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 11] = [
     ),
     ("power_set_in", "every member of the subset", Layer::Lean),
     ("power_set_out", "every member of the subset", Layer::Lean),
+    ("rat_arith", "rat_arith does not decide", Layer::Lean),
+    ("ring", "ring does not decide", Layer::Lean),
     ("seq_induction", "the step's hypothesis", Layer::Lean),
     ("set_ext", "the equality of the two sets", Layer::Lean),
+    ("well_ordering", "takes an element of", Layer::Lean),
     ("some_intro", "the witness is in the set", Layer::Lean),
     ("z_in", "z_in concludes", Layer::Lean),
 ];

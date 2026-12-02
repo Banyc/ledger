@@ -1,0 +1,8 @@
+# `rat_arith` reads one rational variable's linear constraint and decides it. `a = 1/2` and
+# `a = 1/3` are two values, so the goal does not follow from the premise.
+
+lemma A_false_rational_constraint(a):
+  given 1: a = 1/2
+  prove: a = 1/3
+  proof:
+    2. a = 1/3 by rat_arith(1)

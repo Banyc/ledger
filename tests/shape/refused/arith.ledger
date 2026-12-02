@@ -1,0 +1,8 @@
+# `arith` reads one integer variable's linear constraint and decides it. `a = 1` and `a = 2` are
+# two values, so the goal does not follow from the premise.
+
+lemma A_false_constraint(a):
+  given 1: a = 1
+  prove: a = 2
+  proof:
+    2. a = 2 by arith(1)
