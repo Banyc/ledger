@@ -247,8 +247,8 @@ impl<'a> Ctx<'a> {
             }
             Term::Power(inner) => {
                 let element = self.element(&at)?;
-                let inner = self.term(inner, &Sort::Set(Box::new(element)))?;
-                format!("𝒫 {}", inner)
+                let inner = self.term(inner, &element)?;
+                format!("𝒫 {inner}")
             }
             Term::Seq(name) => {
                 let element = Sort::Seq(Box::new(sort_name(name)?));
@@ -734,6 +734,19 @@ mod tests {
                 &[("x", int())]
             ),
             "x ∈ (∅ : Set ℤ)"
+        );
+    }
+
+    /// `power_set(a)` is Lean's `𝒫 a`, and `a` fills that argument's own sort: under `𝒫` the empty
+    /// set is a set of the element type and not a set of sets, so Lean's `𝒫` reads it.
+    #[test]
+    fn a_power_set_writes_its_argument_at_the_argument_sort() {
+        let statement = Formula::Atom(Atom::In(var("xs"), Term::Power(Term::Empty.boxed())));
+        let scope = [("xs", set(Sort::Var(0)))];
+        let rendered = text(&statement, &scope);
+        assert!(
+            rendered.ends_with("𝒫 (∅ : Set α0)"),
+            "the power set's argument is not at its own sort: {rendered}"
         );
     }
 
