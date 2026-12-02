@@ -1079,8 +1079,8 @@ mod tests {
     use std::path::Path;
 
     use ast::{
-        Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param, Proof,
-        Ratio, Ref, Rule, SortName, Step, Term,
+        Atom, Bind, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque,
+        Param, Proof, Ratio, Ref, Rule, SortName, Step, Term,
     };
 
     use super::check_file;
@@ -1149,6 +1149,53 @@ mod tests {
             .into_iter()
             .map(|report| report.result)
             .collect()
+    }
+
+    /// `z_in` concludes membership in the constant of the term's sort, and the power set of the
+    /// empty set is not one: `Z in power_set(Nothing)` is well sorted and false, so the rule must
+    /// refuse it while the constant of the sort `Set Int` is `power_set(Z)`, which it reaches.
+    #[test]
+    fn z_in_refuses_a_power_set_that_is_not_the_constant_of_a_sort() {
+        let nothing = Decl::Def(Def {
+            name: "Nothing".to_owned(),
+            params: Vec::new(),
+            body: Body::Term(Term::Comprehend(Box::new(Bind {
+                var: "x".to_owned(),
+                set: Term::Ints,
+                body: Formula::falsum().boxed(),
+            }))),
+        });
+        let proper = inside(
+            Term::Ints,
+            Term::Power(Term::Var("Nothing".to_owned()).boxed()),
+        );
+        let whole = inside(Term::Ints, Term::Power(Term::Ints.boxed()));
+        for (name, statement, expected) in [
+            ("The_empty_power_set_is_proper", proper, false),
+            ("The_power_set_of_Z_is_whole", whole, true),
+        ] {
+            let lemma = Decl::Lemma(Lemma {
+                name: name.to_owned(),
+                params: Vec::new(),
+                given: Vec::new(),
+                prove: statement.clone(),
+                body: LemmaBody::Proof(Proof {
+                    locals: Vec::new(),
+                    steps: vec![Step {
+                        number: 1,
+                        statement,
+                        justification: Justification::Rule {
+                            rule: Rule::ZIn,
+                            refs: Vec::new(),
+                            terms: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    }],
+                }),
+            });
+            let result = check(&[nothing.clone(), lemma]).remove(1);
+            assert_eq!(result.is_ok(), expected, "{name}: {result:?}");
+        }
     }
 
     fn refusal(declaration: Decl) -> String {

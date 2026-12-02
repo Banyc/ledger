@@ -63,18 +63,28 @@ pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 }
 
 /// Every term is in the set constant of its own sort — `t in Z`, `t in Rat`, `t in Real`,
-/// `t in Complex`, `t in Any`, `t in Seq T`, `t in Group` — and in any `power_set(s)`, since
-/// `well_sorted` has already unified the element's sort with the constant's.
+/// `t in Complex`, `t in Any`, `t in Seq T`, `t in Group` — and in the power set of one, which is
+/// the constant of `Set T`. `well_sorted` has unified the element's sort with the constant's.
 pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let Formula::Atom(Atom::In(_, set)) = statement else {
         return Err(
             "z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned(),
         );
     };
-    if is_sort_constant(set) || matches!(set, Term::Power(_)) {
+    if is_set_constant(set) {
         return Ok(());
     }
     Err("z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned())
+}
+
+/// Whether a term is the set constant a sort names: the constant `is_sort_constant` reads, or the
+/// power set of one, since `power_set` of a whole universe is again a whole universe. Any other
+/// power set is a proper subset of one, and holds only what the sort does not give away.
+fn is_set_constant(term: &Term) -> bool {
+    match term {
+        Term::Power(inner) => is_set_constant(inner),
+        other => is_sort_constant(other),
+    }
 }
 
 /// Whether a term is the set constant a sort names: the four number sets, `Any`, a sequence sort's
@@ -95,7 +105,7 @@ fn is_sort_constant(term: &Term) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use ast::{Atom, Formula, Rule, Term};
+    use ast::{Atom, Formula, Rule, SortName, Term};
 
     use crate::env::Env;
     use crate::rules::{Facts, check};
@@ -145,9 +155,29 @@ mod tests {
                 "z_in concluded `a in {other}`"
             );
         }
-        for inner in [Term::Ints, Term::Opaque("Group".to_owned())] {
+    }
+
+    /// The power set of a set constant is the constant of the sort `Set T`, so it holds every
+    /// term of its element sort; the power set of anything else is a proper subset and holds only
+    /// what the sort does not give away, so it is refused.
+    #[test]
+    fn z_in_reaches_the_power_set_of_a_constant_and_no_other_power_set() {
+        for inner in [
+            Term::Ints,
+            Term::Seq(Box::new(SortName::Int)),
+            Term::Opaque("Group".to_owned()),
+            Term::Power(Term::Ints.boxed()),
+        ] {
             let set = Term::Power(inner.boxed());
             assert!(holds(set.clone()).is_ok(), "z_in refused `a in {set}`");
+        }
+        for inner in [
+            Term::Empty,
+            Term::Var("Group".to_owned()),
+            Term::Inter(Term::Ints.boxed(), Term::Ints.boxed()),
+        ] {
+            let set = Term::Power(inner.boxed());
+            assert!(holds(set.clone()).is_err(), "z_in concluded `a in {set}`");
         }
     }
 }
