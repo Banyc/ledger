@@ -251,7 +251,6 @@ fn lemma_text_of(
         .chain(
             ctx.collected_inhabited()
                 .iter()
-                .filter(|index| ctx.collected_types().contains(index))
                 .map(|index| format!("[Inhabited α{index}]")),
         )
         .collect();

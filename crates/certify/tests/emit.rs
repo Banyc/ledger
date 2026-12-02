@@ -115,6 +115,24 @@ fn a_value_parameter_at_an_unresolved_sort_is_a_type_parameter() {
 }
 
 #[test]
+fn a_sequence_nth_reads_is_the_type_parameter_with_its_inhabited_instance() {
+    let scratch = Scratch::new("inhabited");
+    let file = scratch.write(
+        "nth.ledger",
+        "lemma Same(xs):\n  prove: nth(xs, 0) = nth(xs, 0)\n  proof:\n    1. nth(xs, 0) = nth(xs, 0) by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("nth.lean"));
+    // `Ledger.nth` is total through `default`, so the element sort it reads needs `Inhabited`; the
+    // type parameter is the one the sequence's own binder names.
+    assert!(
+        text.contains("theorem Same {α4 : Type} [Inhabited α4] (xs : List α4)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_lemma_the_schedule_drops_is_refused_rather_than_left_out() {
     let scratch = Scratch::new("cycle");
     let file = scratch.write(

@@ -32,9 +32,8 @@ impl Decl {
 }
 
 /// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque
-/// sort: a signature may carry one, and nothing about the kind check changes. `Opaque` names a
-/// declared one by its own name. `Seq` is the finite-sequence family, and `Set` the family of sets
-/// of one element sort; both nest.
+/// sort, which the kind check treats like any other, and `Opaque` a declared one. `Seq` and `Set`
+/// are the sequence and set families of one element sort, and both nest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SortName {
     Int,

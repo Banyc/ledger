@@ -27,6 +27,30 @@ pub struct Facts<'a> {
     sorts: &'a Sorts,
 }
 
+impl<'a> Facts<'a> {
+    /// The facts one citation supplies: the rule, the statements and terms it names, the schema
+    /// arguments it supplies, and the elaboration a substituted instance is read back through.
+    pub fn new(
+        rule: Rule,
+        refs: &'a [Formula],
+        terms: &'a [Term],
+        arguments: &'a [Argument],
+        env: &'a crate::env::Env,
+        scope: &'a Scope,
+        sorts: &'a Sorts,
+    ) -> Facts<'a> {
+        Facts {
+            rule,
+            refs,
+            terms,
+            arguments,
+            env,
+            scope,
+            sorts,
+        }
+    }
+}
+
 impl Facts<'_> {
     /// The statement at `index` of the citation.
     pub fn reference(&self, index: usize) -> Result<&Formula, String> {
@@ -82,55 +106,38 @@ pub fn arguments_refused(rule: Rule, count: usize) -> String {
 }
 
 /// Whether the statement follows from the premises, under the named rule.
-#[allow(clippy::too_many_arguments)]
-pub fn check(
-    rule: Rule,
-    refs: &[Formula],
-    terms: &[Term],
-    arguments: &[Argument],
-    statement: &Formula,
-    env: &crate::env::Env,
-    scope: &Scope,
-    sorts: &Sorts,
-) -> Result<(), String> {
-    let facts = Facts {
-        rule,
-        refs,
-        terms,
-        arguments,
-        env,
-        scope,
-        sorts,
-    };
+pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let rule = facts.rule;
+    let arguments = facts.arguments;
     if !arguments.is_empty() && !rule.takes_arguments() {
         return Err(arguments_refused(rule, arguments.len()));
     }
     match rule {
-        Rule::Hypothesis => structure::hypothesis(&facts, statement),
-        Rule::Duality => structure::duality(&facts, statement),
-        Rule::Classical => structure::classical(&facts, statement),
-        Rule::ExFalso => structure::ex_falso(&facts, statement),
-        Rule::ModusPonens => connectives::modus_ponens(&facts, statement),
-        Rule::AndIntro => connectives::and_intro(&facts, statement),
-        Rule::AndElimL => connectives::and_elim_l(&facts, statement),
-        Rule::AndElimR => connectives::and_elim_r(&facts, statement),
-        Rule::OrIntroL => connectives::or_intro_l(&facts, statement),
-        Rule::OrIntroR => connectives::or_intro_r(&facts, statement),
-        Rule::NotElim => connectives::not_elim(&facts, statement),
-        Rule::AllElim => quantifiers::all_elim(&facts, statement),
-        Rule::SomeIntro => quantifiers::some_intro(&facts, statement),
-        Rule::EqRefl => equality::eq_refl(&facts, statement),
-        Rule::EqSubst => equality::eq_subst(&facts, statement),
-        Rule::SetExt => equality::set_ext(&facts, statement),
-        Rule::ComprehendIn => sets::comprehend_in(&facts, statement),
-        Rule::ComprehendOut => sets::comprehend_out(&facts, statement),
-        Rule::EmptyElim => sets::empty_elim(&facts, statement),
-        Rule::ZIn => sets::z_in(&facts, statement),
-        Rule::Arith => arithmetic::arith(&facts, statement),
-        Rule::RatArith => arithmetic::rat_arith(&facts, statement),
-        Rule::Ring => arithmetic::ring(&facts, statement),
-        Rule::WellOrdering => order::well_ordering(&facts, statement),
-        Rule::SeqInduction => sequence::seq_induction(&facts, statement),
+        Rule::Hypothesis => structure::hypothesis(facts, statement),
+        Rule::Duality => structure::duality(facts, statement),
+        Rule::Classical => structure::classical(facts, statement),
+        Rule::ExFalso => structure::ex_falso(facts, statement),
+        Rule::ModusPonens => connectives::modus_ponens(facts, statement),
+        Rule::AndIntro => connectives::and_intro(facts, statement),
+        Rule::AndElimL => connectives::and_elim_l(facts, statement),
+        Rule::AndElimR => connectives::and_elim_r(facts, statement),
+        Rule::OrIntroL => connectives::or_intro_l(facts, statement),
+        Rule::OrIntroR => connectives::or_intro_r(facts, statement),
+        Rule::NotElim => connectives::not_elim(facts, statement),
+        Rule::AllElim => quantifiers::all_elim(facts, statement),
+        Rule::SomeIntro => quantifiers::some_intro(facts, statement),
+        Rule::EqRefl => equality::eq_refl(facts, statement),
+        Rule::EqSubst => equality::eq_subst(facts, statement),
+        Rule::SetExt => equality::set_ext(facts, statement),
+        Rule::ComprehendIn => sets::comprehend_in(facts, statement),
+        Rule::ComprehendOut => sets::comprehend_out(facts, statement),
+        Rule::EmptyElim => sets::empty_elim(facts, statement),
+        Rule::ZIn => sets::z_in(facts, statement),
+        Rule::Arith => arithmetic::arith(facts, statement),
+        Rule::RatArith => arithmetic::rat_arith(facts, statement),
+        Rule::Ring => arithmetic::ring(facts, statement),
+        Rule::WellOrdering => order::well_ordering(facts, statement),
+        Rule::SeqInduction => sequence::seq_induction(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

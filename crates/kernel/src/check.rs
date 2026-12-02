@@ -186,13 +186,9 @@ struct Opening<'a> {
     conclusion: Formula,
 }
 
-/// Bind what a file's `use` lines name: the declaration stands in as the file that holds it
-/// declared it, so a symbol stays trusted, an import stays attributed, and a definition stays a
-/// macro. The gate that admits a declaration ran in that declaration's own file.
-///
-/// A definition is a macro, and a macro's body may cite another one the same file imports, so the
-/// definitions are bound in an order their own citations decide and not the order their names sort
-/// in. A round that binds nothing reports the first refusal, which is then not about the order.
+/// Bind what a file's `use` lines name: a symbol stays trusted, an import stays attributed, and a
+/// definition stays a macro, since the gate that admits it ran in its own file. Definitions bind in
+/// the order their citations decide, not the order their names sort in.
 pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<(), String> {
     let mut definitions: Vec<&Def> = Vec::new();
     for declaration in imported {
@@ -500,14 +496,16 @@ impl Checker {
             })
             .collect::<Result<_, String>>()?;
         rules::check(
-            rule,
-            &premises,
-            &terms,
-            &arguments,
+            &rules::Facts::new(
+                rule,
+                &premises,
+                &terms,
+                &arguments,
+                &self.env,
+                &frame.scope,
+                &self.sorts,
+            ),
             statement,
-            &self.env,
-            &frame.scope,
-            &self.sorts,
         )
     }
 
