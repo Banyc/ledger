@@ -99,34 +99,47 @@ for the four statements and is out of scope here.
 The literal infinite product `2^v2 · 3^v3 · …` is not added. The finite-support
 form is equivalent and is what the note's formulas mean.
 
-Add one Lean-backed term:
+Add three Lean-backed terms:
 
 ```
 symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
+symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
+symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
 ```
 
-with `pow(a,k)` for `k >= 0` and a fixed value below `0`. Lean proves its laws;
+with `pow(a,k)` for `k >= 0` and `1` below `0`. Lean proves its laws;
 no ledger `axiom` is introduced.
 
 Then:
 
 ```
-def Valuation(p, n, e) = Pow(p,e) divides n && !(Pow(p,1+e) divides n)
-def Count(xs, p, c) = Card({k in Range(length(xs)): nth(xs,k) = p}, c)
+def Valuation(p, n, e) = Divides(Pow(p,e), n) && !Divides(Pow(p,1+e), n)
+def Count(xs, p, c) = Card(Seq Int, {k in Range(length(xs)): nth(xs,k) = p}, c)
+def Is_lcm(a, b, m) =
+  Divides(a,m) && Divides(b,m) &&
+  (all c in Z: Divides(a,c) && Divides(b,c) => Divides(m,c))
 ```
 
-with `Card` from §1. The exponent form is:
+with `Card` from §1, and `Is_lcm` the dual of the existing `Is_gcd`: the tree
+had no least-common-multiple predicate for the `lcm` formula to reuse. The
+exponent form is:
 
 ```
 all n in Z: 1 < n =>
   some xs in Seq Int:
-    product(xs) = n && All_irreducible(xs) &&
-    all p in Z: all e in Z: Valuation(p,n,e) =>
-      Count(xs,p,e) && all e2 in Z: Count(xs,p,e2) => e2 = e
+    Factorable(n, xs) &&
+    all p in Z: 1 < p && Irreducible(p) =>
+      all e in Z: Valuation(p,n,e) =>
+        Count(xs,p,e) && all e2 in Z: Count(xs,p,e2) => e2 = e
 ```
 
-The `gcd`/`lcm` formulas are the same statement with `min`/`max` of the two
-valuation relations; they are corollaries, not new surface.
+The `1 < p && Irreducible(p)` guard is load-bearing, not a convenience: at
+`p = 4`, `Valuation(4,16,2)` holds and no irreducible sequence reads `4`, so the
+unguarded form is false; at `p = -2`, `Valuation(-2,6,1)` holds, and a sequence
+of product `6` cannot read both `2` and `-2`. `std/int/factorization.ledger`
+records both counterexamples beside the statement. The `gcd`/`lcm` formulas are
+the same statement with `Min`/`Max` of the two valuation relations; each is a
+Lean-backed theorem over the same constants.
 
 ## Stages
 
