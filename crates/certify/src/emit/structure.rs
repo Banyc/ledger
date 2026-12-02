@@ -261,12 +261,19 @@ fn lemma_text_of(
         Some(number) => format!("{}\n", marker(file.path, number, 0)),
         None => String::new(),
     };
-    Ok(match proof {
-        None => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
-        Some(_) => format!(
+    Ok(match (&lemma.body, proof) {
+        (LemmaBody::Axiom, _) => {
+            format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name)
+        }
+        (LemmaBody::Import(source), _) => format!(
+            "{marker}theorem {}{header}: {conclusion} := by\n  exact {}\n\n",
+            lemma.name, source.identifier
+        ),
+        (_, Some(_)) => format!(
             "{marker}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
             lemma.name
         ),
+        (_, None) => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
     })
 }
 
