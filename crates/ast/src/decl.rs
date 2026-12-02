@@ -685,15 +685,7 @@ impl Display for Justification {
                 arguments,
             } => {
                 write!(f, "{rule}")?;
-                if arguments.is_empty() {
-                    write_refs(f, refs)?;
-                } else {
-                    let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
-                    for argument in arguments {
-                        parts.push(format!("{} = {}", argument.param, argument.value));
-                    }
-                    write!(f, "({})", parts.join(", "))?;
-                }
+                write_list(f, refs, arguments)?;
                 for term in terms {
                     write!(f, " [{term}]")?;
                 }
@@ -704,26 +696,37 @@ impl Display for Justification {
                 refs,
                 arguments,
             } => {
-                let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
-                for argument in arguments {
-                    parts.push(format!("{} = {}", argument.param, argument.value));
-                }
-                write!(f, "{lemma}({})", parts.join(", "))
+                let list = list(refs, arguments);
+                write!(f, "{lemma}({})", list.join(", "))
             }
-            Justification::Block { rule, refs, .. } => {
+            Justification::Block {
+                rule,
+                refs,
+                arguments,
+                ..
+            } => {
                 write!(f, "{rule}")?;
-                write_refs(f, refs)
+                write_list(f, refs, arguments)
             }
         }
     }
 }
 
-fn write_refs(f: &mut Formatter<'_>, refs: &[Ref]) -> fmt::Result {
-    if refs.is_empty() {
+/// The steps a justification names and the schema arguments it supplies, as one parenthesis list.
+fn list(refs: &[Ref], arguments: &[Argument]) -> Vec<String> {
+    let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
+    for argument in arguments {
+        parts.push(format!("{} = {}", argument.param, argument.value));
+    }
+    parts
+}
+
+fn write_list(f: &mut Formatter<'_>, refs: &[Ref], arguments: &[Argument]) -> fmt::Result {
+    let parts = list(refs, arguments);
+    if parts.is_empty() {
         return Ok(());
     }
-    let list: Vec<String> = refs.iter().map(Ref::to_string).collect();
-    write!(f, "({})", list.join(", "))
+    write!(f, "({})", parts.join(", "))
 }
 
 impl Display for Path {

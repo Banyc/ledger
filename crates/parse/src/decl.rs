@@ -542,4 +542,23 @@ mod tests {
         };
         assert_eq!(again.steps[0].justification, proof.steps[0].justification);
     }
+
+    /// A rule that reads a block prints the argument it carries, so the printed form is the step
+    /// that was written, whatever the checker then makes of it.
+    #[test]
+    fn a_block_rule_prints_the_argument_it_carries() {
+        let source = "lemma Blocked:\n\
+                      \x20 prove: all x in Z: x = x\n\
+                      \x20 proof:\n\
+                      \x20   1. all x in Z: x = x by all_intro(P = z = z)\n\
+                      \x20     2. x in Z by intro\n\
+                      \x20     3. x = x by eq_refl\n\
+                      \x20     end\n";
+        let printed = ast::render(&parse_file(source).expect("a file"));
+        assert!(printed.contains("by all_intro(P = z = z)"), "{printed}");
+        assert_eq!(
+            ast::render(&parse_file(&printed).expect("the printed form")),
+            printed
+        );
+    }
 }
