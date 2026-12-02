@@ -696,8 +696,8 @@ impl Display for Justification {
                 refs,
                 arguments,
             } => {
-                let list = list(refs, arguments);
-                write!(f, "{lemma}({})", list.join(", "))
+                let parts = list(refs, arguments);
+                write!(f, "{lemma}({})", parts.join(", "))
             }
             Justification::Block {
                 rule,
