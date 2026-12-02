@@ -309,12 +309,10 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 continue;
             }
             let used = rooted.used(path)?;
-            let mut imported = Signatures::default();
-            for entry in &used {
-                if let Some(held) = written.get(&entry.module) {
-                    imported.absorb(held);
-                }
-            }
+            let imported: Vec<&Signatures> = used
+                .iter()
+                .filter_map(|entry| written.get(&entry.module))
+                .collect();
             let backings = backings(read, request.lean_root)?;
             let imports = imports(&rooted, &module, path, read, &backings);
             let (text, own) = module_text(read, &lean, &imports, &used, imported, &backings)?;
@@ -605,7 +603,7 @@ fn module_text(
     lean: &str,
     imports: &[String],
     used: &[Used],
-    imported: Signatures,
+    imported: Vec<&Signatures>,
     backings: &Backings,
 ) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
@@ -624,7 +622,10 @@ fn module_text(
 
     let mut body = String::new();
     let mut refusals = Vec::new();
-    let mut signatures = imported;
+    let mut signatures = Signatures::default();
+    for held in &imported {
+        signatures.absorb(held, &mut sorts);
+    }
     let named: BTreeMap<Name, String> = used
         .iter()
         .map(|entry| (entry.short.clone(), entry.qualified.clone()))

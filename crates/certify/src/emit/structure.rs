@@ -18,6 +18,30 @@ use super::{
 };
 use crate::translate::{self, Collected, Ctx};
 
+/// One sort with every variable resolved through the table that wrote it, so a signature holds a
+/// variable only where its declaration left that sort free.
+fn settled(sorts: &mut Sorts, sort: &Sort) -> Sort {
+    match sorts.find(sort) {
+        Sort::Set(inner) => Sort::Set(Box::new(settled(sorts, &inner))),
+        Sort::Seq(inner) => Sort::Seq(Box::new(settled(sorts, &inner))),
+        other => other,
+    }
+}
+
+/// One free sort as the citing file's table spells it: the declaring file's variable becomes a
+/// fresh variable here, and one index of one file is one variable within one `absorb`.
+fn remint(sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>, sort: &Sort) -> Sort {
+    match sort {
+        Sort::Var(index) => minted
+            .entry(*index)
+            .or_insert_with(|| sorts.fresh())
+            .clone(),
+        Sort::Set(inner) => Sort::Set(Box::new(remint(sorts, minted, inner))),
+        Sort::Seq(inner) => Sort::Seq(Box::new(remint(sorts, minted, inner))),
+        other => other.clone(),
+    }
+}
+
 /// The elaborated sort of each parameter of every lemma already emitted in this file, and the
 /// element sort each one's `nil`s are one instantiation of: the kernel's `Signature` holds no sort.
 #[derive(Default)]
@@ -41,21 +65,22 @@ impl Signatures {
         let mut held = BTreeMap::new();
         for param in &lemma.params {
             let (name, elaborated) = match param {
-                Param::Value(name) => (
-                    name,
-                    Elaborated::Value(
-                        scope
-                            .sort(name)
-                            .map(|sort| sorts.find(sort))
-                            .expect("a value parameter is bound in its lemma's scope"),
-                    ),
-                ),
+                Param::Value(name) => {
+                    let held = scope
+                        .sort(name)
+                        .expect("a value parameter is bound in its lemma's scope");
+                    (name, Elaborated::Value(settled(sorts, held)))
+                }
                 Param::Predicate { name, arity } => (
                     name,
                     Elaborated::Predicate(
                         collected
                             .parameter_sorts(name)
-                            .map(<[Option<Sort>]>::to_vec)
+                            .map(|held| {
+                                held.iter()
+                                    .map(|sort| sort.as_ref().map(|sort| settled(sorts, sort)))
+                                    .collect()
+                            })
                             .unwrap_or_else(|| vec![None; *arity]),
                     ),
                 ),
@@ -65,6 +90,7 @@ impl Signatures {
         self.lemmas.insert(lemma.name.clone(), held);
         match collected.nil() {
             Some(nil) => {
+                let nil = settled(sorts, &nil);
                 self.nils.insert(lemma.name.clone(), nil);
             }
             None => {
@@ -82,14 +108,30 @@ impl Signatures {
         self.nils.get(lemma)
     }
 
-    /// Copy every lemma a used module wrote, so a citing file reads the cited declaration's sorts
-    /// as the file that declares it fixed them.
-    pub(super) fn absorb(&mut self, other: &Signatures) {
+    /// Copy every lemma a used module wrote, so a citing file reads the cited declaration's sorts as
+    /// the file that declares it fixed them: a variable that file left free is its table's index, so
+    /// here it is minted again and no index of one file names a sort of another.
+    pub(super) fn absorb(&mut self, other: &Signatures, sorts: &mut Sorts) {
+        let mut minted = BTreeMap::new();
         for (name, held) in &other.lemmas {
-            self.lemmas.insert(name.clone(), held.clone());
+            let mut renamed = BTreeMap::new();
+            for (param, elaborated) in held {
+                let elaborated = match elaborated {
+                    Elaborated::Value(sort) => Elaborated::Value(remint(sorts, &mut minted, sort)),
+                    Elaborated::Predicate(slots) => Elaborated::Predicate(
+                        slots
+                            .iter()
+                            .map(|slot| slot.as_ref().map(|sort| remint(sorts, &mut minted, sort)))
+                            .collect(),
+                    ),
+                };
+                renamed.insert(param.clone(), elaborated);
+            }
+            self.lemmas.insert(name.clone(), renamed);
         }
         for (name, nil) in &other.nils {
-            self.nils.insert(name.clone(), nil.clone());
+            self.nils
+                .insert(name.clone(), remint(sorts, &mut minted, nil));
         }
     }
 
