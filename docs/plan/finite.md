@@ -24,7 +24,7 @@ term    := ... | "nil" | "cons" term "," term
 - `product(xs)` is `Int` only for `xs : Seq Int`.
 - `length(xs)` is `Int`.
 - `nth(xs, i)` is `Int` for `xs : Seq Int` and `i : Int`, total at every index:
-  `nth(nil, i) = 0`, and a symbolic or negative index stays as written.
+  `nth(nil, i) = 0`, and a `cons` at a symbolic or negative index stays as written.
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
@@ -133,8 +133,8 @@ laws above.
 
 `nth` is total on `Seq Int`: `nth(nil, i) = 0`, `nth(cons(t, xs), 0) = t`, and
 `nth(cons(t, xs), n) = nth(xs, n - 1)` for a literal `n > 0`. The guarded successor
-law is proved by induction on the index, not assumed. The kernel reduces only a
-literal nonnegative index; a symbolic index stays written.
+law is proved by induction on the index, not assumed. A `cons` sheds its head only at
+a literal nonnegative index; any other index keeps the operator on the list.
 
 The replay reduces a rule's instance by the same sequence laws it applies to a
 statement (`kernel/src/reduce.rs`), so a constructor under `length`, `nth`,
@@ -187,7 +187,8 @@ is not needed and is not part of this plan.
 - The four `Perm` axiom declarations of §4 are the only trusted declarations
   `std/` carries beside `well_ordering`, recorded in `docs/shape.md` §2.5.
 - `Nth_succ`, `Seq_induction` and `All_irreducible_cons` are checked lemmas, not
-  axioms; `nth` is total on `Seq Int` and reduces at a literal index alone.
+  axioms; `nth` is total on `Seq Int`, and a `cons` sheds its head at a literal index
+  alone.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
   are checked lemmas.
 
