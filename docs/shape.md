@@ -212,10 +212,10 @@ here because a line cites it the same way it cites a rule.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
-| `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
 | `seq_induction` | `P(nil)`, `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` | `all xs in Seq Int: P(xs)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
+| `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
+| `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
 | `empty_elim` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
