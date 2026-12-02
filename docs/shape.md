@@ -124,10 +124,10 @@ A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a liter
 index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
-sort with no written default — `Any`, a declared carrier, or one the elaboration left unsolved —
-refuses the step (`nth of an empty sequence has no default at ...`) rather than guessing one. The
-pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the two defaults agree at every
-element sort.
+sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
+sequence has no default at ...`) rather than guessing one, and a sort the elaboration left unsolved
+keeps the term as written. The pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the
+two defaults agree at every element sort.
 
 An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
@@ -285,7 +285,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, its one free variable, and the step's two binders | the step ranges `a` over `Z` and `xs` over `Seq Int`, so every instance is at that sort |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
-| `arith`, `rat_arith`, `ring` | a constraint on one variable | the primitive declares the number sorts it decides, and the gate refuses the rest |
+| `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
 a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
