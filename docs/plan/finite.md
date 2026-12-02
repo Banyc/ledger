@@ -175,7 +175,7 @@ is not needed and is not part of this plan.
 
 - **F1 — surface and kernel.** Add `Seq`, `nil`, `cons`, `product`, `length`,
   `nth`; parser, printer, sort check, substitution, `z_in`. Acceptance: parser
-  round trips; ill-sorted programs are refused with a named reason; existing 33
+  round trips; ill-sorted programs are refused with a named reason; existing 35
   rules and four primitives unchanged.
 - **F2 — certification.** Lean emitter for the new terms and quantifier.
   Acceptance: an emitted file with a sequence product is accepted by Lean's
