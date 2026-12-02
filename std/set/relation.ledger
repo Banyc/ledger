@@ -499,10 +499,10 @@ lemma Quotient_is_partition(A, R):
     19. (all C in Quotient(A, R): C in power_set(A)) && (all a in A: some C in Quotient(A, R): a in C) by and_intro(2, 5)
     20. ((all C in Quotient(A, R): C in power_set(A)) && (all a in A: some C in Quotient(A, R): a in C)) && (all C in Quotient(A, R): all D in Quotient(A, R): (some x in A: x in C && x in D) => C = D) by and_intro(19, 6)
 
-# The modular instance: `Congruence(n)` is the set of pairs of congruent integers, `Class(a, n)` is
-# its class of `a`, and `Classes(n)` its quotient, so `Classes_disjoint_or_equal` is the instance of
-# `ClassOf_overlap`. The comprehension's own names are `u` and `v`, so a pair's membership in it names
-# its components through `Pair_first` and `Pair_second`.
+# The modular instance: `Congruence(n)` is the set of pairs of congruent integers, and
+# `Congruence_class` and `Congruence_quotient` prove its class of `a` and its quotient equal the
+# existing `Class(a, n)` and `Classes(n)`. The comprehension's own names are `u` and `v`, so a pair's
+# membership in it names its components through `Pair_first` and `Pair_second`.
 
 def Congruence(n) =
   {p in Rel(Z): some u in Z: some v in Z: p = Pair(Z, u, v) && Congruent(u, v, n)}

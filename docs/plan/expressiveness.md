@@ -4,10 +4,10 @@ Four statements in the algebra note are still outside the surface: a literal
 `|A| = n`, a general equivalence relation and its quotient, first-class
 functions/index maps, and the exponent formulas for `n`, `gcd`, and `lcm`.
 
-Three of the four need no new kernel rule. `Seq T` and `power_set` already carry
-the encodings; the work is definitions and checked theorems. The fourth needs
-one Lean-backed `pow` symbol and a finite-support statement, not an infinite
-product.
+None of the four needs a new primitive. `Seq T` and `power_set` already carry the
+encodings; the relations work adds the two rules that enter and leave a `power_set`
+term, and the rest is definitions and checked theorems. The fourth needs one
+Lean-backed `pow` symbol and a finite-support statement, not an infinite product.
 
 ## 1. Cardinality
 
@@ -40,12 +40,15 @@ def Card(A, n) =
 For a set `A : Set T`, encode an ordered pair in `A` by Kuratowski:
 
 ```
+def Singleton(A, a) = {x in A: x = a}
+def Doubleton(A, a, b) = {x in A: x = a || x = b}
 def Pair(A, a, b) =
-  {x in power_set(A): (all y in x: y = a) || (all y in x: y = a || y = b)}
+  {cell in power_set(A): cell = Singleton(A, a) || cell = Doubleton(A, a, b)}
 def Rel(A) = power_set(power_set(A))
 ```
 
-`Rel(A)` is the set of sets of pairs. Then:
+`Pair(A, a, b)` is `{{a}, {a, b}}`, so it is ordered: `Pair(A,a,b) = Pair(A,c,d)`
+gives `a = c` and `b = d`. `Rel(A)` is the set of sets of pairs. Then:
 
 ```
 def Equivalence(A, R) =
@@ -58,10 +61,14 @@ def ClassOf(A, R, a) = {x in A: Pair(A,a,x) in R}
 def Quotient(A, R) = {C in power_set(A): some a in A: C = ClassOf(A,R,a)}
 ```
 
-Prove: classes are nonempty, equal or disjoint, and their union is `A`; `Quotient`
-is a partition. The modular instance is the special case `A = Z`,
-`R = {(a,b): Congruent(a,b,n)}`; the existing `Class`/`Classes_disjoint_or_equal`
-are its checked instance.
+Prove: classes are nonempty, equal on overlap, and they cover `A`; `Quotient` is a
+partition. The disjointness is stated in its overlap form,
+`some x in A: x in C && x in D => C = D`, because a literal
+`C = D || !(some x in A: x in C && x in D)` splits on a statement with two free
+variables and `classical` carries a one-variable predicate. The modular instance is
+the special case `A = Z`, `R = {(a,b): Congruent(a,b,n)}`: `Congruence_class` and
+`Congruence_quotient` prove its class and its quotient equal the existing `Class` and
+`Classes`.
 
 Mixed-sort pairs are not needed: a relation is over one set `A`, and a quotient's
 elements are subsets of that same `A`.
@@ -127,7 +134,8 @@ valuation relations; they are corollaries, not new surface.
   `Card`; prove `Card` laws and `Card(Classes,n)` for `0<n`. Acceptance:
   `|Z/nZ|=n` checked, existing `Seq Int` proofs unchanged.
 - **E2 — relations and quotients.** Add `Pair`, `Rel`, `Equivalence`, `ClassOf`,
-  `Quotient`; prove partition and the modular instance. No kernel change.
+  `Quotient` and the two `power_set` rules; prove partition and the modular
+  instance.
 - **E3 — functional relations.** Add `Functional`, `Graph`, `Apply`,
   `Bijection`; prove graph laws and the class indexing as a bijection. No
   first-class function sort.

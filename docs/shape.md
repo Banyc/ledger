@@ -364,7 +364,7 @@ as `imported`, never as an axiom. `std/` declares no `axiom`.
 
 #### Sequence induction
 
-The thirty-third rule is `seq_induction`: from `P(nil)` and
+The rule `seq_induction` is: from `P(nil)` and
 `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
 `all xs in Seq Int: P(xs)`. It is an inference rule, not an axiom declaration, and
 it is the only structural principle the sequence sort has.
