@@ -100,7 +100,7 @@ fn an_import_prints_its_source_and_prints_back() {
     let (code, shown) = run(&["show", &file]);
     assert_eq!(code, 0, "{shown}");
     assert!(
-        shown.contains("  source: lean:Mathlib.Data.Nat.Basic\n"),
+        shown.contains("  source: lean:Test.Defs.zero_lt_one\n"),
         "{shown}"
     );
     let text = round_trip(&shown, "import");

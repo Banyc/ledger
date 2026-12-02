@@ -615,6 +615,76 @@ fn a_backed_name_abbreviates_the_constant_and_imports_its_module() {
     assert!(text.contains("abbrev zeta : ℂ → ℂ := New.zeta"), "{text}");
 }
 
+/// A `source:` clause is emitted as the theorem it names, never as an axiom: the file writes
+/// `theorem Name: <statement> := by exact Module.Name` and imports that module, so the pinned
+/// declaration's own type is the statement.
+#[test]
+fn an_import_is_the_theorem_the_source_names() {
+    let scratch = Scratch::new("imported-theorem");
+    let root = scratch.join("root");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Test")).expect("a build directory");
+    std::fs::write(root.join(".lake/build/lib/lean/Test/Seq.olean"), b"").expect("a built module");
+    let file = scratch.write(
+        "std/trusted/imported.ledger",
+        concat!(
+            "predicate Perm : Seq Int -> Seq Int\n",
+            "\n",
+            "lemma Perm_refl:\n",
+            "  prove: all xs in Seq Int: Perm(xs, xs)\n",
+            "  source: lean:Test.Seq.Perm_refl\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: Some(&root),
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect("the import emits");
+    let text = read(&out.join("imported.lean"));
+    assert!(text.contains("import Test.Seq"), "{text}");
+    assert!(
+        text.contains(
+            "theorem Perm_refl: ∀ xs : List ℤ, List.Perm xs xs := by\n  exact Test.Seq.Perm_refl"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("axiom Perm_refl"), "{text}");
+}
+
+/// A clause naming another system names no Lean term, so its statement stays an attributed axiom:
+/// a `paper:` attribution is a claim this tree neither proves nor reads a Lean proof of.
+#[test]
+fn an_import_of_another_system_stays_an_axiom() {
+    let scratch = Scratch::new("imported-axiom");
+    let file = scratch.write(
+        "std/trusted/attributed.ledger",
+        concat!(
+            "predicate Short\n",
+            "\n",
+            "lemma Main_inequality:\n",
+            "  prove: Short\n",
+            "  source: paper:Rubinstein2026.9\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: None,
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect("the attributed import emits");
+    let text = read(&out.join("attributed.lean"));
+    assert!(text.contains("axiom Main_inequality: Short"), "{text}");
+    assert!(!text.contains("Rubinstein2026"), "{text}");
+}
+
 /// A `from:` clause the run cannot resolve is refused before any file is written: another system,
 /// no `--lean-root`, an identifier with no module, and a module that root has not built.
 #[test]

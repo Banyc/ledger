@@ -2,6 +2,8 @@
 
 mod harness;
 
+use std::path::Path;
+
 use harness::{run, tree};
 
 fn lean() -> String {
@@ -175,5 +177,47 @@ fn a_citation_is_located_by_the_grammar_that_reads_it() {
             "main.ledger:13: lean:Small.Absent.flush does not resolve (no such file)\n",
             "cited 3, resolved 1, unresolved 2, not-checkable 0\n",
         )
+    );
+}
+
+/// The sequence base the ledger imports lives in the pin's `Test/Seq.lean`, so every `source:` clause
+/// for a sequence law resolves against the file `lake build Test` compiles. The ten names below are
+/// the whole base: nothing in `std/` is stated without one.
+#[test]
+fn every_sequence_law_resolves_against_the_pin_sources() {
+    let scratch = std::env::temp_dir().join(format!("ledger-verify-seq-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let root = scratch.join("main.ledger");
+    let mut text = String::from("predicate Perm : Seq Int -> Seq Int\n");
+    for law in [
+        "Perm_refl",
+        "Perm_symm",
+        "Perm_trans",
+        "Perm_product",
+        "Perm_cons",
+        "Perm_split",
+        "Perm_preserves",
+        "Perm_eq",
+        "Nth_succ",
+        "All_irreducible_cons",
+    ] {
+        text.push_str(&format!(
+            "\nlemma {law}:\n  prove: Perm(nil, nil) => Perm(nil, nil)\n  source: lean:Test.Seq.{law}\n"
+        ));
+    }
+    std::fs::write(&root, text).expect("a tree citing every sequence law");
+    let pin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../certify/lean");
+    let (code, text) = run(&[
+        "verify",
+        &root.display().to_string(),
+        "--lean",
+        &pin.display().to_string(),
+    ]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        "cited 10, resolved 10, unresolved 0, not-checkable 0\n"
     );
 }

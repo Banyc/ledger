@@ -137,3 +137,47 @@ fn a_definition_of_the_wrong_arity_fails_under_the_declaration_line() {
         "the refusal names the declaration at {site}: {refusals:?}"
     );
 }
+
+/// A `source:` clause is the pin's theorem, so each emitted `theorem` closes by
+/// `exact Test.Seq.Name`: a permutation law, the guarded successor law, and a law over the
+/// `All_positive` and `All_irreducible` predicates, whose statements are set-bounded `∀`s.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn an_imported_sequence_law_is_proved_by_the_pin() {
+    let scratch = Scratch::new("imported");
+    let file = scratch.write(
+        "std/trusted/seq.ledger",
+        concat!(
+            "predicate Perm : Seq Int -> Seq Int\n",
+            "\n",
+            "def Range(n) = {k in Z: (0 < k || 0 = k) && k < n}\n",
+            "\n",
+            "def Divides(a, b) = some k in Z: b = a * k\n",
+            "\n",
+            "def Irreducible(p) =\n",
+            "  !(p = 1) && !(p = 0 - 1) &&\n",
+            "  (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p)\n",
+            "\n",
+            "def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)\n",
+            "\n",
+            "def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))\n",
+            "\n",
+            "lemma Perm_refl:\n",
+            "  prove: all xs in Seq Int: Perm(xs, xs)\n",
+            "  source: lean:Test.Seq.Perm_refl\n",
+            "\n",
+            "lemma Nth_succ:\n",
+            "  prove:\n",
+            "    all t in Z: all xs in Seq Int: all k in Z:\n",
+            "      k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)\n",
+            "  source: lean:Test.Seq.Nth_succ\n",
+            "\n",
+            "lemma Perm_preserves:\n",
+            "  prove:\n",
+            "    all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) =>\n",
+            "      (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))\n",
+            "  source: lean:Test.Seq.Perm_preserves\n",
+        ),
+    );
+    certify(&file).unwrap_or_else(|failure| panic!("{}", failure.message()));
+}

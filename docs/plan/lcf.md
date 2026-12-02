@@ -291,7 +291,8 @@ by then, and `=` and `in` need none at any type.
 `Any` is the one sort that is neither: it is not a `?n` and it does not become a `{α : Type}`. A
 `symbol identity : Any -> Any` denotes one function, so a type parameter per declaration would emit
 `axiom identity : ∀ {α β : Type}, α → β`, which proves `False`. `Any` is therefore a single
-opaque Lean type for the whole tree, declared once in the prelude every emitted file imports, as
+opaque Lean type for the whole tree, declared once in the pin's `Test.Seq` module that every emitted
+file imports, as
 `axiom Any : Type`: a definition would narrow it to a type the kernel proves things about —
 `Any := Unit` gives `identity x = x` for a symbol nothing defines — and an `opaque` would be equally
 trusted while `#print axioms`, which reports an axiom and not an opaque constant, could not show it.

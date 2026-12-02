@@ -128,7 +128,7 @@ is symbolic, and the unconditional successor law is false at `k = -1`, where it 
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
 reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
 sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; the guarded successor
-law is a lemma proved by `seq_induction`, not an axiom.
+law is `Test.Seq.Nth_succ`, proved in the pin over the same `Ledger.nth`.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -283,7 +283,8 @@ premises a decision is asked about, are written by the user.
 same question, so a lemma accepted by `check` alone audits as `backend: check` and is not certified.
 
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
-way to state a type and no way to decide one.
+way to state a type and no way to decide one. It stands in the pin's `Test.Seq`, which every
+emitted file imports through `Ledger.Prelude`.
 
 An `opaque` declares a carrier, and it is a kind of its own: trusted to denote the Lean type its
 `from:` names, or an unbacked type when it names none. Its name is a sort a signature may take and
@@ -311,6 +312,9 @@ lemma — `by Euler_product()` — and its kind is the tag: it may be declared i
 statement may be a predicate's application: `lemma Short_forms: prove: Short(i)` attributes the
 proof of that statement and nothing else. An axiom is a claim `ledger` makes on its own authority;
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
+A `source: lean:` clause names a Lean declaration, so it is emitted as `theorem Name: <statement> :=
+by exact <constant>` and its module is imported; a clause naming another system names no Lean term
+and stays an `axiom`.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier, import and
 `axiom` those files declare, since a list that stops at the enum would leave out the kinds a file
 adds. A `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or
@@ -327,20 +331,30 @@ step can cite it.
 Everything else must be derived. A rule whose justification is a theorem and whose statement is not
 in the rule table in §2.4 is a defect in this design, not a missing feature.
 
-#### The `Perm` axioms
+#### The sequence base
 
-`std/seq/perm.ledger` declares the four laws of `Perm`, the only trusted
-declarations `std/` carries beyond `well_ordering`. They are unbacked: no
-sequence term counts occurrences, so `certify` translates `Perm` to Lean's
-`List.Perm` and the four are `axiom` declarations in the certificate as they are
-here.
+The sequence laws are theorems of the pin, `crates/certify/lean/Test/Seq.lean`, and each ledger
+lemma that states one carries `source: lean:Test.Seq.<Name>`. The same module holds the definitions
+every emitted file reads through `Ledger.Prelude`: `Any`, `Ledger.length` and `Ledger.nth`, and the
+set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 
-| axiom | states |
+| constant | states |
 | --- | --- |
-| `Perm_refl` | every sequence permutes itself |
-| `Perm_symm` | a permutation relation is symmetric |
-| `Perm_trans` | a permutation relation is transitive |
-| `Perm_product` | permuted sequences have one product |
+| `Test.Seq.Perm_refl` | every sequence permutes itself |
+| `Test.Seq.Perm_symm` | a permutation relation is symmetric |
+| `Test.Seq.Perm_trans` | a permutation relation is transitive |
+| `Test.Seq.Perm_product` | permuted sequences have one product |
+| `Test.Seq.Perm_cons` | `Perm(xs, ys)` carries to `Perm(cons(a, xs), cons(a, ys))` |
+| `Test.Seq.Perm_split` | a sequence splits at an element it contains |
+| `Test.Seq.Perm_preserves` | `All_positive` and `All_irreducible` cross a permutation |
+| `Test.Seq.Perm_eq` | equal sequences permute |
+| `Test.Seq.Nth_succ` | the `nth` successor law, guarded by `Range(length(xs))` |
+| `Test.Seq.All_irreducible_cons` | an irreducible head beside irreducible tail is irreducible |
+
+`Perm` is Lean's `List.Perm`, so the four permutation laws are Lean's own, and the other six are
+proved in the pin over `Ledger.nth`. An import emits `theorem Name: <statement> := by exact
+Test.Seq.Name`, so the statement the ledger cites is the theorem's own type, and the audit counts it
+as `imported`, never as an axiom. `std/` declares no `axiom`.
 
 #### Sequence induction
 
@@ -349,12 +363,12 @@ The thirty-third rule is `seq_induction`: from `P(nil)` and
 `all xs in Seq Int: P(xs)`. It is an inference rule, not an axiom declaration, and
 it is the only structural principle the sequence sort has.
 
-With the rule, `Nth_succ`, `Seq_induction`, and `All_irreducible_cons` are lemmas,
-not axioms. `nth` is total on `Seq Int`: the kernel reduces `nth(nil, i)` to `0`,
+With the rule, the structural laws of the sequence sort are lemmas or imports, not
+axioms. `nth` is total on `Seq Int`: the kernel reduces `nth(nil, i)` to `0`,
 `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
-is proved by induction on `k`, not assumed.
+is `Test.Seq.Nth_succ`, proved by induction on the list in the pin.
 
 ## 3. Deriving
 
@@ -463,9 +477,9 @@ midpoint.
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`std/seq/perm.ledger` declares `Perm` and its four axioms; those four are the trusted
-declarations `std/` carries beside `well_ordering`. `std/seq/mod.ledger` proves the
-guarded successor law, and `std/int/factorization.ledger` derives the sequence laws. The fixtures under `tests/machinery/std/trusted` show the shape: a
+`std/seq/perm.ledger` declares `Perm` and imports its four laws; with `std/seq/mod.ledger` and
+`std/int/factorization.ledger` the sequence base is the ten constants of §2.5, and no declaration of
+`std/` is an axiom. The fixtures under `tests/machinery/std/trusted` show the shape: a
 `symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
 by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
 supplies no premise there. What the line cannot

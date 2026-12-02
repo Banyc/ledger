@@ -72,7 +72,7 @@ fn the_library_tree_checks() {
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 19 checked",
         "std/int/prime.ledger: 13 checked",
-        "std/int/factorization.ledger: 75 checked",
+        "std/int/factorization.ledger: 74 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
         "std/mathlib/mod.ledger: 0 checked",
@@ -83,6 +83,32 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
+}
+
+/// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no
+/// `Seq_induction` axiom: the structural principle is not part of the trusted base.
+#[test]
+fn the_sequence_induction_principle_is_a_rule_not_an_axiom() {
+    let text =
+        std::fs::read_to_string(library("int/factorization.ledger")).expect("a library file");
+    assert!(!text.contains("axiom Seq_induction"), "{text}");
+    assert!(text.contains("by seq_induction("), "{text}");
+}
+
+/// The library states nothing as an axiom: every law is either proved in the file that states it or
+/// the theorem a `source:` clause names in the pin, so no declaration is trusted without a proof.
+#[test]
+fn the_library_declares_no_axiom() {
+    let mut axioms = Vec::new();
+    for path in harness::library_files() {
+        let text = std::fs::read_to_string(&path).expect("a library file");
+        for (index, line) in text.lines().enumerate() {
+            if line.starts_with("axiom ") {
+                axioms.push(format!("{path}:{}: {line}", index + 1));
+            }
+        }
+    }
+    assert!(axioms.is_empty(), "{axioms:#?}");
 }
 
 /// The excluded middle is cited where it was expanded: `expanded` counts the case splits still

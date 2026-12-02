@@ -1,14 +1,21 @@
-# `Perm` is Lean's `List.Perm`, so the four laws below are the trusted addition: no sequence term
-# counts occurrences, and a statement the tree cannot derive is taken as true rather than faked.
+# `Perm` is Lean's `List.Perm`, so the four laws below are the permutation laws Lean proves over
+# that relation: each states the same proposition the pin's `Test.Seq` theorem does, and an import
+# of it is that theorem.
 
 predicate Perm : Seq Int -> Seq Int
 
-axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)
+lemma Perm_refl:
+  prove: all xs in Seq Int: Perm(xs, xs)
+  source: lean:Test.Seq.Perm_refl
 
-axiom Perm_symm : all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
+lemma Perm_symm:
+  prove: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
+  source: lean:Test.Seq.Perm_symm
 
-axiom Perm_trans :
-  all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+lemma Perm_trans:
+  prove: all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+  source: lean:Test.Seq.Perm_trans
 
-axiom Perm_product :
-  all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys)
+lemma Perm_product:
+  prove: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys)
+  source: lean:Test.Seq.Perm_product

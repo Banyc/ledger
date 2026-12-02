@@ -118,8 +118,8 @@ pub(super) struct File<'a> {
     pub named: &'a BTreeMap<ast::Name, String>,
 }
 
-/// A lemma's Lean declaration: a theorem for a proof, an axiom for an attributed or assumed
-/// statement.
+/// A lemma's Lean declaration: a theorem for a proof or a `lean:` import, an axiom for a statement
+/// attributed to another system or assumed outright.
 pub(super) fn lemma_text(
     env: &mut Env,
     sorts: &mut Sorts,
@@ -210,8 +210,7 @@ fn lemma_text_of(
         ..
     } = walk;
 
-    // Every binder's sort text is composed before any type parameter is written, because composing
-    // one may register a type the body had not met.
+    // Every binder's sort text is composed before any type parameter is written.
     let recorded = Recorded::default();
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
     let mut binders = Vec::new();
@@ -265,10 +264,14 @@ fn lemma_text_of(
         (LemmaBody::Axiom, _) => {
             format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name)
         }
-        (LemmaBody::Import(source), _) => format!(
+        // A `lean:` clause names the declaration it proves; another system names no Lean term.
+        (LemmaBody::Import(source), _) if source.system == "lean" => format!(
             "{marker}theorem {}{header}: {conclusion} := by\n  exact {}\n\n",
             lemma.name, source.identifier
         ),
+        (LemmaBody::Import(_), _) => {
+            format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name)
+        }
         (_, Some(_)) => format!(
             "{marker}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
             lemma.name

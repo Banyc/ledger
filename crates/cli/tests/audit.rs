@@ -170,13 +170,13 @@ fn the_audit_names_the_carrier_and_every_imported_law() {
              {file}: ok   symbol mul\n\
              {file}: ok   symbol one\n\
              {file}: ok   lemma Assoc\n\
-             {file}: audit lemma Assoc: backend: check, imported: 1 (lean Assoc)\n\
+             {file}: audit lemma Assoc: backend: check, imported: 1 (mathlib Assoc)\n\
              {file}: ok   lemma Mul_one\n\
-             {file}: audit lemma Mul_one: backend: check, imported: 1 (lean Mul_one)\n\
+             {file}: audit lemma Mul_one: backend: check, imported: 1 (mathlib Mul_one)\n\
              {file}: ok   lemma One_mul\n\
-             {file}: audit lemma One_mul: backend: check, imported: 1 (lean One_mul)\n\
+             {file}: audit lemma One_mul: backend: check, imported: 1 (mathlib One_mul)\n\
              {file}: ok   lemma Inverse_unique\n\
-             {file}: audit lemma Inverse_unique: backend: check, given: a in Group; b in Group; c in Group, imported: 3 (lean Assoc, Mul_one, One_mul)\n\
+             {file}: audit lemma Inverse_unique: backend: check, given: a in Group; b in Group; c in Group, imported: 3 (mathlib Assoc, Mul_one, One_mul)\n\
              {file}: ok   lemma The_product_is_a_member\n\
              {file}: audit lemma The_product_is_a_member: backend: check, given: a in Group; b in Group\n\
              {file}: 8 checked, 0 refused\n"

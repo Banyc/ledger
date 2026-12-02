@@ -7,5 +7,5 @@ lemma Main_inequality:
   source: paper:Rubinstein2026.9
 
 lemma Lean_fact:
-  prove: Short
-  source: lean:New.Endgame.Data.short_forms
+  prove: 0 < 1
+  source: lean:Test.Defs.zero_lt_one

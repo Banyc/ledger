@@ -47,11 +47,12 @@ sort family, not a rule, and the four primitives stay four.
 ## 3. Certify and Lean
 
 - `Seq T` translates to `List T`.
-- `nil` and `cons` translate to `[]` and `List.cons`; `length` to the prelude's
+- `nil` and `cons` translate to `[]` and `List.cons`; `length` to the pin's
   `Ledger.length`, which is the `Int` the ledger's `length` is and reduces on `nil`
-  and `cons` as the kernel's rule does; `nth` to the prelude's `Ledger.nth`, which
+  and `cons` as the kernel's rule does; `nth` to the pin's `Ledger.nth`, which
   is total at every `Int` index and is the element at an index inside the list, so
-  no `Fin` and no partial `List.get`.
+  no `Fin` and no partial `List.get`. Both stand in `crates/certify/lean/Test/Seq.lean`
+  with `Any`, and the emitted prelude `Ledger.Prelude` imports that module.
 - `product` translates to `List.prod` at `Int`.
 - A quantified `all xs in Seq T: F` translates to `forall xs : List T, F`; the
   membership is `True` and is discharged by the emitter, as `z_in` is today.
@@ -93,21 +94,24 @@ Perm(xs, ys) => product(xs) = product(ys)
 `Perm` is a statement, not a term, so it joins `predicate` in §2.3:
 `predicate Perm : Seq Int -> Seq Int`.
 
-The four laws enter through a new `axiom` declaration kind:
+The four laws are theorems of the pin, over `List.Perm`:
 
 ```
-axiom Perm_refl : all xs in Seq Int: Perm(xs, xs)
-axiom Perm_symm : all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
-axiom Perm_trans : all xs in Seq Int: all ys in Seq Int: all zs in Seq Int:
+theorem Perm_refl: all xs in Seq Int: Perm(xs, xs)
+theorem Perm_symm: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
+theorem Perm_trans: all xs in Seq Int: all ys in Seq Int: all zs in Seq Int:
   Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
-axiom Perm_product : all xs in Seq Int: all ys in Seq Int:
+theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
   Perm(xs, ys) => product(xs) = product(ys)
 ```
 
-An `axiom` reuses `Kind::Axiom`, adds no inference rule: the only new rule is
-`seq_induction`, the thirty-third. `certify` emits the four `Perm` axioms as Lean
-`axiom`s. They are the only trusted declarations `std/` carries beside
-`well_ordering`, recorded in `docs/shape.md` §2.5. The statement is:
+Each ledger lemma carries `source: lean:Test.Seq.<Name>`, and `certify` emits
+`theorem Name: <statement> := by exact Test.Seq.Name`, so the emitted statement is
+the pin theorem's own type and no `axiom` remains. The only new inference rule is
+`seq_induction`, the thirty-third. The ten constants of `std/`'s sequence base,
+recorded in `docs/shape.md` §2.5, are `Perm_refl`, `Perm_symm`, `Perm_trans`,
+`Perm_product`, `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_eq`, `Nth_succ`
+and `All_irreducible_cons`, all in `Test.Seq`. The statement is:
 
 ```
 theorem FTA_uniqueness:
@@ -123,18 +127,19 @@ uses the four `Perm` laws. No positivity hypothesis remains.
 
 `seq_induction` is the thirty-third rule: from `P(nil)` and
 `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
-`all xs in Seq Int: P(xs)`. `Seq_cases`, `Length_nonneg`, `Nth_succ`,
-`All_irreducible_cons`, `Product_append`, `All_irreducible_append`,
-`All_irreducible_tail`, `All_positive_tail`, `Nonempty_range_of_product`,
-`Product_of_irreducibles` and `Irreducible_divides_product` are lemmas proved from
-it. `Perm_cons`, `Perm_split`, `Perm_eq` and `Perm_preserves` are also lemmas,
-derived from the four `Perm` axioms and the sequence rule; `Perm` remains the four
-laws above.
+`all xs in Seq Int: P(xs)`. `Seq_cases`, `Length_nonneg`, `Product_append`,
+`All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
+`Nonempty_range_of_product`, `Product_of_irreducibles` and
+`Irreducible_divides_product` are lemmas proved from it. `Nth_succ`,
+`All_irreducible_cons`, `Perm_cons`, `Perm_split`, `Perm_eq` and `Perm_preserves`
+are imports of the pin theorems rather than ledger proofs: each states the same
+proposition, and the kernel replays no step for it.
 
 `nth` is total on `Seq Int`: `nth(nil, i) = 0`, `nth(cons(t, xs), 0) = t`, and
 `nth(cons(t, xs), n) = nth(xs, n - 1)` for a literal `n > 0`. The guarded successor
-law is proved by induction on the index, not assumed. A `cons` sheds its head only at
-a literal nonnegative index; any other index keeps the operator on the list.
+law is `Test.Seq.Nth_succ`, proved in the pin by induction on the list, not assumed.
+A `cons` sheds its head only at a literal nonnegative index; any other index keeps
+the operator on the list.
 
 The replay reduces a rule's instance by the same sequence laws it applies to a
 statement (`kernel/src/reduce.rs`), so a constructor under `length`, `nth`,
@@ -184,11 +189,11 @@ is not needed and is not part of this plan.
 
 - F1 adds terms, not rules. It adds no assumption.
 - `seq_induction` is the thirty-third inference rule; it is a rule, not an axiom.
-- The four `Perm` axiom declarations of §4 are the only trusted declarations
-  `std/` carries beside `well_ordering`, recorded in `docs/shape.md` §2.5.
-- `Nth_succ`, `Seq_induction` and `All_irreducible_cons` are checked lemmas, not
-  axioms; `nth` is total on `Seq Int`, and a `cons` sheds its head at a literal index
-  alone.
+- `std/` declares no `axiom`. The sequence base is the ten theorems of
+  `Test.Seq` listed in `docs/shape.md` §2.5, imported by `source:` clauses, and
+  `well_ordering` is the only axiom of the built-in primitive table.
+- `nth` is total on `Seq Int`, and a `cons` sheds its head at a literal index alone;
+  `Nth_succ` and `All_irreducible_cons` are those theorems imported.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
   are checked lemmas.
 

@@ -1,12 +1,13 @@
 # The group toy tree: a carrier Lean names, the two operations on it, and the three laws ledger
-# imports from Lean. The path holds `std/mathlib`, which is the one directory pair the trusted base
+# attributes to Mathlib. The path holds `std/mathlib`, which is the one directory pair the trusted base
 # accepts, so every assumption here is stated where a reader looks for what the library assumes.
 #
 # `Group` is `Mathlib.Tactic.Linarith.Sum`, a real Lean type. Ledger never unfolds the carrier,
 # and `mul` and `one` carry no `from:`: a clause resolves a constant of the form `<module>.<name>`,
 # and `Sum.mul` and `Sum.one` sit one namespace deeper than the module `Mathlib.Tactic.Linarith`
-# that the pin has built. The laws are imported: `source:` names the module they are attributed to,
-# not a theorem it states about this carrier, and the consequence the kernel replays is first-order.
+# that the pin has built. The laws are attributed: `source: mathlib:` names the module a reader finds
+# them in, not a theorem it states about this carrier, so no Lean term is claimed. A `source: lean:`
+# clause would name a declaration, and name it as the proof.
 
 opaque Group : Type from: lean:Mathlib.Tactic.Linarith.Sum
 
@@ -19,15 +20,15 @@ symbol one : Group
 
 lemma Assoc:
   prove: all a in Group: all b in Group: all c in Group: mul(mul(a, b), c) = mul(a, mul(b, c))
-  source: lean:Mathlib.Tactic.Linarith
+  source: mathlib:Mathlib.Tactic.Linarith
 
 lemma Mul_one:
   prove: all a in Group: mul(a, one) = a
-  source: lean:Mathlib.Tactic.Linarith
+  source: mathlib:Mathlib.Tactic.Linarith
 
 lemma One_mul:
   prove: all a in Group: mul(one, a) = a
-  source: lean:Mathlib.Tactic.Linarith
+  source: mathlib:Mathlib.Tactic.Linarith
 
 # `mul(a, b) = one` and `mul(b, c) = one` leave `a = c`: an associativity alone reduces neither
 # `mul(one, c)` nor `mul(a, one)`, so the tree states the unit on each side.

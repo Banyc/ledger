@@ -78,3 +78,12 @@ fn walk(directory: &Path, found: &mut Vec<String>) {
         }
     }
 }
+
+/// Every `.ledger` file of the library, in path order.
+pub fn library_files() -> Vec<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+    let mut found = Vec::new();
+    walk(&root, &mut found);
+    found.sort();
+    found
+}

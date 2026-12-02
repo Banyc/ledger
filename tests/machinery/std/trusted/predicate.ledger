@@ -30,11 +30,11 @@ lemma The_nullary_predicate_is_a_statement:
       2. Rh by suppose
       end
 
-lemma The_import_states_the_predicate:
-  prove: Short(i)
-  source: lean:Mathlib.NumberTheory.LSeries.RiemannZeta
+lemma The_import_states_a_theorem:
+  prove: 0 < 1
+  source: lean:Test.Defs.zero_lt_one
 
 lemma The_import_is_cited:
-  prove: Short(i)
+  prove: 0 < 1
   proof:
-    1. Short(i) by The_import_states_the_predicate()
+    1. 0 < 1 by The_import_states_a_theorem()

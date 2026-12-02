@@ -5,10 +5,10 @@
 # whose citation chain reaches it.
 
 lemma Euler_product:
-  prove: 1 + 1 = 2
-  source: lean:Mathlib.Data.Nat.Basic
+  prove: 0 < 1
+  source: lean:Test.Defs.zero_lt_one
 
 lemma The_import_is_cited:
-  prove: 1 + 1 = 2
+  prove: 0 < 1
   proof:
-    1. 1 + 1 = 2 by Euler_product()
+    1. 0 < 1 by Euler_product()

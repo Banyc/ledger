@@ -114,7 +114,7 @@ fn a_carrier_prints_backed_with_the_type_it_names() {
 }
 
 /// The group toy tree's trust: the carrier the `from:` clause backs, the two operations nothing
-/// defines, and the three laws attributed to Lean. A toy tree whose laws are all imported would
+/// defines, and the three laws attributed to Mathlib. A toy tree whose laws are all imported would
 /// otherwise read as proved.
 #[test]
 fn the_group_toy_tree_counts_the_carrier_and_the_attributed_laws() {
@@ -128,7 +128,7 @@ fn the_group_toy_tree_counts_the_carrier_and_the_attributed_laws() {
     for law in ["Assoc", "Mul_one", "One_mul"] {
         assert!(
             text.contains(&format!("{law}  attributed")),
-            "{law} is attributed to Lean: {text}"
+            "{law} is attributed to Mathlib: {text}"
         );
     }
     assert!(
@@ -213,7 +213,7 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
     assert!(
         text.contains(
             "audit lemma Inverse_unique: backend: check, certify, given: a in Group; b in Group; \
-             c in Group, imported: 3 (lean Assoc, Mul_one, One_mul)\n"
+             c in Group, imported: 3 (mathlib Assoc, Mul_one, One_mul)\n"
         ),
         "{text}"
     );
