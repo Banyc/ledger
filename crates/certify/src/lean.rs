@@ -63,7 +63,7 @@ pub fn pin() -> Result<Pin, Failure> {
 pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let pins = read_pins()?;
     let environment = pins.directory.as_path();
-    check_toolchain(environment, &pins)?;
+    check_toolchain(&pins)?;
 
     let root = canonical(&report.root);
     let modules: Vec<PathBuf> = report
@@ -275,31 +275,14 @@ fn mathlib_rev(manifest: &str) -> Option<String> {
     Some(rest[..end].to_owned())
 }
 
-fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
-    let pinned = pins.directory.join("lean-toolchain");
-    let named = environment.join("lean-toolchain");
-    let toolchain = std::fs::read_to_string(&named).map_err(|error| {
-        Failure::Unreadable(format!(
-            "{}: {error}, and {} pins {}",
-            named.display(),
-            pinned.display(),
-            pins.toolchain
-        ))
-    })?;
-    if toolchain_version(&toolchain) != pins.wanted {
-        return Err(Failure::Unreadable(format!(
-            "{}: {}, and {} pins {}",
-            named.display(),
-            toolchain.trim(),
-            pinned.display(),
-            pins.toolchain
-        )));
-    }
+/// The pin as a directory Lean can run in: `read_pins` has read the pin files, so this reads none
+/// of them again; it checks the directory is built and that `lake` reports the Lean the pin names.
+fn check_toolchain(pins: &Pins) -> Result<(), Failure> {
+    let environment = pins.directory.as_path();
     if !environment.join(".lake").is_dir() {
         return Err(Failure::Unreadable(format!(
-            "{}: no `.lake`, and certify builds none; {} pins Lean {} and Mathlib {}",
+            "{}: no `.lake`, and certify builds none; the pin names Lean {} and Mathlib {}",
             environment.display(),
-            pinned.display(),
             pins.toolchain,
             pins.mathlib
         )));
@@ -310,8 +293,8 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
         .output()
         .map_err(|error| {
             Failure::Unreadable(format!(
-                "lake: {error}, and {} pins {}",
-                pinned.display(),
+                "lake: {error}, and the pin at {} names Lean {}",
+                environment.display(),
                 pins.toolchain
             ))
         })?;
@@ -322,27 +305,24 @@ fn check_toolchain(environment: &Path, pins: &Pins) -> Result<(), Failure> {
     );
     if !output.status.success() {
         return Err(Failure::Unreadable(format!(
-            "{}: lake could not report Lean's version ({}), and {} pins {}; Mathlib {}",
+            "{}: lake could not report Lean's version ({}), and the pin names Lean {}; Mathlib {}",
             environment.display(),
             output.status,
-            pinned.display(),
             pins.toolchain,
             pins.mathlib
         )));
     }
     let actual = version(&text).ok_or_else(|| {
         Failure::Unreadable(format!(
-            "{}: lake reported no Lean version, and {} pins {}",
+            "{}: lake reported no Lean version, and the pin names Lean {}",
             environment.display(),
-            pinned.display(),
             pins.toolchain
         ))
     })?;
     if actual != pins.wanted {
         return Err(Failure::Unreadable(format!(
-            "{}: Lean {actual}, and {} pins {}",
+            "{}: Lean {actual}, and the pin names {}",
             environment.display(),
-            pinned.display(),
             pins.toolchain
         )));
     }
@@ -521,36 +501,26 @@ fn site(error: &Error, markers: &BTreeMap<PathBuf, Vec<Marker>>) -> Refusal {
 mod tests {
     use super::*;
 
-    /// A directory the tests write an environment into, removed by the caller.
-    fn environment(name: &str, toolchain: &str) -> PathBuf {
-        let path =
+    /// The pin, read from a scratch directory the caller removes: a test can then leave it unbuilt.
+    fn unbuilt(name: &str) -> Pins {
+        let mut pins = read_pins().expect("the pin");
+        let directory =
             std::env::temp_dir().join(format!("ledger-certify-pin-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("a scratch directory");
-        std::fs::write(path.join("lean-toolchain"), toolchain).expect("a toolchain");
-        path
-    }
-
-    #[test]
-    fn a_mismatched_toolchain_is_refused_with_the_pin() {
-        let pins = read_pins().expect("the pin");
-        let fake = environment("mismatched", "leanprover/lean4:v4.30.0");
-        let failure = check_toolchain(&fake, &pins).expect_err("the environment is not the pin");
-        let message = failure.message();
-        assert!(message.contains("v4.30.0"), "{message}");
-        assert!(message.contains(&pins.toolchain), "{message}");
-        let _ = std::fs::remove_dir_all(&fake);
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("a scratch directory");
+        pins.directory = directory;
+        pins
     }
 
     #[test]
     fn an_environment_without_a_lake_is_refused_with_the_pin() {
-        let pins = read_pins().expect("the pin");
-        let fake = environment("unbuilt", &pins.toolchain);
-        let failure = check_toolchain(&fake, &pins).expect_err("the environment is not the pin");
+        let pins = unbuilt("unbuilt");
+        let failure = check_toolchain(&pins).expect_err("the pin is not built");
         let message = failure.message();
         assert!(message.contains("no `.lake`"), "{message}");
-        assert!(message.contains("Mathlib"), "{message}");
-        let _ = std::fs::remove_dir_all(&fake);
+        assert!(message.contains(&pins.toolchain), "{message}");
+        assert!(message.contains(&pins.mathlib), "{message}");
+        let _ = std::fs::remove_dir_all(&pins.directory);
     }
 
     #[test]
