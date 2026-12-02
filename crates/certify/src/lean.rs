@@ -62,16 +62,8 @@ pub fn pin() -> Result<Pin, Failure> {
 /// Run Lean over the emitted tree, in the directory `LEDGER_LEAN` names or the default pin.
 pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let pins = read_pins()?;
-    let environment = environment_pin().unwrap_or_else(|| pins.directory.clone());
-    if !environment.is_dir() {
-        return Err(Failure::Unreadable(format!(
-            "{}: the Lean environment is not a directory, and {} pins {}",
-            environment.display(),
-            pins.directory.display(),
-            pins.toolchain
-        )));
-    }
-    check_toolchain(&environment, &pins)?;
+    let environment = pins.directory.as_path();
+    check_toolchain(environment, &pins)?;
 
     let root = canonical(&report.root);
     let modules: Vec<PathBuf> = report
@@ -81,8 +73,8 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
         .collect();
     let markers = markers(&modules)?;
 
-    let lean = lean_binary(&environment);
-    let base = environment_lean_path(&environment);
+    let lean = lean_binary(environment);
+    let base = environment_lean_path(environment);
     let oleans = Oleans::new(&root);
     let mut search: Vec<PathBuf> = vec![oleans.0.clone(), root.clone()];
     if let Some(tree) = lean_root {
@@ -108,7 +100,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
                 .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
         }
         let output = Command::new(&lean)
-            .current_dir(&environment)
+            .current_dir(environment)
             .env("LEAN_PATH", &lean_path)
             .arg("-R")
             .arg(&root)
