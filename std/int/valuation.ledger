@@ -1,0 +1,44 @@
+# Exponents: the valuation a number has at a point, and the count of the positions a sequence reads
+# that point at. `Pow` is total at every integer exponent, so `Valuation` needs no domain guard, and
+# it reads the exponent the way the exponent formula does: `Pow(p, e)` divides `n` and `Pow(p, 1+e)`
+# does not. `Count` is the cardinality of the index set, so it says a sequence reads `p` exactly `c`
+# times.
+#
+# `Min` and `Max` are the integer least and greatest, so the gcd and lcm corollaries state the
+# exponent of the result as the least and greatest of the two exponents.
+use crate::int::gcd::Divides;
+use crate::int::gcd::Is_gcd;
+use crate::int::prime::Irreducible;
+use crate::int::modular::Range;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+
+symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
+symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
+symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
+
+def Valuation(p, n, e) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
+
+def Count(xs, p, c) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
+
+def Is_lcm(a, b, m) =
+  Divides(a, m) && Divides(b, m) &&
+  (all c in Z: Divides(a, c) && Divides(b, c) => Divides(m, c))
+
+# The least and the greatest of two exponents. `Is_gcd` already exists; `Is_lcm` above is the same
+# shape with the divisibility reversed, so both corollaries are the main formula's min and max.
+lemma Gcd_exponents:
+  prove: all a in Z: all b in Z: 1 < a && 1 < b =>
+    all d in Z: Is_gcd(a, b, d) =>
+      all p in Z: 1 < p && Irreducible(p) =>
+        all e1 in Z: all e2 in Z:
+          Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2))
+  source: lean:Test.Seq.Gcd_exponents
+
+lemma Lcm_exponents:
+  prove: all a in Z: all b in Z: 1 < a && 1 < b =>
+    all m in Z: Is_lcm(a, b, m) =>
+      all p in Z: 1 < p && Irreducible(p) =>
+        all e1 in Z: all e2 in Z:
+          Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2))
+  source: lean:Test.Seq.Lcm_exponents

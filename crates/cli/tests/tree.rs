@@ -76,7 +76,8 @@ fn the_library_tree_checks() {
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 20 checked",
         "std/int/prime.ledger: 13 checked",
-        "std/int/factorization.ledger: 71 checked",
+        "std/int/valuation.ledger: 8 checked",
+        "std/int/factorization.ledger: 72 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
         "std/int/divisibility.ledger: 4 checked",
@@ -88,6 +89,9 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
+    assert!(text.contains("ok   lemma Exponent_formula"), "{text}");
+    assert!(text.contains("ok   lemma Gcd_exponents"), "{text}");
+    assert!(text.contains("ok   lemma Lcm_exponents"), "{text}");
 }
 
 /// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no

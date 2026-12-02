@@ -4,6 +4,7 @@ mod gcd;
 mod euclid;
 mod prime;
 mod divisibility;
+mod valuation;
 mod factorization;
 mod modular;
 mod order;

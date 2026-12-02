@@ -17,6 +17,11 @@ use crate::seq::perm::Perm_symm;
 use crate::seq::perm::Perm_trans;
 use crate::seq::perm::Perm_product;
 use crate::seq::Nth_succ;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Valuation;
+use crate::int::valuation::Count;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
 
 # Every factor of `xs` is irreducible, and every factor is positive. `Factorable(n, xs)` says the
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
@@ -1392,3 +1397,20 @@ predicate Perm_sign : Seq Int -> Seq Int from: lean:Test.Seq.Perm_sign
 lemma FTA_uniqueness:
   prove: all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys)
   source: lean:Test.Seq.FTA_uniqueness
+
+# The finite-support exponent formula: for `1 < n` a factorable sequence exists whose count of each
+# positive irreducible `p` is the exponent `Valuation(p, n, e)` reads, and that count is unique.
+#
+# The design's `all p in Z` is false as written, so the quantifier carries `1 < p`: at `p = -2`,
+# `Valuation(-2, 6, 1)` holds (both `-2` and `2` divide `6` while `4` does not), and no sequence of
+# irreducibles has product `6` with one `2` and one `-2`; at `p = 4`, `Valuation(4, 16, 2)` holds,
+# and no irreducible sequence has `4` among its factors. `1 < p && Irreducible(p)` is the guard that
+# makes both true: `p` is a positive prime factor, so the formula states the exponents it means.
+lemma Exponent_formula:
+  prove: all n in Z: 1 < n =>
+    some xs in Seq Int:
+      Factorable(n, xs) &&
+      all p in Z: 1 < p && Irreducible(p) =>
+        all e in Z: Valuation(p, n, e) =>
+          Count(xs, p, e) && all e2 in Z: Count(xs, p, e2) => e2 = e
+  source: lean:Test.Seq.Exponent_formula

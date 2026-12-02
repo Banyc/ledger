@@ -432,3 +432,512 @@ theorem Classes_card_of :
   exact ⟨⟨⟨hlen, hmem⟩, hcover⟩, hdistinct⟩
 
 end Test.Seq
+
+namespace Test.Seq
+
+/-! ### Exponents and valuations
+
+The ledger's `Pow` is total at every `ℤ` exponent, `Valuation` reads the exponent out of a
+divisibility pair, and `Count` is the cardinality of the index set a sequence reads a value at. -/
+
+/-- `pow a k` is `a ^ k` at `k ≥ 0` and `1` below, so the symbol is total. -/
+def pow (a k : Int) : Int := if 0 ≤ k then a ^ k.toNat else 1
+
+/-- The least of two integers. -/
+def imin (a b : Int) : Int := if a ≤ b then a else b
+
+/-- The greatest of two integers. -/
+def imax (a b : Int) : Int := if b ≤ a then a else b
+
+/-- The ledger's `Divides`: `b` is a multiple of `a`. -/
+abbrev Divides (a b : Int) : Prop := ∃ k, k ∈ (Set.univ : Set ℤ) ∧ b = a * k
+
+/-- The positions a sequence reads `p` at: the index set `Count` counts. -/
+abbrev Hits (xs : List Int) (p : Int) : Set Int :=
+  {j ∈ Ledger.Range (Ledger.length xs) | Ledger.nth xs j = p}
+
+/-- The ledger's `Count`: the cardinality of the index set, in `Card_of`'s conjunct order. -/
+abbrev Count (xs : List Int) (p c : Int) : Prop :=
+  ∃ ys : List Int, ys ∈ (Set.univ : Set (List ℤ)) ∧
+    ((Ledger.length ys = c ∧
+        (∀ k, k ∈ Ledger.Range c → Ledger.nth ys k ∈ Hits xs p)) ∧
+      (∀ x, x ∈ Hits xs p → ∃ k, k ∈ Ledger.Range c ∧ Ledger.nth ys k = x)) ∧
+    (∀ k, k ∈ Ledger.Range c → ∀ j, j ∈ Ledger.Range c →
+      (Ledger.nth ys k = Ledger.nth ys j → k = j))
+
+/-- The ledger's `Valuation`: the exponent `e` of `p` in `n`. -/
+abbrev Valuation (p n e : Int) : Prop :=
+  Divides (pow p e) n ∧ ¬(Divides (pow p (1 + e)) n)
+
+/-- The ledger's `Is_gcd`: `d` is a greatest common divisor. -/
+abbrev Is_gcd (a b d : Int) : Prop :=
+  (Divides d a ∧ Divides d b) ∧
+    ∀ c, c ∈ (Set.univ : Set ℤ) → (Divides c a ∧ Divides c b → Divides c d)
+
+/-- The ledger's `Is_lcm`: `m` is a least common multiple. -/
+abbrev Is_lcm (a b m : Int) : Prop :=
+  (Divides a m ∧ Divides b m) ∧
+    ∀ c, c ∈ (Set.univ : Set ℤ) → (Divides a c ∧ Divides b c → Divides m c)
+
+/-- The positions below a sequence's length that read `p`, as `Nat` indices. -/
+abbrev hitNats (xs : List Int) (p : Int) : List Nat :=
+  (List.range xs.length).filter (fun k => xs[k]? = some p)
+
+/-- The positions below a sequence's length that read `p`, as the integers `Count` reads. -/
+abbrev hits (xs : List Int) (p : Int) : List Int :=
+  List.map (fun k : Nat => (k : Int)) (hitNats xs p)
+
+/-- A `Nat` position in the index list is one below the length that reads the value. -/
+private theorem mem_hitNats {xs : List Int} {p : Int} {k : Nat} :
+    k ∈ hitNats xs p ↔ k < xs.length ∧ xs[k]? = some p := by
+  simp only [hitNats, List.mem_filter, List.mem_range, decide_eq_true_eq]
+
+/-- The index list has no repeats, because `List.range` has none. -/
+private theorem nodup_hitNats {xs : List Int} {p : Int} : (hitNats xs p).Nodup :=
+  List.Nodup.filter _ List.nodup_range
+
+/-- The integer index list has no repeats. -/
+private theorem nodup_hits {xs : List Int} {p : Int} : (hits xs p).Nodup :=
+  List.Nodup.map (f := fun k : Nat => (k : Int))
+    (by intro a b h; exact Nat.cast_injective h) nodup_hitNats
+
+/-- The index list of a cons: the head's position when it reads the value, then the tail's. -/
+private theorem hitNats_cons (a : Int) (xs : List Int) (p : Int) :
+    hitNats (a :: xs) p = (if a = p then [0] else []) ++ List.map Nat.succ (hitNats xs p) := by
+  simp only [hitNats, List.length_cons, List.range_succ_eq_map, List.filter_cons,
+    List.getElem?_cons_zero, List.getElem?_cons_succ, List.filter_map, Function.comp_def]
+  by_cases h : a = p <;> simp [h]
+
+/-- The index list counts the occurrences of the value. -/
+private theorem hitNats_length (xs : List Int) (p : Int) :
+    (hitNats xs p).length = (xs.filter (fun x => x = p)).length := by
+  induction xs with
+  | nil => simp [hitNats]
+  | cons a xs ih =>
+    rw [hitNats_cons, List.filter_cons, List.length_append, List.length_map, ih]
+    by_cases h : a = p <;> simp [h, Nat.add_comm]
+
+/-- The integer index list counts the occurrences of the value. -/
+private theorem hits_length (xs : List Int) (p : Int) :
+    (hits xs p).length = (xs.filter (fun x => x = p)).length := by
+  simp only [hits, List.length_map, hitNats_length]
+
+/-- The index list reads exactly the index set. -/
+private theorem mem_hits {xs : List Int} {p : Int} {k : Int} :
+    k ∈ hits xs p ↔ k ∈ Hits xs p := by
+  constructor
+  · intro h
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp h
+    obtain ⟨hlt, hread⟩ := mem_hitNats.mp hm
+    have hget : xs[m] = p := by
+      have h := hread
+      rw [List.getElem?_eq_getElem hlt] at h
+      exact Option.some.inj h
+    refine ⟨ofNat_mem_range hlt, ?_⟩
+    show Ledger.nth xs (Int.ofNat m) = p
+    rw [nth_ofNat_eq_getElem xs m hlt, hget]
+  · intro h
+    obtain ⟨hrange, hread⟩ := h
+    obtain ⟨m, rfl⟩ := exists_ofNat_of_range hrange
+    have hlt : m < xs.length := by
+      have h := range_lt hrange
+      rw [Ledger.length_eq, Int.ofNat_eq_natCast] at h
+      have h2 : (m : ℤ) < (xs.length : ℤ) := h
+      exact_mod_cast h2
+    refine List.mem_map.mpr ⟨m, mem_hitNats.mpr ⟨hlt, ?_⟩, rfl⟩
+    rw [List.getElem?_eq_getElem hlt, ← nth_ofNat_eq_getElem xs m hlt, hread]
+
+/-- A `Nat` index below a list's length is an integer index in the list's range. -/
+private theorem ofNat_mem_length_range {ys : List Int} {i : Nat} (h : i < ys.length) :
+    (Int.ofNat i) ∈ Ledger.Range (Ledger.length ys) := ofNat_mem_range h
+
+/-- Distinct positions of a list with no repeats read distinct values. -/
+private theorem eq_of_nth_eq {ys : List Int} (h : ys.Nodup) {k j : Int}
+    (hk : k ∈ Ledger.Range (Ledger.length ys))
+    (hj : j ∈ Ledger.Range (Ledger.length ys))
+    (he : Ledger.nth ys k = Ledger.nth ys j) : k = j := by
+  obtain ⟨i, rfl⟩ := exists_ofNat_of_range hk
+  obtain ⟨l, rfl⟩ := exists_ofNat_of_range hj
+  have hi : i < ys.length := by
+    have h' := range_lt hk
+    rw [Ledger.length_eq, Int.ofNat_eq_natCast] at h'
+    have h2 : (i : ℤ) < (ys.length : ℤ) := h'
+    exact_mod_cast h2
+  have hl : l < ys.length := by
+    have h' := range_lt hj
+    rw [Ledger.length_eq, Int.ofNat_eq_natCast] at h'
+    have h2 : (l : ℤ) < (ys.length : ℤ) := h'
+    exact_mod_cast h2
+  rw [nth_ofNat_eq_getElem ys i hi, nth_ofNat_eq_getElem ys l hl] at he
+  have hinj := List.nodup_iff_injective_getElem.mp h
+  have : (⟨i, hi⟩ : Fin ys.length) = ⟨l, hl⟩ := hinj (by simpa using he)
+  have : i = l := congrArg Fin.val this
+  rw [this]
+
+/-- An enumeration of the index set has the index list's length. -/
+private theorem count_length {xs : List Int} {p c : Int} (h : Count xs p c) :
+    c = ((hits xs p).length : Int) := by
+  obtain ⟨ys, -, ⟨⟨hlen, hmem⟩, hcover⟩, hdist⟩ := h
+  have hnodup : ys.Nodup := by
+    rw [List.nodup_iff_injective_getElem]
+    intro i j hij
+    have hi : (Int.ofNat i.val) ∈ Ledger.Range c := by
+      rw [← hlen]
+      exact ofNat_mem_length_range i.isLt
+    have hj : (Int.ofNat j.val) ∈ Ledger.Range c := by
+      rw [← hlen]
+      exact ofNat_mem_length_range j.isLt
+    have he : Ledger.nth ys (Int.ofNat i.val) = Ledger.nth ys (Int.ofNat j.val) := by
+      rw [nth_ofNat_eq_getElem ys i.val i.isLt, nth_ofNat_eq_getElem ys j.val j.isLt]
+      exact hij
+    have : (Int.ofNat i.val) = (Int.ofNat j.val) := hdist _ hi _ hj he
+    exact Fin.ext (Int.ofNat_inj.mp this)
+  have hmemiff : ∀ a : Int, a ∈ ys ↔ a ∈ hits xs p := by
+    intro a
+    constructor
+    · intro ha
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+      have hk : (Int.ofNat i) ∈ Ledger.Range c := by
+        rw [← hlen]
+        exact ofNat_mem_length_range hi
+      have hnth : Ledger.nth ys (Int.ofNat i) = ys[i] := nth_ofNat_eq_getElem ys i hi
+      have hHits := hmem _ hk
+      rw [hnth] at hHits
+      exact mem_hits.mpr hHits
+    · intro ha
+      obtain ⟨k, hk, hnth⟩ := hcover a (mem_hits.mp ha)
+      exact hnth ▸ nth_mem (by rwa [← hlen] at hk)
+  have hperm : List.Perm ys (hits xs p) := by
+    rw [List.perm_iff_count]
+    intro a
+    rw [hnodup.count, nodup_hits.count]
+    by_cases ha : a ∈ ys
+    · rw [ite_eq_left ha, ite_eq_left ((hmemiff a).mp ha)]
+    · rw [ite_eq_right ha, ite_eq_right (fun h => ha ((hmemiff a).mpr h))]
+  have hlen' : ys.length = (hits xs p).length := hperm.length_eq
+  have hlen'' : Ledger.length ys = ((hits xs p).length : Int) := by
+    rw [Ledger.length_eq, hlen', Int.ofNat_eq_natCast]
+  rw [← hlen]
+  exact hlen''
+
+/-- `Count` is the number of occurrences of the value. -/
+theorem Count_iff (xs : List Int) (p c : Int) :
+    Count xs p c ↔ ((xs.filter (fun x => x = p)).length : Int) = c := by
+  constructor
+  · intro h
+    rw [← hits_length]
+    exact (count_length h).symm
+  · intro h
+    have hc : Ledger.length (hits xs p) = c := by
+      rw [Ledger.length_eq, hits_length]
+      exact h
+    refine ⟨hits xs p, Set.mem_univ _, ⟨⟨hc, ?_⟩, ?_⟩, ?_⟩
+    · intro k hk
+      exact mem_hits.mp (nth_mem (by rwa [← hc] at hk))
+    · intro x hx
+      have hx' : x ∈ hits xs p := mem_hits.mpr hx
+      obtain ⟨i, hi, hix⟩ := List.mem_iff_getElem.mp hx'
+      refine ⟨(Int.ofNat i), ?_, ?_⟩
+      · rw [← hc]
+        exact ofNat_mem_length_range hi
+      · show Ledger.nth (hits xs p) (Int.ofNat i) = x
+        rw [nth_ofNat_eq_getElem (hits xs p) i hi, hix]
+    · intro k hk j hj hkj
+      rw [← hc] at hk hj
+      exact eq_of_nth_eq nodup_hits hk hj hkj
+
+/-- `pow` at a non-negative exponent is the integer power. -/
+private theorem pow_of_nonneg {a k : Int} (h : 0 ≤ k) : pow a k = a ^ k.toNat := by
+  simp only [pow, ite_eq_left h]
+
+/-- `pow` at a negative exponent is one. -/
+private theorem pow_of_neg {a k : Int} (h : ¬ 0 ≤ k) : pow a k = 1 := by
+  simp only [pow, ite_eq_right h]
+
+/-- `pow` at an exponent at most zero is one. -/
+private theorem pow_of_nonpos {a k : Int} (h : k ≤ 0) : pow a k = 1 := by
+  rcases lt_or_eq_of_le h with hlt | rfl
+  · exact pow_of_neg (not_le.mpr hlt)
+  · simp only [pow, ite_eq_left le_rfl, Int.toNat_zero, Int.pow_zero]
+
+/-- `Divides` is divisibility. -/
+private theorem divides_iff_dvd (a b : Int) : Divides a b ↔ a ∣ b := by
+  constructor
+  · rintro ⟨k, -, hk⟩
+    exact ⟨k, hk⟩
+  · rintro ⟨k, hk⟩
+    exact ⟨k, Set.mem_univ _, hk⟩
+
+/-- The exponent a `Valuation` reads is the factorisation's exponent at a positive prime. -/
+theorem Valuation_iff_factorization {p m : Int} (hp : 1 < p) (hpi : Ledger.Irreducible p)
+    (hm : m ≠ 0) (e : Int) :
+    Valuation p m e ↔ (0 ≤ e ∧ e.toNat = m.natAbs.factorization p.natAbs) := by
+  have hprime : Nat.Prime p.natAbs := prime_natAbs_of_ledger hpi
+  have hp0 : 0 ≤ p := by omega
+  have hpnat : p.natAbs = p.toNat := by
+    have h1 : (p.natAbs : Int) = p := Int.natAbs_of_nonneg hp0
+    have h2 : (p.toNat : Int) = p := Int.toNat_of_nonneg hp0
+    exact_mod_cast h1.trans h2.symm
+  have hM : m.natAbs ≠ 0 := fun h => hm (Int.natAbs_eq_zero.mp h)
+  have hpow : ∀ k : Nat, ((p ^ k : Int).natAbs) = p.natAbs ^ k := by
+    intro k
+    rw [Int.natAbs_pow, hpnat]
+  have hstep : ∀ d : Int, 0 ≤ d → pow p (1 + d) = p ^ (d.toNat + 1) := by
+    intro d hd
+    have hto : (1 + d).toNat = d.toNat + 1 := by omega
+    rw [pow_of_nonneg (by omega), hto]
+  constructor
+  · rintro ⟨hdvd, hnot⟩
+    have he : 0 ≤ e := by
+      by_contra hneg
+      have hneg' : e < 0 := not_le.mp hneg
+      apply hnot
+      refine ⟨m, Set.mem_univ _, ?_⟩
+      rw [show pow p (1 + e) = 1 from pow_of_nonpos (by omega), one_mul]
+    have hdvd' : p ^ e.toNat ∣ m := (divides_iff_dvd _ _).mp (by rwa [pow_of_nonneg he] at hdvd)
+    have hle : e.toNat ≤ m.natAbs.factorization p.natAbs := by
+      refine (Nat.Prime.pow_dvd_iff_le_factorization hprime hM).mp ?_
+      rw [← hpow e.toNat]
+      exact Int.natAbs_dvd_natAbs.mpr hdvd'
+    have hnot' : ¬ (p ^ (e.toNat + 1) ∣ m) := by
+      intro hd
+      obtain ⟨k, hk⟩ := hd
+      exact hnot ⟨k, Set.mem_univ _, by rw [hstep e he]; exact hk⟩
+    have hlt : m.natAbs.factorization p.natAbs < e.toNat + 1 := by
+      by_contra hge
+      have hge' : e.toNat + 1 ≤ m.natAbs.factorization p.natAbs := not_lt.mp hge
+      apply hnot'
+      apply Int.natAbs_dvd_natAbs.mp
+      rw [hpow (e.toNat + 1)]
+      exact (Nat.Prime.pow_dvd_iff_le_factorization hprime hM).mpr hge'
+    exact ⟨he, Nat.le_antisymm hle (Nat.lt_succ_iff.mp hlt)⟩
+  · rintro ⟨he, hF⟩
+    have hnat : p.natAbs ^ e.toNat ∣ m.natAbs :=
+      (Nat.Prime.pow_dvd_iff_le_factorization hprime hM).mpr (by omega)
+    refine ⟨?_, ?_⟩
+    · rw [pow_of_nonneg he]
+      refine (divides_iff_dvd _ _).mpr ?_
+      have h2 : ((p ^ e.toNat : Int).natAbs) ∣ m.natAbs := by
+        rw [hpow e.toNat]
+        exact hnat
+      exact Int.natAbs_dvd_natAbs.mp h2
+    · intro hd
+      obtain ⟨k, -, hk⟩ := hd
+      rw [hstep e he] at hk
+      have hnat' : p.natAbs ^ (e.toNat + 1) ∣ m.natAbs := by
+        have : ((p ^ (e.toNat + 1) : Int).natAbs) ∣ m.natAbs := Int.natAbs_dvd_natAbs.mpr ⟨k, hk⟩
+        rwa [hpow (e.toNat + 1)] at this
+      have := (Nat.Prime.pow_dvd_iff_le_factorization hprime hM).mp hnat'
+      omega
+
+/-- A prime's absolute value is the ledger's irreducible. -/
+private theorem ledger_irreducible_of_prime {q : Nat} (hq : Nat.Prime q) :
+    Ledger.Irreducible (q : Int) := by
+  have hq1 : (q : Int) ≠ 1 := by
+    have h := hq.ne_one
+    intro hc
+    exact h (by exact_mod_cast hc)
+  have hqm1 : (q : Int) ≠ 0 - 1 := by
+    have h : (0 : Int) < (q : Int) := by exact_mod_cast hq.pos
+    intro hc
+    omega
+  refine ⟨⟨hq1, hqm1⟩, ?_⟩
+  intro d _ hd
+  obtain ⟨k, hk⟩ := (divides_iff_dvd d (q : Int)).mp hd
+  have hdvd : d.natAbs ∣ q := by
+    have hcast : (q : Int).natAbs = q := Int.natAbs_natCast q
+    have := Int.natAbs_dvd_natAbs.mpr ⟨k, hk⟩
+    rwa [hcast] at this
+  have hcase := hq.eq_one_or_self_of_dvd d.natAbs hdvd
+  rcases Int.natAbs_eq d with h | h
+  · rcases hcase with h1 | hq'
+    · exact Or.inl (Or.inl (Or.inl (by rw [h, h1]; norm_num)))
+    · exact Or.inl (Or.inr (by rw [h, hq']))
+  · rcases hcase with h1 | hq'
+    · exact Or.inl (Or.inl (Or.inr (by rw [h, h1]; norm_num)))
+    · exact Or.inr (by rw [h, hq']; ring)
+
+/-- The product of the prime list, read as integers, is the number. -/
+private theorem prod_map_natCast (l : List Nat) :
+    List.prod (List.map (fun q : Nat => (q : Int)) l) = (l.prod : Int) := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    show (a : Int) * List.prod (List.map (fun q : Nat => (q : Int)) t) = ((a * t.prod : Nat) : Int)
+    rw [ih, Nat.cast_mul]
+
+/-- The finite-support exponent formula: the factorisation's counts are the valuations. -/
+theorem Exponent_formula :
+    ∀ n : ℤ, n ∈ (Set.univ : Set ℤ) → ((1 : ℤ) < n →
+      (∃ xs : List ℤ, xs ∈ (Set.univ : Set (List ℤ)) ∧
+        (((List.prod xs) = n ∧ Ledger.All_irreducible xs) ∧
+          (∀ p : ℤ, p ∈ (Set.univ : Set ℤ) → ((1 : ℤ) < p ∧ Ledger.Irreducible p) →
+            (∀ e : ℤ, e ∈ (Set.univ : Set ℤ) → (Valuation p n e →
+              (Count xs p e ∧
+                (∀ e2 : ℤ, e2 ∈ (Set.univ : Set ℤ) →
+                  (Count xs p e2 → e2 = e))))))))) := by
+  intro n _ hn
+  have hn0 : n ≠ 0 := by omega
+  have hN : n.natAbs ≠ 0 := fun h => hn0 (Int.natAbs_eq_zero.mp h)
+  have hncast : (n.natAbs : Int) = n := Int.natAbs_of_nonneg (by omega)
+  refine ⟨List.map (fun q : Nat => (q : Int)) (Nat.primeFactorsList n.natAbs), Set.mem_univ _,
+    ⟨⟨?hprod, ?hirr⟩, ?hcount⟩⟩
+  · rw [prod_map_natCast, Nat.prod_primeFactorsList hN]
+    exact hncast
+  · show Ledger.All (fun x => Ledger.Irreducible x) _
+    rw [all_iff_mem]
+    intro x hx
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hx
+    exact ledger_irreducible_of_prime ((Nat.mem_primeFactorsList hN).mp hq).1
+  · intro p _ ⟨hp1, hpi⟩ e _ hv
+    have hval := (Valuation_iff_factorization hp1 hpi hn0 e).mp hv
+    obtain ⟨he0, heF⟩ := hval
+    have hp0 : (0 : Int) < p := by omega
+    have htoNat : p.toNat = p.natAbs := by omega
+    have hpcast : (p.toNat : Int) = p := Int.toNat_of_nonneg (le_of_lt hp0)
+    have hcount : (List.filter (fun x => x = p)
+        (List.map (fun q : Nat => (q : Int)) (Nat.primeFactorsList n.natAbs))).length
+        = n.natAbs.factorization p.natAbs := by
+      rw [← List.countP_eq_length_filter]
+      simp only [List.countP_map, Function.comp_def]
+      have hcongr : List.countP (fun q : Nat => decide ((q : Int) = p))
+            (Nat.primeFactorsList n.natAbs)
+          = List.countP (fun q : Nat => q == p.toNat) (Nat.primeFactorsList n.natAbs) := by
+        apply List.countP_congr
+        intro q _
+        rw [decide_eq_true_eq, beq_iff_eq]
+        exact ⟨fun h => by
+          have hc : (q : Int) = (p.toNat : Int) := by rw [h, hpcast]
+          exact Nat.cast_injective hc, fun h => by rw [h, hpcast]⟩
+      rw [hcongr, ← List.count_eq_countP, htoNat]
+      exact Nat.primeFactorsList_count_eq
+    have heF' : (n.natAbs.factorization p.natAbs : Int) = e := by
+      rw [← heF]
+      exact Int.toNat_of_nonneg he0
+    constructor
+    · refine (Count_iff _ p e).mpr ?_
+      rw [hcount, heF']
+    · intro e2 _ hc2
+      have h2 : (n.natAbs.factorization p.natAbs : Int) = e2 := by
+        rw [← hcount]
+        exact (Count_iff _ p e2).mp hc2
+      rw [← h2, heF']
+
+/-- The least of two non-negative integers, as a `Nat` index. -/
+private theorem toNat_imin {a b : Int} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    (imin a b).toNat = min a.toNat b.toNat := by
+  rw [imin]
+  by_cases h : a ≤ b
+  · rw [ite_eq_left h, min_eq_left (by omega)]
+  · rw [ite_eq_right h, min_eq_right (by omega)]
+
+/-- The greatest of two non-negative integers, as a `Nat` index. -/
+private theorem toNat_imax {a b : Int} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    (imax a b).toNat = max a.toNat b.toNat := by
+  rw [imax]
+  by_cases h : b ≤ a
+  · rw [ite_eq_left h, max_eq_left (by omega)]
+  · rw [ite_eq_right h, max_eq_right (by omega)]
+
+/-- The gcd's exponent is the lesser of the two exponents: the min corollary. -/
+theorem Gcd_exponents :
+    ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) → ∀ b : ℤ, b ∈ (Set.univ : Set ℤ) →
+      ((1 : ℤ) < a ∧ (1 : ℤ) < b) →
+      (∀ d : ℤ, d ∈ (Set.univ : Set ℤ) → Is_gcd a b d →
+        (∀ p : ℤ, p ∈ (Set.univ : Set ℤ) → ((1 : ℤ) < p ∧ Ledger.Irreducible p) →
+          (∀ e1 : ℤ, e1 ∈ (Set.univ : Set ℤ) → ∀ e2 : ℤ, e2 ∈ (Set.univ : Set ℤ) →
+            (Valuation p a e1 ∧ Valuation p b e2) →
+            Valuation p d (imin e1 e2)))) := by
+  intro a _ b _ ⟨ha1, hb1⟩ d _ hd p _ ⟨hp1, hpi⟩ e1 _ e2 _ ⟨hv1, hv2⟩
+  have ha0 : a ≠ 0 := by omega
+  have hb0 : b ≠ 0 := by omega
+  have haN : a.natAbs ≠ 0 := fun h => ha0 (Int.natAbs_eq_zero.mp h)
+  have hbN : b.natAbs ≠ 0 := fun h => hb0 (Int.natAbs_eq_zero.mp h)
+  obtain ⟨he1, he1F⟩ := (Valuation_iff_factorization hp1 hpi ha0 e1).mp hv1
+  obtain ⟨he2, he2F⟩ := (Valuation_iff_factorization hp1 hpi hb0 e2).mp hv2
+  obtain ⟨⟨hda, hdb⟩, huniv⟩ := hd
+  have hd0 : d ≠ 0 := by
+    intro h
+    have hz : a = 0 := by
+      obtain ⟨k, hk⟩ := (divides_iff_dvd d a).mp hda
+      rw [h, zero_mul] at hk
+      exact hk
+    omega
+  have hgcd : Nat.gcd a.natAbs b.natAbs = d.natAbs := by
+    apply Nat.dvd_antisymm
+    · have hca : Divides ((Nat.gcd a.natAbs b.natAbs : Nat) : Int) a :=
+        (divides_iff_dvd _ _).mpr (Int.natAbs_dvd_natAbs.mp (by
+          rw [Int.natAbs_natCast]
+          exact Nat.gcd_dvd_left _ _))
+      have hcb : Divides ((Nat.gcd a.natAbs b.natAbs : Nat) : Int) b :=
+        (divides_iff_dvd _ _).mpr (Int.natAbs_dvd_natAbs.mp (by
+          rw [Int.natAbs_natCast]
+          exact Nat.gcd_dvd_right _ _))
+      have hcd := huniv _ (Set.mem_univ _) ⟨hca, hcb⟩
+      have := Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hcd)
+      rwa [Int.natAbs_natCast] at this
+    · exact Nat.dvd_gcd (Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hda))
+        (Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hdb))
+  refine (Valuation_iff_factorization hp1 hpi hd0 (imin e1 e2)).mpr ⟨?_, ?_⟩
+  · rw [imin]
+    by_cases h : e1 ≤ e2
+    · rw [ite_eq_left h]; exact he1
+    · rw [ite_eq_right h]; exact he2
+  · have hf : d.natAbs.factorization p.natAbs
+        = min (a.natAbs.factorization p.natAbs) (b.natAbs.factorization p.natAbs) := by
+      rw [← hgcd, Nat.factorization_gcd haN hbN, Finsupp.inf_apply]
+    rw [hf, ← he1F, ← he2F]
+    exact toNat_imin he1 he2
+
+/-- The lcm's exponent is the greater of the two exponents: the max corollary. -/
+theorem Lcm_exponents :
+    ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) → ∀ b : ℤ, b ∈ (Set.univ : Set ℤ) →
+      ((1 : ℤ) < a ∧ (1 : ℤ) < b) →
+      (∀ m : ℤ, m ∈ (Set.univ : Set ℤ) → Is_lcm a b m →
+        (∀ p : ℤ, p ∈ (Set.univ : Set ℤ) → ((1 : ℤ) < p ∧ Ledger.Irreducible p) →
+          (∀ e1 : ℤ, e1 ∈ (Set.univ : Set ℤ) → ∀ e2 : ℤ, e2 ∈ (Set.univ : Set ℤ) →
+            (Valuation p a e1 ∧ Valuation p b e2) →
+            Valuation p m (imax e1 e2)))) := by
+  intro a _ b _ ⟨ha1, hb1⟩ m _ hm p _ ⟨hp1, hpi⟩ e1 _ e2 _ ⟨hv1, hv2⟩
+  have ha0 : a ≠ 0 := by omega
+  have hb0 : b ≠ 0 := by omega
+  have haN : a.natAbs ≠ 0 := fun h => ha0 (Int.natAbs_eq_zero.mp h)
+  have hbN : b.natAbs ≠ 0 := fun h => hb0 (Int.natAbs_eq_zero.mp h)
+  obtain ⟨he1, he1F⟩ := (Valuation_iff_factorization hp1 hpi ha0 e1).mp hv1
+  obtain ⟨he2, he2F⟩ := (Valuation_iff_factorization hp1 hpi hb0 e2).mp hv2
+  obtain ⟨⟨hma, hmb⟩, huniv⟩ := hm
+  have hm0 : m ≠ 0 := by
+    intro h
+    have hca : Divides a (a * b) := (divides_iff_dvd _ _).mpr ⟨b, by ring⟩
+    have hcb : Divides b (a * b) := (divides_iff_dvd _ _).mpr ⟨a, by ring⟩
+    have hcm := huniv (a * b) (Set.mem_univ _) ⟨hca, hcb⟩
+    obtain ⟨k, hk⟩ := (divides_iff_dvd m (a * b)).mp hcm
+    rw [h, zero_mul] at hk
+    nlinarith
+  have hlcm : Nat.lcm a.natAbs b.natAbs = m.natAbs := by
+    apply Nat.dvd_antisymm
+    · exact Nat.lcm_dvd (Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hma))
+        (Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hmb))
+    · have hca : Divides a ((Nat.lcm a.natAbs b.natAbs : Nat) : Int) :=
+        (divides_iff_dvd _ _).mpr (Int.natAbs_dvd_natAbs.mp (by
+          rw [Int.natAbs_natCast]
+          exact Nat.dvd_lcm_left _ _))
+      have hcb : Divides b ((Nat.lcm a.natAbs b.natAbs : Nat) : Int) :=
+        (divides_iff_dvd _ _).mpr (Int.natAbs_dvd_natAbs.mp (by
+          rw [Int.natAbs_natCast]
+          exact Nat.dvd_lcm_right _ _))
+      have hcm := huniv _ (Set.mem_univ _) ⟨hca, hcb⟩
+      have := Int.natAbs_dvd_natAbs.mpr ((divides_iff_dvd _ _).mp hcm)
+      rwa [Int.natAbs_natCast] at this
+  refine (Valuation_iff_factorization hp1 hpi hm0 (imax e1 e2)).mpr ⟨?_, ?_⟩
+  · rw [imax]
+    by_cases h : e2 ≤ e1
+    · rw [ite_eq_left h]; exact he1
+    · rw [ite_eq_right h]; exact he2
+  · have hf : m.natAbs.factorization p.natAbs
+        = max (a.natAbs.factorization p.natAbs) (b.natAbs.factorization p.natAbs) := by
+      rw [← hlcm, Nat.factorization_lcm haN hbN, Finsupp.sup_apply]
+    rw [hf, ← he1F, ← he2F]
+    exact toNat_imax he1 he2
+
+end Test.Seq
