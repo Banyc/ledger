@@ -59,15 +59,10 @@ pub fn pin() -> Result<Pin, Failure> {
     })
 }
 
-/// Run Lean over the emitted tree.
+/// Run Lean over the emitted tree, in the directory `LEDGER_LEAN` names or the default pin.
 pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let pins = read_pins()?;
-    let environment = match environment_pin() {
-        Some(pin) => pin,
-        None => lean_root
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| pins.directory.clone()),
-    };
+    let environment = environment_pin().unwrap_or_else(|| pins.directory.clone());
     if !environment.is_dir() {
         return Err(Failure::Unreadable(format!(
             "{}: the Lean environment is not a directory, and {} pins {}",
@@ -533,6 +528,38 @@ fn site(error: &Error, markers: &BTreeMap<PathBuf, Vec<Marker>>) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A directory the tests write an environment into, removed by the caller.
+    fn environment(name: &str, toolchain: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("ledger-certify-pin-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("a scratch directory");
+        std::fs::write(path.join("lean-toolchain"), toolchain).expect("a toolchain");
+        path
+    }
+
+    #[test]
+    fn a_mismatched_toolchain_is_refused_with_the_pin() {
+        let pins = read_pins().expect("the pin");
+        let fake = environment("mismatched", "leanprover/lean4:v4.30.0");
+        let failure = check_toolchain(&fake, &pins).expect_err("the environment is not the pin");
+        let message = failure.message();
+        assert!(message.contains("v4.30.0"), "{message}");
+        assert!(message.contains(&pins.toolchain), "{message}");
+        let _ = std::fs::remove_dir_all(&fake);
+    }
+
+    #[test]
+    fn an_environment_without_a_lake_is_refused_with_the_pin() {
+        let pins = read_pins().expect("the pin");
+        let fake = environment("unbuilt", &pins.toolchain);
+        let failure = check_toolchain(&fake, &pins).expect_err("the environment is not the pin");
+        let message = failure.message();
+        assert!(message.contains("no `.lake`"), "{message}");
+        assert!(message.contains("Mathlib"), "{message}");
+        let _ = std::fs::remove_dir_all(&fake);
+    }
 
     #[test]
     fn a_positioned_error_reads_back() {

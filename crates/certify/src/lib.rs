@@ -42,8 +42,8 @@ pub struct Report {
 }
 
 /// What a certify run is asked for. Without `run` the tree is written and Lean is not called.
-/// `lean_root` is the Lake package the run and a `from:` clause resolve against, and `--core` is
-/// refused because printing the elaborated terms is version two.
+/// `lean_root` is the Lake package a `from:` clause resolves against, and `--core` is refused
+/// because printing the elaborated terms is version two.
 pub struct Request<'a> {
     pub roots: &'a [PathBuf],
     pub out: Option<&'a std::path::Path>,

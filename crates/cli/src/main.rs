@@ -109,14 +109,14 @@ enum Command {
         long_about = "Elaborate a ledger tree, write the Lean source, and have Lean check it.\n\n\
                       One file per module, at the module's path under `--emit-lean`: module\
                       `A.B` is `A/B.lean`, and the emitted file imports the prelude that\
-                      imports Mathlib and declares the opaque `Any`. The surface's\
+                      imports Mathlib and the pin's `Test.Seq`. The surface's\
                       left-associative `||`, `&&`, `|`, `&`, `+` and `-` are grouped explicitly\
                       into Lean's right-associative forms, every coercion is written, and a\
                       value parameter becomes a theorem binder.\n\n\
                       Every numbered step is a named hypothesis, so a Lean message names the\
                       `.ledger` file, line and step. `--emit-lean` alone writes the tree and calls\
-                      no Lean; `certify` without it, or with `--lean-root`, runs Lean against the\
-                      pinned toolchain or that package, and a missing or mismatched toolchain\
+                      no Lean; `certify` without it runs Lean against the pin, `--lean-root`\
+                      names the package a `from:` resolves against, and a missing or mismatched pin\
                       exits 2 with the pin it wanted. `--core`, which prints the elaborated terms,\
                       is refused rather than printed as Lean text."
     )]
@@ -124,7 +124,7 @@ enum Command {
         files: Vec<std::path::PathBuf>,
         #[arg(long, help = "the directory the Lean tree is written under")]
         emit_lean: Option<std::path::PathBuf>,
-        #[arg(long, help = "the Lake package Lean runs in, and a `from:` names")]
+        #[arg(long, help = "the Lake package a `from:` resolves against")]
         lean_root: Option<std::path::PathBuf>,
         #[arg(long, help = "print what each lemma stands on")]
         audit: bool,
