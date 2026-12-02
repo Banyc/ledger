@@ -1047,11 +1047,11 @@ mod tests {
         })
     }
 
-    fn var(name: &str) -> Term {
+    pub(super) fn var(name: &str) -> Term {
         Term::Var(name.to_owned())
     }
 
-    fn equals(left: Term, right: Term) -> Formula {
+    pub(super) fn equals(left: Term, right: Term) -> Formula {
         Formula::Atom(Atom::Eq(left, right))
     }
 
@@ -1334,7 +1334,7 @@ mod tests {
         }
     }
 
-    fn sequence_of(sort: SortName) -> Term {
+    pub(super) fn sequence_of(sort: SortName) -> Term {
         Term::Seq(Box::new(sort))
     }
 
@@ -1887,20 +1887,9 @@ mod sequence_rules {
     };
 
     use super::check_file;
+    use super::tests::{equals, sequence_of, var};
     use crate::env::Env;
     use crate::subst::{Fresh, substitute};
-
-    fn var(name: &str) -> Term {
-        Term::Var(name.to_owned())
-    }
-
-    fn equals(left: Term, right: Term) -> Formula {
-        Formula::Atom(Atom::Eq(left, right))
-    }
-
-    fn sequence_of(sort: SortName) -> Term {
-        Term::Seq(Box::new(sort))
-    }
 
     /// The statement `length(append(z, nil)) = length(z)` with `z` free.
     fn length_of_append() -> Formula {
@@ -1955,17 +1944,16 @@ mod sequence_rules {
         }
     }
 
-    /// The rule's two premises at the same predicate yield its conclusion.
-    #[test]
-    fn seq_induction_proves_a_sequence_law() {
-        let conclusion = all_sequences();
-        let lemma = Decl::Lemma(Lemma {
-            name: "Length_of_append_nil".to_owned(),
+    /// A lemma whose one step applies the rule to a `nil` premise and the `cons` step, reaching
+    /// `conclusion`.
+    fn proved(name: &str, conclusion: Formula, nil: Formula) -> Decl {
+        Decl::Lemma(Lemma {
+            name: name.to_owned(),
             params: Vec::new(),
             given: vec![
                 Given {
                     number: 1,
-                    formula: at(&length_of_append(), &Term::Nil),
+                    formula: nil,
                 },
                 Given {
                     number: 2,
@@ -1981,7 +1969,17 @@ mod sequence_rules {
                     justification: predicate(),
                 }],
             }),
-        });
+        })
+    }
+
+    /// The rule's two premises at the same predicate yield its conclusion.
+    #[test]
+    fn seq_induction_proves_a_sequence_law() {
+        let lemma = proved(
+            "Length_of_append_nil",
+            all_sequences(),
+            at(&length_of_append(), &Term::Nil),
+        );
         let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
         for report in &results {
             assert!(report.result.is_ok(), "{:?}", report.result);
@@ -1992,36 +1990,42 @@ mod sequence_rules {
     /// premise would not be its instance.
     #[test]
     fn seq_induction_needs_the_nil_premise() {
-        let conclusion = all_sequences();
-        let lemma = Decl::Lemma(Lemma {
-            name: "A_missing_nil_premise".to_owned(),
-            params: Vec::new(),
-            given: vec![
-                Given {
-                    number: 1,
-                    formula: equals(Term::Int(1), Term::Int(0)),
-                },
-                Given {
-                    number: 2,
-                    formula: cons_step(),
-                },
-            ],
-            prove: conclusion.clone(),
-            body: LemmaBody::Proof(Proof {
-                locals: Vec::new(),
-                steps: vec![Step {
-                    number: 3,
-                    statement: conclusion,
-                    justification: predicate(),
-                }],
-            }),
-        });
+        let lemma = proved(
+            "A_missing_nil_premise",
+            all_sequences(),
+            equals(Term::Int(1), Term::Int(0)),
+        );
         let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
         let reason = report
             .result
             .expect_err("the nil premise is not P(nil)")
             .reason;
         assert!(reason.contains("the `nil` premise is"), "{reason}");
+    }
+
+    /// The rule concludes over the sort its premises quantify over: a predicate over another
+    /// sequence is not the instance it reaches, however provable its two premises are.
+    #[test]
+    fn seq_induction_concludes_over_integer_sequences() {
+        let rationals = Formula::All(Bind {
+            var: "xs".to_owned(),
+            set: sequence_of(SortName::Rat),
+            body: at(&length_of_append(), &var("xs")).boxed(),
+        });
+        let lemma = proved(
+            "A_rational_conclusion",
+            rationals,
+            at(&length_of_append(), &Term::Nil),
+        );
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("the conclusion is not over Seq Int")
+            .reason;
+        assert!(
+            reason.contains("seq_induction concludes over Seq Int"),
+            "{reason}"
+        );
     }
 
     /// `nth` is `Int` on `Seq Int` and refused on any other element sort, because no reduction takes
