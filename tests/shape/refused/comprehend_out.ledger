@@ -1,0 +1,7 @@
+# `comprehend_out` reads a membership in a comprehension. A plain membership is not one.
+
+lemma Out_of_a_plain_set(A, a):
+  given 1: a in A
+  prove: a in A && a = a
+  proof:
+    2. a in A && a = a by comprehend_out(1)

@@ -1,0 +1,8 @@
+# `z_in` names a sort's own set constant and the power set of one. A comprehension is neither, and
+# `a in {x in A: x = 0}` does not follow from `a in A`.
+
+lemma On_a_comprehension(A, a):
+  given 1: a in A
+  prove: a in {x in A: x = 0}
+  proof:
+    2. a in {x in A: x = 0} by z_in

@@ -1,0 +1,9 @@
+# `all_elim` reads the membership of the instance it builds. `b in A` is not the membership of the
+# witness `a`.
+
+lemma The_wrong_instance(A, a, b):
+  given 1: all x in A: x = x
+  given 2: b in A
+  prove: a = a
+  proof:
+    3. a = a by all_elim(1, 2) [a]

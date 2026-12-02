@@ -537,7 +537,8 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
 }
 
 /// Replace every occurrence of the term `from` by `to`, renaming bound variables that would
-/// capture a name of `to`.
+/// capture a name of `to` and leaving a body whose binder binds a free variable of `from` written
+/// as it stands: that occurrence denotes the binder, and the equality says nothing about it.
 pub fn replace_term(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) -> Formula {
     fresh.seed(term_names(to));
     fresh.seed(formula_names(formula));
@@ -587,6 +588,13 @@ fn walk_replace(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) ->
 
 fn replace_in_bind(bind: &Bind, from: &Term, to: &Term, fresh: &mut Fresh) -> Bind {
     let set = replace_in_term(&bind.set, from, to, fresh);
+    if term_vars(from).contains(&bind.var) {
+        return Bind {
+            var: bind.var.clone(),
+            set,
+            body: bind.body.clone(),
+        };
+    }
     let mut var = bind.var.clone();
     let mut body = bind.body.clone();
     if term_vars(to).contains(&var) {

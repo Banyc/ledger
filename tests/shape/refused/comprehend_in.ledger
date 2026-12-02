@@ -1,0 +1,9 @@
+# `comprehend_in` reads the comprehension's own condition at the element. `a = 1` is not the
+# condition of `{x in A: x = 2}`, and `a` is not in that set.
+
+lemma The_wrong_condition(A, a):
+  given 1: a in A
+  given 2: a = 1
+  prove: a in {x in A: x = 2}
+  proof:
+    3. a in {x in A: x = 2} by comprehend_in(1, 2)

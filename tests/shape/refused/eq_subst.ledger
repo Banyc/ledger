@@ -1,0 +1,9 @@
+# `eq_subst` reads the equal term's occurrences where they denote it. The binder `x` shadows the
+# free `x` of the equality, so `x + 1` under it is the binder's, and the step does not follow.
+
+lemma Inside_a_binder(x, y):
+  given 1: x + 1 = y
+  given 2: all x in Z: x < x + 1
+  prove: all x in Z: x < y
+  proof:
+    3. all x in Z: x < y by eq_subst(1, 2)

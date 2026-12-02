@@ -1,0 +1,9 @@
+# `some_intro` reads the witness's membership and the instance at that witness. `b in A` is not
+# `a in A`, and `some x in A: x = a` does not follow.
+
+lemma The_wrong_witness(A, a, b):
+  given 1: b in A
+  given 2: a = a
+  prove: some x in A: x = a
+  proof:
+    3. some x in A: x = a by some_intro(1, 2) [a]

@@ -1,0 +1,9 @@
+# `set_ext` reads two `all` facts, one for each direction between the sets it concludes equal. Two
+# facts about `A` say nothing about `B`, and `A = B` does not follow.
+
+lemma Without_the_other_direction(A, B):
+  given 1: all x in A: x in A
+  given 2: all x in A: x in A
+  prove: A = B
+  proof:
+    3. A = B by set_ext(1, 2)

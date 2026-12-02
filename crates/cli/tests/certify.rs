@@ -718,3 +718,84 @@ fn the_release_gate_certifies_std_main() {
     let (code, text) = run(&["certify", &file]);
     assert_eq!(code, 0, "{text}");
 }
+
+/// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
+/// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
+/// layer `certify` refuses it at.
+const SHAPE_REFUSALS: [(&str, &str, Layer); 11] = [
+    ("all_elim", "the instance's membership", Layer::Lean),
+    ("comprehend_in", "the condition is", Layer::Lean),
+    ("comprehend_out", "comprehend_out needs", Layer::Lean),
+    ("empty_elim", "empty_elim needs", Layer::Lean),
+    (
+        "eq_subst",
+        "the statement with the equal term replaced",
+        Layer::Emitter,
+    ),
+    ("power_set_in", "every member of the subset", Layer::Lean),
+    ("power_set_out", "every member of the subset", Layer::Lean),
+    ("seq_induction", "the step's hypothesis", Layer::Lean),
+    ("set_ext", "the equality of the two sets", Layer::Lean),
+    ("some_intro", "the witness is in the set", Layer::Lean),
+    ("z_in", "z_in concludes", Layer::Lean),
+];
+
+/// Which authority refused a `certify` run: the emitter, before Lean sees the tree, or Lean itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Layer {
+    Emitter,
+    Lean,
+}
+
+/// A Lean refusal names the file and the line it read, so the site is `<file>.ledger:<line> step
+/// <n>`. The emitter's refusal names the declaration instead, and `check`'s names the lemma.
+fn refused_by_lean(text: &str) -> bool {
+    text.lines().any(|line| {
+        let Some((_, rest)) = line.rsplit_once(".ledger:") else {
+            return false;
+        };
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(" step ")
+    })
+}
+
+/// The shape rule is a kernel rule, so `check` is its authority: each false shape is refused by the
+/// rule, in the fast suite and with no Lean run. `certify` emits tactics and never runs the rule,
+/// so the ignored test's Lean refusal there is a second gate, not evidence the rule fired.
+#[test]
+fn every_shape_rule_refuses_a_false_shape() {
+    for (rule, reason, _) in SHAPE_REFUSALS {
+        let file = harness::tree(&format!("shape/refused/{rule}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{rule}: {text}");
+        assert!(
+            text.contains("FAIL lemma") && text.contains(reason),
+            "the refusal names the shape rule `{rule}` and not a parse or sort error: {text}"
+        );
+    }
+}
+
+/// The positive side under the pin: one accepted use of each shape rule certifies, and each false
+/// shape is refused end to end. A Lean refusal does not prove the kernel rule fired, so the layer
+/// is asserted: the rule itself is what `check` refuses above.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn every_shape_rule_certifies_its_own_shape_and_refuses_a_false_one() {
+    let pin = pin();
+    let accepted = harness::tree("shape/accepted.ledger");
+    let (code, text) = run(&["certify", &accepted, "--lean-root", &pin]);
+    assert_eq!(code, 0, "the accepted shape uses: {text}");
+    for (rule, reason, layer) in SHAPE_REFUSALS {
+        let file = harness::tree(&format!("shape/refused/{rule}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{rule} is the kernel's to refuse: {text}");
+        assert!(text.contains(reason), "{rule}: {text}");
+        let (code, text) = run(&["certify", &file, "--lean-root", &pin]);
+        assert_eq!(code, 1, "{rule}: {text}");
+        assert_eq!(
+            refused_by_lean(&text),
+            layer == Layer::Lean,
+            "the {layer:?} refusal of `{rule}` is not the one certify printed: {text}"
+        );
+    }
+}

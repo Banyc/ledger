@@ -1,0 +1,8 @@
+# `power_set_in` reads the subset of the same power set's base. `A` is a subset of itself and not
+# of `B` here, so `A in power_set(B)` does not follow.
+
+lemma Not_a_subset_of_the_base(A, B):
+  given 1: all x in A: x in A
+  prove: A in power_set(B)
+  proof:
+    2. A in power_set(B) by power_set_in(1)

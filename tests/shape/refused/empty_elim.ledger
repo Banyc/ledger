@@ -1,0 +1,8 @@
+# `empty_elim` reads a membership in `{}` exactly. A membership in any other set does not yield
+# `false`.
+
+lemma Out_of_a_nonempty_set(A, a):
+  given 1: a in A
+  prove: false
+  proof:
+    2. false by empty_elim(1)

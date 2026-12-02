@@ -1,0 +1,95 @@
+# One accepted use of each rule that reads a term or formula shape, so `certify` under the pin
+# proves the positive side of the shape gate: the shape a rule recognises is one it is entitled to.
+
+lemma In_Z:
+  prove: 0 in Z
+  proof:
+    1. 0 in Z by z_in
+
+lemma In_a_power_of_Z:
+  prove: Z in power_set(Z)
+  proof:
+    1. Z in power_set(Z) by z_in
+
+lemma In_the_sequences:
+  prove: nil in Seq Int
+  proof:
+    1. nil in Seq Int by z_in
+
+lemma Nothing_is_in_the_empty_set:
+  prove: !(0 in {})
+  proof:
+    1. !(0 in {}) by not_intro
+      2. 0 in {} by suppose
+      3. false by empty_elim(2)
+      end
+
+lemma Into_a_comprehension(A, a):
+  given 1: a in A
+  prove: a in {x in A: x = a}
+  proof:
+    2. a = a by eq_refl
+    3. a in {x in A: x = a} by comprehend_in(1, 2)
+
+lemma Out_of_a_comprehension(A, a):
+  given 1: a in {x in A: x = a}
+  prove: a in A
+  proof:
+    2. a in A && a = a by comprehend_out(1)
+    3. a in A by and_elim_l(2)
+
+lemma Sets_are_extensional(A, B):
+  given 1: all x in A: x in B
+  given 2: all x in B: x in A
+  prove: A = B
+  proof:
+    3. A = B by set_ext(1, 2)
+
+lemma A_subset_is_in_the_power_set(A, B):
+  given 1: all x in A: x in B
+  prove: A in power_set(B)
+  proof:
+    2. A in power_set(B) by power_set_in(1)
+
+lemma A_member_of_the_power_set_is_a_subset(A, B):
+  given 1: A in power_set(B)
+  prove: all x in A: x in B
+  proof:
+    2. all x in A: x in B by power_set_out(1)
+
+lemma Instantiate(A, a):
+  given 1: all x in A: x = x
+  given 2: a in A
+  prove: a = a
+  proof:
+    3. a = a by all_elim(1, 2) [a]
+
+lemma Exhibit(A, a):
+  given 1: a in A
+  prove: some x in A: x = a
+  proof:
+    2. a = a by eq_refl
+    3. some x in A: x = a by some_intro(1, 2) [a]
+
+lemma Rewrite(a, b):
+  given 1: a = 1
+  given 2: a * b = 1
+  prove: 1 * b = 1
+  proof:
+    3. 1 * b = 1 by eq_subst(1, 2)
+
+lemma Every_sequence_is_itself:
+  prove: all xs in Seq Int: xs = xs
+  proof:
+    1. nil = nil by eq_refl
+    2. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro
+        5. xs in Seq Int by intro
+        6. (xs = xs) => (cons(a, xs) = cons(a, xs)) by imply_intro
+          7. xs = xs by suppose
+          8. cons(a, xs) = cons(a, xs) by eq_refl
+          end
+        end
+      end
+    9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = xs = xs)

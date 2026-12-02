@@ -30,17 +30,24 @@ checked ledger proof, and which do not.
 | exactly `n` classes, read as the indexed map | `Classes_are_indexed_by_range` |
 | FTA existence | `std/int/factorization.ledger`, `FTA_existence` |
 | FTA uniqueness for all signs | `Test.Seq.FTA_uniqueness` via `source: lean:Test.Seq.FTA_uniqueness`; `Perm_sign` is absolute-value multiset equality plus product |
+| a literal cardinality, read as `Card(S, A, n)` | `std/set/cardinality.ledger`, `Card_classes`: `Card(Seq (Set Int), Classes(n), n)` for `0 < n` |
+| classes cover the set, overlap implies equal, the quotient is a partition | `std/set/relation.ledger`, `Quotient_covers`, `Quotient_overlap`, `Quotient_is_partition` |
+| a function as a functional relation, and an index map as a bijection | `std/set/function.ledger`, `Functional_on_exists`, `Functional_on_unique`, `Class_index_bijection` |
+| `n = 2^v2 * 3^v3 * ...` in finite-support form, `gcd` by `min`, `lcm` by `max` | `std/int/factorization.ledger`, `Exponent_formula`; `std/int/valuation.ledger`, `Gcd_exponents`, `Lcm_exponents` |
 
 ## Not in `std/`
 
-- **A literal cardinality `|Z/nZ| = n`.** There is no cardinality term; the
-  indexed map `Classes_are_indexed_by_range` carries the content.
-- **A general equivalence-relation theory.** The note's general statement that
-  classes partition a set has no relation sort; the modular instance is checked
-  in `std/int/modular.ledger`.
+- **A cardinality term.** There is no `|A|`; `Card(S, A, n)` is a
+  four-conjunct definition over a sequence whose sort the caller names, so
+  `|Z/nZ| = n` is `Card_classes` and not a term.
+- **A quotient sort.** A relation is a set of Kuratowski pairs inside one `A`,
+  so mixed-sort pairs and a quotient type are absent; the quotient is the set
+  of classes.
+- **A first-class function sort.** There are no lambdas, no function equality,
+  and no `funext`; a function is a functional relation over one `A` and one
+  `B`.
+- **An infinite product.** The exponent formula is stated over a finite
+  sequence's support, not as an infinite product indexed by the irreducibles.
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
-- **The exponent formulas** `n = 2^v2 * 3^v3 * ...`, `gcd` by `min`, and `lcm`
-  by `max`. These are infinite products indexed by the irreducibles, again
-  outside the surface.

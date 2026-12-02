@@ -1,0 +1,18 @@
+# `seq_induction` reads the step as the predicate at `cons(a, xs)`. A step that concludes the
+# predicate at `xs` is not one, and `all xs in Seq Int: xs = nil` does not follow.
+
+lemma The_wrong_step:
+  prove: all xs in Seq Int: xs = nil
+  proof:
+    1. nil = nil by eq_refl
+    2. all a in Z: all xs in Seq Int: (xs = xs) => (xs = xs) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: (xs = xs) => (xs = xs) by all_intro
+        5. xs in Seq Int by intro
+        6. (xs = xs) => (xs = xs) by imply_intro
+          7. xs = xs by suppose
+          8. xs = xs by hypothesis(7)
+          end
+        end
+      end
+    9. all xs in Seq Int: xs = nil by seq_induction(1, 2, P = xs = nil)

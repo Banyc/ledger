@@ -100,7 +100,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
 | `length(xs)` | `xs : Seq T` | `Int` |
-| `nth(xs, i)` | `xs : Seq Int`, `i : Int` | `Int`, total: `nth(nil, i)` is `0`, and a `cons` at a negative or symbolic index stays written |
+| `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -116,13 +116,20 @@ primitive rather than an axiom, so no proof may assume it:
 | `product(cons(t, xs))` | `t * product(xs)` |
 | `append(nil, ys)` | `ys` |
 | `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
-| `nth(nil, i)` | `0` |
+| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence |
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a literal nonnegative
-index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort. An
-operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
+index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort.
+`nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
+sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
+sort with no written default — `Any`, a declared carrier, or one the elaboration left unsolved —
+refuses the step (`nth of an empty sequence has no default at ...`) rather than guessing one. The
+pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the two defaults agree at every
+element sort.
+
+An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
 `t = nth(xs, -1)`; `nth(cons(t, xs), i)` keeps it for an index that is not an integer literal.
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
@@ -261,6 +268,31 @@ the pair when they name different facts. When it comes from the step's own formu
 element rather than for `!(a = {})`, because an element is what an elimination hands over —
 `well_ordering(10, 11) [F]` cites `k in F` directly and the nonemptiness argument disappears.
 
+#### Rules that read a shape
+
+A rule that matches a term's constructor reads a *form*, and `well_sorted` has already fixed what
+that form may mean at its sorts. The table is the whole of that reliance; a rule it does not name
+matches only the connective or quantifier it spells, whose form is the whole of its inference.
+
+| rule | shape it reads | the sort-level fact it may rely on |
+| --- | --- | --- |
+| `z_in` | a set constant, or a `power_set` chain over one | the constant names the whole of its sort's universe, so every term of that sort is in it; a power set of a universe is a universe |
+| `empty_elim` | the literal `{}` | `{}` is empty at every element sort `well_sorted` gave it |
+| `comprehend_in`, `comprehend_out` | a `Comprehend` term | the binder is bound at the set's element sort, so an element of the comprehension has that sort and `F(x := t)` is `F` at it |
+| `set_ext` | two `all` facts, a binder and a set on each side | the equality's two operands have one sort, and each `all` ranges over that sort's elements |
+| `power_set_in`, `power_set_out` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
+| `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
+| `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
+| `seq_induction` | `P`, its one free variable, and the step's two binders | the step ranges `a` over `Z` and `xs` over `Seq Int`, so every instance is at that sort |
+| `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
+| `arith`, `rat_arith`, `ring` | a constraint on one variable | the primitive declares the number sorts it decides, and the gate refuses the rest |
+
+A rule that would need more than its sort — that a term denotes the same value below a binder, that
+a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
+is the one whose shape reading was wider than its sort: replacing a term also rewrote its bound
+occurrences, so `x + 1 = y` and `all x in Z: x < x + 1` reached `all x in Z: x < y`. It now stops at
+a binder that binds a free variable of the replaced term.
+
 ### 2.5 What the language cannot derive: the trusted base
 
 A primitive is a named thing with an id and a kind. The built-in ones are the values of one closed
@@ -362,6 +394,28 @@ pin's definition of the signed relation, and the other seven are proved in the p
 Test.Seq.Name`, so the statement the ledger cites is the theorem's own type, and the audit counts it
 as `imported`, never as an axiom. `std/` declares no `axiom`.
 
+#### Cardinality
+
+Cardinality is a definition, not a primitive: `std/set/cardinality.ledger` writes `Card_of(A, xs, n)`
+as `length(xs) = n`, every index in `Range(n)` reading an element of `A`, every member of `A` read at
+some index, and distinct indices reading distinct elements; `Card(S, A, n)` is
+`some xs in S: Card_of(A, xs, n)`. `S` is the sequence sort the caller names — `Card(Seq Int, A, n)`
+for a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets — because a `def` has one sort,
+and generic `nth` is what lets the second sort read its elements. `Card_classes(n)` is
+`Card(Seq (Set Int), Classes(n), n)` for `0 < n`, which is the literal `|Z/nZ| = n` stated rather
+than assumed. There is no `card` term, no new sort, and no axiom.
+
+#### Exponents
+
+`std/int/valuation.ledger` declares the three symbols the exponent formulas read, each backed by the
+pin: `symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow`, `Min` from `Test.Seq.imin`, and `Max`
+from `Test.Seq.imax`. `Pow` is total at every integer exponent — `a ^ k` at `k >= 0` and `1` below
+it — so `Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a
+sequence's occurrences of `p` through `Card`. The pin's `pow`, `imin` and `imax` are definitions, so
+no ledger `axiom` is added; `Exponent_formula` in `std/int/factorization.ledger` is the
+finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
+`Min`/`Max` corollaries.
+
 #### Sequence induction
 
 The rule `seq_induction` is: from `P(nil)` and
@@ -370,8 +424,8 @@ The rule `seq_induction` is: from `P(nil)` and
 it is the only structural principle the sequence sort has.
 
 With the rule, the structural laws of the sequence sort are lemmas or imports, not
-axioms. `nth` is total on `Seq Int`: the kernel reduces `nth(nil, i)` to `0`,
-`nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
+axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's
+default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
 is `Test.Seq.Nth_succ`, proved by induction on the list in the pin.
@@ -735,6 +789,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
+| `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, and `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
@@ -756,6 +811,8 @@ Soundness rests on three things, each of which can be argued but none of which i
   function per rule;
 - `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
+- a rule that reads a term's or a formula's shape relies only on the sort `well_sorted` fixed for
+  it, as the §2.4 shape table states one row at a time;
 - every primitive id below is trusted, and a proof that cites one is worth exactly that much.
 
 A declared carrier is the one place a structural fact enters, and the contract is one sentence: Lean
