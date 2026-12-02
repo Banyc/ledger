@@ -1,6 +1,7 @@
 use crate::int::division::Division;
 use crate::int::division::Division_unique;
 use crate::int::gcd::Divides;
+use crate::int::prime::Divides_or_not;
 
 def Congruent(a, b, n) = Divides(n, b - a)
 
@@ -256,3 +257,33 @@ lemma Classes_are_indexed_by_range(n):
         end
       end
     12. Classes_are_indexed(n) by and_intro(2, 5)
+
+lemma Classes_disjoint_or_equal(a, b, n):
+  prove: Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n))
+  proof:
+    1. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by Class_eq_iff(a = a, b = b, n = n)
+    2. Class(a, n) = Class(b, n) => Congruent(a, b, n) by and_elim_l(1)
+    3. Congruent(a, b, n) => Class(a, n) = Class(b, n) by and_elim_r(1)
+    4. Congruent(a, b, n) || !Congruent(a, b, n) by Divides_or_not(p = n, b = b - a)
+    5. Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n)) by or_elim(4)
+      6. Congruent(a, b, n) by suppose(4)
+      7. Class(a, n) = Class(b, n) by modus_ponens(6, 3)
+      8. Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n)) by or_intro_l(7)
+      end
+      9. !Congruent(a, b, n) by suppose(4)
+      10. !(some x in Z: x in Class(a, n) && x in Class(b, n)) by not_intro
+        11. some x in Z: x in Class(a, n) && x in Class(b, n) by suppose
+        12. false by some_elim(11)
+          13. x in Z && (x in Class(a, n) && x in Class(b, n)) by witness(11)
+          14. x in Class(a, n) && x in Class(b, n) by and_elim_r(13)
+          15. x in Class(a, n) by and_elim_l(14)
+          16. x in Class(b, n) by and_elim_r(14)
+          17. Congruent(a, x, n) by Class_out(15, b = x)
+          18. Congruent(b, x, n) by Class_out(16, a = b, b = x)
+          19. Congruent(x, b, n) by Congruent_symm(18, a = b, b = x)
+          20. Congruent(a, b, n) by Congruent_trans(17, 19, a = a, b = x, c = b)
+          21. false by not_elim(20, 9)
+          end
+        end
+      22. Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n)) by or_intro_r(10)
+      end

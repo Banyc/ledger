@@ -9,7 +9,9 @@ checked ledger proof, and which do not.
 | well-ordering of `Z>=0` | the `well_ordering` axiom |
 | induction from well-ordering | `std/int/induction.ledger` |
 | division with remainder, unique | `std/int/division.ledger` |
+| every integer divides `0`; `0` divides only `0` | `std/int/divisibility.ledger`, `Divides_zero`, `Divides_zero_iff` |
 | `gcd(a,b)` is a linear combination | `std/int/gcd.ledger`, `Gcd_is_a_combination` |
+| `gcd(a,b)` is the least positive linear combination | `std/int/divisibility.ledger`, `Gcd_le_positive_combination` |
 | `gcd(a,b)=1` iff `1` is a combination | `std/int/euclid.ledger`, `Combination_of_coprime`, `Coprime_of_combination` |
 | Euclid's lemma: `a|bc` and `gcd(a,b)=1` imply `a|c` | `std/int/euclid.ledger`, `Euclid` |
 | Euclidean step: `gcd(a,b)=gcd(b,r)` when `a=bq+r` | `std/int/euclid.ledger`, `Is_gcd_shift`, `Is_gcd_unshift` |
@@ -24,16 +26,21 @@ checked ledger proof, and which do not.
 | `Z/0Z = Z` | `Congruent_zero` |
 | every class has a representative below `n` | `Class_has_range_rep` |
 | the representatives `0..n-1` are distinct | `Range_classes_distinct` |
+| classes are equal or disjoint | `Classes_disjoint_or_equal` |
+| exactly `n` classes, read as the indexed map | `Classes_are_indexed_by_range` |
+| FTA existence | `std/int/factorization.ledger`, `FTA_existence` |
+| FTA uniqueness for all signs | `Test.Seq.FTA_uniqueness` via `source: lean:Test.Seq.FTA_uniqueness`; `Perm_sign` is absolute-value multiset equality plus product |
 
 ## Not in `std/`
 
-- **The fundamental theorem of arithmetic.** Its finite product
-  `n = q_1 * ... * q_r` and the uniqueness-up-to-reordering clause need a
-  sequence or a finite-product term. The surface has neither, so the theorem
-  cannot be stated in `std/` as the book states it.
-- **`Z/nZ` has exactly `n` elements.** There is no cardinality term. The two
-  facts that carry the content without cardinality are `Class_has_range_rep`
-  and `Range_classes_distinct`.
+- **A literal cardinality `|Z/nZ| = n`.** There is no cardinality term; the
+  indexed map `Classes_are_indexed_by_range` carries the content.
+- **A general equivalence-relation theory.** The note's general statement that
+  classes partition a set has no relation sort; the modular instance is checked
+  in `std/int/modular.ledger`.
+- **The Euclidean algorithm's terminating remainder chain.** The step
+  `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
+  nonzero remainder is not formalized as an algorithm.
 - **The exponent formulas** `n = 2^v2 * 3^v3 * ...`, `gcd` by `min`, and `lcm`
   by `max`. These are infinite products indexed by the irreducibles, again
   outside the surface.

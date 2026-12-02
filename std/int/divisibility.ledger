@@ -1,0 +1,99 @@
+use crate::int::absolute::Abs;
+use crate::int::absolute::Abs_le;
+use crate::int::absolute::Abs_pos_value;
+use crate::int::absolute::Divisor_le_abs;
+use crate::int::gcd::Divides;
+use crate::int::gcd::Is_gcd;
+
+lemma Divides_zero(a):
+  prove: Divides(a, 0)
+  proof:
+    1. 0 in Z by z_in
+    2. 0 = a * 0 by ring
+    3. Divides(a, 0) by some_intro(1, 2) [0]
+
+lemma Divides_zero_iff(a):
+  prove: (Divides(0, a) => a = 0) && (a = 0 => Divides(0, a))
+  proof:
+    1. Divides(0, a) => a = 0 by imply_intro
+      2. Divides(0, a) by suppose
+      3. a = 0 by some_elim(2)
+        4. k in Z && a = 0 * k by witness(2)
+        5. a = 0 * k by and_elim_r(4)
+        6. a = 0 by ring(5)
+        end
+      end
+    7. a = 0 => Divides(0, a) by imply_intro
+      8. a = 0 by suppose
+      9. 0 in Z by z_in
+      10. a = 0 * 0 by ring(8)
+      11. Divides(0, a) by some_intro(9, 10) [0]
+      end
+    12. (Divides(0, a) => a = 0) && (a = 0 => Divides(0, a)) by and_intro(1, 7)
+
+lemma Divides_combination(a, b, d, m, n):
+  given 1: Divides(d, a)
+  given 2: Divides(d, b)
+  prove: Divides(d, m * a + n * b)
+  proof:
+    3. Divides(d, m * a + n * b) by some_elim(1)
+      4. u in Z && a = d * u by witness(1)
+      5. u in Z by and_elim_l(4)
+      6. a = d * u by and_elim_r(4)
+      7. Divides(d, m * a + n * b) by some_elim(2)
+        8. v in Z && b = d * v by witness(2)
+        9. v in Z by and_elim_l(8)
+        10. b = d * v by and_elim_r(8)
+        11. m * (d * u) + n * (d * v) = d * (m * u + n * v) by ring
+        12. m * a + n * (d * v) = d * (m * u + n * v) by eq_subst(6, 11)
+        13. m * a + n * b = d * (m * u + n * v) by eq_subst(10, 12)
+        14. m * u + n * v in Z by z_in
+        15. Divides(d, m * a + n * b) by some_intro(14, 13) [m * u + n * v]
+        end
+      end
+
+lemma Gcd_le_positive_combination(a, b, d, k):
+  given 1: Is_gcd(a, b, d)
+  given 2: 0 < d
+  given 3: 0 < k
+  given 4: some m in Z: some n in Z: k = m * a + n * b
+  prove: d < k || d = k
+  proof:
+    5. d < k || d = k by some_elim(4)
+      6. m in Z && some n in Z: k = m * a + n * b by witness(4)
+      7. m in Z by and_elim_l(6)
+      8. some n in Z: k = m * a + n * b by and_elim_r(6)
+      9. d < k || d = k by some_elim(8)
+        10. n in Z && k = m * a + n * b by witness(8)
+        11. n in Z by and_elim_l(10)
+        12. k = m * a + n * b by and_elim_r(10)
+        13. Divides(d, a) && Divides(d, b) by and_elim_l(1)
+        14. Divides(d, a) by and_elim_l(13)
+        15. Divides(d, b) by and_elim_r(13)
+        16. Divides(d, m * a + n * b) by Divides_combination(14, 15, d = d)
+        17. Divides(d, k) by eq_subst(12, 16)
+        18. !(k = 0) by not_intro
+          19. k = 0 by suppose
+          20. false by arith(3, 19)
+          end
+        21. Abs_le(d, k) by Divisor_le_abs(17, 18, a = k, b = d)
+        22. d < k || d = k by some_elim(21)
+          23. x in Z && some y in Z: Abs(d, x) && Abs(k, y) && (x < y || x = y) by witness(21)
+          24. x in Z by and_elim_l(23)
+          25. some y in Z: Abs(d, x) && Abs(k, y) && (x < y || x = y) by and_elim_r(23)
+          26. d < k || d = k by some_elim(25)
+            27. y in Z && (Abs(d, x) && Abs(k, y) && (x < y || x = y)) by witness(25)
+            28. y in Z by and_elim_l(27)
+            29. Abs(d, x) && Abs(k, y) && (x < y || x = y) by and_elim_r(27)
+            30. Abs(d, x) && Abs(k, y) by and_elim_l(29)
+            31. Abs(d, x) by and_elim_l(30)
+            32. Abs(k, y) by and_elim_r(30)
+            33. x < y || x = y by and_elim_r(29)
+            34. x = d by Abs_pos_value(31, 2, a = d, r = x)
+            35. y = k by Abs_pos_value(32, 3, a = k, r = y)
+            36. d < y || d = y by eq_subst(34, 33)
+            37. d < k || d = k by eq_subst(35, 36)
+            end
+          end
+        end
+      end

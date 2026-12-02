@@ -70,11 +70,12 @@ fn the_library_tree_checks() {
         "std/int/division.ledger: 8 checked",
         "std/int/gcd.ledger: 13 checked",
         "std/int/euclid.ledger: 7 checked",
-        "std/int/modular.ledger: 19 checked",
+        "std/int/modular.ledger: 20 checked",
         "std/int/prime.ledger: 13 checked",
         "std/int/factorization.ledger: 71 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
+        "std/int/divisibility.ledger: 4 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
