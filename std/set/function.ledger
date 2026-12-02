@@ -17,7 +17,6 @@ use crate::int::modular::Classes_are_indexed;
 use crate::int::modular::Classes_are_indexed_by_range;
 use crate::int::modular::Congruent;
 use crate::int::modular::Range;
-use crate::int::modular::Range_classes_distinct;
 use crate::order::Subset;
 use crate::order::Subset_refl;
 use crate::set::cardinality::Classes;
@@ -397,14 +396,15 @@ lemma Identity_bijection(A):
     11. Bijection(A, A, Identity(A)) by and_intro(10, 7)
 # The class map `idx ↦ Class(idx, n)` is an index map, and it is not a `Graph`: its domain is `Int`
 # and its codomain is `Set Int`, so no carrier set holds both and no `Pair(A, idx, Class(idx, n))` is
-# writable. It is stated instead as the two directions of a bijection over the existing `Class` and
-# `Classes` — every index names a class, every class is a value, and two indices with one value are
-# equal — which is what `Classes_are_indexed_by_range` proves.
+# writable. It is stated instead over the existing `Class` and `Classes`: every index writes a member
+# of `Classes(n)`, every member is the value at some index, and two indices at one value are equal.
+# The last two are the two conjuncts of `Classes_are_indexed`, and the last is written the way that
+# file writes it so the one proof is cited rather than copied.
 
 def Class_index(n) =
   (all idx in Range(n): Class(idx, n) in Classes(n)) &&
   (all C in Classes(n): some idx in Range(n): C = Class(idx, n)) &&
-  (all idx in Range(n): all jdx in Range(n): Class(idx, n) = Class(jdx, n) => idx = jdx)
+  (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j)
 
 lemma Class_in_Classes(idx, n):
   given 1: idx in Z
@@ -470,15 +470,7 @@ lemma Class_index_bijection(n):
           end
         end
       end
-    22. all idx in Range(n): all jdx in Range(n): Class(idx, n) = Class(jdx, n) => idx = jdx by all_intro
-      23. idx in Range(n) by intro
-      24. all jdx in Range(n): Class(idx, n) = Class(jdx, n) => idx = jdx by all_intro
-        25. jdx in Range(n) by intro
-        26. Class(idx, n) = Class(jdx, n) => idx = jdx by imply_intro
-          27. Class(idx, n) = Class(jdx, n) by suppose
-          28. idx = jdx by Range_classes_distinct(k = idx, l = jdx, 1, 23, 25, 27)
-          end
-        end
-      end
-    29. (all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n)) by and_intro(2, 7)
-    30. ((all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n))) && (all idx in Range(n): all jdx in Range(n): Class(idx, n) = Class(jdx, n) => idx = jdx) by and_intro(29, 22)
+    22. Classes_are_indexed(n) by Classes_are_indexed_by_range(1)
+    23. all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j by and_elim_r(22)
+    24. (all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n)) by and_intro(2, 7)
+    25. ((all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n))) && (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j) by and_intro(24, 23)
