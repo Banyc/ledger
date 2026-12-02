@@ -1,0 +1,149 @@
+# Cardinality, quotients, functions, and exponents
+
+Four statements in the algebra note are still outside the surface: a literal
+`|A| = n`, a general equivalence relation and its quotient, first-class
+functions/index maps, and the exponent formulas for `n`, `gcd`, and `lcm`.
+
+Three of the four need no new kernel rule. `Seq T` and `power_set` already carry
+the encodings; the work is definitions and checked theorems. The fourth needs
+one Lean-backed `pow` symbol and a finite-support statement, not an infinite
+product.
+
+## 1. Cardinality
+
+Define cardinality over a set, not as a primitive:
+
+```
+def Card(A, n) =
+  some xs in Seq A:
+    length(xs) = n &&
+    all k in Range(n): nth(xs, k) in A &&
+    all x in A: some k in Range(n): nth(xs, k) = x &&
+    all k in Range(n): all j in Range(n):
+      nth(xs, k) = nth(xs, j) => k = j
+```
+
+- `A : Set T`, `xs : Seq T`; `nth(xs,k)` is a term of sort `T` only when `T` is
+  `Int`. For `A : Set (Set Int)` — the congruence classes — `Seq (Set Int)` and
+  `nth` need the element-sort version, so `nth` must remain generic or be
+  duplicated for `Set` elements. The plan is to restore generic `nth` with a
+  per-sort default (`0` for numbers, `{}` for sets), instead of the current
+  `Seq Int` restriction.
+- `Classes_are_indexed_by_range(n)` already proves the two directions for the
+  class set; `Card(Classes, n)` follows by choosing `xs = [Class(0,n), …]` as the
+  sequence of representatives.
+- The theorem is `all n in Z: 0 < n => Card({Class(a,n): a in Z}, n)`.
+- No `card` term, no new sort, no axiom.
+
+## 2. Relations and quotients
+
+For a set `A : Set T`, encode an ordered pair in `A` by Kuratowski:
+
+```
+def Pair(A, a, b) =
+  {x in power_set(A): (all y in x: y = a) || (all y in x: y = a || y = b)}
+def Rel(A) = power_set(power_set(A))
+```
+
+`Rel(A)` is the set of sets of pairs. Then:
+
+```
+def Equivalence(A, R) =
+  (all a in A: Pair(A,a,a) in R) &&
+  (all a in A: all b in A: Pair(A,a,b) in R => Pair(A,b,a) in R) &&
+  (all a in A: all b in A: all c in A:
+     Pair(A,a,b) in R && Pair(A,b,c) in R => Pair(A,a,c) in R)
+
+def ClassOf(A, R, a) = {x in A: Pair(A,a,x) in R}
+def Quotient(A, R) = {C in power_set(A): some a in A: C = ClassOf(A,R,a)}
+```
+
+Prove: classes are nonempty, equal or disjoint, and their union is `A`; `Quotient`
+is a partition. The modular instance is the special case `A = Z`,
+`R = {(a,b): Congruent(a,b,n)}`; the existing `Class`/`Classes_disjoint_or_equal`
+are its checked instance.
+
+Mixed-sort pairs are not needed: a relation is over one set `A`, and a quotient's
+elements are subsets of that same `A`.
+
+## 3. Functions and index maps
+
+Use a functional relation, not a lambda:
+
+```
+def Functional(A, B, R) =
+  all a in A: some b in B: Pair(A, a, b) in R
+  && all a in A: all b in B: all c in B:
+       Pair(A,a,b) in R && Pair(A,a,c) in R => b = c
+
+def Graph(A, B, R) = Functional(A,B,R)
+def Apply(A, B, R, a, b) = Pair(A,a,b) in R
+def Bijection(A, B, R) = Functional(A,B,R) && Functional(B,A, inverse(R))
+```
+
+This is enough for index maps where domain and codomain have one sort. The
+class map `k ↦ Class(k,n)` is already stated as `Classes_are_indexed`, because
+domain `Int` and codomain `Set Int` have different sorts. A first-class
+`Fun A B` sort with lambdas and `funext` is a larger extension; it is not needed
+for the four statements and is out of scope here.
+
+## 4. Exponents and infinite products
+
+The literal infinite product `2^v2 · 3^v3 · …` is not added. The finite-support
+form is equivalent and is what the note's formulas mean.
+
+Add one Lean-backed term:
+
+```
+symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
+```
+
+with `pow(a,k)` for `k >= 0` and a fixed value below `0`. Lean proves its laws;
+no ledger `axiom` is introduced.
+
+Then:
+
+```
+def Valuation(p, n, e) = Pow(p,e) divides n && !(Pow(p,1+e) divides n)
+def Count(xs, p, c) = Card({k in Range(length(xs)): nth(xs,k) = p}, c)
+```
+
+with `Card` from §1. The exponent form is:
+
+```
+all n in Z: 1 < n =>
+  some xs in Seq Int:
+    product(xs) = n && All_irreducible(xs) &&
+    all p in Z: all e in Z: Valuation(p,n,e) =>
+      Count(xs,p,e) && all e2 in Z: Count(xs,p,e2) => e2 = e
+```
+
+The `gcd`/`lcm` formulas are the same statement with `min`/`max` of the two
+valuation relations; they are corollaries, not new surface.
+
+## Stages
+
+- **E1 — cardinality.** Restore generic `nth` with per-sort defaults; add
+  `Card`; prove `Card` laws and `Card(Classes,n)` for `0<n`. Acceptance:
+  `|Z/nZ|=n` checked, existing `Seq Int` proofs unchanged.
+- **E2 — relations and quotients.** Add `Pair`, `Rel`, `Equivalence`, `ClassOf`,
+  `Quotient`; prove partition and the modular instance. No kernel change.
+- **E3 — functional relations.** Add `Functional`, `Graph`, `Apply`,
+  `Bijection`; prove graph laws and the class indexing as a bijection. No
+  first-class function sort.
+- **E4 — exponent term.** Add `pow` as a Lean-backed symbol (`from: lean:`),
+  prove its laws in the pin, add `Valuation`/`Count`, and state the finite-support
+  exponent formula and the `gcd`/`lcm` min/max corollaries. Acceptance: no
+  ledger `axiom`, `certify` passes.
+- **E5 — docs and gates.** `docs/shape.md` records the new terms and the generic
+  `nth` default; `docs/analysis/algebra.md` moves the four limits to checked.
+  Gates: fmt, clippy, full nextest, `ax comments`, `ax gate`, `verify`, and
+  `certify std/main.ledger` under the pin.
+
+## Out of scope
+
+- A first-class function sort with lambdas, function equality, and `funext`.
+- A literal infinite product term; only finite-support formulas are stated.
+- A primitive `card`; cardinality is `Card(A,n)` over `Seq`.
+- Mixed-sort ordered pairs; those need a sum sort and are not required for the
+  four statements.
