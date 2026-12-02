@@ -143,7 +143,11 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "block_argument",
-            "all_intro takes nothing but a block, and this line supplies 1 schema argument(s)",
+            "all_intro takes no schema argument, and this line supplies 1",
+        ),
+        (
+            "opening_argument",
+            "intro takes no schema argument, and this line supplies 1",
         ),
     ];
     let files = fixtures("refusals");

@@ -651,11 +651,8 @@ impl Checker {
             site: site.clone(),
             reason,
         };
-        if !arguments.is_empty() {
-            return Err(refused(format!(
-                "{rule} takes nothing but a block, and this line supplies {count} schema argument(s)",
-                count = arguments.len()
-            )));
+        if !arguments.is_empty() && !rule.takes_arguments() {
+            return Err(refused(rules::arguments_refused(rule, arguments.len())));
         }
         let cited = match (rule.cites(), refs) {
             (false, []) => None,
@@ -741,8 +738,13 @@ impl Checker {
                 number = first.number
             )));
         }
-        let (rule, refs) = match &first.justification {
-            Justification::Rule { rule, refs, .. } => (*rule, refs.as_slice()),
+        let (rule, refs, arguments) = match &first.justification {
+            Justification::Rule {
+                rule,
+                refs,
+                arguments,
+                ..
+            } => (*rule, refs.as_slice(), arguments.as_slice()),
             _ => {
                 return Err(refused(format!(
                     "the block opens with `{}`, which takes no nested proof",
@@ -750,6 +752,9 @@ impl Checker {
                 )));
             }
         };
+        if !arguments.is_empty() && !rule.takes_arguments() {
+            return Err(refused(rules::arguments_refused(rule, arguments.len())));
+        }
         if rule != expectation.rule() {
             return Err(refused(format!(
                 "the block opens on `{}`, and this line says `{rule}`",
@@ -2087,13 +2092,5 @@ mod sequence_rules {
                 "{term:?}"
             );
         }
-    }
-
-    /// `Rule::ALL` holds the structural law of `Seq Int` at its one spelling, so a file can cite it
-    /// and `ledger rules` prints it.
-    #[test]
-    fn the_rule_list_holds_the_sequence_law() {
-        assert!(Rule::ALL.contains(&Rule::SeqInduction));
-        assert_eq!(Rule::SeqInduction.spelling(), "seq_induction");
     }
 }

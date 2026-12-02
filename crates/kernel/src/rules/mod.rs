@@ -62,6 +62,11 @@ impl Facts<'_> {
     }
 }
 
+/// The refusal for a rule that reads no schema argument, which is every rule but `seq_induction`.
+pub fn arguments_refused(rule: Rule, count: usize) -> String {
+    format!("{rule} takes no schema argument, and this line supplies {count}")
+}
+
 /// Whether the statement follows from the premises, under the named rule.
 pub fn check(
     rule: Rule,
@@ -76,11 +81,8 @@ pub fn check(
         terms,
         arguments,
     };
-    if !arguments.is_empty() && rule != Rule::SeqInduction {
-        return Err(format!(
-            "{rule} takes no schema argument, and this line supplies {count}",
-            count = arguments.len()
-        ));
+    if !arguments.is_empty() && !rule.takes_arguments() {
+        return Err(arguments_refused(rule, arguments.len()));
     }
     match rule {
         Rule::Hypothesis => structure::hypothesis(&facts, statement),

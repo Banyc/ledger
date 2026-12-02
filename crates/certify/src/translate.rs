@@ -527,8 +527,8 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
     })
 }
 
-/// One justification, as a Lean comment names it: the rule or the cited lemma, the steps it reads,
-/// and the terms it carries. The emitter that replaces the comment lands in K2.
+/// One justification, as a Lean comment names it: the rule or the cited lemma, the steps it reads, the
+/// schema arguments it supplies, and the terms it carries.
 pub fn justification(justification: &Justification) -> String {
     match justification {
         Justification::Rule {
@@ -537,42 +537,43 @@ pub fn justification(justification: &Justification) -> String {
             terms,
             arguments,
         } => {
-            let mut text = rule.spelling().to_owned();
-            let mut parts: Vec<String> = refs.iter().map(reference).collect();
-            for argument in arguments {
-                parts.push(format!("{} := {}", argument.param, argument.value));
-            }
-            if !parts.is_empty() {
-                text.push_str(&format!(" ({})", parts.join(", ")));
-            }
+            let mut text = rule_comment(*rule, refs, arguments);
             for term in terms {
                 text.push_str(&format!(" [{term}]"));
             }
             text
         }
-        Justification::Block { rule, refs, .. } => {
-            let mut text = rule.spelling().to_owned();
-            if !refs.is_empty() {
-                text.push_str(&format!(" ({})", references(refs)));
-            }
-            text
-        }
+        Justification::Block {
+            rule,
+            refs,
+            arguments,
+            ..
+        } => rule_comment(*rule, refs, arguments),
         Justification::Cite {
             lemma,
             refs,
             arguments,
-        } => {
-            let mut parts: Vec<String> = refs.iter().map(reference).collect();
-            for argument in arguments {
-                parts.push(format!("{} := {}", argument.param, argument.value));
-            }
-            format!("{lemma}({})", parts.join(", "))
-        }
+        } => format!("{lemma}({})", list(refs, arguments)),
     }
 }
 
-fn references(refs: &[ast::Ref]) -> String {
-    refs.iter().map(reference).collect::<Vec<_>>().join(", ")
+/// A rule's comment text and, when it names any, its parenthesis list.
+fn rule_comment(rule: ast::Rule, refs: &[ast::Ref], arguments: &[ast::Argument]) -> String {
+    let parts = list(refs, arguments);
+    if parts.is_empty() {
+        rule.spelling().to_owned()
+    } else {
+        format!("{} ({parts})", rule.spelling())
+    }
+}
+
+/// The steps a justification reads and the schema arguments it supplies, as one list.
+fn list(refs: &[ast::Ref], arguments: &[ast::Argument]) -> String {
+    let mut parts: Vec<String> = refs.iter().map(reference).collect();
+    for argument in arguments {
+        parts.push(format!("{} := {}", argument.param, argument.value));
+    }
+    parts.join(", ")
 }
 
 /// The hypothesis an emitted step or premise is named.
@@ -1064,6 +1065,22 @@ mod tests {
             arguments: Vec::new(),
         };
         assert_eq!(justification(&written), "or_elim (h1)");
+    }
+
+    /// A block rule's comment names the argument it carries, as the printer does: one list, whichever
+    /// rule of the three the step is.
+    #[test]
+    fn block_justification_names_its_argument() {
+        let written = Justification::Block {
+            rule: Rule::AllIntro,
+            refs: vec![ast::Ref::Step(1)],
+            blocks: Vec::new(),
+            arguments: vec![Argument {
+                param: "P".to_owned(),
+                value: Value::Formula(p(var("n"))),
+            }],
+        };
+        assert_eq!(justification(&written), "all_intro (h1, P := P(n))");
     }
 
     #[test]

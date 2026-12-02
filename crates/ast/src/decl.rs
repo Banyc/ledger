@@ -463,6 +463,11 @@ impl Rule {
         matches!(self, Rule::SomeElim | Rule::OrElim)
     }
 
+    /// Whether the rule reads a schema argument: `seq_induction`'s one `P`, and no other rule's.
+    pub fn takes_arguments(self) -> bool {
+        matches!(self, Rule::SeqInduction)
+    }
+
     /// The primitive the rule reads, and `None` when the rule is an inference. Total: a new rule
     /// does not compile until it is classified here.
     pub fn primitive(self) -> Option<PrimitiveId> {

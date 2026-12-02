@@ -100,7 +100,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
 | `length(xs)` | `xs : Seq T` | `Int` |
-| `nth(xs, i)` | `xs : Seq Int`, `i : Int` | `Int`, total: `0` outside the sequence |
+| `nth(xs, i)` | `xs : Seq Int`, `i : Int` | `Int`, total: `nth(nil, i)` is `0`, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -350,9 +350,9 @@ The thirty-third rule is `seq_induction`: from `P(nil)` and
 it is the only structural principle the sequence sort has.
 
 With the rule, `Nth_succ`, `Seq_induction`, and `All_irreducible_cons` are lemmas,
-not axioms. `nth` is total on `Seq Int` with `0` outside the sequence; the kernel
-reduces `nth(nil, i)` to `0`, `nth(cons(t, xs), 0)` to `t`, and
-`nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a literal `n > 0`. The guarded
+not axioms. `nth` is total on `Seq Int`: the kernel reduces `nth(nil, i)` to `0`,
+`nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
+literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
 is proved by induction on `k`, not assumed.
 
@@ -505,9 +505,9 @@ premise       := "given" decimal ":" formula
 step          := decimal "." formula "by" justification blocks
 blocks        := ("steps end")*      -- exactly as many as the rule reads
 steps         := step*
-justification := rule ("(" refs ")")? ("[" term "]")*
-               | name "(" refs ")"
-               | name "(" argument ("," argument)* ")"
+justification := rule ("(" items ")")? ("[" term "]")*
+               | name "(" items ")"
+items         := (ref | argument) ("," (ref | argument))*
 argument      := name "=" formula | name "=" term
 ref           := decimal | "given" decimal
 formula       := disjunction ("=>" formula)?
