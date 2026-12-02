@@ -35,7 +35,7 @@ pub fn well_ordering(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
         Formula::Atom(Atom::Lt(zero.clone(), own.clone())).boxed(),
         Formula::Atom(Atom::Eq(zero, own)).boxed(),
     );
-    same(&floor, &inside.body, "the set inside Z>=0")?;
+    same(facts, &floor, &inside.body, "the set inside Z>=0")?;
     let Formula::Some(least) = statement else {
         return Err(format!(
             "well_ordering concludes `some m in {set}: …`, not `{statement}`"
@@ -64,5 +64,10 @@ pub fn well_ordering(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
         Formula::Atom(Atom::Lt(bound.clone(), other.clone())).boxed(),
         Formula::Atom(Atom::Eq(bound, other)).boxed(),
     );
-    same(&comparison, &floor.body, "the least element's comparison")
+    same(
+        facts,
+        &comparison,
+        &floor.body,
+        "the least element's comparison",
+    )
 }

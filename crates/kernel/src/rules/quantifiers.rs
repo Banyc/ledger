@@ -14,10 +14,10 @@ pub fn all_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         return Err("all_elim needs an `all` fact".to_owned());
     };
     let needed = Formula::Atom(Atom::In(witness.clone(), bind.set.clone()));
-    same(&needed, membership, "the instance's membership")?;
+    same(facts, &needed, membership, "the instance's membership")?;
     let mut fresh = Fresh::default();
     let instance = substitute(&bind.body, &bind.var, witness, &mut fresh);
-    same(&instance, statement, "the instance")
+    same(facts, &instance, statement, "the instance")
 }
 
 /// `t in a` and `F(t)` yield `some x in a: F(x)`.
@@ -28,6 +28,7 @@ pub fn some_intro(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
     let witness = facts.term(0)?;
     let inside = facts.reference(0)?;
     same(
+        facts,
         &Formula::Atom(Atom::In(witness.clone(), bind.set.clone())),
         inside,
         "the witness is in the set",
@@ -35,6 +36,7 @@ pub fn some_intro(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
     let mut fresh = Fresh::default();
     let instance = substitute(&bind.body, &bind.var, witness, &mut fresh);
     same(
+        facts,
         &instance,
         facts.reference(1)?,
         "the instance the witness satisfies",

@@ -655,15 +655,12 @@ fn sort_of_unrecorded(
         }
         Term::Nth(list, index) => {
             let element = sequence_element(list, scope, env, sorts, recorded)?;
-            sorts.unify(&element, &Sort::Int).map_err(|_| {
-                format!("nth takes a sequence of Int, and `{list}` is a sequence of {element}")
-            })?;
             let at = sort_of(index, scope, env, sorts, recorded)?;
             let at = sorts.find(&at);
             sorts
                 .unify(&at, &Sort::Int)
                 .map_err(|_| format!("nth takes an Int index, and `{index}` is {at}"))?;
-            Sort::Int
+            element
         }
         Term::Append(left, right) => {
             let element = sequence_element(left, scope, env, sorts, recorded)?;
@@ -701,6 +698,206 @@ fn sequence_element(
         .as_seq(&found)
         .map_err(|_| format!("`{term}` is {found}, and not a sequence"))?;
     Ok(sorts.find(&element))
+}
+
+/// The element a `nth` reads off an empty sequence, per element sort: zero for a number, `{}` for a
+/// set, `nil` for a sequence. `None` for a sort with no written default, so the caller refuses an
+/// empty `nth` there rather than guessing one.
+fn default_element(sort: &Sort) -> Option<Term> {
+    match sort {
+        Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => Some(Term::Int(0)),
+        Sort::Set(_) => Some(Term::Empty),
+        Sort::Seq(_) => Some(Term::Nil),
+        Sort::Any | Sort::Opaque(_) | Sort::Var(_) => None,
+    }
+}
+
+/// The formula with every `nth(nil, i)` replaced by the element sort's default, read back from the
+/// sort the elaboration recorded. An unsolved sort is kept as written and one with no default
+/// element is refused.
+pub fn default_formula(
+    given: &Formula,
+    sorts: &mut Sorts,
+    recorded: &Recorded,
+) -> Result<Formula, String> {
+    Ok(match given {
+        Formula::Atom(atom) => Formula::Atom(default_atom(atom, sorts, recorded)?),
+        Formula::Not(inner) => Formula::Not(default_formula(inner, sorts, recorded)?.boxed()),
+        Formula::And(left, right) => Formula::And(
+            default_formula(left, sorts, recorded)?.boxed(),
+            default_formula(right, sorts, recorded)?.boxed(),
+        ),
+        Formula::Or(left, right) => Formula::Or(
+            default_formula(left, sorts, recorded)?.boxed(),
+            default_formula(right, sorts, recorded)?.boxed(),
+        ),
+        Formula::Imply(left, right) => Formula::Imply(
+            default_formula(left, sorts, recorded)?.boxed(),
+            default_formula(right, sorts, recorded)?.boxed(),
+        ),
+        Formula::All(bind) => Formula::All(default_bind(bind, sorts, recorded)?),
+        Formula::Some(bind) => Formula::Some(default_bind(bind, sorts, recorded)?),
+    })
+}
+
+fn default_bind(bind: &Bind, sorts: &mut Sorts, recorded: &Recorded) -> Result<Bind, String> {
+    Ok(Bind {
+        var: bind.var.clone(),
+        set: default_term(&bind.set, sorts, recorded)?,
+        body: default_formula(&bind.body, sorts, recorded)?.boxed(),
+    })
+}
+
+fn default_atom(atom: &Atom, sorts: &mut Sorts, recorded: &Recorded) -> Result<Atom, String> {
+    Ok(match atom {
+        Atom::Eq(left, right) => Atom::Eq(
+            default_term(left, sorts, recorded)?,
+            default_term(right, sorts, recorded)?,
+        ),
+        Atom::Lt(left, right) => Atom::Lt(
+            default_term(left, sorts, recorded)?,
+            default_term(right, sorts, recorded)?,
+        ),
+        Atom::In(left, right) => Atom::In(
+            default_term(left, sorts, recorded)?,
+            default_term(right, sorts, recorded)?,
+        ),
+        Atom::Call(name, args) => Atom::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| default_term(arg, sorts, recorded))
+                .collect::<Result<_, _>>()?,
+        ),
+        Atom::Falsum => Atom::Falsum,
+    })
+}
+
+/// The term with every `nth(nil, i)` replaced by the element sort's default, as `default_formula`.
+pub fn default_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Term, String> {
+    Ok(match given {
+        Term::Nth(list, index) => {
+            let list = default_term(list, sorts, recorded)?;
+            let index = default_term(index, sorts, recorded)?;
+            match list {
+                Term::Nil => out_of_range(given, sorts, recorded)?
+                    .unwrap_or(Term::Nth(Term::Nil.boxed(), index.boxed())),
+                list => Term::Nth(list.boxed(), index.boxed()),
+            }
+        }
+        Term::Call(name, args) => Term::Call(name.clone(), default_terms(args, sorts, recorded)?),
+        Term::Apply(name, args) => Term::Apply(name.clone(), default_terms(args, sorts, recorded)?),
+        term => fold_term(term, sorts, recorded)?,
+    })
+}
+
+/// The default a `nth` reads off an empty list, from the sort the elaboration gave that `nth`.
+fn out_of_range(
+    given: &Term,
+    sorts: &mut Sorts,
+    recorded: &Recorded,
+) -> Result<Option<Term>, String> {
+    let Some(at) = recorded.term(given, sorts) else {
+        return Ok(None);
+    };
+    match default_element(&at) {
+        Some(default) => Ok(Some(default)),
+        None if matches!(at, Sort::Any | Sort::Opaque(_)) => Err(format!(
+            "nth of an empty sequence has no default at {at}: that sort has no default element"
+        )),
+        None => Ok(None),
+    }
+}
+
+fn default_terms(
+    args: &[Term],
+    sorts: &mut Sorts,
+    recorded: &Recorded,
+) -> Result<Vec<Term>, String> {
+    args.iter()
+        .map(|arg| default_term(arg, sorts, recorded))
+        .collect()
+}
+
+/// Every term whose parts may hold a `nth`, rebuilt from those parts; a term with no parts is
+/// itself.
+fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Term, String> {
+    Ok(match given {
+        Term::Add(left, right) => Term::Add(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Sub(left, right) => Term::Sub(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Mul(left, right) => Term::Mul(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Union(left, right) => Term::Union(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Inter(left, right) => Term::Inter(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Power(inner) => Term::Power(default_term(inner, sorts, recorded)?.boxed()),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(default_bind(bind, sorts, recorded)?)),
+        Term::Cons(head, tail) => Term::Cons(
+            default_term(head, sorts, recorded)?.boxed(),
+            default_term(tail, sorts, recorded)?.boxed(),
+        ),
+        Term::Product(inner) => Term::Product(default_term(inner, sorts, recorded)?.boxed()),
+        Term::Length(inner) => Term::Length(default_term(inner, sorts, recorded)?.boxed()),
+        Term::Append(left, right) => Term::Append(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        terms => terms.clone(),
+    })
+}
+
+/// The formula unfolded, sort-checked, its `nth` defaults written, and reduced. The elaboration
+/// records each term's sort as it unifies, so the default a `nth` off an empty sequence reads is
+/// the sort's, never a guess.
+pub fn elaborate(
+    formula: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<Formula, String> {
+    let once = pass(formula, scope, env, sorts)?;
+    pass(&once, scope, env, sorts)
+}
+
+/// One unfolding, sort check, defaulting and reduction. The second reads a statement the first has
+/// reduced, so an out-of-range literal index lands on the `nil` the default is written off.
+fn pass(formula: &Formula, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Formula, String> {
+    let shallow = env.normalize_shallow(formula)?;
+    let mut recorded = Recorded::default();
+    well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
+    let written = default_formula(&shallow, sorts, &recorded)?;
+    env.normalize(&written)
+}
+
+/// `elaborate` with every free variable the scope does not hold bound to a fresh sort. A formula a
+/// rule builds by substitution carries the step's own binders free, and its `nth` defaults are the
+/// ones the statement's elaboration wrote.
+pub fn elaborate_open(
+    formula: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<Formula, String> {
+    let mut inner = scope.clone();
+    for name in crate::subst::free_vars(formula) {
+        if inner.sort(&name).is_none() {
+            let sort = sorts.fresh();
+            inner.bind(name, sort);
+        }
+    }
+    elaborate(formula, &inner, env, sorts)
 }
 
 /// Whether a statement is well sorted. This is what makes the arithmetic oracle sound: it is only

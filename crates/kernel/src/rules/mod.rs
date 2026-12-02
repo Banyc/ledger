@@ -12,13 +12,19 @@ mod structure;
 
 use ast::{Argument, Formula, Rule, Term, Value};
 
-/// The statements a rule reads, in the order its citation names them, the terms it carries, and the
-/// schema arguments it supplies.
+use crate::env::elaborate_open;
+use crate::sort::{Scope, Sorts};
+
+/// The statements a rule reads, in the order its citation names them, the terms it carries, the
+/// schema arguments it supplies, and the elaboration a substituted instance is read back through.
 pub struct Facts<'a> {
     rule: Rule,
     refs: &'a [Formula],
     terms: &'a [Term],
     arguments: &'a [Argument],
+    env: &'a crate::env::Env,
+    scope: &'a Scope,
+    sorts: &'a Sorts,
 }
 
 impl Facts<'_> {
@@ -38,6 +44,14 @@ impl Facts<'_> {
 
     pub fn premises(&self) -> &[Formula] {
         self.refs
+    }
+
+    /// The formula as the statement's elaboration would write it: unfolded, sorted, its `nth`
+    /// defaults written, and reduced. A copy of the sorts is read, so the comparison mints no sort
+    /// the enclosing elaboration keeps, and a variable the rule's own premise binds is one here too.
+    pub fn elaborate(&self, formula: &Formula) -> Result<Formula, String> {
+        let mut sorts = self.sorts.clone();
+        elaborate_open(formula, self.scope, self.env, &mut sorts)
     }
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.
@@ -68,18 +82,25 @@ pub fn arguments_refused(rule: Rule, count: usize) -> String {
 }
 
 /// Whether the statement follows from the premises, under the named rule.
+#[allow(clippy::too_many_arguments)]
 pub fn check(
     rule: Rule,
     refs: &[Formula],
     terms: &[Term],
     arguments: &[Argument],
     statement: &Formula,
+    env: &crate::env::Env,
+    scope: &Scope,
+    sorts: &Sorts,
 ) -> Result<(), String> {
     let facts = Facts {
         rule,
         refs,
         terms,
         arguments,
+        env,
+        scope,
+        sorts,
     };
     if !arguments.is_empty() && !rule.takes_arguments() {
         return Err(arguments_refused(rule, arguments.len()));
@@ -121,10 +142,10 @@ pub fn check(
 
 /// The one message shape: what the rule built, and what the step says. A rule builds its instance
 /// by substitution, and the replay normalizes the statement before the rule reads it, so both sides
-/// are reduced by the sequence laws here rather than compared as terms.
-pub fn same(left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
-    let left = crate::reduce::formula(left);
-    let right = crate::reduce::formula(right);
+/// are elaborated and reduced by the sequence laws here rather than compared as terms.
+pub fn same(facts: &Facts<'_>, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
+    let left = facts.elaborate(left)?;
+    let right = facts.elaborate(right)?;
     if left == right {
         return Ok(());
     }

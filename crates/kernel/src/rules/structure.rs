@@ -6,7 +6,7 @@ use super::{Facts, same};
 
 /// A fact in scope stands for itself.
 pub fn hypothesis(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    same(facts.reference(0)?, statement, "the cited fact")
+    same(facts, facts.reference(0)?, statement, "the cited fact")
 }
 
 /// `!(all x in a: F)` is `some x in a: !F`, and back.
@@ -14,7 +14,7 @@ pub fn duality(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let fact = facts.reference(0)?;
     let dual =
         dual_of(fact).ok_or_else(|| format!("duality needs a quantified fact, not `{fact}`"))?;
-    same(&dual, statement, "the dual of the cited fact")
+    same(facts, &dual, statement, "the dual of the cited fact")
 }
 
 /// `!!P` yields `P`.
@@ -26,12 +26,12 @@ pub fn classical(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let Formula::Not(core) = inner.as_ref() else {
         return Err(format!("classical needs a double negation, not `{fact}`"));
     };
-    same(core, statement, "the statement under two negations")
+    same(facts, core, statement, "the statement under two negations")
 }
 
 /// `false` yields anything.
 pub fn ex_falso(facts: &Facts<'_>, _statement: &Formula) -> Result<(), String> {
-    same(&Formula::falsum(), facts.reference(0)?, "false")
+    same(facts, &Formula::falsum(), facts.reference(0)?, "false")
 }
 
 /// The other witness of a quantifier: `!(all x in a: F)` is `some x in a: !F` and back.

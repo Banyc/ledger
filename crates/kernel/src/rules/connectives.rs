@@ -27,13 +27,18 @@ pub fn and_intro(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         facts.reference(0)?.clone().boxed(),
         facts.reference(1)?.clone().boxed(),
     );
-    same(&joined, statement, "and_intro of the two cited facts")
+    same(
+        facts,
+        &joined,
+        statement,
+        "and_intro of the two cited facts",
+    )
 }
 
 /// `P && Q` yields `P`.
 pub fn and_elim_l(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match facts.reference(0)? {
-        Formula::And(left, _) => same(left, statement, "the left side"),
+        Formula::And(left, _) => same(facts, left, statement, "the left side"),
         other => Err(format!("and_elim_l needs a conjunction, not `{other}`")),
     }
 }
@@ -41,7 +46,7 @@ pub fn and_elim_l(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 /// `P && Q` yields `Q`.
 pub fn and_elim_r(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match facts.reference(0)? {
-        Formula::And(_, right) => same(right, statement, "the right side"),
+        Formula::And(_, right) => same(facts, right, statement, "the right side"),
         other => Err(format!("and_elim_r needs a conjunction, not `{other}`")),
     }
 }
@@ -49,7 +54,7 @@ pub fn and_elim_r(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 /// `P` yields `P || Q`.
 pub fn or_intro_l(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match statement {
-        Formula::Or(left, _) => same(left, facts.reference(0)?, "the left side"),
+        Formula::Or(left, _) => same(facts, left, facts.reference(0)?, "the left side"),
         _ => Err("or_intro_l needs an `||` statement".to_owned()),
     }
 }
@@ -57,7 +62,7 @@ pub fn or_intro_l(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 /// `Q` yields `P || Q`.
 pub fn or_intro_r(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     match statement {
-        Formula::Or(_, right) => same(right, facts.reference(0)?, "the right side"),
+        Formula::Or(_, right) => same(facts, right, facts.reference(0)?, "the right side"),
         _ => Err("or_intro_r needs an `||` statement".to_owned()),
     }
 }

@@ -7,7 +7,10 @@ use ast::{
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
-use crate::env::{Env, Quiet, Signature, bind_params, sort_of, well_sorted};
+use crate::env::{
+    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, elaborate_open, sort_of,
+    well_sorted,
+};
 use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
@@ -309,9 +312,21 @@ impl Checker {
         if let Some(reason) = shadowing(formula, &self.env) {
             return Err(refused(reason));
         }
-        let shallow = self.env.normalize_shallow(formula).map_err(refused)?;
-        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut Quiet).map_err(refused)?;
-        self.env.normalize(&shallow).map_err(refused)
+        self.elaborate(formula, scope).map_err(refused)
+    }
+
+    /// The formula unfolded, sort-checked, its `nth` defaults written, and reduced.
+    fn elaborate(&mut self, formula: &Formula, scope: &Scope) -> Result<Formula, String> {
+        elaborate(formula, scope, &self.env, &mut self.sorts)
+    }
+
+    /// The term unfolded, sort-checked, its `nth` defaults written, and reduced, as `elaborate`.
+    fn elaborate_term(&mut self, term: &Term, scope: &Scope) -> Result<Term, String> {
+        let shallow = self.env.normalize_term_shallow(term)?;
+        let mut recorded = Recorded::default();
+        sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
+        let written = default_term(&shallow, &mut self.sorts, &recorded)?;
+        self.env.normalize_term(&written)
     }
 
     fn replay(
@@ -446,13 +461,13 @@ impl Checker {
             .collect::<Result<_, _>>()?;
         let terms: Vec<Term> = terms
             .iter()
-            .map(|term| self.env.normalize_term(term))
+            .map(|term| self.elaborate_term(term, &frame.scope))
             .collect::<Result<_, _>>()?;
         let arguments: Vec<Argument> = arguments
             .iter()
             .map(|argument| {
                 let value = match &argument.value {
-                    Value::Term(term) => Value::Term(self.env.normalize_term(term)?),
+                    Value::Term(term) => Value::Term(self.elaborate_term(term, &frame.scope)?),
                     Value::Formula(formula) => Value::Formula(self.env.normalize(formula)?),
                 };
                 Ok(Argument {
@@ -461,7 +476,16 @@ impl Checker {
                 })
             })
             .collect::<Result<_, String>>()?;
-        rules::check(rule, &premises, &terms, &arguments, statement)
+        rules::check(
+            rule,
+            &premises,
+            &terms,
+            &arguments,
+            statement,
+            &self.env,
+            &frame.scope,
+            &self.sorts,
+        )
     }
 
     /// No primitive reads a sort its declaration does not name. The registry is the authority: a rule
@@ -875,12 +899,13 @@ impl Checker {
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
         let prove = instantiate(&prove, &values, &mut fresh).map_err(refused)?;
+        let scope = frame.scope.clone();
         let given = given
             .iter()
-            .map(|formula| self.env.normalize(formula))
+            .map(|formula| self.elaborate(formula, &scope))
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
-        let prove = self.env.normalize(&prove).map_err(refused)?;
+        let prove = self.elaborate(&prove, &scope).map_err(refused)?;
         for (reference, expected) in refs.iter().zip(&given) {
             let fact = frame.fact(reference).map_err(refused)?.clone();
             self.same(expected, &fact, "the premise the citation needs")
@@ -898,8 +923,9 @@ impl Checker {
     }
 
     fn same(&self, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
-        let left = self.env.normalize(left)?;
-        let right = self.env.normalize(right)?;
+        let mut sorts = self.sorts.clone();
+        let left = elaborate_open(left, &Scope::default(), &self.env, &mut sorts)?;
+        let right = elaborate_open(right, &Scope::default(), &self.env, &mut sorts)?;
         if left == right {
             return Ok(());
         }
@@ -1040,12 +1066,12 @@ mod tests {
     use crate::env::Env;
 
     /// The carrier a declared opaque sort names, as the set constant it introduces.
-    fn carrier() -> Term {
+    pub(super) fn carrier() -> Term {
         Term::Opaque("Group".to_owned())
     }
 
     /// The declaration that introduces the carrier the other tests name.
-    fn declared() -> Decl {
+    pub(super) fn declared() -> Decl {
         Decl::Opaque(Opaque {
             name: "Group".to_owned(),
             from: None,
@@ -1060,7 +1086,7 @@ mod tests {
         Formula::Atom(Atom::Eq(left, right))
     }
 
-    fn inside(element: Term, set: Term) -> Formula {
+    pub(super) fn inside(element: Term, set: Term) -> Formula {
         Formula::Atom(Atom::In(element, set))
     }
 
@@ -1097,7 +1123,7 @@ mod tests {
         })
     }
 
-    fn check(declarations: &[Decl]) -> Vec<Result<(), super::Refusal>> {
+    pub(super) fn check(declarations: &[Decl]) -> Vec<Result<(), super::Refusal>> {
         check_file(declarations, Path::new("std/trusted/Structural.ledger"))
             .into_iter()
             .map(|report| report.result)
@@ -1892,7 +1918,7 @@ mod sequence_rules {
     };
 
     use super::check_file;
-    use super::tests::{equals, sequence_of, var};
+    use super::tests::{carrier, check, declared, equals, inside, sequence_of, var};
     use crate::env::Env;
     use crate::subst::{Fresh, substitute};
 
@@ -2033,13 +2059,12 @@ mod sequence_rules {
         );
     }
 
-    /// `nth` is `Int` on `Seq Int` and refused on any other element sort, because no reduction takes
-    /// a `nil` of `Rat` to a zero of `Int`.
+    /// `nth` reads any element sort: over `Seq Rat` it is a `Rat`, and the index alone is an `Int`.
     #[test]
-    fn nth_needs_an_integer_sequence() {
+    fn nth_is_generic_over_the_element_sort() {
         let statement = equals(
             Term::Nth(var("xs").boxed(), Term::Int(0).boxed()),
-            Term::Int(0),
+            Term::Nth(var("xs").boxed(), Term::Int(0).boxed()),
         );
         let lemma = Decl::Lemma(Lemma {
             name: "Nth_over_the_rationals".to_owned(),
@@ -2064,20 +2089,150 @@ mod sequence_rules {
             }),
         });
         let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
-        let reason = report
-            .result
-            .expect_err("nth is specified on Seq Int")
-            .reason;
+        assert!(report.result.is_ok(), "{:?}", report.result);
+    }
+
+    /// A lemma over a variable of one sort whose one step equates `nth(nil, 0)` with that variable, so
+    /// the elaboration has to give the empty `nth` a default of that sort.
+    fn empty_nth_at(name: &str, sort: Term) -> Decl {
+        let statement = equals(Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed()), var("x"));
+        Decl::Lemma(Lemma {
+            name: name.to_owned(),
+            params: vec![Param::Value("x".to_owned())],
+            given: vec![Given {
+                number: 1,
+                formula: inside(var("x"), sort),
+            }],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 2,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        })
+    }
+
+    /// `nth(nil, i)` is the element sort's default: `0` for a number, `{}` for a set, `nil` for a
+    /// sequence. The reduction has no sort to choose with, so the elaboration writes it.
+    #[test]
+    fn nth_of_nil_is_the_element_sorts_default() {
+        let cases = [
+            ("An_integer_default", Term::Int(0)),
+            ("A_set_default", Term::Empty),
+            ("A_sequence_default", Term::Nil),
+        ];
+        for (name, default) in cases {
+            let statement = equals(
+                Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed()),
+                default.clone(),
+            );
+            let lemma = Decl::Lemma(Lemma {
+                name: name.to_owned(),
+                params: Vec::new(),
+                given: Vec::new(),
+                prove: statement.clone(),
+                body: LemmaBody::Proof(Proof {
+                    locals: Vec::new(),
+                    steps: vec![Step {
+                        number: 1,
+                        statement: equals(default.clone(), default.clone()),
+                        justification: Justification::Rule {
+                            rule: Rule::EqRefl,
+                            refs: Vec::new(),
+                            terms: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    }],
+                }),
+            });
+            let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
+            assert!(report.result.is_ok(), "{name}: {:?}", report.result);
+        }
+    }
+
+    /// An index past the end of a literal list reads the element sort's default too: the reduction
+    /// walks the `cons` spine onto the `nil`, and the elaboration writes the default there.
+    #[test]
+    fn nth_past_the_end_is_the_element_sorts_default() {
+        let integers = Term::Cons(
+            Term::Int(3).boxed(),
+            Term::Cons(Term::Int(5).boxed(), Term::Nil.boxed()).boxed(),
+        );
+        let sets = Term::Cons(Term::Empty.boxed(), Term::Nil.boxed());
+        let cases = [
+            ("Past_an_integer_list", integers, 2, Term::Int(0)),
+            ("Past_a_set_list", sets, 1, Term::Empty),
+        ];
+        for (name, list, index, default) in cases {
+            let statement = equals(
+                Term::Nth(list.boxed(), Term::Int(index).boxed()),
+                default.clone(),
+            );
+            let lemma = reflexive_lemma(name, statement, default);
+            let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
+            assert!(report.result.is_ok(), "{name}: {:?}", report.result);
+        }
+    }
+
+    /// A lemma whose one step is `eq_refl` at the default, so the statement must reduce to `t = t`.
+    fn reflexive_lemma(name: &str, statement: Formula, default: Term) -> Decl {
+        Decl::Lemma(Lemma {
+            name: name.to_owned(),
+            params: Vec::new(),
+            given: Vec::new(),
+            prove: statement,
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement: equals(default.clone(), default),
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        })
+    }
+
+    /// A sort with no default element is refused by name, never given an untyped zero: `Any` and a
+    /// declared carrier have no `0` or `{}` to hand back.
+    #[test]
+    fn nth_of_nil_refuses_a_sort_with_no_default() {
+        let any = empty_nth_at("An_any_default", Term::Any);
+        let reason = match check(&[any]).remove(0) {
+            Err(refusal) => refusal.reason,
+            Ok(()) => panic!("any defaulted"),
+        };
         assert_eq!(
             reason,
-            "nth takes a sequence of Int, and `xs` is a sequence of Rat"
+            "nth of an empty sequence has no default at Any: that sort has no default element"
+        );
+        let carrier = empty_nth_at("A_carrier_default", carrier());
+        let reason = match check(&[declared(), carrier]).remove(1) {
+            Err(refusal) => refusal.reason,
+            Ok(()) => panic!("a carrier defaulted"),
+        };
+        assert_eq!(
+            reason,
+            "nth of an empty sequence has no default at Group: that sort has no default element"
         );
     }
 
-    /// `nth(nil, i)` is `0` at every index, and the reduction needs no literal: the tail of an
-    /// empty sequence holds no element whatever the index is.
+    /// The structural reduction keeps an empty `nth` it has no sort to type, and leaves the index
+    /// alone: the tail of an empty sequence holds no element whatever the index is.
     #[test]
-    fn nth_of_nil_is_zero_at_every_index() {
+    fn nth_of_nil_is_kept_where_no_sort_is_recorded() {
         let env = Env::default();
         let cases = [
             var("i"),
@@ -2086,11 +2241,7 @@ mod sequence_rules {
         ];
         for index in cases {
             let term = Term::Nth(Term::Nil.boxed(), index.boxed());
-            assert_eq!(
-                env.normalize_term(&term).expect("a term"),
-                Term::Int(0),
-                "{term:?}"
-            );
+            assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
         }
     }
 }

@@ -16,22 +16,25 @@ fn instance(body: &Formula, hole: &str, to: &Term) -> Formula {
 }
 
 /// The two premises and the conclusion are the same predicate at `nil`, at `cons(a, xs)` and at the
-/// bound sequence, so nothing but the argument's own shape is assumed.
+/// bound sequence, so nothing but the argument's own shape is assumed. Each instance is built by
+/// substitution, so `same` reads it back through the elaboration that writes its `nth` defaults.
 pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let body = facts.predicate("P")?;
-    let hole = predicate_hole("P", 1, body)?.ok_or_else(|| {
+    let body = facts.predicate("P")?.clone();
+    let hole = predicate_hole("P", 1, &body)?.ok_or_else(|| {
         "the argument for P must have one free variable, and this one is a statement".to_owned()
     })?;
+    let nil = facts.reference(0)?.clone();
     same(
-        &instance(body, &hole, &Term::Nil),
-        facts.reference(0)?,
+        facts,
+        &instance(&body, &hole, &Term::Nil),
+        &nil,
         "the `nil` premise",
     )?;
     let over = integers();
-    let Formula::All(element) = facts.reference(1)? else {
+    let step = facts.reference(1)?.clone();
+    let Formula::All(element) = &step else {
         return Err(format!(
-            "seq_induction needs `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`, not `{}`",
-            facts.reference(1)?
+            "seq_induction needs `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`, not `{step}`"
         ));
     };
     if element.set != Term::Ints {
@@ -67,14 +70,16 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     let a = Term::Var(element.var.clone());
     let xs = Term::Var(tail.var.clone());
     same(
-        &instance(body, &hole, &xs),
-        assumed,
+        facts,
+        &instance(&body, &hole, &xs),
+        &assumed.clone(),
         "the step's hypothesis",
     )?;
     let extended = Term::Cons(a.boxed(), xs.boxed());
     same(
-        &instance(body, &hole, &extended),
-        built,
+        facts,
+        &instance(&body, &hole, &extended),
+        &built.clone(),
         "the step's conclusion",
     )?;
     let Formula::All(done) = statement else {
@@ -88,8 +93,10 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
             done.set
         ));
     }
+    let done_var = Term::Var(done.var.clone());
     same(
-        &instance(body, &hole, &Term::Var(done.var.clone())),
+        facts,
+        &instance(&body, &hole, &done_var),
         &done.body,
         "the conclusion",
     )

@@ -23,6 +23,7 @@ pub fn eq_subst(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let mut fresh = Fresh::default();
     let forwards = replace_term(subject, left, right, &mut fresh);
     if same(
+        facts,
         &forwards,
         statement,
         "the statement with the equal term replaced",
@@ -34,6 +35,7 @@ pub fn eq_subst(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let mut fresh = Fresh::default();
     let backwards = replace_term(subject, right, left, &mut fresh);
     same(
+        facts,
         &backwards,
         statement,
         "the statement with the equal term replaced",
@@ -57,10 +59,11 @@ pub fn set_ext(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         &mut fresh,
     );
     let inside = Formula::Atom(Atom::In(Term::Var(left.var.clone()), right.set.clone()));
-    same(&inside, &left.body, "membership in the second set")?;
+    same(facts, &inside, &left.body, "membership in the second set")?;
     let outside = Formula::Atom(Atom::In(Term::Var(left.var.clone()), left.set.clone()));
-    same(&renamed, &outside, "membership in the first set")?;
+    same(facts, &renamed, &outside, "membership in the first set")?;
     same(
+        facts,
         statement,
         &Formula::Atom(Atom::Eq(left.set.clone(), right.set.clone())),
         "the equality of the two sets",

@@ -94,15 +94,12 @@ fn length(inner: Term) -> Term {
     }
 }
 
-/// `nth(nil, i)` is `0` at every index; `nth(cons(a, xs), 0)` is `a` and `nth(cons(a, xs), n)` is
-/// `nth(xs, n - 1)` for a literal `n > 0`, while a symbolic or negative index keeps the operator on
-/// the list, because `nth(cons(a, xs), k + 1) = nth(xs, k)` is false at `k = -1`.
+/// `nth(nil, i)` is the element sort's default, and this pass has no sort to pick it with, so the
+/// `nth` is kept for `env::default_formula`. A `cons` at a literal nonnegative index sheds its head;
+/// a symbolic or negative index keeps the operator, whose law fails at `k = -1`.
 fn nth(list: Term, index: Term) -> Term {
     let Term::Cons(head, tail) = list else {
-        return match list {
-            Term::Nil => Term::Int(0),
-            other => Term::Nth(other.boxed(), index.boxed()),
-        };
+        return Term::Nth(list.boxed(), index.boxed());
     };
     match index {
         Term::Int(0) => *head,

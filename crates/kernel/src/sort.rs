@@ -80,8 +80,9 @@ impl Display for Sort {
     }
 }
 
-/// Union-find over sorts, so a parameter's sort is decided by its first use.
-#[derive(Default)]
+/// Union-find over sorts, so a parameter's sort is decided by its first use. A clone is a snapshot
+/// one comparison reads without minting a sort the enclosing elaboration keeps.
+#[derive(Clone, Default)]
 pub struct Sorts {
     bindings: Vec<Option<Sort>>,
 }

@@ -15,13 +15,14 @@ pub fn comprehend_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     };
     let inside = facts.reference(0)?;
     same(
+        facts,
         &Formula::Atom(Atom::In(element.clone(), bind.set.clone())),
         inside,
         "the element is in the underlying set",
     )?;
     let mut fresh = Fresh::default();
     let condition = substitute(&bind.body, &bind.var, element, &mut fresh);
-    same(&condition, facts.reference(1)?, "the condition")
+    same(facts, &condition, facts.reference(1)?, "the condition")
 }
 
 /// `t in {x in a: F(x)}` yields `t in a && F(t)`.
@@ -40,6 +41,7 @@ pub fn comprehend_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), Stri
         condition.boxed(),
     );
     same(
+        facts,
         &both,
         statement,
         "the underlying membership and the condition",
@@ -57,7 +59,7 @@ pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
             "empty_elim needs a membership in `{{}}`, not `{fact}`"
         ));
     }
-    same(&Formula::falsum(), statement, "false")
+    same(facts, &Formula::falsum(), statement, "false")
 }
 
 /// Every term is an element of the set constant of its own sort: `t in Z`, `t in Rat`, `t in Real`,
@@ -90,11 +92,22 @@ fn is_sort_constant(term: &Term) -> bool {
 mod tests {
     use ast::{Atom, Formula, Rule, Term};
 
+    use crate::env::Env;
     use crate::rules::check;
+    use crate::sort::{Scope, Sorts};
 
     fn holds(set: Term) -> Result<(), String> {
         let statement = Formula::Atom(Atom::In(Term::Var("a".to_owned()), set));
-        check(Rule::ZIn, &[], &[], &[], &statement)
+        check(
+            Rule::ZIn,
+            &[],
+            &[],
+            &[],
+            &statement,
+            &Env::default(),
+            &Scope::default(),
+            &Sorts::default(),
+        )
     }
 
     /// The rule concludes membership in the set constant a sort names, `t in Z`, `t in Rat`,
