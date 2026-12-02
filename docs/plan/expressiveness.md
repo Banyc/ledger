@@ -6,33 +6,36 @@ functions/index maps, and the exponent formulas for `n`, `gcd`, and `lcm`.
 
 None of the four needs a new primitive. `Seq T` and `power_set` already carry the
 encodings; the relations work adds the two rules that enter and leave a `power_set`
-term, and the rest is definitions and checked theorems. The fourth needs one
-Lean-backed `pow` symbol and a finite-support statement, not an infinite product.
+term, and the rest is definitions and checked theorems. The fourth needs three
+Lean-backed symbols, `Pow`, `Min` and `Max`, and a finite-support statement, not
+an infinite product.
 
 ## 1. Cardinality
 
-Define cardinality over a set, not as a primitive:
+Define cardinality over a sequence, not as a primitive. A ledger definition has
+one sort, so `Card` takes the sequence's sort from the caller:
 
 ```
-def Card(A, n) =
-  some xs in Seq A:
-    length(xs) = n &&
-    all k in Range(n): nth(xs, k) in A &&
-    all x in A: some k in Range(n): nth(xs, k) = x &&
-    all k in Range(n): all j in Range(n):
-      nth(xs, k) = nth(xs, j) => k = j
+def Card_of(A, xs, n) =
+  length(xs) = n &&
+  all k in Range(n): nth(xs, k) in A &&
+  all x in A: some k in Range(n): nth(xs, k) = x &&
+  all k in Range(n): all j in Range(n):
+    nth(xs, k) = nth(xs, j) => k = j
+
+def Card(S, A, n) = some xs in S: Card_of(A, xs, n)
 ```
 
-- `A : Set T`, `xs : Seq T`; `nth(xs,k)` is a term of sort `T` only when `T` is
-  `Int`. For `A : Set (Set Int)` — the congruence classes — `Seq (Set Int)` and
-  `nth` need the element-sort version, so `nth` must remain generic or be
-  duplicated for `Set` elements. The plan is to restore generic `nth` with a
-  per-sort default (`0` for numbers, `{}` for sets), instead of the current
-  `Seq Int` restriction.
-- `Classes_are_indexed_by_range(n)` already proves the two directions for the
-  class set; `Card(Classes, n)` follows by choosing `xs = [Class(0,n), …]` as the
-  sequence of representatives.
-- The theorem is `all n in Z: 0 < n => Card({Class(a,n): a in Z}, n)`.
+- `A : Set T`, `xs : Seq T`, and `S` names the sequence sort:
+  `Card(Seq Int, A, n)` for a set of integers, `Card(Seq (Set Int), A, n)` for a
+  set of sets. `nth(xs,k)` is a term of sort `T` only when `T` is `Int`. For
+  `A : Set (Set Int)` — the congruence classes — `Seq (Set Int)` and `nth` need
+  the element-sort version, so `nth` is generic, with a per-sort default (`0` for
+  numbers, `{}` for sets), instead of a `Seq Int` restriction.
+- `Classes_are_indexed_by_range(n)` proves the two directions for the class set;
+  `Classes_card_of` reads them off `Class_seq(n)`, and `Card_classes(n)` is
+  `Card(Seq (Set Int), Classes(n), n)`.
+- The theorem is `all n in Z: 0 < n => Card(Seq (Set Int), Classes(n), n)`.
 - No `card` term, no new sort, no axiom.
 
 ## 2. Relations and quotients
@@ -144,7 +147,8 @@ Lean-backed theorem over the same constants.
 ## Stages
 
 - **E1 — cardinality.** Restore generic `nth` with per-sort defaults; add
-  `Card`; prove `Card` laws and `Card(Classes,n)` for `0<n`. Acceptance:
+  `Card_of` and `Card`; prove `Card_of`'s four laws and
+  `Card(Seq (Set Int), Classes(n), n)` for `0<n`. Acceptance:
   `|Z/nZ|=n` checked, existing `Seq Int` proofs unchanged.
 - **E2 — relations and quotients.** Add `Pair`, `Rel`, `Equivalence`, `ClassOf`,
   `Quotient` and the two `power_set` rules; prove partition and the modular
@@ -152,10 +156,11 @@ Lean-backed theorem over the same constants.
 - **E3 — functional relations.** Add `Functional`, `Graph`, `Apply`,
   `Bijection`; prove graph laws and the class indexing as a bijection. No
   first-class function sort.
-- **E4 — exponent term.** Add `pow` as a Lean-backed symbol (`from: lean:`),
-  prove its laws in the pin, add `Valuation`/`Count`, and state the finite-support
-  exponent formula and the `gcd`/`lcm` min/max corollaries. Acceptance: no
-  ledger `axiom`, `certify` passes.
+- **E4 — exponent term.** Add `Pow`, `Min` and `Max` as Lean-backed symbols
+  (`from: lean:`), prove the exponent facts in the pin, add `Valuation`, `Count`
+  and the `Is_lcm` dual of `Is_gcd`, and state the finite-support exponent
+  formula with the `gcd`/`lcm` min/max corollaries. Acceptance: no ledger
+  `axiom`, `certify` passes.
 - **E5 — docs and gates.** `docs/shape.md` records the new terms and the generic
   `nth` default; `docs/analysis/algebra.md` moves the four limits to checked.
   Gates: fmt, clippy, full nextest, `ax comments`, `ax gate`, `verify`, and
@@ -165,6 +170,7 @@ Lean-backed theorem over the same constants.
 
 - A first-class function sort with lambdas, function equality, and `funext`.
 - A literal infinite product term; only finite-support formulas are stated.
-- A primitive `card`; cardinality is `Card(A,n)` over `Seq`.
+- A primitive `card`; cardinality is `Card(S, A, n)` over the sequences `S`
+  names.
 - Mixed-sort ordered pairs; those need a sum sort and are not required for the
   four statements.
