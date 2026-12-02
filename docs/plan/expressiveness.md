@@ -65,7 +65,7 @@ Prove: classes are nonempty, equal on overlap, and they cover `A`; `Quotient` is
 partition. The disjointness is stated in its overlap form,
 `some x in A: x in C && x in D => C = D`, because a literal
 `C = D || !(some x in A: x in C && x in D)` splits on a statement with two free
-variables and `classical` carries a one-variable predicate. The modular instance is
+variables and `Excluded_middle` carries a one-variable predicate. The modular instance is
 the special case `A = Z`, `R = {(a,b): Congruent(a,b,n)}`: `Congruence_class` and
 `Congruence_quotient` prove its class and its quotient equal the existing `Class` and
 `Classes`.
