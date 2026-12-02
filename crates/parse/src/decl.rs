@@ -354,34 +354,30 @@ fn step(input: &mut &str) -> ModalResult<Step> {
 fn justification(input: &mut &str) -> ModalResult<Justification> {
     let name = word(input)?;
     if let Some(rule) = Rule::of_spelling(&name) {
-        let refs = match symbol(input, "(") {
-            Ok(()) => {
-                let refs = comma_list(reference)(input)?;
-                symbol(input, ")")?;
-                refs
+        let mut refs = Vec::new();
+        let mut arguments = Vec::new();
+        if symbol(input, "(").is_ok() {
+            for item in comma_list(rule_item)(input)? {
+                push(&item, &mut refs, &mut arguments);
             }
-            Err(_) => Vec::new(),
-        };
+            symbol(input, ")")?;
+        }
         let mut terms = Vec::new();
         while let Ok(()) = symbol(input, "[") {
             terms.push(term(input)?);
             symbol(input, "]")?;
         }
-        return Ok(Justification::Rule { rule, refs, terms });
+        return Ok(Justification::Rule {
+            rule,
+            refs,
+            terms,
+            arguments,
+        });
     }
     symbol(input, "(")?;
     let mut refs = Vec::new();
     let mut arguments = Vec::new();
-    if let Some((first, rest)) = comma_list(|i: &mut &str| {
-        opt(argument)
-            .parse_next(i)
-            .and_then(|argument| match argument {
-                Some(argument) => Ok(Either::Argument(argument)),
-                None => Ok(Either::Reference(reference(i)?)),
-            })
-    })(input)?
-    .split_first()
-    {
+    if let Some((first, rest)) = comma_list(rule_item)(input)?.split_first() {
         push(first, &mut refs, &mut arguments);
         for item in rest {
             push(item, &mut refs, &mut arguments);
@@ -393,6 +389,19 @@ fn justification(input: &mut &str) -> ModalResult<Justification> {
         refs,
         arguments,
     })
+}
+
+/// One item of a rule's or a citation's parenthesis list: a step it reads, or a `param = value` it
+/// supplies. A schema parameter is written the same way in both.
+fn rule_item(input: &mut &str) -> ModalResult<Either> {
+    let before = *input;
+    match opt(argument).parse_next(input)? {
+        Some(argument) => Ok(Either::Argument(argument)),
+        None => {
+            *input = before;
+            Ok(Either::Reference(reference(input)?))
+        }
+    }
 }
 
 enum Either {
@@ -452,4 +461,49 @@ fn use_path(input: &mut &str) -> ModalResult<Path> {
         segments.push(ident(input)?);
     }
     Ok(Path { start, segments })
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Decl, Justification, LemmaBody, Ref, Value};
+
+    use super::parse_file;
+
+    /// A rule's parenthesis list holds the steps it reads and the schema argument it supplies, in
+    /// one shape: `seq_induction(1, 2, P = ...)` names the predicate the structural law uses.
+    #[test]
+    fn seq_induction_takes_its_predicate_argument() {
+        let source = "lemma Every_sequence_is_itself:\n\
+                      \x20 prove: all xs in Seq Int: xs = xs\n\
+                      \x20 proof:\n\
+                      \x20   1. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z)\n";
+        let declarations = parse_file(source).expect("a file");
+        let Decl::Lemma(lemma) = &declarations[0] else {
+            panic!("a lemma");
+        };
+        let LemmaBody::Proof(proof) = &lemma.body else {
+            panic!("a proof");
+        };
+        let Justification::Rule {
+            rule,
+            refs,
+            arguments,
+            ..
+        } = &proof.steps[0].justification
+        else {
+            panic!("a rule");
+        };
+        assert_eq!(rule.spelling(), "seq_induction");
+        assert_eq!(refs, &[Ref::Step(1), Ref::Step(2)]);
+        assert_eq!(arguments.len(), 1);
+        assert_eq!(arguments[0].param, "P");
+        match &arguments[0].value {
+            Value::Formula(formula) => assert_eq!(formula.to_string(), "z = z"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            proof.steps[0].justification.to_string(),
+            "seq_induction(1, 2, P = z = z)"
+        );
+    }
 }

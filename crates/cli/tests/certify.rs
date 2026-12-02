@@ -456,6 +456,57 @@ fn an_eq_subst_step_takes_the_direction_the_kernel_replayed() {
     );
 }
 
+/// A `seq_induction` step is Lean's `List.rec` at the predicate argument, with both premises, and
+/// the declaration's `nil`s are the `List ℤ` the rule quantifies over.
+#[test]
+fn a_seq_induction_step_emits_list_rec() {
+    let scratch = Scratch::new("seq-induction");
+    let file = scratch.write(
+        "seq.ledger",
+        "lemma Every_sequence_is_itself(xs):\n\
+         \x20 prove: xs = xs\n\
+         \x20 proof:\n\
+         \x20   1. nil = nil by eq_refl\n\
+         \x20   2. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n\
+         \x20     3. a in Z by intro\n\
+         \x20     4. all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n\
+         \x20       5. xs in Seq Int by intro\n\
+         \x20       6. (xs = xs) => (cons(a, xs) = cons(a, xs)) by imply_intro\n\
+         \x20         7. xs = xs by suppose\n\
+         \x20         8. cons(a, xs) = cons(a, xs) by eq_refl\n\
+         \x20         end\n\
+         \x20       end\n\
+         \x20     end\n\
+         \x20   9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z)\n\
+         \x20  10. xs in Seq Int by z_in\n\
+         \x20  11. xs = xs by all_elim(9, 10) [xs]\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
+    assert!(
+        module.contains("theorem Every_sequence_is_itself (xs : List ℤ) : xs = xs := by"),
+        "the rule's `nil` is one `List ℤ`: {module}"
+    );
+    assert!(
+        module.contains("have h1 : ([] : List ℤ) = ([] : List ℤ) := by"),
+        "{module}"
+    );
+    assert!(
+        module.contains(
+            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
+             (fun a xs ih => h2 a (Set.mem_univ a) xs ih) xs"
+        ),
+        "{module}"
+    );
+}
+
 /// The release set emits: a `def` named in `Induction`'s schema parameter is unfolded where it is
 /// written, so `Product_nonneg` is emitted and the lemmas citing it find its parameters' sorts.
 #[test]

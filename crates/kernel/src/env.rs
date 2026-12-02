@@ -655,12 +655,15 @@ fn sort_of_unrecorded(
         }
         Term::Nth(list, index) => {
             let element = sequence_element(list, scope, env, sorts, recorded)?;
+            sorts.unify(&element, &Sort::Int).map_err(|_| {
+                format!("nth takes a sequence of Int, and `{list}` is a sequence of {element}")
+            })?;
             let at = sort_of(index, scope, env, sorts, recorded)?;
             let at = sorts.find(&at);
             sorts
                 .unify(&at, &Sort::Int)
                 .map_err(|_| format!("nth takes an Int index, and `{index}` is {at}"))?;
-            element
+            Sort::Int
         }
         Term::Append(left, right) => {
             let element = sequence_element(left, scope, env, sorts, recorded)?;

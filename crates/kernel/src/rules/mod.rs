@@ -6,16 +6,19 @@ mod connectives;
 mod equality;
 mod order;
 mod quantifiers;
+mod sequence;
 mod sets;
 mod structure;
 
-use ast::{Formula, Rule, Term};
+use ast::{Argument, Formula, Rule, Term, Value};
 
-/// The statements a rule reads, in the order its citation names them, and the terms it carries.
+/// The statements a rule reads, in the order its citation names them, the terms it carries, and the
+/// schema arguments it supplies.
 pub struct Facts<'a> {
     rule: Rule,
     refs: &'a [Formula],
     terms: &'a [Term],
+    arguments: &'a [Argument],
 }
 
 impl Facts<'_> {
@@ -36,6 +39,27 @@ impl Facts<'_> {
     pub fn premises(&self) -> &[Formula] {
         self.refs
     }
+
+    /// The statement the one schema parameter `name` is supplied, which must be a formula.
+    pub fn predicate(&self, name: &str) -> Result<&Formula, String> {
+        let [argument] = self.arguments else {
+            return Err(format!(
+                "{} takes one argument, and this line supplies {}",
+                self.rule,
+                self.arguments.len()
+            ));
+        };
+        if argument.param != name {
+            return Err(format!(
+                "{} has no parameter {}, and this line supplies {}",
+                self.rule, name, argument.param
+            ));
+        }
+        let Value::Formula(formula) = &argument.value else {
+            return Err(format!("{} takes a statement for {name}", self.rule));
+        };
+        Ok(formula)
+    }
 }
 
 /// Whether the statement follows from the premises, under the named rule.
@@ -43,9 +67,21 @@ pub fn check(
     rule: Rule,
     refs: &[Formula],
     terms: &[Term],
+    arguments: &[Argument],
     statement: &Formula,
 ) -> Result<(), String> {
-    let facts = Facts { rule, refs, terms };
+    let facts = Facts {
+        rule,
+        refs,
+        terms,
+        arguments,
+    };
+    if !arguments.is_empty() && rule != Rule::SeqInduction {
+        return Err(format!(
+            "{rule} takes no schema argument, and this line supplies {count}",
+            count = arguments.len()
+        ));
+    }
     match rule {
         Rule::Hypothesis => structure::hypothesis(&facts, statement),
         Rule::Duality => structure::duality(&facts, statement),
@@ -71,6 +107,7 @@ pub fn check(
         Rule::RatArith => arithmetic::rat_arith(&facts, statement),
         Rule::Ring => arithmetic::ring(&facts, statement),
         Rule::WellOrdering => order::well_ordering(&facts, statement),
+        Rule::SeqInduction => sequence::seq_induction(&facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

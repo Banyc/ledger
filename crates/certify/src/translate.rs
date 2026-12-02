@@ -531,13 +531,25 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
 /// and the terms it carries. The emitter that replaces the comment lands in K2.
 pub fn justification(justification: &Justification) -> String {
     match justification {
-        Justification::Rule { rule, refs, terms } => {
+        Justification::Rule {
+            rule,
+            refs,
+            terms,
+            arguments,
+        } => {
             let mut text = rule.spelling().to_owned();
             if !refs.is_empty() {
                 text.push_str(&format!(" ({})", references(refs)));
             }
             for term in terms {
                 text.push_str(&format!(" [{term}]"));
+            }
+            for argument in arguments {
+                let value = match &argument.value {
+                    ast::Value::Term(term) => term.to_string(),
+                    ast::Value::Formula(formula) => formula.to_string(),
+                };
+                text.push_str(&format!(", {} := {value}", argument.param));
             }
             text
         }
@@ -1032,6 +1044,7 @@ mod tests {
             rule: Rule::Hypothesis,
             refs: vec![ast::Ref::Given(1)],
             terms: vec![int_literal(1)],
+            arguments: Vec::new(),
         };
         assert_eq!(justification(&written), "hypothesis (h1) [1]");
     }

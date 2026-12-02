@@ -94,7 +94,7 @@ mod tests {
 
     fn holds(set: Term) -> Result<(), String> {
         let statement = Formula::Atom(Atom::In(Term::Var("a".to_owned()), set));
-        check(Rule::ZIn, &[], &[], &statement)
+        check(Rule::ZIn, &[], &[], &[], &statement)
     }
 
     /// The rule concludes membership in the set constant a sort names, `t in Z`, `t in Rat`,

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Opaque, Param, Predicate,
-    Proof, Ref, Rule, Step, Symbol, Term,
+    Argument, Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Opaque, Param,
+    Predicate, Proof, Ref, Rule, Step, Symbol, Term, Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -398,9 +398,9 @@ impl Checker {
         };
         let gated = match &step.justification {
             Justification::Cite { .. } => None,
-            Justification::Rule { rule, refs, terms } => {
-                Some((*rule, terms.as_slice(), refs.as_slice()))
-            }
+            Justification::Rule {
+                rule, refs, terms, ..
+            } => Some((*rule, terms.as_slice(), refs.as_slice())),
             Justification::Block { rule, refs, .. } => {
                 Some((*rule, &[] as &[Term], refs.as_slice()))
             }
@@ -418,18 +418,25 @@ impl Checker {
             Justification::Block { rule, .. } => {
                 self.block_rule(*rule, step, statement, frame, next, site)
             }
-            Justification::Rule { rule, refs, terms } => self
-                .plain_rule(*rule, refs, terms, statement, frame)
+            Justification::Rule {
+                rule,
+                refs,
+                terms,
+                arguments,
+            } => self
+                .plain_rule(*rule, refs, terms, arguments, statement, frame)
                 .map_err(refused),
         }
     }
 
-    /// Every plain rule reads resolved premises and unfolded terms, and nothing else.
+    /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and nothing
+    /// else.
     fn plain_rule(
         &mut self,
         rule: Rule,
         refs: &[Ref],
         terms: &[Term],
+        arguments: &[Argument],
         statement: &Formula,
         frame: &Frame,
     ) -> Result<(), String> {
@@ -441,7 +448,20 @@ impl Checker {
             .iter()
             .map(|term| self.env.normalize_term(term))
             .collect::<Result<_, _>>()?;
-        rules::check(rule, &premises, &terms, statement)
+        let arguments: Vec<Argument> = arguments
+            .iter()
+            .map(|argument| {
+                let value = match &argument.value {
+                    Value::Term(term) => Value::Term(self.env.normalize_term(term)?),
+                    Value::Formula(formula) => Value::Formula(self.env.normalize(formula)?),
+                };
+                Ok(Argument {
+                    param: argument.param.clone(),
+                    value,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        rules::check(rule, &premises, &terms, &arguments, statement)
     }
 
     /// No primitive reads a sort its declaration does not name. The registry is the authority: a rule
@@ -1054,6 +1074,7 @@ mod tests {
                         rule,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1092,6 +1113,7 @@ mod tests {
                         rule: Rule::ZIn,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1119,6 +1141,7 @@ mod tests {
                         rule: Rule::EqRefl,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1175,6 +1198,7 @@ mod tests {
                             rule: Rule::ZIn,
                             refs: Vec::new(),
                             terms: Vec::new(),
+                            arguments: Vec::new(),
                         },
                     },
                     Step {
@@ -1184,6 +1208,7 @@ mod tests {
                             rule: Rule::AllElim,
                             refs: vec![Ref::Step(1), Ref::Step(2)],
                             terms: vec![Term::Nil],
+                            arguments: Vec::new(),
                         },
                     },
                 ],
@@ -1266,6 +1291,7 @@ mod tests {
                         rule: Rule::ComprehendIn,
                         refs: vec![Ref::Given(1), Ref::Given(2)],
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1287,6 +1313,7 @@ mod tests {
                         rule: Rule::ZIn,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1320,6 +1347,7 @@ mod tests {
                         rule: Rule::EqRefl,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1369,6 +1397,7 @@ mod tests {
                         rule: Rule::EqRefl,
                         refs: Vec::new(),
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1492,6 +1521,7 @@ mod tests {
                         rule: Rule::AllElim,
                         refs: vec![Ref::Given(1), Ref::Given(2)],
                         terms: vec![spine()],
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1528,6 +1558,7 @@ mod tests {
                         rule: Rule::EqSubst,
                         refs: vec![Ref::Given(1), Ref::Given(2)],
                         terms: Vec::new(),
+                        arguments: Vec::new(),
                     },
                 }],
             }),
@@ -1598,7 +1629,12 @@ mod tests {
     }
 
     fn by(rule: Rule, refs: Vec<Ref>, terms: Vec<Term>) -> Justification {
-        Justification::Rule { rule, refs, terms }
+        Justification::Rule {
+            rule,
+            refs,
+            terms,
+            arguments: Vec::new(),
+        }
     }
 
     /// `Seq_cases` destructures a sequence, and the case equation rewrites the product into the
@@ -1824,5 +1860,223 @@ mod tests {
         for result in results {
             assert!(result.is_ok(), "{result:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod sequence_rules {
+    use std::path::Path;
+
+    use ast::{
+        Argument, Atom, Bind, Decl, Formula, Given, Justification, Lemma, LemmaBody, Param, Proof,
+        Ref, Rule, SortName, Step, Term, Value,
+    };
+
+    use super::check_file;
+    use crate::env::Env;
+    use crate::subst::{Fresh, substitute};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn sequence_of(sort: SortName) -> Term {
+        Term::Seq(Box::new(sort))
+    }
+
+    /// The statement `length(append(z, nil)) = length(z)` with `z` free.
+    fn length_of_append() -> Formula {
+        let appended = Term::Append(var("z").boxed(), Term::Nil.boxed());
+        equals(
+            Term::Length(appended.boxed()),
+            Term::Length(var("z").boxed()),
+        )
+    }
+
+    fn at(body: &Formula, to: &Term) -> Formula {
+        substitute(body, "z", to, &mut Fresh::default())
+    }
+
+    /// The step premise `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`.
+    fn cons_step() -> Formula {
+        let hypothesis = at(&length_of_append(), &var("xs"));
+        let conclusion = at(
+            &length_of_append(),
+            &Term::Cons(var("a").boxed(), var("xs").boxed()),
+        );
+        Formula::All(Bind {
+            var: "a".to_owned(),
+            set: Term::Ints,
+            body: Formula::All(Bind {
+                var: "xs".to_owned(),
+                set: sequence_of(SortName::Int),
+                body: Formula::Imply(hypothesis.boxed(), conclusion.boxed()).boxed(),
+            })
+            .boxed(),
+        })
+    }
+
+    /// The conclusion `all xs in Seq Int: P(xs)`.
+    fn all_sequences() -> Formula {
+        Formula::All(Bind {
+            var: "xs".to_owned(),
+            set: sequence_of(SortName::Int),
+            body: at(&length_of_append(), &var("xs")).boxed(),
+        })
+    }
+
+    fn predicate() -> Justification {
+        Justification::Rule {
+            rule: Rule::SeqInduction,
+            refs: vec![Ref::Given(1), Ref::Given(2)],
+            terms: Vec::new(),
+            arguments: vec![Argument {
+                param: "P".to_owned(),
+                value: Value::Formula(length_of_append()),
+            }],
+        }
+    }
+
+    /// The rule's two premises at the same predicate yield its conclusion.
+    #[test]
+    fn seq_induction_proves_a_sequence_law() {
+        let conclusion = all_sequences();
+        let lemma = Decl::Lemma(Lemma {
+            name: "Length_of_append_nil".to_owned(),
+            params: Vec::new(),
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: at(&length_of_append(), &Term::Nil),
+                },
+                Given {
+                    number: 2,
+                    formula: cons_step(),
+                },
+            ],
+            prove: conclusion.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: conclusion,
+                    justification: predicate(),
+                }],
+            }),
+        });
+        let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
+        for report in &results {
+            assert!(report.result.is_ok(), "{:?}", report.result);
+        }
+    }
+
+    /// A predicate the argument does not carry one free variable for is no induction: the `nil`
+    /// premise would not be its instance.
+    #[test]
+    fn seq_induction_needs_the_nil_premise() {
+        let conclusion = all_sequences();
+        let lemma = Decl::Lemma(Lemma {
+            name: "A_missing_nil_premise".to_owned(),
+            params: Vec::new(),
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: equals(Term::Int(1), Term::Int(0)),
+                },
+                Given {
+                    number: 2,
+                    formula: cons_step(),
+                },
+            ],
+            prove: conclusion.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: conclusion,
+                    justification: predicate(),
+                }],
+            }),
+        });
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("the nil premise is not P(nil)")
+            .reason;
+        assert!(reason.contains("the `nil` premise is"), "{reason}");
+    }
+
+    /// `nth` is `Int` on `Seq Int` and refused on any other element sort, because no reduction takes
+    /// a `nil` of `Rat` to a zero of `Int`.
+    #[test]
+    fn nth_needs_an_integer_sequence() {
+        let statement = equals(
+            Term::Nth(var("xs").boxed(), Term::Int(0).boxed()),
+            Term::Int(0),
+        );
+        let lemma = Decl::Lemma(Lemma {
+            name: "Nth_over_the_rationals".to_owned(),
+            params: vec![Param::Value("xs".to_owned())],
+            given: vec![Given {
+                number: 1,
+                formula: Formula::Atom(Atom::In(var("xs"), sequence_of(SortName::Rat))),
+            }],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 2,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        });
+        let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("nth is specified on Seq Int")
+            .reason;
+        assert_eq!(
+            reason,
+            "nth takes a sequence of Int, and `xs` is a sequence of Rat"
+        );
+    }
+
+    /// `nth(nil, i)` is `0` at every index, and the reduction needs no literal: the tail of an
+    /// empty sequence holds no element whatever the index is.
+    #[test]
+    fn nth_of_nil_is_zero_at_every_index() {
+        let env = Env::default();
+        let cases = [
+            var("i"),
+            Term::Int(-1),
+            Term::Add(var("k").boxed(), Term::Int(1).boxed()),
+        ];
+        for index in cases {
+            let term = Term::Nth(Term::Nil.boxed(), index.boxed());
+            assert_eq!(
+                env.normalize_term(&term).expect("a term"),
+                Term::Int(0),
+                "{term:?}"
+            );
+        }
+    }
+
+    /// `Rule::ALL` is the closed list the documentation states: thirty-three rules, the structural
+    /// law of `Seq Int` among them at its one spelling.
+    #[test]
+    fn the_rule_list_holds_thirty_three_rules() {
+        assert_eq!(Rule::ALL.len(), 33);
+        assert!(Rule::ALL.contains(&Rule::SeqInduction));
+        assert_eq!(Rule::SeqInduction.spelling(), "seq_induction");
     }
 }

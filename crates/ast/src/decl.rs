@@ -262,13 +262,15 @@ pub struct Step {
 }
 
 /// A step's reason. The three forms are a rule over earlier statements, an instance of a lemma, or
-/// a rule that reads a nested proof.
+/// a rule that reads a nested proof. A rule's arguments are the schema parameters it supplies, as a
+/// citation's are: `seq_induction(1, 2, P = ...)` names the predicate it induces on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Justification {
     Rule {
         rule: Rule,
         refs: Vec<Ref>,
         terms: Vec<Term>,
+        arguments: Vec<Argument>,
     },
     Cite {
         lemma: Name,
@@ -333,6 +335,7 @@ pub enum Rule {
     ComprehendIn,
     ComprehendOut,
     EmptyElim,
+    SeqInduction,
     Suppose,
     Intro,
     Witness,
@@ -375,7 +378,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 32] = [
+    pub const ALL: [Rule; 33] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -403,6 +406,7 @@ impl Rule {
         Rule::EqSubst,
         Rule::Classical,
         Rule::ComprehendIn,
+        Rule::SeqInduction,
         Rule::ComprehendOut,
         Rule::EmptyElim,
         Rule::Suppose,
@@ -442,6 +446,7 @@ impl Rule {
             Rule::ComprehendIn => "comprehend_in",
             Rule::ComprehendOut => "comprehend_out",
             Rule::EmptyElim => "empty_elim",
+            Rule::SeqInduction => "seq_induction",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -489,6 +494,7 @@ impl Rule {
             | Rule::ComprehendIn
             | Rule::ComprehendOut
             | Rule::EmptyElim
+            | Rule::SeqInduction
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => None,
@@ -524,6 +530,7 @@ impl Rule {
             | Rule::ComprehendIn
             | Rule::ComprehendOut
             | Rule::EmptyElim
+            | Rule::SeqInduction
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => 0,
@@ -661,13 +668,32 @@ fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Resu
 impl Display for Justification {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Justification::Rule { rule, refs, terms } => {
-                write!(f, "{rule}")?;
-                write_refs(f, refs)?;
-                for term in terms {
-                    write!(f, " [{term}]")?;
+            Justification::Rule {
+                rule,
+                refs,
+                terms,
+                arguments,
+            } => {
+                if arguments.is_empty() {
+                    write!(f, "{rule}")?;
+                    write_refs(f, refs)?;
+                    for term in terms {
+                        write!(f, " [{term}]")?;
+                    }
+                    return Ok(());
                 }
-                Ok(())
+                let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
+                for term in terms {
+                    parts.push(term.to_string());
+                }
+                for argument in arguments {
+                    let value = match &argument.value {
+                        Value::Term(term) => term.to_string(),
+                        Value::Formula(formula) => formula.to_string(),
+                    };
+                    parts.push(format!("{} = {value}", argument.param));
+                }
+                write!(f, "{rule}({})", parts.join(", "))
             }
             Justification::Cite {
                 lemma,

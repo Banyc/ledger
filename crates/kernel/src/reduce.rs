@@ -94,12 +94,16 @@ fn length(inner: Term) -> Term {
     }
 }
 
-/// `nth(cons(a, xs), 0)` is `a` and `nth(cons(a, xs), n)` is `nth(xs, n - 1)` for a literal `n >
-/// 0`; another list or index is the operator on them. A symbolic index is kept as written, because
-/// `nth(cons(a, xs), k + 1) = nth(xs, k)` is false at `k = -1`; `std/seq/mod.ledger` guards it.
+/// `nth(nil, i)` is `0` at every index, `nth(cons(a, xs), 0)` is `a` and `nth(cons(a, xs), n)` is
+/// `nth(xs, n - 1)` for a literal `n > 0`; another index is the operator on the list. A symbolic
+/// index is kept as written, because `nth(cons(a, xs), k + 1) = nth(xs, k)` is false at `k = -1`;
+/// `std/seq/mod.ledger` guards it.
 fn nth(list: Term, index: Term) -> Term {
     let Term::Cons(head, tail) = list else {
-        return Term::Nth(list.boxed(), index.boxed());
+        return match list {
+            Term::Nil => Term::Int(0),
+            other => Term::Nth(other.boxed(), index.boxed()),
+        };
     };
     match index {
         Term::Int(0) => *head,

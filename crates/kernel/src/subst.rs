@@ -105,6 +105,7 @@ impl Fresh {
         self.used.extend(names);
     }
 
+    /// A name for `base` that no seeded name collides with.
     fn next(&mut self, base: &str) -> Name {
         let mut index = 0;
         loop {

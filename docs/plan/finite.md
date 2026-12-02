@@ -23,14 +23,13 @@ term    := ... | "nil" | "cons" term "," term
 - `nil` is `Seq ?T`; `cons(t, xs)` is `Seq T` when `t : T` and `xs : Seq T`.
 - `product(xs)` is `Int` only for `xs : Seq Int`.
 - `length(xs)` is `Int`.
-- `nth(xs, i)` is `T` for `xs : Seq T`; it is a term only when `i` is in
-  `Range(length(xs))`, which the checker enforces as a side condition, not a
-  definedness claim.
+- `nth(xs, i)` is `Int` for `xs : Seq Int` and `i : Int`, total at every index:
+  `nth(nil, i) = 0`, and a symbolic or negative index stays as written.
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
-No new inference rule is added. `Seq` is a sort family, not a rule; the rule count
-stays 33 and the four primitives stay four.
+One new inference rule is added: `seq_induction`, the thirty-third. `Seq` itself is a
+sort family, not a rule, and the four primitives stay four.
 
 ## 2. Kernel
 
@@ -39,8 +38,9 @@ stays 33 and the four primitives stay four.
 - `z_in` supplies `xs in Seq T` for `xs : Seq T`, exactly as it supplies `n in Z`.
 - Substitution and renaming walk sequences elementwise; capture of a sequence
   variable is the same capture class as a number variable.
-- The well-sortedness check refuses `product` on a non-`Int` sequence, `nth` at a
-  non-`Int` index, and `cons` of mixed element sorts.
+- The well-sortedness check refuses `product` on a non-`Int` sequence, `nth` on a
+  sequence whose element sort is not `Int`, `nth` at a non-`Int` index, and `cons`
+  of mixed element sorts.
 - The printer emits the surface forms, including `[t1, ..., tn]` for a cons
   spine ending in `nil`.
 
