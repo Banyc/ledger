@@ -281,6 +281,7 @@ pub enum Justification {
         rule: Rule,
         refs: Vec<Ref>,
         blocks: Vec<Proof>,
+        arguments: Vec<Argument>,
     },
 }
 

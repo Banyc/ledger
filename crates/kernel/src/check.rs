@@ -633,8 +633,13 @@ impl Checker {
         next: &mut u32,
         site: &Site,
     ) -> Result<(), Refusal> {
-        let (refs, blocks) = match &step.justification {
-            Justification::Block { refs, blocks, .. } => (refs.as_slice(), blocks.as_slice()),
+        let (refs, blocks, arguments) = match &step.justification {
+            Justification::Block {
+                refs,
+                blocks,
+                arguments,
+                ..
+            } => (refs.as_slice(), blocks.as_slice(), arguments.as_slice()),
             _ => {
                 return Err(Refusal {
                     site: site.clone(),
@@ -646,6 +651,12 @@ impl Checker {
             site: site.clone(),
             reason,
         };
+        if !arguments.is_empty() {
+            return Err(refused(format!(
+                "{rule} takes nothing but a block, and this line supplies {count} schema argument(s)",
+                count = arguments.len()
+            )));
+        }
         let cited = match (rule.cites(), refs) {
             (false, []) => None,
             (false, _) => {
@@ -1780,6 +1791,7 @@ mod tests {
                         rule: Rule::SomeElim,
                         refs: vec![Ref::Step(12)],
                         blocks: vec![inner_most],
+                        arguments: Vec::new(),
                     },
                 ),
             ],
@@ -1799,6 +1811,7 @@ mod tests {
                         rule: Rule::SomeElim,
                         refs: vec![Ref::Step(9)],
                         blocks: vec![inner],
+                        arguments: Vec::new(),
                     },
                 ),
             ],
@@ -1844,6 +1857,7 @@ mod tests {
                             rule: Rule::OrElim,
                             refs: vec![Ref::Step(5)],
                             blocks: vec![left, right],
+                            arguments: Vec::new(),
                         },
                     ),
                 ],

@@ -915,6 +915,7 @@ mod tests {
                     justification: Justification::Block {
                         rule: Rule::AllIntro,
                         refs: Vec::new(),
+                        arguments: Vec::new(),
                         blocks: vec![Proof {
                             locals: Vec::new(),
                             steps: vec![

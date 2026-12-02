@@ -339,9 +339,17 @@ fn step(input: &mut &str) -> ModalResult<Step> {
         }
     }
     let justification = match base {
-        Justification::Rule { rule, refs, .. } if nested > 0 => {
-            Justification::Block { rule, refs, blocks }
-        }
+        Justification::Rule {
+            rule,
+            refs,
+            arguments,
+            ..
+        } if nested > 0 => Justification::Block {
+            rule,
+            refs,
+            blocks,
+            arguments,
+        },
         other => other,
     };
     Ok(Step {

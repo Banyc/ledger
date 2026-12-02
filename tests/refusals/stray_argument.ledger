@@ -1,0 +1,7 @@
+# `P` is `seq_induction`'s one schema parameter, and `eq_refl` reads none: a rule that takes no
+# argument refuses one rather than ignoring it.
+
+lemma Stray_argument:
+  prove: 0 = 0
+  proof:
+    1. 0 = 0 by eq_refl(P = z = z)

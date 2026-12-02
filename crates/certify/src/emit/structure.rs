@@ -424,7 +424,9 @@ impl Walk<'_> {
             } => {
                 out.push_str(&self.rule(step.number, *rule, refs, terms, arguments, depth + 1)?);
             }
-            Justification::Block { rule, refs, blocks } => {
+            Justification::Block {
+                rule, refs, blocks, ..
+            } => {
                 out.push_str(&self.block(step.number, *rule, refs, blocks, depth + 1)?);
             }
             Justification::Cite {
@@ -1068,7 +1070,10 @@ impl Walk<'_> {
             let normalized = self.prepare(step.number, &step.statement, frame.outer())?;
             frame.see(step.number, normalized.clone());
             frame.hold(normalized.clone());
-            if let ast::Justification::Block { rule, refs, blocks } = &step.justification {
+            if let ast::Justification::Block {
+                rule, refs, blocks, ..
+            } = &step.justification
+            {
                 let nesting = Nesting {
                     rule,
                     refs,

@@ -1,0 +1,10 @@
+# A rule that reads a nested proof takes nothing but the block: an argument it does not declare is
+# refused, not dropped.
+
+lemma Blocked_argument:
+  prove: all x in Z: x = x
+  proof:
+    1. all x in Z: x = x by all_intro(P = z = z)
+      2. x in Z by intro
+      3. x = x by eq_refl
+      end

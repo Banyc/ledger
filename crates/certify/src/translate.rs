@@ -1068,6 +1068,7 @@ mod tests {
             rule: Rule::OrElim,
             refs: vec![ast::Ref::Step(1)],
             blocks: Vec::new(),
+            arguments: Vec::new(),
         };
         assert_eq!(justification(&written), "or_elim (h1)");
     }

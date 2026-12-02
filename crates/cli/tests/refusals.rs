@@ -137,6 +137,14 @@ fn each_refusal_names_its_reason() {
             "the proof ends at `nth(xs, k) = nth(xs, k)`, and the lemma states `nth(cons(x, xs), k + \
              1) = nth(xs, k)`",
         ),
+        (
+            "stray_argument",
+            "eq_refl takes no schema argument, and this line supplies 1",
+        ),
+        (
+            "block_argument",
+            "all_intro takes nothing but a block, and this line supplies 1 schema argument(s)",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
