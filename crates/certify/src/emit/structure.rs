@@ -759,23 +759,24 @@ impl Walk<'_> {
                         argument.param
                     ));
                 };
-                let statement = self.statement(number)?.clone();
-                let Formula::All(bind) = &statement else {
+                let statement = self.statement(number)?;
+                if !matches!(statement, Formula::All(_)) {
                     return Err(format!(
                         "seq_induction concludes `all xs in Seq Int: P(xs)`, not `{statement}`"
                     ));
-                };
+                }
                 let sequence = Sort::Seq(Box::new(Sort::Int));
                 let motive =
                     self.predicate_text(number, &argument.param, &[Some(sequence)], body)?;
                 let nil = self.name(refs, 0)?;
                 let step = self.name(refs, 1)?;
-                let xs = &bind.var;
+                // The four names are the emitter's, not the writer's: the conclusion's binder may
+                // be any name, and reusing it would bind `a` or `ih` twice or shadow a premise.
                 lines_at(
                     depth,
                     &[format!(
-                        "exact fun {xs} => List.rec (motive := {motive}) {nil} \
-                         (fun a {xs} ih => {step} a (Set.mem_univ a) {xs} ih) {xs}"
+                        "exact fun xs => List.rec (motive := {motive}) {nil} \
+                         (fun a xs ih => {step} a (Set.mem_univ a) xs ih) xs"
                     )],
                 )
             }

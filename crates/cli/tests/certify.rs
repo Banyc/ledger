@@ -456,13 +456,10 @@ fn an_eq_subst_step_takes_the_direction_the_kernel_replayed() {
     );
 }
 
-/// A `seq_induction` step is Lean's `List.rec` at the predicate argument, with both premises, and
-/// the declaration's `nil`s are the `List ℤ` the rule quantifies over.
-#[test]
-fn a_seq_induction_step_emits_list_rec() {
-    let scratch = Scratch::new("seq-induction");
-    let file = scratch.write(
-        "seq.ledger",
+/// The two premises of `seq_induction` over `z = z`, and the rule at them, with the conclusion's
+/// binder as the caller names it.
+fn seq_induction_rule(binder: &str) -> String {
+    format!(
         "lemma Every_sequence_is_itself(xs):\n\
          \x20 prove: xs = xs\n\
          \x20 proof:\n\
@@ -477,10 +474,18 @@ fn a_seq_induction_step_emits_list_rec() {
          \x20         end\n\
          \x20       end\n\
          \x20     end\n\
-         \x20   9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z)\n\
+         \x20   9. all {binder} in Seq Int: {binder} = {binder} by seq_induction(1, 2, P = z = z)\n\
          \x20  10. xs in Seq Int by z_in\n\
-         \x20  11. xs = xs by all_elim(9, 10) [xs]\n",
-    );
+         \x20  11. xs = xs by all_elim(9, 10) [xs]\n"
+    )
+}
+
+/// A `seq_induction` step is Lean's `List.rec` at the predicate argument, with both premises, and
+/// the declaration's `nil`s are the `List ℤ` the rule quantifies over.
+#[test]
+fn a_seq_induction_step_emits_list_rec() {
+    let scratch = Scratch::new("seq-induction");
+    let file = scratch.write("seq.ledger", &seq_induction_rule("xs"));
     let out = scratch.join("lean");
     let (code, text) = run(&[
         "certify",
@@ -505,6 +510,17 @@ fn a_seq_induction_step_emits_list_rec() {
         ),
         "{module}"
     );
+}
+
+/// The rule's term is Lean's whatever the conclusion's binder is called: the bound names are the
+/// emitter's, so a binder named after a premise cannot shadow it.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_seq_induction_rule_certifies_under_the_pinned_lean() {
+    let scratch = Scratch::new("seq-induction-rule");
+    let file = scratch.write("seq.ledger", &seq_induction_rule("h1"));
+    let (code, text) = run(&["certify", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
 }
 
 /// The release set emits: a `def` named in `Induction`'s schema parameter is unfolded where it is
