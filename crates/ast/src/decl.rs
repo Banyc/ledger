@@ -666,6 +666,15 @@ fn write_steps(f: &mut Formatter<'_>, steps: &[Step], depth: usize) -> fmt::Resu
     Ok(())
 }
 
+impl Display for Value {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Term(term) => write!(f, "{term}"),
+            Value::Formula(formula) => write!(f, "{formula}"),
+        }
+    }
+}
+
 impl Display for Justification {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -675,26 +684,20 @@ impl Display for Justification {
                 terms,
                 arguments,
             } => {
+                write!(f, "{rule}")?;
                 if arguments.is_empty() {
-                    write!(f, "{rule}")?;
                     write_refs(f, refs)?;
-                    for term in terms {
-                        write!(f, " [{term}]")?;
+                } else {
+                    let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
+                    for argument in arguments {
+                        parts.push(format!("{} = {}", argument.param, argument.value));
                     }
-                    return Ok(());
+                    write!(f, "({})", parts.join(", "))?;
                 }
-                let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
                 for term in terms {
-                    parts.push(term.to_string());
+                    write!(f, " [{term}]")?;
                 }
-                for argument in arguments {
-                    let value = match &argument.value {
-                        Value::Term(term) => term.to_string(),
-                        Value::Formula(formula) => formula.to_string(),
-                    };
-                    parts.push(format!("{} = {value}", argument.param));
-                }
-                write!(f, "{rule}({})", parts.join(", "))
+                Ok(())
             }
             Justification::Cite {
                 lemma,
@@ -703,11 +706,7 @@ impl Display for Justification {
             } => {
                 let mut parts: Vec<String> = refs.iter().map(Ref::to_string).collect();
                 for argument in arguments {
-                    let value = match &argument.value {
-                        Value::Term(term) => term.to_string(),
-                        Value::Formula(formula) => formula.to_string(),
-                    };
-                    parts.push(format!("{} = {value}", argument.param));
+                    parts.push(format!("{} = {}", argument.param, argument.value));
                 }
                 write!(f, "{lemma}({})", parts.join(", "))
             }

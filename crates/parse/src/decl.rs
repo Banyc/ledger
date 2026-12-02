@@ -514,4 +514,35 @@ mod tests {
             "seq_induction(1, 2, P = z = z)"
         );
     }
+
+    /// A rule's terms stand after its parenthesis list, whatever the list holds, so the printed form
+    /// of a step that carries both parses back to the justification it came from.
+    #[test]
+    fn a_rule_prints_its_terms_after_the_argument_list() {
+        let source = "lemma Terms_after_the_list:\n\
+                      \x20 prove: all xs in Seq Int: xs = xs\n\
+                      \x20 proof:\n\
+                      \x20   1. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z) [3]\n";
+        let declarations = parse_file(source).expect("a file");
+        let Decl::Lemma(lemma) = &declarations[0] else {
+            panic!("a lemma");
+        };
+        let LemmaBody::Proof(proof) = &lemma.body else {
+            panic!("a proof");
+        };
+        let written = proof.steps[0].justification.to_string();
+        assert_eq!(written, "seq_induction(1, 2, P = z = z) [3]");
+        let again = parse_file(&format!(
+            "lemma Again:\n  prove: all xs in Seq Int: xs = xs\n  proof:\n    \
+             1. all xs in Seq Int: xs = xs by {written}\n"
+        ))
+        .expect("the printed form");
+        let Decl::Lemma(again) = &again[0] else {
+            panic!("a lemma");
+        };
+        let LemmaBody::Proof(again) = &again.body else {
+            panic!("a proof");
+        };
+        assert_eq!(again.steps[0].justification, proof.steps[0].justification);
+    }
 }

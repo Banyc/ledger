@@ -538,18 +538,15 @@ pub fn justification(justification: &Justification) -> String {
             arguments,
         } => {
             let mut text = rule.spelling().to_owned();
-            if !refs.is_empty() {
-                text.push_str(&format!(" ({})", references(refs)));
+            let mut parts: Vec<String> = refs.iter().map(reference).collect();
+            for argument in arguments {
+                parts.push(format!("{} := {}", argument.param, argument.value));
+            }
+            if !parts.is_empty() {
+                text.push_str(&format!(" ({})", parts.join(", ")));
             }
             for term in terms {
                 text.push_str(&format!(" [{term}]"));
-            }
-            for argument in arguments {
-                let value = match &argument.value {
-                    ast::Value::Term(term) => term.to_string(),
-                    ast::Value::Formula(formula) => formula.to_string(),
-                };
-                text.push_str(&format!(", {} := {value}", argument.param));
             }
             text
         }
@@ -567,11 +564,7 @@ pub fn justification(justification: &Justification) -> String {
         } => {
             let mut parts: Vec<String> = refs.iter().map(reference).collect();
             for argument in arguments {
-                let value = match &argument.value {
-                    ast::Value::Term(term) => term.to_string(),
-                    ast::Value::Formula(formula) => formula.to_string(),
-                };
-                parts.push(format!("{} := {value}", argument.param));
+                parts.push(format!("{} := {}", argument.param, argument.value));
             }
             format!("{lemma}({})", parts.join(", "))
         }
