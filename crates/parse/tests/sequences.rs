@@ -41,7 +41,15 @@ def Carrier = Seq Group
 
 def Nested = Seq (Seq Int)
 
+def Sets = Seq (Set Int)
+
+def Set_of_sets = power_set(Seq Int)
+
 symbol size : Seq Int -> Int
+
+symbol classes : Set Int -> Int
+
+symbol corners : Set (Set Int) -> Int
 ";
     let printed = round(source);
     for term in [
@@ -56,7 +64,11 @@ symbol size : Seq Int -> Int
         "def Flat = Seq Int",
         "def Carrier = Seq Group",
         "def Nested = Seq Seq Int",
+        "def Sets = Seq Set Int",
+        "def Set_of_sets = power_set(Seq Int)",
         "symbol size : Seq Int -> Int",
+        "symbol classes : Set Int -> Int",
+        "symbol corners : Set Set Int -> Int",
     ] {
         assert!(printed.contains(term), "{term} is missing from {printed}");
     }
@@ -71,7 +83,8 @@ fn a_list_literal_is_the_cons_spine_ending_in_nil() {
     assert!(printed.contains("def Open = cons(1, xs)"), "{printed}");
 }
 
-/// `Seq` takes a sort, so a numeral, a set constant, or nothing is not a sequence sort.
+/// `Seq` and `Set` take a sort, so a numeral, a set constant, or nothing is not a sequence or a set
+/// sort.
 #[test]
 fn seq_applied_to_a_non_sort_is_refused() {
     for source in [
@@ -79,10 +92,13 @@ fn seq_applied_to_a_non_sort_is_refused() {
         "def Flat = Seq Z\n",
         "def Flat = Seq\n",
         "symbol size : Seq 0 -> Int\n",
+        "def Classes = Set Z\n",
+        "def Classes = Set\n",
+        "symbol classes : Set Set -> Int\n",
     ] {
         assert!(
             parse::parse_file(source).is_err(),
-            "{source:?} is not a sequence sort"
+            "{source:?} is not a sequence or set sort"
         );
     }
 }

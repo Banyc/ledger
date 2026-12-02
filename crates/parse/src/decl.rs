@@ -147,6 +147,9 @@ pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
     if keyword(input, "Seq").is_ok() {
         return Ok(SortName::Seq(Box::new(sort_name(input)?)));
     }
+    if keyword(input, "Set").is_ok() {
+        return Ok(SortName::Set(Box::new(sort_name(input)?)));
+    }
     for (word, sort) in [
         ("Int", SortName::Int),
         ("Rat", SortName::Rat),

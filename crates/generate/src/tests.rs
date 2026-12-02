@@ -533,14 +533,14 @@ fn a_module_named_like_a_ledger_keyword_takes_a_trailing_underscore() {
         wiring,
         concat!(
             "# The modules of lean: one `mod` per file and directory below it.\n",
-            "mod Complex_;\nmod Int;\nmod Rat_;\nmod Set;\n",
+            "mod Complex_;\nmod Int;\nmod Rat_;\nmod Set_;\n",
         )
     );
     for (file, cited) in [
         ("lean/Complex_/Sub.ledger", "lean:Complex.Sub.sub"),
         ("lean/Int.ledger", "lean:Int.Int_decl"),
         ("lean/Rat_.ledger", "lean:Rat.Rat_decl"),
-        ("lean/Set.ledger", "lean:Set.Set_decl"),
+        ("lean/Set_.ledger", "lean:Set.Set_decl"),
     ] {
         let text = std::fs::read_to_string(out.join(file))
             .unwrap_or_else(|error| panic!("{file}: {error}"));

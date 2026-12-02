@@ -189,16 +189,39 @@ struct Opening<'a> {
 /// Bind what a file's `use` lines name: the declaration stands in as the file that holds it
 /// declared it, so a symbol stays trusted, an import stays attributed, and a definition stays a
 /// macro. The gate that admits a declaration ran in that declaration's own file.
+///
+/// A definition is a macro, and a macro's body may cite another one the same file imports, so the
+/// definitions are bound in an order their own citations decide and not the order their names sort
+/// in. A round that binds nothing reports the first refusal, which is then not about the order.
 pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<(), String> {
+    let mut definitions: Vec<&Def> = Vec::new();
     for declaration in imported {
         match declaration {
-            Decl::Def(def) => define(env, def, &Scope::default(), sorts, &mut Quiet)?,
+            Decl::Def(def) => definitions.push(def),
             Decl::Lemma(lemma) => env.register_lemma(lemma)?,
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
             Decl::Module(_) | Decl::Use(_) => {}
         }
+    }
+    while !definitions.is_empty() {
+        let mut deferred = Vec::new();
+        let mut first = None;
+        let mut bound = false;
+        for def in definitions.drain(..) {
+            match define(env, def, &Scope::default(), sorts, &mut Quiet) {
+                Ok(()) => bound = true,
+                Err(reason) => {
+                    first.get_or_insert(reason);
+                    deferred.push(def);
+                }
+            }
+        }
+        if !bound && let Some(reason) = first {
+            return Err(reason);
+        }
+        definitions = deferred;
     }
     Ok(())
 }
@@ -2243,5 +2266,60 @@ mod sequence_rules {
             let term = Term::Nth(Term::Nil.boxed(), index.boxed());
             assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use std::path::Path;
+
+    use ast::{Body, Decl, Def, Term};
+
+    use super::check_file_with;
+
+    fn definition(name: &str, body: Term) -> Decl {
+        Decl::Def(Def {
+            name: name.to_owned(),
+            params: Vec::new(),
+            body: Body::Term(body),
+        })
+    }
+
+    /// A `use` line binds a macro a citing definition names, and the binding order follows the
+    /// citations rather than the names: `Citing` sorts before `Base` and still binds.
+    #[test]
+    fn an_imported_macro_binds_before_the_macro_that_cites_it() {
+        let base = definition("Base", Term::Ints);
+        let citing = definition(
+            "Citing",
+            Term::Power(Box::new(Term::Var("Base".to_owned()))),
+        );
+        let imported = [&citing, &base];
+        let reports = check_file_with(
+            &[definition("Local", Term::Ints)],
+            Path::new("std/Set.ledger"),
+            &imported,
+        );
+        assert!(reports[0].result.is_ok(), "{:?}", reports[0].result);
+    }
+
+    /// A macro citation no import binds is refused, so the ordering is not a promise that every
+    /// definition binds.
+    #[test]
+    fn an_imported_macro_that_cites_no_import_is_refused() {
+        let citing = definition(
+            "Citing",
+            Term::Power(Box::new(Term::Var("Base".to_owned()))),
+        );
+        let reports = check_file_with(
+            &[definition("Local", Term::Ints)],
+            Path::new("std/Set.ledger"),
+            &[&citing],
+        );
+        let refusal = match &reports[0].result {
+            Err(refusal) => &refusal.reason,
+            Ok(()) => panic!("a missing macro was accepted"),
+        };
+        assert!(refusal.contains("Base"), "{refusal}");
     }
 }

@@ -173,7 +173,7 @@ fn a_mathlib_tree_is_generated_and_verified() {
         wiring,
         concat!(
             "# The modules of lean: one `mod` per file and directory below it.\n",
-            "mod Rat_;\nmod Rat__;\nmod Set;\nmod Set_;\n",
+            "mod Rat_;\nmod Rat__;\nmod Set_;\nmod Set__;\n",
         )
     );
     let rat = std::fs::read_to_string(out.join("lean/Rat__.ledger")).expect("the keyword module");

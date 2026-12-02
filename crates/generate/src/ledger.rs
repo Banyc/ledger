@@ -459,6 +459,7 @@ fn set(sort: SortName) -> Term {
         SortName::Complex => Term::Complexes,
         SortName::Any => Term::Any,
         SortName::Seq(inner) => Term::Seq(inner),
+        SortName::Set(inner) => Term::Power(Box::new(set(*inner))),
         SortName::Opaque(name) => Term::Opaque(name),
     }
 }

@@ -50,7 +50,7 @@ abbrev Irreducible (p : Int) : Prop :=
 abbrev All_irreducible (xs : List Int) : Prop := All Irreducible xs
 
 /-- `length` is the list's length, as an `Int`. -/
-theorem length_eq (xs : List ℤ) : length xs = Int.ofNat xs.length := by
+theorem length_eq {α : Type} (xs : List α) : length xs = Int.ofNat xs.length := by
   induction xs with
   | nil => rfl
   | cons _ xs ih =>
@@ -78,8 +78,8 @@ private theorem ofNat_toNat {j : Int} (h : 0 ≤ j) : Int.ofNat j.toNat = j :=
   Int.toNat_of_nonneg h
 
 /-- `nth` at a non-negative `Nat` index inside the list is the list's element there. -/
-private theorem nth_ofNat_eq_getElem (xs : List ℤ) (k : Nat) (h : k < xs.length) :
-    Ledger.nth xs (Int.ofNat k) = xs[k] := by
+private theorem nth_ofNat_eq_getElem {α : Type} [Inhabited α] (xs : List α) (k : Nat)
+    (h : k < xs.length) : Ledger.nth xs (Int.ofNat k) = xs[k] := by
   induction xs generalizing k with
   | nil => simp at h
   | cons a xs ih =>
@@ -314,5 +314,121 @@ theorem FTA_uniqueness : ∀ xs ys : List Int,
       List.prod xs = List.prod ys) → Perm_sign xs ys := by
   intro xs ys h
   exact ⟨perm_map_natAbs_of_prod_eq h.1.1 h.1.2 h.2, h.2⟩
+
+end Test.Seq
+
+namespace Test.Seq
+
+/-- The ledger's `Class`: the residue class of `a` modulo `n`, `{b ∈ Z | ∃ k, b - a = n * k}`. -/
+def Class (a n : Int) : Set Int :=
+  {b ∈ (Set.univ : Set ℤ) | ∃ k, k ∈ (Set.univ : Set ℤ) ∧ b - a = n * k}
+
+/-- The ledger's `Classes`: the subsets of `Z` that are one residue class modulo `n`. -/
+def Classes (n : Int) : Set (Set Int) :=
+  {C ∈ 𝒫 (Set.univ : Set ℤ) | ∃ a, a ∈ (Set.univ : Set ℤ) ∧ C = Class a n}
+
+/-- The representatives `[Class 0 n, …, Class (n-1) n]`, the sequence of length `n` no ledger term
+writes at a symbolic `n`. -/
+def Class_seq (n : Int) : List (Set Int) :=
+  List.ofFn (fun k : Fin n.toNat => Class (k : Int) n)
+
+/-- A class holds its own representative. -/
+private theorem Class_self (a n : Int) : a ∈ Class a n := by
+  simp only [Class, Set.mem_ofPred_eq, Set.mem_univ, true_and]
+  exact ⟨0, by ring⟩
+
+/-- A member of the class of `a` is one of the class of `b` when `b - a` is a multiple of `n`. -/
+private theorem Class_eq_of_dvd {a b n : Int} (h : ∃ k, b - a = n * k) :
+    Class a n = Class b n := by
+  ext x
+  simp only [Class, Set.mem_ofPred_eq, Set.mem_univ, true_and]
+  obtain ⟨d, hd⟩ := h
+  constructor
+  · rintro ⟨k, hk⟩
+    exact ⟨k - d, by rw [mul_sub]; omega⟩
+  · rintro ⟨k, hk⟩
+    exact ⟨k + d, by rw [mul_add]; omega⟩
+
+/-- Two equal classes differ by a multiple of `n`. -/
+private theorem dvd_of_Class_eq {a b n : Int} (h : Class a n = Class b n) :
+    ∃ k, a - b = n * k := by
+  have hb : a ∈ Class b n := h ▸ Class_self a n
+  simpa only [Class, Set.mem_ofPred_eq, Set.mem_univ, true_and] using hb
+
+/-- The class of a number is the class of its remainder, so every class has a representative below
+`n`. -/
+private theorem Class_eq_emod (a n : Int) : Class (a % n) n = Class a n := by
+  apply Class_eq_of_dvd
+  refine ⟨a / n, ?_⟩
+  have h := Int.mul_ediv_add_emod a n
+  omega
+
+/-- A pair of bounds is a member of `Range`. -/
+private theorem mem_Range_of_bounds {n k : Int} (lo : 0 ≤ k) (hi : k < n) :
+    k ∈ Ledger.Range n := by
+  simp only [Ledger.Range, Set.mem_ofPred_eq, Set.mem_univ, true_and]
+  exact ⟨lt_or_eq_of_le lo, hi⟩
+
+/-- The `nth` of the representative sequence at an index below `n` is that representative. -/
+private theorem nth_Class_seq {n : Int} {k : Int} (hk : k ∈ Ledger.Range n) :
+    Ledger.nth (Class_seq n) k = Class k n := by
+  obtain ⟨i, rfl⟩ := exists_ofNat_of_range hk
+  have hlt : (i : Int) < n := by simpa using range_lt hk
+  have hn : (0 : Int) < n :=
+    lt_of_le_of_lt (by simpa using range_nonneg hk) hlt
+  have hi : i < n.toNat := by
+    have := Int.toNat_of_nonneg (le_of_lt hn)
+    omega
+  rw [nth_ofNat_eq_getElem (Class_seq n) i (by simpa [Class_seq] using hi)]
+  simp only [Class_seq, List.getElem_ofFn]
+  rfl
+
+/-- Every representative sequence reads its own class at every index below `n`, covers every class
+and reads distinct classes at distinct indices: the cardinality of the class set is `n`. -/
+theorem Classes_card_of :
+    ∀ (n : ℤ), n ∈ (Set.univ : Set ℤ) → ((0 : ℤ) < n →
+    ((((Ledger.length (Class_seq n)) = n) ∧
+        (∀ k, k ∈ Ledger.Range n → (Ledger.nth (Class_seq n) k) ∈ Classes n)) ∧
+      (∀ x, x ∈ Classes n →
+        (∃ k, k ∈ Ledger.Range n ∧ ((Ledger.nth (Class_seq n) k) = x)))) ∧
+      (∀ k, k ∈ Ledger.Range n →
+        (∀ j, j ∈ Ledger.Range n →
+          (((Ledger.nth (Class_seq n) k) = (Ledger.nth (Class_seq n) j)) → (k = j))))) := by
+  intro n _ h1
+  have hlen : Ledger.length (Class_seq n) = n := by
+    rw [Ledger.length_eq]
+    simp only [Class_seq, List.length_ofFn]
+    exact Int.toNat_of_nonneg (le_of_lt h1)
+  have hmem : ∀ k, k ∈ Ledger.Range n → Ledger.nth (Class_seq n) k ∈ Classes n := by
+    intro k hk
+    rw [nth_Class_seq hk]
+    simp only [Classes, Set.mem_ofPred_eq, Set.mem_univ, true_and, Set.mem_powerset_iff,
+      Set.subset_univ]
+    exact ⟨k, rfl⟩
+  have hcover : ∀ x, x ∈ Classes n →
+      ∃ k, k ∈ Ledger.Range n ∧ Ledger.nth (Class_seq n) k = x := by
+    intro x hx
+    simp only [Classes, Set.mem_ofPred_eq, Set.mem_univ, true_and, Set.mem_powerset_iff,
+      Set.subset_univ] at hx
+    obtain ⟨a, rfl⟩ := hx
+    refine ⟨a % n, mem_Range_of_bounds (Int.emod_nonneg a (ne_of_gt h1))
+      (Int.emod_lt_of_pos a h1), ?_⟩
+    rw [nth_Class_seq (mem_Range_of_bounds (Int.emod_nonneg a (ne_of_gt h1))
+      (Int.emod_lt_of_pos a h1))]
+    exact Class_eq_emod a n
+  have hdistinct : ∀ k, k ∈ Ledger.Range n →
+      ∀ j, j ∈ Ledger.Range n →
+        (Ledger.nth (Class_seq n) k = Ledger.nth (Class_seq n) j → k = j) := by
+    intro k hk j hj heq
+    rw [nth_Class_seq hk, nth_Class_seq hj] at heq
+    obtain ⟨d, hd⟩ := dvd_of_Class_eq heq
+    have hz : (k - j) % n = 0 := by
+      rw [← Int.dvd_iff_emod_eq_zero]
+      exact ⟨d, hd⟩
+    have hmod : k % n = j % n := Int.emod_eq_emod_iff_emod_sub_eq_zero.mpr hz
+    rw [Int.emod_eq_of_lt (range_nonneg hk) (range_lt hk),
+      Int.emod_eq_of_lt (range_nonneg hj) (range_lt hj)] at hmod
+    exact hmod
+  exact ⟨⟨⟨hlen, hmem⟩, hcover⟩, hdistinct⟩
 
 end Test.Seq

@@ -41,6 +41,7 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
         SortName::Seq(inner) => Sort::Seq(Box::new(sort_of_name(inner))),
+        SortName::Set(inner) => Sort::Set(Box::new(sort_of_name(inner))),
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     }
 }

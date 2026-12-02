@@ -1,8 +1,12 @@
 # Cardinality as a property of a finite sequence. The four conjuncts are the design's: the sequence
 # has length `n`, every element it reads is a member of `A`, every member of `A` is one of them, and
-# two indices that read the same element are the same index. `Card` adds the sequence, and it is one
-# of `Seq Int` until a set of another element sort can name its sequence sort.
+# two indices that read the same element are the same index. `Card` adds the sequence, and the sort it
+# is a sequence of is the caller's, because a ledger definition is one sort: `Card(Seq Int, A, n)` for
+# a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets.
 
+use crate::int::gcd::Divides;
+use crate::int::modular::Congruent;
+use crate::int::modular::Class;
 use crate::int::modular::Range;
 
 def Card_of(A, xs, n) =
@@ -11,8 +15,8 @@ def Card_of(A, xs, n) =
   (all x in A: some k in Range(n): nth(xs, k) = x) &&
   (all k in Range(n): all j in Range(n): nth(xs, k) = nth(xs, j) => k = j)
 
-def Card(A, n) =
-  some xs in Seq Int: Card_of(A, xs, n)
+def Card(S, A, n) =
+  some xs in S: Card_of(A, xs, n)
 
 lemma Card_length(A, xs, n):
   given 1: Card_of(A, xs, n)
@@ -100,8 +104,31 @@ lemma Card_of_nothing:
     29. ((0 = 0 && (all k in Range(0): nth(nil, k) in Nothing)) && (all x in Nothing: some k in Range(0): nth(nil, k) = x)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(28, 15)
 
 lemma Card_nothing:
-  prove: Card(Nothing, 0)
+  prove: Card(Seq Int, Nothing, 0)
   proof:
     1. nil in Seq Int by z_in
     2. Card_of(Nothing, nil, 0) by Card_of_nothing()
     3. some xs in Seq Int: Card_of(Nothing, xs, 0) by some_intro(1, 2) [nil]
+
+# The class set: every subset of `Z` that is one residue class modulo `n`. Its elements are sets, so
+# its cardinality is `Card(Seq (Set Int), Classes(n), n)`.
+def Classes(n) = {C in power_set(Z): some a in Z: C = Class(a, n)}
+
+# The representatives `[Class(0, n), …, Class(n-1, n)]`: no ledger term writes a sequence of length a
+# symbolic `n`, so Lean's `List.ofFn` defines it and the pin proves it carries `Card_of`.
+symbol Class_seq : Int -> Seq (Set Int) from: lean:Test.Seq.Class_seq
+
+lemma Classes_card_of:
+  prove: all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n)
+  source: lean:Test.Seq.Classes_card_of
+
+lemma Card_classes(n):
+  given 1: 0 < n
+  prove: Card(Seq (Set Int), Classes(n), n)
+  proof:
+    2. n in Z by z_in
+    3. all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n) by Classes_card_of()
+    4. 0 < n => Card_of(Classes(n), Class_seq(n), n) by all_elim(3, 2) [n]
+    5. Card_of(Classes(n), Class_seq(n), n) by modus_ponens(1, 4)
+    6. Class_seq(n) in Seq (Set Int) by z_in
+    7. some xs in Seq (Set Int): Card_of(Classes(n), xs, n) by some_intro(6, 5) [Class_seq(n)]

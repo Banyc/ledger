@@ -610,10 +610,9 @@ fn module_text(
 ) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
     let mut sorts = Sorts::default();
-    for entry in used {
-        check::import(&mut env, &mut sorts, &[entry.declaration])
-            .map_err(|reason| Failure::Refused(vec![refusal(&entry.short, &reason)]))?;
-    }
+    let declarations: Vec<&Decl> = used.iter().map(|entry| entry.declaration).collect();
+    check::import(&mut env, &mut sorts, &declarations)
+        .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
     let gated = kernel::check::gate(&read.declarations, &mut env);
     let ordered = schedule::build(&read.declarations);
     let mut refused: Vec<Option<String>> = ordered.refused.clone();

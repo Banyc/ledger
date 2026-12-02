@@ -248,6 +248,12 @@ fn lemma_text_of(
         .collected_types()
         .iter()
         .map(|index| format!("{{α{index} : Type}}"))
+        .chain(
+            ctx.collected_inhabited()
+                .iter()
+                .filter(|index| ctx.collected_types().contains(index))
+                .map(|index| format!("[Inhabited α{index}]")),
+        )
         .collect();
     let parts: Vec<String> = types.into_iter().chain(binders).chain(givens).collect();
     let header = if parts.is_empty() {

@@ -20,6 +20,8 @@ pub(crate) fn builtin(name: &str) -> Option<&'static str> {
 #[derive(Default)]
 pub struct Collected {
     types: BTreeSet<u32>,
+    /// The type parameters `Ledger.nth` reads, which need `Inhabited` for its default element.
+    inhabited: BTreeSet<u32>,
     parameters: BTreeMap<Name, Vec<Option<Sort>>>,
     /// The element sort the declaration's `nil`s are one instantiation of.
     nil: Option<Sort>,
@@ -28,6 +30,21 @@ pub struct Collected {
 impl Collected {
     pub fn types(&self) -> &BTreeSet<u32> {
         &self.types
+    }
+
+    /// The type parameters an `Inhabited` binder is added for, because `nth` needs one.
+    pub fn inhabited(&self) -> &BTreeSet<u32> {
+        &self.inhabited
+    }
+
+    /// Note that `nth` reads an element of this sequence sort, so an unresolved element sort gets
+    /// the `Inhabited` instance the default element needs.
+    fn reads_nth(&mut self, sorts: &mut Sorts, sequence: &Sort) {
+        if let Sort::Seq(element) = sorts.find(sequence)
+            && let Sort::Var(index) = sorts.find(&element)
+        {
+            self.inhabited.insert(index);
+        }
     }
 
     /// The sort each argument of a predicate parameter is applied at, if it is applied at all.
@@ -259,26 +276,28 @@ impl<'a> Ctx<'a> {
             }
             Term::Product(inner) => {
                 let element = self.own(inner)?;
-                format!("(List.prod {})", self.term(inner, &element)?)
+                format!("(List.prod{})", self.argument(inner, &element)?)
             }
             Term::Length(inner) => {
                 let sequence = self.own(inner)?;
-                format!("(Ledger.length {})", self.term(inner, &sequence)?)
+                format!("(Ledger.length{})", self.argument(inner, &sequence)?)
             }
             Term::Nth(list, index) => {
                 let sequence = self.own(list)?;
+                self.collected.reads_nth(self.sorts, &sequence);
                 format!(
-                    "(Ledger.nth {} {})",
-                    self.term(list, &sequence)?,
+                    "(Ledger.nth{} {})",
+                    self.argument(list, &sequence)?,
                     self.term(index, &Sort::Int)?
                 )
             }
             Term::Append(left, right) => {
                 let element = self.own(left)?;
+                let other = self.own(right)?;
                 format!(
-                    "(List.append {} {})",
-                    self.term(left, &element)?,
-                    self.term(right, &element)?
+                    "(List.append{} {})",
+                    self.argument(left, &element)?,
+                    self.term(right, &other)?
                 )
             }
             Term::Comprehend(bind) => {
@@ -376,6 +395,11 @@ impl<'a> Ctx<'a> {
     /// The type parameters collected so far.
     pub fn collected_types(&self) -> &BTreeSet<u32> {
         self.collected.types()
+    }
+
+    /// The type parameters an `Inhabited` binder is added for, because `nth` reads one.
+    pub fn collected_inhabited(&self) -> &BTreeSet<u32> {
+        self.collected.inhabited()
     }
 
     /// The sorts a predicate parameter's arguments were collected at.
@@ -523,6 +547,7 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
         SortName::Seq(inner) => Sort::Seq(Box::new(sort_name(inner)?)),
+        SortName::Set(inner) => Sort::Set(Box::new(sort_name(inner)?)),
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     })
 }
