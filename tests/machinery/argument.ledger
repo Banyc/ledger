@@ -1,0 +1,20 @@
+# A name only a rule's schema argument carries is a use of the declaration it names: `d` is written
+# after the lemma, and the argument `P = d(z)` is its one mention, so the order must put it first.
+
+lemma D_only_in_the_argument:
+  prove: all xs in Seq Int: xs = xs
+  proof:
+    1. nil = nil by eq_refl
+    2. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro
+        5. xs in Seq Int by intro
+        6. (xs = xs) => (cons(a, xs) = cons(a, xs)) by imply_intro
+          7. xs = xs by suppose
+          8. cons(a, xs) = cons(a, xs) by eq_refl
+          end
+        end
+      end
+    9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = d(z))
+
+def d(x) = x = x

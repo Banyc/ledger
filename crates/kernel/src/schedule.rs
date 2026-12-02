@@ -180,9 +180,14 @@ fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
     for step in &proof.steps {
         collect_formula(&step.statement, named);
         match &step.justification {
-            Justification::Rule { terms, .. } => {
+            Justification::Rule {
+                terms, arguments, ..
+            } => {
                 for term in terms {
                     collect_term(term, named);
+                }
+                for argument in arguments {
+                    collect_value(&argument.value, named);
                 }
             }
             Justification::Cite {
@@ -190,13 +195,15 @@ fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
             } => {
                 cited.insert(lemma.clone());
                 for argument in arguments {
-                    match &argument.value {
-                        Value::Term(term) => collect_term(term, named),
-                        Value::Formula(formula) => collect_formula(formula, named),
-                    }
+                    collect_value(&argument.value, named);
                 }
             }
-            Justification::Block { blocks, .. } => {
+            Justification::Block {
+                blocks, arguments, ..
+            } => {
+                for argument in arguments {
+                    collect_value(&argument.value, named);
+                }
                 for block in blocks {
                     cited.extend(jumps(block, named));
                 }
@@ -204,6 +211,15 @@ fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
         }
     }
     cited
+}
+
+/// Every name the value of one schema argument mentions, so a name only an argument carries is a use
+/// of the declaration it names.
+fn collect_value(value: &Value, named: &mut BTreeSet<Name>) {
+    match value {
+        Value::Term(term) => collect_term(term, named),
+        Value::Formula(formula) => collect_formula(formula, named),
+    }
 }
 
 fn collect_formula(formula: &Formula, named: &mut BTreeSet<Name>) {
