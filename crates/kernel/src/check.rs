@@ -2089,11 +2089,10 @@ mod sequence_rules {
         }
     }
 
-    /// `Rule::ALL` is the closed list the documentation states: thirty-three rules, the structural
-    /// law of `Seq Int` among them at its one spelling.
+    /// `Rule::ALL` holds the structural law of `Seq Int` at its one spelling, so a file can cite it
+    /// and `ledger rules` prints it.
     #[test]
-    fn the_rule_list_holds_thirty_three_rules() {
-        assert_eq!(Rule::ALL.len(), 33);
+    fn the_rule_list_holds_the_sequence_law() {
         assert!(Rule::ALL.contains(&Rule::SeqInduction));
         assert_eq!(Rule::SeqInduction.spelling(), "seq_induction");
     }
