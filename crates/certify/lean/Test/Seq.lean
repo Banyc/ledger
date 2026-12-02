@@ -226,3 +226,93 @@ theorem All_irreducible_cons :
     simpa [Ledger.nth] using this
 
 end Test.Seq
+
+namespace Test.Seq
+
+/-- Signed factorisation: the absolute values permute, and the products are equal. `[2, -3]` and
+`[-2, 3]` are related, and both factor `-6`. -/
+def Perm_sign (xs ys : List Int) : Prop :=
+  List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) ∧ List.prod xs = List.prod ys
+
+/-- A ledger irreducible is Mathlib's `Irreducible`: its divisors are `±1` and itself, so it
+factors only into units. -/
+private theorem irreducible_of_ledger {p : Int} (hp : Ledger.Irreducible p) : Irreducible p := by
+  have hp0 : p ≠ 0 := by
+    intro h0
+    have hd := hp.2 2 (Set.mem_univ 2) ⟨0, Set.mem_univ 0, by rw [mul_zero, h0]⟩
+    omega
+  refine ⟨?_, ?_⟩
+  · intro hu
+    have h1 : p.natAbs = 1 := Int.isUnit_iff_natAbs_eq.mp hu
+    rcases Int.natAbs_eq p with h | h
+    · exact hp.1.1 (by rw [h1] at h; exact h)
+    · exact hp.1.2 (by rw [h1] at h; simpa using h)
+  · intro a b hab
+    have hd := hp.2 a (Set.mem_univ a) ⟨b, Set.mem_univ b, hab⟩
+    rcases hd with h | h
+    · rcases h with h | h
+      · rcases h with h | h
+        · subst h
+          exact Or.inl isUnit_one
+        · subst h
+          exact Or.inl isUnit_one.neg
+      · subst h
+        have hb : b = 1 := by
+          refine mul_left_cancel₀ hp0 ?_
+          rw [mul_one]
+          exact hab.symm
+        rw [hb]
+        exact Or.inr isUnit_one
+    · subst h
+      have hb : b = -1 := by
+        have hpb : p * b = -p := by
+          have h := hab
+          rw [show (0 - p) * b = -(p * b) by ring] at h
+          omega
+        refine mul_left_cancel₀ hp0 ?_
+        rw [mul_neg, mul_one]
+        exact hpb
+      rw [hb]
+      exact Or.inr isUnit_one.neg
+
+/-- An irreducible integer's absolute value is prime. -/
+private theorem prime_natAbs_of_ledger {p : Int} (hp : Ledger.Irreducible p) :
+    Nat.Prime p.natAbs :=
+  Int.prime_iff_natAbs_prime.mp (irreducible_iff_prime.mp (irreducible_of_ledger hp))
+
+/-- Every absolute value of an irreducible sequence is prime. -/
+private theorem prime_of_mem_map_natAbs {xs : List Int} (hx : Ledger.All_irreducible xs) :
+    ∀ p ∈ xs.map Int.natAbs, Nat.Prime p := by
+  intro p hp
+  obtain ⟨x, hxmem, rfl⟩ := List.mem_map.mp hp
+  exact prime_natAbs_of_ledger (all_iff_mem.mp hx x hxmem)
+
+/-- Two irreducible sequences with one product have the same prime factorisation of absolute
+values, so their absolute values permute. -/
+private theorem perm_map_natAbs_of_prod_eq {xs ys : List Int}
+    (hx : Ledger.All_irreducible xs) (hy : Ledger.All_irreducible ys)
+    (hp : List.prod xs = List.prod ys) :
+    List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) := by
+  have hpx := prime_of_mem_map_natAbs hx
+  have hpy := prime_of_mem_map_natAbs hy
+  have natAbs_prod : ∀ l : List Int, (l.map Int.natAbs).prod = l.prod.natAbs := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons x xs ih => simp [Int.natAbs_mul, ih]
+  have hprod : (xs.map Int.natAbs).prod = (ys.map Int.natAbs).prod := by
+    rw [natAbs_prod xs, natAbs_prod ys, hp]
+  have hxperm := Nat.primeFactorsList_unique (l := xs.map Int.natAbs) rfl hpx
+  have hyperm := Nat.primeFactorsList_unique (l := ys.map Int.natAbs) rfl hpy
+  rw [hprod] at hxperm
+  exact hxperm.trans hyperm.symm
+
+/-- Unique factorisation for signed sequences: irreducible sequences with one product have equal
+absolute multisets and one product. -/
+theorem FTA_uniqueness : ∀ xs ys : List Int,
+    ((Ledger.All_irreducible xs ∧ Ledger.All_irreducible ys) ∧
+      List.prod xs = List.prod ys) → Perm_sign xs ys := by
+  intro xs ys h
+  exact ⟨perm_map_natAbs_of_prod_eq h.1.1 h.1.2 h.2, h.2⟩
+
+end Test.Seq

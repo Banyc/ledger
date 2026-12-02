@@ -686,7 +686,7 @@ fn an_import_of_another_system_stays_an_axiom() {
 }
 
 /// A `from:` clause the run cannot resolve is refused before any file is written: another system,
-/// no `--lean-root`, an identifier with no module, and a module that root has not built.
+/// an identifier with no module, and a module that root has not built.
 #[test]
 fn a_from_clause_is_refused_when_it_resolves_nothing() {
     let scratch = Scratch::new("from-refusals");
@@ -698,12 +698,6 @@ fn a_from_clause_is_refused_when_it_resolves_nothing() {
             "from: mathlib:New.Endgame.Short",
             false,
             "names another system",
-        ),
-        (
-            "no-root",
-            "from: lean:New.Endgame.Short",
-            false,
-            "resolves against `--lean-root`",
         ),
         ("no-module", "from: lean:Short", false, "names no module"),
         (
@@ -739,25 +733,35 @@ fn a_from_clause_is_refused_when_it_resolves_nothing() {
     }
 }
 
-/// A carrier's `from:` clause is resolved by the same mechanism as a symbol's: the Lean type it
-/// names must be one the root built, and the refusal names the declaration.
+/// A carrier's `from:` clause is resolved by the same mechanism as a symbol's: a root that has not
+/// built the module is refused, and the refusal names the declaration.
 #[test]
-fn an_opaque_from_clause_is_refused_when_it_resolves_nothing() {
+fn an_opaque_from_clause_is_refused_when_the_root_has_not_built_it() {
     let scratch = Scratch::new("opaque-from");
+    let root = scratch.join("root");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean")).expect("a build directory");
     let file = scratch.write(
         "std/trusted/opaque.ledger",
         "opaque Group : Type from: lean:Algebra.Group\n",
     );
     let out = scratch.join("lean");
-    let failure = emit(std::slice::from_ref(&file), &out).expect_err("the clause resolves nothing");
+    let failure = run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: Some(&root),
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect_err("the clause resolves nothing");
     let Failure::Refused(refusals) = &failure else {
         panic!("a refusal, not {}", failure.message());
     };
     assert!(
-        refusals.iter().any(
-            |refusal| refusal.reason.contains("resolves against `--lean-root`")
-                && refusal.site.unit == "Group"
-        ),
+        refusals
+            .iter()
+            .any(|refusal| refusal.reason.contains("has not built it")
+                && refusal.site.unit == "Group"),
         "{refusals:?}"
     );
 }

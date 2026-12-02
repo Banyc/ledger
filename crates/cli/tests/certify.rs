@@ -253,7 +253,7 @@ fn a_file_with_none_of_the_three_prints_nothing() {
 }
 
 /// The three files and the refusal each one must reach, before any tree is written: another system,
-/// no `--lean-root`, an identifier with no module, and a module the root has not built.
+/// an identifier with no module, and a module the root has not built.
 #[test]
 fn a_from_clause_that_resolves_nothing_is_refused() {
     let scratch = Scratch::new("refusals");
@@ -265,12 +265,6 @@ fn a_from_clause_that_resolves_nothing_is_refused() {
             "from: mathlib:New.Endgame.Short",
             false,
             "names another system",
-        ),
-        (
-            "no-root",
-            "from: lean:New.Endgame.Short",
-            false,
-            "resolves against `--lean-root`",
         ),
         ("no-module", "from: lean:Short", false, "names no module"),
         (

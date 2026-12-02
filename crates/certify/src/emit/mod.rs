@@ -47,9 +47,9 @@ struct Resolution {
 }
 
 impl Resolution {
-    /// Resolve a `from:` clause against the Lake package `--lean-root` names. The system must be
-    /// `lean`, the identifier must name a module before its last dot, and the root must have built
-    /// that module: an import resolves an artefact and not a source file.
+    /// Resolve a `from:` clause: `lean`, a module and a constant. A root, when given, must have
+    /// built that module's `.olean`; an emit-only run writes the `abbrev` and leaves the artefact
+    /// to the Lean run.
     fn read(source: &ast::Source, root: Option<&Path>) -> Result<Resolution, String> {
         if source.system != "lean" {
             return Err(format!(
@@ -66,16 +66,15 @@ impl Resolution {
                 "`from: {source}` names no module, so no artefact resolves it"
             ));
         }
-        let root = root.ok_or_else(|| {
-            format!("`from: {source}` resolves against `--lean-root`, and none was given")
-        })?;
-        let build = root.join(crate::lean::ARTEFACTS);
-        let olean = build.join(module.replace('.', "/")).with_extension("olean");
-        if !olean.is_file() {
-            return Err(format!(
-                "`from: {source}` names module {module}, and {} has not built it",
-                build.display()
-            ));
+        if let Some(root) = root {
+            let build = root.join(crate::lean::ARTEFACTS);
+            let olean = build.join(module.replace('.', "/")).with_extension("olean");
+            if !olean.is_file() {
+                return Err(format!(
+                    "`from: {source}` names module {module}, and {} has not built it",
+                    build.display()
+                ));
+            }
         }
         Ok(Resolution {
             module: module.to_owned(),

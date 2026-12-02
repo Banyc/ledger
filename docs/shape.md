@@ -319,8 +319,9 @@ and stays an `axiom`.
 `axiom` those files declare, since a list that stops at the enum would leave out the kinds a file
 adds. A `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or
 type it abbreviates: the emitted `abbrev` is checked against that definition rather than taken as an
-axiom. The system must be `lean`, the identifier a module and a constant, and `certify` resolves the
-module's `.olean` under `--lean-root`. An unbacked name is emitted as an axiom and the audit prints
+axiom. The system must be `lean` and the identifier a module and a constant; a run with
+`--lean-root` resolves the module's `.olean` there, and an emit-only run writes the `abbrev` and
+leaves the artefact to the Lean run. An unbacked name is emitted as an axiom and the audit prints
 it as `unbacked`; a backed one prints `backed` with the constant. A theorem cannot back a name,
 because its type is a proposition and the abbreviation's annotation is its type.
 
@@ -350,9 +351,12 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Perm_eq` | equal sequences permute |
 | `Test.Seq.Nth_succ` | the `nth` successor law, guarded by `Range(length(xs))` |
 | `Test.Seq.All_irreducible_cons` | an irreducible head beside irreducible tail is irreducible |
+| `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
+| `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
-`Perm` is Lean's `List.Perm`, so the four permutation laws are Lean's own, and the other six are
-proved in the pin over `Ledger.nth`. An import emits `theorem Name: <statement> := by exact
+`Perm` is Lean's `List.Perm`, so the four permutation laws are Lean's own, `Perm_sign` is the
+pin's definition of the signed relation, and the other seven are proved in the pin over
+`Ledger.nth`. An import emits `theorem Name: <statement> := by exact
 Test.Seq.Name`, so the statement the ledger cites is the theorem's own type, and the audit counts it
 as `imported`, never as an axiom. `std/` declares no `axiom`.
 
@@ -478,7 +482,7 @@ midpoint.
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
 `std/seq/perm.ledger` declares `Perm` and imports its four laws; with `std/seq/mod.ledger` and
-`std/int/factorization.ledger` the sequence base is the ten constants of §2.5, and no declaration of
+`std/int/factorization.ledger` the sequence base is the twelve names of §2.5, and no declaration of
 `std/` is an axiom. The fixtures under `tests/machinery/std/trusted` show the shape: a
 `symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
 by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
@@ -702,7 +706,6 @@ Each of these is a refusal with a message, not a silent pass:
 | a carrier's name claimed as a binder, parameter, or witness | `<name> is a declared carrier, and cannot also be bound` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
-| a `from:` with no `--lean-root` | `\`from: <source>\` resolves against \`--lean-root\`, and none was given` |
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
