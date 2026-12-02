@@ -187,7 +187,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Thirty-three rules, and each one either reads statements or replays a nested proof.
+Thirty-five rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -212,6 +212,8 @@ here because a line cites it the same way it cites a rule.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
+| `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
+| `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
 | `seq_induction` | `P(nil)`, `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` | `all xs in Seq Int: P(xs)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `empty_elim` | `t in {}` | `false` |
@@ -294,7 +296,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 33.
+declaration kind and not a rule, so the rule count stays 35.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -712,7 +714,9 @@ Each of these is a refusal with a message, not a silent pass:
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
-`t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares.
+`t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares. `power_set` is
+entered and left only by `power_set_in` and `power_set_out`, which read the `power_set` term one side
+writes; `z_in` reaches the power set of a set constant and no other.
 
 ## 9. Checks
 

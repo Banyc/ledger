@@ -1,0 +1,643 @@
+use crate::int::gcd::Divides;
+use crate::int::modular::Congruent;
+use crate::int::modular::Congruent_refl;
+use crate::int::modular::Congruent_symm;
+use crate::int::modular::Congruent_trans;
+use crate::int::modular::Class;
+use crate::int::modular::Class_in;
+use crate::int::modular::Class_out;
+use crate::set::cardinality::Classes;
+
+# An ordered pair in `A`, as Kuratowski encoded it: the two subsets of `A` the definition names, so
+# `Pair(A, a, b)` is `{{a}, {a, b}}` and not `{{a}, {b}}`. Membership is set equality to one of them,
+# so a proof reads a component out of an equality rather than out of a bounded quantifier. The bound
+# names are the definition's and never a caller's, so no unfolding renames a binder.
+
+def Singleton(A, a) = {only in A: only = a}
+
+def Doubleton(A, a, b) = {either in A: either = a || either = b}
+
+def Pair(A, a, b) =
+  {cell in power_set(A): cell = Singleton(A, a) || cell = Doubleton(A, a, b)}
+
+lemma Singleton_member(A, a):
+  given 1: a in A
+  prove: a in Singleton(A, a)
+  proof:
+    2. a = a by eq_refl
+    3. a in Singleton(A, a) by comprehend_in(1, 2)
+
+lemma Doubleton_member_left(A, a, b):
+  given 1: a in A
+  prove: a in Doubleton(A, a, b)
+  proof:
+    2. a = a by eq_refl
+    3. a = a || a = b by or_intro_l(2)
+    4. a in Doubleton(A, a, b) by comprehend_in(1, 3)
+
+lemma Doubleton_member_right(A, a, b):
+  given 1: b in A
+  prove: b in Doubleton(A, a, b)
+  proof:
+    2. b = b by eq_refl
+    3. b = a || b = b by or_intro_r(2)
+    4. b in Doubleton(A, a, b) by comprehend_in(1, 3)
+
+lemma Singleton_in_power(A, a):
+  prove: Singleton(A, a) in power_set(A)
+  proof:
+    1. all y in Singleton(A, a): y in A by all_intro
+      2. y in Singleton(A, a) by intro
+      3. y in A && y = a by comprehend_out(2)
+      4. y in A by and_elim_l(3)
+      end
+    5. Singleton(A, a) in power_set(A) by power_set_in(1)
+
+lemma Doubleton_in_power(A, a, b):
+  prove: Doubleton(A, a, b) in power_set(A)
+  proof:
+    1. all y in Doubleton(A, a, b): y in A by all_intro
+      2. y in Doubleton(A, a, b) by intro
+      3. y in A && (y = a || y = b) by comprehend_out(2)
+      4. y in A by and_elim_l(3)
+      end
+    5. Doubleton(A, a, b) in power_set(A) by power_set_in(1)
+
+lemma Pair_left_in(A, a, b):
+  prove: Singleton(A, a) in Pair(A, a, b)
+  proof:
+    1. Singleton(A, a) = Singleton(A, a) by eq_refl
+    2. Singleton(A, a) = Singleton(A, a) || Singleton(A, a) = Doubleton(A, a, b) by or_intro_l(1)
+    3. Singleton(A, a) in power_set(A) by Singleton_in_power()
+    4. Singleton(A, a) in Pair(A, a, b) by comprehend_in(3, 2)
+
+lemma Pair_right_in(A, a, b):
+  prove: Doubleton(A, a, b) in Pair(A, a, b)
+  proof:
+    1. Doubleton(A, a, b) = Doubleton(A, a, b) by eq_refl
+    2. Doubleton(A, a, b) = Singleton(A, a) || Doubleton(A, a, b) = Doubleton(A, a, b) by or_intro_r(1)
+    3. Doubleton(A, a, b) in power_set(A) by Doubleton_in_power()
+    4. Doubleton(A, a, b) in Pair(A, a, b) by comprehend_in(3, 2)
+
+lemma Pair_member(A, a, b, x, y):
+  given 1: x in Pair(A, a, b)
+  given 2: y in x
+  prove: y in A
+  proof:
+    3. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(1)
+    4. x in power_set(A) by and_elim_l(3)
+    5. all z in x: z in A by power_set_out(4)
+    6. y in A by all_elim(5, 2) [y]
+
+lemma Pair_common_member(A, a, b):
+  given 1: a in A
+  prove: all x in Pair(A, a, b): a in x
+  proof:
+    2. all x in Pair(A, a, b): a in x by all_intro
+      3. x in Pair(A, a, b) by intro
+      4. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(3)
+      5. x = Singleton(A, a) || x = Doubleton(A, a, b) by and_elim_r(4)
+      6. a in x by or_elim(5)
+        7. x = Singleton(A, a) by suppose(5)
+        8. a in Singleton(A, a) by Singleton_member(1)
+        9. a in x by eq_subst(7, 8)
+        end
+        10. x = Doubleton(A, a, b) by suppose(5)
+        11. a in Doubleton(A, a, b) by Doubleton_member_left(1)
+        12. a in x by eq_subst(10, 11)
+        end
+      end
+
+lemma Pair_common(A, a, b):
+  given 1: a in A
+  prove: all y in A: (all x in Pair(A, a, b): y in x) => y = a
+  proof:
+    2. all y in A: (all x in Pair(A, a, b): y in x) => y = a by all_intro
+      3. y in A by intro
+      4. (all x in Pair(A, a, b): y in x) => y = a by imply_intro
+        5. all x in Pair(A, a, b): y in x by suppose
+        6. Singleton(A, a) in Pair(A, a, b) by Pair_left_in()
+        7. y in Singleton(A, a) by all_elim(5, 6) [Singleton(A, a)]
+        8. y in A && y = a by comprehend_out(7)
+        9. y = a by and_elim_r(8)
+        end
+      end
+
+lemma Pair_some(A, a, b):
+  given 1: b in A
+  prove: some x in Pair(A, a, b): b in x
+  proof:
+    2. Doubleton(A, a, b) in Pair(A, a, b) by Pair_right_in()
+    3. b in Doubleton(A, a, b) by Doubleton_member_right(1)
+    4. some x in Pair(A, a, b): b in x by some_intro(2, 3) [Doubleton(A, a, b)]
+
+lemma Pair_covered(A, a, b):
+  prove: all y in A: (some x in Pair(A, a, b): y in x) => (y = a || y = b)
+  proof:
+    1. all y in A: (some x in Pair(A, a, b): y in x) => (y = a || y = b) by all_intro
+      2. y in A by intro
+      3. (some x in Pair(A, a, b): y in x) => (y = a || y = b) by imply_intro
+        4. some x in Pair(A, a, b): y in x by suppose
+        5. y = a || y = b by some_elim(4)
+          6. x in Pair(A, a, b) && y in x by witness(4)
+          7. x in Pair(A, a, b) by and_elim_l(6)
+          8. y in x by and_elim_r(6)
+          9. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(7)
+          10. x = Singleton(A, a) || x = Doubleton(A, a, b) by and_elim_r(9)
+          11. y = a || y = b by or_elim(10)
+            12. x = Singleton(A, a) by suppose(10)
+            13. y in Singleton(A, a) by eq_subst(12, 8)
+            14. y in A && y = a by comprehend_out(13)
+            15. y = a by and_elim_r(14)
+            16. y = a || y = b by or_intro_l(15)
+            end
+            17. x = Doubleton(A, a, b) by suppose(10)
+            18. y in Doubleton(A, a, b) by eq_subst(17, 8)
+            19. y in A && (y = a || y = b) by comprehend_out(18)
+            20. y = a || y = b by and_elim_r(19)
+            end
+          end
+        end
+      end
+
+# The two component laws of `Pair(A, a, b) = Pair(A, c, d)` are stated apart, and the second carries
+# the first: `eq_subst` replaces every occurrence of one side of its equality, so a step rewrites in
+# one orientation only, and the second component is the one whose proof meets both orientations.
+
+lemma Pair_first(A, a, b, c, d):
+  given 1: a in A
+  given 2: b in A
+  given 3: c in A
+  given 4: d in A
+  given 5: Pair(A, a, b) = Pair(A, c, d)
+  prove: a = c
+  proof:
+    6. all x in Pair(A, a, b): a in x by Pair_common_member(1)
+    7. all x in Pair(A, c, d): a in x by eq_subst(5, 6)
+    8. all y in A: (all x in Pair(A, c, d): y in x) => y = c by Pair_common(3, a = c, b = d)
+    9. (all x in Pair(A, c, d): a in x) => a = c by all_elim(8, 1) [a]
+    10. a = c by modus_ponens(7, 9)
+
+lemma Pair_second(A, a, b, c, d):
+  given 1: a in A
+  given 2: b in A
+  given 3: c in A
+  given 4: d in A
+  given 5: Pair(A, a, b) = Pair(A, c, d)
+  given 6: a = c
+  prove: b = d
+  proof:
+    7. b in Doubleton(A, a, b) by Doubleton_member_right(2)
+    8. Doubleton(A, a, b) in Pair(A, a, b) by Pair_right_in()
+    9. Doubleton(A, a, b) in Pair(A, c, d) by eq_subst(5, 8)
+    10. Doubleton(A, a, b) in power_set(A) && (Doubleton(A, a, b) = Singleton(A, c) || Doubleton(A, a, b) = Doubleton(A, c, d)) by comprehend_out(9)
+    11. Doubleton(A, a, b) = Singleton(A, c) || Doubleton(A, a, b) = Doubleton(A, c, d) by and_elim_r(10)
+    12. b = d by or_elim(11)
+      13. Doubleton(A, a, b) = Singleton(A, c) by suppose(11)
+      14. b in Singleton(A, c) by eq_subst(13, 7)
+      15. b in A && b = c by comprehend_out(14)
+      16. b = c by and_elim_r(15)
+      17. b = a by eq_subst(6, 16)
+      18. Doubleton(A, c, d) in Pair(A, c, d) by Pair_right_in(a = c, b = d)
+      19. Doubleton(A, c, d) in Pair(A, a, b) by eq_subst(5, 18)
+      20. Doubleton(A, c, d) in power_set(A) && (Doubleton(A, c, d) = Singleton(A, a) || Doubleton(A, c, d) = Doubleton(A, a, b)) by comprehend_out(19)
+      21. Doubleton(A, c, d) = Singleton(A, a) || Doubleton(A, c, d) = Doubleton(A, a, b) by and_elim_r(20)
+      22. d = a by or_elim(21)
+        23. Doubleton(A, c, d) = Singleton(A, a) by suppose(21)
+        24. d in Doubleton(A, c, d) by Doubleton_member_right(4, a = c, b = d)
+        25. d in Singleton(A, a) by eq_subst(23, 24)
+        26. d in A && d = a by comprehend_out(25)
+        27. d = a by and_elim_r(26)
+        end
+        28. Doubleton(A, c, d) = Doubleton(A, a, b) by suppose(21)
+        29. d in Doubleton(A, c, d) by Doubleton_member_right(4, a = c, b = d)
+        30. d in Doubleton(A, a, b) by eq_subst(28, 29)
+        31. d in A && (d = a || d = b) by comprehend_out(30)
+        32. d = a || d = b by and_elim_r(31)
+        33. d = a by or_elim(32)
+          34. d = a by suppose(32)
+          end
+          35. d = b by suppose(32)
+          36. d = c by eq_subst(16, 35)
+          37. d = a by eq_subst(6, 36)
+          end
+        end
+      38. b = d by eq_subst(22, 17)
+      end
+      39. Doubleton(A, a, b) = Doubleton(A, c, d) by suppose(11)
+      40. b in Doubleton(A, c, d) by eq_subst(39, 7)
+      41. b in A && (b = c || b = d) by comprehend_out(40)
+      42. b = c || b = d by and_elim_r(41)
+      43. b = d by or_elim(42)
+        44. b = c by suppose(42)
+        45. b = a by eq_subst(6, 44)
+        46. d in Doubleton(A, c, d) by Doubleton_member_right(4, a = c, b = d)
+        47. d in Doubleton(A, a, b) by eq_subst(39, 46)
+        48. d in A && (d = a || d = b) by comprehend_out(47)
+        49. d = a || d = b by and_elim_r(48)
+        50. b = d by or_elim(49)
+          51. d = a by suppose(49)
+          52. b = d by eq_subst(51, 45)
+          end
+          53. d = b by suppose(49)
+          54. d = c by eq_subst(44, 53)
+          55. b = d by eq_subst(54, 44)
+          end
+        end
+        56. b = d by suppose(42)
+        end
+      end
+
+def Rel(A) = power_set(power_set(A))
+
+lemma Pair_in_Rel(A, a, b):
+  prove: Pair(A, a, b) in Rel(A)
+  proof:
+    1. all x in Pair(A, a, b): x in power_set(A) by all_intro
+      2. x in Pair(A, a, b) by intro
+      3. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(2)
+      4. x in power_set(A) by and_elim_l(3)
+      end
+    5. Pair(A, a, b) in power_set(power_set(A)) by power_set_in(1)
+
+def Equivalence(A, R) =
+  (all a in A: Pair(A, a, a) in R) &&
+  (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) &&
+  (all a in A: all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R)
+
+lemma Equivalence_refl(A, R, a):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  prove: Pair(A, a, a) in R
+  proof:
+    3. (all a in A: Pair(A, a, a) in R) && (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) && (all a in A: all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R) by hypothesis(1)
+    4. (all a in A: Pair(A, a, a) in R) && (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) by and_elim_l(3)
+    5. all a in A: Pair(A, a, a) in R by and_elim_l(4)
+    6. Pair(A, a, a) in R by all_elim(5, 2) [a]
+
+lemma Equivalence_symm(A, R, a, b):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  given 3: b in A
+  given 4: Pair(A, a, b) in R
+  prove: Pair(A, b, a) in R
+  proof:
+    5. (all a in A: Pair(A, a, a) in R) && (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) && (all a in A: all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R) by hypothesis(1)
+    6. (all a in A: Pair(A, a, a) in R) && (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) by and_elim_l(5)
+    7. all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R by and_elim_r(6)
+    8. all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R by all_elim(7, 2) [a]
+    9. Pair(A, a, b) in R => Pair(A, b, a) in R by all_elim(8, 3) [b]
+    10. Pair(A, b, a) in R by modus_ponens(4, 9)
+
+lemma Equivalence_trans(A, R, a, b, c):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: Pair(A, a, b) in R
+  given 6: Pair(A, b, c) in R
+  prove: Pair(A, a, c) in R
+  proof:
+    7. (all a in A: Pair(A, a, a) in R) && (all a in A: all b in A: Pair(A, a, b) in R => Pair(A, b, a) in R) && (all a in A: all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R) by hypothesis(1)
+    8. all a in A: all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R by and_elim_r(7)
+    9. all b in A: all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R by all_elim(8, 2) [a]
+    10. all c in A: Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R by all_elim(9, 3) [b]
+    11. Pair(A, a, b) in R && Pair(A, b, c) in R => Pair(A, a, c) in R by all_elim(10, 4) [c]
+    12. Pair(A, a, b) in R && Pair(A, b, c) in R by and_intro(5, 6)
+    13. Pair(A, a, c) in R by modus_ponens(12, 11)
+
+def ClassOf(A, R, a) = {member in A: Pair(A, a, member) in R}
+
+def Quotient(A, R) = {block in power_set(A): some rep in A: block = ClassOf(A, R, rep)}
+
+lemma ClassOf_in(A, R, a, x):
+  given 1: x in A
+  given 2: Pair(A, a, x) in R
+  prove: x in ClassOf(A, R, a)
+  proof:
+    3. x in ClassOf(A, R, a) by comprehend_in(1, 2)
+
+lemma ClassOf_member(A, R, a, x):
+  given 1: x in ClassOf(A, R, a)
+  prove: x in A
+  proof:
+    2. x in A && Pair(A, a, x) in R by comprehend_out(1)
+    3. x in A by and_elim_l(2)
+
+lemma ClassOf_pair(A, R, a, x):
+  given 1: x in ClassOf(A, R, a)
+  prove: Pair(A, a, x) in R
+  proof:
+    2. x in A && Pair(A, a, x) in R by comprehend_out(1)
+    3. Pair(A, a, x) in R by and_elim_r(2)
+
+lemma ClassOf_nonempty(A, R, a):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  prove: a in ClassOf(A, R, a)
+  proof:
+    3. Pair(A, a, a) in R by Equivalence_refl(1, 2)
+    4. a in ClassOf(A, R, a) by comprehend_in(2, 3)
+
+lemma ClassOf_has_member(A, R, a):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  prove: some x in A: x in ClassOf(A, R, a)
+  proof:
+    3. a in ClassOf(A, R, a) by ClassOf_nonempty(1, 2)
+    4. some x in A: x in ClassOf(A, R, a) by some_intro(2, 3) [a]
+
+lemma ClassOf_eq(A, R, a, b):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  given 3: b in A
+  given 4: Pair(A, a, b) in R
+  prove: ClassOf(A, R, a) = ClassOf(A, R, b)
+  proof:
+    5. all x in ClassOf(A, R, a): x in ClassOf(A, R, b) by all_intro
+      6. x in ClassOf(A, R, a) by intro
+      7. x in A by ClassOf_member(6)
+      8. Pair(A, a, x) in R by ClassOf_pair(6)
+      9. Pair(A, b, a) in R by Equivalence_symm(1, 2, 3, 4)
+      10. Pair(A, b, x) in R by Equivalence_trans(1, 3, 2, 7, 9, 8, a = b, b = a, c = x)
+      11. x in ClassOf(A, R, b) by ClassOf_in(7, 10, a = b)
+      end
+    12. all x in ClassOf(A, R, b): x in ClassOf(A, R, a) by all_intro
+      13. x in ClassOf(A, R, b) by intro
+      14. x in A by ClassOf_member(13, a = b)
+      15. Pair(A, b, x) in R by ClassOf_pair(13, a = b)
+      16. Pair(A, b, a) in R by Equivalence_symm(1, 2, 3, 4)
+      17. Pair(A, a, x) in R by Equivalence_trans(1, 2, 3, 14, 4, 15, c = x)
+      18. x in ClassOf(A, R, a) by ClassOf_in(14, 17)
+      end
+    19. ClassOf(A, R, a) = ClassOf(A, R, b) by set_ext(5, 12)
+
+lemma ClassOf_overlap(A, R, a, b, x):
+  given 1: Equivalence(A, R)
+  given 2: a in A
+  given 3: b in A
+  given 4: x in A
+  given 5: x in ClassOf(A, R, a)
+  given 6: x in ClassOf(A, R, b)
+  prove: ClassOf(A, R, a) = ClassOf(A, R, b)
+  proof:
+    7. Pair(A, a, x) in R by ClassOf_pair(5)
+    8. Pair(A, b, x) in R by ClassOf_pair(6, a = b)
+    9. Pair(A, x, b) in R by Equivalence_symm(1, 3, 4, 8, a = b, b = x)
+    10. Pair(A, a, b) in R by Equivalence_trans(1, 2, 4, 3, 7, 9, b = x, c = b)
+    11. ClassOf(A, R, a) = ClassOf(A, R, b) by ClassOf_eq(1, 2, 3, 10)
+
+lemma Quotient_member(A, R, C):
+  given 1: C in Quotient(A, R)
+  prove: C in power_set(A)
+  proof:
+    2. C in power_set(A) && (some rep in A: C = ClassOf(A, R, rep)) by comprehend_out(1)
+    3. C in power_set(A) by and_elim_l(2)
+
+lemma Quotient_class(A, R, C):
+  given 1: C in Quotient(A, R)
+  prove: some rep in A: C = ClassOf(A, R, rep)
+  proof:
+    2. C in power_set(A) && (some rep in A: C = ClassOf(A, R, rep)) by comprehend_out(1)
+    3. some rep in A: C = ClassOf(A, R, rep) by and_elim_r(2)
+
+# One class of the quotient is the class of its own representative, so a member of it and the
+# representative lie in one class, and two members that meet are that class each.
+
+lemma Quotient_settled(A, R, C, x):
+  given 1: Equivalence(A, R)
+  given 2: C in Quotient(A, R)
+  given 3: x in A
+  given 4: x in C
+  prove: C = ClassOf(A, R, x)
+  proof:
+    5. some rep in A: C = ClassOf(A, R, rep) by Quotient_class(2)
+    6. C = ClassOf(A, R, x) by some_elim(5)
+      7. rep in A && C = ClassOf(A, R, rep) by witness(5)
+      8. rep in A by and_elim_l(7)
+      9. C = ClassOf(A, R, rep) by and_elim_r(7)
+      10. x in ClassOf(A, R, rep) by eq_subst(9, 4)
+      11. x in ClassOf(A, R, x) by ClassOf_nonempty(1, 3, a = x)
+      12. ClassOf(A, R, rep) = ClassOf(A, R, x) by ClassOf_overlap(1, 8, 3, 3, 10, 11, a = rep, b = x)
+      13. C = ClassOf(A, R, x) by eq_subst(12, 9)
+      end
+
+lemma Quotient_overlap(A, R, C, D, x):
+  given 1: Equivalence(A, R)
+  given 2: C in Quotient(A, R)
+  given 3: D in Quotient(A, R)
+  given 4: x in A
+  given 5: x in C
+  given 6: x in D
+  prove: C = D
+  proof:
+    7. C = ClassOf(A, R, x) by Quotient_settled(1, 2, 4, 5)
+    8. D = ClassOf(A, R, x) by Quotient_settled(1, 3, 4, 6, C = D)
+    9. C = D by eq_subst(8, 7)
+
+lemma ClassOf_in_Quotient(A, R, a):
+  given 1: a in A
+  prove: ClassOf(A, R, a) in Quotient(A, R)
+  proof:
+    2. all x in ClassOf(A, R, a): x in A by all_intro
+      3. x in ClassOf(A, R, a) by intro
+      4. x in A by ClassOf_member(3)
+      end
+    5. ClassOf(A, R, a) in power_set(A) by power_set_in(2)
+    6. ClassOf(A, R, a) = ClassOf(A, R, a) by eq_refl
+    7. some rep in A: ClassOf(A, R, a) = ClassOf(A, R, rep) by some_intro(1, 6) [a]
+    8. ClassOf(A, R, a) in Quotient(A, R) by comprehend_in(5, 7)
+
+lemma Quotient_covers(A, R):
+  given 1: Equivalence(A, R)
+  prove: all a in A: some C in Quotient(A, R): a in C
+  proof:
+    2. all a in A: some C in Quotient(A, R): a in C by all_intro
+      3. a in A by intro
+      4. ClassOf(A, R, a) in Quotient(A, R) by ClassOf_in_Quotient(3)
+      5. a in ClassOf(A, R, a) by ClassOf_nonempty(1, 3)
+      6. some C in Quotient(A, R): a in C by some_intro(4, 5) [ClassOf(A, R, a)]
+      end
+
+# A relation's classes partition `A` when each is a subset of `A`, they cover `A`, and two that meet
+# are the one class. The last conjunct is the overlap form of "equal or disjoint": a literal
+# `C = D || !(some x in A: x in C && x in D)` splits on a statement with two free variables, and
+# `Excluded_middle` carries a one-variable predicate.
+
+def Is_partition(A, R) =
+  (all C in Quotient(A, R): C in power_set(A)) &&
+  (all a in A: some C in Quotient(A, R): a in C) &&
+  (all C in Quotient(A, R): all D in Quotient(A, R):
+     (some x in A: x in C && x in D) => C = D)
+
+lemma Quotient_is_partition(A, R):
+  given 1: Equivalence(A, R)
+  prove: Is_partition(A, R)
+  proof:
+    2. all C in Quotient(A, R): C in power_set(A) by all_intro
+      3. C in Quotient(A, R) by intro
+      4. C in power_set(A) by Quotient_member(3)
+      end
+    5. all a in A: some C in Quotient(A, R): a in C by Quotient_covers(1)
+    6. all C in Quotient(A, R): all D in Quotient(A, R): (some x in A: x in C && x in D) => C = D by all_intro
+      7. C in Quotient(A, R) by intro
+      8. all D in Quotient(A, R): (some x in A: x in C && x in D) => C = D by all_intro
+        9. D in Quotient(A, R) by intro
+        10. (some x in A: x in C && x in D) => C = D by imply_intro
+          11. some x in A: x in C && x in D by suppose
+          12. C = D by some_elim(11)
+            13. x in A && (x in C && x in D) by witness(11)
+            14. x in A by and_elim_l(13)
+            15. x in C && x in D by and_elim_r(13)
+            16. x in C by and_elim_l(15)
+            17. x in D by and_elim_r(15)
+            18. C = D by Quotient_overlap(1, 7, 9, 14, 16, 17)
+            end
+          end
+        end
+      end
+    19. (all C in Quotient(A, R): C in power_set(A)) && (all a in A: some C in Quotient(A, R): a in C) by and_intro(2, 5)
+    20. ((all C in Quotient(A, R): C in power_set(A)) && (all a in A: some C in Quotient(A, R): a in C)) && (all C in Quotient(A, R): all D in Quotient(A, R): (some x in A: x in C && x in D) => C = D) by and_intro(19, 6)
+
+# The modular instance: `Congruence(n)` is the set of pairs of congruent integers, `Class(a, n)` is
+# its class of `a`, and `Classes(n)` its quotient, so `Classes_disjoint_or_equal` is the instance of
+# `ClassOf_overlap`. The comprehension's own names are `u` and `v`, so a pair's membership in it names
+# its components through `Pair_first` and `Pair_second`.
+
+def Congruence(n) =
+  {p in Rel(Z): some u in Z: some v in Z: p = Pair(Z, u, v) && Congruent(u, v, n)}
+
+lemma Congruence_pair(n, a, b):
+  given 1: Congruent(a, b, n)
+  prove: Pair(Z, a, b) in Congruence(n)
+  proof:
+    2. a in Z by z_in
+    3. b in Z by z_in
+    4. Pair(Z, a, b) in Rel(Z) by Pair_in_Rel(A = Z)
+    5. Pair(Z, a, b) = Pair(Z, a, b) by eq_refl
+    6. Pair(Z, a, b) = Pair(Z, a, b) && Congruent(a, b, n) by and_intro(5, 1)
+    7. some v in Z: Pair(Z, a, b) = Pair(Z, a, v) && Congruent(a, v, n) by some_intro(3, 6) [b]
+    8. some u in Z: some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n) by some_intro(2, 7) [a]
+    9. Pair(Z, a, b) in Congruence(n) by comprehend_in(4, 8)
+
+lemma Congruence_pair_out(n, a, b):
+  given 1: Pair(Z, a, b) in Congruence(n)
+  prove: Congruent(a, b, n)
+  proof:
+    2. Pair(Z, a, b) in Rel(Z) && (some u in Z: some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n)) by comprehend_out(1)
+    3. some u in Z: some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n) by and_elim_r(2)
+    4. Congruent(a, b, n) by some_elim(3)
+      5. u in Z && (some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n)) by witness(3)
+      6. u in Z by and_elim_l(5)
+      7. some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n) by and_elim_r(5)
+      8. Congruent(a, b, n) by some_elim(7)
+        9. v in Z && (Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n)) by witness(7)
+        10. v in Z by and_elim_l(9)
+        11. Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n) by and_elim_r(9)
+        12. Pair(Z, a, b) = Pair(Z, u, v) by and_elim_l(11)
+        13. Congruent(u, v, n) by and_elim_r(11)
+        14. a in Z by z_in
+        15. b in Z by z_in
+        16. a = u by Pair_first(14, 15, 6, 10, 12, c = u, d = v, A = Z)
+        17. b = v by Pair_second(14, 15, 6, 10, 12, 16, c = u, d = v, A = Z)
+        18. Congruent(a, v, n) by eq_subst(16, 13)
+        19. Congruent(a, b, n) by eq_subst(17, 18)
+        end
+      end
+
+lemma Congruence_equivalence(n):
+  prove: Equivalence(Z, Congruence(n))
+  proof:
+    1. all a in Z: Pair(Z, a, a) in Congruence(n) by all_intro
+      2. a in Z by intro
+      3. Congruent(a, a, n) by Congruent_refl(a = a, n = n)
+      4. Pair(Z, a, a) in Congruence(n) by Congruence_pair(3, b = a)
+      end
+    5. all a in Z: all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n) by all_intro
+      6. a in Z by intro
+      7. all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n) by all_intro
+        8. b in Z by intro
+        9. Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n) by imply_intro
+          10. Pair(Z, a, b) in Congruence(n) by suppose
+          11. Congruent(a, b, n) by Congruence_pair_out(10)
+          12. Congruent(b, a, n) by Congruent_symm(11)
+          13. Pair(Z, b, a) in Congruence(n) by Congruence_pair(12, a = b, b = a)
+          end
+        end
+      end
+    14. all a in Z: all b in Z: all c in Z: Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n) by all_intro
+      15. a in Z by intro
+      16. all b in Z: all c in Z: Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n) by all_intro
+        17. b in Z by intro
+        18. all c in Z: Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n) by all_intro
+          19. c in Z by intro
+          20. Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n) by imply_intro
+            21. Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) by suppose
+            22. Pair(Z, a, b) in Congruence(n) by and_elim_l(21)
+            23. Pair(Z, b, c) in Congruence(n) by and_elim_r(21)
+            24. Congruent(a, b, n) by Congruence_pair_out(22)
+            25. Congruent(b, c, n) by Congruence_pair_out(23, a = b, b = c)
+            26. Congruent(a, c, n) by Congruent_trans(24, 25)
+            27. Pair(Z, a, c) in Congruence(n) by Congruence_pair(26, b = c)
+            end
+          end
+        end
+      end
+    28. (all a in Z: Pair(Z, a, a) in Congruence(n)) && (all a in Z: all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n)) by and_intro(1, 5)
+    29. ((all a in Z: Pair(Z, a, a) in Congruence(n)) && (all a in Z: all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n))) && (all a in Z: all b in Z: all c in Z: Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n)) by and_intro(28, 14)
+
+lemma Congruence_class(n, a):
+  given 1: a in Z
+  prove: ClassOf(Z, Congruence(n), a) = Class(a, n)
+  proof:
+    2. all x in ClassOf(Z, Congruence(n), a): x in Class(a, n) by all_intro
+      3. x in ClassOf(Z, Congruence(n), a) by intro
+      4. x in Z && Pair(Z, a, x) in Congruence(n) by comprehend_out(3)
+      5. Pair(Z, a, x) in Congruence(n) by and_elim_r(4)
+      6. Congruent(a, x, n) by Congruence_pair_out(5, b = x)
+      7. x in Z by z_in
+      8. x in Class(a, n) by Class_in(6, b = x)
+      end
+    9. all x in Class(a, n): x in ClassOf(Z, Congruence(n), a) by all_intro
+      10. x in Class(a, n) by intro
+      11. Congruent(a, x, n) by Class_out(10, b = x)
+      12. x in Z by z_in
+      13. Pair(Z, a, x) in Congruence(n) by Congruence_pair(11, b = x)
+      14. x in ClassOf(Z, Congruence(n), a) by comprehend_in(12, 13)
+      end
+    15. ClassOf(Z, Congruence(n), a) = Class(a, n) by set_ext(2, 9)
+
+lemma Congruence_quotient(n):
+  prove: Quotient(Z, Congruence(n)) = Classes(n)
+  proof:
+    1. all C in Quotient(Z, Congruence(n)): C in Classes(n) by all_intro
+      2. C in Quotient(Z, Congruence(n)) by intro
+      3. C in power_set(Z) && (some rep in Z: C = ClassOf(Z, Congruence(n), rep)) by comprehend_out(2)
+      4. C in power_set(Z) by and_elim_l(3)
+      5. some rep in Z: C = ClassOf(Z, Congruence(n), rep) by and_elim_r(3)
+      6. C in Classes(n) by some_elim(5)
+        7. rep in Z && C = ClassOf(Z, Congruence(n), rep) by witness(5)
+        8. rep in Z by and_elim_l(7)
+        9. C = ClassOf(Z, Congruence(n), rep) by and_elim_r(7)
+        10. ClassOf(Z, Congruence(n), rep) = Class(rep, n) by Congruence_class(8, a = rep)
+        11. C = Class(rep, n) by eq_subst(10, 9)
+        12. some a in Z: C = Class(a, n) by some_intro(8, 11) [rep]
+        13. C in Classes(n) by comprehend_in(4, 12)
+        end
+      end
+    14. all C in Classes(n): C in Quotient(Z, Congruence(n)) by all_intro
+      15. C in Classes(n) by intro
+      16. C in power_set(Z) && (some a in Z: C = Class(a, n)) by comprehend_out(15)
+      17. C in power_set(Z) by and_elim_l(16)
+      18. some a in Z: C = Class(a, n) by and_elim_r(16)
+      19. C in Quotient(Z, Congruence(n)) by some_elim(18)
+        20. a in Z && C = Class(a, n) by witness(18)
+        21. a in Z by and_elim_l(20)
+        22. C = Class(a, n) by and_elim_r(20)
+        23. ClassOf(Z, Congruence(n), a) = Class(a, n) by Congruence_class(21)
+        24. C = ClassOf(Z, Congruence(n), a) by eq_subst(23, 22)
+        25. some rep in Z: C = ClassOf(Z, Congruence(n), rep) by some_intro(21, 24) [a]
+        26. C in Quotient(Z, Congruence(n)) by comprehend_in(17, 25)
+        end
+      end
+    27. Quotient(Z, Congruence(n)) = Classes(n) by set_ext(1, 14)

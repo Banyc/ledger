@@ -801,6 +801,14 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
             }
+            Rule::PowerSetIn => {
+                let subset = self.name(refs, 0)?;
+                lines_at(depth, &sets::power_set_in(&subset))
+            }
+            Rule::PowerSetOut => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::power_set_out(&held))
+            }
             Rule::EmptyElim => {
                 let fact = self.name(refs, 0)?;
                 let membership = self.membership(refs, 0)?;

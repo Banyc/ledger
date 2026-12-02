@@ -1080,6 +1080,54 @@ mod tests {
         }
     }
 
+    /// A membership in a power set is the two directions of `Set.mem_powerset_iff`: the `all` a
+    /// subset writes is the `⊆` the fact carries.
+    #[test]
+    fn a_power_set_membership_reads_as_a_subset() {
+        let subset = || {
+            Formula::All(ast::Bind {
+                var: "x".to_owned(),
+                set: Term::Empty,
+                body: Formula::Atom(Atom::In(Term::Var("x".to_owned()), Term::Ints)).boxed(),
+            })
+        };
+        let member = Formula::Atom(Atom::In(Term::Empty, Term::Power(Term::Ints.boxed())));
+        let cases = [
+            (Rule::PowerSetIn, subset(), member.clone()),
+            (Rule::PowerSetOut, member, subset()),
+        ];
+        for (rule, premise, conclusion) in cases {
+            let lemma = Lemma {
+                name: "A_subset_is_a_member".to_owned(),
+                params: Vec::new(),
+                given: vec![Given {
+                    number: 1,
+                    formula: premise,
+                }],
+                prove: conclusion.clone(),
+                body: LemmaBody::Proof(Proof {
+                    locals: Vec::new(),
+                    steps: vec![Step {
+                        number: 2,
+                        statement: conclusion,
+                        justification: Justification::Rule {
+                            rule,
+                            refs: vec![ast::Ref::Given(1)],
+                            terms: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    }],
+                }),
+            };
+            let text = traced(&lemma);
+            let tactic = match rule {
+                Rule::PowerSetIn => "exact Set.mem_powerset_iff.mpr h1",
+                _ => "exact Set.mem_powerset_iff.mp h1",
+            };
+            assert!(text.contains(tactic), "{tactic}: {text}");
+        }
+    }
+
     /// An `axiom` declaration is a Lean axiom, and `Perm` is Lean's own permutation relation, so a
     /// certificate names `List.Perm` and writes no proof either way.
     #[test]
