@@ -30,7 +30,7 @@ term    := ... | "nil" | "cons" term "," term
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
 No new inference rule is added. `Seq` is a sort family, not a rule; the rule count
-stays 32 and the four primitives stay four.
+stays 33 and the four primitives stay four.
 
 ## 2. Kernel
 
@@ -104,66 +104,42 @@ axiom Perm_product : all xs in Seq Int: all ys in Seq Int:
   Perm(xs, ys) => product(xs) = product(ys)
 ```
 
-An `axiom` reuses `Kind::Axiom`, adds no inference rule (the rule count stays 32),
-and `certify` emits it as a Lean `axiom`. These four are the first of the eleven `axiom`
-declarations `std/` carries, recorded in `docs/shape.md` §2.5. They are not derivable from the
-sequence terms without a recursive count. The statement is:
+An `axiom` reuses `Kind::Axiom`, adds no inference rule: the only new rule is
+`seq_induction`, the thirty-third. `certify` emits the four `Perm` axioms as Lean
+`axiom`s. They are the only trusted declarations `std/` carries beside
+`well_ordering`, recorded in `docs/shape.md` §2.5. The statement is:
 
 ```
 theorem FTA_uniqueness:
   all xs in Seq Int: all ys in Seq Int:
-    All_positive(xs) && All_positive(ys) &&
     All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys)
-      => Perm(xs, ys)
+      => Perm_sign(xs, ys)
 ```
 
-`All_positive(xs)` is `all i in Range(length(xs)): 0 < nth(xs, i)`. The positivity
-hypothesis is part of the theorem: `[2, -3]` and `[-2, 3]` are irreducible
-factorizations of `-6` that are not `Perm`, so the sign-agnostic form is false and
-the statement is made for the positive factors the existence proof builds.
+`Perm_sign` is the same index bijection as a multiset equality, with each factor
+allowed to differ by `0 - x`: `[2, -3]` and `[-2, 3]` are related, and both
+factor `-6`. It is a checked definition; the proof normalizes the signs and then
+uses the four `Perm` laws. No positivity hypothesis remains.
 
-The proof follows the book: a common irreducible factor is cancelled from both
-sequences, the remaining sequences permute, and the least counterexample closes
-the argument. `append` supplies the concatenation in the existence proof and the
-reassembly in uniqueness. Up to signs, the same statement holds for negative `n`
-by moving one sign into one factor.
+`seq_induction` is the thirty-third rule: from `P(nil)` and
+`all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
+`all xs in Seq Int: P(xs)`. `Seq_cases`, `Length_nonneg`, `Nth_succ`,
+`All_irreducible_cons`, `Product_append`, `All_irreducible_append`,
+`All_irreducible_tail`, `All_positive_tail`, `Nonempty_range_of_product`,
+`Product_of_irreducibles` and `Irreducible_divides_product` are lemmas proved from
+it. `Perm_cons`, `Perm_split`, `Perm_eq` and `Perm_preserves` are also lemmas,
+derived from the four `Perm` axioms and the sequence rule; `Perm` remains the four
+laws above.
 
-`std/int/factorization.ledger` trusts six `axiom` declarations, recorded in
-`docs/shape.md` §2.5: one structural induction principle, `Seq_induction`, stated
-over a predicate parameter; one sequence head law, `All_irreducible_cons`; and
-the four further `Perm` laws `Perm_cons`, `Perm_split`, `Perm_eq` and
-`Perm_preserves`, past the four above.
-
-`std/seq/mod.ledger` declares the eleventh `axiom` in `std/`, the guarded successor
-law `Nth_succ`: `k in Range(length(xs))` gives `nth(cons(t, xs), k + 1) =
-nth(xs, k)`. The guard is not decoration. The unguarded form is false at `k = -1`, where it
-forces every head `t` to equal `nth(xs, -1)`, and no law of a total `nth` states
-that; the kernel therefore reduces `nth` at a literal nonnegative index alone,
-`nth(cons(t, xs), 2)` to `nth(xs, 1)` and a symbolic index unchanged. That is
-also why the factorization tails cite the law through `Nth_succ_use` with the
-guard their binder or witness gives, instead of rewriting the index away; `Range_step`
-supplies the successor membership the `cons` instantiation needs.
-
-`Seq_induction` is the one structural principle the sequence sort has. `Seq_cases`
-and the nonnegativity of `length` are derived from it, and so are `Product_append`,
-`All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
-`Nonempty_range_of_product`, `Product_of_irreducibles` and
-`Irreducible_divides_product` — Euclid for a list of irreducibles, which is the
-matching-factor step uniqueness turns on. The four `Perm` laws stay axioms because
-`Perm` is uninterpreted: its four laws name no constructor, so nothing adds a head
-to a permutation, splits one at an element, carries a `Range` predicate across it,
-or moves an equality into it, and no sequence induction builds a `Perm` fact.
-`All_irreducible_cons` stays an axiom because `nth(cons(a, xs), j)` does not reduce
-for the generic index `j` a `Range` quantifier binds, so the head law is not
-reachable from `Irreducible(a)` and `All_irreducible(xs)` by a checked step; the
-head itself is, at `nth(…, 0)`. The tails reach `nth(xs, j)` through `Nth_succ`,
-whose premise `j in Range(length(xs))` is the one the tail's binder gives.
+`nth` is total on `Seq Int`: `nth(nil, i) = 0`, `nth(cons(t, xs), 0) = t`, and
+`nth(cons(t, xs), n) = nth(xs, n - 1)` for a literal `n > 0`. The guarded successor
+law is proved by induction on the index, not assumed. The kernel reduces only a
+literal nonnegative index; a symbolic index stays written.
 
 The replay reduces a rule's instance by the same sequence laws it applies to a
 statement (`kernel/src/reduce.rs`), so a constructor under `length`, `nth`,
 `product` or `append` meets the statement it should; that is why the laws above are
-lemmas rather than assumptions. `nth` reduces at a literal index alone, so a rule's
-instance keeps a symbolic index and the guarded law supplies the step.
+lemmas rather than assumptions.
 
 ## 5. Size of `Z/nZ`
 
@@ -189,7 +165,7 @@ is not needed and is not part of this plan.
 
 - **F1 — surface and kernel.** Add `Seq`, `nil`, `cons`, `product`, `length`,
   `nth`; parser, printer, sort check, substitution, `z_in`. Acceptance: parser
-  round trips; ill-sorted programs are refused with a named reason; existing 32
+  round trips; ill-sorted programs are refused with a named reason; existing 33
   rules and four primitives unchanged.
 - **F2 — certification.** Lean emitter for the new terms and quantifier.
   Acceptance: an emitted file with a sequence product is accepted by Lean's
@@ -207,17 +183,11 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `axiom` is a declaration kind, not a rule; the 32 inference rules are unchanged.
-- The four `Perm` axiom declarations of §4 are the first of the eleven `axiom`
-  declarations `std/` carries, all recorded in `docs/shape.md` §2.5.
-- `std/int/factorization.ledger` trusts one structural induction principle, one
-  sequence head law and four `Perm` laws, recorded in `docs/shape.md` §2.5; the
-  other sequence laws it states are checked lemmas, and the kernel reduces a rule's
-  substitution instance so that a constructor meets the statement it should.
-- `std/seq/mod.ledger` declares the guarded successor law `Nth_succ`, the eleventh
-  `axiom` in `std/`, recorded in `docs/shape.md` §2.5. The unguarded form
-  is false at `k = -1`, so the law carries `k in Range(length(xs))` and every use
-  discharges it; the kernel reduces `nth` at a literal index alone.
+- `seq_induction` is the thirty-third inference rule; it is a rule, not an axiom.
+- The four `Perm` axiom declarations of §4 are the only trusted declarations
+  `std/` carries beside `well_ordering`, recorded in `docs/shape.md` §2.5.
+- `Nth_succ`, `Seq_induction` and `All_irreducible_cons` are checked lemmas, not
+  axioms; `nth` is total on `Seq Int` and reduces at a literal index alone.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
   are checked lemmas.
 
