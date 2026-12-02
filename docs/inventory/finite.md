@@ -10,5 +10,8 @@ Plan: `docs/plan/finite.md`.
 | F4 | FTA existence and uniqueness over `Seq` | `std/int/factorization.ledger`, `std/int/mod.ledger`, `crates/cli/tests/tree.rs` | done |
 | F7 | certify emits the right `eq_subst` direction | `crates/certify/src/emit/equality.rs`, `crates/cli/tests/certify.rs` | done |
 | F6 | certify unfolds a `def` macro used as a schema argument | `crates/certify`, `crates/kernel/src/env.rs`, `crates/cli/tests/certify.rs` | done |
+| F9 | `seq_induction` 33rd rule and total `nth(nil,i)=0` | `crates/ast`, `crates/parse`, `crates/kernel`, `crates/certify`, `docs/shape.md` | |
+| F10 | derive `Nth_succ`, `Seq_induction`, `All_irreducible_cons` and the extra `Perm` laws; exactly four `Perm` axioms | `std/seq`, `std/int/factorization.ledger`, `crates/cli/tests/tree.rs` | |
+| F11 | FTA uniqueness for all signs via `Perm_sign` | `std/int/factorization.ledger`, `docs/plan/finite.md` | |
 | F8 | total `nth`, `Int` `length`, and the `Seq_induction` instantiation certify under the pin | `crates/certify`, `crates/cli/tests/certify.rs` | done |
 | F5 | classes indexed by `Range(n)` | `std/int/modular.ledger`, `crates/cli/tests/tree.rs` | done |
