@@ -385,11 +385,8 @@ fn justification(input: &mut &str) -> ModalResult<Justification> {
     symbol(input, "(")?;
     let mut refs = Vec::new();
     let mut arguments = Vec::new();
-    if let Some((first, rest)) = comma_list(rule_item)(input)?.split_first() {
-        push(first, &mut refs, &mut arguments);
-        for item in rest {
-            push(item, &mut refs, &mut arguments);
-        }
+    for item in comma_list(rule_item)(input)? {
+        push(&item, &mut refs, &mut arguments);
     }
     symbol(input, ")")?;
     Ok(Justification::Cite {
