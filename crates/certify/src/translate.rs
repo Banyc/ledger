@@ -211,7 +211,7 @@ impl<'a> Ctx<'a> {
             ),
             Term::Empty => {
                 let element = self.element(&at)?;
-                format!("(∅ : Set {})", self.sort(&element)?)
+                format!("(∅ : Set {})", self.sort_argument(&element)?)
             }
             Term::Add(a, b) => format!("({} + {})", self.term(a, &at)?, self.term(b, &at)?),
             Term::Mul(a, b) => format!("({} * {})", self.term(a, &at)?, self.term(b, &at)?),
@@ -252,8 +252,7 @@ impl<'a> Ctx<'a> {
             }
             Term::Seq(name) => {
                 let element = Sort::Seq(Box::new(sort_name(name)?));
-                let text = self.sort(&element)?;
-                format!("(Set.univ : Set ({text}))")
+                format!("(Set.univ : Set {})", self.sort_argument(&element)?)
             }
             Term::Nil => {
                 let found = self.sorts.find(&at);
@@ -261,7 +260,7 @@ impl<'a> Ctx<'a> {
                     return Err(format!("`nil` is at {found}, and not a sequence"));
                 };
                 let element = self.collected.nil_sort(self.sorts, &element);
-                format!("([] : List {})", self.sort(&element)?)
+                format!("([] : List {})", self.sort_argument(&element)?)
             }
             Term::Cons(head, tail) => {
                 let found = self.sorts.find(&at);
@@ -348,24 +347,22 @@ impl<'a> Ctx<'a> {
             Sort::Complex => "ℂ".to_owned(),
             Sort::Any => "Any".to_owned(),
             Sort::Opaque(name) => self.spell(&name),
-            Sort::Set(inner) => {
-                let element = self.sort(&inner)?;
-                match self.sorts.find(&inner) {
-                    Sort::Set(_) | Sort::Seq(_) => format!("Set ({element})"),
-                    _ => format!("Set {element}"),
-                }
-            }
-            Sort::Seq(inner) => {
-                let element = self.sort(&inner)?;
-                match self.sorts.find(&inner) {
-                    Sort::Set(_) | Sort::Seq(_) => format!("List ({element})"),
-                    _ => format!("List {element}"),
-                }
-            }
+            Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
+            Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
             Sort::Var(index) => {
                 self.collected.types.insert(index);
                 format!("α{index}")
             }
+        })
+    }
+
+    /// A sort as a type constructor's argument, in parentheses when it is itself an application:
+    /// Lean reads `Set Set ℤ` as `(Set Set) ℤ`, which does not typecheck.
+    fn sort_argument(&mut self, sort: &Sort) -> Result<String, String> {
+        let text = self.sort(sort)?;
+        Ok(match self.sorts.find(sort) {
+            Sort::Set(_) | Sort::Seq(_) => format!("({text})"),
+            _ => text,
         })
     }
 
@@ -1180,6 +1177,23 @@ mod tests {
         assert_eq!(sort_text(set(set(int()))), "Set (Set ℤ)");
         assert_eq!(sort_text(set(seq(int()))), "Set (List ℤ)");
         assert_eq!(sort_text(seq(set(int()))), "List (Set ℤ)");
+    }
+
+    /// A term's own type annotation is a constructor's argument too: an empty set of sets and a
+    /// sequence of sets parenthesize the element sort, so Lean does not read `Set Set ℤ`.
+    #[test]
+    fn a_nested_element_sort_is_parenthesized_in_an_annotation() {
+        assert_eq!(
+            text(
+                &Formula::Atom(Atom::In(var("x"), Term::Empty)),
+                &[("x", set(int()))]
+            ),
+            "x ∈ (∅ : Set (Set ℤ))"
+        );
+        assert_eq!(
+            text(&eq(Term::Nil, var("xs")), &[("xs", seq(set(int())))]),
+            "([] : List (Set ℤ)) = xs"
+        );
     }
 
     #[test]
