@@ -348,7 +348,13 @@ impl<'a> Ctx<'a> {
             Sort::Complex => "ℂ".to_owned(),
             Sort::Any => "Any".to_owned(),
             Sort::Opaque(name) => self.spell(&name),
-            Sort::Set(inner) => format!("Set {}", self.sort(&inner)?),
+            Sort::Set(inner) => {
+                let element = self.sort(&inner)?;
+                match self.sorts.find(&inner) {
+                    Sort::Set(_) | Sort::Seq(_) => format!("Set ({element})"),
+                    _ => format!("Set {element}"),
+                }
+            }
             Sort::Seq(inner) => {
                 let element = self.sort(&inner)?;
                 match self.sorts.find(&inner) {
@@ -1155,6 +1161,25 @@ mod tests {
         )
         .expect_err("no sort is fixed");
         assert!(error.contains("set or a number"), "{error}");
+    }
+
+    /// A sort constructor's argument that is itself a constructor is parenthesized: a set of sets
+    /// is `Set (Set ℤ)`, and Lean reads an unparenthesized `Set Set ℤ` as `(Set Set) ℤ`, which does
+    /// not typecheck.
+    #[test]
+    fn a_nested_sort_constructor_is_parenthesized() {
+        fn sort_text(sort: Sort) -> String {
+            let env = env();
+            let mut sorts = Sorts::default();
+            let recorded = Recorded::default();
+            let mut collected = Collected::default();
+            let mut ctx = Ctx::new(&env, &mut sorts, &recorded, &mut collected);
+            ctx.sort(&sort).expect("the sort translates")
+        }
+        assert_eq!(sort_text(set(int())), "Set ℤ");
+        assert_eq!(sort_text(set(set(int()))), "Set (Set ℤ)");
+        assert_eq!(sort_text(set(seq(int()))), "Set (List ℤ)");
+        assert_eq!(sort_text(seq(set(int()))), "List (Set ℤ)");
     }
 
     #[test]

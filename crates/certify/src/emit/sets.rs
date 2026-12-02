@@ -22,3 +22,15 @@ pub(super) fn z_in() -> Vec<String> {
 pub(super) fn z_in_seq() -> Vec<String> {
     vec!["trivial".to_owned()]
 }
+
+/// A membership in the power set of a set constant is a subset chain, one `fun` per
+/// `power_set`: `Set.mem_univ` proves only the innermost layer, where the member sits in the
+/// constant's own universe.
+pub(super) fn z_in_power(depth: usize) -> Vec<String> {
+    let mut text = String::from("exact ");
+    for index in 0..depth {
+        text.push_str(&format!("fun x{index} _ => "));
+    }
+    text.push_str(&format!("Set.mem_univ x{}", depth - 1));
+    vec![text]
+}

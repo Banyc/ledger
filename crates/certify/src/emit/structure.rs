@@ -809,10 +809,12 @@ impl Walk<'_> {
             }
             Rule::ZIn => {
                 let formula = self.statement(number)?.clone();
-                if matches!(&formula, Formula::Atom(Atom::In(_, Term::Seq(_)))) {
-                    lines_at(depth, &sets::z_in_seq())
-                } else {
-                    lines_at(depth, &sets::z_in())
+                match &formula {
+                    Formula::Atom(Atom::In(_, Term::Seq(_))) => lines_at(depth, &sets::z_in_seq()),
+                    Formula::Atom(Atom::In(_, set @ Term::Power(_))) => {
+                        lines_at(depth, &sets::z_in_power(power_depth(set)))
+                    }
+                    _ => lines_at(depth, &sets::z_in()),
                 }
             }
             Rule::Duality => {
@@ -1256,6 +1258,15 @@ fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(&bind.set, visit);
             walk_terms(&bind.body, visit);
         }
+    }
+}
+
+/// The number of `power_set` layers a term writes, which is the number of subset binders a
+/// membership in it unfolds to.
+fn power_depth(term: &Term) -> usize {
+    match term {
+        Term::Power(inner) => 1 + power_depth(inner),
+        _ => 0,
     }
 }
 

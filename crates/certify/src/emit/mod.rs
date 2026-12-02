@@ -1040,6 +1040,46 @@ mod tests {
         assert!(text.contains("trivial"), "{text}");
     }
 
+    /// A membership in the power set of a set constant is a subset chain, one binder per
+    /// `power_set`: `Set.mem_univ` proves only the innermost layer, so the outer goal needs the
+    /// chain, and a single `exact` at the outer one does not typecheck.
+    #[test]
+    fn a_power_set_membership_is_a_subset_chain() {
+        for (set, proof) in [
+            (
+                Term::Power(Term::Ints.boxed()),
+                "exact fun x0 _ => Set.mem_univ x0",
+            ),
+            (
+                Term::Power(Term::Power(Term::Ints.boxed()).boxed()),
+                "exact fun x0 _ => fun x1 _ => Set.mem_univ x1",
+            ),
+        ] {
+            let member = Formula::Atom(Atom::In(Term::Empty, set));
+            let lemma = Lemma {
+                name: "The_empty_set_is_a_set_of_the_sort".to_owned(),
+                params: Vec::new(),
+                given: Vec::new(),
+                prove: member.clone(),
+                body: LemmaBody::Proof(Proof {
+                    locals: Vec::new(),
+                    steps: vec![Step {
+                        number: 1,
+                        statement: member,
+                        justification: Justification::Rule {
+                            rule: Rule::ZIn,
+                            refs: Vec::new(),
+                            terms: Vec::new(),
+                            arguments: Vec::new(),
+                        },
+                    }],
+                }),
+            };
+            let text = traced(&lemma);
+            assert!(text.contains(proof), "{proof}: {text}");
+        }
+    }
+
     /// An `axiom` declaration is a Lean axiom, and `Perm` is Lean's own permutation relation, so a
     /// certificate names `List.Perm` and writes no proof either way.
     #[test]
