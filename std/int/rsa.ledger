@@ -1,0 +1,716 @@
+# RSA recovery: a message raised to `e`, then to `d`, is the original message modulo `p * q`.
+#
+# The proof is the textbook one. The exponent identity `Congruent(d * e, 1, k)` gives, modulo each
+# prime, `d * e = 1 + (r - 1) * u` with `u` non-negative; `Fermat_unit` collapses the `r - 1` block
+# and the remaining factor is the message itself. The two prime congruences combine because distinct
+# primes are coprime, and the recovered congruence is transported through `Pow(Pow(a, e), d)`.
+#
+# Every law used here is proved in this file from `Pow`'s two recursion laws; nothing about powers,
+# congruences or coprimality is assumed.
+use crate::algebra::power::Nonneg_explicit;
+use crate::algebra::power::Nonneg_self;
+use crate::int::euclid::Euclid;
+use crate::int::fermat::Congruent_zero_of_divides;
+use crate::int::fermat::Divides_mul_right;
+use crate::int::fermat::Fermat_unit;
+use crate::int::gcd::Divides;
+use crate::int::gcd::Is_gcd;
+use crate::int::induction::Induction;
+use crate::int::induction::Nonneg;
+use crate::int::modular::Congruent;
+use crate::int::modular::Congruent_mul;
+use crate::int::modular::Congruent_refl;
+use crate::int::modular::Congruent_symm;
+use crate::int::modular::Congruent_trans;
+use crate::int::order::Nonneg_add;
+use crate::int::order::Product_neg;
+use crate::int::order::Product_nonneg;
+use crate::int::order::Product_pos;
+use crate::int::prime::Divides_or_not;
+use crate::int::prime::Irreducible;
+use crate::int::prime::Irreducible_coprime;
+use crate::int::prime::Prime;
+use crate::int::prime::Prime_imp_Irreducible;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_succ_at;
+use crate::int::valuation::Pow_zero_at;
+use crate::logic::excluded_middle::Excluded_middle;
+
+lemma Eq_trans(a, b, c):
+  given 1: a = b
+  given 2: b = c
+  prove: a = c
+  proof:
+    3. a = c by eq_subst(2, 1)
+
+lemma Eq_symm(a, b):
+  given 1: a = b
+  prove: b = a
+  proof:
+    2. all z in Z: a = z => b = z by all_intro
+      3. z in Z by intro
+      4. a = z => b = z by imply_intro
+        5. a = z by suppose
+        6. b = z by eq_subst(1, 5)
+        end
+      end
+    7. a in Z by z_in
+    8. a = a => b = a by all_elim(2, 7) [a]
+    9. a = a by eq_refl
+    10. b = a by modus_ponens(9, 8)
+
+lemma Nonneg_literal(x):
+  given 1: x in {m0 in Z: (0 < m0 || 0 = m0)}
+  prove: x in Nonneg
+  proof:
+    2. x in Z && (0 < x || 0 = x) by comprehend_out(1)
+    3. x in Z by and_elim_l(2)
+    4. 0 < x || 0 = x by and_elim_r(2)
+    5. x in Nonneg by comprehend_in(3, 4)
+
+lemma Pos_ge_one(x):
+  given 1: 0 < x
+  prove: 1 < x || 1 = x
+  proof:
+    2. 1 < x || 1 = x by arith(1)
+
+# Products of terms, at variables only, so the rules may fire on applications' results.
+lemma Mul_comm(x, y):
+  prove: x * y = y * x
+  proof:
+    1. x * y = y * x by ring
+
+lemma Mul_rotate(x, y, z):
+  prove: x * (y * z) = y * (x * z)
+  proof:
+    1. x * (y * z) = y * (x * z) by ring
+
+lemma Mul_1(x):
+  prove: x * 1 = x
+  proof:
+    1. x * 1 = x by ring
+
+lemma One_mul(x):
+  prove: 1 * x = x
+  proof:
+    1. 1 * x = x by ring
+
+lemma Mul_cong_left(a, b, c):
+  given 1: a = b
+  prove: a * c = b * c
+  proof:
+    2. all w in Z: w * c = a * c => w * c = b * c by all_intro
+      3. w in Z by intro
+      4. w * c = a * c => w * c = b * c by imply_intro
+        5. w * c = a * c by suppose
+        6. w * c = b * c by eq_subst(1, 5)
+        end
+      end
+    7. a in Z by z_in
+    8. a * c = a * c => a * c = b * c by all_elim(2, 7) [a]
+    9. a * c = a * c by eq_refl
+    10. a * c = b * c by modus_ponens(9, 8)
+
+lemma Mul_cong_right(a, b, c):
+  given 1: b = c
+  prove: a * b = a * c
+  proof:
+    2. all w in Z: a * w = a * b => a * w = a * c by all_intro
+      3. w in Z by intro
+      4. a * w = a * b => a * w = a * c by imply_intro
+        5. a * w = a * b by suppose
+        6. a * w = a * c by eq_subst(1, 5)
+        end
+      end
+    7. b in Z by z_in
+    8. a * b = a * b => a * b = a * c by all_elim(2, 7) [b]
+    9. a * b = a * b by eq_refl
+    10. a * b = a * c by modus_ponens(9, 8)
+
+# A divisor of a divisor divides the multiple.
+lemma Divides_trans(a, b, c):
+  given 1: Divides(a, b)
+  given 2: Divides(b, c)
+  prove: Divides(a, c)
+  proof:
+    3. Divides(a, c) by some_elim(1)
+      4. k in Z && b = a * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. b = a * k by and_elim_r(4)
+      7. Divides(a, c) by some_elim(2)
+        8. l in Z && c = b * l by witness(2)
+        9. l in Z by and_elim_l(8)
+        10. c = b * l by and_elim_r(8)
+        11. c = (a * k) * l by eq_subst(6, 10)
+        12. c = a * (k * l) by ring(11)
+        13. k * l in Z by z_in
+        14. Divides(a, c) by some_intro(13, 12) [k * l]
+        end
+      end
+
+# Negating the multiple negates what is divided.
+lemma Divides_neg(a, b):
+  given 1: Divides(a, b)
+  prove: Divides(a, 0 - b)
+  proof:
+    2. Divides(a, 0 - b) by some_elim(1)
+      3. k in Z && b = a * k by witness(1)
+      4. k in Z by and_elim_l(3)
+      5. b = a * k by and_elim_r(3)
+      6. 0 - b = a * (0 - k) by ring(5)
+      7. 0 - k in Z by z_in
+      8. Divides(a, 0 - b) by some_intro(7, 6) [0 - k]
+      end
+
+# A function of one variable takes equal arguments to equal values.
+lemma Pow_exp(a, k, j):
+  given 1: k = j
+  prove: Pow(a, k) = Pow(a, j)
+  proof:
+    2. all z in Z: Pow(a, z) = Pow(a, k) => Pow(a, z) = Pow(a, j) by all_intro
+      3. z in Z by intro
+      4. Pow(a, z) = Pow(a, k) => Pow(a, z) = Pow(a, j) by imply_intro
+        5. Pow(a, z) = Pow(a, k) by suppose
+        6. Pow(a, z) = Pow(a, j) by eq_subst(1, 5)
+        end
+      end
+    7. k in Z by z_in
+    8. Pow(a, k) = Pow(a, k) => Pow(a, k) = Pow(a, j) by all_elim(2, 7) [k]
+    9. Pow(a, k) = Pow(a, k) by eq_refl
+    10. Pow(a, k) = Pow(a, j) by modus_ponens(9, 8)
+
+def Pow_one_univ(tt) = Pow(1, tt) = 1
+
+lemma Pow_one_univ_zero:
+  prove: Pow_one_univ(0)
+  proof:
+    1. Pow(1, 0) = 1 by Pow_zero_at(a = 1)
+    2. Pow_one_univ(0) by hypothesis(1)
+
+lemma Pow_one_univ_step:
+  prove: all n in Nonneg: Pow_one_univ(n) => Pow_one_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_one_univ(n) => Pow_one_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_one_univ(n) => Pow_one_univ(n + 1) by imply_intro
+        4. Pow_one_univ(n) by suppose
+        5. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+        6. Pow(1, n + 1) = 1 * Pow(1, n) by Pow_succ_at(a = 1, k = n, 5)
+        7. Pow(1, n) = 1 by hypothesis(4)
+        8. 1 * Pow(1, n) = Pow(1, n) by One_mul(x = nth([Pow(1, n)], 0))
+        9. Pow(1, n + 1) = Pow(1, n) by Eq_trans(a = nth([Pow(1, n + 1)], 0), b = nth([1 * Pow(1, n)], 0), c = nth([Pow(1, n)], 0), 6, 8)
+        10. Pow(1, n + 1) = 1 by Eq_trans(a = nth([Pow(1, n + 1)], 0), b = nth([Pow(1, n)], 0), c = 1, 9, 7)
+        11. Pow_one_univ(n + 1) by hypothesis(10)
+        end
+      end
+
+lemma Pow_one(tt):
+  given 1: tt in Nonneg
+  prove: Pow(1, tt) = 1
+  proof:
+    2. Pow_one_univ(0) by Pow_one_univ_zero()
+    3. all n in Nonneg: Pow_one_univ(n) => Pow_one_univ(n + 1) by Pow_one_univ_step()
+    4. all n in Nonneg: Pow_one_univ(n) by Induction(2, 3, P = Pow_one_univ(n))
+    5. Pow_one_univ(tt) by all_elim(4, 1) [tt]
+    6. Pow(1, tt) = 1 by hypothesis(5)
+
+def Pow_add_univ(tt) =
+  all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + tt) = Pow(a, k) * Pow(a, tt)
+
+lemma Pow_add_univ_zero:
+  prove: Pow_add_univ(0)
+  proof:
+    1. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by all_intro
+      2. a in Z by intro
+      3. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by all_intro
+        4. k in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+        5. Pow(a, 0) = 1 by Pow_zero_at(a = a)
+        6. k + 0 = k by ring
+        7. Pow(a, k + 0) = Pow(a, k) by Pow_exp(6, a = a, k = k + 0, j = k)
+        8. Pow(a, k) * Pow(a, 0) = Pow(a, k) * 1 by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([Pow(a, 0)], 0), c = 1, 5)
+        9. Pow(a, k) * 1 = Pow(a, k) by Mul_1(x = nth([Pow(a, k)], 0))
+        10. Pow(a, k) * Pow(a, 0) = Pow(a, k) by Eq_trans(a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k) * 1], 0), c = nth([Pow(a, k)], 0), 8, 9)
+        11. Pow(a, k) = Pow(a, k) * Pow(a, 0) by Eq_symm(a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k)], 0), 10)
+        12. Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by Eq_trans(a = nth([Pow(a, k + 0)], 0), b = nth([Pow(a, k)], 0), c = nth([Pow(a, k) * Pow(a, 0)], 0), 7, 11)
+        end
+      end
+    13. Pow_add_univ(0) by hypothesis(1)
+
+lemma Pow_add_univ_step:
+  prove: all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_add_univ(n) => Pow_add_univ(n + 1) by imply_intro
+        4. Pow_add_univ(n) by suppose
+        5. Pow_add_univ(n + 1) by all_intro
+          6. a in Z by intro
+          7. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by all_intro
+            8. k in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+            9. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + n) = Pow(a, k) * Pow(a, n) by hypothesis(4)
+            10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + n) = Pow(a, k) * Pow(a, n) by all_elim(9, 6) [a]
+            11. Pow(a, k + n) = Pow(a, k) * Pow(a, n) by all_elim(10, 8) [k]
+            12. k in Nonneg by Nonneg_literal(x = k, 8)
+            13. k + n in Nonneg by Nonneg_add(12, 2, x = k, y = n)
+            14. 0 < k + n || 0 = k + n by Nonneg_self(k = k + n, 13)
+            15. 0 < k || 0 = k by Nonneg_self(k = k, 12)
+            16. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+            17. k + (n + 1) = (k + n) + 1 by ring
+            18. Pow(a, k + (n + 1)) = Pow(a, (k + n) + 1) by Pow_exp(17, a = a, k = k + (n + 1), j = (k + n) + 1)
+            19. Pow(a, (k + n) + 1) = a * Pow(a, k + n) by Pow_succ_at(a = a, k = k + n, 14)
+            20. a * Pow(a, k + n) = a * (Pow(a, k) * Pow(a, n)) by Mul_cong_right(a = a, b = nth([Pow(a, k + n)], 0), c = nth([Pow(a, k) * Pow(a, n)], 0), 11)
+            21. a * (Pow(a, k) * Pow(a, n)) = Pow(a, k) * (a * Pow(a, n)) by Mul_rotate(x = a, y = nth([Pow(a, k)], 0), z = nth([Pow(a, n)], 0))
+            22. Pow(a, n + 1) = a * Pow(a, n) by Pow_succ_at(a = a, k = n, 16)
+            23. a * Pow(a, n) = Pow(a, n + 1) by Eq_symm(a = nth([Pow(a, n + 1)], 0), b = nth([a * Pow(a, n)], 0), 22)
+            24. Pow(a, k) * (a * Pow(a, n)) = Pow(a, k) * Pow(a, n + 1) by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([a * Pow(a, n)], 0), c = nth([Pow(a, n + 1)], 0), 23)
+            25. Pow(a, k + (n + 1)) = a * Pow(a, k + n) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, (k + n) + 1)], 0), c = nth([a * Pow(a, k + n)], 0), 18, 19)
+            26. Pow(a, k + (n + 1)) = a * (Pow(a, k) * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * Pow(a, k + n)], 0), c = nth([a * (Pow(a, k) * Pow(a, n))], 0), 25, 20)
+            27. Pow(a, k + (n + 1)) = Pow(a, k) * (a * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * (Pow(a, k) * Pow(a, n))], 0), c = nth([Pow(a, k) * (a * Pow(a, n))], 0), 26, 21)
+            28. Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, k) * (a * Pow(a, n))], 0), c = nth([Pow(a, k) * Pow(a, n + 1)], 0), 27, 24)
+            end
+          end
+        end
+      end
+
+lemma Pow_add(a, k, j):
+  given 1: k in Nonneg
+  given 2: j in Nonneg
+  prove: Pow(a, k + j) = Pow(a, k) * Pow(a, j)
+  proof:
+    3. k in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = k, 1)
+    4. Pow_add_univ(0) by Pow_add_univ_zero()
+    5. all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1) by Pow_add_univ_step()
+    6. all n in Nonneg: Pow_add_univ(n) by Induction(4, 5, P = Pow_add_univ(n))
+    7. Pow_add_univ(j) by all_elim(6, 2) [j]
+    8. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by hypothesis(7)
+    9. a in Z by z_in
+    10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(8, 9) [a]
+    11. Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(10, 3) [k]
+
+def Pow_mul_univ(tt) =
+  all a in Z: all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * tt) = Pow(Pow(a, m), tt)
+
+lemma Pow_mul_univ_zero:
+  prove: Pow_mul_univ(0)
+  proof:
+    1. all a in Z: all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * 0) = Pow(Pow(a, m), 0) by all_intro
+      2. a in Z by intro
+      3. all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * 0) = Pow(Pow(a, m), 0) by all_intro
+        4. m in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+        5. m * 0 = 0 by ring
+        6. Pow(a, m * 0) = Pow(a, 0) by Pow_exp(5, a = a, k = m * 0, j = 0)
+        7. Pow(a, 0) = 1 by Pow_zero_at(a = a)
+        8. Pow(Pow(a, m), 0) = 1 by Pow_zero_at(a = nth([Pow(a, m)], 0))
+        9. 1 = Pow(Pow(a, m), 0) by Eq_symm(a = nth([Pow(Pow(a, m), 0)], 0), b = 1, 8)
+        10. Pow(a, m * 0) = 1 by Eq_trans(a = nth([Pow(a, m * 0)], 0), b = nth([Pow(a, 0)], 0), c = 1, 6, 7)
+        11. Pow(a, m * 0) = Pow(Pow(a, m), 0) by Eq_trans(a = nth([Pow(a, m * 0)], 0), b = 1, c = nth([Pow(Pow(a, m), 0)], 0), 10, 9)
+        end
+      end
+    12. Pow_mul_univ(0) by hypothesis(1)
+
+lemma Pow_mul_univ_step:
+  prove: all n in Nonneg: Pow_mul_univ(n) => Pow_mul_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_mul_univ(n) => Pow_mul_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_mul_univ(n) => Pow_mul_univ(n + 1) by imply_intro
+        4. Pow_mul_univ(n) by suppose
+        5. Pow_mul_univ(n + 1) by all_intro
+          6. a in Z by intro
+          7. all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * (n + 1)) = Pow(Pow(a, m), n + 1) by all_intro
+            8. m in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+            9. all a in Z: all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * n) = Pow(Pow(a, m), n) by hypothesis(4)
+            10. all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * n) = Pow(Pow(a, m), n) by all_elim(9, 6) [a]
+            11. Pow(a, m * n) = Pow(Pow(a, m), n) by all_elim(10, 8) [m]
+            12. m in Nonneg by Nonneg_literal(x = m, 8)
+            13. m * n in Nonneg by Product_nonneg(12, 2, a = m, b = n)
+            14. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+            15. m * (n + 1) = m * n + m by ring
+            16. Pow(a, m * (n + 1)) = Pow(a, m * n + m) by Pow_exp(15, a = a, k = m * (n + 1), j = m * n + m)
+            17. Pow(a, m * n + m) = Pow(a, m * n) * Pow(a, m) by Pow_add(a = a, k = m * n, j = m, 13, 12)
+            18. Pow(a, m * n) * Pow(a, m) = Pow(Pow(a, m), n) * Pow(a, m) by Mul_cong_left(a = nth([Pow(a, m * n)], 0), b = nth([Pow(Pow(a, m), n)], 0), c = nth([Pow(a, m)], 0), 11)
+            19. Pow(Pow(a, m), n) * Pow(a, m) = Pow(a, m) * Pow(Pow(a, m), n) by Mul_comm(x = nth([Pow(Pow(a, m), n)], 0), y = nth([Pow(a, m)], 0))
+            20. Pow(Pow(a, m), n + 1) = Pow(a, m) * Pow(Pow(a, m), n) by Pow_succ_at(a = nth([Pow(a, m)], 0), k = n, 14)
+            21. Pow(a, m) * Pow(Pow(a, m), n) = Pow(Pow(a, m), n + 1) by Eq_symm(a = nth([Pow(Pow(a, m), n + 1)], 0), b = nth([Pow(a, m) * Pow(Pow(a, m), n)], 0), 20)
+            22. Pow(a, m * (n + 1)) = Pow(a, m * n) * Pow(a, m) by Eq_trans(a = nth([Pow(a, m * (n + 1))], 0), b = nth([Pow(a, m * n + m)], 0), c = nth([Pow(a, m * n) * Pow(a, m)], 0), 16, 17)
+            23. Pow(a, m * (n + 1)) = Pow(Pow(a, m), n) * Pow(a, m) by Eq_trans(a = nth([Pow(a, m * (n + 1))], 0), b = nth([Pow(a, m * n) * Pow(a, m)], 0), c = nth([Pow(Pow(a, m), n) * Pow(a, m)], 0), 22, 18)
+            24. Pow(a, m * (n + 1)) = Pow(a, m) * Pow(Pow(a, m), n) by Eq_trans(a = nth([Pow(a, m * (n + 1))], 0), b = nth([Pow(Pow(a, m), n) * Pow(a, m)], 0), c = nth([Pow(a, m) * Pow(Pow(a, m), n)], 0), 23, 19)
+            25. Pow(a, m * (n + 1)) = Pow(Pow(a, m), n + 1) by Eq_trans(a = nth([Pow(a, m * (n + 1))], 0), b = nth([Pow(a, m) * Pow(Pow(a, m), n)], 0), c = nth([Pow(Pow(a, m), n + 1)], 0), 24, 21)
+            end
+          end
+        end
+      end
+
+lemma Pow_mul(a, m, j):
+  given 1: m in Nonneg
+  given 2: j in Nonneg
+  prove: Pow(a, m * j) = Pow(Pow(a, m), j)
+  proof:
+    3. m in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = m, 1)
+    4. Pow_mul_univ(0) by Pow_mul_univ_zero()
+    5. all n in Nonneg: Pow_mul_univ(n) => Pow_mul_univ(n + 1) by Pow_mul_univ_step()
+    6. all n in Nonneg: Pow_mul_univ(n) by Induction(4, 5, P = Pow_mul_univ(n))
+    7. Pow_mul_univ(j) by all_elim(6, 2) [j]
+    8. all a in Z: all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * j) = Pow(Pow(a, m), j) by hypothesis(7)
+    9. a in Z by z_in
+    10. all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * j) = Pow(Pow(a, m), j) by all_elim(8, 9) [a]
+    11. Pow(a, m * j) = Pow(Pow(a, m), j) by all_elim(10, 3) [m]
+
+lemma Congruent_left(a, a2, b, n):
+  given 1: a = a2
+  given 2: Congruent(a, b, n)
+  prove: Congruent(a2, b, n)
+  proof:
+    3. Congruent(a2, b, n) by some_elim(2)
+      4. k in Z && b - a = n * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. b - a = n * k by and_elim_r(4)
+      7. b - a2 = n * k by eq_subst(1, 6)
+      8. Congruent(a2, b, n) by some_intro(5, 7) [k]
+      end
+
+lemma Congruent_right(a, b, b2, n):
+  given 1: b = b2
+  given 2: Congruent(a, b, n)
+  prove: Congruent(a, b2, n)
+  proof:
+    3. Congruent(a, b2, n) by some_elim(2)
+      4. k in Z && b - a = n * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. b - a = n * k by and_elim_r(4)
+      7. b2 - a = n * k by eq_subst(1, 6)
+      8. Congruent(a, b2, n) by some_intro(5, 7) [k]
+      end
+
+def Congruent_pow_univ(tt) =
+  all x in Z: all y in Z: all w in Z:
+    Congruent(x, y, w) => Congruent(Pow(x, tt), Pow(y, tt), w)
+
+lemma Congruent_pow_univ_zero:
+  prove: Congruent_pow_univ(0)
+  proof:
+    1. all x in Z: all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, 0), Pow(y, 0), w) by all_intro
+      2. x in Z by intro
+      3. all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, 0), Pow(y, 0), w) by all_intro
+        4. y in Z by intro
+        5. all w in Z: Congruent(x, y, w) => Congruent(Pow(x, 0), Pow(y, 0), w) by all_intro
+          6. w in Z by intro
+          7. Congruent(x, y, w) => Congruent(Pow(x, 0), Pow(y, 0), w) by imply_intro
+            8. Congruent(x, y, w) by suppose
+            9. Pow(x, 0) = 1 by Pow_zero_at(a = x)
+            10. Pow(y, 0) = 1 by Pow_zero_at(a = y)
+            11. Congruent(1, 1, w) by Congruent_refl(a = 1, n = w)
+            12. 1 = Pow(x, 0) by Eq_symm(a = nth([Pow(x, 0)], 0), b = 1, 9)
+            13. Congruent(Pow(x, 0), 1, w) by Congruent_left(a = 1, a2 = nth([Pow(x, 0)], 0), b = 1, n = w, 12, 11)
+            14. 1 = Pow(y, 0) by Eq_symm(a = nth([Pow(y, 0)], 0), b = 1, 10)
+            15. Congruent(Pow(x, 0), Pow(y, 0), w) by Congruent_right(a = nth([Pow(x, 0)], 0), b = 1, b2 = nth([Pow(y, 0)], 0), n = w, 14, 13)
+            end
+          end
+        end
+      end
+    16. Congruent_pow_univ(0) by hypothesis(1)
+
+lemma Congruent_pow_univ_step:
+  prove: all n in Nonneg: Congruent_pow_univ(n) => Congruent_pow_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Congruent_pow_univ(n) => Congruent_pow_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Congruent_pow_univ(n) => Congruent_pow_univ(n + 1) by imply_intro
+        4. Congruent_pow_univ(n) by suppose
+        5. Congruent_pow_univ(n + 1) by all_intro
+          6. x in Z by intro
+          7. all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, n + 1), Pow(y, n + 1), w) by all_intro
+            8. y in Z by intro
+            9. all w in Z: Congruent(x, y, w) => Congruent(Pow(x, n + 1), Pow(y, n + 1), w) by all_intro
+              10. w in Z by intro
+              11. Congruent(x, y, w) => Congruent(Pow(x, n + 1), Pow(y, n + 1), w) by imply_intro
+                12. Congruent(x, y, w) by suppose
+                13. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+                14. all x in Z: all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, n), Pow(y, n), w) by hypothesis(4)
+                15. all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, n), Pow(y, n), w) by all_elim(14, 6) [x]
+                16. all w in Z: Congruent(x, y, w) => Congruent(Pow(x, n), Pow(y, n), w) by all_elim(15, 8) [y]
+                17. Congruent(x, y, w) => Congruent(Pow(x, n), Pow(y, n), w) by all_elim(16, 10) [w]
+                18. Congruent(Pow(x, n), Pow(y, n), w) by modus_ponens(12, 17)
+                19. Pow(x, n + 1) = x * Pow(x, n) by Pow_succ_at(a = x, k = n, 13)
+                20. Pow(y, n + 1) = y * Pow(y, n) by Pow_succ_at(a = y, k = n, 13)
+                21. Congruent(x * Pow(x, n), y * Pow(y, n), w) by Congruent_mul(12, 18, a = x, a2 = y, b = nth([Pow(x, n)], 0), b2 = nth([Pow(y, n)], 0), n = w)
+                22. x * Pow(x, n) = Pow(x, n + 1) by Eq_symm(a = nth([Pow(x, n + 1)], 0), b = nth([x * Pow(x, n)], 0), 19)
+                23. Congruent(Pow(x, n + 1), y * Pow(y, n), w) by Congruent_left(a = nth([x * Pow(x, n)], 0), a2 = nth([Pow(x, n + 1)], 0), b = nth([y * Pow(y, n)], 0), n = w, 22, 21)
+                24. y * Pow(y, n) = Pow(y, n + 1) by Eq_symm(a = nth([Pow(y, n + 1)], 0), b = nth([y * Pow(y, n)], 0), 20)
+                25. Congruent(Pow(x, n + 1), Pow(y, n + 1), w) by Congruent_right(a = nth([Pow(x, n + 1)], 0), b = nth([y * Pow(y, n)], 0), b2 = nth([Pow(y, n + 1)], 0), n = w, 24, 23)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Congruent_pow_at(x, y, n, t):
+  given 1: Congruent(x, y, n)
+  given 2: t in Nonneg
+  prove: Congruent(Pow(x, t), Pow(y, t), n)
+  proof:
+    3. Congruent_pow_univ(0) by Congruent_pow_univ_zero()
+    4. all n in Nonneg: Congruent_pow_univ(n) => Congruent_pow_univ(n + 1) by Congruent_pow_univ_step()
+    5. all n in Nonneg: Congruent_pow_univ(n) by Induction(3, 4, P = Congruent_pow_univ(n))
+    6. Congruent_pow_univ(t) by all_elim(5, 2) [t]
+    7. all x in Z: all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, t), Pow(y, t), w) by hypothesis(6)
+    8. x in Z by z_in
+    9. all y in Z: all w in Z: Congruent(x, y, w) => Congruent(Pow(x, t), Pow(y, t), w) by all_elim(7, 8) [x]
+    10. y in Z by z_in
+    11. all w in Z: Congruent(x, y, w) => Congruent(Pow(x, t), Pow(y, t), w) by all_elim(9, 10) [y]
+    12. n in Z by z_in
+    13. Congruent(x, y, n) => Congruent(Pow(x, t), Pow(y, t), n) by all_elim(11, 12) [n]
+    14. Congruent(Pow(x, t), Pow(y, t), n) by modus_ponens(1, 13)
+
+# A non-negative product has a non-negative factor at a positive one.
+lemma Nonneg_factor(m, u):
+  given 1: 0 < m
+  given 2: m * u in Nonneg
+  prove: u in Nonneg
+  proof:
+    3. m * u in Z && (0 < m * u || 0 = m * u) by comprehend_out(2)
+    4. m * u in Z by and_elim_l(3)
+    5. 0 < m * u || 0 = m * u by and_elim_r(3)
+    6. 0 < u || !(0 < u) by Excluded_middle(P = 0 < u, x = u)
+    7. 0 < u || 0 = u by or_elim(6)
+      8. 0 < u by suppose(6)
+      9. 0 < u || 0 = u by or_intro_l(8)
+      end
+      10. !(0 < u) by suppose(6)
+      11. u < 0 || u = 0 by arith(10)
+      12. 0 < u || 0 = u by or_elim(11)
+        13. u < 0 by suppose(11)
+        14. m * u < 0 by Product_neg(1, 13, a = m, b = u)
+        15. false by or_elim(5)
+          16. 0 < m * u by suppose(5)
+          17. false by ring(14, 16)
+          end
+          18. 0 = m * u by suppose(5)
+          19. false by ring(14, 18)
+          end
+        20. 0 < u || 0 = u by ex_falso(15)
+        end
+        21. u = 0 by suppose(11)
+        22. 0 = u by Eq_symm(a = u, b = 0, 21)
+        23. 0 < u || 0 = u by or_intro_r(22)
+        end
+      end
+    24. u in Z by z_in
+    25. u in Nonneg by comprehend_in(24, 7)
+
+# Distinct primes are coprime.
+lemma Prime_coprime(p, q):
+  given 1: 1 < p
+  given 2: Prime(p)
+  given 3: 1 < q
+  given 4: Prime(q)
+  given 5: !(p = q)
+  prove: Is_gcd(p, q, 1)
+  proof:
+    6. !(p = 0) by not_intro
+      7. p = 0 by suppose
+      8. false by arith(1, 7)
+      end
+    9. !(q = 0) by not_intro
+      10. q = 0 by suppose
+      11. false by arith(3, 10)
+      end
+    12. Irreducible(p) by Prime_imp_Irreducible(2, 6, p = p)
+    13. Irreducible(q) by Prime_imp_Irreducible(4, 9, p = q)
+    14. !(q = 1) && !(q = 0 - 1) && (all d in Z: Divides(d, q) => d = 1 || d = 0 - 1 || d = q || d = 0 - q) by hypothesis(13)
+    15. all d in Z: Divides(d, q) => d = 1 || d = 0 - 1 || d = q || d = 0 - q by and_elim_r(14)
+    16. !Divides(p, q) by not_intro
+      17. Divides(p, q) by suppose
+      18. p in Z by z_in
+      19. Divides(p, q) => (p = 1 || p = 0 - 1 || p = q || p = 0 - q) by all_elim(15, 18) [p]
+      20. p = 1 || p = 0 - 1 || p = q || p = 0 - q by modus_ponens(17, 19)
+      21. false by or_elim(20)
+        22. p = 1 || p = 0 - 1 || p = q by suppose(20)
+        23. false by or_elim(22)
+          24. p = 1 || p = 0 - 1 by suppose(22)
+          25. false by or_elim(24)
+            26. p = 1 by suppose(24)
+            27. false by arith(1, 26)
+            end
+            28. p = 0 - 1 by suppose(24)
+            29. false by arith(1, 28)
+            end
+          end
+          30. p = q by suppose(22)
+          31. false by not_elim(30, 5)
+          end
+        end
+        32. p = 0 - q by suppose(20)
+        33. false by ring(1, 3, 32)
+        end
+      end
+    34. Is_gcd(p, q, 1) by Irreducible_coprime(12, 16, p = p, b = q)
+
+# Multiplying a divisible value by a third term multiplies the divisor.
+lemma Divides_mul_shift(a, b, s):
+  given 1: Divides(a, s)
+  prove: Divides(a * b, b * s)
+  proof:
+    2. Divides(a * b, b * s) by some_elim(1)
+      3. k in Z && s = a * k by witness(1)
+      4. k in Z by and_elim_l(3)
+      5. s = a * k by and_elim_r(3)
+      6. b * s = b * (a * k) by Mul_cong_right(a = b, b = s, c = a * k, 5)
+      7. b * (a * k) = (a * b) * k by ring
+      8. b * s = (a * b) * k by Eq_trans(a = nth([b * s], 0), b = nth([b * (a * k)], 0), c = nth([(a * b) * k], 0), 6, 7)
+      9. Divides(a * b, b * s) by some_intro(4, 8) [k]
+      end
+
+# Two coprime divisors divide the product.
+lemma Divides_product(a, b, x):
+  given 1: Divides(a, x)
+  given 2: Divides(b, x)
+  given 3: Is_gcd(a, b, 1)
+  prove: Divides(a * b, x)
+  proof:
+    4. Divides(a * b, x) by some_elim(2)
+      5. s in Z && x = b * s by witness(2)
+      6. s in Z by and_elim_l(5)
+      7. x = b * s by and_elim_r(5)
+      8. Divides(a, b * s) by eq_subst(7, 1)
+      9. Divides(a, s) by Euclid(8, 3, a = a, b = b, c = s)
+      10. Divides(a * b, b * s) by Divides_mul_shift(a = a, b = b, s = s, 9)
+      11. Divides(a * b, x) by eq_subst(7, 10)
+      end
+
+# A prime's residue is its base when the exponent is one more than a multiple of `r - 1`.
+lemma Pow_mod_prime(a, r, d, e, u):
+  given 1: 1 < r
+  given 2: Prime(r)
+  given 3: u in Nonneg
+  given 4: r - 1 in Nonneg
+  given 5: d * e = 1 + (r - 1) * u
+  prove: Congruent(a, Pow(a, d * e), r)
+  proof:
+    6. (r - 1) * u in Nonneg by Product_nonneg(4, 3, a = r - 1, b = u)
+    7. 0 < (r - 1) * u || 0 = (r - 1) * u by Nonneg_self(k = (r - 1) * u, 6)
+    8. d * e = (r - 1) * u + 1 by ring(5)
+    9. Pow(a, (r - 1) * u + 1) = a * Pow(a, (r - 1) * u) by Pow_succ_at(a = a, k = (r - 1) * u, 7)
+    10. Pow(a, d * e) = a * Pow(a, (r - 1) * u) by eq_subst(8, 9)
+    11. Divides(r, a) || !Divides(r, a) by Divides_or_not(p = r, b = a)
+    12. Congruent(a, Pow(a, d * e), r) by or_elim(11)
+      13. Divides(r, a) by suppose(11)
+      14. Divides(r, a * Pow(a, (r - 1) * u)) by Divides_mul_right(dd = r, aa = a, bb = nth([Pow(a, (r - 1) * u)], 0), 13)
+      15. Divides(r, Pow(a, d * e)) by eq_subst(10, 14)
+      16. Congruent(Pow(a, d * e), 0, r) by Congruent_zero_of_divides(15, aa = nth([Pow(a, d * e)], 0), n0 = r)
+      17. Congruent(a, 0, r) by Congruent_zero_of_divides(13, aa = a, n0 = r)
+      18. Congruent(0, a, r) by Congruent_symm(17, a = a, b = 0, n = r)
+      19. Congruent(Pow(a, d * e), a, r) by Congruent_trans(16, 18, a = nth([Pow(a, d * e)], 0), b = 0, c = a, n = r)
+      20. Congruent(a, Pow(a, d * e), r) by Congruent_symm(19, a = nth([Pow(a, d * e)], 0), b = a, n = r)
+      end
+      21. !Divides(r, a) by suppose(11)
+      22. Congruent(Pow(a, r - 1), 1, r) by Fermat_unit(p = r, aa = a, 1, 2, 21)
+      23. Pow(a, (r - 1) * u) = Pow(Pow(a, r - 1), u) by Pow_mul(a = a, m = r - 1, j = u, 4, 3)
+      24. Congruent(Pow(Pow(a, r - 1), u), Pow(1, u), r) by Congruent_pow_at(x = nth([Pow(a, r - 1)], 0), y = 1, n = r, t = u, 22, 3)
+      25. Pow(1, u) = 1 by Pow_one(tt = u, 3)
+      26. Congruent(Pow(Pow(a, r - 1), u), 1, r) by eq_subst(25, 24)
+      27. Congruent(Pow(a, (r - 1) * u), 1, r) by eq_subst(23, 26)
+      28. Congruent(a, a, r) by Congruent_refl(a = a, n = r)
+      29. Congruent(a * Pow(a, (r - 1) * u), a * 1, r) by Congruent_mul(28, 27, a = a, a2 = a, b = nth([Pow(a, (r - 1) * u)], 0), b2 = 1, n = r)
+      30. a * 1 = a by Mul_1(x = a)
+      31. Congruent(Pow(a, d * e), a * 1, r) by eq_subst(10, 29)
+      32. Congruent(Pow(a, d * e), a, r) by eq_subst(30, 31)
+      33. Congruent(a, Pow(a, d * e), r) by Congruent_symm(32, a = nth([Pow(a, d * e)], 0), b = a, n = r)
+      end
+
+# `d * e = 1 + (r - 1) * u` with `u` non-negative, for each prime factor of the modulus.
+lemma Exponent_congruent(r, s, kk, d, e):
+  given 1: 1 < r
+  given 2: kk = (r - 1) * s
+  given 3: Congruent(d * e, 1, kk)
+  given 4: 0 < d
+  given 5: 0 < e
+  prove: some u in Z: d * e = 1 + (r - 1) * u && u in Nonneg
+  proof:
+    6. Divides(kk, 1 - d * e) by hypothesis(3)
+    7. s in Z by z_in
+    8. kk = (r - 1) * s by hypothesis(2)
+    9. Divides(r - 1, kk) by some_intro(7, 8) [s]
+    10. Divides(r - 1, 1 - d * e) by Divides_trans(9, 6, a = r - 1, b = kk, c = 1 - d * e)
+    11. Divides(r - 1, 0 - (1 - d * e)) by Divides_neg(10, a = r - 1, b = 1 - d * e)
+    12. d * e - 1 = 0 - (1 - d * e) by ring
+    13. Divides(r - 1, d * e - 1) by eq_subst(12, 11)
+    14. some u in Z: d * e = 1 + (r - 1) * u && u in Nonneg by some_elim(13)
+      15. u in Z && d * e - 1 = (r - 1) * u by witness(13)
+      16. u in Z by and_elim_l(15)
+      17. d * e - 1 = (r - 1) * u by and_elim_r(15)
+      18. 0 < d * e by Product_pos(4, 5, a = d, b = e)
+      19. 1 < d * e || 1 = d * e by Pos_ge_one(x = nth([d * e], 0), 18)
+      20. 0 < d * e - 1 || 0 = d * e - 1 by ring(19)
+      21. d * e - 1 in Z by z_in
+      22. d * e - 1 in Nonneg by comprehend_in(21, 20)
+      23. 0 < r - 1 by arith(1)
+      24. (r - 1) * u in Nonneg by eq_subst(17, 22)
+      25. u in Nonneg by Nonneg_factor(23, 24, m = r - 1, u = u)
+      26. d * e = 1 + (r - 1) * u by ring(17)
+      27. d * e = 1 + (r - 1) * u && u in Nonneg by and_intro(26, 25)
+      28. some u in Z: d * e = 1 + (r - 1) * u && u in Nonneg by some_intro(16, 27) [u]
+      end
+
+# RSA recovery: `Pow(Pow(a, e), d)` is `a` modulo `p * q`.
+lemma RSA(p, q, n, k, e, d, a, b):
+  given 1: 1 < p
+  given 2: 1 < q
+  given 3: !(p = q)
+  given 4: Prime(p)
+  given 5: Prime(q)
+  given 6: n = p * q
+  given 7: k = (p - 1) * (q - 1)
+  given 8: Is_gcd(e, k, 1)
+  given 9: Congruent(d * e, 1, k)
+  given 10: 0 < e
+  given 11: 0 < d
+  given 12: Congruent(b, Pow(a, e), n)
+  prove: Congruent(a, Pow(b, d), n)
+  proof:
+    13. 0 < p - 1 by arith(1)
+    14. 0 < q - 1 by arith(2)
+    15. p - 1 in Z by z_in
+    16. 0 < p - 1 || 0 = p - 1 by or_intro_l(13)
+    17. p - 1 in Nonneg by comprehend_in(15, 16)
+    18. q - 1 in Z by z_in
+    19. 0 < q - 1 || 0 = q - 1 by or_intro_l(14)
+    20. q - 1 in Nonneg by comprehend_in(18, 19)
+    21. e in Z by z_in
+    22. 0 < e || 0 = e by or_intro_l(10)
+    23. e in Nonneg by comprehend_in(21, 22)
+    24. d in Z by z_in
+    25. 0 < d || 0 = d by or_intro_l(11)
+    26. d in Nonneg by comprehend_in(24, 25)
+    27. some u in Z: d * e = 1 + (p - 1) * u && u in Nonneg by Exponent_congruent(r = p, s = q - 1, kk = k, d = d, e = e, 1, 7, 9, 11, 10)
+    28. Congruent(a, Pow(a, d * e), p) by some_elim(27)
+      29. u in Z && (d * e = 1 + (p - 1) * u && u in Nonneg) by witness(27)
+      30. d * e = 1 + (p - 1) * u && u in Nonneg by and_elim_r(29)
+      31. u in Nonneg by and_elim_r(30)
+      32. d * e = 1 + (p - 1) * u by and_elim_l(30)
+      33. Congruent(a, Pow(a, d * e), p) by Pow_mod_prime(a = a, r = p, d = d, e = e, u = u, 1, 4, 31, 17, 32)
+      end
+    34. (p - 1) * (q - 1) = (q - 1) * (p - 1) by ring
+    35. k = (q - 1) * (p - 1) by Eq_trans(a = k, b = nth([(p - 1) * (q - 1)], 0), c = nth([(q - 1) * (p - 1)], 0), 7, 34)
+    36. some u in Z: d * e = 1 + (q - 1) * u && u in Nonneg by Exponent_congruent(r = q, s = p - 1, kk = k, d = d, e = e, 2, 35, 9, 11, 10)
+    37. Congruent(a, Pow(a, d * e), q) by some_elim(36)
+      38. u in Z && (d * e = 1 + (q - 1) * u && u in Nonneg) by witness(36)
+      39. d * e = 1 + (q - 1) * u && u in Nonneg by and_elim_r(38)
+      40. u in Nonneg by and_elim_r(39)
+      41. d * e = 1 + (q - 1) * u by and_elim_l(39)
+      42. Congruent(a, Pow(a, d * e), q) by Pow_mod_prime(a = a, r = q, d = d, e = e, u = u, 2, 5, 40, 20, 41)
+      end
+    43. Divides(p, Pow(a, d * e) - a) by hypothesis(28)
+    44. Divides(q, Pow(a, d * e) - a) by hypothesis(37)
+    45. Is_gcd(p, q, 1) by Prime_coprime(p = p, q = q, 1, 4, 2, 5, 3)
+    46. Divides(p * q, Pow(a, d * e) - a) by Divides_product(a = p, b = q, x = Pow(a, d * e) - a, 43, 44, 45)
+    47. Congruent(a, Pow(a, d * e), n) by eq_subst(6, 46)
+    48. Congruent(Pow(b, d), Pow(Pow(a, e), d), n) by Congruent_pow_at(x = b, y = nth([Pow(a, e)], 0), n = n, t = d, 12, 26)
+    49. Pow(a, e * d) = Pow(Pow(a, e), d) by Pow_mul(a = a, m = e, j = d, 23, 26)
+    50. d * e = e * d by ring
+    51. Pow(a, d * e) = Pow(a, e * d) by Pow_exp(50, a = a, k = d * e, j = e * d)
+    52. Pow(a, d * e) = Pow(Pow(a, e), d) by Eq_trans(a = nth([Pow(a, d * e)], 0), b = nth([Pow(a, e * d)], 0), c = nth([Pow(Pow(a, e), d)], 0), 51, 49)
+    53. Congruent(a, Pow(Pow(a, e), d), n) by eq_subst(52, 47)
+    54. Congruent(Pow(Pow(a, e), d), Pow(b, d), n) by Congruent_symm(48, a = nth([Pow(b, d)], 0), b = nth([Pow(Pow(a, e), d)], 0), n = n)
+    55. Congruent(a, Pow(b, d), n) by Congruent_trans(53, 54, a = a, b = nth([Pow(Pow(a, e), d)], 0), c = nth([Pow(b, d)], 0), n = n)
