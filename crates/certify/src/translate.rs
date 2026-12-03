@@ -275,7 +275,10 @@ impl<'a> Ctx<'a> {
                 };
                 format!(
                     "(List.cons {} {})",
-                    self.term(head, &element)?,
+                    match &**head {
+                        Term::Apply(..) => format!("({})", self.term(head, &element)?),
+                        _ => self.term(head, &element)?,
+                    },
                     self.term(tail, &at)?
                 )
             }
@@ -1358,5 +1361,16 @@ mod tests {
             "∀ xs : List ℤ, True"
         );
         assert_eq!(text(&member, &[("xs", seq(int()))]), "True");
+    }
+
+    /// A list element that is a symbol's application is parenthesized: without the parentheses
+    /// `List.cons f x ...` applies `f` to the rest of the list instead of consing `f(x)`.
+    #[test]
+    fn an_applied_element_of_a_list_is_parenthesized() {
+        let one = || Term::Cons(f(var("x")).boxed(), Term::Nil.boxed());
+        assert_eq!(
+            text(&eq(one(), one()), &[("x", int())]),
+            "(List.cons (f x) ([] : List ℤ)) = (List.cons (f x) ([] : List ℤ))"
+        );
     }
 }

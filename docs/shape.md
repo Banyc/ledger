@@ -426,6 +426,26 @@ no ledger `axiom` is added; `Exponent_formula` in `std/int/factorization.ledger`
 finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
 `Min`/`Max` corollaries.
 
+#### Group powers
+
+`std/algebra/power.ledger` declares one more structural symbol, backed by the pin:
+`symbol PowG : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Set Int from:
+lean:Test.Seq.powG`. `PowG(A, O, e, g, k)` is the left-associated product of `k` copies of `g`
+under `O`, read inside the carrier `A`, and `e` at `k <= 0`. The carrier is the first argument
+because the step is `Classical.choose` over the triples whose result lies in `A`: an unbounded
+choice pins no member, so no membership law could be read back and no group statement reached. The
+five `source:` clauses are that recursion and nothing else — `PowG_zero`, `PowG_nonpos`,
+`PowG_succ_eq`, `PowG_exp` and `PowG_succ_mem_op` — and none names a group, a subgroup, a coset or a
+divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved here: `Op_total` names the
+unique product inside `A` and the step law reads it back, so a group step is a ledger theorem and
+not a Lean import. `Order_of_element(A, O, e, g, m)` is the predicate the layer states: `m`
+positive, `m` copies of `g` the identity, and no smaller positive exponent one. Reaching
+`Group_pow_order` from it needs two structural facts the pin does not have: a sequence of powers
+`[e, g, g^2, ...]` with its length and `nth` laws, and the finite pigeonhole law on `Seq`, which
+together give an exponent with `PowG(..., d) = e` and then `Card` for the cyclic subgroup. Neither
+is a group fact, and neither is added here; the layer states the order predicate and the step laws,
+and states nothing about `PowG(..., n)` at the group's order.
+
 #### Sequence induction
 
 The rule `seq_induction` is: from `P(nil)` and

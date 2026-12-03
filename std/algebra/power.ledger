@@ -1,0 +1,253 @@
+# The powers of one element. `PowG(A, O, e, g, k)` is the left-associated product of `k` copies of
+# `g` under the relation `O`, with `e` at every `k <= 0`. The carrier `A` names where each product is
+# read: the step is `Classical.choose` over the triples of `O` whose result lies in `A`, so the
+# primitive is total and no axiom is added.
+#
+# The five `source: lean` clauses below are the primitive's recursion, and they mention `Set`
+# membership and integer arithmetic alone. Every group statement is proved here and cites no Lean
+# theorem: a group fact carried as a Lean import would put the group axioms in the trusted base.
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::coset::Group_total;
+use crate::algebra::coset::Group_e_in;
+use crate::int::induction::Nonneg;
+
+symbol PowG : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Set Int from: lean:Test.Seq.powG
+
+# Zero copies are the identity.
+lemma PowG_zero:
+  prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+    all e in power_set(Z): all g in power_set(Z): PowG(A, O, e, g, 0) = e
+  source: lean:Test.Seq.PowG_zero
+
+# No copies at a non-positive exponent: the primitive is total there and reads `e`.
+lemma PowG_nonpos:
+  prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+    all e in power_set(Z): all g in power_set(Z): all k in Z:
+    !(0 < k) => PowG(A, O, e, g, k) = e
+  source: lean:Test.Seq.PowG_nonpos
+
+# The step reads the product of `k` copies and `g` inside `A`: a product in `A` that is unique among
+# `A`'s members is the value at `k + 1`.
+lemma PowG_succ_eq:
+  prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+    all e in power_set(Z): all g in power_set(Z): all k in Z:
+    (0 < k || 0 = k) =>
+    (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) =>
+    (all u in A: all w in A:
+      Is_op(O, PowG(A, O, e, g, k), g, u) =>
+      Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) =>
+    (all z in A:
+      Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z)
+  source: lean:Test.Seq.PowG_succ_eq
+
+# Two equal exponents name one term. The kernel's `eq_subst` rewrites every occurrence of a term, so
+# a step that moves one exponent and not its neighbour cites this law instead of substituting.
+lemma PowG_exp:
+  prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+    all e in power_set(Z): all g in power_set(Z): all k in Z: all j in Z:
+    k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j)
+  source: lean:Test.Seq.PowG_exp
+
+# Every set of sets is a subset of the universe of sets.
+lemma Carrier_in_power(A):
+  prove: A in power_set(power_set(Z))
+  proof:
+    1. all x in A: x in power_set(Z) by all_intro
+      2. x in A by intro
+      3. all y in x: y in Z by all_intro
+        4. y in x by intro
+        5. y in Z by z_in
+        end
+      6. x in power_set(Z) by power_set_in(3)
+      end
+    7. A in power_set(power_set(Z)) by power_set_in(1)
+
+# Every set of integers is a subset of `Z`.
+lemma Set_in_power(x):
+  prove: x in power_set(Z)
+  proof:
+    1. all y in x: y in Z by all_intro
+      2. y in x by intro
+      3. y in Z by z_in
+      end
+    4. x in power_set(Z) by power_set_in(1)
+
+# Every relation on sequences is a subset of the universe of sequences.
+lemma Op_in_power(O):
+  prove: O in power_set(Seq (Set Int))
+  proof:
+    1. all p in O: p in Seq (Set Int) by all_intro
+      2. p in O by intro
+      3. p in Seq (Set Int) by z_in
+      end
+    4. O in power_set(Seq (Set Int)) by power_set_in(1)
+
+# The zero law at the parameters a group proof carries.
+lemma PowG_zero_at(A, O, e, g):
+  prove: PowG(A, O, e, g, 0) = e
+  proof:
+    1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): PowG(A, O, e, g, 0) = e by PowG_zero()
+    2. A in power_set(power_set(Z)) by Carrier_in_power()
+    3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): PowG(A, O, e, g, 0) = e by all_elim(1, 2) [A]
+    4. O in power_set(Seq (Set Int)) by Op_in_power()
+    5. all e in power_set(Z): all g in power_set(Z): PowG(A, O, e, g, 0) = e by all_elim(3, 4) [O]
+    6. e in power_set(Z) by Set_in_power(x = e)
+    7. all g in power_set(Z): PowG(A, O, e, g, 0) = e by all_elim(5, 6) [e]
+    8. g in power_set(Z) by Set_in_power(x = g)
+    9. PowG(A, O, e, g, 0) = e by all_elim(7, 8) [g]
+
+# The non-positive law at the parameters a group proof carries.
+lemma PowG_nonpos_at(A, O, e, g, k):
+  given 1: !(0 < k)
+  prove: PowG(A, O, e, g, k) = e
+  proof:
+    2. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: !(0 < k) => PowG(A, O, e, g, k) = e by PowG_nonpos()
+    3. A in power_set(power_set(Z)) by Carrier_in_power()
+    4. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: !(0 < k) => PowG(A, O, e, g, k) = e by all_elim(2, 3) [A]
+    5. O in power_set(Seq (Set Int)) by Op_in_power()
+    6. all e in power_set(Z): all g in power_set(Z): all k in Z: !(0 < k) => PowG(A, O, e, g, k) = e by all_elim(4, 5) [O]
+    7. e in power_set(Z) by Set_in_power(x = e)
+    8. all g in power_set(Z): all k in Z: !(0 < k) => PowG(A, O, e, g, k) = e by all_elim(6, 7) [e]
+    9. g in power_set(Z) by Set_in_power(x = g)
+    10. all k in Z: !(0 < k) => PowG(A, O, e, g, k) = e by all_elim(8, 9) [g]
+    11. k in Z by z_in
+    12. !(0 < k) => PowG(A, O, e, g, k) = e by all_elim(10, 11) [k]
+    13. PowG(A, O, e, g, k) = e by modus_ponens(1, 12)
+
+# The successor law at the parameters a group proof carries: the product inside `A` that is unique
+# among `A`'s members is the value at `k + 1`.
+lemma PowG_step_eq(A, O, e, g, k, z):
+  given 1: 0 < k || 0 = k
+  given 2: some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)
+  given 3: all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w
+  given 4: z in A
+  given 5: Is_op(O, PowG(A, O, e, g, k), g, z)
+  prove: PowG(A, O, e, g, k + 1) = z
+  proof:
+    6. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by PowG_succ_eq()
+    7. A in power_set(power_set(Z)) by Carrier_in_power()
+    8. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by all_elim(6, 7) [A]
+    9. O in power_set(Seq (Set Int)) by Op_in_power()
+    10. all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by all_elim(8, 9) [O]
+    11. e in power_set(Z) by Set_in_power(x = e)
+    12. all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by all_elim(10, 11) [e]
+    13. g in power_set(Z) by Set_in_power(x = g)
+    14. all k in Z: (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by all_elim(12, 13) [g]
+    15. k in Z by z_in
+    16. (0 < k || 0 = k) => (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by all_elim(14, 15) [k]
+    17. (some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)) => (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by modus_ponens(1, 16)
+    18. (all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w) => (all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z) by modus_ponens(2, 17)
+    19. all z in A: Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z by modus_ponens(3, 18)
+    20. Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z by all_elim(19, 4) [z]
+    21. PowG(A, O, e, g, k + 1) = z by modus_ponens(5, 20)
+
+# The exponent law at the parameters a group proof carries.
+lemma PowG_exp_at(A, O, e, g, k, j):
+  given 1: k = j
+  prove: PowG(A, O, e, g, k) = PowG(A, O, e, g, j)
+  proof:
+    2. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by PowG_exp()
+    3. A in power_set(power_set(Z)) by Carrier_in_power()
+    4. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(2, 3) [A]
+    5. O in power_set(Seq (Set Int)) by Op_in_power()
+    6. all e in power_set(Z): all g in power_set(Z): all k in Z: all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(4, 5) [O]
+    7. e in power_set(Z) by Set_in_power(x = e)
+    8. all g in power_set(Z): all k in Z: all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(6, 7) [e]
+    9. g in power_set(Z) by Set_in_power(x = g)
+    10. all k in Z: all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(8, 9) [g]
+    11. k in Z by z_in
+    12. all j in Z: k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(10, 11) [k]
+    13. j in Z by z_in
+    14. k = j => PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by all_elim(12, 13) [j]
+    15. PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by modus_ponens(1, 14)
+
+# A non-negative index stays non-negative one step on.
+lemma Nonneg_succ(k):
+  given 1: k in Nonneg
+  prove: k + 1 in Nonneg
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. k in Z by and_elim_l(2)
+    4. 0 < k || 0 = k by and_elim_r(2)
+    5. k + 1 in Z by z_in
+    6. 0 < k + 1 || 0 = k + 1 by or_elim(4)
+      7. 0 < k by suppose(4)
+      8. 0 < k + 1 by ring(7)
+      9. 0 < k + 1 || 0 = k + 1 by or_intro_l(8)
+      end
+      10. 0 = k by suppose(4)
+      11. 0 < k + 1 by ring(10)
+      12. 0 < k + 1 || 0 = k + 1 by or_intro_l(11)
+      end
+    13. k + 1 in Nonneg by comprehend_in(5, 6)
+
+# A non-negative index is non-negative after one more.
+lemma Nonneg_self(k):
+  given 1: k in Nonneg
+  prove: 0 < k || 0 = k
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. 0 < k || 0 = k by and_elim_r(2)
+# The step's value is a product inside the carrier: the chosen triple lies in `O` and the value in
+# `A`. This is the recursion's membership and functionality law, with no group notion in it.
+lemma PowG_succ_mem_op:
+  prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+    all e in power_set(Z): all g in power_set(Z): all k in Z:
+    (0 < k || 0 = k) =>
+    (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) =>
+    (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A)
+  source: lean:Test.Seq.PowG_succ_mem_op
+
+# The membership law at the parameters a group proof carries.
+lemma PowG_step_at(A, O, e, g, k):
+  given 1: 0 < k || 0 = k
+  given 2: some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)
+  prove: Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A
+  proof:
+    3. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by PowG_succ_mem_op()
+    4. A in power_set(power_set(Z)) by Carrier_in_power()
+    5. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by all_elim(3, 4) [A]
+    6. O in power_set(Seq (Set Int)) by Op_in_power()
+    7. all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by all_elim(5, 6) [O]
+    8. e in power_set(Z) by Set_in_power(x = e)
+    9. all g in power_set(Z): all k in Z: (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by all_elim(7, 8) [e]
+    10. g in power_set(Z) by Set_in_power(x = g)
+    11. all k in Z: (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by all_elim(9, 10) [g]
+    12. k in Z by z_in
+    13. (0 < k || 0 = k) => (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by all_elim(11, 12) [k]
+    14. (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by modus_ponens(1, 13)
+    15. Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A by modus_ponens(2, 14)
+
+# The product at `k + 1` when `k` copies already lie in the carrier: `Op_total` names one product
+# inside `A`, and the step law reads it back.
+lemma PowG_succ_at(A, O, e, g, k):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: k in Nonneg
+  given 4: PowG(A, O, e, g, k) in A
+  prove: Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A
+  proof:
+    5. 0 < k || 0 = k by Nonneg_self(k = k, 3)
+    6. Op_total(A, O) by Group_total(1)
+    7. all y in A: some z in A: Is_op(O, PowG(A, O, e, g, k), y, z) && (all w in A: Is_op(O, PowG(A, O, e, g, k), y, w) => w = z) by all_elim(6, 4) [PowG(A, O, e, g, k)]
+    8. some z in A: Is_op(O, PowG(A, O, e, g, k), g, z) && (all w in A: Is_op(O, PowG(A, O, e, g, k), g, w) => w = z) by all_elim(7, 2) [g]
+    9. Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A by some_elim(8)
+      10. z in A && (Is_op(O, PowG(A, O, e, g, k), g, z) && (all w in A: Is_op(O, PowG(A, O, e, g, k), g, w) => w = z)) by witness(8)
+      11. Is_op(O, PowG(A, O, e, g, k), g, z) && (all w in A: Is_op(O, PowG(A, O, e, g, k), g, w) => w = z) by and_elim_r(10)
+      12. Is_op(O, PowG(A, O, e, g, k), g, z) by and_elim_l(11)
+      13. z in A by and_elim_l(10)
+      14. some z in A: Is_op(O, PowG(A, O, e, g, k), g, z) by some_intro(13, 12) [z]
+      15. Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A by PowG_step_at(5, 14)
+    end
+
+# The order of an element: `m` positive, `m` copies of `g` the identity, and no smaller positive
+# exponent one. A least positive exponent is unique when it exists, so the predicate is the order.
+def Order_of_element(A, O, e, g, m) =
+  0 < m &&
+  PowG(A, O, e, g, m) = e &&
+  (all k in Z: 0 < k => k < m => !(PowG(A, O, e, g, k) = e))

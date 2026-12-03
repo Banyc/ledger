@@ -3,3 +3,4 @@ mod coset;
 mod ring;
 mod finite;
 mod cyclic;
+mod power;

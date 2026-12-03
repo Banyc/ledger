@@ -885,6 +885,13 @@ mod tests {
             from: None,
         })
         .expect("the predicate is new");
+        env.declare_symbol(&ast::Symbol {
+            name: "f".to_owned(),
+            arguments: vec![SortName::Int],
+            result: SortName::Int,
+            from: None,
+        })
+        .expect("the symbol is new");
         let mut sorts = Sorts::default();
         let mut signatures = Signatures::default();
         structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures)
@@ -999,6 +1006,48 @@ mod tests {
             text.contains("exact h1 (List.cons (1 : ℤ) ([] : List ℤ))"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn an_all_elim_witness_that_is_an_application_is_parenthesized() {
+        let applied = || Term::Apply("f".to_owned(), vec![Term::Var("x".to_owned())]);
+        let universal = Formula::All(ast::Bind {
+            var: "y".to_owned(),
+            set: Term::Ints,
+            body: equals(Term::Var("y".to_owned()), Term::Var("y".to_owned())).boxed(),
+        });
+        let membership = Formula::Atom(Atom::In(applied(), Term::Ints));
+        let instance = equals(applied(), applied());
+        let lemma = Lemma {
+            name: "An_application_is_an_atomic_witness".to_owned(),
+            params: vec![ast::Param::Value("x".to_owned())],
+            given: vec![
+                Given {
+                    number: 1,
+                    formula: universal,
+                },
+                Given {
+                    number: 2,
+                    formula: membership,
+                },
+            ],
+            prove: instance.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 3,
+                    statement: instance,
+                    justification: Justification::Rule {
+                        rule: Rule::AllElim,
+                        refs: vec![ast::Ref::Given(1), ast::Ref::Given(2)],
+                        terms: vec![applied()],
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(text.contains("exact h1 (f x) h2"), "{text}");
     }
 
     /// The one place the sequence operations are defined: `nth` takes the ledger's `ℤ` index and is

@@ -89,6 +89,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring.ledger: 10 checked",
         "std/algebra/finite.ledger: 30 checked",
         "std/algebra/cyclic.ledger: 14 checked",
+        "std/algebra/power.ledger: 18 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");

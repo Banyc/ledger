@@ -1096,7 +1096,11 @@ impl Walk<'_> {
             .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))?;
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
         ctx.qualify(self.named);
-        ctx.term(term, &sort)
+        let rendered = ctx.term(term, &sort)?;
+        Ok(match term {
+            Term::Apply(..) => format!("({rendered})"),
+            _ => rendered,
+        })
     }
 
     fn play(
