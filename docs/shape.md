@@ -405,8 +405,8 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Card(Seq (Set Int), Classes(n), n)` for `0 < n`, which is the literal `|Z/nZ| = n` stated rather
 than assumed. There is no `card` term, no new sort, and no axiom.
 
-The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition` and
-`Card_subsets`, each stated over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
+The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition`,
+`Card_subsets` and `Card_remove`, each stated over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
 disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
@@ -415,9 +415,10 @@ the two counts of `Card` without naming an enumeration; `Pigeonhole` repeats one
 increasing indices when `n + 1` entries lie in a set counted `n`, and `Length_nonneg_set` is
 `length(xs) >= 0` over `Seq (Set Int)`. `Card_subsets` is the count of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
-enumerates it from `B`'s own finite set. None names a group, a subgroup, a coset, an operation, an
-identity, a divisor or an order: each is `List` recursion over `Ledger.nth`, and they are the
-structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
+enumerates it from `B`'s own finite set. `Card_remove` drops one entry: an enumeration of `D` read
+at an index that reads `x` enumerates `D` without `x` at that index skipped, and its count is `n - 1`.
+None names a group, a subgroup, a coset, an operation, an identity, a divisor or an order: each is
+`List` recursion over `Ledger.nth`, and they are the structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
 `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets` as the
 partition and `Coset_order` as the block size.
 
@@ -427,8 +428,10 @@ partition and `Coset_order` as the block size.
 pin: `symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow`, `Min` from `Test.Seq.imin`, and `Max`
 from `Test.Seq.imax`. `Pow` is total at every integer exponent — `a ^ k` at `k >= 0` and `1` below
 it — so `Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a
-sequence's occurrences of `p` through `Card`. The pin's `pow`, `imin` and `imax` are definitions, so
-no ledger `axiom` is added; `Exponent_formula` in `std/int/factorization.ledger` is the
+sequence's occurrences of `p` through `Card`. `Pow_zero` and `Pow_succ` are the symbol's recursion:
+`Pow(a, 0) = 1`, and `Pow(a, k + 1) = a * Pow(a, k)` at a non-negative `k`. Both are stated over
+integers and integer arithmetic alone, and neither names a group. The pin's `pow`, `imin` and `imax`
+are definitions, so no ledger `axiom` is added; `Exponent_formula` in `std/int/factorization.ledger` is the
 finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
 `Min`/`Max` corollaries.
 
@@ -474,6 +477,21 @@ enumeration to count the left cosets of `Powers`, `Powers_lagrange` reads `Lagra
 subgroup, and the quotient `n = d * q` with `PowG_mul` gives `PowG(A, O, e, g, n) = e`. The subgroup
 and the block set are named by a `some` of their own value before `Lagrange` cites them, because a
 symbol application is a term and not a value parameter.
+
+#### Fermat's little theorem
+
+`std/int/fermat.ledger` reads that layer. `Nonzero_classes(p)` is the class set with the class of
+zero removed, `Class_mul(p)` is class multiplication read off the triple's three indices, and
+`Group_on`'s five conjuncts are proved over those definitions rather than assumed: `Op_total` and
+`Op_assoc` rest on `Class_mul_agrees`, which is the representative-independence of the product,
+`Op_identity` on `1 * a = a`, and `Op_inverse` on `Prime_imp_field`. The order is `p - 1`:
+`Card_classes` counts the classes, and `Card_remove` drops the class of zero. `Group_pow_order` then
+gives `PowG(Nonzero_classes(p), ..., Class(a, p), p - 1) = Class(1, p)`, and `PowG_class_bridge`
+reads that power back as `Class(Pow(a, k), p)` by induction over the exponent, which is where
+`Pow_zero`, `Pow_succ` and `Not_divides_pow` are used. `Fermat_unit` turns the identity into
+`Congruent(Pow(a, p - 1), 1, p)` for a prime not dividing `a`, and `Fermat` splits `p | a` against
+`!Divides(p, a)` and multiplies by `a` in the second branch. No group law, order law, coset law or
+divisor law is imported for either congruence, and no statement of the theorem is assumed.
 
 #### Sequence induction
 

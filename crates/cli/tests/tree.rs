@@ -65,7 +65,7 @@ fn the_library_tree_checks() {
         "std/rational/mod.ledger: 9 checked",
         "std/seq/mod.ledger: 8 checked",
         "std/seq/perm.ledger: 5 checked",
-        "std/set/cardinality.ledger: 20 checked",
+        "std/set/cardinality.ledger: 22 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 32 checked",
         "std/set/image.ledger: 28 checked",
@@ -77,7 +77,7 @@ fn the_library_tree_checks() {
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 20 checked",
         "std/int/prime.ledger: 13 checked",
-        "std/int/valuation.ledger: 8 checked",
+        "std/int/valuation.ledger: 12 checked",
         "std/int/factorization.ledger: 72 checked",
         "std/int/order.ledger: 13 checked",
         "std/int/absolute.ledger: 11 checked",
@@ -90,6 +90,7 @@ fn the_library_tree_checks() {
         "std/algebra/finite.ledger: 30 checked",
         "std/algebra/cyclic.ledger: 14 checked",
         "std/algebra/power.ledger: 87 checked",
+        "std/int/fermat.ledger: 45 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
@@ -131,6 +132,13 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Cyclic_card"), "{text}");
     assert!(text.contains("ok   lemma Cyclic_order_divides"), "{text}");
     assert!(text.contains("ok   lemma Group_pow_order"), "{text}");
+    assert!(text.contains("ok   lemma Card_remove"), "{text}");
+    assert!(text.contains("ok   lemma Pow_zero"), "{text}");
+    assert!(text.contains("ok   lemma Pow_succ"), "{text}");
+    assert!(text.contains("ok   lemma Nonzero_classes_group"), "{text}");
+    assert!(text.contains("ok   lemma PowG_class_bridge"), "{text}");
+    assert!(text.contains("ok   lemma Fermat_unit"), "{text}");
+    assert!(text.contains("ok   lemma Fermat"), "{text}");
 }
 
 /// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no

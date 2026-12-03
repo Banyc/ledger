@@ -443,6 +443,21 @@ divisibility pair, and `Count` is the cardinality of the index set a sequence re
 /-- `pow a k` is `a ^ k` at `k ≥ 0` and `1` below, so the symbol is total. -/
 def pow (a k : Int) : Int := if 0 ≤ k then a ^ k.toNat else 1
 
+/-- Zero copies are `1`: the ledger's `Pow_zero`. -/
+theorem Pow_zero : ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) → pow a 0 = 1 := by
+  intro a _
+  simp [pow]
+
+/-- The successor law: at a non-negative exponent `Pow (a) (k + 1)` is `a * Pow a k`. -/
+theorem Pow_succ : ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) →
+    ∀ k : ℤ, k ∈ (Set.univ : Set ℤ) →
+      ((0 : ℤ) < k ∨ 0 = k) → pow a (k + 1) = a * pow a k := by
+  intro a _ k _ h
+  have hk : 0 ≤ k := by omega
+  have hk1 : 0 ≤ k + 1 := by omega
+  have hnat : (k + 1).toNat = k.toNat + 1 := by omega
+  simp only [pow, if_pos hk1, if_pos hk, hnat, pow_succ']
+
 /-- The least of two integers. -/
 def imin (a b : Int) : Int := if a ≤ b then a else b
 
@@ -1380,6 +1395,101 @@ theorem Card_subsets :
     · rw [nth_ofNat_eq_getElem ys i hi, hget]
   · intro k hk j hj hread
     exact nth_inj_of_nodup (Finset.nodup_toList hBfin.toFinset) rfl hk hj hread
+
+/-- Dropping the entry read at one index drops the count by one: the indices of `D`'s enumeration
+with that index skipped enumerate the set with that entry removed. -/
+theorem Card_remove :
+    ∀ D, D ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+      ∀ ys : List (Set ℤ),
+        ∀ n, n ∈ (Set.univ : Set ℤ) → ∀ k, k ∈ (Set.univ : Set ℤ) →
+          ∀ x, x ∈ 𝒫 (Set.univ : Set ℤ) →
+            Card_of D ys n → k ∈ Ledger.Range n → Ledger.nth ys k = x →
+              ∃ xs : List (Set ℤ), xs ∈ (Set.univ : Set (List (Set ℤ))) ∧
+                Card_of {C ∈ D | ¬(C = x)} xs (n - 1) := by
+  intro D _ ys n _ k _ x _ h hk hx
+  have hmem : ∀ t, t ∈ Ledger.Range n → Ledger.nth ys t ∈ D := h.1.1.2
+  have hcover : ∀ y, y ∈ D → ∃ t, t ∈ Ledger.Range n ∧ Ledger.nth ys t = y := h.1.2
+  have hdist : ∀ t, t ∈ Ledger.Range n → ∀ j, j ∈ Ledger.Range n →
+      Ledger.nth ys t = Ledger.nth ys j → t = j := h.2
+  have hk0 : 0 ≤ k := range_nonneg hk
+  have hkn : k < n := range_lt hk
+  have hn1 : 0 ≤ n - 1 := by omega
+  have hN : ((n - 1).toNat : ℤ) = n - 1 := Int.toNat_of_nonneg hn1
+  let skip : ℤ → ℤ := fun t => if t < k then t else t + 1
+  let unskip : ℤ → ℤ := fun t => if t < k then t else t - 1
+  let f : Fin (n - 1).toNat → Set ℤ := fun j => Ledger.nth ys (skip ((j : ℕ) : ℤ))
+  have skip_range : ∀ t, t ∈ Ledger.Range (n - 1) → skip t ∈ Ledger.Range n := by
+    intro t ht
+    have ht0 : 0 ≤ t := range_nonneg ht
+    have htlt : t < n - 1 := range_lt ht
+    simp only [skip, Ledger.Range, Set.mem_ofPred_eq, Set.mem_univ, true_and]
+    split_ifs with hcase <;> omega
+  have unskip_range : ∀ t, t ∈ Ledger.Range n → t ≠ k → unskip t ∈ Ledger.Range (n - 1) := by
+    intro t ht hne
+    have ht0 : 0 ≤ t := range_nonneg ht
+    have htlt : t < n := range_lt ht
+    simp only [unskip, Ledger.Range, Set.mem_ofPred_eq, Set.mem_univ, true_and]
+    split_ifs with hcase <;> omega
+  have skip_unskip : ∀ t, t ∈ Ledger.Range n → t ≠ k → skip (unskip t) = t := by
+    intro t ht hne
+    have ht0 : 0 ≤ t := range_nonneg ht
+    have htlt : t < n := range_lt ht
+    simp only [skip, unskip]
+    split_ifs with hcase1 hcase2 <;> omega
+  have read : ∀ t, t ∈ Ledger.Range (n - 1) →
+      Ledger.nth (List.ofFn f) t = Ledger.nth ys (skip t) := by
+    intro t ht
+    have ht0 : 0 ≤ t := range_nonneg ht
+    have htlt : t < n - 1 := range_lt ht
+    have htN : t.toNat < (List.ofFn f).length := by
+      rw [List.length_ofFn]
+      have hcast : (t.toNat : ℤ) < ((n - 1).toNat : ℤ) := by
+        rw [Int.toNat_of_nonneg ht0, hN]
+        exact htlt
+      exact_mod_cast hcast
+    have htN2 : t.toNat < (n - 1).toNat := by
+      have hcast : (t.toNat : ℤ) < ((n - 1).toNat : ℤ) := by
+        rw [Int.toNat_of_nonneg ht0, hN]
+        exact htlt
+      exact_mod_cast hcast
+    have h1 : Ledger.nth (List.ofFn f) t = (List.ofFn f)[t.toNat] := by
+      have hread := nth_ofNat_eq_getElem (List.ofFn f) t.toNat htN
+      rwa [ofNat_toNat ht0] at hread
+    have harg : (((⟨t.toNat, htN2⟩ : Fin (n - 1).toNat) : ℕ) : ℤ) = t := by
+      simp [Int.toNat_of_nonneg ht0]
+    rw [h1]
+    simp only [List.getElem_ofFn, f]
+    rw [harg]
+  refine ⟨List.ofFn f, Set.mem_univ _, ⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
+  · simp only [Ledger.length_eq, List.length_ofFn]
+    exact hN
+  · intro t ht
+    have hsk := skip_range t ht
+    have hne : skip t ≠ k := by
+      have ht0 : 0 ≤ t := range_nonneg ht
+      have htlt : t < n - 1 := range_lt ht
+      simp only [skip]
+      split_ifs with hcase <;> omega
+    rw [read t ht]
+    exact ⟨hmem _ hsk, fun heq => hne (hdist (skip t) hsk k hk (by rw [heq]; exact hx.symm))⟩
+  · intro y hy
+    obtain ⟨hyD, hyx⟩ := hy
+    obtain ⟨t, ht, hread⟩ := hcover y hyD
+    have hne : t ≠ k := by
+      intro heq
+      exact hyx (by rw [← hread, heq]; exact hx)
+    have hun := unskip_range t ht hne
+    refine ⟨unskip t, hun, ?_⟩
+    rw [read (unskip t) hun, skip_unskip t ht hne, hread]
+  · intro t1 ht1 t2 ht2 heq
+    have h1 := read t1 ht1
+    have h2 := read t2 ht2
+    rw [h1, h2] at heq
+    have heqskip := hdist (skip t1) (skip_range t1 ht1) (skip t2) (skip_range t2 ht2) heq
+    have ht1lt : t1 < n - 1 := range_lt ht1
+    have ht2lt : t2 < n - 1 := range_lt ht2
+    simp only [skip] at heqskip
+    split_ifs at heqskip <;> omega
 
 end Test.Seq
 

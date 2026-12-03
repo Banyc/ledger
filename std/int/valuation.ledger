@@ -17,7 +17,35 @@ symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
 symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
 symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
 
+# `Pow`'s recursion: no copies are `1`, and one more copy multiplies by `a` at a non-negative
+# exponent.
+lemma Pow_zero:
+  prove: all a in Z: Pow(a, 0) = 1
+  source: lean:Test.Seq.Pow_zero
+
+lemma Pow_succ:
+  prove: all a in Z: all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k)
+  source: lean:Test.Seq.Pow_succ
+
 def Valuation(p, n, e) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
+
+lemma Pow_zero_at(a):
+  prove: Pow(a, 0) = 1
+  proof:
+    1. all a in Z: Pow(a, 0) = 1 by Pow_zero()
+    2. a in Z by z_in
+    3. Pow(a, 0) = 1 by all_elim(1, 2) [a]
+
+lemma Pow_succ_at(a, k):
+  given 1: 0 < k || 0 = k
+  prove: Pow(a, k + 1) = a * Pow(a, k)
+  proof:
+    2. all a in Z: all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by Pow_succ()
+    3. a in Z by z_in
+    4. all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by all_elim(2, 3) [a]
+    5. k in Z by z_in
+    6. (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by all_elim(4, 5) [k]
+    7. Pow(a, k + 1) = a * Pow(a, k) by modus_ponens(1, 6)
 
 def Count(xs, p, c) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
 

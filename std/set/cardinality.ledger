@@ -246,3 +246,34 @@ lemma Pigeonhole:
 lemma Length_nonneg_set:
   prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
   source: lean:Test.Seq.Length_nonneg_set
+
+# Dropping an enumerated entry drops the count by one. The pin removes the entry the enumeration
+# reads at an index, names that entry by its own parameter, and keeps `List` construction and `nth`
+# alone: it names no set, operation or group. The enumeration it hands back is bound as `xs`, the
+# binder `Card` uses, so a caller reads the result as a `Card`.
+lemma Card_remove:
+  prove: all D in power_set(power_set(Z)): all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z):
+    Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+    some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1)
+  source: lean:Test.Seq.Card_remove
+
+lemma Card_remove_at(D, ys, n, k, xx):
+  given 1: Card_of(D, ys, n)
+  given 2: k in Range(n)
+  given 3: nth(ys, k) = xx
+  prove: some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1)
+  proof:
+    4. all D in power_set(power_set(Z)): all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by Card_remove()
+    5. D in power_set(power_set(Z)) by z_in
+    6. all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(4, 5) [D]
+    7. ys in Seq (Set Int) by z_in
+    8. all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(6, 7) [ys]
+    9. n in Z by z_in
+    10. all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(8, 9) [n]
+    11. k in Z by z_in
+    12. all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(10, 11) [k]
+    13. xx in power_set(Z) by z_in
+    14. Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(12, 13) [xx]
+    15. k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(1, 14)
+    16. nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(2, 15)
+    17. some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(3, 16)

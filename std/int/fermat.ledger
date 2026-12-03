@@ -1,0 +1,908 @@
+# Fermat's little theorem, from the finite-group layer. The nonzero residue classes modulo a prime
+# are a group under class multiplication; its order is `p - 1`; `Group_pow_order` gives the identity
+# at that exponent; and the bridge from `PowG` to the integer `Pow` turns the identity into the
+# congruence. The group, its order and the bridge are proved here, and Fermat's little theorem is not
+# assumed anywhere.
+#
+# Two writing conventions this file keeps. A free name carries a second letter: `Class`, `Classes`,
+# `Class_mul`, `Range`, `Divides`, `Congruent` and `Card_of` bind `a`, `b`, `k`, `t`, `u`, `v`, `x`,
+# `y`, `z`, `w` and `j` in their own bodies, and a free name one of those bodies binds is renamed
+# wherever the body is unfolded. A citation's argument is a variable or a term, and a call written
+# where an argument goes reads as a statement, so an argument that is itself an application is
+# written `nth([T], 0)`: the primitive `nth` law reads it back as `T`.
+use crate::algebra::finite::Finite_group_on;
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::group::Op_total;
+use crate::algebra::coset::Group_total;
+use crate::algebra::power::Group_pow_order;
+use crate::algebra::power::PowG;
+use crate::algebra::power::PowG_succ_at;
+use crate::algebra::power::PowG_step_eq;
+use crate::algebra::power::PowG_zero_at;
+use crate::algebra::power::Nonneg_self;
+use crate::algebra::power::Nonneg_succ;
+use crate::int::divisibility::Divides_combination;
+use crate::int::gcd::Divides;
+use crate::int::induction::Induction;
+use crate::int::induction::Nonneg;
+use crate::int::modular::Class;
+use crate::int::modular::Class_eq_congruent;
+use crate::int::modular::Congruent;
+use crate::int::modular::Congruent_class_eq;
+use crate::int::modular::Congruent_mul;
+use crate::int::modular::Congruent_refl;
+use crate::int::modular::Congruent_symm;
+use crate::int::modular::Congruent_trans;
+use crate::int::modular::Range;
+use crate::int::order::Divides_one;
+use crate::int::prime::Divides_or_not;
+use crate::int::prime::Prime;
+use crate::int::residue::Is_field;
+use crate::int::residue::Is_unit;
+use crate::int::residue::Prime_imp_field;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_succ_at;
+use crate::int::valuation::Pow_zero_at;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_classes;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_remove_at;
+use crate::set::cardinality::Classes;
+
+# The nonzero residue classes modulo `p`: the class set with the class of zero removed.
+def Nonzero_classes(p) = {C in Classes(p): !(C = Class(0, p))}
+
+# Class multiplication: a triple reads its three components at their fixed indices, so its members
+# are the terms they are written as and no sequence equality has to be unfolded.
+def Class_mul(p) =
+  {t in Seq (Set Int):
+    some u in Z: some v in Z:
+      nth(t, 0) = Class(u, p) && nth(t, 1) = Class(v, p) && nth(t, 2) = Class(u * v, p)}
+
+lemma Class_in_power(a, n):
+  prove: Class(a, n) in power_set(Z)
+  proof:
+    1. all b in Class(a, n): b in Z by all_intro
+      2. b in Class(a, n) by intro
+      3. b in Z && Congruent(a, b, n) by comprehend_out(2)
+      4. b in Z by and_elim_l(3)
+      end
+    5. Class(a, n) in power_set(Z) by power_set_in(1)
+
+lemma Class_in_classes(aa, n0):
+  prove: Class(aa, n0) in Classes(n0)
+  proof:
+    1. Class(aa, n0) in power_set(Z) by Class_in_power(a = aa, n = n0)
+    2. aa in Z by z_in
+    3. Class(aa, n0) = Class(aa, n0) by eq_refl
+    4. some a in Z: Class(aa, n0) = Class(a, n0) by some_intro(2, 3) [aa]
+    5. Class(aa, n0) in Classes(n0) by comprehend_in(1, 4)
+
+lemma Classes_rep(x0, p):
+  given 1: x0 in Classes(p)
+  prove: some a in Z: x0 = Class(a, p)
+  proof:
+    2. x0 in power_set(Z) && (some a in Z: x0 = Class(a, p)) by comprehend_out(1)
+    3. some a in Z: x0 = Class(a, p) by and_elim_r(2)
+
+lemma Divides_of_congruent_zero(aa, n0):
+  given 1: Congruent(aa, 0, n0)
+  prove: Divides(n0, aa)
+  proof:
+    2. some k in Z: 0 - aa = n0 * k by hypothesis(1)
+    3. Divides(n0, aa) by some_elim(2)
+      4. k in Z && 0 - aa = n0 * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. 0 - aa = n0 * k by and_elim_r(4)
+      7. 0 - k in Z by z_in
+      8. aa = n0 * (0 - k) by ring(6)
+      9. Divides(n0, aa) by some_intro(7, 8) [0 - k]
+      end
+
+lemma Congruent_zero_of_divides(aa, n0):
+  given 1: Divides(n0, aa)
+  prove: Congruent(aa, 0, n0)
+  proof:
+    2. some k in Z: aa = n0 * k by hypothesis(1)
+    3. Congruent(aa, 0, n0) by some_elim(2)
+      4. k in Z && aa = n0 * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. aa = n0 * k by and_elim_r(4)
+      7. 0 - k in Z by z_in
+      8. 0 - aa = n0 * (0 - k) by ring(6)
+      9. Congruent(aa, 0, n0) by some_intro(7, 8) [0 - k]
+      end
+
+lemma Product_comm(xx, yy):
+  prove: xx * yy = yy * xx
+  proof:
+    1. xx * yy = yy * xx by ring
+
+lemma Product_assoc3(xx, yy, zz):
+  prove: (xx * yy) * zz = xx * (yy * zz)
+  proof:
+    1. (xx * yy) * zz = xx * (yy * zz) by ring
+
+lemma Eq_trans(aa, bb, cc):
+  given 1: aa = bb
+  given 2: bb = cc
+  prove: aa = cc
+  proof:
+    3. aa = cc by eq_subst(2, 1)
+
+lemma Class_zero_iff(aa, p):
+  prove: (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p))
+  proof:
+    1. Class(aa, p) = Class(0, p) => Divides(p, aa) by imply_intro
+      2. Class(aa, p) = Class(0, p) by suppose
+      3. Congruent(aa, 0, p) by Class_eq_congruent(2, a = aa, b = 0, n = p)
+      4. Divides(p, aa) by Divides_of_congruent_zero(3, aa = aa, n0 = p)
+      end
+    5. Divides(p, aa) => Class(aa, p) = Class(0, p) by imply_intro
+      6. Divides(p, aa) by suppose
+      7. Congruent(aa, 0, p) by Congruent_zero_of_divides(6, aa = aa, n0 = p)
+      8. Class(aa, p) = Class(0, p) by Congruent_class_eq(7, a = aa, b = 0, n = p)
+      end
+    9. (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p)) by and_intro(1, 5)
+
+lemma Class_zero_divides(aa, p):
+  given 1: Class(aa, p) = Class(0, p)
+  prove: Divides(p, aa)
+  proof:
+    2. (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p)) by Class_zero_iff(aa = aa, p = p)
+    3. Class(aa, p) = Class(0, p) => Divides(p, aa) by and_elim_l(2)
+    4. Divides(p, aa) by modus_ponens(1, 3)
+
+lemma Divides_class_zero(aa, p):
+  given 1: Divides(p, aa)
+  prove: Class(aa, p) = Class(0, p)
+  proof:
+    2. (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p)) by Class_zero_iff(aa = aa, p = p)
+    3. Divides(p, aa) => Class(aa, p) = Class(0, p) by and_elim_r(2)
+    4. Class(aa, p) = Class(0, p) by modus_ponens(1, 3)
+
+lemma Class_zero_not(p, aa):
+  given 1: !Divides(p, aa)
+  prove: !(Class(aa, p) = Class(0, p))
+  proof:
+    2. !(Class(aa, p) = Class(0, p)) by not_intro
+      3. Class(aa, p) = Class(0, p) by suppose
+      4. Divides(p, aa) by Class_zero_divides(3, aa = aa, p = p)
+      5. false by not_elim(4, 1)
+      end
+
+lemma Class_cong_of_eq(aa, bb, n0):
+  given 1: aa = bb
+  prove: Class(aa, n0) = Class(bb, n0)
+  proof:
+    2. bb - aa = n0 * 0 by ring(1)
+    3. 0 in Z by z_in
+    4. Congruent(aa, bb, n0) by some_intro(3, 2) [0]
+    5. Class(aa, n0) = Class(bb, n0) by Congruent_class_eq(4, a = aa, b = bb, n = n0)
+
+lemma Class_eq_symm(uu, vv, p):
+  given 1: Class(uu, p) = Class(vv, p)
+  prove: Class(vv, p) = Class(uu, p)
+  proof:
+    2. Congruent(uu, vv, p) by Class_eq_congruent(1, a = uu, b = vv, n = p)
+    3. Congruent(vv, uu, p) by Congruent_symm(2, a = uu, b = vv, n = p)
+    4. Class(vv, p) = Class(uu, p) by Congruent_class_eq(3, a = vv, b = uu, n = p)
+
+lemma Class_mul_cong(p, aa, cc, bb, dd):
+  given 1: Class(aa, p) = Class(cc, p)
+  given 2: Class(bb, p) = Class(dd, p)
+  prove: Class(aa * bb, p) = Class(cc * dd, p)
+  proof:
+    3. Congruent(aa, cc, p) by Class_eq_congruent(1, a = aa, b = cc, n = p)
+    4. Congruent(bb, dd, p) by Class_eq_congruent(2, a = bb, b = dd, n = p)
+    5. Congruent(aa * bb, cc * dd, p) by Congruent_mul(3, 4, a = aa, a2 = cc, b = bb, b2 = dd, n = p)
+    6. Class(aa * bb, p) = Class(cc * dd, p) by Congruent_class_eq(5, a = aa * bb, b = cc * dd, n = p)
+
+lemma Class_mul_triple(p, aa, bb):
+  prove: [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Class_mul(p)
+  proof:
+    1. aa in Z by z_in
+    2. bb in Z by z_in
+    3. nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 0) = Class(aa, p) by eq_refl
+    4. nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 1) = Class(bb, p) by eq_refl
+    5. nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 2) = Class(aa * bb, p) by eq_refl
+    6. nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 0) = Class(aa, p) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 1) = Class(bb, p) by and_intro(3, 4)
+    7. (nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 0) = Class(aa, p) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 1) = Class(bb, p)) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 2) = Class(aa * bb, p) by and_intro(6, 5)
+    8. some v in Z: (nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 0) = Class(aa, p) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 1) = Class(v, p)) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 2) = Class(aa * v, p) by some_intro(2, 7) [bb]
+    9. some u in Z: some v in Z: (nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 0) = Class(u, p) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 1) = Class(v, p)) && nth([Class(aa, p), Class(bb, p), Class(aa * bb, p)], 2) = Class(u * v, p) by some_intro(1, 8) [aa]
+    10. [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Seq (Set Int) by z_in
+    11. [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Class_mul(p) by comprehend_in(10, 9)
+
+lemma Class_mul_preimage(p, xx, yy, ww):
+  given 1: [xx, yy, ww] in Class_mul(p)
+  prove: some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p)
+  proof:
+    2. [xx, yy, ww] in Seq (Set Int) && (some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p)) by comprehend_out(1)
+    3. some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p) by and_elim_r(2)
+    4. some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by some_elim(3)
+      5. u in Z && (some v in Z: (nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p)) by witness(3)
+      6. u in Z by and_elim_l(5)
+      7. some v in Z: (nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p) by and_elim_r(5)
+      8. some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by some_elim(7)
+        9. v in Z && ((nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p)) by witness(7)
+        10. v in Z by and_elim_l(9)
+        11. (nth([xx, yy, ww], 0) = Class(u, p) && nth([xx, yy, ww], 1) = Class(v, p)) && nth([xx, yy, ww], 2) = Class(u * v, p) by and_elim_r(9)
+        12. xx = Class(u, p) && yy = Class(v, p) && ww = Class(u * v, p) by hypothesis(11)
+        13. some ss in Z: xx = Class(u, p) && yy = Class(ss, p) && ww = Class(u * ss, p) by some_intro(10, 12) [v]
+        14. some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by some_intro(6, 13) [u]
+        end
+      end
+
+lemma Is_op_class_mul(p, aa, bb, uu):
+  given 1: Class(aa * bb, p) = uu
+  prove: Is_op(Class_mul(p), Class(aa, p), Class(bb, p), uu)
+  proof:
+    2. [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Class_mul(p) by Class_mul_triple(p = p, aa = aa, bb = bb)
+    3. [Class(aa, p), Class(bb, p), uu] in Class_mul(p) by eq_subst(1, 2)
+    4. Is_op(Class_mul(p), Class(aa, p), Class(bb, p), uu) by hypothesis(3)
+
+lemma Class_mul_agrees(p, aa, bb, xx, yy, ww):
+  given 1: xx = Class(aa, p)
+  given 2: yy = Class(bb, p)
+  given 3: Is_op(Class_mul(p), xx, yy, ww)
+  prove: ww = Class(aa * bb, p)
+  proof:
+    4. [xx, yy, ww] in Class_mul(p) by hypothesis(3)
+    5. some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by Class_mul_preimage(p = p, xx = xx, yy = yy, ww = ww, 4)
+    6. ww = Class(aa * bb, p) by some_elim(5)
+      7. rr in Z && (some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p)) by witness(5)
+      8. some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by and_elim_r(7)
+      9. ww = Class(aa * bb, p) by some_elim(8)
+        10. ss in Z && (xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p)) by witness(8)
+        11. xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p) by and_elim_r(10)
+        12. xx = Class(rr, p) && yy = Class(ss, p) by and_elim_l(11)
+        13. ww = Class(rr * ss, p) by and_elim_r(11)
+        14. xx = Class(rr, p) by and_elim_l(12)
+        15. yy = Class(ss, p) by and_elim_r(12)
+        16. Class(rr, p) = Class(aa, p) by eq_subst(14, 1)
+        17. Class(ss, p) = Class(bb, p) by eq_subst(15, 2)
+        18. Class(rr * ss, p) = Class(aa * bb, p) by Class_mul_cong(p = p, aa = rr, cc = aa, bb = ss, dd = bb, 16, 17)
+        19. ww = Class(aa * bb, p) by eq_subst(18, 13)
+        end
+      end
+
+lemma Op_unique_from_total(A, O, aa, bb, uu, ww):
+  given 1: Op_total(A, O)
+  given 2: aa in A
+  given 3: bb in A
+  given 4: uu in A
+  given 5: ww in A
+  given 6: Is_op(O, aa, bb, uu)
+  given 7: Is_op(O, aa, bb, ww)
+  prove: uu = ww
+  proof:
+    8. all y in A: some z in A: Is_op(O, aa, y, z) && (all w in A: Is_op(O, aa, y, w) => w = z) by all_elim(1, 2) [aa]
+    9. some z in A: Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z) by all_elim(8, 3) [bb]
+    10. uu = ww by some_elim(9)
+      11. z in A && (Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z)) by witness(9)
+      12. z in A by and_elim_l(11)
+      13. Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z) by and_elim_r(11)
+      14. all w in A: Is_op(O, aa, bb, w) => w = z by and_elim_r(13)
+      15. Is_op(O, aa, bb, uu) => uu = z by all_elim(14, 4) [uu]
+      16. uu = z by modus_ponens(6, 15)
+      17. Is_op(O, aa, bb, ww) => ww = z by all_elim(14, 5) [ww]
+      18. ww = z by modus_ponens(7, 17)
+      19. uu = ww by eq_subst(18, 16)
+      end
+
+lemma Divides_mul_left(dd, aa, bb):
+  given 1: Divides(dd, bb)
+  prove: Divides(dd, aa * bb)
+  proof:
+    2. some k in Z: bb = dd * k by hypothesis(1)
+    3. Divides(dd, aa * bb) by some_elim(2)
+      4. k in Z && bb = dd * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. bb = dd * k by and_elim_r(4)
+      7. aa * (dd * k) = dd * (aa * k) by ring
+      8. aa * bb = dd * (aa * k) by eq_subst(6, 7)
+      9. aa * k in Z by z_in
+      10. Divides(dd, aa * bb) by some_intro(9, 8) [aa * k]
+      end
+
+lemma Divides_mul_right(dd, aa, bb):
+  given 1: Divides(dd, aa)
+  prove: Divides(dd, aa * bb)
+  proof:
+    2. some k in Z: aa = dd * k by hypothesis(1)
+    3. Divides(dd, aa * bb) by some_elim(2)
+      4. k in Z && aa = dd * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. aa = dd * k by and_elim_r(4)
+      7. (dd * k) * bb = dd * (k * bb) by ring
+      8. aa * bb = dd * (k * bb) by eq_subst(6, 7)
+      9. k * bb in Z by z_in
+      10. Divides(dd, aa * bb) by some_intro(9, 8) [k * bb]
+      end
+
+lemma Not_divides_one(p):
+  given 1: 1 < p
+  prove: !Divides(p, 1)
+  proof:
+    2. !Divides(p, 1) by not_intro
+      3. Divides(p, 1) by suppose
+      4. p = 1 || p = 0 - 1 by Divides_one(3, a = p)
+      5. false by or_elim(4)
+        6. p = 1 by suppose(4)
+        7. false by arith(1, 6)
+        end
+        8. p = 0 - 1 by suppose(4)
+        9. false by arith(1, 8)
+        end
+      end
+
+lemma Nonzero_class_in(p, xx):
+  given 1: !Divides(p, xx)
+  prove: Class(xx, p) in Nonzero_classes(p)
+  proof:
+    2. Class(xx, p) in Classes(p) by Class_in_classes(aa = xx, n0 = p)
+    3. !(Class(xx, p) = Class(0, p)) by Class_zero_not(p = p, aa = xx, 1)
+    4. Class(xx, p) in Nonzero_classes(p) by comprehend_in(2, 3)
+
+lemma Nonzero_classes_one(p):
+  given 1: 1 < p
+  prove: Class(1, p) in Nonzero_classes(p)
+  proof:
+    2. Class(1, p) in Classes(p) by Class_in_classes(aa = 1, n0 = p)
+    3. !Divides(p, 1) by Not_divides_one(p = p, 1)
+    4. !(Class(1, p) = Class(0, p)) by Class_zero_not(p = p, aa = 1, 3)
+    5. Class(1, p) in Nonzero_classes(p) by comprehend_in(2, 4)
+
+lemma Nonzero_classes_mul(p, aa, bb):
+  given 1: 1 < p
+  given 2: Prime(p)
+  given 3: Class(aa, p) in Nonzero_classes(p)
+  given 4: Class(bb, p) in Nonzero_classes(p)
+  prove: Class(aa * bb, p) in Nonzero_classes(p)
+  proof:
+    5. Class(aa, p) in Classes(p) && !(Class(aa, p) = Class(0, p)) by comprehend_out(3)
+    6. !(Class(aa, p) = Class(0, p)) by and_elim_r(5)
+    7. !Divides(p, aa) by not_intro
+      8. Divides(p, aa) by suppose
+      9. Class(aa, p) = Class(0, p) by Divides_class_zero(8, aa = aa, p = p)
+      10. false by not_elim(9, 6)
+      end
+    11. Class(bb, p) in Classes(p) && !(Class(bb, p) = Class(0, p)) by comprehend_out(4)
+    12. !(Class(bb, p) = Class(0, p)) by and_elim_r(11)
+    13. !Divides(p, bb) by not_intro
+      14. Divides(p, bb) by suppose
+      15. Class(bb, p) = Class(0, p) by Divides_class_zero(14, aa = bb, p = p)
+      16. false by not_elim(15, 12)
+      end
+    17. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(2)
+    18. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(17)
+    19. !(Class(aa * bb, p) = Class(0, p)) by not_intro
+      20. Class(aa * bb, p) = Class(0, p) by suppose
+      21. Divides(p, aa * bb) by Class_zero_divides(20, aa = aa * bb, p = p)
+      22. aa in Z by z_in
+      23. bb in Z by z_in
+      24. all c in Z: Divides(p, aa * c) => Divides(p, aa) || Divides(p, c) by all_elim(18, 22) [aa]
+      25. Divides(p, aa * bb) => Divides(p, aa) || Divides(p, bb) by all_elim(24, 23) [bb]
+      26. Divides(p, aa) || Divides(p, bb) by modus_ponens(21, 25)
+      27. false by or_elim(26)
+        28. Divides(p, aa) by suppose(26)
+        29. false by not_elim(28, 7)
+        end
+        30. Divides(p, bb) by suppose(26)
+        31. false by not_elim(30, 13)
+        end
+      end
+    32. Class(aa * bb, p) in Classes(p) by Class_in_classes(aa = aa * bb, n0 = p)
+    33. Class(aa * bb, p) in Nonzero_classes(p) by comprehend_in(32, 19)
+
+lemma Nonzero_classes_card(p):
+  given 1: 0 < p
+  prove: Card(Seq (Set Int), Nonzero_classes(p), p - 1)
+  proof:
+    2. Card(Seq (Set Int), Classes(p), p) by Card_classes(n = p, 1)
+    3. some xs in Seq (Set Int): Card_of(Classes(p), xs, p) by hypothesis(2)
+    4. Card(Seq (Set Int), Nonzero_classes(p), p - 1) by some_elim(3)
+      5. zz in Seq (Set Int) && Card_of(Classes(p), zz, p) by witness(3)
+      6. Card_of(Classes(p), zz, p) by and_elim_r(5)
+      7. Class(0, p) in Classes(p) by Class_in_classes(aa = 0, n0 = p)
+      8. length(zz) = p && (all k in Range(p): nth(zz, k) in Classes(p)) && (all x in Classes(p): some k in Range(p): nth(zz, k) = x) && (all k in Range(p): all j in Range(p): nth(zz, k) = nth(zz, j) => k = j) by hypothesis(6)
+      9. length(zz) = p && (all k in Range(p): nth(zz, k) in Classes(p)) && (all x in Classes(p): some k in Range(p): nth(zz, k) = x) by and_elim_l(8)
+      10. all x in Classes(p): some k in Range(p): nth(zz, k) = x by and_elim_r(9)
+      11. some k in Range(p): nth(zz, k) = Class(0, p) by all_elim(10, 7) [Class(0, p)]
+      12. Card(Seq (Set Int), Nonzero_classes(p), p - 1) by some_elim(11)
+          13. k in Range(p) && nth(zz, k) = Class(0, p) by witness(11)
+        14. k in Range(p) by and_elim_l(13)
+        15. nth(zz, k) = Class(0, p) by and_elim_r(13)
+        16. Card(Seq (Set Int), {C in Classes(p): !(C = Class(0, p))}, p - 1) by Card_remove_at(D = nth([Classes(p)], 0), ys = zz, n = p, k = k, xx = nth([Class(0, p)], 0), 6, 14, 15)
+        17. Card(Seq (Set Int), Nonzero_classes(p), p - 1) by hypothesis(16)
+        end
+      end
+
+lemma Nonzero_classes_total(p):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Op_total(Nonzero_classes(p), Class_mul(p))
+  proof:
+    3. all x in Nonzero_classes(p): all y in Nonzero_classes(p): some z in Nonzero_classes(p): Is_op(Class_mul(p), x, y, z) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = z) by all_intro
+      4. x in Nonzero_classes(p) by intro
+      5. all y in Nonzero_classes(p): some z in Nonzero_classes(p): Is_op(Class_mul(p), x, y, z) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = z) by all_intro
+        6. y in Nonzero_classes(p) by intro
+        7. x in Classes(p) && !(x = Class(0, p)) by comprehend_out(4)
+        8. x in Classes(p) by and_elim_l(7)
+        9. !(x = Class(0, p)) by and_elim_r(7)
+        10. some a in Z: x = Class(a, p) by Classes_rep(x0 = x, p = p, 8)
+        11. some z in Nonzero_classes(p): Is_op(Class_mul(p), x, y, z) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = z) by some_elim(10)
+          12. aa in Z && x = Class(aa, p) by witness(10)
+          13. x = Class(aa, p) by and_elim_r(12)
+          14. y in Classes(p) && !(y = Class(0, p)) by comprehend_out(6)
+          15. y in Classes(p) by and_elim_l(14)
+          16. !(y = Class(0, p)) by and_elim_r(14)
+          17. some a in Z: y = Class(a, p) by Classes_rep(x0 = y, p = p, 15)
+          18. some z in Nonzero_classes(p): Is_op(Class_mul(p), x, y, z) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = z) by some_elim(17)
+            19. bb in Z && y = Class(bb, p) by witness(17)
+            20. y = Class(bb, p) by and_elim_r(19)
+            21. Class(aa, p) in Nonzero_classes(p) by eq_subst(13, 4)
+            22. Class(bb, p) in Nonzero_classes(p) by eq_subst(20, 6)
+            23. Class(aa * bb, p) in Nonzero_classes(p) by Nonzero_classes_mul(p = p, aa = aa, bb = bb, 1, 2, 21, 22)
+            24. Class(aa * bb, p) = Class(aa * bb, p) by eq_refl
+            25. Is_op(Class_mul(p), Class(aa, p), Class(bb, p), Class(aa * bb, p)) by Is_op_class_mul(p = p, aa = aa, bb = bb, uu = nth([Class(aa * bb, p)], 0), 24)
+            26. Is_op(Class_mul(p), x, Class(bb, p), Class(aa * bb, p)) by eq_subst(13, 25)
+            27. Is_op(Class_mul(p), x, y, Class(aa * bb, p)) by eq_subst(20, 26)
+            28. all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = Class(aa * bb, p) by all_intro
+              29. w in Nonzero_classes(p) by intro
+              30. Is_op(Class_mul(p), x, y, w) => w = Class(aa * bb, p) by imply_intro
+                31. Is_op(Class_mul(p), x, y, w) by suppose
+                32. w = Class(aa * bb, p) by Class_mul_agrees(p = p, aa = aa, bb = bb, xx = x, yy = y, ww = w, 13, 20, 31)
+                end
+              end
+            33. Is_op(Class_mul(p), x, y, Class(aa * bb, p)) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = Class(aa * bb, p)) by and_intro(27, 28)
+            34. some z in Nonzero_classes(p): Is_op(Class_mul(p), x, y, z) && (all w in Nonzero_classes(p): Is_op(Class_mul(p), x, y, w) => w = z) by some_intro(23, 33) [Class(aa * bb, p)]
+            end
+          end
+        end
+      end
+
+lemma Nonzero_classes_assoc(p):
+  prove: Op_assoc(Nonzero_classes(p), Class_mul(p))
+  proof:
+    1. all x in Nonzero_classes(p): all y in Nonzero_classes(p): all z in Nonzero_classes(p): all u in Nonzero_classes(p): all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+      2. x in Nonzero_classes(p) by intro
+      3. all y in Nonzero_classes(p): all z in Nonzero_classes(p): all u in Nonzero_classes(p): all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+        4. y in Nonzero_classes(p) by intro
+        5. all z in Nonzero_classes(p): all u in Nonzero_classes(p): all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+          6. z in Nonzero_classes(p) by intro
+          7. all u in Nonzero_classes(p): all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+            8. u in Nonzero_classes(p) by intro
+            9. all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+              10. v in Nonzero_classes(p) by intro
+              11. all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+                12. w in Nonzero_classes(p) by intro
+                13. all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
+                  14. r in Nonzero_classes(p) by intro
+                  15. Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by imply_intro
+                    16. Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) by suppose
+                    17. x in Classes(p) && !(x = Class(0, p)) by comprehend_out(2)
+                    18. x in Classes(p) by and_elim_l(17)
+                    19. some a in Z: x = Class(a, p) by Classes_rep(x0 = x, p = p, 18)
+                    20. v = r by some_elim(19)
+                      21. aa in Z && x = Class(aa, p) by witness(19)
+                      22. x = Class(aa, p) by and_elim_r(21)
+                      23. y in Classes(p) && !(y = Class(0, p)) by comprehend_out(4)
+                      24. y in Classes(p) by and_elim_l(23)
+                      25. some a in Z: y = Class(a, p) by Classes_rep(x0 = y, p = p, 24)
+                      26. v = r by some_elim(25)
+                        27. bb in Z && y = Class(bb, p) by witness(25)
+                        28. y = Class(bb, p) by and_elim_r(27)
+                        29. z in Classes(p) && !(z = Class(0, p)) by comprehend_out(6)
+                        30. z in Classes(p) by and_elim_l(29)
+                        31. some a in Z: z = Class(a, p) by Classes_rep(x0 = z, p = p, 30)
+                        32. v = r by some_elim(31)
+                          33. cc in Z && z = Class(cc, p) by witness(31)
+                          34. z = Class(cc, p) by and_elim_r(33)
+                          35. Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) by hypothesis(16)
+                          36. Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) by and_elim_l(35)
+                          37. Is_op(Class_mul(p), x, w, r) by and_elim_r(35)
+                          38. Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) by and_elim_l(36)
+                          39. Is_op(Class_mul(p), y, z, w) by and_elim_r(36)
+                          40. Is_op(Class_mul(p), x, y, u) by and_elim_l(38)
+                          41. Is_op(Class_mul(p), u, z, v) by and_elim_r(38)
+                          42. u = Class(aa * bb, p) by Class_mul_agrees(p = p, aa = aa, bb = bb, xx = x, yy = y, ww = u, 22, 28, 40)
+                          43. v = Class((aa * bb) * cc, p) by Class_mul_agrees(p = p, aa = aa * bb, bb = cc, xx = u, yy = z, ww = v, 42, 34, 41)
+                          44. w = Class(bb * cc, p) by Class_mul_agrees(p = p, aa = bb, bb = cc, xx = y, yy = z, ww = w, 28, 34, 39)
+                          45. r = Class(aa * (bb * cc), p) by Class_mul_agrees(p = p, aa = aa, bb = bb * cc, xx = x, yy = w, ww = r, 22, 44, 37)
+                          46. (aa * bb) * cc = aa * (bb * cc) by ring
+                          47. Class((aa * bb) * cc, p) = Class(aa * (bb * cc), p) by Class_cong_of_eq(aa = (aa * bb) * cc, bb = aa * (bb * cc), n0 = p, 46)
+                          48. v = Class(aa * (bb * cc), p) by eq_subst(47, 43)
+                          49. v = r by eq_subst(45, 48)
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Nonzero_classes_identity_op(p):
+  given 1: 1 < p
+  prove: Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p))
+  proof:
+    2. all x in Nonzero_classes(p): Is_op(Class_mul(p), Class(1, p), x, x) && Is_op(Class_mul(p), x, Class(1, p), x) by all_intro
+      3. x in Nonzero_classes(p) by intro
+      4. x in Classes(p) && !(x = Class(0, p)) by comprehend_out(3)
+      5. x in Classes(p) by and_elim_l(4)
+      6. some a in Z: x = Class(a, p) by Classes_rep(x0 = x, p = p, 5)
+      7. Is_op(Class_mul(p), Class(1, p), x, x) && Is_op(Class_mul(p), x, Class(1, p), x) by some_elim(6)
+
+
+        8. aa in Z && x = Class(aa, p) by witness(6)
+        9. x = Class(aa, p) by and_elim_r(8)
+        10. 1 * aa = aa by ring
+        11. Class(1 * aa, p) = Class(aa, p) by Class_cong_of_eq(aa = 1 * aa, bb = aa, n0 = p, 10)
+        12. Is_op(Class_mul(p), Class(1, p), Class(aa, p), Class(aa, p)) by Is_op_class_mul(p = p, aa = 1, bb = aa, uu = nth([Class(aa, p)], 0), 11)
+        13. Is_op(Class_mul(p), Class(1, p), x, x) by eq_subst(9, 12)
+        14. aa * 1 = aa by ring
+        15. Class(aa * 1, p) = Class(aa, p) by Class_cong_of_eq(aa = aa * 1, bb = aa, n0 = p, 14)
+        16. Is_op(Class_mul(p), Class(aa, p), Class(1, p), Class(aa, p)) by Is_op_class_mul(p = p, aa = aa, bb = 1, uu = nth([Class(aa, p)], 0), 15)
+        17. Is_op(Class_mul(p), x, Class(1, p), x) by eq_subst(9, 16)
+        18. Is_op(Class_mul(p), Class(1, p), x, x) && Is_op(Class_mul(p), x, Class(1, p), x) by and_intro(13, 17)
+        end
+      end
+
+lemma Nonzero_classes_inverse(p):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Op_inverse(Nonzero_classes(p), Class_mul(p), Class(1, p))
+  proof:
+    3. all x in Nonzero_classes(p): some y in Nonzero_classes(p): Is_op(Class_mul(p), x, y, Class(1, p)) && Is_op(Class_mul(p), y, x, Class(1, p)) by all_intro
+      4. x in Nonzero_classes(p) by intro
+      5. x in Classes(p) && !(x = Class(0, p)) by comprehend_out(4)
+      6. x in Classes(p) by and_elim_l(5)
+      7. !(x = Class(0, p)) by and_elim_r(5)
+      8. some a in Z: x = Class(a, p) by Classes_rep(x0 = x, p = p, 6)
+      9. some y in Nonzero_classes(p): Is_op(Class_mul(p), x, y, Class(1, p)) && Is_op(Class_mul(p), y, x, Class(1, p)) by some_elim(8)
+        10. aa in Z && x = Class(aa, p) by witness(8)
+        11. x = Class(aa, p) by and_elim_r(10)
+        12. !Divides(p, aa) by not_intro
+          13. Divides(p, aa) by suppose
+          14. Class(aa, p) = Class(0, p) by Divides_class_zero(13, aa = aa, p = p)
+          15. x = Class(0, p) by eq_subst(14, 11)
+          16. false by not_elim(15, 7)
+          end
+        17. Is_field(p) by Prime_imp_field(1, 2, p = p)
+        18. all a in Z: !Divides(p, a) => Is_unit(a, p) by hypothesis(17)
+        19. aa in Z by z_in
+        20. !Divides(p, aa) => Is_unit(aa, p) by all_elim(18, 19) [aa]
+        21. Is_unit(aa, p) by modus_ponens(12, 20)
+        22. some b in Z: (some k in Z: 1 - (aa * b) = p * k) && (some k in Z: 1 - (b * aa) = p * k) by hypothesis(21)
+        23. some y in Nonzero_classes(p): Is_op(Class_mul(p), x, y, Class(1, p)) && Is_op(Class_mul(p), y, x, Class(1, p)) by some_elim(22)
+          24. bb in Z && ((some k in Z: 1 - (aa * bb) = p * k) && (some k in Z: 1 - (bb * aa) = p * k)) by witness(22)
+          25. bb in Z by and_elim_l(24)
+          26. Congruent(aa * bb, 1, p) && Congruent(bb * aa, 1, p) by and_elim_r(24)
+          27. Congruent(aa * bb, 1, p) by and_elim_l(26)
+          28. Congruent(bb * aa, 1, p) by and_elim_r(26)
+          29. !Divides(p, bb) by not_intro
+            30. Divides(p, bb) by suppose
+            31. Divides(p, aa * bb) by Divides_mul_left(dd = p, aa = aa, bb = bb, 30)
+            32. Divides(p, 1 - aa * bb) by hypothesis(27)
+            33. Divides(p, 1 * (aa * bb) + 1 * (1 - aa * bb)) by Divides_combination(a = aa * bb, b = 1 - aa * bb, d = p, m = 1, n = 1, 31, 32)
+            34. 1 * (aa * bb) + 1 * (1 - aa * bb) = 1 by ring
+            35. Divides(p, 1) by eq_subst(34, 33)
+            36. !Divides(p, 1) by Not_divides_one(p = p, 1)
+            37. false by not_elim(35, 36)
+            end
+          38. Class(bb, p) in Nonzero_classes(p) by Nonzero_class_in(p = p, xx = bb, 29)
+          39. Class(aa * bb, p) = Class(1, p) by Congruent_class_eq(27, a = aa * bb, b = 1, n = p)
+          40. Is_op(Class_mul(p), Class(aa, p), Class(bb, p), Class(1, p)) by Is_op_class_mul(p = p, aa = aa, bb = bb, uu = nth([Class(1, p)], 0), 39)
+          41. Is_op(Class_mul(p), x, Class(bb, p), Class(1, p)) by eq_subst(11, 40)
+          42. Class(bb * aa, p) = Class(1, p) by Congruent_class_eq(28, a = bb * aa, b = 1, n = p)
+          43. Is_op(Class_mul(p), Class(bb, p), Class(aa, p), Class(1, p)) by Is_op_class_mul(p = p, aa = bb, bb = aa, uu = nth([Class(1, p)], 0), 42)
+          44. Is_op(Class_mul(p), Class(bb, p), x, Class(1, p)) by eq_subst(11, 43)
+          45. Is_op(Class_mul(p), x, Class(bb, p), Class(1, p)) && Is_op(Class_mul(p), Class(bb, p), x, Class(1, p)) by and_intro(41, 44)
+          46. some y in Nonzero_classes(p): Is_op(Class_mul(p), x, y, Class(1, p)) && Is_op(Class_mul(p), y, x, Class(1, p)) by some_intro(38, 45) [Class(bb, p)]
+          end
+        end
+      end
+
+lemma Nonzero_classes_group(p):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p))
+  proof:
+    3. Class(1, p) in Nonzero_classes(p) by Nonzero_classes_one(p = p, 1)
+    4. Op_total(Nonzero_classes(p), Class_mul(p)) by Nonzero_classes_total(p = p, 1, 2)
+    5. Op_assoc(Nonzero_classes(p), Class_mul(p)) by Nonzero_classes_assoc(p = p)
+    6. Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p)) by Nonzero_classes_identity_op(p = p, 1)
+    7. Op_inverse(Nonzero_classes(p), Class_mul(p), Class(1, p)) by Nonzero_classes_inverse(p = p, 1, 2)
+    8. Class(1, p) in Nonzero_classes(p) && Op_total(Nonzero_classes(p), Class_mul(p)) by and_intro(3, 4)
+    9. (Class(1, p) in Nonzero_classes(p) && Op_total(Nonzero_classes(p), Class_mul(p))) && Op_assoc(Nonzero_classes(p), Class_mul(p)) by and_intro(8, 5)
+    10. ((Class(1, p) in Nonzero_classes(p) && Op_total(Nonzero_classes(p), Class_mul(p))) && Op_assoc(Nonzero_classes(p), Class_mul(p))) && Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p)) by and_intro(9, 6)
+    11. (((Class(1, p) in Nonzero_classes(p) && Op_total(Nonzero_classes(p), Class_mul(p))) && Op_assoc(Nonzero_classes(p), Class_mul(p))) && Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p))) && Op_inverse(Nonzero_classes(p), Class_mul(p), Class(1, p)) by and_intro(10, 7)
+    12. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) by hypothesis(11)
+
+lemma Nonzero_classes_finite(p):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Finite_group_on(Nonzero_classes(p), Class_mul(p), Class(1, p), p - 1, Seq (Set Int))
+  proof:
+    3. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) by Nonzero_classes_group(p = p, 1, 2)
+    4. 0 < p by arith(1)
+    5. Card(Seq (Set Int), Nonzero_classes(p), p - 1) by Nonzero_classes_card(p = p, 4)
+    6. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) && Card(Seq (Set Int), Nonzero_classes(p), p - 1) by and_intro(3, 5)
+    7. Finite_group_on(Nonzero_classes(p), Class_mul(p), Class(1, p), p - 1, Seq (Set Int)) by hypothesis(6)
+
+def Not_divides_pow_univ(tt) =
+  all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, tt))
+
+lemma Not_divides_pow_univ_zero:
+  prove: Not_divides_pow_univ(0)
+  proof:
+    1. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, 0)) by all_intro
+      2. p in Z by intro
+      3. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, 0)) by all_intro
+        4. aa in Z by intro
+        5. 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, 0)) by imply_intro
+          6. 1 < p by suppose
+          7. Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, 0)) by imply_intro
+            8. Prime(p) by suppose
+            9. !Divides(p, aa) => !Divides(p, Pow(aa, 0)) by imply_intro
+              10. !Divides(p, aa) by suppose
+              11. !Divides(p, 1) by Not_divides_one(p = p, 6)
+              12. Pow(aa, 0) = 1 by Pow_zero_at(a = aa)
+              13. !Divides(p, Pow(aa, 0)) by eq_subst(12, 11)
+              end
+            end
+          end
+        end
+      end
+    14. Not_divides_pow_univ(0) by hypothesis(1)
+
+lemma Not_divides_pow_univ_step:
+  prove: all n in Nonneg: Not_divides_pow_univ(n) => Not_divides_pow_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Not_divides_pow_univ(n) => Not_divides_pow_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Not_divides_pow_univ(n) => Not_divides_pow_univ(n + 1) by imply_intro
+        4. Not_divides_pow_univ(n) by suppose
+        5. Not_divides_pow_univ(n + 1) by all_intro
+          6. p in Z by intro
+          7. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n + 1)) by all_intro
+            8. aa in Z by intro
+            9. 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n + 1)) by imply_intro
+              10. 1 < p by suppose
+              11. Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n + 1)) by imply_intro
+                12. Prime(p) by suppose
+                13. !Divides(p, aa) => !Divides(p, Pow(aa, n + 1)) by imply_intro
+                  14. !Divides(p, aa) by suppose
+                  15. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+                  16. Pow(aa, n + 1) = aa * Pow(aa, n) by Pow_succ_at(a = aa, k = n, 15)
+                  17. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(12)
+                  18. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(17)
+                  19. !Divides(p, aa * Pow(aa, n)) by not_intro
+                    20. Divides(p, aa * Pow(aa, n)) by suppose
+                    21. aa in Z by z_in
+                    22. Pow(aa, n) in Z by z_in
+                    23. all c in Z: Divides(p, aa * c) => Divides(p, aa) || Divides(p, c) by all_elim(18, 21) [aa]
+                    24. Divides(p, aa * Pow(aa, n)) => Divides(p, aa) || Divides(p, Pow(aa, n)) by all_elim(23, 22) [Pow(aa, n)]
+                    25. Divides(p, aa) || Divides(p, Pow(aa, n)) by modus_ponens(20, 24)
+                    26. false by or_elim(25)
+                      27. Divides(p, aa) by suppose(25)
+                      28. false by not_elim(27, 14)
+                      end
+                      29. Divides(p, Pow(aa, n)) by suppose(25)
+                      30. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n)) by hypothesis(4)
+                      31. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n)) by all_elim(30, 6) [p]
+                      32. 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n)) by all_elim(31, 8) [aa]
+                      33. Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, n)) by modus_ponens(10, 32)
+                      34. !Divides(p, aa) => !Divides(p, Pow(aa, n)) by modus_ponens(12, 33)
+                      35. !Divides(p, Pow(aa, n)) by modus_ponens(14, 34)
+                      36. false by not_elim(29, 35)
+                      end
+                    end
+                  37. !Divides(p, Pow(aa, n + 1)) by eq_subst(16, 19)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+def Pow_class_univ(nn) =
+  all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) =>
+    PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), nn) = Class(Pow(aa, nn), p)
+
+lemma Pow_class_univ_zero:
+  prove: Pow_class_univ(0)
+  proof:
+    1. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by all_intro
+      2. p in Z by intro
+      3. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by all_intro
+        4. aa in Z by intro
+        5. 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by imply_intro
+          6. 1 < p by suppose
+          7. Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by imply_intro
+            8. Prime(p) by suppose
+            9. !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by imply_intro
+              10. !Divides(p, aa) by suppose
+              11. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(1, p) by PowG_zero_at(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), g = nth([Class(aa, p)], 0))
+              12. Pow(aa, 0) = 1 by Pow_zero_at(a = aa)
+              13. Class(Pow(aa, 0), p) = Class(1, p) by Class_cong_of_eq(aa = nth([Pow(aa, 0)], 0), bb = 1, n0 = p, 12)
+              14. Class(1, p) = Class(Pow(aa, 0), p) by Class_eq_symm(uu = nth([Pow(aa, 0)], 0), vv = 1, p = p, 13)
+              15. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0) = Class(Pow(aa, 0), p) by Eq_trans(aa = nth([PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), 0)], 0), bb = nth([Class(1, p)], 0), cc = nth([Class(Pow(aa, 0), p)], 0), 11, 14)
+              end
+            end
+          end
+        end
+      end
+    16. Pow_class_univ(0) by hypothesis(1)
+
+lemma Pow_class_univ_step:
+  prove: all n in Nonneg: Pow_class_univ(n) => Pow_class_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_class_univ(n) => Pow_class_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_class_univ(n) => Pow_class_univ(n + 1) by imply_intro
+        4. Pow_class_univ(n) by suppose
+        5. Pow_class_univ(n + 1) by all_intro
+          6. p in Z by intro
+          7. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) = Class(Pow(aa, n + 1), p) by all_intro
+            8. aa in Z by intro
+            9. 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) = Class(Pow(aa, n + 1), p) by imply_intro
+              10. 1 < p by suppose
+              11. Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) = Class(Pow(aa, n + 1), p) by imply_intro
+                12. Prime(p) by suppose
+                13. !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) = Class(Pow(aa, n + 1), p) by imply_intro
+                  14. !Divides(p, aa) by suppose
+                  15. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+                  16. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) by Nonzero_classes_group(p = p, 10, 12)
+                  17. Class(aa, p) in Nonzero_classes(p) by Nonzero_class_in(p = p, xx = aa, 14)
+                  18. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by hypothesis(4)
+                  19. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by all_elim(18, 6) [p]
+                  20. 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by all_elim(19, 8) [aa]
+                  21. Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by modus_ponens(10, 20)
+                  22. !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by modus_ponens(12, 21)
+                  23. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) = Class(Pow(aa, n), p) by modus_ponens(14, 22)
+                  24. !Divides(p, Pow(aa, n)) by Not_divides_pow(p = p, aa = aa, kk = n, 10, 12, 14, 2)
+                  25. Class(Pow(aa, n), p) in Nonzero_classes(p) by Nonzero_class_in(p = p, xx = nth([Pow(aa, n)], 0), 24)
+                  26. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n) in Nonzero_classes(p) by eq_subst(23, 25)
+                  27. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1)) && PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) in Nonzero_classes(p) by PowG_succ_at(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), g = nth([Class(aa, p)], 0), k = n, 16, 17, 2, 26)
+                  28. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1)) by and_elim_l(27)
+                  29. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) in Nonzero_classes(p) by and_elim_r(27)
+                  30. some u in Nonzero_classes(p): Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), u) by some_intro(29, 28) [PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1)]
+                  31. n + 1 in Nonneg by Nonneg_succ(k = n, 2)
+                  32. !Divides(p, Pow(aa, n + 1)) by Not_divides_pow(p = p, aa = aa, kk = n + 1, 10, 12, 14, 31)
+                  33. Class(Pow(aa, n + 1), p) in Nonzero_classes(p) by Nonzero_class_in(p = p, xx = nth([Pow(aa, n + 1)], 0), 32)
+                  34. Pow(aa, n + 1) = aa * Pow(aa, n) by Pow_succ_at(a = aa, k = n, 15)
+                  35. Pow(aa, n) * aa = aa * Pow(aa, n) by Product_comm(xx = nth([Pow(aa, n)], 0), yy = aa)
+                  36. Pow(aa, n) * aa = Pow(aa, n + 1) by eq_subst(34, 35)
+                  37. Class(Pow(aa, n) * aa, p) = Class(Pow(aa, n + 1), p) by Class_cong_of_eq(aa = Pow(aa, n) * aa, bb = nth([Pow(aa, n + 1)], 0), n0 = p, 36)
+                  38. Is_op(Class_mul(p), Class(Pow(aa, n), p), Class(aa, p), Class(Pow(aa, n + 1), p)) by Is_op_class_mul(p = p, aa = nth([Pow(aa, n)], 0), bb = aa, uu = nth([Class(Pow(aa, n + 1), p)], 0), 37)
+                  39. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), Class(Pow(aa, n + 1), p)) by eq_subst(23, 38)
+                  40. all u in Nonzero_classes(p): all w in Nonzero_classes(p): Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), u) => Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) => u = w by all_intro
+                    41. u in Nonzero_classes(p) by intro
+                    42. all w in Nonzero_classes(p): Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), u) => Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) => u = w by all_intro
+                      43. w in Nonzero_classes(p) by intro
+                      44. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), u) => Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) => u = w by imply_intro
+                        45. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), u) by suppose
+                        46. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) => u = w by imply_intro
+                          47. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) by suppose
+                          48. Op_total(Nonzero_classes(p), Class_mul(p)) by Group_total(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), 16)
+                          49. u = w by Op_unique_from_total(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), aa = nth([PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n)], 0), bb = nth([Class(aa, p)], 0), uu = u, ww = w, 48, 26, 17, 41, 43, 45, 47)
+                          end
+                        end
+                      end
+                    end
+                  50. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n + 1) = Class(Pow(aa, n + 1), p) by PowG_step_eq(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), g = nth([Class(aa, p)], 0), k = n, z = nth([Class(Pow(aa, n + 1), p)], 0), 15, 30, 40, 33, 39)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Not_divides_pow(p, aa, kk):
+  given 1: 1 < p
+  given 2: Prime(p)
+  given 3: !Divides(p, aa)
+  given 4: kk in Nonneg
+  prove: !Divides(p, Pow(aa, kk))
+  proof:
+    5. Not_divides_pow_univ(0) by Not_divides_pow_univ_zero()
+    6. all n in Nonneg: Not_divides_pow_univ(n) => Not_divides_pow_univ(n + 1) by Not_divides_pow_univ_step()
+    7. all n in Nonneg: Not_divides_pow_univ(n) by Induction(5, 6, P = Not_divides_pow_univ(n))
+    8. Not_divides_pow_univ(kk) by all_elim(7, 4) [kk]
+    9. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by hypothesis(8)
+    10. p in Z by z_in
+    11. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by all_elim(9, 10) [p]
+    12. aa in Z by z_in
+    13. 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by all_elim(11, 12) [aa]
+    14. Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by modus_ponens(1, 13)
+    15. !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by modus_ponens(2, 14)
+    16. !Divides(p, Pow(aa, kk)) by modus_ponens(3, 15)
+
+lemma PowG_class_bridge(p, aa, kk):
+  given 1: 1 < p
+  given 2: Prime(p)
+  given 3: !Divides(p, aa)
+  given 4: kk in Nonneg
+  prove: PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p)
+  proof:
+    5. Pow_class_univ(0) by Pow_class_univ_zero()
+    6. all n in Nonneg: Pow_class_univ(n) => Pow_class_univ(n + 1) by Pow_class_univ_step()
+    7. all n in Nonneg: Pow_class_univ(n) by Induction(5, 6, P = Pow_class_univ(n))
+    8. Pow_class_univ(kk) by all_elim(7, 4) [kk]
+    9. all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by hypothesis(8)
+    10. p in Z by z_in
+    11. all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by all_elim(9, 10) [p]
+    12. aa in Z by z_in
+    13. 1 < p => Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by all_elim(11, 12) [aa]
+    14. Prime(p) => !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by modus_ponens(1, 13)
+    15. !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by modus_ponens(2, 14)
+    16. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by modus_ponens(3, 15)
+
+lemma Fermat_unit(p, aa):
+  given 1: 1 < p
+  given 2: Prime(p)
+  given 3: !Divides(p, aa)
+  prove: Congruent(Pow(aa, p - 1), 1, p)
+  proof:
+    4. Finite_group_on(Nonzero_classes(p), Class_mul(p), Class(1, p), p - 1, Seq (Set Int)) by Nonzero_classes_finite(p = p, 1, 2)
+    5. Class(aa, p) in Nonzero_classes(p) by Nonzero_class_in(p = p, xx = aa, 3)
+    6. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), p - 1) = Class(1, p) by Group_pow_order(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), n = p - 1, g = nth([Class(aa, p)], 0), 4, 5)
+    7. 0 < p - 1 || 0 = p - 1 by arith(1)
+    8. p - 1 in Z by z_in
+    9. p - 1 in Nonneg by comprehend_in(8, 7)
+    10. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), p - 1) = Class(Pow(aa, p - 1), p) by PowG_class_bridge(p = p, aa = aa, kk = p - 1, 1, 2, 3, 9)
+    11. Class(Pow(aa, p - 1), p) = Class(1, p) by eq_subst(10, 6)
+    12. Congruent(Pow(aa, p - 1), 1, p) by Class_eq_congruent(11, a = nth([Pow(aa, p - 1)], 0), b = 1, n = p)
+
+lemma Fermat(p, aa):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Congruent(Pow(aa, p), aa, p)
+  proof:
+    3. Divides(p, aa) || !Divides(p, aa) by Divides_or_not(p = p, b = aa)
+    4. Congruent(Pow(aa, p), aa, p) by or_elim(3)
+      5. Divides(p, aa) by suppose(3)
+      6. 0 < p - 1 || 0 = p - 1 by arith(1)
+      7. (p - 1) + 1 = p by arith(1)
+      8. Pow(aa, (p - 1) + 1) = aa * Pow(aa, p - 1) by Pow_succ_at(a = aa, k = p - 1, 6)
+      9. Pow(aa, p) = aa * Pow(aa, p - 1) by eq_subst(7, 8)
+      10. some k in Z: aa = p * k by hypothesis(5)
+      11. Congruent(Pow(aa, p), aa, p) by some_elim(10)
+        12. k in Z && aa = p * k by witness(10)
+        13. aa = p * k by and_elim_r(12)
+        14. (p * k) * Pow(aa, p - 1) = p * (k * Pow(aa, p - 1)) by Product_assoc3(xx = p, yy = k, zz = nth([Pow(aa, p - 1)], 0))
+        15. aa * Pow(aa, p - 1) = p * (k * Pow(aa, p - 1)) by eq_subst(13, 14)
+        16. Pow(aa, p) = p * (k * Pow(aa, p - 1)) by eq_subst(15, 9)
+        17. k * Pow(aa, p - 1) in Z by z_in
+        18. Divides(p, Pow(aa, p)) by some_intro(17, 16) [k * Pow(aa, p - 1)]
+        19. Congruent(Pow(aa, p), 0, p) by Congruent_zero_of_divides(18, aa = nth([Pow(aa, p)], 0), n0 = p)
+        20. Congruent(aa, 0, p) by Congruent_zero_of_divides(5, aa = aa, n0 = p)
+        21. Congruent(0, aa, p) by Congruent_symm(20, a = aa, b = 0, n = p)
+        22. Congruent(Pow(aa, p), aa, p) by Congruent_trans(19, 21, a = nth([Pow(aa, p)], 0), b = 0, c = aa, n = p)
+        end
+      end
+      23. !Divides(p, aa) by suppose(3)
+      24. Congruent(Pow(aa, p - 1), 1, p) by Fermat_unit(p = p, aa = aa, 1, 2, 23)
+      25. Congruent(aa, aa, p) by Congruent_refl(a = aa, n = p)
+      26. Congruent(Pow(aa, p - 1) * aa, 1 * aa, p) by Congruent_mul(24, 25, a = nth([Pow(aa, p - 1)], 0), a2 = 1, b = aa, b2 = aa, n = p)
+      27. 0 < p - 1 || 0 = p - 1 by arith(1)
+      28. (p - 1) + 1 = p by arith(1)
+      29. Pow(aa, (p - 1) + 1) = aa * Pow(aa, p - 1) by Pow_succ_at(a = aa, k = p - 1, 27)
+      30. Pow(aa, p) = aa * Pow(aa, p - 1) by eq_subst(28, 29)
+      31. Pow(aa, p - 1) * aa = aa * Pow(aa, p - 1) by Product_comm(xx = nth([Pow(aa, p - 1)], 0), yy = aa)
+      32. Pow(aa, p - 1) * aa = Pow(aa, p) by eq_subst(30, 31)
+      33. 1 * aa = aa by ring
+      34. Congruent(Pow(aa, p), 1 * aa, p) by eq_subst(32, 26)
+      35. Congruent(Pow(aa, p), aa, p) by eq_subst(33, 34)
+      end
