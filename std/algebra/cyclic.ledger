@@ -1,0 +1,232 @@
+# The subgroup one element generates. A `def` is a macro and not a recursion, so `<g>` is written by
+# its universal property: the members of every subgroup that contains `g`. `Subgroups_with` is the
+# family intersected and `Cyclic_generated` is a member of each of them.
+
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Subgroup_on;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::coset::Subgroup_in_power;
+use crate::algebra::coset::Subgroup_e_in;
+use crate::algebra::coset::Subgroup_closed;
+use crate::algebra::coset::Subgroup_inverse_left;
+use crate::algebra::coset::Subgroup_inverse_right;
+use crate::algebra::coset::Group_e_in;
+use crate::algebra::coset::Group_inverse_elem;
+
+def Subgroups_with(A, O, e, g) =
+  {H in power_set(A): Subgroup_on(A, O, e, H) && g in H}
+
+def Cyclic_generated(A, O, e, g) =
+  {x in A: all H in Subgroups_with(A, O, e, g): x in H}
+
+lemma Cyclic_in_A(A, O, e, g, x):
+  given 1: x in Cyclic_generated(A, O, e, g)
+  prove: x in A
+  proof:
+    2. x in A && (all H in Subgroups_with(A, O, e, g): x in H) by comprehend_out(1)
+    3. x in A by and_elim_l(2)
+
+lemma Cyclic_meets(A, O, e, g, x):
+  given 1: x in Cyclic_generated(A, O, e, g)
+  prove: all H in Subgroups_with(A, O, e, g): x in H
+  proof:
+    2. x in A && (all H in Subgroups_with(A, O, e, g): x in H) by comprehend_out(1)
+    3. all H in Subgroups_with(A, O, e, g): x in H by and_elim_r(2)
+
+lemma Subgroup_of_with(A, O, e, g, H):
+  given 1: H in Subgroups_with(A, O, e, g)
+  prove: Subgroup_on(A, O, e, H)
+  proof:
+    2. H in power_set(A) && (Subgroup_on(A, O, e, H) && g in H) by comprehend_out(1)
+    3. Subgroup_on(A, O, e, H) && g in H by and_elim_r(2)
+    4. Subgroup_on(A, O, e, H) by and_elim_l(3)
+
+# The leastness half: a subgroup containing `g` contains `<g>`.
+lemma Cyclic_in_subgroup(A, O, e, g, K, x):
+  given 1: Subgroup_on(A, O, e, K)
+  given 2: g in K
+  given 3: x in Cyclic_generated(A, O, e, g)
+  prove: x in K
+  proof:
+    4. K in power_set(A) by Subgroup_in_power(H = K, 1)
+    5. Subgroup_on(A, O, e, K) && g in K by and_intro(1, 2)
+    6. K in Subgroups_with(A, O, e, g) by comprehend_in(4, 5)
+    7. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 3)
+    8. x in K by all_elim(7, 6) [K]
+
+lemma Cyclic_closed(A, O, e, g, x, y, z):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: x in Cyclic_generated(A, O, e, g)
+  given 4: y in Cyclic_generated(A, O, e, g)
+  given 5: z in A
+  given 6: Is_op(O, x, y, z)
+  prove: z in Cyclic_generated(A, O, e, g)
+  proof:
+    7. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 3)
+    8. all H in Subgroups_with(A, O, e, g): y in H by Cyclic_meets(e = e, g = g, x = y, 4)
+    9. all H in Subgroups_with(A, O, e, g): z in H by all_intro
+      10. H in Subgroups_with(A, O, e, g) by intro
+      11. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 10)
+      12. x in H by all_elim(7, 10) [H]
+      13. y in H by all_elim(8, 10) [H]
+      14. all p in H: all q in H: all r in A: Is_op(O, p, q, r) => r in H by Subgroup_closed(11)
+      15. all q in H: all r in A: Is_op(O, x, q, r) => r in H by all_elim(14, 12) [x]
+      16. all r in A: Is_op(O, x, y, r) => r in H by all_elim(15, 13) [y]
+      17. Is_op(O, x, y, z) => z in H by all_elim(16, 5) [z]
+      18. z in H by modus_ponens(6, 17)
+      end
+    19. z in Cyclic_generated(A, O, e, g) by comprehend_in(5, 9)
+
+lemma Cyclic_inverse(A, O, e, g, x):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: x in Cyclic_generated(A, O, e, g)
+  prove: some q in Cyclic_generated(A, O, e, g): Is_op(O, x, q, e) && Is_op(O, q, x, e)
+  proof:
+    4. x in A by Cyclic_in_A(e = e, g = g, x = x, 3)
+    5. some y in A: Is_op(O, x, y, e) && Is_op(O, y, x, e) by Group_inverse_elem(p = x, 1, 4)
+    6. some q in Cyclic_generated(A, O, e, g): Is_op(O, x, q, e) && Is_op(O, q, x, e) by some_elim(5)
+      7. y in A && (Is_op(O, x, y, e) && Is_op(O, y, x, e)) by witness(5)
+      8. y in A by and_elim_l(7)
+      9. Is_op(O, x, y, e) && Is_op(O, y, x, e) by and_elim_r(7)
+      10. Is_op(O, y, x, e) by and_elim_r(9)
+      11. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 3)
+      12. all H in Subgroups_with(A, O, e, g): y in H by all_intro
+        13. H in Subgroups_with(A, O, e, g) by intro
+        14. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 13)
+        15. x in H by all_elim(11, 13) [H]
+        16. all p in H: all q in A: Is_op(O, q, p, e) => q in H by Subgroup_inverse_left(14)
+        17. all q in A: Is_op(O, q, x, e) => q in H by all_elim(16, 15) [x]
+        18. Is_op(O, y, x, e) => y in H by all_elim(17, 8) [y]
+        19. y in H by modus_ponens(10, 18)
+        end
+      20. y in Cyclic_generated(A, O, e, g) by comprehend_in(8, 12)
+      21. some q in Cyclic_generated(A, O, e, g): Is_op(O, x, q, e) && Is_op(O, q, x, e) by some_intro(20, 9) [y]
+      end
+
+lemma Cyclic_in_power(A, O, e, g):
+  given 1: Group_on(A, O, e)
+  prove: Cyclic_generated(A, O, e, g) in power_set(A)
+  proof:
+    2. all x in Cyclic_generated(A, O, e, g): x in A by all_intro
+      3. x in Cyclic_generated(A, O, e, g) by intro
+      4. x in A by Cyclic_in_A(e = e, g = g, x = x, 3)
+      end
+    5. Cyclic_generated(A, O, e, g) in power_set(A) by power_set_in(2)
+
+lemma Cyclic_e_in(A, O, e, g):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  prove: e in Cyclic_generated(A, O, e, g)
+  proof:
+    3. e in A by Group_e_in(1)
+    4. all H in Subgroups_with(A, O, e, g): e in H by all_intro
+      5. H in Subgroups_with(A, O, e, g) by intro
+      6. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 5)
+      7. e in H by Subgroup_e_in(6)
+      end
+    8. e in Cyclic_generated(A, O, e, g) by comprehend_in(3, 4)
+
+lemma Cyclic_g_in(A, O, e, g):
+  given 1: g in A
+  prove: g in Cyclic_generated(A, O, e, g)
+  proof:
+    2. all H in Subgroups_with(A, O, e, g): g in H by all_intro
+      3. H in Subgroups_with(A, O, e, g) by intro
+      4. H in power_set(A) && (Subgroup_on(A, O, e, H) && g in H) by comprehend_out(3)
+      5. Subgroup_on(A, O, e, H) && g in H by and_elim_r(4)
+      6. g in H by and_elim_r(5)
+      end
+    7. g in Cyclic_generated(A, O, e, g) by comprehend_in(1, 2)
+
+# A member whose product with a member on the right is `e` is in `<g>`: the inverse `x` has in
+# `<g>` is unique, so the given `y` is that inverse.
+lemma Cyclic_right_inverse_in(A, O, e, g, x, y):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: x in Cyclic_generated(A, O, e, g)
+  given 4: y in A
+  given 5: Is_op(O, x, y, e)
+  prove: y in Cyclic_generated(A, O, e, g)
+  proof:
+    6. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 3)
+    7. all H in Subgroups_with(A, O, e, g): y in H by all_intro
+      8. H in Subgroups_with(A, O, e, g) by intro
+      9. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 8)
+      10. x in H by all_elim(6, 8) [H]
+      11. all p in H: all q in A: Is_op(O, p, q, e) => q in H by Subgroup_inverse_right(9)
+      12. all q in A: Is_op(O, x, q, e) => q in H by all_elim(11, 10) [x]
+      13. Is_op(O, x, y, e) => y in H by all_elim(12, 4) [y]
+      14. y in H by modus_ponens(5, 13)
+      end
+    15. y in Cyclic_generated(A, O, e, g) by comprehend_in(4, 7)
+
+lemma Cyclic_left_inverse_in(A, O, e, g, x, y):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: x in Cyclic_generated(A, O, e, g)
+  given 4: y in A
+  given 5: Is_op(O, y, x, e)
+  prove: y in Cyclic_generated(A, O, e, g)
+  proof:
+    6. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 3)
+    7. all H in Subgroups_with(A, O, e, g): y in H by all_intro
+      8. H in Subgroups_with(A, O, e, g) by intro
+      9. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 8)
+      10. x in H by all_elim(6, 8) [H]
+      11. all p in H: all q in A: Is_op(O, q, p, e) => q in H by Subgroup_inverse_left(9)
+      12. all q in A: Is_op(O, q, x, e) => q in H by all_elim(11, 10) [x]
+      13. Is_op(O, y, x, e) => y in H by all_elim(12, 4) [y]
+      14. y in H by modus_ponens(5, 13)
+      end
+    15. y in Cyclic_generated(A, O, e, g) by comprehend_in(4, 7)
+
+lemma Cyclic_generated_subgroup(A, O, e, g):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  prove: Subgroup_on(A, O, e, Cyclic_generated(A, O, e, g))
+  proof:
+    3. Cyclic_generated(A, O, e, g) in power_set(A) by Cyclic_in_power(1)
+    4. e in Cyclic_generated(A, O, e, g) by Cyclic_e_in(1, 2)
+    5. all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g) by all_intro
+      6. x in Cyclic_generated(A, O, e, g) by intro
+      7. all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g) by all_intro
+        8. y in Cyclic_generated(A, O, e, g) by intro
+        9. all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g) by all_intro
+          10. z in A by intro
+          11. Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g) by imply_intro
+            12. Is_op(O, x, y, z) by suppose
+            13. z in Cyclic_generated(A, O, e, g) by Cyclic_closed(x = x, y = y, z = z, 1, 2, 6, 8, 10, 12)
+            end
+          end
+        end
+      end
+    14. all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g) by all_intro
+      15. x in Cyclic_generated(A, O, e, g) by intro
+      16. all y in A: Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g) by all_intro
+        17. y in A by intro
+        18. Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g) by imply_intro
+          19. Is_op(O, x, y, e) by suppose
+          20. y in Cyclic_generated(A, O, e, g) by Cyclic_right_inverse_in(x = x, y = y, 1, 2, 15, 17, 19)
+          end
+        end
+      end
+    21. all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, y, x, e) => y in Cyclic_generated(A, O, e, g) by all_intro
+      22. x in Cyclic_generated(A, O, e, g) by intro
+      23. all y in A: Is_op(O, y, x, e) => y in Cyclic_generated(A, O, e, g) by all_intro
+        24. y in A by intro
+        25. Is_op(O, y, x, e) => y in Cyclic_generated(A, O, e, g) by imply_intro
+          26. Is_op(O, y, x, e) by suppose
+          27. y in Cyclic_generated(A, O, e, g) by Cyclic_left_inverse_in(x = x, y = y, 1, 2, 22, 24, 26)
+          end
+        end
+      end
+    28. Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g) by and_intro(3, 4)
+    29. (Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g)) && (all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g)) by and_intro(28, 5)
+    30. ((Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g)) && (all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g))) && (all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g)) by and_intro(29, 14)
+    31. Subgroup_on(A, O, e, Cyclic_generated(A, O, e, g)) by and_intro(30, 21)

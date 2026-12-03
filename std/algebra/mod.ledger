@@ -2,3 +2,4 @@ mod group;
 mod coset;
 mod ring;
 mod finite;
+mod cyclic;
