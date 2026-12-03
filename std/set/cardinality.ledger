@@ -217,3 +217,21 @@ lemma Card_eq:
           end
         end
       end
+
+# The finite pigeonhole: a sequence of `n + 1` members of a set counted `n` repeats a member at two
+# increasing indices. `Card_of` counts the members and `length` counts the entries, so the law is
+# `List` recursion over one enumeration against another; the two indices it hands over are what an
+# exponent argument reads, and no group, operation or divisor is in the statement.
+lemma Pigeonhole:
+  prove:
+    all A in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int):
+    all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 =>
+    (all k in Range(n + 1): nth(ys, k) in A) =>
+    some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0)
+  source: lean:Test.Seq.Pigeonhole
+
+# A sequence of sets has a non-negative length. `length` reduces on `nil` and `cons`, so the law is
+# `List` recursion and names no set, operation or group.
+lemma Length_nonneg_set:
+  prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
+  source: lean:Test.Seq.Length_nonneg_set

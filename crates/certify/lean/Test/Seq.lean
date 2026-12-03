@@ -1460,3 +1460,142 @@ theorem PowG_succ_mem_op :
   exact ⟨(Classical.choose_spec hex).2, (Classical.choose_spec hex).1⟩
 
 end Test.Seq
+
+namespace Test.Seq
+
+/-! ### Power sequences
+
+`powSeq` is the ledger's `PowSeq`: the powers `[g^0, …, g^(k-1)]`, and the empty sequence below
+`1`. It is `List.ofFn` over `powG`, so its length and `nth` laws are structural facts about list
+construction and mention no group notion. -/
+
+/-- The ledger's `PowSeq`: the first `k` powers of `g`, and the empty sequence at `k ≤ 0`. -/
+noncomputable def powSeq (A : Set (Set Int)) (O : Set (List (Set Int))) (e g : Set Int) :
+    Int → List (Set Int) :=
+  fun k => List.ofFn (fun i : Fin k.toNat => powG A O e g (Int.ofNat i))
+
+/-- `PowSeq` reads exactly `k` entries at a non-negative exponent. -/
+theorem PowSeq_length :
+    ∀ A, A ∈ 𝒫 𝒫 (Set.univ : Set ℤ) →
+      ∀ O, O ∈ 𝒫 (Set.univ : Set (List (Set ℤ))) →
+        ∀ e, e ∈ 𝒫 (Set.univ : Set ℤ) →
+          ∀ g, g ∈ 𝒫 (Set.univ : Set ℤ) →
+            ∀ k, k ∈ (Set.univ : Set ℤ) → (0 < k ∨ 0 = k) →
+              Ledger.length (powSeq A O e g k) = k := by
+  intro A _ O _ e _ g _ k _ h
+  have hk : 0 ≤ k := by rcases h with h | h <;> omega
+  rw [powSeq, Ledger.length_eq, List.length_ofFn, Int.ofNat_eq_natCast,
+    Int.toNat_of_nonneg hk]
+
+/-- `PowSeq` reads `PowG` at every index inside its range. -/
+theorem PowSeq_nth :
+    ∀ A, A ∈ 𝒫 𝒫 (Set.univ : Set ℤ) →
+      ∀ O, O ∈ 𝒫 (Set.univ : Set (List (Set ℤ))) →
+        ∀ e, e ∈ 𝒫 (Set.univ : Set ℤ) →
+          ∀ g, g ∈ 𝒫 (Set.univ : Set ℤ) →
+            ∀ k, k ∈ (Set.univ : Set ℤ) →
+              ∀ i, i ∈ Ledger.Range k →
+                Ledger.nth (powSeq A O e g k) i = powG A O e g i := by
+  intro A _ O _ e _ g _ k _ i hi
+  have hi0 : 0 ≤ i := range_nonneg hi
+  have hik : i < k := range_lt hi
+  have hk0 : 0 ≤ k := by omega
+  have hnat : i.toNat < k.toNat := by
+    have : (i.toNat : ℤ) < (k.toNat : ℤ) := by
+      rw [Int.toNat_of_nonneg hi0, Int.toNat_of_nonneg hk0]
+      exact hik
+    exact_mod_cast this
+  rw [← ofNat_toNat hi0, powSeq]
+  rw [nth_ofNat_eq_getElem (List.ofFn (fun j : Fin k.toNat => powG A O e g (Int.ofNat j)))
+    i.toNat (by simpa using hnat)]
+  simp only [List.getElem_ofFn, ofNat_toNat hi0]
+
+end Test.Seq
+
+namespace Test.Seq
+
+/-! ### The finite pigeonhole
+
+A sequence of `n + 1` members of an enumerated set of `n` members repeats one of them at two
+indices. The law counts `List` entries and mentions no group, operation or divisor; the two indices
+it hands over are what an exponent argument reads. -/
+
+/-- A sequence of `n + 1` entries in a set counted `n` repeats an entry at two increasing
+indices. -/
+theorem Pigeonhole :
+    ∀ A : Set (Set ℤ), A ∈ 𝒫 𝒫 (Set.univ : Set ℤ) →
+      ∀ xs : List (Set ℤ), ∀ ys : List (Set ℤ), ∀ n, n ∈ (Set.univ : Set ℤ) →
+        Card_of A xs n → Ledger.length ys = n + 1 →
+          (∀ k, k ∈ Ledger.Range (n + 1) → Ledger.nth ys k ∈ A) →
+            ∃ i, i ∈ Ledger.Range (n + 1) ∧
+              (∃ j, j ∈ Ledger.Range (n + 1) ∧
+                (i < j ∧ Ledger.nth ys i = Ledger.nth ys j)) := by
+  intro A _ xs ys n _ hcard hlen hmem
+  classical
+  by_contra hdup
+  push_neg at hdup
+  have hnd : ys.Nodup := by
+    rw [List.nodup_iff_injective_getElem]
+    intro i j hij
+    by_contra hne
+    have hlt : i.1 < j.1 ∨ j.1 < i.1 := by omega
+    rcases hlt with hlt | hlt
+    · have hi : (Int.ofNat i.1) ∈ Ledger.Range (n + 1) := by
+        rw [← hlen]; exact ofNat_mem_range_list i.2
+      have hj : (Int.ofNat j.1) ∈ Ledger.Range (n + 1) := by
+        rw [← hlen]; exact ofNat_mem_range_list j.2
+      have hread : Ledger.nth ys (Int.ofNat i.1) = Ledger.nth ys (Int.ofNat j.1) := by
+        rw [nth_ofNat_eq_getElem ys i.1 i.2, nth_ofNat_eq_getElem ys j.1 j.2]
+        exact hij
+      exact hdup (Int.ofNat i.1) hi (Int.ofNat j.1) hj (by change ((i.1 : ℤ) < (j.1 : ℤ)); exact_mod_cast hlt) hread
+    · have hi : (Int.ofNat j.1) ∈ Ledger.Range (n + 1) := by
+        rw [← hlen]; exact ofNat_mem_range_list j.2
+      have hj : (Int.ofNat i.1) ∈ Ledger.Range (n + 1) := by
+        rw [← hlen]; exact ofNat_mem_range_list i.2
+      have hread : Ledger.nth ys (Int.ofNat j.1) = Ledger.nth ys (Int.ofNat i.1) := by
+        rw [nth_ofNat_eq_getElem ys j.1 j.2, nth_ofNat_eq_getElem ys i.1 i.2]
+        exact hij.symm
+      exact hdup (Int.ofNat j.1) hi (Int.ofNat i.1) hj (by change ((j.1 : ℤ) < (i.1 : ℤ)); exact_mod_cast hlt) hread
+  have hsub : ys.toFinset ⊆ xs.toFinset := by
+    intro x hx
+    rw [List.mem_toFinset] at hx ⊢
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
+    have hrange : (Int.ofNat i) ∈ Ledger.Range (n + 1) := by
+      rw [← hlen]; exact ofNat_mem_range_list hi
+    have hA := hmem (Int.ofNat i) hrange
+    rw [nth_ofNat_eq_getElem ys i hi] at hA
+    exact (Card_of_mem hcard _).mpr hA
+  have hle := Finset.card_le_card hsub
+  rw [List.toFinset_card_of_nodup hnd, List.toFinset_card_of_nodup (Card_of_nodup hcard)] at hle
+  have hxlen : (xs.length : ℤ) = n := by
+    have h := hcard.1.1.1
+    rw [Ledger.length_eq] at h
+    exact h
+  have hylen : (ys.length : ℤ) = n + 1 := by
+    rw [Ledger.length_eq] at hlen
+    exact hlen
+  have hnn : 0 ≤ n := by rw [← hxlen]; exact_mod_cast Nat.zero_le xs.length
+  have hnatx : xs.length = n.toNat := by
+    have h : (xs.length : ℤ) = (n.toNat : ℤ) := by
+      rw [Int.toNat_of_nonneg hnn]
+      exact hxlen
+    exact_mod_cast h
+  have hnaty : ys.length = n.toNat + 1 := by
+    have h : (ys.length : ℤ) = (n.toNat : ℤ) + 1 := by
+      rw [Int.toNat_of_nonneg hnn]
+      exact hylen
+    exact_mod_cast h
+  omega
+
+end Test.Seq
+
+namespace Test.Seq
+
+/-- A sequence of sets has a non-negative `Ledger.length`. -/
+theorem Length_nonneg_set :
+    ∀ xs : List (Set ℤ), (0 : ℤ) < Ledger.length xs ∨ 0 = Ledger.length xs := by
+  intro xs
+  have h := length_nonneg xs
+  omega
+
+end Test.Seq

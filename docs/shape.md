@@ -411,9 +411,13 @@ disjoint enumerated sets enumerate by the concatenation of their enumerations, a
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
 is the `seq_induction` rule's over `Seq Int` and is proved in the pin over `List`. `Card_eq` reads
-the two counts of `Card` without naming an enumeration, and `std/algebra/finite.ledger` derives
-`Lagrange`: `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets`
-as the partition and `Coset_order` as the block size.
+the two counts of `Card` without naming an enumeration; `Pigeonhole` repeats one entry at two
+increasing indices when `n + 1` entries lie in a set counted `n`, and `Length_nonneg_set` is
+`length(xs) >= 0` over `Seq (Set Int)`. Neither names a group, a subgroup, a coset, an operation, an
+identity, a divisor or an order: both are `List` recursion over `Ledger.nth`, and they are the
+structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
+`Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets` as the
+partition and `Coset_order` as the block size.
 
 #### Exponents
 
@@ -438,13 +442,21 @@ five `source:` clauses are that recursion and nothing else — `PowG_zero`, `Pow
 `PowG_succ_eq`, `PowG_exp` and `PowG_succ_mem_op` — and none names a group, a subgroup, a coset or a
 divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved here: `Op_total` names the
 unique product inside `A` and the step law reads it back, so a group step is a ledger theorem and
-not a Lean import. `Order_of_element(A, O, e, g, m)` is the predicate the layer states: `m`
-positive, `m` copies of `g` the identity, and no smaller positive exponent one. Reaching
-`Group_pow_order` from it needs two structural facts the pin does not have: a sequence of powers
-`[e, g, g^2, ...]` with its length and `nth` laws, and the finite pigeonhole law on `Seq`, which
-together give an exponent with `PowG(..., d) = e` and then `Card` for the cyclic subgroup. Neither
-is a group fact, and neither is added here; the layer states the order predicate and the step laws,
-and states nothing about `PowG(..., n)` at the group's order.
+not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence `[g^0, ..., g^(k-1)]`, backed by
+`List.ofFn`: `PowSeq_length` and `PowSeq_nth` are its length and `nth` laws, and both mention list
+construction and `nth` alone. `PowG_in_A` places every non-negative power in the carrier,
+`PowG_add` is `g^k * g^j = g^(k+j)`, and `PowG_mul` carries `g^d = e` to `g^(d*q) = e`; each is
+proved here, over the group's associativity and totality, so no Lean import states a group fact.
+
+`Order_of_element(A, O, e, g, m)` is the predicate the layer states: `m` positive, `m` copies of
+`g` the identity, and no smaller positive exponent one. `PowG_pigeonhole` reads `Pigeonhole` at the
+`n + 1` powers of `g`, turns the repeated pair into `g^(v-u) = e` with `PowG_add` and left
+cancellation, and `Order_exists` derives the least exponent from `Order_le`, an induction over the
+bound that keeps the carrier and the group bound inside the predicate. Every element of a finite
+group therefore has an order. Reaching `Group_pow_order` still needs the cyclic subgroup's
+cardinality — the powers `Powers` are a subgroup, so `Cyclic_generated` is that subgroup and its
+count is `d` — and then `Lagrange` with an enumeration of `Left_cosets`; neither is a group fact the
+layer states, and the layer states nothing yet about `PowG(..., n)` at the group's order.
 
 #### Sequence induction
 

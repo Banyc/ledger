@@ -65,7 +65,7 @@ fn the_library_tree_checks() {
         "std/rational/mod.ledger: 9 checked",
         "std/seq/mod.ledger: 8 checked",
         "std/seq/perm.ledger: 5 checked",
-        "std/set/cardinality.ledger: 17 checked",
+        "std/set/cardinality.ledger: 19 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 32 checked",
         "std/set/image.ledger: 28 checked",
@@ -89,7 +89,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring.ledger: 10 checked",
         "std/algebra/finite.ledger: 30 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 18 checked",
+        "std/algebra/power.ledger: 47 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
@@ -119,6 +119,11 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Card_partition"), "{text}");
     assert!(text.contains("ok   lemma Card_eq"), "{text}");
     assert!(text.contains("ok   lemma Lagrange"), "{text}");
+    assert!(text.contains("ok   lemma PowSeq_nth"), "{text}");
+    assert!(text.contains("ok   lemma Pigeonhole"), "{text}");
+    assert!(text.contains("ok   lemma PowG_add"), "{text}");
+    assert!(text.contains("ok   lemma PowG_mul"), "{text}");
+    assert!(text.contains("ok   lemma Order_exists"), "{text}");
 }
 
 /// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no
