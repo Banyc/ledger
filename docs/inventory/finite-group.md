@@ -11,7 +11,7 @@ Plan: `docs/plan/finite-group.md`.
 | G3 | element order, cyclic subgroup order, `Lagrange`, `Group_pow_order` | `std/algebra/{finite,power,cyclic}.ledger` | done |
 | G4 | residue class group, `Fermat_unit`, `Fermat` | `std/int/{fermat,residue,valuation,modular}.ledger` | done |
 | G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger`, `std/int/mod.ledger` | done |
-| G6 | review, certify, docs, landing | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | in progress |
+| G6 | review, certify, docs, landing | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | done |
 
 ## Evidence at current `main`
 
@@ -39,7 +39,7 @@ Plan: `docs/plan/finite-group.md`.
 - The docs no longer say FLT/RSA are outside `std/`; the library-root list and the
   RSA derivation are in `docs/shape.md`; this inventory no longer marks G1–G5 pending.
 
-## Remaining
+## Review
 
-G6: rerun the full gate set, obtain SOUND from the review pass, push `main`, and
-remove the `next/*` workspaces.
+Adversarial review returned SOUND at `0f944349`; the final landing commit is this
+inventory status change. All gates were rerun before landing.
