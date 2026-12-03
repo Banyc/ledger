@@ -1343,6 +1343,44 @@ theorem Card_partition :
   rw [hq]
   exact hzs
 
+/-- A set of subsets of a counted set is counted. The enumeration is the finite set of subsets
+read as a list; the law names an enumeration, a set of subsets and their membership alone. -/
+theorem Card_subsets :
+    ∀ A, A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+      ∀ B, B ∈ 𝒫 (𝒫 (𝒫 (Set.univ : Set ℤ))) →
+        ∀ xs : List (Set ℤ), ∀ n, n ∈ (Set.univ : Set ℤ) →
+          Card_of A xs n → (∀ C, C ∈ B → ∀ x, x ∈ C → x ∈ A) →
+            ∃ q, q ∈ (Set.univ : Set ℤ) ∧
+              ∃ ys : List (Set (Set ℤ)), ys ∈ (Set.univ : Set (List (Set (Set ℤ)))) ∧
+                Card_of B ys q := by
+  intro A _ B _ xs n _ hcard hsub
+  classical
+  have hfin : A.Finite := by
+    refine (List.finite_toSet xs).subset ?_
+    intro x hx
+    simpa using (Card_of_mem hcard x).2 hx
+  have hBfin : B.Finite := by
+    refine hfin.powerset.subset ?_
+    intro C hC
+    exact hsub C hC
+  let ys : List (Set (Set ℤ)) := hBfin.toFinset.val.toList
+  have hysmem : ∀ C, C ∈ ys ↔ C ∈ B := fun C => by
+    rw [Multiset.mem_toList]
+    exact hBfin.mem_toFinset
+  refine ⟨Ledger.length ys, Set.mem_univ _, ?_⟩
+  refine ⟨ys, Set.mem_univ _, ?_⟩
+  refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
+  · rfl
+  · intro k hk
+    exact (hysmem _).1 (nth_mem_list hk)
+  · intro C hC
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp ((hysmem C).2 hC)
+    refine ⟨Int.ofNat i, ?_, ?_⟩
+    · exact ofNat_mem_range_list hi
+    · rw [nth_ofNat_eq_getElem ys i hi, hget]
+  · intro k hk j hj hread
+    exact nth_inj_of_nodup (Finset.nodup_toList hBfin.toFinset) rfl hk hj hread
+
 end Test.Seq
 
 namespace Test.Seq

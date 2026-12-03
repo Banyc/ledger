@@ -7,6 +7,7 @@
 # membership and integer arithmetic alone. Every group statement is proved here and cites no Lean
 # theorem: a group fact carried as a Lean import would put the group axioms in the trusted base.
 use crate::algebra::group::Group_on;
+use crate::algebra::group::Subgroup_on;
 use crate::algebra::group::Is_op;
 use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;
@@ -22,11 +23,16 @@ use crate::algebra::coset::Op_assoc_apply;
 use crate::algebra::coset::Op_unique;
 use crate::algebra::coset::Group_op;
 use crate::algebra::coset::Group_cancel_left;
+use crate::algebra::coset::Group_cancel_right;
 use crate::algebra::coset::Group_inverse_law;
+use crate::algebra::coset::Subgroup_e_in;
 use crate::int::induction::Nonneg;
 use crate::int::induction::Induction;
 use crate::int::order::Nonneg_add;
 use crate::int::order::Product_nonneg;
+use crate::int::order::Product_neg;
+use crate::int::division::Division;
+use crate::int::division::No_small_multiple;
 use crate::int::modular::Range;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
@@ -34,6 +40,19 @@ use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Length_nonneg_set;
 use crate::set::cardinality::Pigeonhole;
 use crate::algebra::finite::Finite_group_on;
+use crate::algebra::cyclic::Cyclic_generated;
+use crate::algebra::cyclic::Cyclic_e_in;
+use crate::algebra::cyclic::Cyclic_g_in;
+use crate::algebra::cyclic::Cyclic_meets;
+use crate::algebra::cyclic::Cyclic_generated_subgroup;
+use crate::algebra::cyclic::Subgroups_with;
+use crate::algebra::cyclic::Subgroup_of_with;
+use crate::algebra::finite::Left_cosets;
+use crate::algebra::finite::Lagrange;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_subsets;
+use crate::int::gcd::Divides;
+use crate::algebra::finite::Coset;
 use crate::logic::excluded_middle::Excluded_middle;
 
 symbol PowG : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Set Int from: lean:Test.Seq.powG
@@ -1170,4 +1189,1173 @@ lemma Order_exists(A, O, e, g, n):
       15. Order_le(d) by all_elim(12, 14) [d]
       16. d < d + 1 by ring
       17. some m in Z: Order_of_element(A, O, e, g, m) by Order_le_apply(A = A, O = O, e = e, g = g, d = d, t = d, 15, 8, 16, 9)
+      end
+
+# A member of a range is a non-negative exponent.
+lemma Range_nonneg(k, d):
+  given 1: k in Range(d)
+  prove: k in Nonneg
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < d) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < d by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+    5. k in Z by and_elim_l(2)
+    6. k in Nonneg by comprehend_in(5, 4)
+
+# Zero is a non-negative exponent.
+lemma Nonneg_zero:
+  prove: 0 in Nonneg
+  proof:
+    1. 0 in Z by z_in
+    2. 0 < 0 || 0 = 0 by arith
+    3. 0 in Nonneg by comprehend_in(1, 2)
+
+# `Op_total` is functional with the four terms bound by `all`: a symbol application is a term and
+# not a statement, so a value parameter cannot carry a product term, and the citation instantiates
+# it through `all_elim` instead.
+lemma Op_unique_all(A, O):
+  given 1: Op_total(A, O)
+  prove:
+    all a1 in A: all a2 in A: all a3 in A: all a4 in A:
+    Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4
+  proof:
+    2. all a1 in A: all a2 in A: all a3 in A: all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by all_intro
+      3. a1 in A by intro
+      4. all a2 in A: all a3 in A: all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by all_intro
+        5. a2 in A by intro
+        6. all a3 in A: all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by all_intro
+          7. a3 in A by intro
+          8. all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by all_intro
+            9. a4 in A by intro
+            10. Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by imply_intro
+              11. Is_op(O, a1, a2, a3) by suppose
+              12. Is_op(O, a1, a2, a4) => a3 = a4 by imply_intro
+                13. Is_op(O, a1, a2, a4) by suppose
+                14. a3 = a4 by Op_unique(p = a1, q = a2, r = a3, s = a4, 1, 3, 5, 7, 9, 11, 13)
+                end
+              end
+            end
+          end
+        end
+      end
+
+# One copy of `g` is `g`: the identity multiplies the single factor.
+lemma PowG_one(A, O, e, g):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  prove: PowG(A, O, e, g, 1) = g
+  proof:
+    3. 0 in Nonneg by Nonneg_zero()
+    4. PowG(A, O, e, g, 0) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = 0, 1, 2, 3)
+    5. Is_op(O, PowG(A, O, e, g, 0), g, PowG(A, O, e, g, 0 + 1)) && PowG(A, O, e, g, 0 + 1) in A by PowG_succ_at(A = A, O = O, e = e, g = g, k = 0, 1, 2, 3, 4)
+    6. PowG(A, O, e, g, 0 + 1) in A by and_elim_r(5)
+    7. Is_op(O, PowG(A, O, e, g, 0), g, PowG(A, O, e, g, 0 + 1)) by and_elim_l(5)
+    8. PowG(A, O, e, g, 0) = e by PowG_zero_at(A = A, O = O, e = e, g = g)
+    9. Is_op(O, e, g, PowG(A, O, e, g, 0 + 1)) by eq_subst(8, 7)
+    10. 0 + 1 = 1 by ring
+    11. PowG(A, O, e, g, 0 + 1) = PowG(A, O, e, g, 1) by PowG_exp_at(A = A, O = O, e = e, g = g, k = 0 + 1, j = 1, 10)
+    12. PowG(A, O, e, g, 1) in A by eq_subst(11, 6)
+    13. Is_op(O, e, g, PowG(A, O, e, g, 1)) by eq_subst(11, 9)
+    14. Is_op(O, e, g, g) by Group_left_identity(A = A, O = O, e = e, p = g, 1, 2)
+    15. e in A by Group_e_in(1)
+    16. Op_total(A, O) by Group_total(1)
+    17. all a1 in A: all a2 in A: all a3 in A: all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by Op_unique_all(16)
+    18. all a2 in A: all a3 in A: all a4 in A: Is_op(O, e, a2, a3) => Is_op(O, e, a2, a4) => a3 = a4 by all_elim(17, 15) [e]
+    19. all a3 in A: all a4 in A: Is_op(O, e, g, a3) => Is_op(O, e, g, a4) => a3 = a4 by all_elim(18, 2) [g]
+    20. all a4 in A: Is_op(O, e, g, PowG(A, O, e, g, 1)) => Is_op(O, e, g, a4) => PowG(A, O, e, g, 1) = a4 by all_elim(19, 12) [PowG(A, O, e, g, 1)]
+    21. Is_op(O, e, g, PowG(A, O, e, g, 1)) => Is_op(O, e, g, g) => PowG(A, O, e, g, 1) = g by all_elim(20, 2) [g]
+    22. Is_op(O, e, g, g) => PowG(A, O, e, g, 1) = g by modus_ponens(13, 21)
+    23. PowG(A, O, e, g, 1) = g by modus_ponens(14, 22)
+
+# The quotient of a non-negative dividend by a positive divisor is non-negative: a negative quotient
+# puts the product between `-b` and `0`, where no non-zero multiple of `b` lies.
+lemma Division_quotient_nonneg(a, b, q, r):
+  given 1: 0 < b
+  given 2: a = b * q + r
+  given 3: 0 < r || 0 = r
+  given 4: r < b
+  given 5: a in Nonneg
+  prove: q in Nonneg
+  proof:
+    6. a in Z && (0 < a || 0 = a) by comprehend_out(5)
+    7. 0 < a || 0 = a by and_elim_r(6)
+    8. 0 - b < b * q by ring(1, 2, 3, 4, 7)
+    9. 0 < q || !(0 < q) by Excluded_middle(P = 0 < q, x = q)
+    10. q in Nonneg by or_elim(9)
+      11. 0 < q by suppose(9)
+      12. 0 < q || 0 = q by or_intro_l(11)
+      13. q in Z by z_in
+      14. q in Nonneg by comprehend_in(13, 12)
+      end
+      15. !(0 < q) by suppose(9)
+      16. q < 0 || q = 0 by arith(15)
+      17. q in Nonneg by or_elim(16)
+        18. q < 0 by suppose(16)
+        19. b * q < 0 by Product_neg(1, 18, a = b, b = q)
+        20. b * q < b by ring(19, 1)
+        21. b * q = b * q by eq_refl
+        22. q = 0 by No_small_multiple(1, 21, 8, 20, b = b, c = q, d = b * q)
+        23. false by ring(18, 22)
+        24. q in Nonneg by ex_falso(23)
+        end
+        25. q = 0 by suppose(16)
+        26. 0 = q by ring(25)
+        27. q in Z by z_in
+        28. 0 < q || 0 = q by or_intro_r(26)
+        29. q in Nonneg by comprehend_in(27, 28)
+        end
+      end
+
+# An exponent split as `d * q + r` reads the remainder when `d` copies are the identity.
+lemma PowG_add_mult(A, O, e, g, d, q, r):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: d in Nonneg
+  given 4: PowG(A, O, e, g, d) = e
+  given 5: q in Nonneg
+  given 6: r in Nonneg
+  prove: PowG(A, O, e, g, d * q + r) = PowG(A, O, e, g, r)
+  proof:
+    7. d in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = d, 3)
+    8. PowG(A, O, e, g, d * q) = e by PowG_mul(A = A, O = O, e = e, g = g, d = d, q = q, 1, 2, 7, 4, 5)
+    9. d * q in Nonneg by Product_nonneg(3, 5, a = d, b = q)
+    10. some z in A: Is_op(O, PowG(A, O, e, g, d * q), PowG(A, O, e, g, r), z) && PowG(A, O, e, g, d * q + r) = z by PowG_add(A = A, O = O, e = e, g = g, k = d * q, j = r, 1, 2, 9, 6)
+    11. PowG(A, O, e, g, d * q + r) = PowG(A, O, e, g, r) by some_elim(10)
+      12. z in A && (Is_op(O, PowG(A, O, e, g, d * q), PowG(A, O, e, g, r), z) && PowG(A, O, e, g, d * q + r) = z) by witness(10)
+      13. z in A by and_elim_l(12)
+      14. Is_op(O, PowG(A, O, e, g, d * q), PowG(A, O, e, g, r), z) && PowG(A, O, e, g, d * q + r) = z by and_elim_r(12)
+      15. Is_op(O, PowG(A, O, e, g, d * q), PowG(A, O, e, g, r), z) by and_elim_l(14)
+      16. PowG(A, O, e, g, d * q + r) = z by and_elim_r(14)
+      17. Is_op(O, e, PowG(A, O, e, g, r), z) by eq_subst(8, 15)
+      18. PowG(A, O, e, g, r) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = r, 1, 2, 6)
+      19. e in A by Group_e_in(1)
+      20. Op_total(A, O) by Group_total(1)
+      21. Op_identity(A, O, e) by Group_identity_law(1)
+      22. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(21)
+      23. Is_op(O, e, PowG(A, O, e, g, r), PowG(A, O, e, g, r)) && Is_op(O, PowG(A, O, e, g, r), e, PowG(A, O, e, g, r)) by all_elim(22, 18) [PowG(A, O, e, g, r)]
+      24. Is_op(O, e, PowG(A, O, e, g, r), PowG(A, O, e, g, r)) by and_elim_l(23)
+      25. all a1 in A: all a2 in A: all a3 in A: all a4 in A: Is_op(O, a1, a2, a3) => Is_op(O, a1, a2, a4) => a3 = a4 by Op_unique_all(20)
+      26. all a2 in A: all a3 in A: all a4 in A: Is_op(O, e, a2, a3) => Is_op(O, e, a2, a4) => a3 = a4 by all_elim(25, 19) [e]
+      27. all a3 in A: all a4 in A: Is_op(O, e, PowG(A, O, e, g, r), a3) => Is_op(O, e, PowG(A, O, e, g, r), a4) => a3 = a4 by all_elim(26, 18) [PowG(A, O, e, g, r)]
+      28. all a4 in A: Is_op(O, e, PowG(A, O, e, g, r), z) => Is_op(O, e, PowG(A, O, e, g, r), a4) => z = a4 by all_elim(27, 13) [z]
+      29. Is_op(O, e, PowG(A, O, e, g, r), z) => Is_op(O, e, PowG(A, O, e, g, r), PowG(A, O, e, g, r)) => z = PowG(A, O, e, g, r) by all_elim(28, 18) [PowG(A, O, e, g, r)]
+      30. Is_op(O, e, PowG(A, O, e, g, r), PowG(A, O, e, g, r)) => z = PowG(A, O, e, g, r) by modus_ponens(17, 29)
+      31. z = PowG(A, O, e, g, r) by modus_ponens(24, 30)
+      32. PowG(A, O, e, g, d * q + r) = PowG(A, O, e, g, r) by eq_subst(31, 16)
+      end
+# The powers of one element: the members of `A` that a repeated product of `g` reaches at an exponent
+# below `d`. The exponent is bound as `j` so a caller's second exponent reads `s`.
+def Powers(A, O, e, g, d) =
+  {x in A: some j in Range(d): PowG(A, O, e, g, j) = x}
+
+lemma Powers_in_A(A, O, e, g, d, x):
+  given 1: x in Powers(A, O, e, g, d)
+  prove: x in A
+  proof:
+    2. x in A && (some j in Range(d): PowG(A, O, e, g, j) = x) by comprehend_out(1)
+    3. x in A by and_elim_l(2)
+
+lemma Powers_exponent(A, O, e, g, d, x):
+  given 1: x in Powers(A, O, e, g, d)
+  prove: some j in Range(d): PowG(A, O, e, g, j) = x
+  proof:
+    2. x in A && (some j in Range(d): PowG(A, O, e, g, j) = x) by comprehend_out(1)
+    3. some j in Range(d): PowG(A, O, e, g, j) = x by and_elim_r(2)
+
+# The same witness under a second name, so one proof may eliminate two members' exponents.
+lemma Powers_exponent_s(A, O, e, g, d, x):
+  given 1: x in Powers(A, O, e, g, d)
+  prove: some s in Range(d): PowG(A, O, e, g, s) = x
+  proof:
+    2. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(1)
+    3. some s in Range(d): PowG(A, O, e, g, s) = x by some_elim(2)
+      4. j in Range(d) && PowG(A, O, e, g, j) = x by witness(2)
+      5. j in Range(d) by and_elim_l(4)
+      6. PowG(A, O, e, g, j) = x by and_elim_r(4)
+      7. some s in Range(d): PowG(A, O, e, g, s) = x by some_intro(5, 6) [j]
+      end
+
+# A power at an exponent inside the range is a member of the set.
+lemma Powers_pow(A, O, e, g, d, m):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: m in Range(d)
+  prove: PowG(A, O, e, g, m) in Powers(A, O, e, g, d)
+  proof:
+    4. m in Nonneg by Range_nonneg(k = m, 3)
+    5. PowG(A, O, e, g, m) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = m, 1, 2, 4)
+    6. PowG(A, O, e, g, m) = PowG(A, O, e, g, m) by eq_refl
+    7. some j in Range(d): PowG(A, O, e, g, j) = PowG(A, O, e, g, m) by some_intro(3, 6) [m]
+    8. PowG(A, O, e, g, m) in Powers(A, O, e, g, d) by comprehend_in(5, 7)
+
+# The identity is the zero-th power.
+lemma Powers_e_in(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: 0 < d
+  prove: e in Powers(A, O, e, g, d)
+  proof:
+    3. e in A by Group_e_in(1)
+    4. 0 in Z by z_in
+    5. 0 < 0 || 0 = 0 by arith
+    6. (0 < 0 || 0 = 0) && 0 < d by and_intro(5, 2)
+    7. 0 in Range(d) by comprehend_in(4, 6)
+    8. PowG(A, O, e, g, 0) = e by PowG_zero_at(A = A, O = O, e = e, g = g)
+    9. some j in Range(d): PowG(A, O, e, g, j) = e by some_intro(7, 8) [0]
+    10. e in Powers(A, O, e, g, d) by comprehend_in(3, 9)
+
+# The generator is a member: it is the first power, or the zeroth where the order is one.
+lemma Powers_g_in(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  prove: g in Powers(A, O, e, g, d)
+  proof:
+    5. 1 < d || 1 = d by arith(3)
+    6. g in Powers(A, O, e, g, d) by or_elim(5)
+      7. 1 < d by suppose(5)
+      8. 1 in Z by z_in
+      9. 0 < 1 || 0 = 1 by arith
+      10. (0 < 1 || 0 = 1) && 1 < d by and_intro(9, 7)
+      11. 1 in Range(d) by comprehend_in(8, 10)
+      12. PowG(A, O, e, g, 1) = g by PowG_one(1, 2)
+      13. PowG(A, O, e, g, 1) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = 1, 1, 2, 11)
+      14. g in Powers(A, O, e, g, d) by eq_subst(12, 13)
+      end
+      15. 1 = d by suppose(5)
+      16. PowG(A, O, e, g, 1) = PowG(A, O, e, g, d) by PowG_exp_at(A = A, O = O, e = e, g = g, k = 1, j = d, 15)
+      17. PowG(A, O, e, g, 1) = e by eq_subst(4, 16)
+      18. PowG(A, O, e, g, 1) = g by PowG_one(1, 2)
+      19. g = e by eq_subst(18, 17)
+      20. e in Powers(A, O, e, g, d) by Powers_e_in(1, 3)
+      21. g in Powers(A, O, e, g, d) by Powers_eq(x = e, y = g, 20, 19)
+      end
+
+# A member's equal is a member. The exponent is read before the replacement, so the law carries a
+# value to a member without rewriting the set's own parameters.
+lemma Powers_eq(A, O, e, g, d, x, y):
+  given 1: x in Powers(A, O, e, g, d)
+  given 2: y = x
+  prove: y in Powers(A, O, e, g, d)
+  proof:
+    3. x in A by Powers_in_A(1)
+    4. y in A by eq_subst(2, 3)
+    5. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(1)
+    6. some j in Range(d): PowG(A, O, e, g, j) = y by some_elim(5)
+      7. j in Range(d) && PowG(A, O, e, g, j) = x by witness(5)
+      8. j in Range(d) by and_elim_l(7)
+      9. PowG(A, O, e, g, j) = x by and_elim_r(7)
+      10. PowG(A, O, e, g, j) = y by eq_subst(2, 9)
+      11. some j in Range(d): PowG(A, O, e, g, j) = y by some_intro(8, 10) [j]
+      end
+    12. y in Powers(A, O, e, g, d) by comprehend_in(4, 6)
+
+# The product of two members is a member: the exponents add, and the sum reads its remainder modulo
+# the order, whose extra `d` copies are the identity.
+lemma Powers_closed(A, O, e, g, d, x, y, c):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  given 5: x in Powers(A, O, e, g, d)
+  given 6: y in Powers(A, O, e, g, d)
+  given 7: c in A
+  given 8: Is_op(O, x, y, c)
+  prove: c in Powers(A, O, e, g, d)
+  proof:
+    9. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(5)
+    10. c in Powers(A, O, e, g, d) by some_elim(9)
+      11. j in Range(d) && PowG(A, O, e, g, j) = x by witness(9)
+      12. j in Range(d) by and_elim_l(11)
+      13. PowG(A, O, e, g, j) = x by and_elim_r(11)
+      14. some s in Range(d): PowG(A, O, e, g, s) = y by Powers_exponent_s(x = y, 6)
+      15. c in Powers(A, O, e, g, d) by some_elim(14)
+        16. s in Range(d) && PowG(A, O, e, g, s) = y by witness(14)
+        17. s in Range(d) by and_elim_l(16)
+        18. PowG(A, O, e, g, s) = y by and_elim_r(16)
+        19. j in Nonneg by Range_nonneg(k = j, 12)
+        20. s in Nonneg by Range_nonneg(k = s, 17)
+        21. j + s in Nonneg by Nonneg_add(x = j, y = s, 19, 20)
+        22. some z in A: Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, s), z) && PowG(A, O, e, g, j + s) = z by PowG_add(A = A, O = O, e = e, g = g, k = j, j = s, 1, 2, 19, 20)
+        23. c in Powers(A, O, e, g, d) by some_elim(22)
+          24. z in A && (Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, s), z) && PowG(A, O, e, g, j + s) = z) by witness(22)
+          25. z in A by and_elim_l(24)
+          26. Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, s), z) && PowG(A, O, e, g, j + s) = z by and_elim_r(24)
+          27. Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, s), z) by and_elim_l(26)
+          28. PowG(A, O, e, g, j + s) = z by and_elim_r(26)
+          29. Is_op(O, x, PowG(A, O, e, g, s), z) by eq_subst(13, 27)
+          30. Is_op(O, x, y, z) by eq_subst(18, 29)
+          31. x in A by Powers_in_A(5)
+          32. y in A by Powers_in_A(x = y, 6)
+          33. Op_total(A, O) by Group_total(1)
+          34. c = z by Op_unique(p = x, q = y, r = c, s = z, 33, 31, 32, 7, 25, 8, 30)
+          35. some q in Z: some r in Z: (0 < r || 0 = r) && r < d && j + s = d * q + r by Division(3, a = j + s, b = d)
+          36. c in Powers(A, O, e, g, d) by some_elim(35)
+            37. q in Z && (some r in Z: (0 < r || 0 = r) && r < d && j + s = d * q + r) by witness(35)
+            38. q in Z by and_elim_l(37)
+            39. some r in Z: (0 < r || 0 = r) && r < d && j + s = d * q + r by and_elim_r(37)
+            40. c in Powers(A, O, e, g, d) by some_elim(39)
+              41. r in Z && ((0 < r || 0 = r) && r < d && j + s = d * q + r) by witness(39)
+              42. ((0 < r || 0 = r) && r < d) && j + s = d * q + r by and_elim_r(41)
+              43. (0 < r || 0 = r) && r < d by and_elim_l(42)
+              44. 0 < r || 0 = r by and_elim_l(43)
+              45. r < d by and_elim_r(43)
+              46. j + s = d * q + r by and_elim_r(42)
+              47. r in Z by and_elim_l(41)
+              48. r in Nonneg by comprehend_in(47, 44)
+              49. d in Z by z_in
+              50. 0 < d || 0 = d by or_intro_l(3)
+              51. d in Nonneg by comprehend_in(49, 50)
+              52. r in Range(d) by comprehend_in(47, 43)
+              53. q in Nonneg by Division_quotient_nonneg(a = j + s, b = d, q = q, r = r, 3, 46, 44, 45, 21)
+              54. PowG(A, O, e, g, d * q + r) = PowG(A, O, e, g, r) by PowG_add_mult(A = A, O = O, e = e, g = g, d = d, q = q, r = r, 1, 2, 51, 4, 53, 48)
+              55. PowG(A, O, e, g, j + s) = PowG(A, O, e, g, d * q + r) by PowG_exp_at(A = A, O = O, e = e, g = g, k = j + s, j = d * q + r, 46)
+              56. PowG(A, O, e, g, j + s) = PowG(A, O, e, g, r) by eq_subst(54, 55)
+              57. PowG(A, O, e, g, r) = z by eq_subst(56, 28)
+              58. PowG(A, O, e, g, r) = c by eq_subst(34, 57)
+              59. PowG(A, O, e, g, r) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = r, 1, 2, 52)
+              60. c in Powers(A, O, e, g, d) by eq_subst(58, 59)
+              end
+            end
+          end
+        end
+      end
+
+# The complement power of a positive exponent is the factor a member's inverse reads. A symbol
+# application is not a value parameter, so the power is named by a `some` of its own value and the
+# cancellation cites that name.
+lemma Powers_cancel_left_at(A, O, e, g, d, j, x, b):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: j in Nonneg
+  given 4: d - j in Nonneg
+  given 5: x in A
+  given 6: b in A
+  given 7: Is_op(O, x, b, e)
+  given 8: Is_op(O, x, PowG(A, O, e, g, d - j), e)
+  prove: b = PowG(A, O, e, g, d - j)
+  proof:
+    9. PowG(A, O, e, g, d - j) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = d - j, 1, 2, 4)
+    10. PowG(A, O, e, g, d - j) = PowG(A, O, e, g, d - j) by eq_refl
+    11. some y in A: y = PowG(A, O, e, g, d - j) by some_intro(9, 10) [PowG(A, O, e, g, d - j)]
+    12. b = PowG(A, O, e, g, d - j) by some_elim(11)
+      13. y in A && y = PowG(A, O, e, g, d - j) by witness(11)
+      14. y in A by and_elim_l(13)
+      15. y = PowG(A, O, e, g, d - j) by and_elim_r(13)
+      16. Is_op(O, x, y, e) by eq_subst(15, 8)
+      17. e in A by Group_e_in(1)
+      18. b = y by Group_cancel_left(A = A, O = O, e = e, a = x, b = b, c = y, d = e, 1, 5, 6, 14, 17, 7, 16)
+      19. b = PowG(A, O, e, g, d - j) by eq_subst(15, 18)
+      end
+
+lemma Powers_cancel_right_at(A, O, e, g, d, j, x, b):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: j in Nonneg
+  given 4: d - j in Nonneg
+  given 5: x in A
+  given 6: b in A
+  given 7: Is_op(O, b, x, e)
+  given 8: Is_op(O, PowG(A, O, e, g, d - j), x, e)
+  prove: b = PowG(A, O, e, g, d - j)
+  proof:
+    9. PowG(A, O, e, g, d - j) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = d - j, 1, 2, 4)
+    10. PowG(A, O, e, g, d - j) = PowG(A, O, e, g, d - j) by eq_refl
+    11. some y in A: y = PowG(A, O, e, g, d - j) by some_intro(9, 10) [PowG(A, O, e, g, d - j)]
+    12. b = PowG(A, O, e, g, d - j) by some_elim(11)
+      13. y in A && y = PowG(A, O, e, g, d - j) by witness(11)
+      14. y in A by and_elim_l(13)
+      15. y = PowG(A, O, e, g, d - j) by and_elim_r(13)
+      16. Is_op(O, y, x, e) by eq_subst(15, 8)
+      17. e in A by Group_e_in(1)
+      18. b = y by Group_cancel_right(A = A, O = O, e = e, a = x, b = b, c = y, d = e, 1, 5, 6, 14, 17, 7, 16)
+      19. b = PowG(A, O, e, g, d - j) by eq_subst(15, 18)
+      end
+
+# The right inverse of a member is a member: a member's exponent is positive or zero. At a positive
+# exponent the inverse reads the complement to `d`, whose product with the exponent is the order's
+# identity, and at zero the member is the identity and the inverse is too.
+lemma Powers_right_inverse(A, O, e, g, d, x, y):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  given 5: x in Powers(A, O, e, g, d)
+  given 6: y in A
+  given 7: Is_op(O, x, y, e)
+  prove: y in Powers(A, O, e, g, d)
+  proof:
+    8. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(5)
+    9. y in Powers(A, O, e, g, d) by some_elim(8)
+      10. j in Range(d) && PowG(A, O, e, g, j) = x by witness(8)
+      11. j in Range(d) by and_elim_l(10)
+      12. PowG(A, O, e, g, j) = x by and_elim_r(10)
+      13. j in Nonneg by Range_nonneg(k = j, 11)
+      14. 0 < j || 0 = j by Nonneg_self(k = j, 13)
+      15. y in Powers(A, O, e, g, d) by or_elim(14)
+        16. 0 < j by suppose(14)
+        17. j in Z && ((0 < j || 0 = j) && j < d) by comprehend_out(11)
+        18. (0 < j || 0 = j) && j < d by and_elim_r(17)
+        19. j < d by and_elim_r(18)
+        20. j in Z by and_elim_l(17)
+        21. 0 < d - j by ring(16, 19)
+        22. d - j < d by ring(16)
+        23. d - j in Z by z_in
+        24. 0 < d - j || 0 = d - j by or_intro_l(21)
+        25. d - j in Nonneg by comprehend_in(23, 24)
+        26. (0 < d - j || 0 = d - j) && d - j < d by and_intro(24, 22)
+        27. d - j in Range(d) by comprehend_in(23, 26)
+        28. some z in A: Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, d - j), z) && PowG(A, O, e, g, j + (d - j)) = z by PowG_add(A = A, O = O, e = e, g = g, k = j, j = d - j, 1, 2, 13, 25)
+        29. y in Powers(A, O, e, g, d) by some_elim(28)
+          30. z in A && (Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, d - j), z) && PowG(A, O, e, g, j + (d - j)) = z) by witness(28)
+          31. z in A by and_elim_l(30)
+          32. Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, d - j), z) && PowG(A, O, e, g, j + (d - j)) = z by and_elim_r(30)
+          33. Is_op(O, PowG(A, O, e, g, j), PowG(A, O, e, g, d - j), z) by and_elim_l(32)
+          34. PowG(A, O, e, g, j + (d - j)) = z by and_elim_r(32)
+          35. j + (d - j) = d by ring
+          36. PowG(A, O, e, g, j + (d - j)) = PowG(A, O, e, g, d) by PowG_exp_at(A = A, O = O, e = e, g = g, k = j + (d - j), j = d, 35)
+          37. PowG(A, O, e, g, j + (d - j)) = e by eq_subst(4, 36)
+          38. z = e by eq_subst(34, 37)
+          39. Is_op(O, x, PowG(A, O, e, g, d - j), z) by eq_subst(12, 33)
+          40. Is_op(O, x, PowG(A, O, e, g, d - j), e) by eq_subst(38, 39)
+          41. PowG(A, O, e, g, d - j) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = d - j, 1, 2, 25)
+          42. e in A by Group_e_in(1)
+          43. x in A by Powers_in_A(5)
+          44. y = PowG(A, O, e, g, d - j) by Powers_cancel_left_at(A = A, O = O, e = e, g = g, d = d, j = j, x = x, b = y, 1, 2, 13, 25, 43, 6, 7, 40)
+          45. PowG(A, O, e, g, d - j) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = d - j, 1, 2, 27)
+          46. y in Powers(A, O, e, g, d) by eq_subst(44, 45)
+          end
+        end
+        47. 0 = j by suppose(14)
+        48. PowG(A, O, e, g, 0) = x by eq_subst(47, 12)
+        49. PowG(A, O, e, g, 0) = e by PowG_zero_at(A = A, O = O, e = e, g = g)
+        50. x = e by eq_subst(48, 49)
+        51. Is_op(O, e, y, e) by eq_subst(50, 7)
+        52. e in A by Group_e_in(1)
+        53. Is_op(O, e, e, e) by Group_left_identity(A = A, O = O, e = e, p = e, 1, 52)
+        54. y = e by Group_cancel_left(A = A, O = O, e = e, a = e, b = y, c = e, d = e, 1, 52, 6, 52, 52, 51, 53)
+        55. e in Powers(A, O, e, g, d) by Powers_e_in(1, 3)
+        56. y in Powers(A, O, e, g, d) by Powers_eq(x = e, y = y, 55, 54)
+        end
+      end
+
+# The left inverse of a member is a member, by the same complement exponent read on the other side.
+lemma Powers_left_inverse(A, O, e, g, d, x, y):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  given 5: x in Powers(A, O, e, g, d)
+  given 6: y in A
+  given 7: Is_op(O, y, x, e)
+  prove: y in Powers(A, O, e, g, d)
+  proof:
+    8. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(5)
+    9. y in Powers(A, O, e, g, d) by some_elim(8)
+      10. j in Range(d) && PowG(A, O, e, g, j) = x by witness(8)
+      11. j in Range(d) by and_elim_l(10)
+      12. PowG(A, O, e, g, j) = x by and_elim_r(10)
+      13. j in Nonneg by Range_nonneg(k = j, 11)
+      14. 0 < j || 0 = j by Nonneg_self(k = j, 13)
+      15. y in Powers(A, O, e, g, d) by or_elim(14)
+        16. 0 < j by suppose(14)
+        17. j in Z && ((0 < j || 0 = j) && j < d) by comprehend_out(11)
+        18. (0 < j || 0 = j) && j < d by and_elim_r(17)
+        19. j < d by and_elim_r(18)
+        20. 0 < d - j by ring(16, 19)
+        21. d - j < d by ring(16)
+        22. d - j in Z by z_in
+        23. 0 < d - j || 0 = d - j by or_intro_l(20)
+        24. d - j in Nonneg by comprehend_in(22, 23)
+        25. (0 < d - j || 0 = d - j) && d - j < d by and_intro(23, 21)
+        26. d - j in Range(d) by comprehend_in(22, 25)
+        27. some z in A: Is_op(O, PowG(A, O, e, g, d - j), PowG(A, O, e, g, j), z) && PowG(A, O, e, g, (d - j) + j) = z by PowG_add(A = A, O = O, e = e, g = g, k = d - j, j = j, 1, 2, 24, 13)
+        28. y in Powers(A, O, e, g, d) by some_elim(27)
+          29. z in A && (Is_op(O, PowG(A, O, e, g, d - j), PowG(A, O, e, g, j), z) && PowG(A, O, e, g, (d - j) + j) = z) by witness(27)
+          30. z in A by and_elim_l(29)
+          31. Is_op(O, PowG(A, O, e, g, d - j), PowG(A, O, e, g, j), z) && PowG(A, O, e, g, (d - j) + j) = z by and_elim_r(29)
+          32. Is_op(O, PowG(A, O, e, g, d - j), PowG(A, O, e, g, j), z) by and_elim_l(31)
+          33. PowG(A, O, e, g, (d - j) + j) = z by and_elim_r(31)
+          34. (d - j) + j = d by ring
+          35. PowG(A, O, e, g, (d - j) + j) = PowG(A, O, e, g, d) by PowG_exp_at(A = A, O = O, e = e, g = g, k = (d - j) + j, j = d, 34)
+          36. PowG(A, O, e, g, (d - j) + j) = e by eq_subst(4, 35)
+          37. z = e by eq_subst(33, 36)
+          38. Is_op(O, PowG(A, O, e, g, d - j), x, z) by eq_subst(12, 32)
+          39. Is_op(O, PowG(A, O, e, g, d - j), x, e) by eq_subst(37, 38)
+          40. PowG(A, O, e, g, d - j) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = d - j, 1, 2, 24)
+          41. e in A by Group_e_in(1)
+          42. x in A by Powers_in_A(5)
+          43. y = PowG(A, O, e, g, d - j) by Powers_cancel_right_at(A = A, O = O, e = e, g = g, d = d, j = j, x = x, b = y, 1, 2, 13, 24, 42, 6, 7, 39)
+          44. PowG(A, O, e, g, d - j) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = d - j, 1, 2, 26)
+          45. y in Powers(A, O, e, g, d) by eq_subst(43, 44)
+          end
+        end
+        46. 0 = j by suppose(14)
+        47. PowG(A, O, e, g, 0) = x by eq_subst(46, 12)
+        48. PowG(A, O, e, g, 0) = e by PowG_zero_at(A = A, O = O, e = e, g = g)
+        49. x = e by eq_subst(47, 48)
+        50. Is_op(O, y, e, e) by eq_subst(49, 7)
+        51. e in A by Group_e_in(1)
+        52. Is_op(O, e, e, e) by Group_right_identity(A = A, O = O, e = e, p = e, 1, 51)
+        53. y = e by Group_cancel_right(A = A, O = O, e = e, a = e, b = y, c = e, d = e, 1, 51, 6, 51, 51, 50, 52)
+        54. e in Powers(A, O, e, g, d) by Powers_e_in(1, 3)
+        55. y in Powers(A, O, e, g, d) by Powers_eq(x = e, y = y, 54, 53)
+        end
+      end
+
+# The powers are a subgroup: they lie in the carrier, hold the identity, and close under the product
+# and both inverses.
+lemma Powers_subgroup(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  prove: Subgroup_on(A, O, e, Powers(A, O, e, g, d))
+  proof:
+    5. all x in Powers(A, O, e, g, d): x in A by all_intro
+      6. x in Powers(A, O, e, g, d) by intro
+      7. x in A by Powers_in_A(6)
+      end
+    8. Powers(A, O, e, g, d) in power_set(A) by power_set_in(5)
+    9. e in Powers(A, O, e, g, d) by Powers_e_in(1, 3)
+    10. all x in Powers(A, O, e, g, d): all y in Powers(A, O, e, g, d): all z in A: Is_op(O, x, y, z) => z in Powers(A, O, e, g, d) by all_intro
+      11. x in Powers(A, O, e, g, d) by intro
+      12. all y in Powers(A, O, e, g, d): all z in A: Is_op(O, x, y, z) => z in Powers(A, O, e, g, d) by all_intro
+        13. y in Powers(A, O, e, g, d) by intro
+        14. all z in A: Is_op(O, x, y, z) => z in Powers(A, O, e, g, d) by all_intro
+          15. z in A by intro
+          16. Is_op(O, x, y, z) => z in Powers(A, O, e, g, d) by imply_intro
+            17. Is_op(O, x, y, z) by suppose
+            18. z in Powers(A, O, e, g, d) by Powers_closed(A = A, O = O, e = e, g = g, d = d, x = x, y = y, c = z, 1, 2, 3, 4, 11, 13, 15, 17)
+            end
+          end
+        end
+      end
+    19. all x in Powers(A, O, e, g, d): all y in A: Is_op(O, x, y, e) => y in Powers(A, O, e, g, d) by all_intro
+      20. x in Powers(A, O, e, g, d) by intro
+      21. all y in A: Is_op(O, x, y, e) => y in Powers(A, O, e, g, d) by all_intro
+        22. y in A by intro
+        23. Is_op(O, x, y, e) => y in Powers(A, O, e, g, d) by imply_intro
+          24. Is_op(O, x, y, e) by suppose
+          25. y in Powers(A, O, e, g, d) by Powers_right_inverse(A = A, O = O, e = e, g = g, d = d, x = x, y = y, 1, 2, 3, 4, 20, 22, 24)
+          end
+        end
+      end
+    26. all x in Powers(A, O, e, g, d): all y in A: Is_op(O, y, x, e) => y in Powers(A, O, e, g, d) by all_intro
+      27. x in Powers(A, O, e, g, d) by intro
+      28. all y in A: Is_op(O, y, x, e) => y in Powers(A, O, e, g, d) by all_intro
+        29. y in A by intro
+        30. Is_op(O, y, x, e) => y in Powers(A, O, e, g, d) by imply_intro
+          31. Is_op(O, y, x, e) by suppose
+          32. y in Powers(A, O, e, g, d) by Powers_left_inverse(A = A, O = O, e = e, g = g, d = d, x = x, y = y, 1, 2, 3, 4, 27, 29, 31)
+          end
+        end
+      end
+    33. Powers(A, O, e, g, d) in power_set(A) && e in Powers(A, O, e, g, d) by and_intro(8, 9)
+    34. (Powers(A, O, e, g, d) in power_set(A) && e in Powers(A, O, e, g, d)) && (all x in Powers(A, O, e, g, d): all y in Powers(A, O, e, g, d): all z in A: Is_op(O, x, y, z) => z in Powers(A, O, e, g, d)) by and_intro(33, 10)
+    35. ((Powers(A, O, e, g, d) in power_set(A) && e in Powers(A, O, e, g, d)) && (all x in Powers(A, O, e, g, d): all y in Powers(A, O, e, g, d): all z in A: Is_op(O, x, y, z) => z in Powers(A, O, e, g, d))) && (all x in Powers(A, O, e, g, d): all y in A: Is_op(O, x, y, e) => y in Powers(A, O, e, g, d)) by and_intro(34, 19)
+    36. Subgroup_on(A, O, e, Powers(A, O, e, g, d)) by and_intro(35, 26)
+
+# A gap that reads the same power as its own start is an identity exponent. The two factors and the
+# common left factor are named by `some` of their own value, so the cancellation cites variables
+# rather than power terms.
+lemma Pow_gap(A, O, e, g, q, t):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: q in Nonneg
+  given 4: t in Nonneg
+  given 5: PowG(A, O, e, g, q + t) = PowG(A, O, e, g, q)
+  prove: PowG(A, O, e, g, t) = e
+  proof:
+    6. PowG(A, O, e, g, q) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = q, 1, 2, 3)
+    7. PowG(A, O, e, g, t) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = t, 1, 2, 4)
+    8. some z in A: Is_op(O, PowG(A, O, e, g, q), PowG(A, O, e, g, t), z) && PowG(A, O, e, g, q + t) = z by PowG_add(A = A, O = O, e = e, g = g, k = q, j = t, 1, 2, 3, 4)
+    9. PowG(A, O, e, g, t) = e by some_elim(8)
+      10. z in A && (Is_op(O, PowG(A, O, e, g, q), PowG(A, O, e, g, t), z) && PowG(A, O, e, g, q + t) = z) by witness(8)
+      11. z in A by and_elim_l(10)
+      12. Is_op(O, PowG(A, O, e, g, q), PowG(A, O, e, g, t), z) && PowG(A, O, e, g, q + t) = z by and_elim_r(10)
+      13. Is_op(O, PowG(A, O, e, g, q), PowG(A, O, e, g, t), z) by and_elim_l(12)
+      14. PowG(A, O, e, g, q + t) = z by and_elim_r(12)
+      15. z = PowG(A, O, e, g, q) by eq_subst(14, 5)
+      16. Is_op(O, PowG(A, O, e, g, q), PowG(A, O, e, g, t), PowG(A, O, e, g, q)) by eq_subst(15, 13)
+      17. PowG(A, O, e, g, q) = PowG(A, O, e, g, q) by eq_refl
+      18. some p in A: p = PowG(A, O, e, g, q) by some_intro(6, 17) [PowG(A, O, e, g, q)]
+      19. PowG(A, O, e, g, t) = e by some_elim(18)
+        20. p in A && p = PowG(A, O, e, g, q) by witness(18)
+        21. p in A by and_elim_l(20)
+        22. p = PowG(A, O, e, g, q) by and_elim_r(20)
+        23. Is_op(O, p, PowG(A, O, e, g, t), p) by eq_subst(22, 16)
+        24. PowG(A, O, e, g, t) = PowG(A, O, e, g, t) by eq_refl
+        25. some y in A: y = PowG(A, O, e, g, t) by some_intro(7, 24) [PowG(A, O, e, g, t)]
+        26. PowG(A, O, e, g, t) = e by some_elim(25)
+          27. y in A && y = PowG(A, O, e, g, t) by witness(25)
+          28. y in A by and_elim_l(27)
+          29. y = PowG(A, O, e, g, t) by and_elim_r(27)
+          30. Is_op(O, p, y, p) by eq_subst(29, 23)
+          31. e in A by Group_e_in(1)
+          32. Is_op(O, p, e, p) by Group_right_identity(A = A, O = O, e = e, p = p, 1, 21)
+          33. y = e by Group_cancel_left(A = A, O = O, e = e, a = p, b = y, c = e, d = p, 1, 21, 28, 31, 21, 30, 32)
+          34. PowG(A, O, e, g, t) = e by eq_subst(29, 33)
+          end
+        end
+      end
+
+# The powers at distinct exponents inside the order are distinct: a smaller exponent would give a
+# positive gap below the order whose power is the identity, which the order forbids.
+lemma Powers_distinct(A, O, e, g, d, r, s):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: Order_of_element(A, O, e, g, d)
+  given 4: r in Range(d)
+  given 5: s in Range(d)
+  given 6: PowG(A, O, e, g, r) = PowG(A, O, e, g, s)
+  prove: r = s
+  proof:
+    7. (0 < d && PowG(A, O, e, g, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e)) by hypothesis(3)
+    8. 0 < d && PowG(A, O, e, g, d) = e by and_elim_l(7)
+    9. all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e) by and_elim_r(7)
+    10. r in Nonneg by Range_nonneg(k = r, 4)
+    11. s in Nonneg by Range_nonneg(k = s, 5)
+    12. r in Z && ((0 < r || 0 = r) && r < d) by comprehend_out(4)
+    13. (0 < r || 0 = r) && r < d by and_elim_r(12)
+    14. 0 < r || 0 = r by and_elim_l(13)
+    15. r < d by and_elim_r(13)
+    16. s in Z && ((0 < s || 0 = s) && s < d) by comprehend_out(5)
+    17. (0 < s || 0 = s) && s < d by and_elim_r(16)
+    18. s < d by and_elim_r(17)
+    19. 0 < s || 0 = s by and_elim_l(17)
+    20. !!((r < s) || !(r < s)) by not_intro
+      21. !((r < s) || !(r < s)) by suppose
+      22. !(r < s) by not_intro
+        23. r < s by suppose
+        24. (r < s) || !(r < s) by or_intro_l(23)
+        25. false by not_elim(24, 21)
+        end
+      26. (r < s) || !(r < s) by or_intro_r(22)
+      27. false by not_elim(26, 21)
+      end
+    28. (r < s) || !(r < s) by classical(20)
+    29. r = s by or_elim(28)
+      30. r < s by suppose(28)
+      31. 0 < s - r by ring(30)
+      32. s - r in Z by z_in
+      33. 0 < s - r || 0 = s - r by or_intro_l(31)
+      34. s - r in Nonneg by comprehend_in(32, 33)
+      35. r + (s - r) = s by ring
+      36. PowG(A, O, e, g, r + (s - r)) = PowG(A, O, e, g, s) by PowG_exp_at(A = A, O = O, e = e, g = g, k = r + (s - r), j = s, 35)
+      37. PowG(A, O, e, g, r + (s - r)) = PowG(A, O, e, g, r) by eq_subst(6, 36)
+      38. PowG(A, O, e, g, s - r) = e by Pow_gap(A = A, O = O, e = e, g = g, q = r, t = s - r, 1, 2, 10, 34, 37)
+      39. s - r < d by ring(18, 14)
+      40. 0 < s - r => s - r < d => !(PowG(A, O, e, g, s - r) = e) by all_elim(9, 32) [s - r]
+      41. s - r < d => !(PowG(A, O, e, g, s - r) = e) by modus_ponens(31, 40)
+      42. !(PowG(A, O, e, g, s - r) = e) by modus_ponens(39, 41)
+      43. false by not_elim(38, 42)
+      44. r = s by ex_falso(43)
+      end
+      45. !(r < s) by suppose(28)
+      46. s < r || s = r by ring(45)
+      47. r = s by or_elim(46)
+        48. s < r by suppose(46)
+        49. 0 < r - s by ring(48)
+        50. r - s in Z by z_in
+        51. 0 < r - s || 0 = r - s by or_intro_l(49)
+        52. r - s in Nonneg by comprehend_in(50, 51)
+        53. s + (r - s) = r by ring
+        54. PowG(A, O, e, g, s + (r - s)) = PowG(A, O, e, g, r) by PowG_exp_at(A = A, O = O, e = e, g = g, k = s + (r - s), j = r, 53)
+        55. PowG(A, O, e, g, s + (r - s)) = PowG(A, O, e, g, s) by eq_subst(6, 54)
+        56. PowG(A, O, e, g, r - s) = e by Pow_gap(A = A, O = O, e = e, g = g, q = s, t = r - s, 1, 2, 11, 52, 55)
+        57. r - s < d by ring(15, 19)
+        58. 0 < r - s => r - s < d => !(PowG(A, O, e, g, r - s) = e) by all_elim(9, 50) [r - s]
+        59. r - s < d => !(PowG(A, O, e, g, r - s) = e) by modus_ponens(49, 58)
+        60. !(PowG(A, O, e, g, r - s) = e) by modus_ponens(57, 59)
+        61. false by not_elim(56, 60)
+        62. r = s by ex_falso(61)
+        end
+        63. s = r by suppose(46)
+        64. r = s by ring(63)
+        end
+      end
+
+# The power sequence enumerates the powers: it has `d` entries, each an exponent inside the range,
+# every member is one of them, and two exponents read one member only when they are one exponent.
+lemma Powers_card_of(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: Order_of_element(A, O, e, g, d)
+  prove: Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d)
+  proof:
+    4. (0 < d && PowG(A, O, e, g, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e)) by hypothesis(3)
+    5. 0 < d && PowG(A, O, e, g, d) = e by and_elim_l(4)
+    6. 0 < d by and_elim_l(5)
+    7. 0 < d || 0 = d by or_intro_l(6)
+    8. length(PowSeq(A, O, e, g, d)) = d by PowSeq_length_at(A = A, O = O, e = e, g = g, k = d, 7)
+    9. all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d) by all_intro
+      10. k in Range(d) by intro
+      11. nth(PowSeq(A, O, e, g, d), k) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 10)
+      12. PowG(A, O, e, g, k) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = k, 1, 2, 10)
+      13. nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d) by eq_subst(11, 12)
+      end
+    14. all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by all_intro
+      15. x in Powers(A, O, e, g, d) by intro
+      16. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(x = x, 15)
+      17. some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by some_elim(16)
+        18. j in Range(d) && PowG(A, O, e, g, j) = x by witness(16)
+        19. j in Range(d) by and_elim_l(18)
+        20. PowG(A, O, e, g, j) = x by and_elim_r(18)
+        21. nth(PowSeq(A, O, e, g, d), j) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 19)
+        22. nth(PowSeq(A, O, e, g, d), j) = x by eq_subst(20, 21)
+        23. some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by some_intro(19, 22) [j]
+        end
+      end
+    24. all k in Range(d): all j in Range(d): nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by all_intro
+      25. k in Range(d) by intro
+      26. all j in Range(d): nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by all_intro
+        27. j in Range(d) by intro
+        28. nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by imply_intro
+          29. nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) by suppose
+          30. nth(PowSeq(A, O, e, g, d), k) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 25)
+          31. nth(PowSeq(A, O, e, g, d), j) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 27)
+          32. PowG(A, O, e, g, k) = nth(PowSeq(A, O, e, g, d), j) by eq_subst(30, 29)
+          33. PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by eq_subst(31, 32)
+          34. k = j by Powers_distinct(A = A, O = O, e = e, g = g, d = d, r = k, s = j, 1, 2, 3, 25, 27, 33)
+          end
+        end
+      end
+    35. length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d)) by and_intro(8, 9)
+    36. (length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d))) && (all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x) by and_intro(35, 14)
+    37. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d) by and_intro(36, 24)
+
+lemma Powers_card(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: Order_of_element(A, O, e, g, d)
+  prove: Card(Seq (Set Int), Powers(A, O, e, g, d), d)
+  proof:
+    4. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d) by Powers_card_of(1, 2, 3)
+    5. PowSeq(A, O, e, g, d) in Seq (Set Int) by z_in
+    6. some xs in Seq (Set Int): Card_of(Powers(A, O, e, g, d), xs, d) by some_intro(5, 4) [PowSeq(A, O, e, g, d)]
+
+# The left cosets of the powers are counted: the carrier is enumerated, and a set of its subsets is
+# counted in the subsets' own sequence sort. The law names the enumeration and the subset condition,
+# so `Card_subsets` reads it without a group notion.
+lemma Left_cosets_card(A, O, e, b, d, ys, m):
+  given 1: Card_of(A, ys, m)
+  given 2: Group_on(A, O, e)
+  given 3: b in A
+  given 4: Order_of_element(A, O, e, b, d)
+  prove: some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q)
+  proof:
+    5. all x in A: x in power_set(Z) by all_intro
+      6. x in A by intro
+      7. some k in Range(m): nth(ys, k) = x by Card_covers(A = A, xs = ys, n = m, x = x, 1, 6)
+      8. x in power_set(Z) by some_elim(7)
+        9. k in Range(m) && nth(ys, k) = x by witness(7)
+        10. k in Range(m) by and_elim_l(9)
+        11. nth(ys, k) = x by and_elim_r(9)
+        12. nth(ys, k) in power_set(Z) by z_in
+        13. x in power_set(Z) by eq_subst(11, 12)
+        end
+      end
+    14. A in power_set(power_set(Z)) by power_set_in(5)
+    15. m in Z by z_in
+    16. all C in Left_cosets(A, O, Powers(A, O, e, b, d)): all x in C: x in A by all_intro
+      17. C in Left_cosets(A, O, Powers(A, O, e, b, d)) by intro
+      18. C in power_set(A) && (some g in A: C = Coset(A, O, Powers(A, O, e, b, d), g)) by comprehend_out(17)
+      19. C in power_set(A) by and_elim_l(18)
+      20. all x in C: x in A by power_set_out(19)
+      end
+    21. all C in Left_cosets(A, O, Powers(A, O, e, b, d)): C in power_set(power_set(Z)) by all_intro
+      22. C in Left_cosets(A, O, Powers(A, O, e, b, d)) by intro
+      23. all x in C: x in A by all_elim(16, 22) [C]
+      24. all x in C: x in power_set(Z) by all_intro
+        25. x in C by intro
+        26. x in A by all_elim(23, 25) [x]
+        27. x in power_set(Z) by all_elim(5, 26) [x]
+        end
+      28. C in power_set(power_set(Z)) by power_set_in(24)
+      end
+    29. Left_cosets(A, O, Powers(A, O, e, b, d)) in power_set(power_set(power_set(Z))) by power_set_in(21)
+    30. Left_cosets(A, O, Powers(A, O, e, b, d)) = Left_cosets(A, O, Powers(A, O, e, b, d)) by eq_refl
+    31. some B in power_set(power_set(power_set(Z))): B = Left_cosets(A, O, Powers(A, O, e, b, d)) by some_intro(29, 30) [Left_cosets(A, O, Powers(A, O, e, b, d))]
+    32. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_elim(31)
+      33. B in power_set(power_set(power_set(Z))) && B = Left_cosets(A, O, Powers(A, O, e, b, d)) by witness(31)
+      34. B in power_set(power_set(power_set(Z))) by and_elim_l(33)
+      35. B = Left_cosets(A, O, Powers(A, O, e, b, d)) by and_elim_r(33)
+      36. all C in B: all x in C: x in A by all_intro
+        37. C in B by intro
+        38. C in Left_cosets(A, O, Powers(A, O, e, b, d)) by eq_subst(35, 37)
+        39. all x in C: x in A by all_elim(16, 38) [C]
+        end
+      40. ys in Seq (Set Int) by z_in
+      41. all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by Card_subsets()
+      42. all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(41, 14) [A]
+      43. all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(42, 34) [B]
+      44. all n in Z: Card_of(A, ys, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(43, 40) [ys]
+      45. Card_of(A, ys, m) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(44, 15) [m]
+      46. (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by modus_ponens(1, 45)
+      47. some q in Z: Card(Seq (Set (Set Int)), B, q) by modus_ponens(36, 46)
+      48. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_elim(47)
+        49. q in Z && Card(Seq (Set (Set Int)), B, q) by witness(47)
+        50. q in Z by and_elim_l(49)
+        51. Card(Seq (Set (Set Int)), B, q) by and_elim_r(49)
+        52. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by eq_subst(35, 51)
+        53. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_intro(50, 52) [q]
+        end
+      end
+
+# Lagrange at the powers: the subgroup's order is the element's order, so the order divides the
+# group's order. The subgroup is named by a `some` of its own value, so `Lagrange` cites a variable.
+lemma Powers_lagrange(A, O, e, n, b, d, q):
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 2: Order_of_element(A, O, e, b, d)
+  given 3: b in A
+  given 4: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q)
+  prove: Divides(d, n)
+  proof:
+    5. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    6. Group_on(A, O, e) by and_elim_l(5)
+    7. (0 < d && PowG(A, O, e, b, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, b, k) = e)) by hypothesis(2)
+    8. 0 < d && PowG(A, O, e, b, d) = e by and_elim_l(7)
+    9. 0 < d by and_elim_l(8)
+    10. PowG(A, O, e, b, d) = e by and_elim_r(8)
+    11. Subgroup_on(A, O, e, Powers(A, O, e, b, d)) by Powers_subgroup(A = A, O = O, e = e, g = b, d = d, 6, 3, 9, 10)
+    12. Card(Seq (Set Int), Powers(A, O, e, b, d), d) by Powers_card(A = A, O = O, e = e, g = b, d = d, 6, 3, 2)
+    13. all x in Powers(A, O, e, b, d): x in A by all_intro
+      14. x in Powers(A, O, e, b, d) by intro
+      15. x in A by Powers_in_A(g = b, x = x, 14)
+      end
+    16. Powers(A, O, e, b, d) in power_set(A) by power_set_in(13)
+    17. Powers(A, O, e, b, d) = Powers(A, O, e, b, d) by eq_refl
+    18. some H in power_set(A): H = Powers(A, O, e, b, d) by some_intro(16, 17) [Powers(A, O, e, b, d)]
+    19. Divides(d, n) by some_elim(18)
+      20. H in power_set(A) && H = Powers(A, O, e, b, d) by witness(18)
+      21. H = Powers(A, O, e, b, d) by and_elim_r(20)
+      22. Subgroup_on(A, O, e, H) by eq_subst(21, 11)
+      23. Card(Seq (Set Int), H, d) by eq_subst(21, 12)
+      24. Card(Seq (Set (Set Int)), Left_cosets(A, O, H), q) by eq_subst(21, 4)
+      25. Divides(d, n) by Lagrange(A = A, O = O, e = e, n = n, H = H, m = d, q = q, 1, 22, 23, 24)
+      end
+
+# The group's order kills every element: the element's order divides the group's order, and a
+# multiple of an identity exponent is one.
+lemma Group_pow_order(A, O, e, n, g):
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 2: g in A
+  prove: PowG(A, O, e, g, n) = e
+  proof:
+    3. some m in Z: Order_of_element(A, O, e, g, m) by Order_exists(1, 2)
+    4. PowG(A, O, e, g, n) = e by some_elim(3)
+      5. m in Z && Order_of_element(A, O, e, g, m) by witness(3)
+      6. m in Z by and_elim_l(5)
+      7. Order_of_element(A, O, e, g, m) by and_elim_r(5)
+      8. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+      9. Group_on(A, O, e) by and_elim_l(8)
+      10. Card(Seq (Set Int), A, n) by and_elim_r(8)
+      11. some xs in Seq (Set Int): Card_of(A, xs, n) by hypothesis(10)
+      12. PowG(A, O, e, g, n) = e by some_elim(11)
+        13. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(11)
+        14. xs in Seq (Set Int) by and_elim_l(13)
+        15. Card_of(A, xs, n) by and_elim_r(13)
+        16. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by Left_cosets_card(A = A, O = O, e = e, b = g, d = m, ys = xs, m = n, 15, 9, 2, 7)
+        17. PowG(A, O, e, g, n) = e by some_elim(16)
+          18. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by witness(16)
+          19. q in Z by and_elim_l(18)
+          20. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by and_elim_r(18)
+          21. Divides(m, n) by Powers_lagrange(A = A, O = O, e = e, n = n, b = g, d = m, q = q, 1, 7, 2, 20)
+          22. some k in Z: n = m * k by hypothesis(21)
+          23. PowG(A, O, e, g, n) = e by some_elim(22)
+            24. k in Z && n = m * k by witness(22)
+            25. k in Z by and_elim_l(24)
+            26. n = m * k by and_elim_r(24)
+            27. 0 < m && PowG(A, O, e, g, m) = e by and_elim_l(7)
+            28. 0 < m by and_elim_l(27)
+            29. PowG(A, O, e, g, m) = e by and_elim_r(27)
+            30. 0 < m || 0 = m by or_intro_l(28)
+            31. m in Nonneg by comprehend_in(6, 30)
+            32. m in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = m, 31)
+            33. length(xs) = n by Card_length(A = A, xs = xs, n = n, 15)
+            34. 0 < length(xs) || 0 = length(xs) by Length_nonneg_set_at(xs = xs)
+            35. 0 < n || 0 = n by or_elim(34)
+              36. 0 < length(xs) by suppose(34)
+              37. 0 < n by eq_subst(33, 36)
+              38. 0 < n || 0 = n by or_intro_l(37)
+              end
+              39. 0 = length(xs) by suppose(34)
+              40. 0 = n by eq_subst(39, 33)
+              41. 0 < n || 0 = n by or_intro_r(40)
+              end
+            42. n in Z by z_in
+            43. n in Nonneg by comprehend_in(42, 35)
+            44. n = m * k + 0 by ring(26)
+            45. 0 < 0 || 0 = 0 by arith
+            46. k in Nonneg by Division_quotient_nonneg(a = n, b = m, q = k, r = 0, 28, 44, 45, 28, 43)
+            47. PowG(A, O, e, g, m * k) = e by PowG_mul(A = A, O = O, e = e, g = g, d = m, q = k, 9, 2, 32, 29, 46)
+            48. PowG(A, O, e, g, n) = PowG(A, O, e, g, m * k) by PowG_exp_at(A = A, O = O, e = e, g = g, k = n, j = m * k, 26)
+            49. PowG(A, O, e, g, n) = e by eq_subst(47, 48)
+            end
+          end
+        end
+      end
+
+# One step inside the subgroup one element generates: the product of a power with the generator is
+# the next power, and the subgroup's closure reads it.
+lemma Cyclic_step(A, O, e, g, n):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: n in Nonneg
+  given 4: PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g)
+  prove: PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g)
+  proof:
+    5. 0 < n || 0 = n by Nonneg_self(k = n, 3)
+    6. PowG(A, O, e, g, n) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = n, 1, 2, 3)
+    7. Is_op(O, PowG(A, O, e, g, n), g, PowG(A, O, e, g, n + 1)) && PowG(A, O, e, g, n + 1) in A by PowG_succ_at(A = A, O = O, e = e, g = g, k = n, 1, 2, 3, 6)
+    8. Is_op(O, PowG(A, O, e, g, n), g, PowG(A, O, e, g, n + 1)) by and_elim_l(7)
+    9. PowG(A, O, e, g, n + 1) in A by and_elim_r(7)
+    10. Subgroup_on(A, O, e, Cyclic_generated(A, O, e, g)) by Cyclic_generated_subgroup(1, 2)
+    11. (((Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g)) && (all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g))) && (all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g))) && (all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, y, x, e) => y in Cyclic_generated(A, O, e, g)) by hypothesis(10)
+    12. ((Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g)) && (all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g))) && (all x in Cyclic_generated(A, O, e, g): all y in A: Is_op(O, x, y, e) => y in Cyclic_generated(A, O, e, g)) by and_elim_l(11)
+    13. (Cyclic_generated(A, O, e, g) in power_set(A) && e in Cyclic_generated(A, O, e, g)) && (all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g)) by and_elim_l(12)
+    14. all x in Cyclic_generated(A, O, e, g): all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, x, y, z) => z in Cyclic_generated(A, O, e, g) by and_elim_r(13)
+    15. all y in Cyclic_generated(A, O, e, g): all z in A: Is_op(O, PowG(A, O, e, g, n), y, z) => z in Cyclic_generated(A, O, e, g) by all_elim(14, 4) [PowG(A, O, e, g, n)]
+    16. g in Cyclic_generated(A, O, e, g) by Cyclic_g_in(2)
+    17. all z in A: Is_op(O, PowG(A, O, e, g, n), g, z) => z in Cyclic_generated(A, O, e, g) by all_elim(15, 16) [g]
+    18. Is_op(O, PowG(A, O, e, g, n), g, PowG(A, O, e, g, n + 1)) => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by all_elim(17, 9) [PowG(A, O, e, g, n + 1)]
+    19. PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by modus_ponens(8, 18)
+
+# A member's equal is a member of the generated subgroup.
+lemma Cyclic_eq_in(A, O, e, g, x, y):
+  given 1: x in Cyclic_generated(A, O, e, g)
+  given 2: y = x
+  prove: y in Cyclic_generated(A, O, e, g)
+  proof:
+    3. x in A && (all H in Subgroups_with(A, O, e, g): x in H) by comprehend_out(1)
+    4. x in A by and_elim_l(3)
+    5. all H in Subgroups_with(A, O, e, g): x in H by and_elim_r(3)
+    6. y in A by eq_subst(2, 4)
+    7. all H in Subgroups_with(A, O, e, g): y in H by all_intro
+      8. H in Subgroups_with(A, O, e, g) by intro
+      9. x in H by all_elim(5, 8) [H]
+      10. y in H by eq_subst(2, 9)
+      end
+    11. y in Cyclic_generated(A, O, e, g) by comprehend_in(6, 7)
+
+# The zeroth power is in the generated subgroup: it is the identity, and every subgroup containing
+# `g` holds it. The membership is read directly, because the identity is also the set's parameter.
+lemma Cyclic_pow_zero(A, O, e, g):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  prove: PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g)
+  proof:
+    3. PowG(A, O, e, g, 0) = e by PowG_zero_at(A = A, O = O, e = e, g = g)
+    4. e in A by Group_e_in(1)
+    5. PowG(A, O, e, g, 0) in A by eq_subst(3, 4)
+    6. all H in Subgroups_with(A, O, e, g): PowG(A, O, e, g, 0) in H by all_intro
+      7. H in Subgroups_with(A, O, e, g) by intro
+      8. Subgroup_on(A, O, e, H) by Subgroup_of_with(g = g, 7)
+      9. e in H by Subgroup_e_in(A = A, O = O, e = e, H = H, 8)
+      10. PowG(A, O, e, g, 0) in H by eq_subst(3, 9)
+      end
+    11. PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by comprehend_in(5, 6)
+
+# A value equal to a power of `g` is in the generated subgroup: the membership is read off the
+# power's, one occurrence at a time.
+lemma Cyclic_of_power(A, O, e, g, k, x):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g)
+  given 4: PowG(A, O, e, g, k) = x
+  prove: x in Cyclic_generated(A, O, e, g)
+  proof:
+    5. PowG(A, O, e, g, k) in A && (all H in Subgroups_with(A, O, e, g): PowG(A, O, e, g, k) in H) by comprehend_out(3)
+    6. PowG(A, O, e, g, k) in A by and_elim_l(5)
+    7. all H in Subgroups_with(A, O, e, g): PowG(A, O, e, g, k) in H by and_elim_r(5)
+    8. x in A by eq_subst(4, 6)
+    9. all H in Subgroups_with(A, O, e, g): x in H by all_intro
+      10. H in Subgroups_with(A, O, e, g) by intro
+      11. PowG(A, O, e, g, k) in H by all_elim(7, 10) [H]
+      12. x in H by eq_subst(4, 11)
+      end
+    13. x in Cyclic_generated(A, O, e, g) by comprehend_in(8, 9)
+
+# Every non-negative power of `g` is in the subgroup `g` generates, with the carrier and the group
+# bound inside the induction predicate.
+def Pow_in_cyclic(t) =
+  all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
+  all e in power_set(Z): all g in power_set(Z):
+  Group_on(A, O, e) => g in A => PowG(A, O, e, g, t) in Cyclic_generated(A, O, e, g)
+
+lemma Pow_in_cyclic_zero:
+  prove: Pow_in_cyclic(0)
+  proof:
+    1. Pow_in_cyclic(0) by all_intro
+      2. A in power_set(power_set(Z)) by intro
+      3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by all_intro
+        4. O in power_set(Seq (Set Int)) by intro
+        5. all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by all_intro
+          6. e in power_set(Z) by intro
+          7. all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by all_intro
+            8. g in power_set(Z) by intro
+            9. Group_on(A, O, e) => g in A => PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by imply_intro
+              10. Group_on(A, O, e) by suppose
+              11. g in A => PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by imply_intro
+                12. g in A by suppose
+                13. PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g) by Cyclic_pow_zero(10, 12)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Pow_in_cyclic_step:
+  prove: all n in Nonneg: Pow_in_cyclic(n) => Pow_in_cyclic(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_in_cyclic(n) => Pow_in_cyclic(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_in_cyclic(n) => Pow_in_cyclic(n + 1) by imply_intro
+        4. Pow_in_cyclic(n) by suppose
+        5. Pow_in_cyclic(n + 1) by all_intro
+          6. A in power_set(power_set(Z)) by intro
+          7. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by all_intro
+            8. O in power_set(Seq (Set Int)) by intro
+            9. all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by all_intro
+              10. e in power_set(Z) by intro
+              11. all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by all_intro
+                12. g in power_set(Z) by intro
+                13. Group_on(A, O, e) => g in A => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by imply_intro
+                  14. Group_on(A, O, e) by suppose
+                  15. g in A => PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by imply_intro
+                    16. g in A by suppose
+                    17. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by hypothesis(4)
+                    18. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by all_elim(17, 6) [A]
+                    19. all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by all_elim(18, 8) [O]
+                    20. all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by all_elim(19, 10) [e]
+                    21. Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by all_elim(20, 12) [g]
+                    22. g in A => PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by modus_ponens(14, 21)
+                    23. PowG(A, O, e, g, n) in Cyclic_generated(A, O, e, g) by modus_ponens(16, 22)
+                    24. PowG(A, O, e, g, n + 1) in Cyclic_generated(A, O, e, g) by Cyclic_step(A = A, O = O, e = e, g = g, n = n, 14, 16, 2, 23)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Pow_in_cyclic_at(A, O, e, g, k):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: k in Nonneg
+  prove: PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g)
+  proof:
+    4. Pow_in_cyclic(0) by Pow_in_cyclic_zero()
+    5. all n in Nonneg: Pow_in_cyclic(n) => Pow_in_cyclic(n + 1) by Pow_in_cyclic_step()
+    6. all n in Nonneg: Pow_in_cyclic(n) by Induction(4, 5, P = Pow_in_cyclic(n))
+    7. Pow_in_cyclic(k) by all_elim(6, 3) [k]
+    8. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by hypothesis(7)
+    9. A in power_set(power_set(Z)) by Carrier_in_power()
+    10. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by all_elim(8, 9) [A]
+    11. O in power_set(Seq (Set Int)) by Op_in_power()
+    12. all e in power_set(Z): all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by all_elim(10, 11) [O]
+    13. e in power_set(Z) by Set_in_power(x = e)
+    14. all g in power_set(Z): Group_on(A, O, e) => g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by all_elim(12, 13) [e]
+    15. g in power_set(Z) by Set_in_power(x = g)
+    16. Group_on(A, O, e) => g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by all_elim(14, 15) [g]
+    17. g in A => PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by modus_ponens(1, 16)
+    18. PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by modus_ponens(2, 17)
+
+# Every member of the powers is in the subgroup the generator generates.
+lemma Powers_in_cyclic(A, O, e, g, d, x):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: x in Powers(A, O, e, g, d)
+  prove: x in Cyclic_generated(A, O, e, g)
+  proof:
+    4. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(3)
+    5. x in Cyclic_generated(A, O, e, g) by some_elim(4)
+      6. j in Range(d) && PowG(A, O, e, g, j) = x by witness(4)
+      7. j in Range(d) by and_elim_l(6)
+      8. PowG(A, O, e, g, j) = x by and_elim_r(6)
+      9. j in Nonneg by Range_nonneg(k = j, 7)
+      10. PowG(A, O, e, g, j) in Cyclic_generated(A, O, e, g) by Pow_in_cyclic_at(A = A, O = O, e = e, g = g, k = j, 1, 2, 9)
+      11. x in Cyclic_generated(A, O, e, g) by Cyclic_of_power(k = j, x = x, 1, 2, 10, 8)
+      end
+
+# The powers are inside the generated subgroup: it is the least subgroup containing `g`.
+lemma Cyclic_in_powers(A, O, e, g, d, x):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  given 5: x in Cyclic_generated(A, O, e, g)
+  prove: x in Powers(A, O, e, g, d)
+  proof:
+    6. all H in Subgroups_with(A, O, e, g): x in H by Cyclic_meets(e = e, g = g, x = x, 5)
+    7. Subgroup_on(A, O, e, Powers(A, O, e, g, d)) by Powers_subgroup(A = A, O = O, e = e, g = g, d = d, 1, 2, 3, 4)
+    8. all x0 in Powers(A, O, e, g, d): x0 in A by all_intro
+      9. x0 in Powers(A, O, e, g, d) by intro
+      10. x0 in A by Powers_in_A(x = x0, 9)
+      end
+    11. Powers(A, O, e, g, d) in power_set(A) by power_set_in(8)
+    12. g in Powers(A, O, e, g, d) by Powers_g_in(A = A, O = O, e = e, g = g, d = d, 1, 2, 3, 4)
+    13. Subgroup_on(A, O, e, Powers(A, O, e, g, d)) && g in Powers(A, O, e, g, d) by and_intro(7, 12)
+    14. Powers(A, O, e, g, d) in Subgroups_with(A, O, e, g) by comprehend_in(11, 13)
+    15. x in Powers(A, O, e, g, d) by all_elim(6, 14) [Powers(A, O, e, g, d)]
+
+# The generated subgroup is the powers.
+lemma Cyclic_eq_Powers(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: 0 < d
+  given 4: PowG(A, O, e, g, d) = e
+  prove: Cyclic_generated(A, O, e, g) = Powers(A, O, e, g, d)
+  proof:
+    5. all x in Cyclic_generated(A, O, e, g): x in Powers(A, O, e, g, d) by all_intro
+      6. x in Cyclic_generated(A, O, e, g) by intro
+      7. x in Powers(A, O, e, g, d) by Cyclic_in_powers(x = x, 1, 2, 3, 4, 6)
+      end
+    8. all x in Powers(A, O, e, g, d): x in Cyclic_generated(A, O, e, g) by all_intro
+      9. x in Powers(A, O, e, g, d) by intro
+      10. x in Cyclic_generated(A, O, e, g) by Powers_in_cyclic(x = x, 1, 2, 9)
+      end
+    11. Cyclic_generated(A, O, e, g) = Powers(A, O, e, g, d) by set_ext(5, 8)
+
+# The order of the generated subgroup is the element's order.
+lemma Cyclic_card(A, O, e, g, d):
+  given 1: Group_on(A, O, e)
+  given 2: g in A
+  given 3: Order_of_element(A, O, e, g, d)
+  prove: Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d)
+  proof:
+    4. (0 < d && PowG(A, O, e, g, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e)) by hypothesis(3)
+    5. 0 < d && PowG(A, O, e, g, d) = e by and_elim_l(4)
+    6. 0 < d by and_elim_l(5)
+    7. PowG(A, O, e, g, d) = e by and_elim_r(5)
+    8. Card(Seq (Set Int), Powers(A, O, e, g, d), d) by Powers_card(1, 2, 3)
+    9. Cyclic_generated(A, O, e, g) = Powers(A, O, e, g, d) by Cyclic_eq_Powers(1, 2, 6, 7)
+    10. Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d) by eq_subst(9, 8)
+
+# The order of the subgroup `g` generates divides the group's order.
+lemma Cyclic_order_divides(A, O, e, n, g, d):
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 2: g in A
+  given 3: Order_of_element(A, O, e, g, d)
+  prove: Divides(d, n)
+  proof:
+    4. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    5. Group_on(A, O, e) by and_elim_l(4)
+    6. Card(Seq (Set Int), A, n) by and_elim_r(4)
+    7. some xs in Seq (Set Int): Card_of(A, xs, n) by hypothesis(6)
+    8. Divides(d, n) by some_elim(7)
+      9. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(7)
+      10. xs in Seq (Set Int) by and_elim_l(9)
+      11. Card_of(A, xs, n) by and_elim_r(9)
+      12. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by Left_cosets_card(A = A, O = O, e = e, b = g, d = d, ys = xs, m = n, 11, 5, 2, 3)
+      13. Divides(d, n) by some_elim(12)
+        14. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by witness(12)
+        15. q in Z by and_elim_l(14)
+        16. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by and_elim_r(14)
+        17. Divides(d, n) by Powers_lagrange(A = A, O = O, e = e, n = n, b = g, d = d, q = q, 1, 3, 2, 16)
+        end
       end

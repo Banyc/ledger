@@ -168,6 +168,17 @@ lemma Card_partition:
     Card(Seq (Set Int), P, m * q)
   source: lean:Test.Seq.Card_partition
 
+# A set of subsets of a counted set is counted. `A` is enumerated, and `B`'s members lie inside `A`,
+# so `B` has an enumeration in the subsets' own sequence sort. The law names an enumeration, a set of
+# subsets and their membership alone: no operation, subgroup, coset, identity or divisor is in it, and
+# the count is `Card`'s, not a second notion of size.
+lemma Card_subsets:
+  prove: all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
+    all xs in Seq (Set Int): all n in Z:
+    Card_of(A, xs, n) => (all C in B: all x in C: x in A) =>
+    some q in Z: Card(Seq (Set (Set Int)), B, q)
+  source: lean:Test.Seq.Card_subsets
+
 # Two enumerations of one set are one count, stated over `Card` so a caller reads the count without
 # naming an enumeration: `Card_of_unique` is the law, and the two `some` eliminations are its binders.
 # The first count's witness is renamed to `v` by a `some` pair, because both counts bind the name `xs`

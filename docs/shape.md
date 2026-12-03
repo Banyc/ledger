@@ -405,16 +405,18 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Card(Seq (Set Int), Classes(n), n)` for `0 < n`, which is the literal `|Z/nZ| = n` stated rather
 than assumed. There is no `card` term, no new sort, and no axiom.
 
-The counting laws are the pin's, `Card_of_unique`, `Card_append` and `Card_partition`, each stated
-over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
+The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition` and
+`Card_subsets`, each stated over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
 disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
 is the `seq_induction` rule's over `Seq Int` and is proved in the pin over `List`. `Card_eq` reads
 the two counts of `Card` without naming an enumeration; `Pigeonhole` repeats one entry at two
 increasing indices when `n + 1` entries lie in a set counted `n`, and `Length_nonneg_set` is
-`length(xs) >= 0` over `Seq (Set Int)`. Neither names a group, a subgroup, a coset, an operation, an
-identity, a divisor or an order: both are `List` recursion over `Ledger.nth`, and they are the
+`length(xs) >= 0` over `Seq (Set Int)`. `Card_subsets` is the count of a set of subsets: a set `B`
+inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
+enumerates it from `B`'s own finite set. None names a group, a subgroup, a coset, an operation, an
+identity, a divisor or an order: each is `List` recursion over `Ledger.nth`, and they are the
 structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
 `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets` as the
 partition and `Coset_order` as the block size.
@@ -453,10 +455,25 @@ proved here, over the group's associativity and totality, so no Lean import stat
 `n + 1` powers of `g`, turns the repeated pair into `g^(v-u) = e` with `PowG_add` and left
 cancellation, and `Order_exists` derives the least exponent from `Order_le`, an induction over the
 bound that keeps the carrier and the group bound inside the predicate. Every element of a finite
-group therefore has an order. Reaching `Group_pow_order` still needs the cyclic subgroup's
-cardinality — the powers `Powers` are a subgroup, so `Cyclic_generated` is that subgroup and its
-count is `d` — and then `Lagrange` with an enumeration of `Left_cosets`; neither is a group fact the
-layer states, and the layer states nothing yet about `PowG(..., n)` at the group's order.
+group therefore has an order.
+
+`Powers(A, O, e, g, d)` is the set of powers at an exponent below the order, and
+`Powers_subgroup` proves it is a subgroup: the exponents add, `Division` splits the sum as
+`d * q + r`, and `PowG_add_mult` reads the remainder because `d` copies are the identity; the
+inverse reads the complement `d - j` and cancels one factor. `Powers_distinct` reads the order's
+minimality at the gap between two equal powers, `Powers_card_of` enumerates the subgroup by
+`PowSeq`, and `Powers_card` states `Card(Seq (Set Int), Powers(A, O, e, g, d), d)`.
+
+`Cyclic_generated` is the same set: `Powers_in_cyclic` inducts on the exponent with `Cyclic_step`
+reading the generated subgroup's closure, `Cyclic_in_powers` reads its leastness at `Powers`, and
+`Cyclic_eq_Powers` is the equality by `set_ext`. `Cyclic_card` carries the count across it, and
+`Cyclic_order_divides` is `Divides(d, n)` at the subgroup `g` generates.
+
+`Group_pow_order` closes the layer: `Left_cosets_card` reads `Card_subsets` at the carrier's
+enumeration to count the left cosets of `Powers`, `Powers_lagrange` reads `Lagrange` at that
+subgroup, and the quotient `n = d * q` with `PowG_mul` gives `PowG(A, O, e, g, n) = e`. The subgroup
+and the block set are named by a `some` of their own value before `Lagrange` cites them, because a
+symbol application is a term and not a value parameter.
 
 #### Sequence induction
 
