@@ -1,0 +1,26 @@
+# Finite groups and their cosets. `S` is the set constant of the carrier's sequence sort, so
+# `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. `Coset`
+# is the left coset `gH`; the partition and Lagrange law are stated over these definitions.
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Subgroup_on;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::int::modular::Range;
+
+def Finite_group_on(A, O, e, n, S) =
+  Group_on(A, O, e) && Card(S, A, n)
+
+def Group_order(A, O, e, n, S) =
+  Finite_group_on(A, O, e, n, S)
+
+def Coset(A, O, H, g) =
+  {x in A: some h in H: Is_op(O, g, h, x)}
+
+def Normal_subgroup_on(A, O, e, H) =
+  Subgroup_on(A, O, e, H) &&
+  (all g in A: all x in A: x in Coset(A, O, H, g) => x in Coset(A, O, H, g))

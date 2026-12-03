@@ -30,7 +30,7 @@ def Op_commutative(A, O) =
 
 
 def Magma_on(A, O) =
-  A in power_set(Any) && Op_total(A, O)
+  Op_total(A, O)
 
 def Semigroup_on(A, O) =
   Magma_on(A, O) && Op_assoc(A, O)
@@ -42,7 +42,7 @@ def CommutativeMonoid_on(A, O, e) =
   Monoid_on(A, O, e) && Op_commutative(A, O)
 
 def Group_on(A, O, e) =
-  ((((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+  (((e in A && Op_total(A, O)) &&
     Op_assoc(A, O)) && Op_identity(A, O, e)) &&
   Op_inverse(A, O, e)
 
@@ -61,12 +61,19 @@ lemma Group_identity_left(A, O, e, x):
   given 2: x in A
   prove: Is_op(O, e, x, x)
   proof:
-    3. ((((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+    3. (((e in A && Op_total(A, O)) &&
         Op_assoc(A, O)) && Op_identity(A, O, e)) &&
         Op_inverse(A, O, e) by hypothesis(1)
-    4. (((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+    4. ((e in A && Op_total(A, O)) &&
         Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(3)
     5. Op_identity(A, O, e) by and_elim_r(4)
     6. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(5)
     7. Is_op(O, e, x, x) && Is_op(O, x, e, x) by all_elim(6, 2) [x]
     8. Is_op(O, e, x, x) by and_elim_l(7)
+
+# The predicates are sort-polymorphic: the carrier fixes the element sort, and nothing pins it to
+# `Any`. These two declarations are the witness that an integer carrier and a carrier of sets of
+# integers both elaborate.
+def Int_carrier_group(O, e) = Group_on(Z, O, e)
+
+def Set_carrier_group(O) = Group_on(power_set(Z), O, {})

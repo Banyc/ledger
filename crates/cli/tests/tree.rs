@@ -83,8 +83,9 @@ fn the_library_tree_checks() {
         "std/int/divisibility.ledger: 4 checked",
         "std/int/residue.ledger: 8 checked",
         "std/algebra/mod.ledger: 0 checked",
-        "std/algebra/group.ledger: 14 checked",
+        "std/algebra/group.ledger: 16 checked",
         "std/algebra/ring.ledger: 10 checked",
+        "std/algebra/finite.ledger: 4 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
