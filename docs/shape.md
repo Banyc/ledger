@@ -402,11 +402,14 @@ some index, and distinct indices reading distinct elements; `Card(S, A, n)` is
 `some xs in S: Card_of(A, xs, n)`. `S` is the sequence sort the caller names — `Card(Seq Int, A, n)`
 for a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets — because a `def` has one sort,
 and generic `nth` is what lets the second sort read its elements. `Card_classes(n)` is
-`Card(Seq (Set Int), Classes(n), n)` for `0 < n`, which is the literal `|Z/nZ| = n` stated rather
-than assumed. There is no `card` term, no new sort, and no axiom.
+`Card(Seq (Set Int), Classes(n), n)` for `0 < n`, read from `Classes_card_of`, a pin theorem over
+`Class_seq`; it is the literal `|Z/nZ| = n` stated rather than assumed. There is no `card` term, no
+new sort, and no axiom.
 
 The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition`,
-`Card_subsets` and `Card_remove`, each stated over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
+`Card_subsets` and `Card_remove`, together with `Image_length`/`Image_nth` for the image
+enumeration `Card_bijection` and `Coset_order` rest on. Each is stated over `List (Set Int)`, `Set`
+and `Ledger.nth` alone: two enumerations of one set have one count, two
 disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
@@ -547,8 +550,8 @@ analysed, and a citation cannot launder a proof that was never accepted.
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
 `std/rational`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and `std/mathlib`; one
 test checks the root and every file (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
-`std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate`, an
-`opaque` or an `import`; it is empty today. The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
+`std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
+declared in any file (see §2.5). The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |

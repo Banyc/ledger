@@ -38,6 +38,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | a prime modulus is a field | `std/int/residue.ledger`, `Prime_imp_field` |
 | the abstract algebra hierarchy: magma, semigroup, monoid, commutative monoid, group, abelian group, subgroup | `std/algebra/group.ledger`, `Magma_on` through `Subgroup_on` |
 | rings, commutative rings, zero-divisors, integral domains, units, fields, subrings, ideals | `std/algebra/ring.ledger`, `Ring_on` through `Ideal_on` |
+| normal subgroups; abelian implies normal | `std/algebra/finite.ledger`, `Normal_subgroup_on`, `Abelian_subgroup_normal` |
 | subgroup order, Lagrange, and the finite-group exponent law | `std/algebra/power.ledger`, `Powers_subgroup`, `Cyclic_order_divides`, `Group_pow_order`; `std/algebra/finite.ledger`, `Lagrange` |
 | Fermat's little theorem, both formulations | `std/int/fermat.ledger`, `Fermat_unit`, `Fermat` |
 | RSA recovery | `std/int/rsa.ledger`, `RSA` |

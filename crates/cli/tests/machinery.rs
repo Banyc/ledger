@@ -128,8 +128,8 @@ fn a_predicate_application_is_a_statement_and_prints_back() {
     assert!(text.contains("0 refused"), "{text}");
 }
 
-/// The trusted base is two directories: `std/trusted/`, where the assumed statements are
-/// stated, and `std/mathlib/`, which is the one module of the derived library that may assume.
+/// The trusted fixtures live under `tests/machinery/std/trusted/`; `std/mathlib/` is the empty
+/// module of the derived library.
 #[test]
 fn a_declaration_under_mathlib_is_trusted() {
     let file = harness::tree("machinery/std/mathlib/mod.ledger");

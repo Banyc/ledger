@@ -51,8 +51,7 @@ def Normal_subgroup_on(A, O, e, H) =
   Subgroup_on(A, O, e, H) &&
   (all g in A: Coset(A, O, H, g) = Right_coset(A, O, H, g))
 
-# The order of a subgroup, counted with the same predicate as the order of the group.
-
+# An abelian subgroup is normal: the left and right cosets coincide because the operation commutes.
 lemma Abelian_subgroup_normal(A, O, e, H):
   given 1: AbelianGroup_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
@@ -102,6 +101,7 @@ lemma Abelian_subgroup_normal(A, O, e, H):
       end
     40. Normal_subgroup_on(A, O, e, H) by and_intro(2, 5)
 
+# The order of a subgroup, counted with the same predicate as the order of the group.
 def Subgroup_order(A, O, e, H, m, S2) =
   Subgroup_on(A, O, e, H) && Card(S2, H, m)
 

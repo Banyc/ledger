@@ -2,7 +2,8 @@
 
 This plan finishes the abstract-algebra layer far enough to prove the two number-theory
 statements the note states but `std/` does not: Fermat's little theorem and the RSA
-recovery theorem. It is a plan for a later implwork train; nothing here is landed.
+recovery theorem. This plan is landed; `docs/inventory/finite-group.md` records the evidence and the review
+amendments.
 
 ## 0. What is already in `std/`
 
