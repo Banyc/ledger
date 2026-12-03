@@ -16,10 +16,11 @@ amendments.
   `IntegralDomain_on`, `Unit_on`, `Field_on`, `Subring_on`, `Ideal_on`.
 - `std/algebra/finite.ledger`: `Finite_group_on(A,O,e,n,S) = Group_on(A,O,e) &&
   Card(S,A,n)`, `Group_order`, `Coset`, `Normal_subgroup_on`, `Right_coset`,
-  `Subgroup_order` (a def), `Coset_order` (a lemma), and `Abelian_subgroup_normal`.
+  `Subgroup_order` (a def), `Coset_order` (a lemma), and `Subgroup_of_abelian_normal`.
 - `std/algebra/coset.ledger`: group cancellation, inverse elements, coset
-  membership, `Coset_eq_of_in_coset`, `Coset_disjoint_or_equal`, and the partition
-  and cover statements.
+  membership, `Coset_eq_of_in_coset`, `Coset_disjoint_or_equal`, and the disjoint-or-equal
+  half of the partition; the partition and cover statements themselves are in
+  `std/algebra/finite.ledger`.
 - `std/algebra/cyclic.ledger`: `Subgroups_with`, `Cyclic_generated(A,O,e,g)`, and
   `Cyclic_generated_subgroup`/`Cyclic_in_subgroup` (the intersection of all
   subgroups containing `g` is a subgroup and is least).
@@ -48,8 +49,9 @@ In decreasing order of dependence:
 
 - **No `axiom`.** `std/` stays at zero `^axiom`.
 - **No `source: lean` theorem for a group, Lagrange, FLT, or RSA statement.** The pin
-  may supply only a structural sequence/finite-set law, and that law must mention no
-  operation, identity, subgroup, coset, cardinality of a group, or divisor.
+  may supply a structural sequence/finite-set law, including the recursion and membership
+  clauses of its own structural symbol (`PowG` necessarily names `O` and `e`). It may not
+  assert a group, subgroup, coset, order, Lagrange, FLT, or RSA theorem.
 - Every structural addition must pass the shape-rule gate in `docs/shape.md` §2.4:
   a positive and a negative `certify` test, and a Lean translation for the negative
   witness where the rule reads shape.
@@ -136,7 +138,8 @@ group layer.
 
 **Proof route.** Use the coset partition already proved, then G2's
 partition/product counting. Do not reprove `Coset_disjoint_or_equal` or the cover;
-`std/algebra/coset.ledger` already owns those authorities.
+`std/algebra/coset.ledger` owns the disjoint-or-equal half, and
+`std/algebra/finite.ledger` owns the partition and cover statements.
 
 ## 6. Stage G4 — the residue class group and FLT
 

@@ -26,7 +26,9 @@ Plan: `docs/plan/finite-group.md`.
 - `std/int/fermat.ledger`: 45 checked.
 - `std/int/rsa.ledger`: 38 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
-- The structural pins are list/set/arithmetic laws: `Image_*`, `Card_*`, `Pigeonhole`, `PowG_*`, `PowSeq_*`, `Pow_zero/succ`, plus the pre-existing sequence/FTA facts.
+- The structural pins are list/set/arithmetic laws: `Image_*`, `Card_*`, `Pigeonhole`,
+  `Length_nonneg_set`, `Classes_card_of`, `PowG_*`, `PowSeq_*`, `Pow_zero/succ`, plus the
+  pre-existing sequence/FTA facts.
 
 ## Review findings fixed
 

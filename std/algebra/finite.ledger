@@ -51,8 +51,8 @@ def Normal_subgroup_on(A, O, e, H) =
   Subgroup_on(A, O, e, H) &&
   (all g in A: Coset(A, O, H, g) = Right_coset(A, O, H, g))
 
-# An abelian subgroup is normal: the left and right cosets coincide because the operation commutes.
-lemma Abelian_subgroup_normal(A, O, e, H):
+# A subgroup of an abelian group is normal: the left and right cosets coincide because the operation commutes.
+lemma Subgroup_of_abelian_normal(A, O, e, H):
   given 1: AbelianGroup_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   prove: Normal_subgroup_on(A, O, e, H)

@@ -2,9 +2,10 @@
 #
 # `Coset(A, O, H, g)` is `gH`. A member is a product `g * h` with `h` in `H`, and the laws below read
 # that form: a product is unique because `Op_total` is functional, and associativity rewrites a chain
-# of three factors. The partition statement is the two conjuncts of `Left_cosets_partition`: two
-# cosets are equal or disjoint, and every element lies in one. Every coset is a subset of `A` by
-# construction, so no third conjunct states it.
+# of three factors. This file proves the disjoint-or-equal half of the partition
+# (`Coset_disjoint_or_equal`) and `Coset_self`; the partition and cover statements themselves are
+# `Left_cosets_partition` and `Left_cosets_cover` in `std/algebra/finite.ledger`. Every coset is a
+# subset of `A` by construction, so no separate subset conjunct states it.
 
 use crate::algebra::group::Group_on;
 use crate::algebra::group::Subgroup_on;

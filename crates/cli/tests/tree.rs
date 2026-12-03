@@ -122,7 +122,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Card_eq"), "{text}");
     assert!(text.contains("ok   lemma Lagrange"), "{text}");
     assert!(
-        text.contains("ok   lemma Abelian_subgroup_normal"),
+        text.contains("ok   lemma Subgroup_of_abelian_normal"),
         "{text}"
     );
     assert!(text.contains("ok   lemma PowSeq_nth"), "{text}");
