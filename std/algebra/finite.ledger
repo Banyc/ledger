@@ -42,9 +42,12 @@ def Group_order(A, O, e, n, S) =
 def Coset(A, O, H, g) =
   {x in A: some h in H: Is_op(O, g, h, x)}
 
+def Right_coset(A, O, H, g) =
+  {x in A: some h in H: Is_op(O, h, g, x)}
+
 def Normal_subgroup_on(A, O, e, H) =
   Subgroup_on(A, O, e, H) &&
-  (all g in A: all x in A: x in Coset(A, O, H, g) => x in Coset(A, O, H, g))
+  (all g in A: Coset(A, O, H, g) = Right_coset(A, O, H, g))
 
 # The order of a subgroup, counted with the same predicate as the order of the group.
 def Subgroup_order(A, O, e, H, m, S2) =

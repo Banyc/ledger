@@ -2,8 +2,9 @@
 #
 # `Coset(A, O, H, g)` is `gH`. A member is a product `g * h` with `h` in `H`, and the laws below read
 # that form: a product is unique because `Op_total` is functional, and associativity rewrites a chain
-# of three factors. The partition statement is the three conjuncts of `Left_cosets_partition`: each
-# coset is a subset of `A`, two cosets are equal or disjoint, and every element lies in one.
+# of three factors. The partition statement is the two conjuncts of `Left_cosets_partition`: two
+# cosets are equal or disjoint, and every element lies in one. Every coset is a subset of `A` by
+# construction, so no third conjunct states it.
 
 use crate::algebra::group::Group_on;
 use crate::algebra::group::Subgroup_on;

@@ -2,34 +2,42 @@
 
 Plan: `docs/plan/finite-group.md`.
 
-The goal is paused at the structural boundary. The structure and coset layer is
-landed; the counting primitives are not.
-
 | id | item | files | status |
 | --- | --- | --- | --- |
 | G0 | sort-polymorphic algebra hierarchy and coset/cyclic layer | `std/algebra/{group,ring,finite,coset,cyclic}.ledger`, `crates/cli/tests/tree.rs` | done |
-| G0c | certificate emitter: unresolved `nil` emitted bare, solved `nil` annotated | `crates/certify/src/translate.rs` | done |
-| G1 | structural sequence-image primitive (`Image` or `card_image`) | `crates/ast`, `crates/parse`, `crates/kernel`, `crates/certify`, `crates/certify/lean/Test/Seq.lean`, `docs/shape.md` | next |
-| G2 | `Card_bijection`, `Card_append`, `Card_partition`/`Card_product` | `std/set/cardinality.ledger`, `std/set/function.ledger` | pending |
-| G3 | element order, cyclic subgroup order, `Lagrange`, `Group_pow_order` | `std/algebra/{finite,cyclic}.ledger` | pending |
-| G4 | residue class group, `Fermat_unit`, `Fermat` | `std/int/residue.ledger`, `std/int/fermat.ledger`, `std/int/modular.ledger` | pending |
-| G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger` | pending |
-| G6 | review, certify, docs, landing | `docs/shape.md`, `docs/analysis/algebra.md`, `tree.rs` | pending |
+| G0c | certificate emitter: unresolved `nil` bare, solved `nil` annotated | `crates/certify/src/translate.rs` | done |
+| G1 | structural sequence image and `Card_bijection` | `std/set/image.ledger`, `crates/certify/lean/Test/Seq.lean`, `docs/shape.md` | done |
+| G2 | `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove` | `std/set/cardinality.ledger`, `crates/certify/lean/Test/Seq.lean` | done |
+| G3 | element order, cyclic subgroup order, `Lagrange`, `Group_pow_order` | `std/algebra/{finite,power,cyclic}.ledger` | done |
+| G4 | residue class group, `Fermat_unit`, `Fermat` | `std/int/{fermat,residue,valuation,modular}.ledger` | done |
+| G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger`, `std/int/mod.ledger` | done |
+| G6 | review, certify, docs, landing | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | in progress |
 
-## Current evidence
+## Evidence at `d26ef37a`
 
 - `std/algebra/group.ledger`: 16 checked.
 - `std/algebra/ring.ledger`: 10 checked.
-- `std/algebra/finite.ledger`: 11 checked.
+- `std/algebra/finite.ledger`: 31 checked.
 - `std/algebra/coset.ledger`: 31 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
-- `certify std/main.ledger` is green at `1d6291a0` after the emitter fix.
-- No `axiom` and no `source: lean` group theorem.
+- `std/algebra/power.ledger`: 87 checked.
+- `std/set/image.ledger`: 28 checked.
+- `std/set/cardinality.ledger`: 22 checked.
+- `std/int/fermat.ledger`: 45 checked.
+- `std/int/rsa.ledger`: 38 checked.
+- `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
+- The structural pins are list/set/arithmetic laws: `Image_*`, `Card_*`, `Pigeonhole`, `PowG_*`, `PowSeq_*`, `Pow_zero/succ`, plus the pre-existing sequence/FTA facts.
 
-## Blocker
+## Review findings fixed
 
-`Card_bijection` needs a sequence former: from `Card(S,D,n)` and a bijection
-`D -> C`, produce `Card(S,C,n)`. Ledger has no term/rule that builds the image
-enumeration. `Perm` and `seq_induction` are `Seq Int` only. The chosen next step is
-the structural sequence-image primitive G1; it must not mention a group, identity,
-subgroup, coset, or divisor.
+- `Normal_subgroup_on` was vacuous (`P => P`); it now uses `Right_coset` and states
+  `Coset(A,O,H,g) = Right_coset(A,O,H,g)` for every `g`.
+- `std/algebra/coset.ledger`'s header said the partition has three conjuncts; it has
+  two, with subset-ness by construction.
+- The docs no longer say FLT/RSA are outside `std/`; the library-root list and the
+  RSA derivation are in `docs/shape.md`; this inventory no longer marks G1–G5 pending.
+
+## Remaining
+
+G6: rerun the full gate set, obtain SOUND from the review pass, push `main`, and
+remove the `next/*` workspaces.

@@ -493,6 +493,17 @@ reads that power back as `Class(Pow(a, k), p)` by induction over the exponent, w
 `!Divides(p, a)` and multiplies by `a` in the second branch. No group law, order law, coset law or
 divisor law is imported for either congruence, and no statement of the theorem is assumed.
 
+#### RSA
+
+`std/int/rsa.ledger` reads `Fermat_unit` at `p` and `q`. `Exponent_congruent` turns
+`Congruent(d * e, 1, k)` and `0 < d, e` into `d * e = 1 + (r - 1) * u` with `u >= 0`;
+`Pow_mod_prime` splits on `r | a` and otherwise uses `Fermat_unit` at exponent
+`r - 1`; `Prime_coprime` and the Bezout `Divides_product` turn the two prime
+divisibilities into `p * q | a^(d*e) - a`; `Pow_mul` and `Congruent_pow_at`
+transport `b ≡ a^e` through the `d`-th power; `n = p*q` and transitivity give
+`Congruent(a, Pow(b,d), n)`. `Pow_add`, `Pow_mul`, `Pow_one` and `Pow_exp` are
+proved in the file from `Pow_zero`/`Pow_succ`; no RSA or CRT statement is imported.
+
 #### Sequence induction
 
 The rule `seq_induction` is: from `P(nil)` and
@@ -533,8 +544,9 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 ## 4. The library
 
-The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic/`, `std/int/` and
-the three files beside it; one test checks the root and every file (`crates/cli/tests/machinery.rs`).
+The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
+`std/rational`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and `std/mathlib`; one
+test checks the root and every file (`crates/cli/tests/machinery.rs`).
 `std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate`, an
 `opaque` or an `import`; it is empty today. The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
 
