@@ -87,7 +87,7 @@ fn the_library_tree_checks() {
         "std/algebra/group.ledger: 16 checked",
         "std/algebra/coset.ledger: 31 checked",
         "std/algebra/ring.ledger: 10 checked",
-        "std/algebra/finite.ledger: 11 checked",
+        "std/algebra/finite.ledger: 20 checked",
         "std/algebra/cyclic.ledger: 14 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
@@ -112,6 +112,8 @@ fn the_library_tree_checks() {
     );
     assert!(text.contains("ok   lemma Image_nth"), "{text}");
     assert!(text.contains("ok   lemma Card_bijection"), "{text}");
+    assert!(text.contains("ok   lemma Coset_order"), "{text}");
+    assert!(text.contains("ok   lemma Coset_pairs_bijection"), "{text}");
 }
 
 /// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no

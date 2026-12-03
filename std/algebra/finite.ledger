@@ -9,10 +9,25 @@ use crate::algebra::group::Op_assoc;
 use crate::algebra::group::Op_identity;
 use crate::algebra::group::Op_inverse;
 use crate::algebra::coset::Coset_in_A;
+use crate::algebra::coset::Coset_in_coset;
 use crate::algebra::coset::Coset_self;
 use crate::algebra::coset::Coset_disjoint_or_equal;
+use crate::algebra::coset::Group_cancel_left;
+use crate::algebra::coset::Group_op;
+use crate::algebra::coset::Group_total;
+use crate::algebra::coset::In_coset;
+use crate::algebra::coset::In_coset_coset;
+use crate::algebra::coset::Op_unique;
+use crate::algebra::coset::Subgroup_member;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
+use crate::set::image::Bijection_pairs;
+use crate::set::image::Card_bijection;
+use crate::set::image::Pairs_back;
+use crate::set::image::Pairs_in;
+use crate::set::image::Pairs_left;
+use crate::set::image::Pairs_onto;
+use crate::set::image::Pairs_right;
 use crate::int::modular::Range;
 
 def Finite_group_on(A, O, e, n, S) =
@@ -32,9 +47,254 @@ def Normal_subgroup_on(A, O, e, H) =
 def Subgroup_order(A, O, e, H, m, S2) =
   Subgroup_on(A, O, e, H) && Card(S2, H, m)
 
-# The size of one left coset, counted in the carrier's own sequence sort.
-def Coset_order(A, O, H, g, m, S2) =
-  Card(S2, Coset(A, O, H, g), m)
+# The pair relation of the coset bijection: `[h, g*h]` with the two components read by `nth`.
+# `nth` reduces at a literal index, so the pair's two sides are the terms they are written as and no
+# sequence equality has to be unfolded. The carrier is `Set (Set Int)`, the sort the image law reads.
+def Coset_pairs(A, O, H, g) =
+  {p in Seq (Set Int):
+    some u in H: some v in A: Is_op(O, g, u, v) && nth(p, 0) = u && nth(p, 1) = v}
+
+# The sides and the product of a pair, read out of the relation.
+lemma Coset_pairs_preimage(A, O, H, g, d, c):
+  given 1: [d, c] in Coset_pairs(A, O, H, g)
+  prove: d in H && c in A && Is_op(O, g, d, c)
+  proof:
+    2. [d, c] in Seq (Set Int) && (some u in H: some v in A: Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v) by comprehend_out(1)
+    3. some u in H: some v in A: Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v by and_elim_r(2)
+    4. d in H && c in A && Is_op(O, g, d, c) by some_elim(3)
+      5. u in H && (some v in A: Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v) by witness(3)
+      6. u in H by and_elim_l(5)
+      7. some v in A: Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v by and_elim_r(5)
+      8. d in H && c in A && Is_op(O, g, d, c) by some_elim(7)
+        9. v in A && (Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v) by witness(7)
+        10. v in A by and_elim_l(9)
+        11. Is_op(O, g, u, v) && nth([d, c], 0) = u && nth([d, c], 1) = v by and_elim_r(9)
+        12. (Is_op(O, g, u, v) && nth([d, c], 0) = u) && nth([d, c], 1) = v by hypothesis(11)
+        13. Is_op(O, g, u, v) && nth([d, c], 0) = u by and_elim_l(12)
+        14. Is_op(O, g, u, v) by and_elim_l(13)
+        15. nth([d, c], 0) = u by and_elim_r(13)
+        16. nth([d, c], 1) = v by and_elim_r(12)
+        17. d = u by hypothesis(15)
+        18. c = v by hypothesis(16)
+        19. Is_op(O, g, d, v) by eq_subst(17, 14)
+        20. Is_op(O, g, d, c) by eq_subst(18, 19)
+        21. c in A by eq_subst(18, 10)
+        22. d in H by eq_subst(17, 6)
+        23. d in H && c in A by and_intro(22, 21)
+        24. d in H && c in A && Is_op(O, g, d, c) by and_intro(23, 20)
+        end
+      end
+
+lemma Coset_pairs_in(A, O, H, g):
+  prove: Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    1. all d in power_set(Z): all c in power_set(Z): [d, c] in Coset_pairs(A, O, H, g) => d in H && c in Coset(A, O, H, g) by all_intro
+      2. d in power_set(Z) by intro
+      3. all c in power_set(Z): [d, c] in Coset_pairs(A, O, H, g) => d in H && c in Coset(A, O, H, g) by all_intro
+        4. c in power_set(Z) by intro
+        5. [d, c] in Coset_pairs(A, O, H, g) => d in H && c in Coset(A, O, H, g) by imply_intro
+          6. [d, c] in Coset_pairs(A, O, H, g) by suppose
+          7. d in H && c in A && Is_op(O, g, d, c) by Coset_pairs_preimage(d = d, c = c, 6)
+          8. d in H && c in A by and_elim_l(7)
+          9. d in H by and_elim_l(8)
+          10. c in A by and_elim_r(8)
+          11. Is_op(O, g, d, c) by and_elim_r(7)
+          12. In_coset(A, O, H, g, c) by some_intro(9, 11) [d]
+          13. c in Coset(A, O, H, g) by In_coset_coset(a = c, 10, 12)
+          14. d in H && c in Coset(A, O, H, g) by and_intro(9, 13)
+          end
+        end
+      end
+    15. Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(1)
+
+lemma Coset_pairs_onto(A, O, e, H, g):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  prove: Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    4. all d in H: some c in Coset(A, O, H, g): [d, c] in Coset_pairs(A, O, H, g) by all_intro
+      5. d in H by intro
+      6. d in A by Subgroup_member(a = d, 2, 5)
+      7. some z in A: Is_op(O, g, d, z) by Group_op(p = g, q = d, 1, 3, 6)
+      8. some c in Coset(A, O, H, g): [d, c] in Coset_pairs(A, O, H, g) by some_elim(7)
+        9. z in A && Is_op(O, g, d, z) by witness(7)
+        10. z in A by and_elim_l(9)
+        11. Is_op(O, g, d, z) by and_elim_r(9)
+        12. In_coset(A, O, H, g, z) by some_intro(5, 11) [d]
+        13. z in Coset(A, O, H, g) by In_coset_coset(a = z, 10, 12)
+        14. [d, z] in Seq (Set Int) by z_in
+        15. nth([d, z], 0) = d by eq_refl
+        16. nth([d, z], 1) = z by eq_refl
+        17. Is_op(O, g, d, z) && nth([d, z], 0) = d by and_intro(11, 15)
+        18. (Is_op(O, g, d, z) && nth([d, z], 0) = d) && nth([d, z], 1) = z by and_intro(17, 16)
+        19. some v in A: Is_op(O, g, d, v) && nth([d, z], 0) = d && nth([d, z], 1) = v by some_intro(10, 18) [z]
+        20. some u in H: some v in A: Is_op(O, g, u, v) && nth([d, z], 0) = u && nth([d, z], 1) = v by some_intro(5, 19) [d]
+        21. [d, z] in Coset_pairs(A, O, H, g) by comprehend_in(14, 20)
+        22. some c in Coset(A, O, H, g): [d, c] in Coset_pairs(A, O, H, g) by some_intro(13, 21) [z]
+        end
+      end
+    23. Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
+
+lemma Coset_pairs_back(A, O, H, g):
+  prove: Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    1. all c in Coset(A, O, H, g): some d in H: [d, c] in Coset_pairs(A, O, H, g) by all_intro
+      2. c in Coset(A, O, H, g) by intro
+      3. In_coset(A, O, H, g, c) by Coset_in_coset(g = g, a = c, 2)
+      4. some d in H: [d, c] in Coset_pairs(A, O, H, g) by some_elim(3)
+        5. h in H && Is_op(O, g, h, c) by witness(3)
+        6. h in H by and_elim_l(5)
+        7. Is_op(O, g, h, c) by and_elim_r(5)
+        8. c in A by Coset_in_A(g = g, a = c, 2)
+        9. [h, c] in Seq (Set Int) by z_in
+        10. nth([h, c], 0) = h by eq_refl
+        11. nth([h, c], 1) = c by eq_refl
+        12. Is_op(O, g, h, c) && nth([h, c], 0) = h by and_intro(7, 10)
+        13. (Is_op(O, g, h, c) && nth([h, c], 0) = h) && nth([h, c], 1) = c by and_intro(12, 11)
+        14. some v in A: Is_op(O, g, h, v) && nth([h, c], 0) = h && nth([h, c], 1) = v by some_intro(8, 13) [c]
+        15. some u in H: some v in A: Is_op(O, g, u, v) && nth([h, c], 0) = u && nth([h, c], 1) = v by some_intro(6, 14) [h]
+        16. [h, c] in Coset_pairs(A, O, H, g) by comprehend_in(9, 15)
+        17. some d in H: [d, c] in Coset_pairs(A, O, H, g) by some_intro(6, 16) [h]
+        end
+      end
+    18. Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(1)
+
+lemma Coset_pairs_right(A, O, e, H, g):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  prove: Pairs_right(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    4. all d in H: all c1 in Coset(A, O, H, g): all c2 in Coset(A, O, H, g): [d, c1] in Coset_pairs(A, O, H, g) && [d, c2] in Coset_pairs(A, O, H, g) => c1 = c2 by all_intro
+      5. d in H by intro
+      6. all c1 in Coset(A, O, H, g): all c2 in Coset(A, O, H, g): [d, c1] in Coset_pairs(A, O, H, g) && [d, c2] in Coset_pairs(A, O, H, g) => c1 = c2 by all_intro
+        7. c1 in Coset(A, O, H, g) by intro
+        8. all c2 in Coset(A, O, H, g): [d, c1] in Coset_pairs(A, O, H, g) && [d, c2] in Coset_pairs(A, O, H, g) => c1 = c2 by all_intro
+          9. c2 in Coset(A, O, H, g) by intro
+          10. [d, c1] in Coset_pairs(A, O, H, g) && [d, c2] in Coset_pairs(A, O, H, g) => c1 = c2 by imply_intro
+            11. [d, c1] in Coset_pairs(A, O, H, g) && [d, c2] in Coset_pairs(A, O, H, g) by suppose
+            12. [d, c1] in Coset_pairs(A, O, H, g) by and_elim_l(11)
+            13. [d, c2] in Coset_pairs(A, O, H, g) by and_elim_r(11)
+            14. d in H && c1 in A && Is_op(O, g, d, c1) by Coset_pairs_preimage(d = d, c = c1, 12)
+            15. Is_op(O, g, d, c1) by and_elim_r(14)
+            16. d in H && c2 in A && Is_op(O, g, d, c2) by Coset_pairs_preimage(d = d, c = c2, 13)
+            17. Is_op(O, g, d, c2) by and_elim_r(16)
+            18. d in H && c1 in A by and_elim_l(14)
+            19. c1 in A by and_elim_r(18)
+            20. d in H && c2 in A by and_elim_l(16)
+            21. c2 in A by and_elim_r(20)
+            22. d in A by Subgroup_member(a = d, 2, 5)
+            23. Op_total(A, O) by Group_total(1)
+            24. c1 = c2 by Op_unique(p = g, q = d, r = c1, s = c2, 23, 3, 22, 19, 21, 15, 17)
+            end
+          end
+        end
+      end
+    25. Pairs_right(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
+
+lemma Coset_pairs_left(A, O, e, H, g):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  prove: Pairs_left(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    4. all d1 in H: all d2 in H: all c in Coset(A, O, H, g): [d1, c] in Coset_pairs(A, O, H, g) && [d2, c] in Coset_pairs(A, O, H, g) => d1 = d2 by all_intro
+      5. d1 in H by intro
+      6. all d2 in H: all c in Coset(A, O, H, g): [d1, c] in Coset_pairs(A, O, H, g) && [d2, c] in Coset_pairs(A, O, H, g) => d1 = d2 by all_intro
+        7. d2 in H by intro
+        8. all c in Coset(A, O, H, g): [d1, c] in Coset_pairs(A, O, H, g) && [d2, c] in Coset_pairs(A, O, H, g) => d1 = d2 by all_intro
+          9. c in Coset(A, O, H, g) by intro
+          10. [d1, c] in Coset_pairs(A, O, H, g) && [d2, c] in Coset_pairs(A, O, H, g) => d1 = d2 by imply_intro
+            11. [d1, c] in Coset_pairs(A, O, H, g) && [d2, c] in Coset_pairs(A, O, H, g) by suppose
+            12. [d1, c] in Coset_pairs(A, O, H, g) by and_elim_l(11)
+            13. [d2, c] in Coset_pairs(A, O, H, g) by and_elim_r(11)
+            14. d1 in H && c in A && Is_op(O, g, d1, c) by Coset_pairs_preimage(d = d1, c = c, 12)
+            15. Is_op(O, g, d1, c) by and_elim_r(14)
+            16. d2 in H && c in A && Is_op(O, g, d2, c) by Coset_pairs_preimage(d = d2, c = c, 13)
+            17. Is_op(O, g, d2, c) by and_elim_r(16)
+            18. d1 in H && c in A by and_elim_l(14)
+            19. d1 in H by and_elim_l(18)
+            20. c in A by and_elim_r(18)
+            21. d2 in H && c in A by and_elim_l(16)
+            22. d2 in H by and_elim_l(21)
+            23. d1 in A by Subgroup_member(a = d1, 2, 19)
+            24. d2 in A by Subgroup_member(a = d2, 2, 22)
+            25. d1 = d2 by Group_cancel_left(a = g, b = d1, c = d2, d = c, 1, 3, 23, 24, 20, 15, 17)
+            end
+          end
+        end
+      end
+    26. Pairs_left(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
+
+lemma Coset_pairs_bijection(A, O, e, H, g):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  prove: Bijection_pairs(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
+  proof:
+    4. Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_in(A = A, O = O, H = H, g = g)
+    5. Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_onto(1, 2, 3)
+    6. Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_back(A = A, O = O, H = H, g = g)
+    7. Pairs_right(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_right(1, 2, 3)
+    8. Pairs_left(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_left(1, 2, 3)
+    9. Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) && Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by and_intro(4, 5)
+    10. (Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) && Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))) && Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by and_intro(9, 6)
+    11. ((Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) && Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))) && Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))) && Pairs_right(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by and_intro(10, 7)
+    12. Bijection_pairs(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by and_intro(11, 8)
+
+# The size of one left coset, counted in the carrier's own sequence sort. `Card_bijection` carries
+# `Card` from `H` to `gH` along `Coset_pairs`; the two carriers are the quantified `C` and `R`, so the
+# call cites variables rather than the coset terms a value parameter cannot carry.
+lemma Coset_order_all(A, O, e, H, g, m):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  given 4: Card(Seq (Set Int), H, m)
+  prove: all C in power_set(A): all R in power_set(Seq (Set Int)): C = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m)
+  proof:
+    5. all C in power_set(A): all R in power_set(Seq (Set Int)): C = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m) by all_intro
+      6. C in power_set(A) by intro
+      7. all R in power_set(Seq (Set Int)): C = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m) by all_intro
+        8. R in power_set(Seq (Set Int)) by intro
+        9. C = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m) by imply_intro
+          10. C = Coset(A, O, H, g) by suppose
+          11. R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m) by imply_intro
+            12. R = Coset_pairs(A, O, H, g) by suppose
+            13. Bijection_pairs(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by Coset_pairs_bijection(1, 2, 3)
+            14. Bijection_pairs(H, C, Coset_pairs(A, O, H, g)) by eq_subst(10, 13)
+            15. Bijection_pairs(H, C, R) by eq_subst(12, 14)
+            16. Card(Seq (Set Int), C, m) by Card_bijection(D = H, C = C, R = R, n = m, 15, 4)
+            end
+          end
+        end
+      end
+
+lemma Coset_order(A, O, e, H, g, m):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: g in A
+  given 4: Card(Seq (Set Int), H, m)
+  prove: Card(Seq (Set Int), Coset(A, O, H, g), m)
+  proof:
+    5. all C in power_set(A): all R in power_set(Seq (Set Int)): C = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), C, m) by Coset_order_all(1, 2, 3, 4)
+    6. all x in Coset(A, O, H, g): x in A by all_intro
+      7. x in Coset(A, O, H, g) by intro
+      8. x in A by Coset_in_A(g = g, a = x, 7)
+      end
+    9. Coset(A, O, H, g) in power_set(A) by power_set_in(6)
+    10. all R in power_set(Seq (Set Int)): Coset(A, O, H, g) = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by all_elim(5, 9) [Coset(A, O, H, g)]
+    11. all p in Coset_pairs(A, O, H, g): p in Seq (Set Int) by all_intro
+      12. p in Coset_pairs(A, O, H, g) by intro
+      13. p in Seq (Set Int) && (some u in H: some v in A: Is_op(O, g, u, v) && nth(p, 0) = u && nth(p, 1) = v) by comprehend_out(12)
+      14. p in Seq (Set Int) by and_elim_l(13)
+      end
+    15. Coset_pairs(A, O, H, g) in power_set(Seq (Set Int)) by power_set_in(11)
+    16. Coset(A, O, H, g) = Coset(A, O, H, g) => Coset_pairs(A, O, H, g) = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by all_elim(10, 15) [Coset_pairs(A, O, H, g)]
+    17. Coset(A, O, H, g) = Coset(A, O, H, g) by eq_refl
+    18. Coset_pairs(A, O, H, g) = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by modus_ponens(17, 16)
+    19. Coset_pairs(A, O, H, g) = Coset_pairs(A, O, H, g) by eq_refl
+    20. Card(Seq (Set Int), Coset(A, O, H, g), m) by modus_ponens(19, 18)
 
 # The set of left cosets: the subsets of `A` that are `gH` for some `g`.
 def Left_cosets(A, O, H) =
