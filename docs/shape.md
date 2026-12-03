@@ -546,7 +546,7 @@ analysed, and a citation cannot launder a proof that was never accepted.
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
 `std/rational`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and `std/mathlib`; one
-test checks the root and every file (`crates/cli/tests/machinery.rs`).
+test checks the root and every file (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
 `std/mathlib/mod.ledger` is the one module of `std/` that may declare a `symbol`, a `predicate`, an
 `opaque` or an `import`; it is empty today. The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
 

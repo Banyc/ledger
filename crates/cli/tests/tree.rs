@@ -87,7 +87,7 @@ fn the_library_tree_checks() {
         "std/algebra/group.ledger: 16 checked",
         "std/algebra/coset.ledger: 31 checked",
         "std/algebra/ring.ledger: 10 checked",
-        "std/algebra/finite.ledger: 31 checked",
+        "std/algebra/finite.ledger: 32 checked",
         "std/algebra/cyclic.ledger: 14 checked",
         "std/algebra/power.ledger: 87 checked",
         "std/int/fermat.ledger: 45 checked",
@@ -121,6 +121,10 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Card_partition"), "{text}");
     assert!(text.contains("ok   lemma Card_eq"), "{text}");
     assert!(text.contains("ok   lemma Lagrange"), "{text}");
+    assert!(
+        text.contains("ok   lemma Abelian_subgroup_normal"),
+        "{text}"
+    );
     assert!(text.contains("ok   lemma PowSeq_nth"), "{text}");
     assert!(text.contains("ok   lemma Pigeonhole"), "{text}");
     assert!(text.contains("ok   lemma PowG_add"), "{text}");

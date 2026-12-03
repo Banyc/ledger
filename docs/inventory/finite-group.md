@@ -13,11 +13,11 @@ Plan: `docs/plan/finite-group.md`.
 | G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger`, `std/int/mod.ledger` | done |
 | G6 | review, certify, docs, landing | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | in progress |
 
-## Evidence at `d26ef37a`
+## Evidence at current `main`
 
 - `std/algebra/group.ledger`: 16 checked.
 - `std/algebra/ring.ledger`: 10 checked.
-- `std/algebra/finite.ledger`: 31 checked.
+- `std/algebra/finite.ledger`: 32 checked.
 - `std/algebra/coset.ledger`: 31 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
 - `std/algebra/power.ledger`: 87 checked.

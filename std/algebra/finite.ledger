@@ -2,6 +2,8 @@
 # `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. `Coset`
 # is the left coset `gH`; the partition and Lagrange law are stated over these definitions.
 use crate::algebra::group::Group_on;
+use crate::algebra::group::AbelianGroup_on;
+use crate::algebra::group::Op_commutative;
 use crate::algebra::group::Subgroup_on;
 use crate::algebra::group::Is_op;
 use crate::algebra::group::Op_total;
@@ -50,6 +52,56 @@ def Normal_subgroup_on(A, O, e, H) =
   (all g in A: Coset(A, O, H, g) = Right_coset(A, O, H, g))
 
 # The order of a subgroup, counted with the same predicate as the order of the group.
+
+lemma Abelian_subgroup_normal(A, O, e, H):
+  given 1: AbelianGroup_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  prove: Normal_subgroup_on(A, O, e, H)
+  proof:
+    3. Group_on(A, O, e) && Op_commutative(A, O) by hypothesis(1)
+    4. Op_commutative(A, O) by and_elim_r(3)
+    5. all g in A: Coset(A, O, H, g) = Right_coset(A, O, H, g) by all_intro
+      6. g in A by intro
+      7. all x in Coset(A, O, H, g): x in Right_coset(A, O, H, g) by all_intro
+        8. x in Coset(A, O, H, g) by intro
+        9. In_coset(A, O, H, g, x) by Coset_in_coset(a = x, 8)
+        10. some h in H: Is_op(O, g, h, x) by hypothesis(9)
+        11. x in Right_coset(A, O, H, g) by some_elim(10)
+          12. h in H && Is_op(O, g, h, x) by witness(10)
+          13. h in H by and_elim_l(12)
+          14. Is_op(O, g, h, x) by and_elim_r(12)
+          15. h in A by Subgroup_member(a = h, 2, 13)
+          16. all y in A: all z in A: Is_op(O, g, y, z) => Is_op(O, y, g, z) by all_elim(4, 6) [g]
+          17. all z in A: Is_op(O, g, h, z) => Is_op(O, h, g, z) by all_elim(16, 15) [h]
+          18. x in A by Coset_in_A(a = x, 8)
+          19. Is_op(O, g, h, x) => Is_op(O, h, g, x) by all_elim(17, 18) [x]
+          20. Is_op(O, h, g, x) by modus_ponens(14, 19)
+          21. some h in H: Is_op(O, h, g, x) by some_intro(13, 20) [h]
+          22. x in Right_coset(A, O, H, g) by comprehend_in(18, 21)
+          end
+        end
+      23. all x in Right_coset(A, O, H, g): x in Coset(A, O, H, g) by all_intro
+        24. x in Right_coset(A, O, H, g) by intro
+        25. x in A && some h in H: Is_op(O, h, g, x) by comprehend_out(24)
+        26. x in A by and_elim_l(25)
+        27. some h in H: Is_op(O, h, g, x) by and_elim_r(25)
+        28. In_coset(A, O, H, g, x) by some_elim(27)
+          29. h in H && Is_op(O, h, g, x) by witness(27)
+          30. h in H by and_elim_l(29)
+          31. Is_op(O, h, g, x) by and_elim_r(29)
+          32. h in A by Subgroup_member(a = h, 2, 30)
+          33. all y in A: all z in A: Is_op(O, h, y, z) => Is_op(O, y, h, z) by all_elim(4, 32) [h]
+          34. all z in A: Is_op(O, h, g, z) => Is_op(O, g, h, z) by all_elim(33, 6) [g]
+          35. Is_op(O, h, g, x) => Is_op(O, g, h, x) by all_elim(34, 26) [x]
+          36. Is_op(O, g, h, x) by modus_ponens(31, 35)
+          37. In_coset(A, O, H, g, x) by some_intro(30, 36) [h]
+          end
+        38. x in Coset(A, O, H, g) by In_coset_coset(g = g, a = x, 26, 28)
+        end
+      39. Coset(A, O, H, g) = Right_coset(A, O, H, g) by set_ext(7, 23)
+      end
+    40. Normal_subgroup_on(A, O, e, H) by and_intro(2, 5)
+
 def Subgroup_order(A, O, e, H, m, S2) =
   Subgroup_on(A, O, e, H) && Card(S2, H, m)
 

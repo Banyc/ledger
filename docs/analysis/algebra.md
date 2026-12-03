@@ -1,4 +1,4 @@
-# Aluffi, *Algebra: Notes from the Underground*, Chapter 1 and §2.1–2.4
+# Aluffi, *Algebra: Notes from the Underground*, Chapter 1, §2.1–2.5, and the formalized Chapter 3 structures
 
 The note `notes/math/algebra/abstract/books/underground/underground.1.md` follows
 Aluffi's §1.1–1.4, §2.1–2.5, and the Chapter 3 structures that are formalized. This
@@ -58,6 +58,7 @@ file records which of its statements have a checked ledger proof, and which do n
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
-- **The abstract ring axioms and their consequences.** Chapter 3 states
-  identities for an arbitrary ring `R`; `std/` has `Z` and `Z/nZ`, not a ring
-  sort, so only the concrete residue laws can be stated.
+- **The Chapter 3 ring identities, as lemmas.** The abstract axioms are
+  predicates (`Ring_on` through `Ideal_on`), but `std/` has no ring sort and no
+  layer of derived identities such as `0 * a = 0` or `(-1) * (-1) = 1` for an
+  arbitrary ring; only the concrete residue laws are proved.
