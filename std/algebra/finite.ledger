@@ -8,6 +8,9 @@ use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;
 use crate::algebra::group::Op_identity;
 use crate::algebra::group::Op_inverse;
+use crate::algebra::coset::Coset_in_A;
+use crate::algebra::coset::Coset_self;
+use crate::algebra::coset::Coset_disjoint_or_equal;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::int::modular::Range;
@@ -24,3 +27,66 @@ def Coset(A, O, H, g) =
 def Normal_subgroup_on(A, O, e, H) =
   Subgroup_on(A, O, e, H) &&
   (all g in A: all x in A: x in Coset(A, O, H, g) => x in Coset(A, O, H, g))
+
+# The order of a subgroup, counted with the same predicate as the order of the group.
+def Subgroup_order(A, O, e, H, m, S2) =
+  Subgroup_on(A, O, e, H) && Card(S2, H, m)
+
+# The size of one left coset, counted in the carrier's own sequence sort.
+def Coset_order(A, O, H, g, m, S2) =
+  Card(S2, Coset(A, O, H, g), m)
+
+# The set of left cosets: the subsets of `A` that are `gH` for some `g`.
+def Left_cosets(A, O, H) =
+  {C in power_set(A): some g in A: C = Coset(A, O, H, g)}
+
+# The two conjuncts of a partition: every element lies in its own coset, and two cosets are equal
+# or disjoint. Every coset is a subset of `A` by construction, so no third conjunct states it.
+def Left_cosets_partition(A, O, e, H) =
+  (all a in A: a in Coset(A, O, H, a)) &&
+  (all a in A: all b in A: Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))))
+
+lemma Left_cosets_partition_on(A, O, e, H):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  prove: Left_cosets_partition(A, O, e, H)
+  proof:
+    3. all a in A: a in Coset(A, O, H, a) by all_intro
+      4. a in A by intro
+      5. a in Coset(A, O, H, a) by Coset_self(1, 2, 4)
+      end
+    6. all a in A: all b in A: Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by all_intro
+      7. a in A by intro
+      8. all b in A: Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by all_intro
+        9. b in A by intro
+        10. Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by Coset_disjoint_or_equal(1, 2, 7, 9)
+        end
+      end
+    11. Left_cosets_partition(A, O, e, H) by and_intro(3, 6)
+
+lemma Left_cosets_cover(A, O, e, H, a):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  prove: some C in Left_cosets(A, O, H): a in C
+  proof:
+    4. all x in Coset(A, O, H, a): x in A by all_intro
+      5. x in Coset(A, O, H, a) by intro
+      6. x in A by Coset_in_A(g = a, a = x, 5)
+      end
+    7. Coset(A, O, H, a) in power_set(A) by power_set_in(4)
+    8. Coset(A, O, H, a) = Coset(A, O, H, a) by eq_refl
+    9. some g in A: Coset(A, O, H, a) = Coset(A, O, H, g) by some_intro(3, 8) [a]
+    10. Coset(A, O, H, a) in Left_cosets(A, O, H) by comprehend_in(7, 9)
+    11. a in Coset(A, O, H, a) by Coset_self(1, 2, 3)
+    12. some C in Left_cosets(A, O, H): a in C by some_intro(10, 11) [Coset(A, O, H, a)]
+
+lemma Left_cosets_cover_on(A, O, e, H):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  prove: all a in A: some C in Left_cosets(A, O, H): a in C
+  proof:
+    3. all a in A: some C in Left_cosets(A, O, H): a in C by all_intro
+      4. a in A by intro
+      5. some C in Left_cosets(A, O, H): a in C by Left_cosets_cover(1, 2, 4)
+      end

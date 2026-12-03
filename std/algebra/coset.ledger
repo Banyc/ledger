@@ -1,0 +1,563 @@
+# Left cosets of a subgroup, and the group arithmetic their equality rests on.
+#
+# `Coset(A, O, H, g)` is `gH`. A member is a product `g * h` with `h` in `H`, and the laws below read
+# that form: a product is unique because `Op_total` is functional, and associativity rewrites a chain
+# of three factors. The partition statement is the three conjuncts of `Left_cosets_partition`: each
+# coset is a subset of `A`, two cosets are equal or disjoint, and every element lies in one.
+
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Subgroup_on;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::finite::Coset;
+use crate::logic::excluded_middle::Excluded_middle;
+use crate::order::Subset;
+
+lemma Group_total(A, O, e):
+  given 1: Group_on(A, O, e)
+  prove: Op_total(A, O)
+  proof:
+    2. (((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e)) && Op_inverse(A, O, e) by hypothesis(1)
+    3. ((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(2)
+    4. (e in A && Op_total(A, O)) && Op_assoc(A, O) by and_elim_l(3)
+    5. e in A && Op_total(A, O) by and_elim_l(4)
+    6. Op_total(A, O) by and_elim_r(5)
+
+lemma Group_assoc_law(A, O, e):
+  given 1: Group_on(A, O, e)
+  prove: Op_assoc(A, O)
+  proof:
+    2. (((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e)) && Op_inverse(A, O, e) by hypothesis(1)
+    3. ((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(2)
+    4. (e in A && Op_total(A, O)) && Op_assoc(A, O) by and_elim_l(3)
+    5. Op_assoc(A, O) by and_elim_r(4)
+
+lemma Group_identity_law(A, O, e):
+  given 1: Group_on(A, O, e)
+  prove: Op_identity(A, O, e)
+  proof:
+    2. (((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e)) && Op_inverse(A, O, e) by hypothesis(1)
+    3. ((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(2)
+    4. Op_identity(A, O, e) by and_elim_r(3)
+
+lemma Group_inverse_law(A, O, e):
+  given 1: Group_on(A, O, e)
+  prove: Op_inverse(A, O, e)
+  proof:
+    2. (((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e)) && Op_inverse(A, O, e) by hypothesis(1)
+    3. Op_inverse(A, O, e) by and_elim_r(2)
+
+lemma Group_e_in(A, O, e):
+  given 1: Group_on(A, O, e)
+  prove: e in A
+  proof:
+    2. (((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e)) && Op_inverse(A, O, e) by hypothesis(1)
+    3. ((e in A && Op_total(A, O)) && Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(2)
+    4. (e in A && Op_total(A, O)) && Op_assoc(A, O) by and_elim_l(3)
+    5. e in A && Op_total(A, O) by and_elim_l(4)
+    6. e in A by and_elim_l(5)
+
+# A subgroup's five conjuncts, one lemma each, so a coset argument names the part it reads.
+lemma Subgroup_in_power(A, O, e, H):
+  given 1: Subgroup_on(A, O, e, H)
+  prove: H in power_set(A)
+  proof:
+    2. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) && (all x in H: all y in A: Is_op(O, y, x, e) => y in H) by hypothesis(1)
+    3. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) by and_elim_l(2)
+    4. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) by and_elim_l(3)
+    5. H in power_set(A) && e in H by and_elim_l(4)
+    6. H in power_set(A) by and_elim_l(5)
+
+lemma Subgroup_e_in(A, O, e, H):
+  given 1: Subgroup_on(A, O, e, H)
+  prove: e in H
+  proof:
+    2. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) && (all x in H: all y in A: Is_op(O, y, x, e) => y in H) by hypothesis(1)
+    3. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) by and_elim_l(2)
+    4. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) by and_elim_l(3)
+    5. H in power_set(A) && e in H by and_elim_l(4)
+    6. e in H by and_elim_r(5)
+
+lemma Subgroup_closed(A, O, e, H):
+  given 1: Subgroup_on(A, O, e, H)
+  prove: all p in H: all q in H: all r in A: Is_op(O, p, q, r) => r in H
+  proof:
+    2. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) && (all x in H: all y in A: Is_op(O, y, x, e) => y in H) by hypothesis(1)
+    3. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) by and_elim_l(2)
+    4. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) by and_elim_l(3)
+    5. all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H by and_elim_r(4)
+    6. all p in H: all q in H: all r in A: Is_op(O, p, q, r) => r in H by all_intro
+      7. p in H by intro
+      8. all q in H: all r in A: Is_op(O, p, q, r) => r in H by all_intro
+        9. q in H by intro
+        10. all r in A: Is_op(O, p, q, r) => r in H by all_intro
+          11. r in A by intro
+          12. Is_op(O, p, q, r) => r in H by imply_intro
+            13. Is_op(O, p, q, r) by suppose
+            14. all y in H: all z in A: Is_op(O, p, y, z) => z in H by all_elim(5, 7) [p]
+            15. all z in A: Is_op(O, p, q, z) => z in H by all_elim(14, 9) [q]
+            16. Is_op(O, p, q, r) => r in H by all_elim(15, 11) [r]
+            17. r in H by modus_ponens(13, 16)
+            end
+          end
+        end
+      end
+
+lemma Subgroup_inverse_right(A, O, e, H):
+  given 1: Subgroup_on(A, O, e, H)
+  prove: all p in H: all q in A: Is_op(O, p, q, e) => q in H
+  proof:
+    2. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) && (all x in H: all y in A: Is_op(O, y, x, e) => y in H) by hypothesis(1)
+    3. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) by and_elim_l(2)
+    4. all x in H: all y in A: Is_op(O, x, y, e) => y in H by and_elim_r(3)
+    5. all p in H: all q in A: Is_op(O, p, q, e) => q in H by all_intro
+      6. p in H by intro
+      7. all q in A: Is_op(O, p, q, e) => q in H by all_intro
+        8. q in A by intro
+        9. Is_op(O, p, q, e) => q in H by imply_intro
+          10. Is_op(O, p, q, e) by suppose
+          11. all y in A: Is_op(O, p, y, e) => y in H by all_elim(4, 6) [p]
+          12. Is_op(O, p, q, e) => q in H by all_elim(11, 8) [q]
+          13. q in H by modus_ponens(10, 12)
+          end
+        end
+      end
+
+lemma Subgroup_inverse_left(A, O, e, H):
+  given 1: Subgroup_on(A, O, e, H)
+  prove: all p in H: all q in A: Is_op(O, q, p, e) => q in H
+  proof:
+    2. H in power_set(A) && e in H && (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) && (all x in H: all y in A: Is_op(O, x, y, e) => y in H) && (all x in H: all y in A: Is_op(O, y, x, e) => y in H) by hypothesis(1)
+    3. all x in H: all y in A: Is_op(O, y, x, e) => y in H by and_elim_r(2)
+    4. all p in H: all q in A: Is_op(O, q, p, e) => q in H by all_intro
+      5. p in H by intro
+      6. all q in A: Is_op(O, q, p, e) => q in H by all_intro
+        7. q in A by intro
+        8. Is_op(O, q, p, e) => q in H by imply_intro
+          9. Is_op(O, q, p, e) by suppose
+          10. all y in A: Is_op(O, y, p, e) => y in H by all_elim(3, 5) [p]
+          11. Is_op(O, q, p, e) => q in H by all_elim(10, 7) [q]
+          12. q in H by modus_ponens(9, 11)
+          end
+        end
+      end
+
+lemma Subgroup_member(A, O, e, H, a):
+  given 1: Subgroup_on(A, O, e, H)
+  given 2: a in H
+  prove: a in A
+  proof:
+    3. H in power_set(A) by Subgroup_in_power(1)
+    4. all x in H: x in A by power_set_out(3)
+    5. a in A by all_elim(4, 2) [a]
+
+# `Op_total` is functional: the two results of one product are equal.
+lemma Op_unique(A, O, p, q, r, s):
+  given 1: Op_total(A, O)
+  given 2: p in A
+  given 3: q in A
+  given 4: r in A
+  given 5: s in A
+  given 6: Is_op(O, p, q, r)
+  given 7: Is_op(O, p, q, s)
+  prove: r = s
+  proof:
+    8. all x in A: all y in A: some z in A: Is_op(O, x, y, z) && (all w in A: Is_op(O, x, y, w) => w = z) by hypothesis(1)
+    9. all y in A: some z in A: Is_op(O, p, y, z) && (all w in A: Is_op(O, p, y, w) => w = z) by all_elim(8, 2) [p]
+    10. some z in A: Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z) by all_elim(9, 3) [q]
+    11. r = s by some_elim(10)
+      12. z in A && (Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z)) by witness(10)
+      13. Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z) by and_elim_r(12)
+      14. all w in A: Is_op(O, p, q, w) => w = z by and_elim_r(13)
+      15. Is_op(O, p, q, r) => r = z by all_elim(14, 4) [r]
+      16. r = z by modus_ponens(6, 15)
+      17. Is_op(O, p, q, s) => s = z by all_elim(14, 5) [s]
+      18. s = z by modus_ponens(7, 17)
+      19. r = s by eq_subst(18, 16)
+      end
+
+# Totality at a pair of members: the product exists and is a member.
+lemma Group_op(A, O, e, p, q):
+  given 1: Group_on(A, O, e)
+  given 2: p in A
+  given 3: q in A
+  prove: some z in A: Is_op(O, p, q, z)
+  proof:
+    4. Op_total(A, O) by Group_total(1)
+    5. all x in A: all y in A: some z in A: Is_op(O, x, y, z) && (all w in A: Is_op(O, x, y, w) => w = z) by hypothesis(4)
+    6. all y in A: some z in A: Is_op(O, p, y, z) && (all w in A: Is_op(O, p, y, w) => w = z) by all_elim(5, 2) [p]
+    7. some z in A: Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z) by all_elim(6, 3) [q]
+    8. some z in A: Is_op(O, p, q, z) by some_elim(7)
+      9. z in A && (Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z)) by witness(7)
+      10. z in A by and_elim_l(9)
+      11. Is_op(O, p, q, z) && (all w in A: Is_op(O, p, q, w) => w = z) by and_elim_r(9)
+      12. Is_op(O, p, q, z) by and_elim_l(11)
+      13. some z in A: Is_op(O, p, q, z) by some_intro(10, 12) [z]
+      end
+
+# The inverse of a member exists in `A`, and in `H` when the member is one.
+lemma Group_inverse_elem(A, O, e, p):
+  given 1: Group_on(A, O, e)
+  given 2: p in A
+  prove: some y in A: Is_op(O, p, y, e) && Is_op(O, y, p, e)
+  proof:
+    3. Op_inverse(A, O, e) by Group_inverse_law(1)
+    4. all x in A: some y in A: Is_op(O, x, y, e) && Is_op(O, y, x, e) by hypothesis(3)
+    5. some y in A: Is_op(O, p, y, e) && Is_op(O, y, p, e) by all_elim(4, 2) [p]
+
+lemma Subgroup_inverse_elem(A, O, e, H, p):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: p in H
+  prove: some q in H: Is_op(O, p, q, e) && Is_op(O, q, p, e)
+  proof:
+    4. p in A by Subgroup_member(a = p, 2, 3)
+    5. some y in A: Is_op(O, p, y, e) && Is_op(O, y, p, e) by Group_inverse_elem(1, 4)
+    6. some q in H: Is_op(O, p, q, e) && Is_op(O, q, p, e) by some_elim(5)
+      7. y in A && (Is_op(O, p, y, e) && Is_op(O, y, p, e)) by witness(5)
+      8. y in A by and_elim_l(7)
+      9. Is_op(O, p, y, e) && Is_op(O, y, p, e) by and_elim_r(7)
+      10. Is_op(O, p, y, e) by and_elim_l(9)
+      11. Is_op(O, y, p, e) by and_elim_r(9)
+      12. all p in H: all q in A: Is_op(O, p, q, e) => q in H by Subgroup_inverse_right(2)
+      13. all q in A: Is_op(O, p, q, e) => q in H by all_elim(12, 3) [p]
+      14. Is_op(O, p, y, e) => y in H by all_elim(13, 8) [y]
+      15. y in H by modus_ponens(10, 14)
+      16. some q in H: Is_op(O, p, q, e) && Is_op(O, q, p, e) by some_intro(15, 9) [y]
+      end
+
+# One associativity instance: the four product facts are the conjunction `Op_assoc` reads, and the
+# two ways of bracketing three factors are equal.
+lemma Op_assoc_apply(A, O, x, y, z, u, v, w, r):
+  given 1: Op_assoc(A, O)
+  given 2: x in A
+  given 3: y in A
+  given 4: z in A
+  given 5: u in A
+  given 6: v in A
+  given 7: w in A
+  given 8: r in A
+  given 9: Is_op(O, x, y, u)
+  given 10: Is_op(O, u, z, v)
+  given 11: Is_op(O, y, z, w)
+  given 12: Is_op(O, x, w, r)
+  prove: v = r
+  proof:
+    13. all x in A: all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by hypothesis(1)
+    14. all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(13, 2) [x]
+    15. all z in A: all u in A: all v in A: all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(14, 3) [y]
+    16. all u in A: all v in A: all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(15, 4) [z]
+    17. all v in A: all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(16, 5) [u]
+    18. all w in A: all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(17, 6) [v]
+    19. all r in A: Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(18, 7) [w]
+    20. Is_op(O, x, y, u) && Is_op(O, u, z, v) && Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r by all_elim(19, 8) [r]
+    21. Is_op(O, x, y, u) && Is_op(O, u, z, v) by and_intro(9, 10)
+    22. (Is_op(O, x, y, u) && Is_op(O, u, z, v)) && Is_op(O, y, z, w) by and_intro(21, 11)
+    23. ((Is_op(O, x, y, u) && Is_op(O, u, z, v)) && Is_op(O, y, z, w)) && Is_op(O, x, w, r) by and_intro(22, 12)
+    24. v = r by modus_ponens(23, 20)
+
+lemma Group_right_identity(A, O, e, p):
+  given 1: Group_on(A, O, e)
+  given 2: p in A
+  prove: Is_op(O, p, e, p)
+  proof:
+    3. Op_identity(A, O, e) by Group_identity_law(1)
+    4. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(3)
+    5. Is_op(O, e, p, p) && Is_op(O, p, e, p) by all_elim(4, 2) [p]
+    6. Is_op(O, p, e, p) by and_elim_r(5)
+
+lemma Group_left_identity(A, O, e, p):
+  given 1: Group_on(A, O, e)
+  given 2: p in A
+  prove: Is_op(O, e, p, p)
+  proof:
+    3. Op_identity(A, O, e) by Group_identity_law(1)
+    4. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(3)
+    5. Is_op(O, e, p, p) && Is_op(O, p, e, p) by all_elim(4, 2) [p]
+    6. Is_op(O, e, p, p) by and_elim_l(5)
+
+# Left cancellation: one left factor and one product force the other factor.
+lemma Group_cancel_left(A, O, e, a, b, c, d):
+  given 1: Group_on(A, O, e)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: Is_op(O, a, b, d)
+  given 7: Is_op(O, a, c, d)
+  prove: b = c
+  proof:
+    8. some y in A: Is_op(O, a, y, e) && Is_op(O, y, a, e) by Group_inverse_elem(p = a, 1, 2)
+    9. b = c by some_elim(8)
+      10. y in A && (Is_op(O, a, y, e) && Is_op(O, y, a, e)) by witness(8)
+      11. y in A by and_elim_l(10)
+      12. Is_op(O, a, y, e) && Is_op(O, y, a, e) by and_elim_r(10)
+      13. Is_op(O, y, a, e) by and_elim_r(12)
+      14. e in A by Group_e_in(1)
+      15. Is_op(O, e, b, b) by Group_left_identity(p = b, 1, 3)
+      16. Is_op(O, e, c, c) by Group_left_identity(p = c, 1, 4)
+      17. Op_assoc(A, O) by Group_assoc_law(1)
+      18. some z in A: Is_op(O, y, d, z) by Group_op(p = y, q = d, 1, 11, 5)
+      19. b = c by some_elim(18)
+        20. z in A && Is_op(O, y, d, z) by witness(18)
+        21. z in A by and_elim_l(20)
+        22. Is_op(O, y, d, z) by and_elim_r(20)
+        23. b = z by Op_assoc_apply(x = y, y = a, z = b, u = e, v = b, w = d, r = z, 17, 11, 2, 3, 14, 3, 5, 21, 13, 15, 6, 22)
+        24. c = z by Op_assoc_apply(x = y, y = a, z = c, u = e, v = c, w = d, r = z, 17, 11, 2, 4, 14, 4, 5, 21, 13, 16, 7, 22)
+        25. b = c by eq_subst(24, 23)
+        end
+      end
+
+lemma Group_cancel_right(A, O, e, a, b, c, d):
+  given 1: Group_on(A, O, e)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: Is_op(O, b, a, d)
+  given 7: Is_op(O, c, a, d)
+  prove: b = c
+  proof:
+    8. some y in A: Is_op(O, a, y, e) && Is_op(O, y, a, e) by Group_inverse_elem(p = a, 1, 2)
+    9. b = c by some_elim(8)
+      10. y in A && (Is_op(O, a, y, e) && Is_op(O, y, a, e)) by witness(8)
+      11. y in A by and_elim_l(10)
+      12. Is_op(O, a, y, e) && Is_op(O, y, a, e) by and_elim_r(10)
+      13. Is_op(O, a, y, e) by and_elim_l(12)
+      14. e in A by Group_e_in(1)
+      15. Is_op(O, b, e, b) by Group_right_identity(p = b, 1, 3)
+      16. Is_op(O, c, e, c) by Group_right_identity(p = c, 1, 4)
+      17. Op_assoc(A, O) by Group_assoc_law(1)
+      18. some z in A: Is_op(O, d, y, z) by Group_op(p = d, q = y, 1, 5, 11)
+      19. b = c by some_elim(18)
+        20. z in A && Is_op(O, d, y, z) by witness(18)
+        21. z in A by and_elim_l(20)
+        22. Is_op(O, d, y, z) by and_elim_r(20)
+        23. z = b by Op_assoc_apply(x = b, y = a, z = y, u = d, v = z, w = e, r = b, 17, 3, 2, 11, 5, 21, 14, 3, 6, 22, 13, 15)
+        24. z = c by Op_assoc_apply(x = c, y = a, z = y, u = d, v = z, w = e, r = c, 17, 4, 2, 11, 5, 21, 14, 4, 7, 22, 13, 16)
+        25. b = c by eq_subst(23, 24)
+        end
+      end
+
+# `x in gH` without the membership in `A`: the class of `g` is `{x in A: In_coset(g, x)}`, which is
+# exactly the set `Coset` unfolds to, so the two are the same set by definition.
+def In_coset(A, O, H, g, x) = some h in H: Is_op(O, g, h, x)
+
+lemma Coset_in_coset(A, O, H, g, a):
+  given 1: a in Coset(A, O, H, g)
+  prove: In_coset(A, O, H, g, a)
+  proof:
+    2. a in A && In_coset(A, O, H, g, a) by comprehend_out(1)
+    3. In_coset(A, O, H, g, a) by and_elim_r(2)
+
+lemma In_coset_coset(A, O, H, g, a):
+  given 1: a in A
+  given 2: In_coset(A, O, H, g, a)
+  prove: a in Coset(A, O, H, g)
+  proof:
+    3. a in A && In_coset(A, O, H, g, a) by and_intro(1, 2)
+    4. a in Coset(A, O, H, g) by comprehend_in(1, 2)
+
+lemma Coset_in_A(A, O, H, g, a):
+  given 1: a in Coset(A, O, H, g)
+  prove: a in A
+  proof:
+    2. a in A && In_coset(A, O, H, g, a) by comprehend_out(1)
+    3. a in A by and_elim_l(2)
+
+lemma Coset_self(A, O, e, H, a):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  prove: a in Coset(A, O, H, a)
+  proof:
+    4. e in H by Subgroup_e_in(2)
+    5. Is_op(O, a, e, a) by Group_right_identity(p = a, 1, 3)
+    6. In_coset(A, O, H, a, a) by some_intro(4, 5) [e]
+    7. a in Coset(A, O, H, a) by In_coset_coset(g = a, a = a, 3, 6)
+
+lemma In_coset_refl(A, O, e, H, a):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  prove: In_coset(A, O, H, a, a)
+  proof:
+    4. e in H by Subgroup_e_in(2)
+    5. Is_op(O, a, e, a) by Group_right_identity(p = a, 1, 3)
+    6. In_coset(A, O, H, a, a) by some_intro(4, 5) [e]
+
+lemma In_coset_trans(A, O, e, H, a, b, c):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  given 4: b in A
+  given 5: c in A
+  given 6: In_coset(A, O, H, a, b)
+  given 7: In_coset(A, O, H, b, c)
+  prove: In_coset(A, O, H, a, c)
+  proof:
+    8. some h in H: Is_op(O, a, h, b) by hypothesis(6)
+    9. In_coset(A, O, H, a, c) by some_elim(8)
+      10. h1 in H && Is_op(O, a, h1, b) by witness(8)
+      11. h1 in H by and_elim_l(10)
+      12. Is_op(O, a, h1, b) by and_elim_r(10)
+      13. some h in H: Is_op(O, b, h, c) by hypothesis(7)
+      14. In_coset(A, O, H, a, c) by some_elim(13)
+        15. h2 in H && Is_op(O, b, h2, c) by witness(13)
+        16. h2 in H by and_elim_l(15)
+        17. Is_op(O, b, h2, c) by and_elim_r(15)
+        18. h1 in A by Subgroup_member(a = h1, 2, 11)
+        19. h2 in A by Subgroup_member(a = h2, 2, 16)
+        20. some z in A: Is_op(O, h1, h2, z) by Group_op(p = h1, q = h2, 1, 18, 19)
+        21. In_coset(A, O, H, a, c) by some_elim(20)
+          22. z1 in A && Is_op(O, h1, h2, z1) by witness(20)
+          23. z1 in A by and_elim_l(22)
+          24. Is_op(O, h1, h2, z1) by and_elim_r(22)
+          25. all p in H: all q in H: all r in A: Is_op(O, p, q, r) => r in H by Subgroup_closed(2)
+          26. all q in H: all r in A: Is_op(O, h1, q, r) => r in H by all_elim(25, 11) [h1]
+          27. all r in A: Is_op(O, h1, h2, r) => r in H by all_elim(26, 16) [h2]
+          28. Is_op(O, h1, h2, z1) => z1 in H by all_elim(27, 23) [z1]
+          29. z1 in H by modus_ponens(24, 28)
+          30. some z in A: Is_op(O, a, z1, z) by Group_op(p = a, q = z1, 1, 3, 23)
+          31. In_coset(A, O, H, a, c) by some_elim(30)
+            32. z2 in A && Is_op(O, a, z1, z2) by witness(30)
+            33. z2 in A by and_elim_l(32)
+            34. Is_op(O, a, z1, z2) by and_elim_r(32)
+            35. some z in A: Is_op(O, b, h2, z) by Group_op(p = b, q = h2, 1, 4, 19)
+            36. In_coset(A, O, H, a, c) by some_elim(35)
+              37. z3 in A && Is_op(O, b, h2, z3) by witness(35)
+              38. z3 in A by and_elim_l(37)
+              39. Is_op(O, b, h2, z3) by and_elim_r(37)
+              40. Op_assoc(A, O) by Group_assoc_law(1)
+              41. z3 = z2 by Op_assoc_apply(x = a, y = h1, z = h2, u = b, v = z3, w = z1, r = z2, 40, 3, 18, 19, 4, 38, 23, 33, 12, 39, 24, 34)
+              42. Op_total(A, O) by Group_total(1)
+              43. z3 = c by Op_unique(p = b, q = h2, r = z3, s = c, 42, 4, 19, 38, 5, 39, 17)
+              44. z2 = c by eq_subst(41, 43)
+              45. Is_op(O, a, z1, c) by eq_subst(44, 34)
+              46. In_coset(A, O, H, a, c) by some_intro(29, 45) [z1]
+              end
+            end
+          end
+        end
+      end
+
+lemma In_coset_symm(A, O, e, H, a, b):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  given 4: b in A
+  given 5: In_coset(A, O, H, a, b)
+  prove: In_coset(A, O, H, b, a)
+  proof:
+    6. some h in H: Is_op(O, a, h, b) by hypothesis(5)
+    7. In_coset(A, O, H, b, a) by some_elim(6)
+      8. h1 in H && Is_op(O, a, h1, b) by witness(6)
+      9. h1 in H by and_elim_l(8)
+      10. Is_op(O, a, h1, b) by and_elim_r(8)
+      11. h1 in A by Subgroup_member(a = h1, 2, 9)
+      12. some q in H: Is_op(O, h1, q, e) && Is_op(O, q, h1, e) by Subgroup_inverse_elem(p = h1, 1, 2, 9)
+      13. In_coset(A, O, H, b, a) by some_elim(12)
+        14. h2 in H && (Is_op(O, h1, h2, e) && Is_op(O, h2, h1, e)) by witness(12)
+        15. h2 in H by and_elim_l(14)
+        16. Is_op(O, h1, h2, e) && Is_op(O, h2, h1, e) by and_elim_r(14)
+        17. Is_op(O, h1, h2, e) by and_elim_l(16)
+        18. Is_op(O, h2, h1, e) by and_elim_r(16)
+        19. h2 in A by Subgroup_member(a = h2, 2, 15)
+        20. some z in A: Is_op(O, b, h2, z) by Group_op(p = b, q = h2, 1, 4, 19)
+        21. In_coset(A, O, H, b, a) by some_elim(20)
+          22. z1 in A && Is_op(O, b, h2, z1) by witness(20)
+          23. z1 in A by and_elim_l(22)
+          24. Is_op(O, b, h2, z1) by and_elim_r(22)
+          25. e in A by Group_e_in(1)
+          26. Is_op(O, a, e, a) by Group_right_identity(p = a, 1, 3)
+          27. Op_assoc(A, O) by Group_assoc_law(1)
+          28. z1 = a by Op_assoc_apply(x = a, y = h1, z = h2, u = b, v = z1, w = e, r = a, 27, 3, 11, 19, 4, 23, 25, 3, 10, 24, 17, 26)
+          29. Is_op(O, b, h2, a) by eq_subst(28, 24)
+          30. In_coset(A, O, H, b, a) by some_intro(15, 29) [h2]
+          end
+        end
+      end
+
+lemma Coset_eq_of_in_coset(A, O, e, H, a, b):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  given 4: b in A
+  given 5: In_coset(A, O, H, a, b)
+  prove: Coset(A, O, H, a) = Coset(A, O, H, b)
+  proof:
+    6. all x in Coset(A, O, H, a): x in Coset(A, O, H, b) by all_intro
+      7. x in Coset(A, O, H, a) by intro
+      8. In_coset(A, O, H, a, x) by Coset_in_coset(g = a, a = x, 7)
+      9. In_coset(A, O, H, b, a) by In_coset_symm(1, 2, 3, 4, 5)
+      10. x in A by Coset_in_A(g = a, a = x, 7)
+      11. In_coset(A, O, H, b, x) by In_coset_trans(a = b, b = a, c = x, 1, 2, 4, 3, 10, 9, 8)
+      12. x in Coset(A, O, H, b) by In_coset_coset(g = b, a = x, 10, 11)
+      end
+    13. all x in Coset(A, O, H, b): x in Coset(A, O, H, a) by all_intro
+      14. x in Coset(A, O, H, b) by intro
+      15. In_coset(A, O, H, b, x) by Coset_in_coset(g = b, a = x, 14)
+      16. x in A by Coset_in_A(g = b, a = x, 14)
+      17. In_coset(A, O, H, a, x) by In_coset_trans(a = a, b = b, c = x, 1, 2, 3, 4, 16, 5, 15)
+      18. x in Coset(A, O, H, a) by In_coset_coset(g = a, a = x, 16, 17)
+      end
+    19. Coset(A, O, H, a) = Coset(A, O, H, b) by set_ext(6, 13)
+
+# The case split the disjointness reads: a common member exists or it does not.
+lemma Left_coset_witness_or_not(A, O, e, H, a, b):
+  prove: (some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b))
+  proof:
+    1. !!((some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b))) by not_intro
+      2. !((some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b))) by suppose
+      3. !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by not_intro
+        4. some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b) by suppose
+        5. (some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by or_intro_l(4)
+        6. false by not_elim(5, 2)
+        end
+      7. (some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by or_intro_r(3)
+      8. false by not_elim(7, 2)
+      end
+    9. (some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by classical(1)
+
+lemma Coset_disjoint_or_equal(A, O, e, H, a, b):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: a in A
+  given 4: b in A
+  prove: Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b)))
+  proof:
+    5. (some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) || !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by Left_coset_witness_or_not()
+    6. Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by or_elim(5)
+      7. some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b) by suppose(5)
+      8. Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by some_elim(7)
+        9. x1 in A && (x1 in Coset(A, O, H, a) && x1 in Coset(A, O, H, b)) by witness(7)
+        10. x1 in A by and_elim_l(9)
+        11. x1 in Coset(A, O, H, a) && x1 in Coset(A, O, H, b) by and_elim_r(9)
+        12. x1 in Coset(A, O, H, a) by and_elim_l(11)
+        13. x1 in Coset(A, O, H, b) by and_elim_r(11)
+        14. In_coset(A, O, H, a, x1) by Coset_in_coset(g = a, a = x1, 12)
+        15. In_coset(A, O, H, b, x1) by Coset_in_coset(g = b, a = x1, 13)
+        16. Coset(A, O, H, a) = Coset(A, O, H, x1) by Coset_eq_of_in_coset(b = x1, 1, 2, 3, 10, 14)
+        17. Coset(A, O, H, b) = Coset(A, O, H, x1) by Coset_eq_of_in_coset(a = b, b = x1, 1, 2, 4, 10, 15)
+        18. Coset(A, O, H, a) = Coset(A, O, H, b) by eq_subst(17, 16)
+        19. Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by or_intro_l(18)
+        end
+      end
+      20. !(some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b)) by suppose(5)
+      21. all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b)) by all_intro
+        22. x1 in A by intro
+        23. x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b)) by imply_intro
+          24. x1 in Coset(A, O, H, a) by suppose
+          25. !(x1 in Coset(A, O, H, b)) by not_intro
+            26. x1 in Coset(A, O, H, b) by suppose
+            27. x1 in Coset(A, O, H, a) && x1 in Coset(A, O, H, b) by and_intro(24, 26)
+            28. some x in A: x in Coset(A, O, H, a) && x in Coset(A, O, H, b) by some_intro(22, 27) [x1]
+            29. false by not_elim(28, 20)
+            end
+          end
+        end
+      30. Coset(A, O, H, a) = Coset(A, O, H, b) || (all x1 in A: x1 in Coset(A, O, H, a) => !(x1 in Coset(A, O, H, b))) by or_intro_r(21)
+      end
