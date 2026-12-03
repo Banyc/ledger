@@ -34,6 +34,8 @@ checked ledger proof, and which do not.
 | classes cover the set, overlap implies equal, the quotient is a partition | `std/set/relation.ledger`, `Quotient_covers`, `Quotient_overlap`, `Quotient_is_partition` |
 | a function as a functional relation, and an index map as a bijection | `std/set/function.ledger`, `Functional_on_exists`, `Functional_on_unique`, `Class_index_bijection` |
 | `n = 2^v2 * 3^v3 * ...` in finite-support form, `gcd` by `min`, `lcm` by `max` | `std/int/factorization.ledger`, `Exponent_formula`; `std/int/valuation.ledger`, `Gcd_exponents`, `Lcm_exponents` |
+| a class is invertible iff its representative is coprime to the modulus | `std/int/residue.ledger`, `Unit_iff_coprime` |
+| a prime modulus is a field | `std/int/residue.ledger`, `Prime_imp_field` |
 
 ## Not in `std/`
 
@@ -51,3 +53,10 @@ checked ledger proof, and which do not.
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
+- **Fermat's little theorem and RSA.** Both need the multiplicative group of
+  `Z/pZ` and a finite-group order argument; `std/` has no group structure, so
+  `a^p ≡ a mod p` and the RSA recovery identity are not stated as checked
+  theorems. The prime-is-field direction that precedes them is `Prime_imp_field`.
+- **The abstract ring axioms and their consequences.** Chapter 3 states
+  identities for an arbitrary ring `R`; `std/` has `Z` and `Z/nZ`, not a ring
+  sort, so only the concrete residue laws can be stated.

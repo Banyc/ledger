@@ -9,3 +9,4 @@ mod factorization;
 mod modular;
 mod order;
 mod absolute;
+mod residue;

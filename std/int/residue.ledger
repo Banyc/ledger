@@ -1,0 +1,129 @@
+# The residue ring `Z/nZ`: its units, integral-domain law, field law, and the equivalence of a
+# prime modulus with each. These are the ledger proofs of the textbook's §2.4 and §3.3 statements;
+# `Is_unit` is a two-sided inverse, `Is_domain` is the no-zero-divisor law, and `Is_field` says
+# every nonzero class is invertible.
+use crate::int::modular::Congruent;
+use crate::int::gcd::Divides;
+use crate::int::gcd::Is_gcd;
+use crate::int::prime::Prime;
+use crate::int::prime::Prime_imp_Irreducible;
+use crate::int::prime::Irreducible;
+use crate::int::prime::Irreducible_coprime;
+use crate::int::euclid::Combination_of_coprime;
+use crate::int::euclid::Coprime_of_combination;
+
+def Is_unit(a, n) =
+  some b in Z: Congruent(a * b, 1, n) && Congruent(b * a, 1, n)
+
+def Is_domain(n) =
+  all a in Z: all b in Z: Divides(n, a * b) => Divides(n, a) || Divides(n, b)
+
+def Is_field(n) =
+  all a in Z: !Divides(n, a) => Is_unit(a, n)
+lemma Unit_imp_coprime(a, modulus):
+  prove: Is_unit(a, modulus) => Is_gcd(a, modulus, 1)
+  proof:
+    1. Is_unit(a, modulus) => Is_gcd(a, modulus, 1) by imply_intro
+      2. Is_unit(a, modulus) by suppose
+      3. Is_gcd(a, modulus, 1) by some_elim(2)
+        4. b in Z && (Congruent(a * b, 1, modulus) && Congruent(b * a, 1, modulus)) by witness(2)
+        5. Congruent(a * b, 1, modulus) && Congruent(b * a, 1, modulus) by and_elim_r(4)
+        6. Congruent(a * b, 1, modulus) by and_elim_l(5)
+        7. Is_gcd(a, modulus, 1) by some_elim(6)
+          8. k in Z && 1 - a * b = modulus * k by witness(6)
+          9. k in Z by and_elim_l(8)
+          10. 1 - a * b = modulus * k by and_elim_r(8)
+          11. a * b = b * a by ring
+          12. modulus * k = k * modulus by ring
+          13. 1 = a * b + modulus * k by ring(10)
+          14. 1 = b * a + modulus * k by eq_subst(11, 13)
+          15. 1 = b * a + k * modulus by eq_subst(12, 14)
+          16. some n in Z: 1 = b * a + n * modulus by some_intro(9, 15) [k]
+          17. b in Z by and_elim_l(4)
+          18. some m in Z: some n in Z: 1 = m * a + n * modulus by some_intro(17, 16) [b]
+          19. Is_gcd(a, modulus, 1) by Coprime_of_combination(18, a = a, b = modulus)
+          end
+        end
+      end
+
+lemma Coprime_imp_unit(a, modulus):
+  prove: Is_gcd(a, modulus, 1) => Is_unit(a, modulus)
+  proof:
+    1. Is_gcd(a, modulus, 1) => Is_unit(a, modulus) by imply_intro
+      2. Is_gcd(a, modulus, 1) by suppose
+      3. some m in Z: some n in Z: 1 = m * a + n * modulus by Combination_of_coprime(2, a = a, b = modulus)
+      4. Is_unit(a, modulus) by some_elim(3)
+        5. m in Z && some n in Z: 1 = m * a + n * modulus by witness(3)
+        6. m in Z by and_elim_l(5)
+        7. some n in Z: 1 = m * a + n * modulus by and_elim_r(5)
+        8. Is_unit(a, modulus) by some_elim(7)
+          9. n in Z && 1 = m * a + n * modulus by witness(7)
+          10. n in Z by and_elim_l(9)
+          11. 1 = m * a + n * modulus by and_elim_r(9)
+          12. m * a = a * m by ring
+          13. 1 = a * m + n * modulus by eq_subst(12, 11)
+          14. 1 - a * m = n * modulus by ring(13)
+          15. n * modulus = modulus * n by ring
+          16. 1 - a * m = modulus * n by eq_subst(15, 14)
+          17. Congruent(a * m, 1, modulus) by some_intro(10, 16) [n]
+          18. 1 - m * a = n * modulus by ring(11)
+          19. 1 - m * a = modulus * n by eq_subst(15, 18)
+          20. Congruent(m * a, 1, modulus) by some_intro(10, 19) [n]
+          21. Congruent(a * m, 1, modulus) && Congruent(m * a, 1, modulus) by and_intro(17, 20)
+          22. Is_unit(a, modulus) by some_intro(6, 21) [m]
+          end
+        end
+      end
+
+lemma Unit_iff_coprime(a, modulus):
+  prove: (Is_unit(a, modulus) => Is_gcd(a, modulus, 1)) && (Is_gcd(a, modulus, 1) => Is_unit(a, modulus))
+  proof:
+    1. Is_unit(a, modulus) => Is_gcd(a, modulus, 1) by Unit_imp_coprime(a = a, modulus = modulus)
+    2. Is_gcd(a, modulus, 1) => Is_unit(a, modulus) by Coprime_imp_unit(a = a, modulus = modulus)
+    3. (Is_unit(a, modulus) => Is_gcd(a, modulus, 1)) && (Is_gcd(a, modulus, 1) => Is_unit(a, modulus)) by and_intro(1, 2)
+
+lemma Is_gcd_symm(a, b, d):
+  given 1: Is_gcd(a, b, d)
+  prove: Is_gcd(b, a, d)
+  proof:
+    2. (Divides(d, a) && Divides(d, b)) && (all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d)) by hypothesis(1)
+    3. Divides(d, a) && Divides(d, b) by and_elim_l(2)
+    4. Divides(d, a) by and_elim_l(3)
+    5. Divides(d, b) by and_elim_r(3)
+    6. Divides(d, b) && Divides(d, a) by and_intro(5, 4)
+    7. all c in Z: Divides(c, b) && Divides(c, a) => Divides(c, d) by all_intro
+      8. c in Z by intro
+      9. Divides(c, b) && Divides(c, a) => Divides(c, d) by imply_intro
+        10. Divides(c, b) && Divides(c, a) by suppose
+        11. Divides(c, b) by and_elim_l(10)
+        12. Divides(c, a) by and_elim_r(10)
+        13. Divides(c, a) && Divides(c, b) by and_intro(12, 11)
+        14. all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d) by and_elim_r(2)
+        15. Divides(c, a) && Divides(c, b) => Divides(c, d) by all_elim(14, 8) [c]
+        16. Divides(c, d) by modus_ponens(13, 15)
+        end
+      end
+    17. Is_gcd(b, a, d) by and_intro(6, 7)
+
+lemma Prime_imp_field(p):
+  given 1: 1 < p
+  given 2: Prime(p)
+  prove: Is_field(p)
+  proof:
+    3. !(p = 0) by not_intro
+      4. p = 0 by suppose
+      5. false by ring(1, 4)
+      end
+    6. Irreducible(p) by Prime_imp_Irreducible(2, 3, p = p)
+    7. all a in Z: !Divides(p, a) => Is_unit(a, p) by all_intro
+      8. a in Z by intro
+      9. !Divides(p, a) => Is_unit(a, p) by imply_intro
+        10. !Divides(p, a) by suppose
+        11. Is_gcd(p, a, 1) by Irreducible_coprime(6, 10, p = p, b = a)
+        12. Is_gcd(a, p, 1) by Is_gcd_symm(11, a = p, b = a, d = 1)
+        13. Is_gcd(a, p, 1) => Is_unit(a, p) by Coprime_imp_unit(a = a, modulus = p)
+        14. Is_unit(a, p) by modus_ponens(12, 13)
+        end
+      end
+    15. Is_field(p) by hypothesis(7)
+
