@@ -405,6 +405,16 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Card(Seq (Set Int), Classes(n), n)` for `0 < n`, which is the literal `|Z/nZ| = n` stated rather
 than assumed. There is no `card` term, no new sort, and no axiom.
 
+The counting laws are the pin's, `Card_of_unique`, `Card_append` and `Card_partition`, each stated
+over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, two
+disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
+pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
+none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
+is the `seq_induction` rule's over `Seq Int` and is proved in the pin over `List`. `Card_eq` reads
+the two counts of `Card` without naming an enumeration, and `std/algebra/finite.ledger` derives
+`Lagrange`: `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets`
+as the partition and `Coset_order` as the block size.
+
 #### Exponents
 
 `std/int/valuation.ledger` declares the three symbols the exponent formulas read, each backed by the

@@ -997,3 +997,350 @@ theorem Image_nth :
   rw [himage, hf, dite_eq_left hex]
 
 end Test.Seq
+
+namespace Test.Seq
+
+/-! ### Counting
+
+The ledger's `Card_of` and three structural laws over it: two enumerations of one set have one
+length, two disjoint enumerated sets enumerate by the concatenation, and a set partitioned into
+`q` enumerated blocks of `m` members has `m * q` members. The laws mention `List`, `Set` and
+`Ledger.nth` alone — no group, subgroup, coset, operation or divisor — because they are the
+structural base `std/set/cardinality.ledger` counts with, not a fact of any algebra. -/
+
+/-- The ledger's `Card_of`: the sequence has length `n`, every index below `n` reads a member of
+`A`, every member of `A` is read, and two indices that read one element are one index. -/
+abbrev Card_of {α : Type} [Inhabited α] (A : Set α) (xs : List α) (n : ℤ) : Prop :=
+  (((Ledger.length xs = n ∧ ∀ k, k ∈ Ledger.Range n → Ledger.nth xs k ∈ A) ∧
+      ∀ x, x ∈ A → ∃ k, k ∈ Ledger.Range n ∧ Ledger.nth xs k = x) ∧
+    ∀ k, k ∈ Ledger.Range n → ∀ j, j ∈ Ledger.Range n →
+      Ledger.nth xs k = Ledger.nth xs j → k = j)
+
+/-- `length` of an appended sequence is the sum of the two lengths. The ledger states the induction
+this needs over `Seq Int` (`seq_induction`), and a `Seq (Set Int)` law is not an instance of it. -/
+theorem Length_append {α : Type} (xs ys : List α) :
+    Ledger.length (xs ++ ys) = Ledger.length xs + Ledger.length ys := by
+  induction xs with
+  | nil => simp [Ledger.length]
+  | cons x xs ih =>
+    show 1 + Ledger.length (xs ++ ys) = (1 + Ledger.length xs) + Ledger.length ys
+    rw [ih]
+    ring
+
+/-- A `length` is non-negative. -/
+private theorem length_nonneg {α : Type} : ∀ xs : List α, 0 ≤ Ledger.length xs
+  | [] => by simp [Ledger.length]
+  | _ :: xs => by
+    show 0 ≤ 1 + Ledger.length xs
+    have := length_nonneg xs
+    omega
+
+/-- An index in `Range (length xs)` is a `Nat` below the length. -/
+private theorem toNat_lt_of_range {α : Type} {xs : List α} {t : ℤ}
+    (h : t ∈ Ledger.Range (Ledger.length xs)) : t.toNat < xs.length := by
+  have hk : (t.toNat : ℤ) = t := ofNat_toNat (range_nonneg h)
+  have hlt : t < (xs.length : ℤ) := by
+    rw [Ledger.length_eq, Int.ofNat_eq_natCast] at h
+    exact range_lt h
+  have : (t.toNat : ℤ) < (xs.length : ℤ) := by rw [hk]; exact hlt
+  exact_mod_cast this
+
+/-- A `Nat` below the length is an index in `Range (length xs)`. -/
+private theorem ofNat_mem_range_list {α : Type} {xs : List α} {i : Nat} (h : i < xs.length) :
+    (Int.ofNat i) ∈ Ledger.Range (Ledger.length xs) := by
+  have hi : (i : ℤ) ∈ Ledger.Range (Ledger.length xs) := by
+    rw [Ledger.length_eq, Int.ofNat_eq_natCast]
+    exact mem_Range_of_bounds (by exact_mod_cast Nat.zero_le i) (by exact_mod_cast h)
+  simpa using hi
+
+/-- An index in `Range (length xs)` reads a member of the list. -/
+private theorem nth_mem_list {α : Type} [Inhabited α] {xs : List α} {j : ℤ}
+    (h : j ∈ Ledger.Range (Ledger.length xs)) : Ledger.nth xs j ∈ xs := by
+  have hnat := toNat_lt_of_range h
+  rw [← ofNat_toNat (range_nonneg h), nth_ofNat_eq_getElem xs j.toNat hnat]
+  exact List.getElem_mem hnat
+
+/-- Two non-negative integers whose `Nat`s agree are equal. -/
+private theorem eq_of_toNat_eq {t j : ℤ} (h : t.toNat = j.toNat) (ht : 0 ≤ t) (hj : 0 ≤ j) :
+    t = j := by
+  rw [← ofNat_toNat ht, ← ofNat_toNat hj, h]
+
+/-- A `Nodup` list reads distinct indices as distinct elements. -/
+private theorem nth_inj_of_nodup {α : Type} [Inhabited α] {zs : List α} (hnd : zs.Nodup)
+    {n : ℤ} (hlen : Ledger.length zs = n) {t j : ℤ}
+    (ht : t ∈ Ledger.Range n) (hj : j ∈ Ledger.Range n)
+    (heq : Ledger.nth zs t = Ledger.nth zs j) : t = j := by
+  have ht' : t ∈ Ledger.Range (Ledger.length zs) := by rw [hlen]; exact ht
+  have hj' : j ∈ Ledger.Range (Ledger.length zs) := by rw [hlen]; exact hj
+  have htn := toNat_lt_of_range ht'
+  have hjn := toNat_lt_of_range hj'
+  have hget : zs[t.toNat] = zs[j.toNat] := by
+    rw [← nth_ofNat_eq_getElem zs t.toNat htn, ← nth_ofNat_eq_getElem zs j.toNat hjn,
+      ofNat_toNat (range_nonneg ht'), ofNat_toNat (range_nonneg hj')]
+    exact heq
+  exact eq_of_toNat_eq ((hnd.getElem_inj_iff).mp hget) (range_nonneg ht') (range_nonneg hj')
+
+/-- The members a `Card_of` enumeration reads are the members of the set it counts. -/
+theorem Card_of_mem {α : Type} [Inhabited α] {A : Set α} {xs : List α} {n : ℤ}
+    (h : Card_of A xs n) : ∀ x, x ∈ xs ↔ x ∈ A := by
+  intro x
+  constructor
+  · intro hx
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hx
+    have hrange : (Int.ofNat i) ∈ Ledger.Range n := by
+      rw [← h.1.1.1]
+      exact ofNat_mem_range_list hi
+    have hread := h.1.1.2 (Int.ofNat i) hrange
+    rw [nth_ofNat_eq_getElem xs i hi, hget] at hread
+    exact hread
+  · intro hx
+    obtain ⟨k, hk, hread⟩ := h.1.2 x hx
+    rw [← hread]
+    exact nth_mem_list (by rw [h.1.1.1]; exact hk)
+
+/-- A `Card_of` enumeration reads distinct elements, so its list is `Nodup`. -/
+theorem Card_of_nodup {α : Type} [Inhabited α] {A : Set α} {xs : List α} {n : ℤ}
+    (h : Card_of A xs n) : xs.Nodup := by
+  rw [List.nodup_iff_injective_getElem]
+  intro i j hij
+  have hi : (Int.ofNat i.1) ∈ Ledger.Range n := by
+    rw [← h.1.1.1]
+    exact ofNat_mem_range_list i.2
+  have hj : (Int.ofNat j.1) ∈ Ledger.Range n := by
+    rw [← h.1.1.1]
+    exact ofNat_mem_range_list j.2
+  have hread : Ledger.nth xs (Int.ofNat i.1) = Ledger.nth xs (Int.ofNat j.1) := by
+    rw [nth_ofNat_eq_getElem xs i.1 i.2, nth_ofNat_eq_getElem xs j.1 j.2]
+    exact hij
+  have heq := h.2 _ hi _ hj hread
+  exact Fin.ext (Int.ofNat.inj heq)
+
+/-- Two enumerations of one set have one length: the pigeonhole, over the two enumerations. -/
+theorem Card_of_unique :
+    ∀ D, D ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+      ∀ xs : List (Set ℤ), ∀ ys : List (Set ℤ), ∀ n, n ∈ (Set.univ : Set ℤ) →
+        ∀ k, k ∈ (Set.univ : Set ℤ) → Card_of D xs n → Card_of D ys k → n = k := by
+  intro D _ xs ys n _ k _ h1 h2
+  classical
+  have hn : n = (xs.length : ℤ) := by rw [← h1.1.1.1, Ledger.length_eq, Int.ofNat_eq_natCast]
+  have hk : k = (ys.length : ℤ) := by rw [← h2.1.1.1, Ledger.length_eq, Int.ofNat_eq_natCast]
+  have hsets : xs.toFinset = ys.toFinset := by
+    ext x
+    rw [List.mem_toFinset, List.mem_toFinset, Card_of_mem h1, Card_of_mem h2]
+  have hlen : xs.length = ys.length := by
+    rw [← List.toFinset_card_of_nodup (Card_of_nodup h1),
+      ← List.toFinset_card_of_nodup (Card_of_nodup h2), hsets]
+  omega
+
+/-- `nth` below the first sequence's length reads the appended sequence's first component. -/
+private theorem nth_append_left {α : Type} [Inhabited α] (xs ys : List α) {t : ℤ}
+    (ht : t ∈ Ledger.Range (Ledger.length xs)) :
+    Ledger.nth (xs ++ ys) t = Ledger.nth xs t := by
+  have hnat := toNat_lt_of_range ht
+  have hnat' : t.toNat < (xs ++ ys).length := by
+    rw [List.length_append]
+    omega
+  rw [← ofNat_toNat (range_nonneg ht), nth_ofNat_eq_getElem (xs ++ ys) t.toNat hnat',
+    nth_ofNat_eq_getElem xs t.toNat hnat, List.getElem_append_left hnat]
+
+/-- `nth` at the first length plus an index of the second reads the second component. -/
+private theorem nth_append_right {α : Type} [Inhabited α] (xs ys : List α) {j : ℤ}
+    (hj : j ∈ Ledger.Range (Ledger.length ys)) :
+    Ledger.nth (xs ++ ys) (Ledger.length xs + j) = Ledger.nth ys j := by
+  have hnat := toNat_lt_of_range hj
+  have hlen : Ledger.length xs = Int.ofNat xs.length := Ledger.length_eq xs
+  have hsum : Ledger.length xs + j = Int.ofNat (j.toNat + xs.length) := by
+    rw [hlen]
+    have hadd : Int.ofNat (j.toNat + xs.length) = Int.ofNat j.toNat + Int.ofNat xs.length :=
+      Int.natCast_add j.toNat xs.length
+    rw [hadd, ofNat_toNat (range_nonneg hj)]
+    omega
+  have hbound : j.toNat + xs.length < (xs ++ ys).length := by
+    rw [List.length_append]
+    omega
+  have hstep : (xs ++ ys)[j.toNat + xs.length]'hbound = ys[j.toNat] :=
+    (List.getElem_append_right' xs hnat).symm
+  calc Ledger.nth (xs ++ ys) (Ledger.length xs + j)
+      = Ledger.nth (xs ++ ys) (Int.ofNat (j.toNat + xs.length)) := by rw [hsum]
+    _ = (xs ++ ys)[j.toNat + xs.length]'hbound := nth_ofNat_eq_getElem (xs ++ ys) _ hbound
+    _ = ys[j.toNat] := hstep
+    _ = Ledger.nth ys (Int.ofNat j.toNat) := (nth_ofNat_eq_getElem ys _ hnat).symm
+    _ = Ledger.nth ys j := by rw [ofNat_toNat (range_nonneg hj)]
+
+/-- Two disjoint enumerated sets enumerate by the concatenation of their enumerations. -/
+theorem Card_append :
+    ∀ D, D ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+      ∀ C, C ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+        ∀ xs : List (Set ℤ), ∀ ys : List (Set ℤ), ∀ m, m ∈ (Set.univ : Set ℤ) →
+          ∀ k, k ∈ (Set.univ : Set ℤ) → Card_of D xs m → Card_of C ys k →
+            (∀ x, x ∈ D → ¬(x ∈ C)) → Card_of (D ∪ C) (xs ++ ys) (m + k) := by
+  intro D _ C _ xs ys m _ k _ h1 h2 h3
+  have hlen : Ledger.length (xs ++ ys) = m + k := by
+    rw [Length_append, h1.1.1.1, h2.1.1.1]
+  refine And.intro (And.intro (And.intro ?_ ?_) ?_) ?_
+  · exact hlen
+  · intro t ht
+    have hmem : Ledger.nth (xs ++ ys) t ∈ xs ++ ys := by
+      apply nth_mem_list
+      rw [hlen]
+      exact ht
+    rcases List.mem_append.mp hmem with hx | hx
+    · exact Or.inl ((Card_of_mem h1 _).mp hx)
+    · exact Or.inr ((Card_of_mem h2 _).mp hx)
+  · intro x hx
+    rcases hx with hx | hx
+    · obtain ⟨t, ht, hread⟩ := h1.1.2 x hx
+      have ht' : t ∈ Ledger.Range (Ledger.length xs) := by rw [h1.1.1.1]; exact ht
+      have ht0 : 0 ≤ t := range_nonneg ht
+      have htm : t < m := range_lt ht
+      have hk0 : 0 ≤ k := by rw [← h2.1.1.1]; exact length_nonneg ys
+      have hread' : Ledger.nth (xs ++ ys) t = x := by
+        rw [nth_append_left xs ys ht', hread]
+      exact ⟨t, mem_Range_of_bounds ht0 (by omega), hread'⟩
+    · obtain ⟨j, hj, hread⟩ := h2.1.2 x hx
+      have hj' : j ∈ Ledger.Range (Ledger.length ys) := by rw [h2.1.1.1]; exact hj
+      have hj0 : 0 ≤ j := range_nonneg hj
+      have hjk : j < k := range_lt hj
+      have hxs0 : 0 ≤ Ledger.length xs := length_nonneg xs
+      have hxsm : Ledger.length xs = m := h1.1.1.1
+      have hread' : Ledger.nth (xs ++ ys) (Ledger.length xs + j) = x := by
+        rw [nth_append_right xs ys hj', hread]
+      exact ⟨Ledger.length xs + j, mem_Range_of_bounds (by omega) (by omega), hread'⟩
+  · intro t ht j hj heq
+    have hnd : (xs ++ ys).Nodup := by
+      rw [List.nodup_append]
+      exact ⟨Card_of_nodup h1, Card_of_nodup h2,
+        fun a ha b hb hab => h3 a ((Card_of_mem h1 a).mp ha) (hab ▸ ((Card_of_mem h2 b).mp hb))⟩
+    exact nth_inj_of_nodup hnd hlen ht hj heq
+
+/-- `xs` enumerates `A`'s blocks; each block has `m` members; the blocks are pairwise disjoint and
+cover `A`. Then `A` has `m * xs.length` members, by induction on the list of blocks, the head
+block appended to the tail's enumeration. -/
+private theorem card_partition_list (m : ℤ) :
+    ∀ (xs : List (Set (Set ℤ))) (A : Set (Set ℤ)),
+      xs.Nodup →
+      (∀ b ∈ xs, ∃ ys : List (Set ℤ), Card_of b ys m) →
+      (∀ b ∈ xs, ∀ c ∈ xs, b ≠ c → ∀ x, x ∈ b → x ∉ c) →
+      (∀ b ∈ xs, ∀ x, x ∈ b → x ∈ A) →
+      (∀ x, x ∈ A → ∃ b ∈ xs, x ∈ b) →
+      ∃ zs : List (Set ℤ), Card_of A zs (m * (xs.length : ℤ))
+  | [], A, _, _, _, _, hcover => by
+    have hempty : ∀ x, x ∈ A → False := by
+      intro x hx
+      obtain ⟨b, hb, -⟩ := hcover x hx
+      exact List.not_mem_nil hb
+    have h0 : m * ((([] : List (Set ℤ)).length : Nat) : ℤ) = 0 := by simp
+    refine ⟨[], ?_⟩
+    refine And.intro (And.intro (And.intro ?_ ?_) ?_) ?_
+    · simp [Ledger.length]
+    · intro t ht
+      have hlt := range_lt ht
+      have hge := range_nonneg ht
+      omega
+    · intro x hx
+      exact (hempty x hx).elim
+    · intro t ht
+      have hlt := range_lt ht
+      have hge := range_nonneg ht
+      omega
+  | b :: bs, A, hnd, hcard, hdisj, hsub, hcover => by
+    obtain ⟨ys, hys⟩ := hcard b List.mem_cons_self
+    have hbnot : b ∉ bs := (List.nodup_cons.mp hnd).1
+    have hnd' : bs.Nodup := (List.nodup_cons.mp hnd).2
+    obtain ⟨zs, hzs⟩ :=
+      card_partition_list m bs {x ∈ A | x ∉ b} hnd'
+        (fun c hc => hcard c (List.mem_cons_of_mem b hc))
+        (fun c hc d hd => hdisj c (List.mem_cons_of_mem b hc) d (List.mem_cons_of_mem b hd))
+        (fun c hc x hx =>
+          ⟨hsub c (List.mem_cons_of_mem b hc) x hx,
+            hdisj c (List.mem_cons_of_mem b hc) b List.mem_cons_self
+              (fun h => hbnot (h ▸ hc)) x hx⟩)
+        (fun x hx => by
+          obtain ⟨c, hc, hxc⟩ := hcover x hx.1
+          rcases List.mem_cons.mp hc with rfl | hc
+          · exact absurd hxc hx.2
+          · exact ⟨c, hc, hxc⟩)
+    have hw : Card_of (b ∪ {x ∈ A | x ∉ b}) (ys ++ zs) (m + m * (bs.length : ℤ)) :=
+      Card_append b (fun x _ y _ => Set.mem_univ y) {x ∈ A | x ∉ b}
+        (fun x _ y _ => Set.mem_univ y) ys zs m (Set.mem_univ m) (m * (bs.length : ℤ))
+        (Set.mem_univ _) hys hzs (fun x hx hx' => hx'.2 hx)
+    have hA : b ∪ {x ∈ A | x ∉ b} = A := by
+      ext x
+      constructor
+      · rintro (hx | hx)
+        · exact hsub b List.mem_cons_self x hx
+        · exact hx.1
+      · intro hx
+        by_cases hxb : x ∈ b
+        · exact Or.inl hxb
+        · exact Or.inr ⟨hx, hxb⟩
+    rw [hA] at hw
+    have harith : m * ((b :: bs).length : ℤ) = m + m * (bs.length : ℤ) := by
+      simp only [List.length_cons]
+      push_cast
+      ring
+    exact ⟨ys ++ zs, by rw [harith]; exact hw⟩
+
+/-- A set partitioned into `q` disjoint blocks of `m` members each has `m * q` members. -/
+theorem Card_partition :
+    ∀ Blocks, Blocks ∈ 𝒫 (𝒫 (𝒫 (Set.univ : Set ℤ))) →
+      ∀ xs : List (Set (Set ℤ)), ∀ A, A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
+        ∀ q, q ∈ (Set.univ : Set ℤ) → ∀ m, m ∈ (Set.univ : Set ℤ) →
+          Card_of Blocks xs q →
+            (∀ k, k ∈ Ledger.Range q →
+              ∃ ys : List (Set ℤ), ys ∈ (Set.univ : Set (List (Set ℤ))) ∧
+                Card_of (Ledger.nth xs k) ys m) →
+            (∀ k, k ∈ Ledger.Range q → ∀ j, j ∈ Ledger.Range q →
+              k = j ∨ ∀ x, x ∈ Ledger.nth xs k → ¬(x ∈ Ledger.nth xs j)) →
+            (∀ k, k ∈ Ledger.Range q → ∀ x, x ∈ Ledger.nth xs k → x ∈ A) →
+            (∀ x, x ∈ A → ∃ k, k ∈ Ledger.Range q ∧ x ∈ Ledger.nth xs k) →
+            ∃ zs : List (Set ℤ), zs ∈ (Set.univ : Set (List (Set ℤ))) ∧ Card_of A zs (m * q) := by
+  intro Blocks _ xs A _ q _ m _ h1 h2 h3 h4 h5
+  have hlen : Ledger.length xs = q := h1.1.1.1
+  have hcard : ∀ b ∈ xs, ∃ ys : List (Set ℤ), Card_of b ys m := by
+    intro b hb
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hb
+    have hrange : (Int.ofNat i) ∈ Ledger.Range q := by
+      rw [← hlen]
+      exact ofNat_mem_range_list hi
+    obtain ⟨ys, -, hread⟩ := h2 (Int.ofNat i) hrange
+    rw [nth_ofNat_eq_getElem xs i hi, hget] at hread
+    exact ⟨ys, hread⟩
+  have hdisj : ∀ b ∈ xs, ∀ c ∈ xs, b ≠ c → ∀ x, x ∈ b → x ∉ c := by
+    intro b hb c hc hne x hx hy
+    obtain ⟨i, hi, hbi⟩ := List.mem_iff_getElem.mp hb
+    obtain ⟨j, hj, hcj⟩ := List.mem_iff_getElem.mp hc
+    have hni : Ledger.nth xs (Int.ofNat i) = xs[i] := nth_ofNat_eq_getElem xs i hi
+    have hnj : Ledger.nth xs (Int.ofNat j) = xs[j] := nth_ofNat_eq_getElem xs j hj
+    have hri : (Int.ofNat i) ∈ Ledger.Range q := by
+      rw [← hlen]
+      exact ofNat_mem_range_list hi
+    have hrj : (Int.ofNat j) ∈ Ledger.Range q := by
+      rw [← hlen]
+      exact ofNat_mem_range_list hj
+    rcases h3 (Int.ofNat i) hri (Int.ofNat j) hrj with heq | hdj
+    · exact absurd (by rw [← hbi, ← hcj, ← hni, ← hnj, heq]) hne
+    · refine hdj x ?_ ?_
+      · rw [hni, hbi]; exact hx
+      · rw [hnj, hcj]; exact hy
+  have hsub : ∀ b ∈ xs, ∀ x, x ∈ b → x ∈ A := by
+    intro b hb x hx
+    obtain ⟨i, hi, hbi⟩ := List.mem_iff_getElem.mp hb
+    have hri : (Int.ofNat i) ∈ Ledger.Range q := by
+      rw [← hlen]
+      exact ofNat_mem_range_list hi
+    have hni : Ledger.nth xs (Int.ofNat i) = xs[i] := nth_ofNat_eq_getElem xs i hi
+    exact h4 (Int.ofNat i) hri x (by rw [hni, hbi]; exact hx)
+  have hcover : ∀ x, x ∈ A → ∃ b ∈ xs, x ∈ b := by
+    intro x hx
+    obtain ⟨k, hk, hxk⟩ := h5 x hx
+    rw [← hlen] at hk
+    exact ⟨Ledger.nth xs k, nth_mem_list hk, hxk⟩
+  obtain ⟨zs, hzs⟩ := card_partition_list m xs A (Card_of_nodup h1) hcard hdisj hsub hcover
+  refine ⟨zs, Set.mem_univ _, ?_⟩
+  have hq : q = (((xs.length : Nat)) : ℤ) := by
+    rw [← hlen, Ledger.length_eq, Int.ofNat_eq_natCast]
+  rw [hq]
+  exact hzs
+
+end Test.Seq

@@ -132,3 +132,88 @@ lemma Card_classes(n):
     5. Card_of(Classes(n), Class_seq(n), n) by modus_ponens(1, 4)
     6. Class_seq(n) in Seq (Set Int) by z_in
     7. some xs in Seq (Set Int): Card_of(Classes(n), xs, n) by some_intro(6, 5) [Class_seq(n)]
+
+# Counting the pieces counts the whole. Two enumerations of one set have one length, two disjoint
+# sets enumerate by the concatenation of their enumerations, and a set carved into `q` disjoint
+# blocks of `m` members each has `m * q` members. None of the three is a law of the kernel: `length`
+# of an appended sequence needs induction the `seq_induction` rule states over `Seq Int` alone, and
+# the other two are the pigeonhole and the sum over blocks. Each is therefore the pin's theorem of
+# the same name, stated and proved there over `List`, `Set` and `Ledger.nth`; no ledger term and no
+# group notion enters the three statements.
+
+lemma Card_of_unique:
+  prove: all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int):
+    all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w
+  source: lean:Test.Seq.Card_of_unique
+
+lemma Card_append:
+  prove: all D in power_set(power_set(Z)): all C in power_set(power_set(Z)):
+    all xs in Seq (Set Int): all ys in Seq (Set Int): all m in Z: all k in Z:
+    Card_of(D, xs, m) => Card_of(C, ys, k) => (all x in D: !(x in C)) =>
+    Card_of(D | C, append(xs, ys), m + k)
+  source: lean:Test.Seq.Card_append
+
+# `Blocks` is enumerated by `xs`, each block by its own sequence, and the blocks are pairwise
+# disjoint and cover `P`; the conclusion is `P`'s own count, `Card` reading the enumeration `Card_of`
+# presents. The carrier is named `P` and not `A` so that a citation may substitute
+# `Left_cosets(A, O, H)` for `Blocks` without renaming a later binder.
+lemma Card_partition:
+  prove: all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
+    all P in power_set(power_set(Z)): all q in Z: all m in Z:
+    Card_of(Blocks, xs, q) =>
+    (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) =>
+    (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) =>
+    (all k in Range(q): all x in nth(xs, k): x in P) =>
+    (all x in P: some k in Range(q): x in nth(xs, k)) =>
+    Card(Seq (Set Int), P, m * q)
+  source: lean:Test.Seq.Card_partition
+
+# Two enumerations of one set are one count, stated over `Card` so a caller reads the count without
+# naming an enumeration: `Card_of_unique` is the law, and the two `some` eliminations are its binders.
+# The first count's witness is renamed to `v` by a `some` pair, because both counts bind the name `xs`
+# and one `some_elim` per block cannot bind it twice.
+lemma Card_eq:
+  prove: all D in power_set(power_set(Z)): all n in Z: all w in Z:
+    Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w
+  proof:
+    1. all D in power_set(power_set(Z)): all n in Z: all w in Z: Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w by all_intro
+      2. D in power_set(power_set(Z)) by intro
+      3. all n in Z: all w in Z: Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w by all_intro
+        4. n in Z by intro
+        5. all w in Z: Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w by all_intro
+          6. w in Z by intro
+          7. Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w by imply_intro
+            8. Card(Seq (Set Int), D, n) by suppose
+            9. Card(Seq (Set Int), D, w) => n = w by imply_intro
+              10. Card(Seq (Set Int), D, w) by suppose
+              11. some xs in Seq (Set Int): Card_of(D, xs, n) by hypothesis(8)
+              12. some v in Seq (Set Int): Card_of(D, v, n) by some_elim(11)
+                13. xs in Seq (Set Int) && Card_of(D, xs, n) by witness(11)
+                14. xs in Seq (Set Int) by and_elim_l(13)
+                15. Card_of(D, xs, n) by and_elim_r(13)
+                16. some v in Seq (Set Int): Card_of(D, v, n) by some_intro(14, 15) [xs]
+                end
+              17. n = w by some_elim(12)
+                18. v in Seq (Set Int) && Card_of(D, v, n) by witness(12)
+                19. v in Seq (Set Int) by and_elim_l(18)
+                20. Card_of(D, v, n) by and_elim_r(18)
+                21. some xs in Seq (Set Int): Card_of(D, xs, w) by hypothesis(10)
+                22. n = w by some_elim(21)
+                  23. xs in Seq (Set Int) && Card_of(D, xs, w) by witness(21)
+                  24. xs in Seq (Set Int) by and_elim_l(23)
+                  25. Card_of(D, xs, w) by and_elim_r(23)
+                  26. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
+                  27. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_elim(26, 2) [D]
+                  28. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, v, n) => Card_of(D, ys, w) => n = w by all_elim(27, 19) [v]
+                  29. all n in Z: all w in Z: Card_of(D, v, n) => Card_of(D, xs, w) => n = w by all_elim(28, 24) [xs]
+                  30. all w in Z: Card_of(D, v, n) => Card_of(D, xs, w) => n = w by all_elim(29, 4) [n]
+                  31. Card_of(D, v, n) => Card_of(D, xs, w) => n = w by all_elim(30, 6) [w]
+                  32. Card_of(D, xs, w) => n = w by modus_ponens(20, 31)
+                  33. n = w by modus_ponens(25, 32)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end

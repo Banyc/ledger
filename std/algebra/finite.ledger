@@ -19,8 +19,11 @@ use crate::algebra::coset::In_coset;
 use crate::algebra::coset::In_coset_coset;
 use crate::algebra::coset::Op_unique;
 use crate::algebra::coset::Subgroup_member;
+use crate::int::gcd::Divides;
 use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_eq;
 use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_partition;
 use crate::set::image::Bijection_pairs;
 use crate::set::image::Card_bijection;
 use crate::set::image::Pairs_back;
@@ -349,4 +352,241 @@ lemma Left_cosets_cover_on(A, O, e, H):
     3. all a in A: some C in Left_cosets(A, O, H): a in C by all_intro
       4. a in A by intro
       5. some C in Left_cosets(A, O, H): a in C by Left_cosets_cover(1, 2, 4)
+      end
+
+# `Left_cosets` enumerated by `xs` names its blocks at indices: the block at an index is a member of
+# `Left_cosets`, every member is read at an index, and two indices that read one block are one index.
+# Each is a conjunct of `Card_of` read out, so no citation has to pass `Left_cosets(A, O, H)` as a
+# value parameter, which a citation cannot name.
+lemma Block_member(A, O, H, xs, q, k):
+  given 1: Card_of(Left_cosets(A, O, H), xs, q)
+  given 2: k in Range(q)
+  prove: nth(xs, k) in Left_cosets(A, O, H)
+  proof:
+    3. (((length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H))) && (all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x)) && (all k in Range(q): all j in Range(q): nth(xs, k) = nth(xs, j) => k = j)) by hypothesis(1)
+    4. ((length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H))) && (all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x)) by and_elim_l(3)
+    5. length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H)) by and_elim_l(4)
+    6. all k in Range(q): nth(xs, k) in Left_cosets(A, O, H) by and_elim_r(5)
+    7. nth(xs, k) in Left_cosets(A, O, H) by all_elim(6, 2) [k]
+
+lemma Block_index(A, O, H, xs, q, C):
+  given 1: Card_of(Left_cosets(A, O, H), xs, q)
+  given 2: C in Left_cosets(A, O, H)
+  prove: some k in Range(q): nth(xs, k) = C
+  proof:
+    3. (((length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H))) && (all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x)) && (all k in Range(q): all j in Range(q): nth(xs, k) = nth(xs, j) => k = j)) by hypothesis(1)
+    4. ((length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H))) && (all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x)) by and_elim_l(3)
+    5. all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x by and_elim_r(4)
+    6. some k in Range(q): nth(xs, k) = C by all_elim(5, 2) [C]
+
+lemma Block_distinct(A, O, H, xs, q, k, j):
+  given 1: Card_of(Left_cosets(A, O, H), xs, q)
+  given 2: k in Range(q)
+  given 3: j in Range(q)
+  given 4: nth(xs, k) = nth(xs, j)
+  prove: k = j
+  proof:
+    5. (((length(xs) = q && (all k in Range(q): nth(xs, k) in Left_cosets(A, O, H))) && (all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x)) && (all k in Range(q): all j in Range(q): nth(xs, k) = nth(xs, j) => k = j)) by hypothesis(1)
+    6. all k in Range(q): all j in Range(q): nth(xs, k) = nth(xs, j) => k = j by and_elim_r(5)
+    7. all j in Range(q): nth(xs, k) = nth(xs, j) => k = j by all_elim(6, 2) [k]
+    8. nth(xs, k) = nth(xs, j) => k = j by all_elim(7, 3) [j]
+    9. k = j by modus_ponens(4, 8)
+
+lemma Block_is_a_coset(A, O, H, xs, q, k):
+  given 1: Card_of(Left_cosets(A, O, H), xs, q)
+  given 2: k in Range(q)
+  prove: some g in A: nth(xs, k) = Coset(A, O, H, g)
+  proof:
+    3. nth(xs, k) in Left_cosets(A, O, H) by Block_member(1, 2)
+    4. nth(xs, k) in power_set(A) && (some g in A: nth(xs, k) = Coset(A, O, H, g)) by comprehend_out(3)
+    5. some g in A: nth(xs, k) = Coset(A, O, H, g) by and_elim_r(4)
+
+lemma Block_card(A, O, e, H, xs, q, k, m):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: Card(Seq (Set Int), H, m)
+  given 4: Card_of(Left_cosets(A, O, H), xs, q)
+  given 5: k in Range(q)
+  prove: Card(Seq (Set Int), nth(xs, k), m)
+  proof:
+    6. some g in A: nth(xs, k) = Coset(A, O, H, g) by Block_is_a_coset(4, 5)
+    7. Card(Seq (Set Int), nth(xs, k), m) by some_elim(6)
+      8. g in A && nth(xs, k) = Coset(A, O, H, g) by witness(6)
+      9. g in A by and_elim_l(8)
+      10. nth(xs, k) = Coset(A, O, H, g) by and_elim_r(8)
+      11. Card(Seq (Set Int), Coset(A, O, H, g), m) by Coset_order(1, 2, 9, 3)
+      12. Card(Seq (Set Int), nth(xs, k), m) by eq_subst(10, 11)
+      end
+
+lemma Block_in_A(A, O, H, xs, q, k):
+  given 1: Card_of(Left_cosets(A, O, H), xs, q)
+  given 2: k in Range(q)
+  prove: all x in nth(xs, k): x in A
+  proof:
+    3. some g in A: nth(xs, k) = Coset(A, O, H, g) by Block_is_a_coset(1, 2)
+    4. all x in nth(xs, k): x in A by some_elim(3)
+      5. g in A && nth(xs, k) = Coset(A, O, H, g) by witness(3)
+      6. nth(xs, k) = Coset(A, O, H, g) by and_elim_r(5)
+      7. all x in nth(xs, k): x in A by all_intro
+        8. x in nth(xs, k) by intro
+        9. x in Coset(A, O, H, g) by eq_subst(6, 8)
+        10. x in A by Coset_in_A(g = g, a = x, 9)
+        end
+      end
+
+lemma Block_disjoint_with_coset(A, O, e, H, xs, q, k, j, h):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: Card_of(Left_cosets(A, O, H), xs, q)
+  given 4: k in Range(q)
+  given 5: j in Range(q)
+  given 6: h in A
+  given 7: nth(xs, j) = Coset(A, O, H, h)
+  prove: k = j || (all u in nth(xs, k): !(u in nth(xs, j)))
+  proof:
+    8. some g in A: nth(xs, k) = Coset(A, O, H, g) by Block_is_a_coset(3, 4)
+    9. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by some_elim(8)
+      10. g in A && nth(xs, k) = Coset(A, O, H, g) by witness(8)
+      11. g in A by and_elim_l(10)
+      12. nth(xs, k) = Coset(A, O, H, g) by and_elim_r(10)
+      13. Coset(A, O, H, g) = Coset(A, O, H, h) || (all x1 in A: x1 in Coset(A, O, H, g) => !(x1 in Coset(A, O, H, h))) by Coset_disjoint_or_equal(a = g, b = h, 1, 2, 11, 6)
+      14. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by or_elim(13)
+        15. Coset(A, O, H, g) = Coset(A, O, H, h) by suppose(13)
+        16. nth(xs, k) = Coset(A, O, H, h) by eq_subst(15, 12)
+        17. nth(xs, k) = nth(xs, j) by eq_subst(7, 16)
+        18. k = j by Block_distinct(3, 4, 5, 17)
+        19. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by or_intro_l(18)
+        end
+        20. all x1 in A: x1 in Coset(A, O, H, g) => !(x1 in Coset(A, O, H, h)) by suppose(13)
+        21. all u in nth(xs, k): !(u in nth(xs, j)) by all_intro
+          22. u in nth(xs, k) by intro
+          23. u in Coset(A, O, H, g) by eq_subst(12, 22)
+          24. u in A by Coset_in_A(g = g, a = u, 23)
+          25. u in Coset(A, O, H, g) => !(u in Coset(A, O, H, h)) by all_elim(20, 24) [u]
+          26. !(u in Coset(A, O, H, h)) by modus_ponens(23, 25)
+          27. !(u in nth(xs, j)) by eq_subst(7, 26)
+          end
+        28. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by or_intro_r(21)
+        end
+      end
+
+lemma Block_disjoint_or_equal(A, O, e, H, xs, q, k, j):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: Card_of(Left_cosets(A, O, H), xs, q)
+  given 4: k in Range(q)
+  given 5: j in Range(q)
+  prove: k = j || (all u in nth(xs, k): !(u in nth(xs, j)))
+  proof:
+    6. some g in A: nth(xs, j) = Coset(A, O, H, g) by Block_is_a_coset(k = j, 3, 5)
+    7. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by some_elim(6)
+      8. g in A && nth(xs, j) = Coset(A, O, H, g) by witness(6)
+      9. g in A by and_elim_l(8)
+      10. nth(xs, j) = Coset(A, O, H, g) by and_elim_r(8)
+      11. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by Block_disjoint_with_coset(h = g, 1, 2, 3, 4, 5, 9, 10)
+      end
+
+lemma Block_cover(A, O, e, H, xs, q, a):
+  given 1: Group_on(A, O, e)
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: Card_of(Left_cosets(A, O, H), xs, q)
+  given 4: a in A
+  prove: some k in Range(q): a in nth(xs, k)
+  proof:
+    5. some C in Left_cosets(A, O, H): a in C by Left_cosets_cover(1, 2, 4)
+    6. some k in Range(q): a in nth(xs, k) by some_elim(5)
+      7. C in Left_cosets(A, O, H) && a in C by witness(5)
+      8. C in Left_cosets(A, O, H) by and_elim_l(7)
+      9. a in C by and_elim_r(7)
+      10. some k in Range(q): nth(xs, k) = C by Block_index(3, 8)
+      11. some k in Range(q): a in nth(xs, k) by some_elim(10)
+        12. k in Range(q) && nth(xs, k) = C by witness(10)
+        13. k in Range(q) by and_elim_l(12)
+        14. nth(xs, k) = C by and_elim_r(12)
+        15. a in nth(xs, k) by eq_subst(14, 9)
+        16. some k in Range(q): a in nth(xs, k) by some_intro(13, 15) [k]
+        end
+      end
+
+# Lagrange: the order of a subgroup divides the order of the group. `Left_cosets` is the partition
+# `Card_partition` counts, `Coset_order` gives each block `m` members, and the count of the union is
+# the order `n` the group was given, so `n = m * q` for the number `q` of cosets.
+lemma Lagrange(A, O, e, n, H, m, q):
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 2: Subgroup_on(A, O, e, H)
+  given 3: Card(Seq (Set Int), H, m)
+  given 4: Card(Seq (Set (Set Int)), Left_cosets(A, O, H), q)
+  prove: Divides(m, n)
+  proof:
+    5. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    6. Group_on(A, O, e) by and_elim_l(5)
+    7. Card(Seq (Set Int), A, n) by and_elim_r(5)
+    8. all x in A: x in power_set(Z) by all_intro
+      9. x in A by intro
+      10. all y in x: y in Z by all_intro
+        11. y in x by intro
+        12. y in Z by z_in
+        end
+      13. x in power_set(Z) by power_set_in(10)
+      end
+    14. A in power_set(power_set(Z)) by power_set_in(8)
+    15. all C in Left_cosets(A, O, H): C in power_set(power_set(Z)) by all_intro
+      16. C in Left_cosets(A, O, H) by intro
+      17. C in power_set(A) && (some g in A: C = Coset(A, O, H, g)) by comprehend_out(16)
+      18. C in power_set(A) by and_elim_l(17)
+      19. all x in C: x in A by power_set_out(18)
+      20. all x in C: x in power_set(Z) by all_intro
+        21. x in C by intro
+        22. x in A by all_elim(19, 21) [x]
+        23. x in power_set(Z) by all_elim(8, 22) [x]
+        end
+      24. C in power_set(power_set(Z)) by power_set_in(20)
+      end
+    25. Left_cosets(A, O, H) in power_set(power_set(power_set(Z))) by power_set_in(15)
+    26. some xs in Seq (Set (Set Int)): Card_of(Left_cosets(A, O, H), xs, q) by hypothesis(4)
+    27. Divides(m, n) by some_elim(26)
+      28. xs in Seq (Set (Set Int)) && Card_of(Left_cosets(A, O, H), xs, q) by witness(26)
+      29. xs in Seq (Set (Set Int)) by and_elim_l(28)
+      30. Card_of(Left_cosets(A, O, H), xs, q) by and_elim_r(28)
+      31. all k in Range(q): Card(Seq (Set Int), nth(xs, k), m) by all_intro
+        32. k in Range(q) by intro
+        33. Card(Seq (Set Int), nth(xs, k), m) by Block_card(6, 2, 3, 30, 32)
+        end
+      34. all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by all_intro
+        35. k in Range(q) by intro
+        36. all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by all_intro
+          37. j in Range(q) by intro
+          38. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by Block_disjoint_or_equal(6, 2, 30, 35, 37)
+          end
+        end
+      39. all k in Range(q): all x in nth(xs, k): x in A by all_intro
+        40. k in Range(q) by intro
+        41. all x in nth(xs, k): x in A by Block_in_A(30, 40)
+        end
+      42. all x in A: some k in Range(q): x in nth(xs, k) by all_intro
+        43. x in A by intro
+        44. some k in Range(q): x in nth(xs, k) by Block_cover(a = x, 6, 2, 30, 43)
+        end
+      45. all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)): all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by Card_partition()
+      46. all xs in Seq (Set (Set Int)): all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Left_cosets(A, O, H), xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_elim(45, 25) [Left_cosets(A, O, H)]
+      47. all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Left_cosets(A, O, H), xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_elim(46, 29) [xs]
+      48. all q in Z: all m in Z: Card_of(Left_cosets(A, O, H), xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by all_elim(47, 14) [A]
+      49. q in Z by z_in
+      50. all m in Z: Card_of(Left_cosets(A, O, H), xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by all_elim(48, 49) [q]
+      51. m in Z by z_in
+      52. Card_of(Left_cosets(A, O, H), xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by all_elim(50, 51) [m]
+      53. (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by modus_ponens(30, 52)
+      54. (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by modus_ponens(31, 53)
+      55. (all k in Range(q): all x in nth(xs, k): x in A) => (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by modus_ponens(34, 54)
+      56. (all x in A: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), A, m * q) by modus_ponens(39, 55)
+      57. Card(Seq (Set Int), A, m * q) by modus_ponens(42, 56)
+      58. all D in power_set(power_set(Z)): all n in Z: all w in Z: Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w by Card_eq()
+      59. all n in Z: all w in Z: Card(Seq (Set Int), A, n) => Card(Seq (Set Int), A, w) => n = w by all_elim(58, 14) [A]
+      60. n in Z by z_in
+      61. all w in Z: Card(Seq (Set Int), A, n) => Card(Seq (Set Int), A, w) => n = w by all_elim(59, 60) [n]
+      62. m * q in Z by z_in
+      63. Card(Seq (Set Int), A, n) => Card(Seq (Set Int), A, m * q) => n = m * q by all_elim(61, 62) [m * q]
+      64. Card(Seq (Set Int), A, m * q) => n = m * q by modus_ponens(7, 63)
+      65. n = m * q by modus_ponens(57, 64)
+      66. Divides(m, n) by some_intro(49, 65) [q]
       end
