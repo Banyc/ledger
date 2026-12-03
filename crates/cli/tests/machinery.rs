@@ -128,8 +128,8 @@ fn a_predicate_application_is_a_statement_and_prints_back() {
     assert!(text.contains("0 refused"), "{text}");
 }
 
-/// The trusted fixtures live under `tests/machinery/std/trusted/`; `std/mathlib/` is the empty
-/// module of the derived library.
+/// The mathlib fixture is a trusted-base file outside `std/trusted/`: it declares a symbol and a
+/// predicate, and the test checks both are accepted by their declaration kind.
 #[test]
 fn a_declaration_under_mathlib_is_trusted() {
     let file = harness::tree("machinery/std/mathlib/mod.ledger");

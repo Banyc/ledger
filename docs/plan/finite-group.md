@@ -15,11 +15,12 @@ amendments.
 - `std/algebra/ring.ledger`: `Ring_on`, `CommutativeRing_on`, `ZeroDivisor_on`,
   `IntegralDomain_on`, `Unit_on`, `Field_on`, `Subring_on`, `Ideal_on`.
 - `std/algebra/finite.ledger`: `Finite_group_on(A,O,e,n,S) = Group_on(A,O,e) &&
-  Card(S,A,n)`, `Group_order`, `Coset`, `Normal_subgroup_on`.
+  Card(S,A,n)`, `Group_order`, `Coset`, `Normal_subgroup_on`, `Right_coset`,
+  `Subgroup_order` (a def), `Coset_order` (a lemma), and `Abelian_subgroup_normal`.
 - `std/algebra/coset.ledger`: group cancellation, inverse elements, coset
-  membership, `Coset_eq_of_in_coset`, `Coset_disjoint_or_equal`, the partition and
-  cover statements, and `Subgroup_order`/`Coset_order` as definitions.
-- `std/algebra/cyclic.ledger`: `Subgroups_with`, `Cyclic_generated(args)`, and
+  membership, `Coset_eq_of_in_coset`, `Coset_disjoint_or_equal`, and the partition
+  and cover statements.
+- `std/algebra/cyclic.ledger`: `Subgroups_with`, `Cyclic_generated(A,O,e,g)`, and
   `Cyclic_generated_subgroup`/`Cyclic_in_subgroup` (the intersection of all
   subgroups containing `g` is a subgroup and is least).
 - `std/int/residue.ledger`: `Is_unit`/`Is_domain`/`Is_field`, `Unit_iff_coprime`,
@@ -130,8 +131,8 @@ group layer.
   `some q in Z: n = m*q` (or `Divides(m,n)`).
 - `Group_pow_order`: in a finite group of order `n`, every element to the `n`-th
   power is the identity.
-- `Coset_order` must become a lemma, not the current definition-level placeholder:
-  every left coset of `H` has `Card(S, gH, m)` when `H` does.
+- `Coset_order` is the lemma that every left coset of `H` has `Card(S, gH, m)` when `H`
+  does.
 
 **Proof route.** Use the coset partition already proved, then G2's
 partition/product counting. Do not reprove `Coset_disjoint_or_equal` or the cover;

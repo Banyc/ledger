@@ -1,4 +1,4 @@
-# Abstract algebra over the opaque carrier `Any`. A carrier is a set `A`; a binary operation is a
+# Abstract algebra over a sort-polymorphic carrier. A carrier is a set `A`; a binary operation is a
 # set `O` of ordered triples `[x, y, z]`, read as `x * y = z`; the identity is an element `e`. This
 # keeps every structure a predicate over sets, so a group, a ring and a field are statements in the
 # same language and no new sort is needed.

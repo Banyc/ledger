@@ -883,7 +883,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, and `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
-| `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file | exit `0`, then `1`, then `1` |
+| `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file, a root named without a directory | exit `0`, then `1`, then `1`, then `0` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
 | `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
 | `crates/parse/tests/roundtrip.rs` | every `.ledger` the tree holds | the printed form is stable and parses |
