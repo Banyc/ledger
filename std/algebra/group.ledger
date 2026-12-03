@@ -1,0 +1,72 @@
+# Abstract algebra over the opaque carrier `Any`. A carrier is a set `A`; a binary operation is a
+# set `O` of ordered triples `[x, y, z]`, read as `x * y = z`; the identity is an element `e`. This
+# keeps every structure a predicate over sets, so a group, a ring and a field are statements in the
+# same language and no new sort is needed.
+#
+# The operation is a relation rather than a function because the language has no function sort. The
+# `Op_total` conjunct is where functionality is stated, and every later structure reuses it.
+
+def Is_op(O, x, y, z) = [x, y, z] in O
+
+def Op_total(A, O) =
+  all x in A: all y in A: some z in A:
+    Is_op(O, x, y, z) &&
+    (all w in A: Is_op(O, x, y, w) => w = z)
+
+def Op_assoc(A, O) =
+  all x in A: all y in A: all z in A:
+    all u in A: all v in A: all w in A: all r in A:
+      Is_op(O, x, y, u) && Is_op(O, u, z, v) &&
+      Is_op(O, y, z, w) && Is_op(O, x, w, r) => v = r
+
+def Op_identity(A, O, e) =
+  all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x)
+
+def Op_inverse(A, O, e) =
+  all x in A: some y in A: Is_op(O, x, y, e) && Is_op(O, y, x, e)
+
+def Op_commutative(A, O) =
+  all x in A: all y in A: all z in A: Is_op(O, x, y, z) => Is_op(O, y, x, z)
+
+
+def Magma_on(A, O) =
+  A in power_set(Any) && Op_total(A, O)
+
+def Semigroup_on(A, O) =
+  Magma_on(A, O) && Op_assoc(A, O)
+
+def Monoid_on(A, O, e) =
+  Semigroup_on(A, O) && Op_identity(A, O, e)
+
+def CommutativeMonoid_on(A, O, e) =
+  Monoid_on(A, O, e) && Op_commutative(A, O)
+
+def Group_on(A, O, e) =
+  ((((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+    Op_assoc(A, O)) && Op_identity(A, O, e)) &&
+  Op_inverse(A, O, e)
+
+def AbelianGroup_on(A, O, e) =
+  Group_on(A, O, e) && Op_commutative(A, O)
+
+def Subgroup_on(A, O, e, H) =
+  H in power_set(A) &&
+  e in H &&
+  (all x in H: all y in H: all z in A: Is_op(O, x, y, z) => z in H) &&
+  (all x in H: all y in A: Is_op(O, x, y, e) => y in H) &&
+  (all x in H: all y in A: Is_op(O, y, x, e) => y in H)
+
+lemma Group_identity_left(A, O, e, x):
+  given 1: Group_on(A, O, e)
+  given 2: x in A
+  prove: Is_op(O, e, x, x)
+  proof:
+    3. ((((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+        Op_assoc(A, O)) && Op_identity(A, O, e)) &&
+        Op_inverse(A, O, e) by hypothesis(1)
+    4. (((A in power_set(Any) && e in A) && Op_total(A, O)) &&
+        Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(3)
+    5. Op_identity(A, O, e) by and_elim_r(4)
+    6. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(5)
+    7. Is_op(O, e, x, x) && Is_op(O, x, e, x) by all_elim(6, 2) [x]
+    8. Is_op(O, e, x, x) by and_elim_l(7)

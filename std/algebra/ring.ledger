@@ -1,0 +1,69 @@
+# Rings and their standard subclasses, over the same carrier-and-triples encoding as
+# `std/algebra/group.ledger`: addition and multiplication are two ternary relations, `zero` and
+# `one` are elements. Every predicate names its carrier and both operations, so a ring statement is
+# a statement about sets and not about a new sort.
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::group::Op_commutative;
+use crate::algebra::group::AbelianGroup_on;
+use crate::algebra::group::Group_on;
+use crate::algebra::group::Subgroup_on;
+
+def Op_distributive_left(A, Add, Mul) =
+  all x in A: all y in A: all z in A:
+    all u in A: all v in A: all w in A: all r in A: all s in A:
+      Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) &&
+      Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) &&
+      Is_op(Add, w, r, s) => v = s
+
+def Op_distributive_right(A, Add, Mul) =
+  all x in A: all y in A: all z in A:
+    all u in A: all v in A: all w in A: all r in A: all s in A:
+      Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) &&
+      Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) &&
+      Is_op(Add, w, r, s) => v = s
+
+def Ring_on(A, Add, Mul, zero, one) =
+  (((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) &&
+    Op_assoc(A, Mul)) && Op_identity(A, Mul, one)) &&
+  (Op_distributive_left(A, Add, Mul) && Op_distributive_right(A, Add, Mul))
+
+def CommutativeRing_on(A, Add, Mul, zero, one) =
+  Ring_on(A, Add, Mul, zero, one) && Op_commutative(A, Mul)
+
+def ZeroDivisor_on(A, Mul, zero, x) =
+  x in A && some y in A: !(y = zero) && (Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero))
+
+def IntegralDomain_on(A, Add, Mul, zero, one) =
+  CommutativeRing_on(A, Add, Mul, zero, one) &&
+  !(zero = one) &&
+  (all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero)
+
+def Unit_on(A, Mul, one, x) =
+  x in A && some y in A: Is_op(Mul, x, y, one) && Is_op(Mul, y, x, one)
+
+def Field_on(A, Add, Mul, zero, one) =
+  CommutativeRing_on(A, Add, Mul, zero, one) &&
+  !(zero = one) &&
+  (all x in A: !(x = zero) => Unit_on(A, Mul, one, x))
+
+def Subring_on(A, Add, Mul, zero, one, S) =
+  S in power_set(A) &&
+  zero in S &&
+  one in S &&
+  (all x in S: all y in S: all z in A: Is_op(Add, x, y, z) => z in S) &&
+  (all x in S: all y in S: all z in A: Is_op(Mul, x, y, z) => z in S) &&
+  (all x in S: all y in A: Is_op(Add, x, y, zero) => y in S) &&
+  (all x in S: all y in A: Is_op(Add, y, x, zero) => y in S)
+
+def Ideal_on(A, Add, Mul, zero, I) =
+  I in power_set(A) &&
+  zero in I &&
+  (all x in I: all y in I: all z in A: Is_op(Add, x, y, z) => z in I) &&
+  (all x in I: all y in A: Is_op(Add, x, y, zero) => y in I) &&
+  (all x in I: all y in A: Is_op(Add, y, x, zero) => y in I) &&
+  (all r in A: all x in I: all z in A: Is_op(Mul, r, x, z) => z in I) &&
+  (all r in A: all x in I: all z in A: Is_op(Mul, x, r, z) => z in I)

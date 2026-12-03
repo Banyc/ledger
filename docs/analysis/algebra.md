@@ -36,6 +36,8 @@ checked ledger proof, and which do not.
 | `n = 2^v2 * 3^v3 * ...` in finite-support form, `gcd` by `min`, `lcm` by `max` | `std/int/factorization.ledger`, `Exponent_formula`; `std/int/valuation.ledger`, `Gcd_exponents`, `Lcm_exponents` |
 | a class is invertible iff its representative is coprime to the modulus | `std/int/residue.ledger`, `Unit_iff_coprime` |
 | a prime modulus is a field | `std/int/residue.ledger`, `Prime_imp_field` |
+| the abstract algebra hierarchy: magma, semigroup, monoid, commutative monoid, group, abelian group, subgroup | `std/algebra/group.ledger`, `Magma_on` through `Subgroup_on` |
+| rings, commutative rings, zero-divisors, integral domains, units, fields, subrings, ideals | `std/algebra/ring.ledger`, `Ring_on` through `Ideal_on` |
 
 ## Not in `std/`
 

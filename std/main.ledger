@@ -6,3 +6,4 @@ mod zeta;
 mod int;
 mod mathlib;
 mod set;
+mod algebra;
