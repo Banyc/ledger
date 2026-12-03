@@ -259,8 +259,14 @@ impl<'a> Ctx<'a> {
                 let Sort::Seq(element) = found else {
                     return Err(format!("`nil` is at {found}, and not a sequence"));
                 };
-                let element = self.collected.nil_sort(self.sorts, &element);
-                format!("([] : List {})", self.sort_argument(&element)?)
+                let held = self.collected.nil_sort(self.sorts, &element);
+                let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
+                match self.sorts.find(&at) {
+                    Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
+                        format!("([] : List {})", self.sort_argument(&inner)?)
+                    }
+                    _ => "[]".to_owned(),
+                }
             }
             Term::Cons(head, tail) => {
                 let found = self.sorts.find(&at);
