@@ -68,6 +68,7 @@ fn the_library_tree_checks() {
         "std/set/cardinality.ledger: 13 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 32 checked",
+        "std/set/image.ledger: 28 checked",
         "std/set/mod.ledger: 0 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
@@ -109,6 +110,8 @@ fn the_library_tree_checks() {
         text.contains("ok   lemma Left_cosets_partition_on"),
         "{text}"
     );
+    assert!(text.contains("ok   lemma Image_nth"), "{text}");
+    assert!(text.contains("ok   lemma Card_bijection"), "{text}");
 }
 
 /// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no
@@ -184,6 +187,29 @@ fn copy(from: &Path, to: &Path) {
             std::fs::copy(&path, &target).expect("a library file");
         }
     }
+}
+
+/// The image pair law cites its totality premise: without it the citation is refused before Lean
+/// runs, because the pair `Image_nth` names exists only where `R` pairs the element.
+#[test]
+fn the_image_pair_law_needs_the_totality_premise() {
+    let main = library_copy(
+        "image",
+        "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
+         use crate::set::image::Image_nth_at;\n\n\
+         lemma Image_nth_without_the_totality(R, xs, k):\n  \
+         given 1: k in Range(length(xs))\n  \
+         prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+         proof:\n    \
+         2. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1)\n",
+    );
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("Image_nth_at needs 2 premises, and 1 were cited"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
 /// The successor law is citable only with its premise: at `k = -1` the unconditional form forces

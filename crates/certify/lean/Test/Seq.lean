@@ -937,3 +937,63 @@ theorem Lcm_exponents :
     exact toNat_imax he1 he2
 
 end Test.Seq
+namespace Test.Seq
+
+/-! ### Images
+
+`image` is the ledger's `Image`: the value `R` pairs with each element of the sequence, and `{}`
+where it pairs none, so the symbol is total. A pair is the two-element sequence `[d, c]`, and the
+relation is a set of such sequences. `Image_nth` carries the totality premise the pair it names
+needs: at an index `R` pairs nothing the value is `{}`, and no `y` is in `R` with it. -/
+
+/-- The ledger's `Image`: the second component of the pair `R` holds for each element, and `{}` at
+the elements `R` pairs with none. -/
+noncomputable def image (R : Set (List (Set Int))) (xs : List (Set Int)) : List (Set Int) :=
+  open Classical in
+  xs.map (fun x => if h : ∃ y, [x, y] ∈ R then Classical.choose h else {})
+
+/-- `Image` reads as many entries as the sequence it images. -/
+theorem Image_length :
+    ∀ R : Set (List (Set Int)), R ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
+      ∀ xs : List (Set Int), Ledger.length (image R xs) = Ledger.length xs := by
+  intro R _ xs
+  rw [image, Ledger.length_eq, Ledger.length_eq, List.length_map]
+
+/-- At an index in `Range (length xs)` that `R` pairs, `Image` reads the second component of a pair
+`R` holds for the element there. The totality premise is the pair's: where `R` pairs nothing the
+value is `{}` and no pair states it. -/
+theorem Image_nth :
+    ∀ R : Set (List (Set Int)), R ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
+      ∀ xs : List (Set Int), ∀ k : Int, k ∈ Ledger.Range (Ledger.length xs) →
+        (∀ j, j ∈ Ledger.Range (Ledger.length xs) →
+          ∃ y : Set Int, y ∈ 𝒫 (Set.univ : Set ℤ) ∧ [Ledger.nth xs j, y] ∈ R) →
+        ∃ y : Set Int, y ∈ 𝒫 (Set.univ : Set ℤ) ∧
+          ([Ledger.nth xs k, y] ∈ R ∧ Ledger.nth (image R xs) k = y) := by
+  intro R _ xs k hk htot
+  classical
+  let f : Set Int → Set Int :=
+    fun x => if h : ∃ y, [x, y] ∈ R then Classical.choose h else {}
+  have hnonneg : 0 ≤ k := range_nonneg hk
+  have hnat : k.toNat < xs.length := by
+    have hlt : k < Ledger.length xs := range_lt hk
+    rw [Ledger.length_eq, Int.ofNat_eq_natCast] at hlt
+    have hk' : (k.toNat : ℤ) = k := Int.toNat_of_nonneg hnonneg
+    rw [← hk'] at hlt
+    exact_mod_cast hlt
+  have hk_eq : Int.ofNat k.toNat = k := ofNat_toNat hnonneg
+  have hx : Ledger.nth xs k = xs[k.toNat] := by
+    conv_lhs => rw [← hk_eq]
+    rw [nth_ofNat_eq_getElem xs k.toNat hnat]
+  have himage : Ledger.nth (image R xs) k = f xs[k.toNat] := by
+    conv_lhs => rw [image, ← hk_eq]
+    rw [nth_ofNat_eq_getElem (xs.map f) k.toNat (by simpa using hnat), List.getElem_map]
+  have hex : ∃ y, [Ledger.nth xs k, y] ∈ R := by
+    obtain ⟨y, -, hpair⟩ := htot k hk
+    exact ⟨y, hpair⟩
+  refine ⟨Classical.choose hex, Set.subset_univ _, Classical.choose_spec hex, ?_⟩
+  have hf : f xs[k.toNat] =
+      (if h : ∃ y, [Ledger.nth xs k, y] ∈ R then Classical.choose h else {}) := by
+    rw [hx]
+  rw [himage, hf, dite_eq_left hex]
+
+end Test.Seq

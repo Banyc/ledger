@@ -803,3 +803,83 @@ fn every_shape_rule_certifies_its_own_shape_and_refuses_a_false_one() {
         );
     }
 }
+
+/// A scratch copy of the library with `extra` appended to its root, so a lemma that cites the image
+/// laws is certified in the tree that declares them.
+fn image_tree(name: &str, extra: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "ledger-cli-certify-image-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let source = Path::new(&harness::library("main.ledger"))
+        .parent()
+        .expect("the library has a directory")
+        .to_path_buf();
+    copy_tree(&source, &root);
+    let main = root.join("main.ledger");
+    let mut text = std::fs::read_to_string(&main).expect("the root is read");
+    text.push_str(extra);
+    std::fs::write(&main, text).expect("the root is written");
+    main
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a scratch directory");
+    for entry in std::fs::read_dir(from).expect("the library is read") {
+        let path = entry.expect("an entry").path();
+        let target = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            copy_tree(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).expect("a library file");
+        }
+    }
+}
+
+/// The uses and the two-premise `Image_nth_at` citation a caller of the pair law writes.
+const IMAGE_CITATION: &str = "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
+     use crate::set::image::Image_nth_at;\n\n";
+
+/// The image pair law cites the totality it needs: without it Lean refuses the emitted `exact`
+/// against the theorem's arity, so the false shape is the shape the citation does not have. `check`
+/// refuses the same citation in the fast suite, in `tree.rs`.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_image_pair_law_without_the_totality_premise_is_refused() {
+    let main = image_tree(
+        "missing",
+        &format!(
+            "{IMAGE_CITATION}lemma Image_nth_without_the_totality(R, xs, k):\n  \
+             given 1: k in Range(length(xs))\n  \
+             prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+             proof:\n    \
+             2. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1)\n"
+        ),
+    );
+    let (code, text) = run(&["certify", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(refused_by_lean(&text), "{text}");
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}
+
+/// The positive side under the pin: a caller that cites the pair law with both premises certifies,
+/// so the totality premise the law carries is the one Lean accepts.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_image_pair_law_certifies_with_the_totality_premise() {
+    let main = image_tree(
+        "cited",
+        &format!(
+            "{IMAGE_CITATION}lemma Image_pair_at(R, xs, k):\n  \
+             given 1: k in Range(length(xs))\n  \
+             given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R\n  \
+             prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+             proof:\n    \
+             3. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2)\n"
+        ),
+    );
+    let (code, text) = run(&["certify", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}

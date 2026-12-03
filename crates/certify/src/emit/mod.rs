@@ -752,8 +752,8 @@ fn predicate_text(
 }
 
 /// A symbol's, predicate's or carrier's declaration: an `axiom` of the translated signature when
-/// nothing defines it, and an `abbrev` of the constant a `from:` clause names when something does.
-/// The arity and the sort are Lean's to check under the declaration's line.
+/// nothing defines it, and a `noncomputable abbrev` of the constant a `from:` clause names when
+/// something does; the arity and sort are Lean's to check under the declaration's line.
 fn declaration_text(
     read: &Read,
     name: &str,
@@ -763,7 +763,7 @@ fn declaration_text(
     let marker = header_marker(read, name);
     match backing {
         Some(backing) => format!(
-            "{marker}abbrev {name} : {signature} := {}\n\n",
+            "{marker}noncomputable abbrev {name} : {signature} := {}\n\n",
             backing.constant
         ),
         None => format!("{marker}axiom {name} : {signature}\n\n"),
