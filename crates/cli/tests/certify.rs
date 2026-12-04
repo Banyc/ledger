@@ -330,7 +330,7 @@ fn check_reads_and_ignores_the_clause() {
 /// The provisioned pin the release gate runs Lean in: `crates/certify/lean` unless `LEDGER_LEAN`
 /// names another, which the binary reads for itself.
 fn pin() -> String {
-    fixture("crates/certify/lean")
+    std::env::var("LEDGER_LEAN").unwrap_or_else(|_| fixture("crates/certify/lean"))
 }
 
 /// Every file an `--emit-lean` run wrote, by path below its root, so two runs are compared byte for
