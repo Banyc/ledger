@@ -24,6 +24,24 @@ pub struct Report {
     pub name: String,
     pub kind: Kind,
     pub result: Result<(), Refusal>,
+    /// What the elaboration resolved for a lemma's parameters, in the order it declares them; empty
+    /// for every other kind and for a lemma it refused.
+    pub parameters: Vec<Parameter>,
+}
+
+/// The sort the elaboration resolved for one lemma parameter: a value's sort, `?n` when nothing
+/// pinned it; a predicate's sorts, one entry per application, each the sorts of its arguments; or the
+/// unsolved sort a predicate applied nowhere kept.
+pub enum Resolved {
+    Value(Sort),
+    Predicate(Vec<Vec<Sort>>),
+    Unapplied(Sort),
+}
+
+/// One lemma parameter and what the elaboration resolved for it.
+pub struct Parameter {
+    pub name: String,
+    pub resolved: Resolved,
 }
 
 /// Replay every declaration in dependency order: a use site may come before what it uses, and only a
@@ -40,6 +58,7 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
+        resolved: BTreeMap::new(),
     };
     let gated = match checker.import(imported) {
         Ok(()) => gate(declarations, &mut checker.env),
@@ -106,7 +125,7 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
             unit: names[index].clone(),
             path: Vec::new(),
         };
-        results[index] = Some(checker.declaration(&declarations[indices[index]], &site));
+        results[index] = Some(checker.declaration(index, &declarations[indices[index]], &site));
     }
 
     indices
@@ -116,6 +135,7 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
             name: names[position].clone(),
             kind: kinds[position],
             result: results[position].clone().unwrap_or(Ok(())),
+            parameters: checker.resolved.remove(&position).unwrap_or_default(),
         })
         .collect()
 }
@@ -225,6 +245,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
 struct Checker {
     env: Env,
     sorts: Sorts,
+    resolved: BTreeMap<usize, Vec<Parameter>>,
 }
 
 impl Checker {
@@ -232,19 +253,24 @@ impl Checker {
         import(&mut self.env, &mut self.sorts, imported)
     }
 
-    fn declaration(&mut self, declaration: &Decl, site: &Site) -> Result<(), Refusal> {
+    fn declaration(
+        &mut self,
+        position: usize,
+        declaration: &Decl,
+        site: &Site,
+    ) -> Result<(), Refusal> {
         match declaration {
             Decl::Def(def) => {
                 let scope = Scope::default();
                 self.definition(def, &scope, site)
             }
-            Decl::Lemma(lemma) => self.lemma(lemma),
+            Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
             Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
 
-    fn lemma(&mut self, lemma: &Lemma) -> Result<(), Refusal> {
+    fn lemma(&mut self, position: usize, lemma: &Lemma) -> Result<(), Refusal> {
         let site = Site {
             unit: lemma.name.clone(),
             path: Vec::new(),
@@ -267,9 +293,56 @@ impl Checker {
         }
         let scope = bind_params(lemma, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
-        let checked = self.lemma_body(lemma, scope, site);
+        self.sorts.forget_applications();
+        let checked = self.lemma_body(lemma, scope.clone(), site);
         self.env.close_parameters();
+        if checked.is_ok() {
+            let parameters = self.parameters(lemma, &scope);
+            self.resolved.insert(position, parameters);
+        }
         checked
+    }
+
+    /// What the walk resolved for each parameter, read once the body is replayed: a value's sort is
+    /// the one the parameters were bound to, and a predicate's is the sorts it was applied at.
+    fn parameters(&mut self, lemma: &Lemma, scope: &Scope) -> Vec<Parameter> {
+        let applied = self.sorts.applications().to_vec();
+        let mut parameters = Vec::new();
+        for param in &lemma.params {
+            let resolved = match param {
+                Param::Value(name) => {
+                    let bound = scope
+                        .sort(name)
+                        .cloned()
+                        .expect("bind_params binds every value parameter");
+                    Resolved::Value(self.sorts.find(&bound))
+                }
+                Param::Predicate { name, .. } => {
+                    let mut sorts: Vec<Vec<Sort>> = Vec::new();
+                    for (at, arguments) in &applied {
+                        if at != name {
+                            continue;
+                        }
+                        let arguments: Vec<Sort> =
+                            arguments.iter().map(|sort| self.sorts.find(sort)).collect();
+                        if !sorts.contains(&arguments) {
+                            sorts.push(arguments);
+                        }
+                    }
+                    if sorts.is_empty() {
+                        let unsolved = self.sorts.fresh();
+                        Resolved::Unapplied(self.sorts.find(&unsolved))
+                    } else {
+                        Resolved::Predicate(sorts)
+                    }
+                }
+            };
+            parameters.push(Parameter {
+                name: param.name().to_owned(),
+                resolved,
+            });
+        }
+        parameters
     }
 
     fn lemma_body(&mut self, lemma: &Lemma, scope: Scope, site: Site) -> Result<(), Refusal> {

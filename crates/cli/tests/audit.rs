@@ -1,6 +1,6 @@
 //! What a proof trusts: `check --audit` prints the primitives each lemma stands on -- its own and
-//! those of every lemma it cites -- the `given` premises it rests on, and its imports grouped by the
-//! system their `source:` names, and `nothing` for a lemma that has none of the three.
+//! those of every lemma it cites -- the `given` premises it rests on, its imports grouped by the system
+//! their `source:` names, and the sorts the elaboration resolved for its parameters.
 
 mod harness;
 
@@ -69,11 +69,11 @@ fn the_audit_prints_each_lemma_and_what_it_stands_on() {
              {file}: ok   lemma Equality_is_reflexive\n\
              {file}: audit lemma Equality_is_reflexive: backend: check\n\
              {file}: ok   lemma Least_of_element\n\
-             {file}: audit lemma Least_of_element: well_ordering, backend: check, given: t in A; all v in A: 0 < v || 0 = v\n\
+             {file}: audit lemma Least_of_element: well_ordering, backend: check, sorts: A: Set<?2>, t: Int, given: t in A; all v in A: 0 < v || 0 = v\n\
              {file}: ok   lemma Both_of_each\n\
              {file}: audit lemma Both_of_each: backend: check, given: 0/1 < 1/2; 1/2 < 1/1\n\
              {file}: ok   lemma Half_of_positive\n\
-             {file}: audit lemma Half_of_positive: rat_arith, backend: check, given: 0/1 < x\n\
+             {file}: audit lemma Half_of_positive: rat_arith, backend: check, sorts: x: Rat, given: 0/1 < x\n\
              {file}: ok   lemma Half_lt_one_cited\n\
              {file}: audit lemma Half_lt_one_cited: rat_arith, backend: check\n\
              {file}: ok   lemma Half_lt_one_cited_twice\n\
@@ -145,7 +145,9 @@ fn the_zeta_reduction_stands_on_its_five_givens() {
     assert_eq!(code, 0, "{text}");
     assert!(
         text.contains(&format!(
-            "{file}: audit lemma No_zero_with_real_part_above_one: backend: check, given: Euler_product; \
+            "{file}: audit lemma No_zero_with_real_part_above_one: backend: check, \
+             sorts: Euler_product: (), Absolute_convergence: (), Every_factor_nonzero: (), \
+             Product_value_nonzero: (), No_zero_above_one: (), given: Euler_product; \
              Absolute_convergence; Every_factor_nonzero; \
              Euler_product && Absolute_convergence && Every_factor_nonzero => \
              Product_value_nonzero; Product_value_nonzero => No_zero_above_one\n"
@@ -176,9 +178,9 @@ fn the_audit_names_the_carrier_and_every_imported_law() {
              {file}: ok   lemma One_mul\n\
              {file}: audit lemma One_mul: backend: check, imported: 1 (mathlib One_mul)\n\
              {file}: ok   lemma Inverse_unique\n\
-             {file}: audit lemma Inverse_unique: backend: check, given: a in Group; b in Group; c in Group, imported: 3 (mathlib Assoc, Mul_one, One_mul)\n\
+             {file}: audit lemma Inverse_unique: backend: check, sorts: a: Group, b: Group, c: Group, given: a in Group; b in Group; c in Group, imported: 3 (mathlib Assoc, Mul_one, One_mul)\n\
              {file}: ok   lemma The_product_is_a_member\n\
-             {file}: audit lemma The_product_is_a_member: backend: check, given: a in Group; b in Group\n\
+             {file}: audit lemma The_product_is_a_member: backend: check, sorts: a: Group, b: Group, given: a in Group; b in Group\n\
              {file}: 8 checked, 0 refused\n"
         )
     );
@@ -351,4 +353,123 @@ fn a_refused_lemma_names_no_backend() {
         text.contains("audit lemma One: backend: nothing\n"),
         "a refused lemma names no backend: {text}"
     );
+}
+
+/// The audit line of one lemma, which is the whole of what a run printed for it.
+fn audited<'a>(text: &'a str, lemma: &str) -> &'a str {
+    let needle = format!("audit lemma {lemma}: ");
+    text.lines()
+        .find(|line| line.contains(&needle))
+        .unwrap_or_else(|| panic!("{lemma} is audited: {text}"))
+}
+
+/// A lemma's parameters have no sort in the surface, so the audit names the one the elaboration
+/// resolved: `Cancel`'s three are `Int`.
+#[test]
+fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
+    let tree = library("main.ledger");
+    let (code, text) = run(&["check", "--audit", &tree]);
+    assert_eq!(code, 0, "{text}");
+    let order = library("int/order.ledger");
+    assert_eq!(
+        audited(&text, "Cancel"),
+        format!(
+            "{order}: audit lemma Cancel: arith, ring, backend: check, \
+             sorts: a: Int, b: Int, c: Int, given: !(a = 0); a * b = a * c"
+        )
+    );
+}
+
+/// A predicate parameter has no sort of its own: the audit names the sorts it was applied at, one
+/// tuple per application, and the unsolved sort a value parameter and an unapplied predicate kept.
+#[test]
+fn the_audit_names_a_predicate_by_the_sorts_it_was_applied_at() {
+    let scratch = std::env::temp_dir().join(format!("ledger-audit-sorts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).expect("a scratch directory");
+    let file = scratch.join("sorts.ledger");
+    std::fs::write(
+        &file,
+        "lemma Schema(P/1):\n  given 1: P(0)\n  prove: P(0)\n  proof:\n    2. P(0) by hypothesis(1)\n\n\
+         lemma Two_sorts(P/1):\n  given 1: P(0)\n  given 2: P(1/2)\n  prove: P(1/2)\n  proof:\n    3. P(1/2) by hypothesis(2)\n\n\
+         lemma Nullary(P/0):\n  given 1: P\n  prove: P\n  proof:\n    2. P by hypothesis(1)\n\n\
+         lemma Unapplied(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n\n\
+         lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n",
+    )
+    .expect("a file of one lemma per spelling");
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", "--audit", &path]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "{path}: ok   lemma Schema\n\
+             {path}: audit lemma Schema: backend: check, sorts: P: (Int), given: P(0)\n\
+             {path}: ok   lemma Two_sorts\n\
+             {path}: audit lemma Two_sorts: backend: check, sorts: P: (Int); (Rat), given: P(0); P(1/2)\n\
+             {path}: ok   lemma Nullary\n\
+             {path}: audit lemma Nullary: backend: check, sorts: P: (), given: P\n\
+             {path}: ok   lemma Unapplied\n\
+             {path}: audit lemma Unapplied: backend: check, sorts: P: ?0\n\
+             {path}: ok   lemma Generic\n\
+             {path}: audit lemma Generic: backend: check, sorts: a: ?1\n\
+             {path}: 5 checked, 0 refused\n"
+        )
+    );
+}
+
+/// `Cancel`'s signature with a body that pins every parameter at `Rat`: the printed sort is the
+/// body's, so the assertion above fails if a body edit retargets the theorem and the audit does not
+/// say so.
+const RETARGETED: &str = "\nlemma Cancel_at_rat(a, b, c):\n  given 1: 0/1 < a\n  given 2: 0/1 < b\n  given 3: 0/1 < c\n  prove: 0/1 < a\n  proof:\n    4. 0/1 < a by hypothesis(1)\n";
+
+/// The pin is the elaboration's: retargeting the same signature at `Rat` in a scratch copy of the
+/// library makes the audit print `Rat`, which the `Int` line above would not.
+#[test]
+fn retargeting_a_lemma_retargets_the_sort_the_audit_prints() {
+    let tree = library("main.ledger");
+    let root = std::path::Path::new(&tree)
+        .parent()
+        .expect("the library directory");
+    let scratch =
+        std::env::temp_dir().join(format!("ledger-audit-retarget-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    copy_library(root, &scratch);
+    let order = scratch.join("int/order.ledger");
+    let mut source = std::fs::read_to_string(&order).expect("a copied module");
+    source.push_str(RETARGETED);
+    std::fs::write(&order, source).expect("a retargeted copy");
+    let mutated = scratch.join("main.ledger").display().to_string();
+    let order = scratch.join("int/order.ledger").display().to_string();
+    let (code, text) = run(&["check", "--audit", &mutated]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch tree is gone");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        audited(&text, "Cancel_at_rat"),
+        format!(
+            "{order}: audit lemma Cancel_at_rat: backend: check, \
+             sorts: a: Rat, b: Rat, c: Rat, given: 0/1 < a; 0/1 < b; 0/1 < c"
+        )
+    );
+}
+
+/// Every `.ledger` under `from` into `to`, so the copy checks as the tree it copied.
+fn copy_library(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("a scratch directory");
+    for entry in std::fs::read_dir(from)
+        .expect("a readable directory")
+        .flatten()
+    {
+        let path = entry.path();
+        let target = to.join(entry.file_name());
+        if path.is_dir() {
+            copy_library(&path, &target);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "ledger")
+        {
+            std::fs::copy(&path, &target).expect("a copied module");
+        }
+    }
 }

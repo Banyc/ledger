@@ -19,5 +19,5 @@ pub mod subst;
 // a rule, because the two backends must not share a bug it would take two reviews to find.
 pub(crate) mod rules;
 
-pub use check::{Kind, Report, check_file, check_file_with};
+pub use check::{Kind, Parameter, Report, Resolved, check_file, check_file_with};
 pub use site::{Refusal, Site};

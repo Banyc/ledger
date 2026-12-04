@@ -63,7 +63,9 @@ number`, and no primitive reads it.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
-`def` is polymorphic in the sorts of its parameters without a type language.
+`def` is polymorphic in the sorts of its parameters without a type language. `ledger check --audit`
+prints the sort the elaboration resolved for every lemma parameter (§7), `?n` for one nothing
+pinned, so a body edit that retargets a theorem is visible in the audit and a test can pin it.
 
 `Seq` is the finite-sequence family: it nests on itself and with `Set` in both orders, and a
 sequence is not a number. `<` refuses it and no arithmetic oracle reads it (§2.5). `Seq T` also
@@ -784,7 +786,7 @@ verb reaches is a file every verb reaches.
 | verb | does | exit |
 | --- | --- | --- |
 | `ledger check <files...> [--quiet]` | replay every declaration; a `main.ledger` is checked as a tree, any other file alone | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
-| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import and `axiom` the citation chain reaches -- the `given` premises it declares, and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing`; per accepted carrier, print the trust its `from:` names as `audit opaque <name>: unbacked` or `backed: <source>`, and per `axiom` print `audit axiom <name>: unbacked`, with no line for either the replay refused | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
+| `ledger check <files...> --audit` | replay, then print per lemma the primitives it stands on -- its own, every cited lemma's, and every import and `axiom` the citation chain reaches -- the `given` premises it declares, the sorts the elaboration resolved for its parameters (`sorts: a: Int, b: Int, c: Int`; `?n` for one nothing pinned, one parenthesized tuple per application of a predicate parameter, `()` at arity zero), and `backend:` after the primitives, naming the backends that accepted it (`check`); a refused lemma prints `backend: nothing` and no sorts; per accepted carrier, print the trust its `from:` names as `audit opaque <name>: unbacked` or `backed: <source>`, and per `axiom` print `audit axiom <name>: unbacked`, with no line for either the replay refused | `0` all checked, `1` a refusal, `2` unreadable or unparsable |
 | `ledger certify <files...> [--emit-lean <dir>] [--lean-root <dir>] [--audit] [--core]` | elaborate each declaration to Lean, resolve the `use` bindings and `from:` clauses, and run the kernel on the emitted tree; `--emit-lean` writes only, `--audit` prints `backend: check, certify`, `--core` is version two and refused | `0` the kernel accepts, `1` a refusal, `2` unreadable/unparsable or a pin the run cannot find |
 | `ledger primitives [files...]` | print the primitive enum — id, kind, and the sorts each reads — then, for each file, every `symbol`, `predicate`, carrier, import and `axiom` it declares: a symbol or predicate with its signature as the sorts it reads, a carrier with its set constant and its own `opaque` kind, an import and an `axiom` with `nothing`; with `--certify`, the same list and the `unbacked`, `backed` (with the constant each abbreviates) and `attributed` counts | `0`, `2` unreadable or unparsable |
 | `ledger structure <root>` | print the module tree under a crate root | `0`, `1` a tree that cannot be one, `2` unreadable or unparsable |
@@ -880,6 +882,7 @@ Tests are classes, in files named after the question they answer:
 | --- | --- | --- |
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
+| `crates/cli/tests/audit.rs` | what `check --audit` prints: the primitives a lemma stands on, its `given` premises, its imports by system, and the sorts the elaboration resolved for its parameters, over `tests/machinery/`, `tests/structure/` and the library | every accepted lemma names what it stands on, `Cancel`'s three parameters print `Int`, a predicate parameter prints the sorts it was applied at, and the same signature retargeted at `Rat` in a scratch copy of the library prints `Rat` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, and `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |

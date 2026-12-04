@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Decl, Lemma, LemmaBody, PrimitiveId};
 use clap::ValueEnum;
-use kernel::{Kind, Report, primitives};
+use kernel::{Kind, Parameter, Report, Resolved, primitives};
 
 /// How much of a lemma's audit is printed. `Summary` names a lemma's imports while they are few and
 /// counts them per system after that; `Full` names every one.
@@ -102,7 +102,7 @@ pub fn print(
             println!(
                 "{file}: audit lemma {}: {}",
                 lemma.name,
-                stands_on(lemma, &lemmas, level, &accepted)
+                stands_on(lemma, &lemmas, level, &accepted, &report.parameters)
             );
         }
         if audit.is_some()
@@ -137,6 +137,23 @@ pub struct StandsOn {
     pub systems: BTreeMap<String, BTreeSet<String>>,
 }
 
+/// One parameter's resolved sort: a value's sort, a predicate's one parenthesized tuple per
+/// application, or the `?n` a predicate applied nowhere kept.
+fn parameter(parameter: &Parameter) -> String {
+    let resolved = match &parameter.resolved {
+        Resolved::Value(sort) | Resolved::Unapplied(sort) => sort.to_string(),
+        Resolved::Predicate(applied) => applied
+            .iter()
+            .map(|arguments| {
+                let sorts: Vec<String> = arguments.iter().map(ToString::to_string).collect();
+                format!("({})", sorts.join(", "))
+            })
+            .collect::<Vec<String>>()
+            .join("; "),
+    };
+    format!("{}: {resolved}", parameter.name)
+}
+
 /// What a lemma rests on: `stood_on`'s one walk, split into primitives and imports by system, since
 /// an import is attributed to the system its `source:` names and a rule's primitive is not.
 pub fn rests_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> StandsOn {
@@ -162,14 +179,15 @@ pub fn rests_on(lemma: &Lemma, known: &BTreeMap<&str, &Lemma>) -> StandsOn {
     rests
 }
 
-/// What a lemma stands on: the primitives its proof stands on, the backends that accepted it, its
-/// own `given` premises by statement, then the imports its chain reaches, grouped by the system their
-/// `source:` names. A cited lemma's premises stay on its line, so a line with no primitive names none.
+/// What a lemma stands on: the primitives its proof stands on, the backends that accepted it, the
+/// sorts the elaboration resolved for its parameters, then its own `given` premises and the imports its
+/// chain reaches. A cited lemma's premises stay on its line, so a line with no primitive names none.
 fn stands_on(
     lemma: &Lemma,
     known: &BTreeMap<&str, &Lemma>,
     level: Audit,
     accepted: &[&str],
+    parameters: &[Parameter],
 ) -> String {
     let rests = rests_on(lemma, known);
     let mut parts: Vec<String> = Vec::new();
@@ -185,6 +203,10 @@ fn stands_on(
             accepted.join(", ")
         }
     ));
+    if !parameters.is_empty() {
+        let sorts: Vec<String> = parameters.iter().map(parameter).collect();
+        parts.push(format!("sorts: {}", sorts.join(", ")));
+    }
     if !lemma.given.is_empty() {
         let givens: Vec<String> = lemma
             .given

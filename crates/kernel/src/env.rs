@@ -966,9 +966,11 @@ fn well_sorted_atom(
                         args.len()
                     ));
                 }
+                let mut applied = Vec::new();
                 for argument in args {
-                    sort_of(argument, scope, env, sorts, recorded)?;
+                    applied.push(sort_of(argument, scope, env, sorts, recorded)?);
                 }
+                sorts.applied(name, applied);
                 return Ok(());
             }
             if let Some(signature) = env.predicate(name) {

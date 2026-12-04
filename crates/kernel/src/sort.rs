@@ -80,11 +80,13 @@ impl Display for Sort {
     }
 }
 
-/// Union-find over sorts, so a parameter's sort is decided by its first use. A clone is a snapshot
-/// one comparison reads without minting a sort the enclosing elaboration keeps.
+/// Union-find over sorts, so a parameter's sort is decided by its first use, and the applications a
+/// predicate parameter was applied at. A clone is a snapshot one comparison reads without minting a
+/// sort the enclosing elaboration keeps.
 #[derive(Clone, Default)]
 pub struct Sorts {
     bindings: Vec<Option<Sort>>,
+    applied: Vec<(Name, Vec<Sort>)>,
 }
 
 impl Sorts {
@@ -94,6 +96,22 @@ impl Sorts {
             self.bindings.push(None);
         }
         &mut self.bindings[index]
+    }
+
+    /// A predicate parameter's sort is the sorts it was applied at, one entry per application: it has
+    /// none of its own, and two applications may disagree without a refusal, so both are kept.
+    pub fn applied(&mut self, name: &Name, sorts: Vec<Sort>) {
+        self.applied.push((name.clone(), sorts));
+    }
+
+    /// The sorts each predicate parameter was applied at, in the order the walk met them.
+    pub fn applications(&self) -> &[(Name, Vec<Sort>)] {
+        &self.applied
+    }
+
+    /// Forget them, so one lemma's audit reads its own walk and no earlier lemma's.
+    pub fn forget_applications(&mut self) {
+        self.applied.clear();
     }
 
     pub fn fresh(&mut self) -> Sort {

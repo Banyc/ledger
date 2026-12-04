@@ -212,8 +212,9 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
     );
     assert!(
         text.contains(
-            "audit lemma Inverse_unique: backend: check, certify, given: a in Group; b in Group; \
-             c in Group, imported: 3 (mathlib Assoc, Mul_one, One_mul)\n"
+            "audit lemma Inverse_unique: backend: check, certify, sorts: a: Group, b: Group, \
+             c: Group, given: a in Group; b in Group; c in Group, \
+             imported: 3 (mathlib Assoc, Mul_one, One_mul)\n"
         ),
         "{text}"
     );
