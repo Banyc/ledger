@@ -13,5 +13,12 @@
   `LEDGER_LEAN` naming the pin. `crates/cli/tests/certify.rs` is `#[ignore]`d so the fast suite stays
   offline; run `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E
   'binary_id(/certify/)'`, which selects every `certify` test binary.
+- **Run the Lean release gate only when the change can move it.** It re-emits `std/` and re-runs
+  Lean, which takes minutes per pass, so a docs change, a Rust change to a non-`certify` crate, or a
+  `std/` edit that touches no `source: lean:` clause and no `from:` primitive does not need it. The
+  fast suite plus `ledger check` is the gate then. Run the full gate when the change touches
+  `crates/certify/lean/Test/*.lean`, any `source: lean:` or `from: lean:` clause, `std/int/valuation.ledger`,
+  `std/algebra/power.ledger`, `std/set/{image,cardinality}.ledger`, `std/seq/perm.ledger`, or the
+  emitter (`crates/certify/src/`). Say which in the report: `certify: run` or `certify: skipped`.
 - `docs/shape.md` is the design; `std/*.ledger` is the derived library. A convenience that could be
   a lemma is a lemma, not Rust.
