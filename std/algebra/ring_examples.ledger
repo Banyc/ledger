@@ -1,0 +1,1051 @@
+# The two concrete rings of the textbook's Chapter 3 that this language can state: the integers
+# under addition and multiplication, and the residue classes modulo `n` under class addition and
+# class multiplication. Both are `Ring_on` instances over the same carrier-and-triples encoding as
+# `std/algebra/ring.ledger`, and neither adds a sort or an axiom.
+#
+# A triple reads its three components at fixed indices, so its members are the terms they are
+# written as and no sequence equality has to be unfolded; `Int_add` and `Int_mul` say the same for
+# an integer triple. The class operations are the ones the residue group already uses: `Class_mul`
+# is `std/int/fermat.ledger`'s definition, cited here rather than copied, and `Class_add` is its
+# additive twin.
+use crate::int::gcd::Divides;
+use crate::int::modular::Congruent;
+use crate::int::modular::Class;
+use crate::set::cardinality::Classes;
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::group::Op_commutative;
+use crate::algebra::group::Group_on;
+use crate::algebra::group::AbelianGroup_on;
+use crate::algebra::ring::Op_distributive_left;
+use crate::algebra::ring::Op_distributive_right;
+use crate::algebra::ring::Ring_on;
+use crate::int::rsa::Mul_cong_left;
+use crate::int::rsa::Mul_cong_right;
+use crate::int::fermat::Class_mul;
+use crate::int::fermat::Class_mul_triple;
+use crate::int::modular::Congruent_add;
+use crate::int::modular::Class_eq_congruent;
+use crate::int::modular::Congruent_class_eq;
+use crate::int::fermat::Class_cong_of_eq;
+use crate::int::fermat::Class_in_classes;
+use crate::int::fermat::Classes_rep;
+use crate::int::fermat::Class_mul_cong;
+use crate::int::fermat::Is_op_class_mul;
+use crate::int::fermat::Class_mul_agrees;
+
+def Int_add =
+  {t in Seq Int:
+    some u in Z: some v in Z:
+      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u + v}
+
+def Int_mul =
+  {t in Seq Int:
+    some u in Z: some v in Z:
+      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u * v}
+
+def Class_add(n) =
+  {t in Seq (Set Int):
+    some u in Z: some v in Z:
+      nth(t, 0) = Class(u, n) && nth(t, 1) = Class(v, n) && nth(t, 2) = Class(u + v, n)}
+
+lemma Int_add_mem(x, y, z):
+  given 1: x in Z
+  given 2: y in Z
+  given 3: z = x + y
+  prove: Is_op(Int_add, x, y, z)
+  proof:
+    4. [x, y, z] in Seq Int by z_in
+    5. nth([x, y, z], 0) = x by eq_refl
+    6. nth([x, y, z], 1) = y by eq_refl
+    7. nth([x, y, z], 2) = x + y by hypothesis(3)
+    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x + y by and_intro(8, 7)
+    10. some v in Z: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x + v by some_intro(2, 9) [y]
+    11. some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by some_intro(1, 10) [x]
+    12. [x, y, z] in Int_add by comprehend_in(4, 11)
+    13. Is_op(Int_add, x, y, z) by hypothesis(12)
+
+lemma Int_add_pre(x, y, z):
+  given 1: Is_op(Int_add, x, y, z)
+  prove: z = x + y
+  proof:
+    2. [x, y, z] in Int_add by hypothesis(1)
+    3. [x, y, z] in Seq Int && (some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by comprehend_out(2)
+    4. some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(3)
+    5. z = x + y by some_elim(4)
+      6. u in Z && (some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(4)
+      7. some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(6)
+      8. z = x + y by some_elim(7)
+        9. v in Z && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(7)
+        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(9)
+        11. (x = u && y = v) && z = u + v by hypothesis(10)
+        12. x = u && y = v by and_elim_l(11)
+        13. z = u + v by and_elim_r(11)
+        14. x = u by and_elim_l(12)
+        15. y = v by and_elim_r(12)
+        16. z = x + y by ring(14, 15, 13)
+        end
+      end
+
+lemma Int_mul_mem(x, y, z):
+  given 1: x in Z
+  given 2: y in Z
+  given 3: z = x * y
+  prove: Is_op(Int_mul, x, y, z)
+  proof:
+    4. [x, y, z] in Seq Int by z_in
+    5. nth([x, y, z], 0) = x by eq_refl
+    6. nth([x, y, z], 1) = y by eq_refl
+    7. nth([x, y, z], 2) = x * y by hypothesis(3)
+    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x * y by and_intro(8, 7)
+    10. some v in Z: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x * v by some_intro(2, 9) [y]
+    11. some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by some_intro(1, 10) [x]
+    12. [x, y, z] in Int_mul by comprehend_in(4, 11)
+    13. Is_op(Int_mul, x, y, z) by hypothesis(12)
+
+lemma Int_mul_pre(x, y, z):
+  given 1: Is_op(Int_mul, x, y, z)
+  prove: z = x * y
+  proof:
+    2. [x, y, z] in Int_mul by hypothesis(1)
+    3. [x, y, z] in Seq Int && (some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by comprehend_out(2)
+    4. some u in Z: some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(3)
+    5. z = x * y by some_elim(4)
+      6. u in Z && (some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(4)
+      7. some v in Z: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(6)
+      8. z = x * y by some_elim(7)
+        9. v in Z && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(7)
+        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(9)
+        11. (x = u && y = v) && z = u * v by hypothesis(10)
+        12. x = u && y = v by and_elim_l(11)
+        13. z = u * v by and_elim_r(11)
+        14. x = u by and_elim_l(12)
+        15. y = v by and_elim_r(12)
+        16. x * v = u * v by Mul_cong_left(a = x, b = u, c = v, 14)
+        17. x * y = x * v by Mul_cong_right(a = x, b = y, c = v, 15)
+        18. z = x * v by eq_subst(16, 13)
+        19. z = x * y by eq_subst(17, 18)
+        end
+      end
+
+lemma Int_add_total:
+  prove: Op_total(Z, Int_add)
+  proof:
+    1. all x in Z: all y in Z: some z in Z: Is_op(Int_add, x, y, z) && (all w in Z: Is_op(Int_add, x, y, w) => w = z) by all_intro
+      2. x in Z by intro
+      3. all y in Z: some z in Z: Is_op(Int_add, x, y, z) && (all w in Z: Is_op(Int_add, x, y, w) => w = z) by all_intro
+        4. y in Z by intro
+        5. x + y in Z by z_in
+        6. x + y = x + y by eq_refl
+        7. Is_op(Int_add, x, y, x + y) by Int_add_mem(x = x, y = y, z = x + y, 2, 4, 6)
+        8. all w in Z: Is_op(Int_add, x, y, w) => w = x + y by all_intro
+          9. w in Z by intro
+          10. Is_op(Int_add, x, y, w) => w = x + y by imply_intro
+            11. Is_op(Int_add, x, y, w) by suppose
+            12. w = x + y by Int_add_pre(x = x, y = y, z = w, 11)
+            end
+          end
+        13. Is_op(Int_add, x, y, x + y) && (all w in Z: Is_op(Int_add, x, y, w) => w = x + y) by and_intro(7, 8)
+        14. some z in Z: Is_op(Int_add, x, y, z) && (all w in Z: Is_op(Int_add, x, y, w) => w = z) by some_intro(5, 13) [x + y]
+        end
+      end
+
+lemma Int_add_assoc:
+  prove: Op_assoc(Z, Int_add)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+        4. y in Z by intro
+        5. all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+          6. z in Z by intro
+          7. all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+            8. u in Z by intro
+            9. all v in Z: all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+              10. v in Z by intro
+              11. all w in Z: all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+                12. w in Z by intro
+                13. all r in Z: Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by all_intro
+                  14. r in Z by intro
+                  15. Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) => v = r by imply_intro
+                    16. Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) && Is_op(Int_add, x, w, r) by suppose
+                    17. Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) && Is_op(Int_add, y, z, w) by and_elim_l(16)
+                    18. Is_op(Int_add, x, w, r) by and_elim_r(16)
+                    19. Is_op(Int_add, x, y, u) && Is_op(Int_add, u, z, v) by and_elim_l(17)
+                    20. Is_op(Int_add, y, z, w) by and_elim_r(17)
+                    21. Is_op(Int_add, x, y, u) by and_elim_l(19)
+                    22. Is_op(Int_add, u, z, v) by and_elim_r(19)
+                    23. u = x + y by Int_add_pre(x = x, y = y, z = u, 21)
+                    24. v = u + z by Int_add_pre(x = u, y = z, z = v, 22)
+                    25. w = y + z by Int_add_pre(x = y, y = z, z = w, 20)
+                    26. r = x + w by Int_add_pre(x = x, y = w, z = r, 18)
+                    27. v = r by ring(23, 24, 25, 26)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Int_add_identity:
+  prove: Op_identity(Z, Int_add, 0)
+  proof:
+    1. all x in Z: Is_op(Int_add, 0, x, x) && Is_op(Int_add, x, 0, x) by all_intro
+      2. x in Z by intro
+      3. 0 in Z by z_in
+      4. x = 0 + x by ring
+      5. Is_op(Int_add, 0, x, x) by Int_add_mem(x = 0, y = x, z = x, 3, 2, 4)
+      6. x = x + 0 by ring
+      7. Is_op(Int_add, x, 0, x) by Int_add_mem(x = x, y = 0, z = x, 2, 3, 6)
+      8. Is_op(Int_add, 0, x, x) && Is_op(Int_add, x, 0, x) by and_intro(5, 7)
+      end
+
+lemma Int_add_inverse:
+  prove: Op_inverse(Z, Int_add, 0)
+  proof:
+    1. all x in Z: some y in Z: Is_op(Int_add, x, y, 0) && Is_op(Int_add, y, x, 0) by all_intro
+      2. x in Z by intro
+      3. 0 - x in Z by z_in
+      4. 0 = x + (0 - x) by ring
+      5. Is_op(Int_add, x, 0 - x, 0) by Int_add_mem(x = x, y = 0 - x, z = 0, 2, 3, 4)
+      6. 0 = (0 - x) + x by ring
+      7. Is_op(Int_add, 0 - x, x, 0) by Int_add_mem(x = 0 - x, y = x, z = 0, 3, 2, 6)
+      8. Is_op(Int_add, x, 0 - x, 0) && Is_op(Int_add, 0 - x, x, 0) by and_intro(5, 7)
+      9. some y in Z: Is_op(Int_add, x, y, 0) && Is_op(Int_add, y, x, 0) by some_intro(3, 8) [0 - x]
+      end
+
+lemma Int_add_commutative:
+  prove: Op_commutative(Z, Int_add)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: Is_op(Int_add, x, y, z) => Is_op(Int_add, y, x, z) by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: Is_op(Int_add, x, y, z) => Is_op(Int_add, y, x, z) by all_intro
+        4. y in Z by intro
+        5. all z in Z: Is_op(Int_add, x, y, z) => Is_op(Int_add, y, x, z) by all_intro
+          6. z in Z by intro
+          7. Is_op(Int_add, x, y, z) => Is_op(Int_add, y, x, z) by imply_intro
+            8. Is_op(Int_add, x, y, z) by suppose
+            9. z = x + y by Int_add_pre(x = x, y = y, z = z, 8)
+            10. z = y + x by ring(9)
+            11. Is_op(Int_add, y, x, z) by Int_add_mem(x = y, y = x, z = z, 4, 2, 10)
+            end
+          end
+        end
+      end
+
+lemma Int_mul_total:
+  prove: Op_total(Z, Int_mul)
+  proof:
+    1. all x in Z: all y in Z: some z in Z: Is_op(Int_mul, x, y, z) && (all w in Z: Is_op(Int_mul, x, y, w) => w = z) by all_intro
+      2. x in Z by intro
+      3. all y in Z: some z in Z: Is_op(Int_mul, x, y, z) && (all w in Z: Is_op(Int_mul, x, y, w) => w = z) by all_intro
+        4. y in Z by intro
+        5. x * y in Z by z_in
+        6. x * y = x * y by eq_refl
+        7. Is_op(Int_mul, x, y, x * y) by Int_mul_mem(x = x, y = y, z = x * y, 2, 4, 6)
+        8. all w in Z: Is_op(Int_mul, x, y, w) => w = x * y by all_intro
+          9. w in Z by intro
+          10. Is_op(Int_mul, x, y, w) => w = x * y by imply_intro
+            11. Is_op(Int_mul, x, y, w) by suppose
+            12. w = x * y by Int_mul_pre(x = x, y = y, z = w, 11)
+            end
+          end
+        13. Is_op(Int_mul, x, y, x * y) && (all w in Z: Is_op(Int_mul, x, y, w) => w = x * y) by and_intro(7, 8)
+        14. some z in Z: Is_op(Int_mul, x, y, z) && (all w in Z: Is_op(Int_mul, x, y, w) => w = z) by some_intro(5, 13) [x * y]
+        end
+      end
+
+lemma Int_mul_assoc:
+  prove: Op_assoc(Z, Int_mul)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+        4. y in Z by intro
+        5. all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+          6. z in Z by intro
+          7. all u in Z: all v in Z: all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+            8. u in Z by intro
+            9. all v in Z: all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+              10. v in Z by intro
+              11. all w in Z: all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+                12. w in Z by intro
+                13. all r in Z: Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by all_intro
+                  14. r in Z by intro
+                  15. Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) => v = r by imply_intro
+                    16. Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) && Is_op(Int_mul, x, w, r) by suppose
+                    17. Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, y, z, w) by and_elim_l(16)
+                    18. Is_op(Int_mul, x, w, r) by and_elim_r(16)
+                    19. Is_op(Int_mul, x, y, u) && Is_op(Int_mul, u, z, v) by and_elim_l(17)
+                    20. Is_op(Int_mul, y, z, w) by and_elim_r(17)
+                    21. Is_op(Int_mul, x, y, u) by and_elim_l(19)
+                    22. Is_op(Int_mul, u, z, v) by and_elim_r(19)
+                    23. u = x * y by Int_mul_pre(x = x, y = y, z = u, 21)
+                    24. v = u * z by Int_mul_pre(x = u, y = z, z = v, 22)
+                    25. w = y * z by Int_mul_pre(x = y, y = z, z = w, 20)
+                    26. r = x * w by Int_mul_pre(x = x, y = w, z = r, 18)
+                    27. u * z = (x * y) * z by Mul_cong_left(a = u, b = x * y, c = z, 23)
+                    28. v = (x * y) * z by eq_subst(27, 24)
+                    29. (x * y) * z = x * (y * z) by ring
+                    30. v = x * (y * z) by eq_subst(29, 28)
+                    31. x * w = x * (y * z) by Mul_cong_right(a = x, b = w, c = y * z, 25)
+                    32. r = x * (y * z) by eq_subst(31, 26)
+                    33. v = r by eq_subst(32, 30)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Int_mul_identity:
+  prove: Op_identity(Z, Int_mul, 1)
+  proof:
+    1. all x in Z: Is_op(Int_mul, 1, x, x) && Is_op(Int_mul, x, 1, x) by all_intro
+      2. x in Z by intro
+      3. 1 in Z by z_in
+      4. x = 1 * x by ring
+      5. Is_op(Int_mul, 1, x, x) by Int_mul_mem(x = 1, y = x, z = x, 3, 2, 4)
+      6. x = x * 1 by ring
+      7. Is_op(Int_mul, x, 1, x) by Int_mul_mem(x = x, y = 1, z = x, 2, 3, 6)
+      8. Is_op(Int_mul, 1, x, x) && Is_op(Int_mul, x, 1, x) by and_intro(5, 7)
+      end
+
+lemma Int_mul_commutative:
+  prove: Op_commutative(Z, Int_mul)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: Is_op(Int_mul, x, y, z) => Is_op(Int_mul, y, x, z) by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: Is_op(Int_mul, x, y, z) => Is_op(Int_mul, y, x, z) by all_intro
+        4. y in Z by intro
+        5. all z in Z: Is_op(Int_mul, x, y, z) => Is_op(Int_mul, y, x, z) by all_intro
+          6. z in Z by intro
+          7. Is_op(Int_mul, x, y, z) => Is_op(Int_mul, y, x, z) by imply_intro
+            8. Is_op(Int_mul, x, y, z) by suppose
+            9. z = x * y by Int_mul_pre(x = x, y = y, z = z, 8)
+            10. z = y * x by ring(9)
+            11. Is_op(Int_mul, y, x, z) by Int_mul_mem(x = y, y = x, z = z, 4, 2, 10)
+            end
+          end
+        end
+      end
+
+lemma Int_distributive_left:
+  prove: Op_distributive_left(Z, Int_add, Int_mul)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+        4. y in Z by intro
+        5. all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+          6. z in Z by intro
+          7. all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+            8. u in Z by intro
+            9. all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+              10. v in Z by intro
+              11. all w in Z: all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                12. w in Z by intro
+                13. all r in Z: all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                  14. r in Z by intro
+                  15. all s in Z: Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                    16. s in Z by intro
+                    17. Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) => v = s by imply_intro
+                      18. Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) && Is_op(Int_add, w, r, s) by suppose
+                      19. Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) && Is_op(Int_mul, x, z, r) by and_elim_l(18)
+                      20. Is_op(Int_add, w, r, s) by and_elim_r(18)
+                      21. Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) && Is_op(Int_mul, x, y, w) by and_elim_l(19)
+                      22. Is_op(Int_mul, x, z, r) by and_elim_r(19)
+                      23. Is_op(Int_add, y, z, u) && Is_op(Int_mul, x, u, v) by and_elim_l(21)
+                      24. Is_op(Int_mul, x, y, w) by and_elim_r(21)
+                      25. Is_op(Int_add, y, z, u) by and_elim_l(23)
+                      26. Is_op(Int_mul, x, u, v) by and_elim_r(23)
+                      27. u = y + z by Int_add_pre(x = y, y = z, z = u, 25)
+                      28. v = x * u by Int_mul_pre(x = x, y = u, z = v, 26)
+                      29. w = x * y by Int_mul_pre(x = x, y = y, z = w, 24)
+                      30. r = x * z by Int_mul_pre(x = x, y = z, z = r, 22)
+                      31. s = w + r by Int_add_pre(x = w, y = r, z = s, 20)
+                      32. x * u = x * (y + z) by Mul_cong_right(a = x, b = u, c = y + z, 27)
+                      33. x * (y + z) = x * y + x * z by ring
+                      34. v = x * (y + z) by eq_subst(32, 28)
+                      35. v = x * y + x * z by eq_subst(33, 34)
+                      36. w + r = x * y + x * z by ring(29, 30)
+                      37. s = x * y + x * z by eq_subst(36, 31)
+                      38. v = s by eq_subst(37, 35)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Int_distributive_right:
+  prove: Op_distributive_right(Z, Int_add, Int_mul)
+  proof:
+    1. all x in Z: all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+      2. x in Z by intro
+      3. all y in Z: all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+        4. y in Z by intro
+        5. all z in Z: all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+          6. z in Z by intro
+          7. all u in Z: all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+            8. u in Z by intro
+            9. all v in Z: all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+              10. v in Z by intro
+              11. all w in Z: all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                12. w in Z by intro
+                13. all r in Z: all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                  14. r in Z by intro
+                  15. all s in Z: Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by all_intro
+                    16. s in Z by intro
+                    17. Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) => v = s by imply_intro
+                      18. Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) && Is_op(Int_add, w, r, s) by suppose
+                      19. Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) && Is_op(Int_mul, y, z, r) by and_elim_l(18)
+                      20. Is_op(Int_add, w, r, s) by and_elim_r(18)
+                      21. Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) && Is_op(Int_mul, x, z, w) by and_elim_l(19)
+                      22. Is_op(Int_mul, y, z, r) by and_elim_r(19)
+                      23. Is_op(Int_add, x, y, u) && Is_op(Int_mul, u, z, v) by and_elim_l(21)
+                      24. Is_op(Int_mul, x, z, w) by and_elim_r(21)
+                      25. Is_op(Int_add, x, y, u) by and_elim_l(23)
+                      26. Is_op(Int_mul, u, z, v) by and_elim_r(23)
+                      27. u = x + y by Int_add_pre(x = x, y = y, z = u, 25)
+                      28. v = u * z by Int_mul_pre(x = u, y = z, z = v, 26)
+                      29. w = x * z by Int_mul_pre(x = x, y = z, z = w, 24)
+                      30. r = y * z by Int_mul_pre(x = y, y = z, z = r, 22)
+                      31. s = w + r by Int_add_pre(x = w, y = r, z = s, 20)
+                      32. u * z = (x + y) * z by Mul_cong_left(a = u, b = x + y, c = z, 27)
+                      33. (x + y) * z = x * z + y * z by ring
+                      34. v = (x + y) * z by eq_subst(32, 28)
+                      35. v = x * z + y * z by eq_subst(33, 34)
+                      36. w + r = x * z + y * z by ring(29, 30)
+                      37. s = x * z + y * z by eq_subst(36, 31)
+                      38. v = s by eq_subst(37, 35)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Int_ring:
+  prove: Ring_on(Z, Int_add, Int_mul, 0, 1)
+  proof:
+    1. 0 in Z by z_in
+    2. Op_total(Z, Int_add) by Int_add_total()
+    3. Op_assoc(Z, Int_add) by Int_add_assoc()
+    4. Op_identity(Z, Int_add, 0) by Int_add_identity()
+    5. Op_inverse(Z, Int_add, 0) by Int_add_inverse()
+    6. Op_commutative(Z, Int_add) by Int_add_commutative()
+    7. 0 in Z && Op_total(Z, Int_add) by and_intro(1, 2)
+    8. (0 in Z && Op_total(Z, Int_add)) && Op_assoc(Z, Int_add) by and_intro(7, 3)
+    9. ((0 in Z && Op_total(Z, Int_add)) && Op_assoc(Z, Int_add)) && Op_identity(Z, Int_add, 0) by and_intro(8, 4)
+    10. (((0 in Z && Op_total(Z, Int_add)) && Op_assoc(Z, Int_add)) && Op_identity(Z, Int_add, 0)) && Op_inverse(Z, Int_add, 0) by and_intro(9, 5)
+    11. Group_on(Z, Int_add, 0) by hypothesis(10)
+    12. Group_on(Z, Int_add, 0) && Op_commutative(Z, Int_add) by and_intro(11, 6)
+    13. AbelianGroup_on(Z, Int_add, 0) by hypothesis(12)
+    14. Op_total(Z, Int_mul) by Int_mul_total()
+    15. Op_assoc(Z, Int_mul) by Int_mul_assoc()
+    16. Op_identity(Z, Int_mul, 1) by Int_mul_identity()
+    17. AbelianGroup_on(Z, Int_add, 0) && Op_total(Z, Int_mul) by and_intro(13, 14)
+    18. (AbelianGroup_on(Z, Int_add, 0) && Op_total(Z, Int_mul)) && Op_assoc(Z, Int_mul) by and_intro(17, 15)
+    19. ((AbelianGroup_on(Z, Int_add, 0) && Op_total(Z, Int_mul)) && Op_assoc(Z, Int_mul)) && Op_identity(Z, Int_mul, 1) by and_intro(18, 16)
+    20. Op_distributive_left(Z, Int_add, Int_mul) by Int_distributive_left()
+    21. Op_distributive_right(Z, Int_add, Int_mul) by Int_distributive_right()
+    22. Op_distributive_left(Z, Int_add, Int_mul) && Op_distributive_right(Z, Int_add, Int_mul) by and_intro(20, 21)
+    23. (((AbelianGroup_on(Z, Int_add, 0) && Op_total(Z, Int_mul)) && Op_assoc(Z, Int_mul)) && Op_identity(Z, Int_mul, 1)) && (Op_distributive_left(Z, Int_add, Int_mul) && Op_distributive_right(Z, Int_add, Int_mul)) by and_intro(19, 22)
+    24. Ring_on(Z, Int_add, Int_mul, 0, 1) by hypothesis(23)
+
+lemma Class_add_cong(n, aa, aa2, bb, bb2):
+  given 1: Class(aa, n) = Class(aa2, n)
+  given 2: Class(bb, n) = Class(bb2, n)
+  prove: Class(aa + bb, n) = Class(aa2 + bb2, n)
+  proof:
+    3. Congruent(aa, aa2, n) by Class_eq_congruent(1, a = aa, b = aa2, n = n)
+    4. Congruent(bb, bb2, n) by Class_eq_congruent(2, a = bb, b = bb2, n = n)
+    5. Congruent(aa + bb, aa2 + bb2, n) by Congruent_add(3, 4, a = aa, a2 = aa2, b = bb, b2 = bb2, n = n)
+    6. Class(aa + bb, n) = Class(aa2 + bb2, n) by Congruent_class_eq(5, a = aa + bb, b = aa2 + bb2, n = n)
+
+lemma Class_add_triple(n, aa, bb):
+  prove: [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n)
+  proof:
+    1. aa in Z by z_in
+    2. bb in Z by z_in
+    3. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) by eq_refl
+    4. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n) by eq_refl
+    5. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + bb, n) by eq_refl
+    6. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n) by and_intro(3, 4)
+    7. (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + bb, n) by and_intro(6, 5)
+    8. some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + v, n) by some_intro(2, 7) [bb]
+    9. some u in Z: some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(u, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(u + v, n) by some_intro(1, 8) [aa]
+    10. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Seq (Set Int) by z_in
+    11. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n) by comprehend_in(10, 9)
+
+lemma Class_add_preimage(n, xx, yy, ww):
+  given 1: [xx, yy, ww] in Class_add(n)
+  prove: some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n)
+  proof:
+    2. [xx, yy, ww] in Seq (Set Int) && (some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by comprehend_out(1)
+    3. some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(2)
+    4. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_elim(3)
+      5. u in Z && (some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by witness(3)
+      6. u in Z by and_elim_l(5)
+      7. some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(5)
+      8. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_elim(7)
+        9. v in Z && ((nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by witness(7)
+        10. v in Z by and_elim_l(9)
+        11. (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(9)
+        12. xx = Class(u, n) && yy = Class(v, n) && ww = Class(u + v, n) by hypothesis(11)
+        13. some ss in Z: xx = Class(u, n) && yy = Class(ss, n) && ww = Class(u + ss, n) by some_intro(10, 12) [v]
+        14. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_intro(6, 13) [u]
+        end
+      end
+
+lemma Class_add_op(n, aa, bb):
+  prove: Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n))
+  proof:
+    1. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n) by Class_add_triple(n = n, aa = aa, bb = bb)
+    2. Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n)) by hypothesis(1)
+
+lemma Class_mul_op(n, aa, bb):
+  prove: Is_op(Class_mul(n), Class(aa, n), Class(bb, n), Class(aa * bb, n))
+  proof:
+    1. [Class(aa, n), Class(bb, n), Class(aa * bb, n)] in Class_mul(n) by Class_mul_triple(p = n, aa = aa, bb = bb)
+    2. Is_op(Class_mul(n), Class(aa, n), Class(bb, n), Class(aa * bb, n)) by hypothesis(1)
+
+lemma Is_op_class_add(n, aa, bb, ww):
+  given 1: Class(aa + bb, n) = ww
+  prove: Is_op(Class_add(n), Class(aa, n), Class(bb, n), ww)
+  proof:
+    2. Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n)) by Class_add_op(n = n, aa = aa, bb = bb)
+    3. Is_op(Class_add(n), Class(aa, n), Class(bb, n), ww) by eq_subst(1, 2)
+
+lemma Class_add_agrees(n, aa, bb, xx, yy, ww):
+  given 1: xx = Class(aa, n)
+  given 2: yy = Class(bb, n)
+  given 3: Is_op(Class_add(n), xx, yy, ww)
+  prove: ww = Class(aa + bb, n)
+  proof:
+    4. [xx, yy, ww] in Class_add(n) by hypothesis(3)
+    5. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by Class_add_preimage(n = n, xx = xx, yy = yy, ww = ww, 4)
+    6. ww = Class(aa + bb, n) by some_elim(5)
+      7. rr in Z && (some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n)) by witness(5)
+      8. some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by and_elim_r(7)
+      9. ww = Class(aa + bb, n) by some_elim(8)
+        10. ss in Z && (xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n)) by witness(8)
+        11. xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by and_elim_r(10)
+        12. xx = Class(rr, n) && yy = Class(ss, n) by and_elim_l(11)
+        13. ww = Class(rr + ss, n) by and_elim_r(11)
+        14. xx = Class(rr, n) by and_elim_l(12)
+        15. yy = Class(ss, n) by and_elim_r(12)
+        16. Class(rr, n) = Class(aa, n) by eq_subst(14, 1)
+        17. Class(ss, n) = Class(bb, n) by eq_subst(15, 2)
+        18. Class(rr + ss, n) = Class(aa + bb, n) by Class_add_cong(n = n, aa = rr, aa2 = aa, bb = ss, bb2 = bb, 16, 17)
+        19. ww = Class(aa + bb, n) by eq_subst(18, 13)
+        end
+      end
+
+lemma Class_add_total(n):
+  prove: Op_total(Classes(n), Class_add(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by all_intro
+        4. y in Classes(n) by intro
+        5. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+        6. some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by some_elim(5)
+          7. aa in Z && x = Class(aa, n) by witness(5)
+          8. aa in Z by and_elim_l(7)
+          9. x = Class(aa, n) by and_elim_r(7)
+          10. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+          11. some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by some_elim(10)
+            12. bb in Z && y = Class(bb, n) by witness(10)
+            13. bb in Z by and_elim_l(12)
+            14. y = Class(bb, n) by and_elim_r(12)
+            15. Class(aa + bb, n) in Classes(n) by Class_in_classes(aa = aa + bb, n0 = n)
+            16. Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n)) by Class_add_op(n = n, aa = aa, bb = bb)
+            17. Is_op(Class_add(n), x, Class(bb, n), Class(aa + bb, n)) by eq_subst(9, 16)
+            18. Is_op(Class_add(n), x, y, Class(aa + bb, n)) by eq_subst(14, 17)
+            19. all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = Class(aa + bb, n) by all_intro
+              20. w in Classes(n) by intro
+              21. Is_op(Class_add(n), x, y, w) => w = Class(aa + bb, n) by imply_intro
+                22. Is_op(Class_add(n), x, y, w) by suppose
+                23. w = Class(aa + bb, n) by Class_add_agrees(n = n, aa = aa, bb = bb, xx = x, yy = y, ww = w, 9, 14, 22)
+                end
+              end
+            24. Is_op(Class_add(n), x, y, Class(aa + bb, n)) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = Class(aa + bb, n)) by and_intro(18, 19)
+            25. some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by some_intro(15, 24) [Class(aa + bb, n)]
+            end
+          end
+        end
+      end
+
+lemma Class_add_assoc(n):
+  prove: Op_assoc(Classes(n), Class_add(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+          6. z in Classes(n) by intro
+          7. all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+            8. u in Classes(n) by intro
+            9. all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+              10. v in Classes(n) by intro
+              11. all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+                12. w in Classes(n) by intro
+                13. all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
+                  14. r in Classes(n) by intro
+                  15. Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by imply_intro
+                    16. Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) by suppose
+                    17. Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) by and_elim_l(16)
+                    18. Is_op(Class_add(n), x, w, r) by and_elim_r(16)
+                    19. Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) by and_elim_l(17)
+                    20. Is_op(Class_add(n), y, z, w) by and_elim_r(17)
+                    21. Is_op(Class_add(n), x, y, u) by and_elim_l(19)
+                    22. Is_op(Class_add(n), u, z, v) by and_elim_r(19)
+                    23. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+                    24. v = r by some_elim(23)
+                      25. aa in Z && x = Class(aa, n) by witness(23)
+                      26. aa in Z by and_elim_l(25)
+                      27. x = Class(aa, n) by and_elim_r(25)
+                      28. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+                      29. v = r by some_elim(28)
+                        30. bb in Z && y = Class(bb, n) by witness(28)
+                        31. bb in Z by and_elim_l(30)
+                        32. y = Class(bb, n) by and_elim_r(30)
+                        33. some a in Z: z = Class(a, n) by Classes_rep(x0 = z, p = n, 6)
+                        34. v = r by some_elim(33)
+                          35. cc in Z && z = Class(cc, n) by witness(33)
+                          36. cc in Z by and_elim_l(35)
+                          37. z = Class(cc, n) by and_elim_r(35)
+                          38. u = Class(aa + bb, n) by Class_add_agrees(n = n, aa = aa, bb = bb, xx = x, yy = y, ww = u, 27, 32, 21)
+                          39. v = Class((aa + bb) + cc, n) by Class_add_agrees(n = n, aa = aa + bb, bb = cc, xx = u, yy = z, ww = v, 38, 37, 22)
+                          40. w = Class(bb + cc, n) by Class_add_agrees(n = n, aa = bb, bb = cc, xx = y, yy = z, ww = w, 32, 37, 20)
+                          41. r = Class(aa + (bb + cc), n) by Class_add_agrees(n = n, aa = aa, bb = bb + cc, xx = x, yy = w, ww = r, 27, 40, 18)
+                          42. (aa + bb) + cc = aa + (bb + cc) by ring
+                          43. Class((aa + bb) + cc, n) = Class(aa + (bb + cc), n) by Class_cong_of_eq(aa = (aa + bb) + cc, bb = aa + (bb + cc), n0 = n, 42)
+                          44. v = Class(aa + (bb + cc), n) by eq_subst(43, 39)
+                          45. v = r by eq_subst(41, 44)
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Class_add_identity(n):
+  prove: Op_identity(Classes(n), Class_add(n), Class(0, n))
+  proof:
+    1. all x in Classes(n): Is_op(Class_add(n), Class(0, n), x, x) && Is_op(Class_add(n), x, Class(0, n), x) by all_intro
+      2. x in Classes(n) by intro
+      3. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+      4. Is_op(Class_add(n), Class(0, n), x, x) && Is_op(Class_add(n), x, Class(0, n), x) by some_elim(3)
+        5. aa in Z && x = Class(aa, n) by witness(3)
+        6. aa in Z by and_elim_l(5)
+        7. x = Class(aa, n) by and_elim_r(5)
+        8. 0 + aa = aa by ring
+        9. Class(0 + aa, n) = Class(aa, n) by Class_cong_of_eq(aa = 0 + aa, bb = aa, n0 = n, 8)
+        10. Class(0 + aa, n) = x by eq_subst(7, 9)
+        11. Is_op(Class_add(n), Class(0, n), Class(aa, n), x) by Is_op_class_add(n = n, aa = 0, bb = aa, ww = x, 10)
+        12. Is_op(Class_add(n), Class(0, n), x, x) by eq_subst(7, 11)
+        13. aa + 0 = aa by ring
+        14. Class(aa + 0, n) = Class(aa, n) by Class_cong_of_eq(aa = aa + 0, bb = aa, n0 = n, 13)
+        15. Class(aa + 0, n) = x by eq_subst(7, 14)
+        16. Is_op(Class_add(n), Class(aa, n), Class(0, n), x) by Is_op_class_add(n = n, aa = aa, bb = 0, ww = x, 15)
+        17. Is_op(Class_add(n), x, Class(0, n), x) by eq_subst(7, 16)
+        18. Is_op(Class_add(n), Class(0, n), x, x) && Is_op(Class_add(n), x, Class(0, n), x) by and_intro(12, 17)
+        end
+      end
+
+lemma Class_add_inverse(n):
+  prove: Op_inverse(Classes(n), Class_add(n), Class(0, n))
+  proof:
+    1. all x in Classes(n): some y in Classes(n): Is_op(Class_add(n), x, y, Class(0, n)) && Is_op(Class_add(n), y, x, Class(0, n)) by all_intro
+      2. x in Classes(n) by intro
+      3. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+      4. some y in Classes(n): Is_op(Class_add(n), x, y, Class(0, n)) && Is_op(Class_add(n), y, x, Class(0, n)) by some_elim(3)
+        5. aa in Z && x = Class(aa, n) by witness(3)
+        6. aa in Z by and_elim_l(5)
+        7. x = Class(aa, n) by and_elim_r(5)
+        8. Class(0 - aa, n) in Classes(n) by Class_in_classes(aa = 0 - aa, n0 = n)
+        9. aa + (0 - aa) = 0 by ring
+        10. Class(aa + (0 - aa), n) = Class(0, n) by Class_cong_of_eq(aa = aa + (0 - aa), bb = 0, n0 = n, 9)
+        11. Is_op(Class_add(n), Class(aa, n), Class(0 - aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = aa, bb = 0 - aa, ww = nth([Class(0, n)], 0), 10)
+        12. Is_op(Class_add(n), x, Class(0 - aa, n), Class(0, n)) by eq_subst(7, 11)
+        13. (0 - aa) + aa = 0 by ring
+        14. Class((0 - aa) + aa, n) = Class(0, n) by Class_cong_of_eq(aa = (0 - aa) + aa, bb = 0, n0 = n, 13)
+        15. Is_op(Class_add(n), Class(0 - aa, n), Class(aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = 0 - aa, bb = aa, ww = nth([Class(0, n)], 0), 14)
+        16. Is_op(Class_add(n), Class(0 - aa, n), x, Class(0, n)) by eq_subst(7, 15)
+        17. Is_op(Class_add(n), x, Class(0 - aa, n), Class(0, n)) && Is_op(Class_add(n), Class(0 - aa, n), x, Class(0, n)) by and_intro(12, 16)
+        18. some y in Classes(n): Is_op(Class_add(n), x, y, Class(0, n)) && Is_op(Class_add(n), y, x, Class(0, n)) by some_intro(8, 17) [Class(0 - aa, n)]
+        end
+
+      end
+lemma Class_add_commutative(n):
+  prove: Op_commutative(Classes(n), Class_add(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): Is_op(Class_add(n), x, y, z) => Is_op(Class_add(n), y, x, z) by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): Is_op(Class_add(n), x, y, z) => Is_op(Class_add(n), y, x, z) by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): Is_op(Class_add(n), x, y, z) => Is_op(Class_add(n), y, x, z) by all_intro
+          6. z in Classes(n) by intro
+          7. Is_op(Class_add(n), x, y, z) => Is_op(Class_add(n), y, x, z) by imply_intro
+            8. Is_op(Class_add(n), x, y, z) by suppose
+            9. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+            10. Is_op(Class_add(n), y, x, z) by some_elim(9)
+              11. aa in Z && x = Class(aa, n) by witness(9)
+              12. aa in Z by and_elim_l(11)
+              13. x = Class(aa, n) by and_elim_r(11)
+              14. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+              15. Is_op(Class_add(n), y, x, z) by some_elim(14)
+                16. bb in Z && y = Class(bb, n) by witness(14)
+                17. bb in Z by and_elim_l(16)
+                18. y = Class(bb, n) by and_elim_r(16)
+                19. z = Class(aa + bb, n) by Class_add_agrees(n = n, aa = aa, bb = bb, xx = x, yy = y, ww = z, 13, 18, 8)
+                20. bb + aa = aa + bb by ring
+                21. Class(bb + aa, n) = Class(aa + bb, n) by Class_cong_of_eq(aa = bb + aa, bb = aa + bb, n0 = n, 20)
+                22. Class(bb + aa, n) = z by eq_subst(19, 21)
+                23. Is_op(Class_add(n), Class(bb, n), Class(aa, n), z) by Is_op_class_add(n = n, aa = bb, bb = aa, ww = z, 22)
+                24. Is_op(Class_add(n), y, Class(aa, n), z) by eq_subst(18, 23)
+                25. Is_op(Class_add(n), y, x, z) by eq_subst(13, 24)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Class_mul_total(n):
+  prove: Op_total(Classes(n), Class_mul(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by all_intro
+        4. y in Classes(n) by intro
+        5. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+        6. some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by some_elim(5)
+          7. aa in Z && x = Class(aa, n) by witness(5)
+          8. aa in Z by and_elim_l(7)
+          9. x = Class(aa, n) by and_elim_r(7)
+          10. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+          11. some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by some_elim(10)
+            12. bb in Z && y = Class(bb, n) by witness(10)
+            13. bb in Z by and_elim_l(12)
+            14. y = Class(bb, n) by and_elim_r(12)
+            15. Class(aa * bb, n) in Classes(n) by Class_in_classes(aa = aa * bb, n0 = n)
+            16. Is_op(Class_mul(n), Class(aa, n), Class(bb, n), Class(aa * bb, n)) by Class_mul_op(n = n, aa = aa, bb = bb)
+            17. Is_op(Class_mul(n), x, Class(bb, n), Class(aa * bb, n)) by eq_subst(9, 16)
+            18. Is_op(Class_mul(n), x, y, Class(aa * bb, n)) by eq_subst(14, 17)
+            19. all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = Class(aa * bb, n) by all_intro
+              20. w in Classes(n) by intro
+              21. Is_op(Class_mul(n), x, y, w) => w = Class(aa * bb, n) by imply_intro
+                22. Is_op(Class_mul(n), x, y, w) by suppose
+                23. w = Class(aa * bb, n) by Class_mul_agrees(p = n, aa = aa, bb = bb, xx = x, yy = y, ww = w, 9, 14, 22)
+                end
+              end
+            24. Is_op(Class_mul(n), x, y, Class(aa * bb, n)) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = Class(aa * bb, n)) by and_intro(18, 19)
+            25. some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by some_intro(15, 24) [Class(aa * bb, n)]
+            end
+          end
+        end
+      end
+
+lemma Class_mul_assoc(n):
+  prove: Op_assoc(Classes(n), Class_mul(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+          6. z in Classes(n) by intro
+          7. all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+            8. u in Classes(n) by intro
+            9. all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+              10. v in Classes(n) by intro
+              11. all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+                12. w in Classes(n) by intro
+                13. all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
+                  14. r in Classes(n) by intro
+                  15. Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by imply_intro
+                    16. Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) by suppose
+                    17. Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) by and_elim_l(16)
+                    18. Is_op(Class_mul(n), x, w, r) by and_elim_r(16)
+                    19. Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) by and_elim_l(17)
+                    20. Is_op(Class_mul(n), y, z, w) by and_elim_r(17)
+                    21. Is_op(Class_mul(n), x, y, u) by and_elim_l(19)
+                    22. Is_op(Class_mul(n), u, z, v) by and_elim_r(19)
+                    23. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+                    24. v = r by some_elim(23)
+                      25. aa in Z && x = Class(aa, n) by witness(23)
+                      26. aa in Z by and_elim_l(25)
+                      27. x = Class(aa, n) by and_elim_r(25)
+                      28. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+                      29. v = r by some_elim(28)
+                        30. bb in Z && y = Class(bb, n) by witness(28)
+                        31. bb in Z by and_elim_l(30)
+                        32. y = Class(bb, n) by and_elim_r(30)
+                        33. some a in Z: z = Class(a, n) by Classes_rep(x0 = z, p = n, 6)
+                        34. v = r by some_elim(33)
+                          35. cc in Z && z = Class(cc, n) by witness(33)
+                          36. cc in Z by and_elim_l(35)
+                          37. z = Class(cc, n) by and_elim_r(35)
+                          38. u = Class(aa * bb, n) by Class_mul_agrees(p = n, aa = aa, bb = bb, xx = x, yy = y, ww = u, 27, 32, 21)
+                          39. v = Class((aa * bb) * cc, n) by Class_mul_agrees(p = n, aa = aa * bb, bb = cc, xx = u, yy = z, ww = v, 38, 37, 22)
+                          40. w = Class(bb * cc, n) by Class_mul_agrees(p = n, aa = bb, bb = cc, xx = y, yy = z, ww = w, 32, 37, 20)
+                          41. r = Class(aa * (bb * cc), n) by Class_mul_agrees(p = n, aa = aa, bb = bb * cc, xx = x, yy = w, ww = r, 27, 40, 18)
+                          42. (aa * bb) * cc = aa * (bb * cc) by ring
+                          43. Class((aa * bb) * cc, n) = Class(aa * (bb * cc), n) by Class_cong_of_eq(aa = (aa * bb) * cc, bb = aa * (bb * cc), n0 = n, 42)
+                          44. v = Class(aa * (bb * cc), n) by eq_subst(43, 39)
+                          45. v = r by eq_subst(41, 44)
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Class_mul_identity(n):
+  prove: Op_identity(Classes(n), Class_mul(n), Class(1, n))
+  proof:
+    1. all x in Classes(n): Is_op(Class_mul(n), Class(1, n), x, x) && Is_op(Class_mul(n), x, Class(1, n), x) by all_intro
+      2. x in Classes(n) by intro
+      3. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+      4. Is_op(Class_mul(n), Class(1, n), x, x) && Is_op(Class_mul(n), x, Class(1, n), x) by some_elim(3)
+        5. aa in Z && x = Class(aa, n) by witness(3)
+        6. aa in Z by and_elim_l(5)
+        7. x = Class(aa, n) by and_elim_r(5)
+        8. 1 * aa = aa by ring
+        9. Class(1 * aa, n) = Class(aa, n) by Class_cong_of_eq(aa = 1 * aa, bb = aa, n0 = n, 8)
+        10. Class(1 * aa, n) = x by eq_subst(7, 9)
+        11. Is_op(Class_mul(n), Class(1, n), Class(aa, n), x) by Is_op_class_mul(p = n, aa = 1, bb = aa, uu = x, 10)
+        12. Is_op(Class_mul(n), Class(1, n), x, x) by eq_subst(7, 11)
+        13. aa * 1 = aa by ring
+        14. Class(aa * 1, n) = Class(aa, n) by Class_cong_of_eq(aa = aa * 1, bb = aa, n0 = n, 13)
+        15. Class(aa * 1, n) = x by eq_subst(7, 14)
+        16. Is_op(Class_mul(n), Class(aa, n), Class(1, n), x) by Is_op_class_mul(p = n, aa = aa, bb = 1, uu = x, 15)
+        17. Is_op(Class_mul(n), x, Class(1, n), x) by eq_subst(7, 16)
+        18. Is_op(Class_mul(n), Class(1, n), x, x) && Is_op(Class_mul(n), x, Class(1, n), x) by and_intro(12, 17)
+        end
+      end
+
+lemma Class_mul_commutative(n):
+  prove: Op_commutative(Classes(n), Class_mul(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): Is_op(Class_mul(n), x, y, z) => Is_op(Class_mul(n), y, x, z) by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): Is_op(Class_mul(n), x, y, z) => Is_op(Class_mul(n), y, x, z) by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): Is_op(Class_mul(n), x, y, z) => Is_op(Class_mul(n), y, x, z) by all_intro
+          6. z in Classes(n) by intro
+          7. Is_op(Class_mul(n), x, y, z) => Is_op(Class_mul(n), y, x, z) by imply_intro
+            8. Is_op(Class_mul(n), x, y, z) by suppose
+            9. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+            10. Is_op(Class_mul(n), y, x, z) by some_elim(9)
+              11. aa in Z && x = Class(aa, n) by witness(9)
+              12. aa in Z by and_elim_l(11)
+              13. x = Class(aa, n) by and_elim_r(11)
+              14. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+              15. Is_op(Class_mul(n), y, x, z) by some_elim(14)
+                16. bb in Z && y = Class(bb, n) by witness(14)
+                17. bb in Z by and_elim_l(16)
+                18. y = Class(bb, n) by and_elim_r(16)
+                19. z = Class(aa * bb, n) by Class_mul_agrees(p = n, aa = aa, bb = bb, xx = x, yy = y, ww = z, 13, 18, 8)
+                20. bb * aa = aa * bb by ring
+                21. Class(bb * aa, n) = Class(aa * bb, n) by Class_cong_of_eq(aa = bb * aa, bb = aa * bb, n0 = n, 20)
+                22. Class(bb * aa, n) = z by eq_subst(19, 21)
+                23. Is_op(Class_mul(n), Class(bb, n), Class(aa, n), z) by Is_op_class_mul(p = n, aa = bb, bb = aa, uu = z, 22)
+                24. Is_op(Class_mul(n), y, Class(aa, n), z) by eq_subst(18, 23)
+                25. Is_op(Class_mul(n), y, x, z) by eq_subst(13, 24)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Class_distributive_left(n):
+  prove: Op_distributive_left(Classes(n), Class_add(n), Class_mul(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+          6. z in Classes(n) by intro
+          7. all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+            8. u in Classes(n) by intro
+            9. all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+              10. v in Classes(n) by intro
+              11. all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                12. w in Classes(n) by intro
+                13. all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                  14. r in Classes(n) by intro
+                  15. all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                    16. s in Classes(n) by intro
+                    17. Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by imply_intro
+                      18. Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) by suppose
+                      19. Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) by and_elim_l(18)
+                      20. Is_op(Class_add(n), w, r, s) by and_elim_r(18)
+                      21. Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) by and_elim_l(19)
+                      22. Is_op(Class_mul(n), x, z, r) by and_elim_r(19)
+                      23. Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) by and_elim_l(21)
+                      24. Is_op(Class_mul(n), x, y, w) by and_elim_r(21)
+                      25. Is_op(Class_add(n), y, z, u) by and_elim_l(23)
+                      26. Is_op(Class_mul(n), x, u, v) by and_elim_r(23)
+                      27. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+                      28. v = s by some_elim(27)
+                        29. aa in Z && x = Class(aa, n) by witness(27)
+                        30. aa in Z by and_elim_l(29)
+                        31. x = Class(aa, n) by and_elim_r(29)
+                        32. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+                        33. v = s by some_elim(32)
+                          34. bb in Z && y = Class(bb, n) by witness(32)
+                          35. bb in Z by and_elim_l(34)
+                          36. y = Class(bb, n) by and_elim_r(34)
+                          37. some a in Z: z = Class(a, n) by Classes_rep(x0 = z, p = n, 6)
+                          38. v = s by some_elim(37)
+                            39. cc in Z && z = Class(cc, n) by witness(37)
+                            40. cc in Z by and_elim_l(39)
+                            41. z = Class(cc, n) by and_elim_r(39)
+                            42. u = Class(bb + cc, n) by Class_add_agrees(n = n, aa = bb, bb = cc, xx = y, yy = z, ww = u, 36, 41, 25)
+                            43. v = Class(aa * (bb + cc), n) by Class_mul_agrees(p = n, aa = aa, bb = bb + cc, xx = x, yy = u, ww = v, 31, 42, 26)
+                            44. w = Class(aa * bb, n) by Class_mul_agrees(p = n, aa = aa, bb = bb, xx = x, yy = y, ww = w, 31, 36, 24)
+                            45. r = Class(aa * cc, n) by Class_mul_agrees(p = n, aa = aa, bb = cc, xx = x, yy = z, ww = r, 31, 41, 22)
+                            46. s = Class(aa * bb + aa * cc, n) by Class_add_agrees(n = n, aa = aa * bb, bb = aa * cc, xx = w, yy = r, ww = s, 44, 45, 20)
+                            47. aa * (bb + cc) = aa * bb + aa * cc by ring
+                            48. Class(aa * (bb + cc), n) = Class(aa * bb + aa * cc, n) by Class_cong_of_eq(aa = aa * (bb + cc), bb = aa * bb + aa * cc, n0 = n, 47)
+                            49. v = Class(aa * bb + aa * cc, n) by eq_subst(48, 43)
+                            50. v = s by eq_subst(46, 49)
+                            end
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Class_distributive_right(n):
+  prove: Op_distributive_right(Classes(n), Class_add(n), Class_mul(n))
+  proof:
+    1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+      2. x in Classes(n) by intro
+      3. all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+        4. y in Classes(n) by intro
+        5. all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+          6. z in Classes(n) by intro
+          7. all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+            8. u in Classes(n) by intro
+            9. all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+              10. v in Classes(n) by intro
+              11. all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                12. w in Classes(n) by intro
+                13. all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                  14. r in Classes(n) by intro
+                  15. all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
+                    16. s in Classes(n) by intro
+                    17. Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by imply_intro
+                      18. Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) by suppose
+                      19. Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) by and_elim_l(18)
+                      20. Is_op(Class_add(n), w, r, s) by and_elim_r(18)
+                      21. Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) by and_elim_l(19)
+                      22. Is_op(Class_mul(n), y, z, r) by and_elim_r(19)
+                      23. Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) by and_elim_l(21)
+                      24. Is_op(Class_mul(n), x, z, w) by and_elim_r(21)
+                      25. Is_op(Class_add(n), x, y, u) by and_elim_l(23)
+                      26. Is_op(Class_mul(n), u, z, v) by and_elim_r(23)
+                      27. some a in Z: x = Class(a, n) by Classes_rep(x0 = x, p = n, 2)
+                      28. v = s by some_elim(27)
+                        29. aa in Z && x = Class(aa, n) by witness(27)
+                        30. aa in Z by and_elim_l(29)
+                        31. x = Class(aa, n) by and_elim_r(29)
+                        32. some a in Z: y = Class(a, n) by Classes_rep(x0 = y, p = n, 4)
+                        33. v = s by some_elim(32)
+                          34. bb in Z && y = Class(bb, n) by witness(32)
+                          35. bb in Z by and_elim_l(34)
+                          36. y = Class(bb, n) by and_elim_r(34)
+                          37. some a in Z: z = Class(a, n) by Classes_rep(x0 = z, p = n, 6)
+                          38. v = s by some_elim(37)
+                            39. cc in Z && z = Class(cc, n) by witness(37)
+                            40. cc in Z by and_elim_l(39)
+                            41. z = Class(cc, n) by and_elim_r(39)
+                            42. u = Class(aa + bb, n) by Class_add_agrees(n = n, aa = aa, bb = bb, xx = x, yy = y, ww = u, 31, 36, 25)
+                            43. v = Class((aa + bb) * cc, n) by Class_mul_agrees(p = n, aa = aa + bb, bb = cc, xx = u, yy = z, ww = v, 42, 41, 26)
+                            44. w = Class(aa * cc, n) by Class_mul_agrees(p = n, aa = aa, bb = cc, xx = x, yy = z, ww = w, 31, 41, 24)
+                            45. r = Class(bb * cc, n) by Class_mul_agrees(p = n, aa = bb, bb = cc, xx = y, yy = z, ww = r, 36, 41, 22)
+                            46. s = Class(aa * cc + bb * cc, n) by Class_add_agrees(n = n, aa = aa * cc, bb = bb * cc, xx = w, yy = r, ww = s, 44, 45, 20)
+                            47. (aa + bb) * cc = aa * cc + bb * cc by ring
+                            48. Class((aa + bb) * cc, n) = Class(aa * cc + bb * cc, n) by Class_cong_of_eq(aa = (aa + bb) * cc, bb = aa * cc + bb * cc, n0 = n, 47)
+                            49. v = Class(aa * cc + bb * cc, n) by eq_subst(48, 43)
+                            50. v = s by eq_subst(46, 49)
+                            end
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Classes_ring(n):
+  prove: Ring_on(Classes(n), Class_add(n), Class_mul(n), Class(0, n), Class(1, n))
+  proof:
+    1. Class(0, n) in Classes(n) by Class_in_classes(aa = 0, n0 = n)
+    2. Op_total(Classes(n), Class_add(n)) by Class_add_total(n = n)
+    3. Op_assoc(Classes(n), Class_add(n)) by Class_add_assoc(n = n)
+    4. Op_identity(Classes(n), Class_add(n), Class(0, n)) by Class_add_identity(n = n)
+    5. Op_inverse(Classes(n), Class_add(n), Class(0, n)) by Class_add_inverse(n = n)
+    6. Op_commutative(Classes(n), Class_add(n)) by Class_add_commutative(n = n)
+    7. Class(0, n) in Classes(n) && Op_total(Classes(n), Class_add(n)) by and_intro(1, 2)
+    8. (Class(0, n) in Classes(n) && Op_total(Classes(n), Class_add(n))) && Op_assoc(Classes(n), Class_add(n)) by and_intro(7, 3)
+    9. ((Class(0, n) in Classes(n) && Op_total(Classes(n), Class_add(n))) && Op_assoc(Classes(n), Class_add(n))) && Op_identity(Classes(n), Class_add(n), Class(0, n)) by and_intro(8, 4)
+    10. (((Class(0, n) in Classes(n) && Op_total(Classes(n), Class_add(n))) && Op_assoc(Classes(n), Class_add(n))) && Op_identity(Classes(n), Class_add(n), Class(0, n))) && Op_inverse(Classes(n), Class_add(n), Class(0, n)) by and_intro(9, 5)
+    11. Group_on(Classes(n), Class_add(n), Class(0, n)) by hypothesis(10)
+    12. Group_on(Classes(n), Class_add(n), Class(0, n)) && Op_commutative(Classes(n), Class_add(n)) by and_intro(11, 6)
+    13. AbelianGroup_on(Classes(n), Class_add(n), Class(0, n)) by hypothesis(12)
+    14. Op_total(Classes(n), Class_mul(n)) by Class_mul_total(n = n)
+    15. Op_assoc(Classes(n), Class_mul(n)) by Class_mul_assoc(n = n)
+    16. Op_identity(Classes(n), Class_mul(n), Class(1, n)) by Class_mul_identity(n = n)
+    17. AbelianGroup_on(Classes(n), Class_add(n), Class(0, n)) && Op_total(Classes(n), Class_mul(n)) by and_intro(13, 14)
+    18. (AbelianGroup_on(Classes(n), Class_add(n), Class(0, n)) && Op_total(Classes(n), Class_mul(n))) && Op_assoc(Classes(n), Class_mul(n)) by and_intro(17, 15)
+    19. ((AbelianGroup_on(Classes(n), Class_add(n), Class(0, n)) && Op_total(Classes(n), Class_mul(n))) && Op_assoc(Classes(n), Class_mul(n))) && Op_identity(Classes(n), Class_mul(n), Class(1, n)) by and_intro(18, 16)
+    20. Op_distributive_left(Classes(n), Class_add(n), Class_mul(n)) by Class_distributive_left(n = n)
+    21. Op_distributive_right(Classes(n), Class_add(n), Class_mul(n)) by Class_distributive_right(n = n)
+    22. Op_distributive_left(Classes(n), Class_add(n), Class_mul(n)) && Op_distributive_right(Classes(n), Class_add(n), Class_mul(n)) by and_intro(20, 21)
+    23. (((AbelianGroup_on(Classes(n), Class_add(n), Class(0, n)) && Op_total(Classes(n), Class_mul(n))) && Op_assoc(Classes(n), Class_mul(n))) && Op_identity(Classes(n), Class_mul(n), Class(1, n))) && (Op_distributive_left(Classes(n), Class_add(n), Class_mul(n)) && Op_distributive_right(Classes(n), Class_add(n), Class_mul(n))) by and_intro(19, 22)
+    24. Ring_on(Classes(n), Class_add(n), Class_mul(n), Class(0, n), Class(1, n)) by hypothesis(23)

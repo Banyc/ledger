@@ -2,6 +2,7 @@ mod group;
 mod coset;
 mod ring;
 mod ring_basic;
+mod ring_examples;
 mod finite;
 mod cyclic;
 mod power;
