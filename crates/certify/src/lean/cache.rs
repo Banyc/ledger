@@ -80,8 +80,8 @@ fn oleans(
 }
 
 /// The key of one module: the identity, the module's Lean name, its source bytes, and the keys of
-/// the emitted modules it imports, in import order. An entry is reused exactly when compiling the
-/// module again would write the same bytes.
+/// the emitted modules it imports, in import order. While none of them moves, compiling the module
+/// again writes the olean the entry holds.
 pub(crate) fn key(identity: &str, name: &str, source: &[u8], imports: &[&str]) -> String {
     let mut fields = Fields::new();
     fields.push(identity);
@@ -365,9 +365,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base.directory);
     }
 
-    /// The identity names what a pin supplies by content and not by the path it sits at: two checkouts
-    /// of one pin share their entries, which is why `std/` is compiled once per pin and not once per
-    /// workspace.
+    /// The identity names what a pin supplies by content and not by the path it sits at: a pin
+    /// provisioned at another path asks for the keys the first one wrote.
     #[test]
     fn one_pin_at_two_paths_is_one_identity() {
         let one = pin("path-one", TOOLCHAIN, MATHLIB);
