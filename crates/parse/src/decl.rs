@@ -150,15 +150,9 @@ pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
     if keyword(input, "Set").is_ok() {
         return Ok(SortName::Set(Box::new(sort_name(input)?)));
     }
-    for (word, sort) in [
-        ("Int", SortName::Int),
-        ("Rat", SortName::Rat),
-        ("Real", SortName::Real),
-        ("Complex", SortName::Complex),
-        ("Any", SortName::Any),
-    ] {
-        if keyword(input, word).is_ok() {
-            return Ok(sort);
+    for row in ast::sort::ROWS.iter() {
+        if keyword(input, row.name).is_ok() {
+            return Ok(row.sort.clone());
         }
     }
     Ok(SortName::Opaque(ident(input)?))

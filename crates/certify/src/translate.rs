@@ -350,11 +350,10 @@ impl<'a> Ctx<'a> {
     /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
     pub fn sort(&mut self, sort: &Sort) -> Result<String, String> {
         Ok(match self.sorts.find(sort) {
-            Sort::Int => "ℤ".to_owned(),
-            Sort::Rat => "ℚ".to_owned(),
-            Sort::Real => "ℝ".to_owned(),
-            Sort::Complex => "ℂ".to_owned(),
-            Sort::Any => "Any".to_owned(),
+            named @ (Sort::Int | Sort::Rat | Sort::Real | Sort::Complex | Sort::Any) => {
+                let row = named.row().expect("a named sort is one row");
+                row.lean.to_owned()
+            }
             Sort::Opaque(name) => self.spell(&name),
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
             Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
@@ -891,6 +890,21 @@ mod tests {
             text(&eq(int_literal(3), int_literal(3)), &[]),
             "(3 : ℤ) = (3 : ℤ)"
         );
+    }
+
+    /// A numeral at each row's sort is written at the row's Lean type, so the table and the
+    /// translation spell a sort once.
+    #[test]
+    fn every_row_writes_the_lean_type_it_names() {
+        for row in ast::sort::ROWS.iter().filter(|row| row.rank.is_some()) {
+            let sort = sort_name(&row.sort).expect("a row translates to a sort");
+            assert_eq!(
+                text(&eq(var("x"), int_literal(1)), &[("x", sort)]),
+                format!("x = (1 : {})", row.lean),
+                "{}",
+                row.name
+            );
+        }
     }
 
     #[test]

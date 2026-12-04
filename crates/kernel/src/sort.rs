@@ -2,6 +2,8 @@ use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 
 use ast::Name;
+use ast::SortName;
+use ast::sort::{self, Row};
 
 /// A sort. There is no sort of sorts: `Set` and `Seq` nest, and nothing quantifies over the stack.
 /// `Rat` is exact, `Complex` is not ordered, `Real` is opaque, `Opaque` is a declarable carrier.
@@ -20,6 +22,20 @@ pub enum Sort {
 }
 
 impl Sort {
+    /// The row the sort is, for the five a built-in word names, and `None` for a family, a carrier or
+    /// an unsolved sort, whose facts are their element's or their declaration's.
+    pub fn row(&self) -> Option<Row> {
+        let name = match self {
+            Sort::Int => SortName::Int,
+            Sort::Rat => SortName::Rat,
+            Sort::Real => SortName::Real,
+            Sort::Complex => SortName::Complex,
+            Sort::Any => SortName::Any,
+            Sort::Set(_) | Sort::Seq(_) | Sort::Opaque(_) | Sort::Var(_) => return None,
+        };
+        sort::row(&name)
+    }
+
     /// Whether `Real` is this sort or a sort it is built from: what no decision procedure reads.
     pub fn has_real(&self) -> bool {
         match self {
@@ -33,17 +49,11 @@ impl Sort {
 
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
-        match self {
-            Sort::Int => Some(0),
-            Sort::Rat => Some(1),
-            Sort::Real => Some(2),
-            Sort::Complex => Some(3),
-            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Seq(_) | Sort::Var(_) => None,
-        }
+        self.row().and_then(|row| row.rank)
     }
 
-    /// The wider of two number sorts, embedding the narrower: `Int < Rat < Real < Complex`. `None`
-    /// unless both are numbers, so a caller that must not embed keeps unifying instead.
+    /// The wider of two number sorts, embedding the narrower: the one tower the rows' ranks name.
+    /// `None` unless both are numbers, so a caller that must not embed keeps unifying instead.
     fn wider(&self, other: &Sort) -> Option<Sort> {
         if self.at_most(other) {
             Some(other.clone())
@@ -67,11 +77,9 @@ impl Sort {
 impl Display for Sort {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Sort::Int => write!(f, "Int"),
-            Sort::Rat => write!(f, "Rat"),
-            Sort::Real => write!(f, "Real"),
-            Sort::Complex => write!(f, "Complex"),
-            Sort::Any => write!(f, "Any"),
+            Sort::Int | Sort::Rat | Sort::Real | Sort::Complex | Sort::Any => {
+                f.pad(self.row().expect("a named sort is one row").name)
+            }
             Sort::Opaque(name) => write!(f, "{name}"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Seq(inner) => write!(f, "Seq<{inner}>"),
@@ -191,13 +199,8 @@ impl Sorts {
                 *self.slot(index as usize) = Some(other);
                 Ok(())
             }
-            (Sort::Int, Sort::Int) => Ok(()),
-            (Sort::Rat, Sort::Rat) => Ok(()),
-            (Sort::Real, Sort::Real) => Ok(()),
-            (Sort::Complex, Sort::Complex) => Ok(()),
-            (Sort::Any, Sort::Any) => Ok(()),
-            (Sort::Opaque(a), Sort::Opaque(b)) if a == b => Ok(()),
             (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.unify(&a, &b),
+            (a, b) if a == b => Ok(()),
             (a, b) => Err(format!("{a} is not {b}")),
         }
     }
@@ -215,8 +218,8 @@ impl Sorts {
         Ok(self.find(&left))
     }
 
-    /// Force `sort` to be a number: `Int`, `Rat`, `Real`, or `Complex`. `<` asks for the ordered
-    /// ones, and an unsolved sort becomes `Int`, so a bare parameter keeps the sort it always had.
+    /// Force `sort` to be a number: a row with a rank. `<` asks for the ordered ones, and an unsolved
+    /// sort becomes `Int`, so a bare parameter keeps the sort it always had.
     pub fn numeric(&mut self, sort: &Sort, ordered: bool) -> Result<(), String> {
         let found = self.find(sort);
         match found {
@@ -224,11 +227,14 @@ impl Sorts {
                 *self.slot(index as usize) = Some(Sort::Int);
                 Ok(())
             }
-            Sort::Int | Sort::Rat | Sort::Real => Ok(()),
-            Sort::Complex if ordered => Err("Complex is not ordered".to_owned()),
-            Sort::Complex => Ok(()),
-            Sort::Any | Sort::Opaque(_) | Sort::Set(_) | Sort::Seq(_) => {
-                Err(format!("{found} is not a number"))
+            found => {
+                let Some(row) = found.row().filter(|row| row.rank.is_some()) else {
+                    return Err(format!("{found} is not a number"));
+                };
+                if ordered && !row.ordered {
+                    return Err(format!("{found} is not ordered"));
+                }
+                Ok(())
             }
         }
     }

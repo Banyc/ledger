@@ -49,11 +49,10 @@ pub enum SortName {
 impl Display for SortName {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            SortName::Int => f.pad("Int"),
-            SortName::Rat => f.pad("Rat"),
-            SortName::Real => f.pad("Real"),
-            SortName::Complex => f.pad("Complex"),
-            SortName::Any => f.pad("Any"),
+            SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+                let row = crate::sort::row(self).expect("a named sort is one row");
+                f.pad(row.name)
+            }
             SortName::Seq(inner) => write!(f, "Seq {inner}"),
             SortName::Set(inner) => write!(f, "Set {inner}"),
             SortName::Opaque(name) => f.pad(name),

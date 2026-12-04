@@ -49,6 +49,12 @@ constructor:
 | `Seq T` | a finite sequence whose elements have sort `T` |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
+The five sorts a built-in word names are one row each in `ast::sort::ROWS`: the spelling this table
+uses, the Lean type `certify` emits, the rank on the tower and whether `<` orders the sort. The
+printer, the rank, the ordered check, the parser and the emitter all read that row, and
+`crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T` and `?n` are no row: an
+element sort or a declaration names their facts.
+
 `Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
 into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
 
@@ -892,6 +898,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
+| `crates/cli/tests/sorts.rs` | §2.1's sort table, against `ast::sort::ROWS` | the table's sorts are the rows and the four derived ones, and its ordering wording is the row's `ordered` |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file, a root named without a directory | exit `0`, then `1`, then `1`, then `0` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
 | `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
