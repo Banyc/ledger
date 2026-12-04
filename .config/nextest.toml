@@ -5,7 +5,7 @@
 # quick. `--profile certify` is the other half: it selects them, runs four at a time, and does
 # not stop at the first failure.
 #
-#   cargo nextest run                                  # fast: 349 tests, no Lean
+#   cargo nextest run                                  # fast: 350 tests, no Lean
 #   LEDGER_LEAN="$PWD/crates/certify/lean" \
 #     cargo nextest run --profile certify --run-ignored only   # 26 tests, all Lean
 #

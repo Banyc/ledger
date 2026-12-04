@@ -5,6 +5,7 @@
 mod cache;
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -168,8 +169,8 @@ struct Oleans {
 }
 
 /// The prefix a run's directory and its lock share: `.run-<pid>-<n>` and `.run-<pid>-<n>.lock`, named
-/// for the process and the run within it, and claimed by creating the lock, so two runs of one process
-/// take two directories.
+/// for the process and the run within it, and claimed by creating the lock and then holding it, so two
+/// runs of one process take two directories.
 const RUN: &str = ".run-";
 
 impl Oleans {
@@ -181,8 +182,9 @@ impl Oleans {
             .map_err(|error| Failure::Unreadable(format!("{}: {error}", cache.display())))?;
         sweep(cache);
         for run in 0.. {
-            let lock = cache.join(format!("{RUN}{}-{run}.lock", std::process::id()));
-            let held = match std::fs::OpenOptions::new()
+            let token = format!("{}-{run}", std::process::id());
+            let lock = cache.join(format!("{RUN}{token}.lock"));
+            let mut held = match std::fs::OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(&lock)
@@ -193,9 +195,13 @@ impl Oleans {
                     return Err(Failure::Unreadable(format!("{}: {error}", lock.display())));
                 }
             };
-            held.lock()
+            held.write_all(token.as_bytes())
+                .and_then(|()| held.lock())
                 .map_err(|error| Failure::Unreadable(format!("{}: {error}", lock.display())))?;
-            let directory = cache.join(format!("{RUN}{}-{run}", std::process::id()));
+            if !owns(&lock, &token) {
+                continue;
+            }
+            let directory = cache.join(format!("{RUN}{token}"));
             std::fs::create_dir_all(&directory).map_err(|error| {
                 Failure::Unreadable(format!("{}: {error}", directory.display()))
             })?;
@@ -230,8 +236,10 @@ impl Oleans {
 impl Drop for Oleans {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
-        let _ = self.held.unlock();
+        // The file goes while this still holds it: unlocked first, the freed path could be another
+        // run's lock by the time the removal lands, and the removal would delete that run's.
         let _ = std::fs::remove_file(&self.lock);
+        let _ = self.held.unlock();
     }
 }
 
@@ -260,6 +268,13 @@ fn sweep(cache: &Path) {
         let _ = std::fs::remove_dir_all(cache.join(format!("{RUN}{tag}")));
         let _ = std::fs::remove_file(entry.path());
     }
+}
+
+/// Whether the lock this run wrote `token` into is the file `path` names: a sweep can take the lock
+/// between the create and the lock and leave the name to the next run, and a run that went on would
+/// then share a directory with it.
+fn owns(path: &Path, token: &str) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|found| found == token)
 }
 
 /// The artefact directory `lean_root` adds to the run's search path, when it adds one: a tree the
@@ -740,6 +755,40 @@ mod tests {
             2,
             "only the live run is left"
         );
+        drop(held);
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+
+    /// A run holds its lock by the file its path names: a sweep that takes the lock between the create
+    /// and the lock leaves the name to the next run of the process, so a run that went on would write
+    /// its temporaries into that run's directory.
+    #[test]
+    fn a_run_owns_the_lock_it_wrote_its_token_into() {
+        let cache = std::env::temp_dir().join(format!("ledger-certify-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&cache);
+        std::fs::create_dir_all(&cache).expect("a cache");
+        let lock = cache.join(format!("{RUN}7-0.lock"));
+        let token = format!("{}-7", std::process::id());
+        let mut held = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&lock)
+            .expect("a lock");
+        held.write_all(token.as_bytes()).expect("a token");
+        held.lock().expect("a lock");
+        assert!(owns(&lock, &token), "the path names the lock the run wrote");
+        std::fs::remove_file(&lock).expect("a swept lock");
+        assert!(!owns(&lock, &token), "a swept lock's path is no run's");
+        let other = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&lock)
+            .expect("another run's lock");
+        assert!(
+            !owns(&lock, &token),
+            "the name a sweep freed is another run's, however much of it that run has written"
+        );
+        drop(other);
         drop(held);
         let _ = std::fs::remove_dir_all(&cache);
     }
