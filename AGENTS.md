@@ -14,7 +14,8 @@
   `cargo nextest run` selects no Lean test, and `--profile certify`
   selects only those. Run the gate as
   `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`.
-  Do not mix the two: the `certify` profile runs one Lean test at a time on purpose.
+  Do not mix the two: the `certify` profile runs four Lean tests at a time, and the default
+  profile's timeout is for tests that run no Lean at all.
 - **Run the Lean release gate only when the change can move it.** It re-emits `std/` and re-runs
   Lean, which takes minutes per pass, so a docs change, a Rust change to a non-`certify` crate, or a
   `std/` edit that touches no `source: lean:` clause and no `from:` primitive does not need it. The

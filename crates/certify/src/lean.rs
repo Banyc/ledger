@@ -1,5 +1,8 @@
 //! The Lean runner: it reads the pin files, calls Lean on the emitted tree, and maps Lean's position
-//! back to the `.ledger` file, line and step that wrote it.
+//! back to the `.ledger` file, line and step that wrote it. A module whose olean the pin's cache
+//! already holds, under the key of its own source and every module it imports, is not compiled.
+
+mod cache;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,13 +53,18 @@ pub struct Pin {
     pub mathlib: String,
 }
 
+impl Pins {
+    fn pin(&self) -> Pin {
+        Pin {
+            toolchain: self.toolchain.clone(),
+            mathlib: self.mathlib.clone(),
+        }
+    }
+}
+
 /// Read the three pin files, so the counts a reader sees name the Lean and Mathlib they belong to.
 pub fn pin() -> Result<Pin, Failure> {
-    let pins = read_pins()?;
-    Ok(Pin {
-        toolchain: pins.toolchain,
-        mathlib: pins.mathlib,
-    })
+    Ok(read_pins()?.pin())
 }
 
 /// Run Lean over the emitted tree, in the directory `LEDGER_LEAN` names or the default pin.
@@ -75,7 +83,13 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
 
     let lean = lean_binary(environment);
     let base = environment_lean_path(environment);
-    let oleans = Oleans::new(&root);
+    let identity = cache::identity(&pins.pin(), added(lean_root, &base).as_deref());
+    let cache = cache::directory(environment);
+    let names = names(&root, &modules);
+    let imports = imports(&modules);
+    let entries = entries(&identity, &cache, &modules, &names, &imports)?;
+    let oleans = Oleans::new(&cache)?;
+
     let mut search: Vec<PathBuf> = vec![oleans.0.clone(), root.clone()];
     if let Some(tree) = lean_root {
         search.push(tree.join(ARTEFACTS));
@@ -86,72 +100,87 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let lean_path = std::env::join_paths(search)
         .map_err(|error| Failure::Unreadable(format!("LEAN_PATH: {error}")))?;
 
-    let names = names(&root, &modules);
-    let imports = imports(&modules);
-    for index in order(&names, &imports) {
-        let module = &modules[index];
-        let relative = module
-            .strip_prefix(&root)
-            .unwrap_or(module)
-            .with_extension("olean");
-        let target = oleans.0.join(relative);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
+    let scratch = cache.join(cache::SCRATCH);
+    let mut stats = Stats::new();
+    for entry in &entries {
+        if entry.reused {
+            stats.reused += 1;
+        } else {
+            std::fs::create_dir_all(&scratch)
+                .map_err(|error| Failure::Unreadable(format!("{}: {error}", scratch.display())))?;
+            let temporary = scratch.join(format!("{}-{}.olean", std::process::id(), entry.key));
+            let output = Command::new(&lean)
+                .current_dir(environment)
+                .env("LEAN_PATH", &lean_path)
+                .arg("-R")
+                .arg(&root)
+                .arg("-o")
+                .arg(&temporary)
+                .arg(&entry.module)
+                .output()
+                .map_err(|error| Failure::Unreadable(format!("{}: {error}", lean.display())))?;
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let errors = messages(&stdout, &stderr);
+            if !errors.is_empty() {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(Failure::Refused(
+                    errors
+                        .into_iter()
+                        .map(|error| site(&error, &markers))
+                        .collect(),
+                ));
+            }
+            if !output.status.success() {
+                let _ = std::fs::remove_file(&temporary);
+                let text = format!("{stdout}{stderr}");
+                return Err(Failure::Refused(vec![Refusal {
+                    site: Site {
+                        unit: "Lean".to_owned(),
+                        path: Vec::new(),
+                    },
+                    reason: if text.trim().is_empty() {
+                        format!("Lean exited with {}", output.status)
+                    } else {
+                        text.trim().to_owned()
+                    },
+                }]));
+            }
+            std::fs::rename(&temporary, &entry.olean).map_err(|error| {
+                Failure::Unreadable(format!("{}: {error}", entry.olean.display()))
+            })?;
+            stats.compiled += 1;
         }
-        let output = Command::new(&lean)
-            .current_dir(environment)
-            .env("LEAN_PATH", &lean_path)
-            .arg("-R")
-            .arg(&root)
-            .arg("-o")
-            .arg(&target)
-            .arg(module)
-            .output()
-            .map_err(|error| Failure::Unreadable(format!("{}: {error}", lean.display())))?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let errors = messages(&stdout, &stderr);
-        if !errors.is_empty() {
-            return Err(Failure::Refused(
-                errors
-                    .into_iter()
-                    .map(|error| site(&error, &markers))
-                    .collect(),
-            ));
-        }
-        if !output.status.success() {
-            let text = format!("{stdout}{stderr}");
-            return Err(Failure::Refused(vec![Refusal {
-                site: Site {
-                    unit: "Lean".to_owned(),
-                    path: Vec::new(),
-                },
-                reason: if text.trim().is_empty() {
-                    format!("Lean exited with {}", output.status)
-                } else {
-                    text.trim().to_owned()
-                },
-            }]));
-        }
+        oleans.link(&entry.name, &entry.olean)?;
     }
     Ok(())
 }
 
-/// The directory a run writes its `.olean`s into, removed when the run ends, however it ends.
+/// The directory a run's imports resolve in, and why it is one: Lean maps a module to the first
+/// search path entry holding its root package's directory (`Lean/Util/Path.lean`,
+/// `SearchPath.findWithExt`), so one entry per cached olean would let a module claim its siblings'.
 struct Oleans(PathBuf);
 
 impl Oleans {
-    fn new(root: &Path) -> Oleans {
-        let path = std::env::temp_dir().join(format!(
-            "ledger-certify-olean-{}-{}",
-            std::process::id(),
-            root.file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("tree")
-        ));
+    /// Inside the cache, so a link is on its filesystem, and named for the process, so two runs never
+    /// share one.
+    fn new(cache: &Path) -> Result<Oleans, Failure> {
+        let path = cache.join(format!(".run-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        Oleans(path)
+        std::fs::create_dir_all(&path)
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", path.display())))?;
+        Ok(Oleans(path))
+    }
+
+    /// Link one module's olean where the run's imports read it.
+    fn link(&self, name: &str, olean: &Path) -> Result<(), Failure> {
+        let link = cache::olean(&self.0, name);
+        if let Some(parent) = link.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
+        }
+        std::fs::hard_link(olean, &link)
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", link.display())))
     }
 }
 
@@ -159,6 +188,96 @@ impl Drop for Oleans {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// The artefact directory `lean_root` adds to the run's search path, when it adds one: a tree the
+/// pin's own search path already answers, and a directory that is not there, supply no module.
+fn added(lean_root: Option<&Path>, base: &str) -> Option<PathBuf> {
+    let tree = canonical(&lean_root?.join(ARTEFACTS));
+    let searched = std::env::split_paths(base).any(|path| canonical(&path) == tree);
+    (tree.is_dir() && !searched).then_some(tree)
+}
+
+/// The cache outcomes of one run, printed when it ends however it ends, because
+/// `LEDGER_CACHE_STATS=1` is how a test reads `0 compiled` off a second run of one tree.
+struct Stats {
+    compiled: usize,
+    reused: usize,
+    asked: bool,
+}
+
+impl Stats {
+    fn new() -> Stats {
+        Stats {
+            compiled: 0,
+            reused: 0,
+            asked: std::env::var("LEDGER_CACHE_STATS").is_ok_and(|value| value == "1"),
+        }
+    }
+}
+
+impl Drop for Stats {
+    fn drop(&mut self) {
+        if self.asked {
+            eprintln!(
+                "ledger cache: {} compiled, {} reused",
+                self.compiled, self.reused
+            );
+        }
+    }
+}
+
+/// One emitted module's cache entry: the key it was named by, the module it is compiled from and
+/// its Lean name, the olean the key resolves to, and whether that olean is already there.
+struct Entry {
+    key: String,
+    name: String,
+    module: PathBuf,
+    olean: PathBuf,
+    reused: bool,
+}
+
+/// Resolve every emitted module's entry, imports first: a module's key names the keys of the modules
+/// it imports, so a module is reusable only when they are too. A cycle — which Lean refuses — leaves
+/// the import out of the key rather than reading a key that is not computed yet.
+fn entries(
+    identity: &str,
+    cache: &Path,
+    modules: &[PathBuf],
+    names: &BTreeMap<String, usize>,
+    imports: &[Vec<String>],
+) -> Result<Vec<Entry>, Failure> {
+    let mut keys: Vec<Option<String>> = vec![None; modules.len()];
+    let mut reusable = vec![false; modules.len()];
+    let mut found = Vec::new();
+    for (name, index) in order(names, imports) {
+        let module = &modules[index];
+        let source = std::fs::read(module)
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", module.display())))?;
+        let imported: Vec<&str> = imports[index]
+            .iter()
+            .filter_map(|import| names.get(import).and_then(|other| keys[*other].as_deref()))
+            .collect();
+        let key = cache::key(identity, &name, &source, &imported);
+        let olean = cache::olean(&cache.join(&key), &name);
+        if let Some(parent) = olean.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
+        }
+        reusable[index] = olean.is_file()
+            && imports[index]
+                .iter()
+                .all(|import| names.get(import).is_none_or(|other| reusable[*other]));
+        keys[index] = Some(key.clone());
+        found.push(Entry {
+            key,
+            name,
+            module: module.clone(),
+            olean,
+            reused: reusable[index],
+        });
+    }
+    Ok(found)
 }
 
 /// Each emitted file's Lean module name, and where it sits in the report.
@@ -194,14 +313,15 @@ fn imports(modules: &[PathBuf]) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The emitted modules in dependency order, so an imported module's olean exists before it is read.
-fn order(names: &BTreeMap<String, usize>, imports: &[Vec<String>]) -> Vec<usize> {
+/// The emitted modules in dependency order, so an imported module's olean exists before it is read:
+/// each Lean name with where it sits in the report.
+fn order(names: &BTreeMap<String, usize>, imports: &[Vec<String>]) -> Vec<(String, usize)> {
     fn visit(
         name: &str,
         names: &BTreeMap<String, usize>,
         imports: &[Vec<String>],
         state: &mut [u8],
-        out: &mut Vec<usize>,
+        out: &mut Vec<(String, usize)>,
     ) {
         let Some(&index) = names.get(name) else {
             return;
@@ -218,7 +338,7 @@ fn order(names: &BTreeMap<String, usize>, imports: &[Vec<String>]) -> Vec<usize>
             }
         }
         state[index] = 2;
-        out.push(index);
+        out.push((name.to_owned(), index));
     }
 
     let mut state = vec![0; imports.len()];
@@ -521,6 +641,24 @@ mod tests {
         assert!(message.contains(&pins.toolchain), "{message}");
         assert!(message.contains(&pins.mathlib), "{message}");
         let _ = std::fs::remove_dir_all(&pins.directory);
+    }
+
+    /// `lean_root` is an input to a key only when it adds a directory the pin's own search path does
+    /// not have: a tree the pin answers, and one that is not there, supply no module a key omits.
+    #[test]
+    fn a_lean_root_is_an_input_only_when_it_adds_a_directory() {
+        let directory =
+            std::env::temp_dir().join(format!("ledger-certify-added-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let tree = directory.join(ARTEFACTS);
+        std::fs::create_dir_all(&tree).expect("a build");
+        let base = std::env::join_paths([&tree]).expect("a search path");
+        assert_eq!(added(None, ""), None);
+        assert_eq!(added(Some(&directory), &base.to_string_lossy()), None);
+        assert_eq!(added(Some(&directory), ""), Some(canonical(&tree)));
+        std::fs::remove_dir_all(&tree).expect("a build");
+        assert_eq!(added(Some(&directory), ""), None);
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

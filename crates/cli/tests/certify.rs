@@ -388,6 +388,133 @@ fn the_release_set_certifies_twice_with_identical_bytes() {
     }
 }
 
+/// The prelude every emitted file imports, and the tree the cache test certifies: three modules, of
+/// which `main` imports the other two.
+const MODULES: usize = 4;
+
+/// How many modules a run compiled and how many it reused, from the line `LEDGER_CACHE_STATS=1`
+/// prints. `environment` is added to the run's, so a pass can name another pin.
+fn cached(root: &Path, pass: &str, environment: &[(&str, &str)]) -> (usize, usize) {
+    let mut variables = vec![("LEDGER_CACHE_STATS", "1")];
+    variables.extend_from_slice(environment);
+    let (code, text) = run_with(&variables, &["certify", &root.display().to_string()]);
+    assert_eq!(code, 0, "{pass}: {text}");
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix("ledger cache: "))
+        .unwrap_or_else(|| panic!("{pass} prints no `ledger cache` line: {text}"));
+    let (compiled, reused) = line
+        .strip_suffix(" reused")
+        .and_then(|rest| rest.rsplit_once(" compiled, "))
+        .unwrap_or_else(|| panic!("{pass} prints no counts: {line}"));
+    (
+        compiled
+            .parse()
+            .unwrap_or_else(|_| panic!("{pass}: {line}")),
+        reused.parse().unwrap_or_else(|_| panic!("{pass}: {line}")),
+    )
+}
+
+/// The olean cache: a second run of an unchanged tree runs no Lean, a changed file costs its own
+/// module and the modules that import it, and a pin of another identity reuses none of it.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_olean_cache_reuses_what_an_unchanged_tree_compiled() {
+    let scratch = Scratch::new("olean-cache");
+    scratch.write(
+        "tree/main.ledger",
+        "mod leaf;\nmod other;\n\nlemma Main_self:\n  prove: 1 = 1\n  proof:\n    1. 1 = 1 by eq_refl\n",
+    );
+    scratch.write(
+        "tree/leaf.ledger",
+        "lemma Leaf_self:\n  prove: 2 = 2\n  proof:\n    1. 2 = 2 by eq_refl\n",
+    );
+    scratch.write(
+        "tree/other.ledger",
+        "lemma Other_self:\n  prove: 3 = 3\n  proof:\n    1. 3 = 3 by eq_refl\n",
+    );
+    let root = scratch.join("tree");
+
+    let (compiled, reused) = cached(&root, "first", &[]);
+    assert!(
+        compiled > 0,
+        "the first run compiles what the cache holds not"
+    );
+    assert_eq!(
+        compiled + reused,
+        MODULES,
+        "the run accounts for every module"
+    );
+    assert_eq!(
+        cached(&root, "second", &[]),
+        (0, MODULES),
+        "the second run of an unchanged tree compiles nothing"
+    );
+
+    scratch.write(
+        "tree/leaf.ledger",
+        "lemma Leaf_kept:\n  prove: 2 = 2\n  proof:\n    1. 2 = 2 by eq_refl\n",
+    );
+    assert_eq!(
+        cached(&root, "leaf", &[]),
+        (2, MODULES - 2),
+        "a changed module is recompiled with the module that imports it, and nothing else"
+    );
+
+    scratch.write(
+        "tree/main.ledger",
+        "mod leaf;\nmod other;\n\nlemma Main_kept:\n  prove: 1 = 1\n  proof:\n    1. 1 = 1 by eq_refl\n",
+    );
+    assert_eq!(
+        cached(&root, "main", &[]),
+        (1, MODULES - 1),
+        "nothing imports the root module, so it is recompiled alone"
+    );
+
+    let elsewhere = pin_of_another_identity(&scratch);
+    assert_eq!(
+        cached(
+            &root,
+            "elsewhere",
+            &[("LEDGER_LEAN", &elsewhere.display().to_string())]
+        ),
+        (MODULES, 0),
+        "a cache keyed for one pin reuses nothing under another"
+    );
+}
+
+/// A pin of another identity whose build is the real pin's: the test links what `lake env` reads
+/// rather than copying a 7 GiB pin, and names the toolchain by the bare version elan resolves to the
+/// same Lean, so the identity names another string and `check_toolchain` still reads Lean's version.
+fn pin_of_another_identity(scratch: &Scratch) -> PathBuf {
+    let real = certify::lean::pin_directory();
+    let elsewhere = scratch.join("pin");
+    std::fs::create_dir_all(elsewhere.join(".lake")).expect("a pin");
+    let toolchain = std::fs::read_to_string(real.join("lean-toolchain")).expect("a toolchain");
+    let bare = toolchain.trim().rsplit(':').next().expect("a version");
+    assert_ne!(
+        bare,
+        toolchain.trim(),
+        "the pin's toolchain names the version on its own after a colon"
+    );
+    std::fs::write(elsewhere.join("lean-toolchain"), bare).expect("a toolchain");
+    for file in ["lakefile.toml", "lake-manifest.json"] {
+        std::fs::copy(real.join(file), elsewhere.join(file)).expect("a pin file");
+    }
+    for entry in std::fs::read_dir(real.join(".lake")).expect("the pin's build") {
+        let entry = entry.expect("an entry");
+        if entry.file_name() == "ledger-cache" {
+            continue;
+        }
+        std::os::unix::fs::symlink(
+            entry.path(),
+            elsewhere.join(".lake").join(entry.file_name()),
+        )
+        .expect("a build directory");
+    }
+    elsewhere
+}
+
 /// A macro writes both a statement and a set, so a citation's argument may name one where a schema
 /// parameter or a value parameter takes it: the argument is unfolded before its sort is read, as the
 /// replay unfolds the citation, and the emitted line is the unfolded body.

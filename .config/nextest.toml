@@ -2,8 +2,8 @@
 #
 # Every test that shells out to `lean`/`lake` is `#[ignore]`d with a reason naming
 # `LEDGER_LEAN`, so a plain `cargo nextest run` selects none of them and stays offline and
-# quick. `--profile certify` is the other half: it selects them, runs them one at a time,
-# and does not stop at the first failure.
+# quick. `--profile certify` is the other half: it selects them, runs four at a time, and does
+# not stop at the first failure.
 #
 #   cargo nextest run                                  # fast: 337 tests, no Lean
 #   LEDGER_LEAN="$PWD/crates/certify/lean" \
@@ -19,13 +19,16 @@
 slow-timeout = { period = "60s", terminate-after = 3 }
 
 [profile.certify]
-# One Lean run at a time: each shells out to the same pin, and they contend for the CPU,
-# the pin's `.lake`, and (on this host) the disk.
+# Lean's own timeout, an order of magnitude over the slowest module: importing Mathlib takes
+# seconds per module, and a run that hangs is a defect, not a slow test.
 slow-timeout = { period = "900s", terminate-after = 1 }
 fail-fast = false
 
 [test-groups]
-lean = { max-threads = 1 }
+# Four, measured: the 24 Lean tests took 654 s at the default parallelism and 1517 s serialised,
+# so running them one at a time doubled the gate. Not unlimited, because each `lean` that imports
+# Mathlib holds it in memory and this host has 8-16 cores and 13 GiB free.
+lean = { max-threads = 4 }
 
 [[profile.default.overrides]]
 filter = 'binary_id(/certify/)'
