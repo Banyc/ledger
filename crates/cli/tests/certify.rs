@@ -197,10 +197,9 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
     );
 }
 
-/// A predicate parameter is one function at one sort in the emitted Lean, so a lemma that applies
-/// one at two sorts is a shape only `check` accepts: the audit line names both tuples under
-/// `backend: check`, and `certify` refuses the same file naming the two sorts. The mark is the
-/// `backend:` field; a lemma nothing accepted would name `nothing`.
+/// A predicate parameter is one function at one sort in the emitted Lean, so a lemma that applies one
+/// at two sorts is a shape only `check` accepts: the audit names both tuples and `certify` refuses
+/// the file, naming the two sorts.
 #[test]
 fn a_predicate_parameter_at_two_sorts_audits_both_and_refuses_to_certify() {
     let scratch = Scratch::new("two-sorts");
