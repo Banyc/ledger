@@ -4,7 +4,7 @@
 
 mod harness;
 
-use harness::{fixtures, library, run};
+use harness::{Scratch, copy_tree, fixtures, library, run};
 
 fn audit_fixture() -> String {
     fixtures("machinery")
@@ -385,23 +385,18 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
 /// nothing pinned kept; a sort inside a `Set` is the one a later use pinned it to.
 #[test]
 fn the_audit_names_the_sorts_the_surface_does_not_write() {
-    let scratch = std::env::temp_dir().join(format!("ledger-audit-sorts-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir_all(&scratch).expect("a scratch directory");
-    let file = scratch.join("sorts.ledger");
-    std::fs::write(
-        &file,
+    let scratch = Scratch::new("sorts");
+    let file = scratch.write(
+        "sorts.ledger",
         "lemma Schema(P/1):\n  given 1: P(0)\n  prove: P(0)\n  proof:\n    2. P(0) by hypothesis(1)\n\n\
          lemma Two_sorts(P/1):\n  given 1: P(0)\n  given 2: P(1/2)\n  prove: P(1/2)\n  proof:\n    3. P(1/2) by hypothesis(2)\n\n\
          lemma Nullary(P/0):\n  given 1: P\n  prove: P\n  proof:\n    2. P by hypothesis(1)\n\n\
          lemma Unapplied(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n\n\
          lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n\n\
          lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n",
-    )
-    .expect("a file of one lemma per spelling");
+    );
     let path = file.display().to_string();
     let (code, text) = run(&["check", "--audit", &path]);
-    std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
     assert_eq!(code, 0, "{text}");
     assert_eq!(
         text,
@@ -436,18 +431,15 @@ fn retargeting_a_lemma_retargets_the_sort_the_audit_prints() {
     let root = std::path::Path::new(&tree)
         .parent()
         .expect("the library directory");
-    let scratch =
-        std::env::temp_dir().join(format!("ledger-audit-retarget-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
-    copy_library(root, &scratch);
-    let order = scratch.join("int/order.ledger");
+    let scratch = Scratch::new("retarget");
+    copy_tree(root, &scratch.join("library"));
+    let order = scratch.join("library/int/order.ledger");
     let mut source = std::fs::read_to_string(&order).expect("a copied module");
     source.push_str(RETARGETED);
     std::fs::write(&order, source).expect("a retargeted copy");
-    let mutated = scratch.join("main.ledger").display().to_string();
-    let order = scratch.join("int/order.ledger").display().to_string();
+    let mutated = scratch.join("library/main.ledger").display().to_string();
+    let order = order.display().to_string();
     let (code, text) = run(&["check", "--audit", &mutated]);
-    std::fs::remove_dir_all(&scratch).expect("the scratch tree is gone");
     assert_eq!(code, 0, "{text}");
     assert_eq!(
         audited(&text, "Cancel_at_rat"),
@@ -456,24 +448,4 @@ fn retargeting_a_lemma_retargets_the_sort_the_audit_prints() {
              sorts: a: Rat, b: Rat, c: Rat, given: 0/1 < a; 0/1 < b; 0/1 < c"
         )
     );
-}
-
-/// Every `.ledger` under `from` into `to`, so the copy checks as the tree it copied.
-fn copy_library(from: &std::path::Path, to: &std::path::Path) {
-    std::fs::create_dir_all(to).expect("a scratch directory");
-    for entry in std::fs::read_dir(from)
-        .expect("a readable directory")
-        .flatten()
-    {
-        let path = entry.path();
-        let target = to.join(entry.file_name());
-        if path.is_dir() {
-            copy_library(&path, &target);
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension == "ledger")
-        {
-            std::fs::copy(&path, &target).expect("a copied module");
-        }
-    }
 }
