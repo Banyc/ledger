@@ -90,7 +90,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let entries = entries(&identity, &cache, &modules, &names, &imports)?;
     let oleans = Oleans::new(&cache)?;
 
-    let mut search: Vec<PathBuf> = vec![oleans.0.clone(), root.clone()];
+    let mut search: Vec<PathBuf> = vec![oleans.directory.clone(), root.clone()];
     if let Some(tree) = lean_root {
         search.push(tree.join(ARTEFACTS));
     }
@@ -100,15 +100,12 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
     let lean_path = std::env::join_paths(search)
         .map_err(|error| Failure::Unreadable(format!("LEAN_PATH: {error}")))?;
 
-    let scratch = cache.join(cache::SCRATCH);
     let mut stats = Stats::new();
     for entry in &entries {
         if entry.reused {
             stats.reused += 1;
         } else {
-            std::fs::create_dir_all(&scratch)
-                .map_err(|error| Failure::Unreadable(format!("{}: {error}", scratch.display())))?;
-            let temporary = scratch.join(format!("{}-{}.olean", std::process::id(), entry.key));
+            let temporary = oleans.temporary(&entry.key);
             let output = Command::new(&lean)
                 .current_dir(environment)
                 .env("LEAN_PATH", &lean_path)
@@ -164,22 +161,63 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
 /// The directory a run's imports resolve in, and why it is one: Lean maps a module to the first
 /// search path entry holding its root package's directory (`Lean/Util/Path.lean`,
 /// `SearchPath.findWithExt`), so one entry per cached olean would let a module claim its siblings'.
-struct Oleans(PathBuf);
+struct Oleans {
+    directory: PathBuf,
+    lock: PathBuf,
+    held: std::fs::File,
+}
+
+/// The prefix a run's directory and its lock share: `.run-<pid>-<n>` and `.run-<pid>-<n>.lock`, named
+/// for the process and the run within it, and claimed by creating the lock, so two runs of one process
+/// take two directories.
+const RUN: &str = ".run-";
 
 impl Oleans {
-    /// Inside the cache, so a link is on its filesystem, and named for the process, so two runs never
-    /// share one.
+    /// A run's directory inside the cache, so a link and the olean it names are on one filesystem, and a
+    /// lock beside it the kernel releases when the process dies, so a run a kill ended can be told from a
+    /// live one and removed.
     fn new(cache: &Path) -> Result<Oleans, Failure> {
-        let path = cache.join(format!(".run-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path)
-            .map_err(|error| Failure::Unreadable(format!("{}: {error}", path.display())))?;
-        Ok(Oleans(path))
+        std::fs::create_dir_all(cache)
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", cache.display())))?;
+        sweep(cache);
+        for run in 0.. {
+            let lock = cache.join(format!("{RUN}{}-{run}.lock", std::process::id()));
+            let held = match std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&lock)
+            {
+                Ok(held) => held,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(Failure::Unreadable(format!("{}: {error}", lock.display())));
+                }
+            };
+            held.lock()
+                .map_err(|error| Failure::Unreadable(format!("{}: {error}", lock.display())))?;
+            let directory = cache.join(format!("{RUN}{}-{run}", std::process::id()));
+            std::fs::create_dir_all(&directory).map_err(|error| {
+                Failure::Unreadable(format!("{}: {error}", directory.display()))
+            })?;
+            return Ok(Oleans {
+                directory,
+                lock,
+                held,
+            });
+        }
+        unreachable!("a run of this process always finds a free directory")
+    }
+
+    /// Where a compile writes its olean before the run renames it into its entry: inside the run's own
+    /// directory, so a concurrent run reads a whole olean or none of it, and so the sweep that removes a
+    /// killed run removes its half-written oleans too.
+    fn temporary(&self, key: &str) -> PathBuf {
+        self.directory.join(format!("{key}.olean"))
     }
 
     /// Link one module's olean where the run's imports read it.
     fn link(&self, name: &str, olean: &Path) -> Result<(), Failure> {
-        let link = cache::olean(&self.0, name);
+        let link = cache::olean(&self.directory, name);
         if let Some(parent) = link.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
@@ -191,7 +229,36 @@ impl Oleans {
 
 impl Drop for Oleans {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.directory);
+        let _ = self.held.unlock();
+        let _ = std::fs::remove_file(&self.lock);
+    }
+}
+
+/// Remove what a run a kill ended left: a run holds an exclusive lock on the `.lock` beside its
+/// directory for its lifetime, and the kernel drops it however the process dies, so a lock this can take
+/// names a run that is not there. Best effort, which is all it claims.
+fn sweep(cache: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(tag) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(RUN))
+            .and_then(|name| name.strip_suffix(".lock"))
+        else {
+            continue;
+        };
+        let Ok(held) = std::fs::OpenOptions::new().write(true).open(entry.path()) else {
+            continue;
+        };
+        if held.try_lock().is_err() {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(cache.join(format!("{RUN}{tag}")));
+        let _ = std::fs::remove_file(entry.path());
     }
 }
 
@@ -642,6 +709,39 @@ mod tests {
         assert!(message.contains(&pins.toolchain), "{message}");
         assert!(message.contains(&pins.mathlib), "{message}");
         let _ = std::fs::remove_dir_all(&pins.directory);
+    }
+
+    /// A run a kill ended leaves its directory and its lock; the next run removes both, and a live run's
+    /// it leaves alone, because the lock is what tells them apart.
+    #[test]
+    fn a_killed_runs_directory_is_swept_and_a_live_runs_is_kept() {
+        let cache = std::env::temp_dir().join(format!("ledger-certify-run-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&cache);
+        std::fs::create_dir_all(cache.join(".run-1-0")).expect("a killed run");
+        std::fs::write(cache.join(".run-1-0.lock"), b"").expect("a lock");
+        std::fs::create_dir_all(cache.join(".run-2-0")).expect("a live run");
+        let held = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(cache.join(".run-2-0.lock"))
+            .expect("a lock");
+        held.lock().expect("a lock");
+
+        let run = Oleans::new(&cache).expect("a run");
+        assert!(!cache.join(".run-1-0").exists(), "a killed run's directory");
+        assert!(!cache.join(".run-1-0.lock").exists(), "a killed run's lock");
+        assert!(cache.join(".run-2-0").exists(), "a live run's directory");
+        let own = run.directory.clone();
+        drop(run);
+        assert!(!own.exists(), "a run removes its own directory");
+        assert_eq!(
+            std::fs::read_dir(&cache).expect("a cache").count(),
+            2,
+            "only the live run is left"
+        );
+        drop(held);
+        let _ = std::fs::remove_dir_all(&cache);
     }
 
     /// `lean_root` is an input to a key only when it adds a directory the pin's own search path does

@@ -13,10 +13,6 @@ pub(crate) fn directory(pin: &Path) -> PathBuf {
     pin.join(".lake/ledger-cache")
 }
 
-/// Where a compile writes its olean before the run renames it into its entry: a concurrent run then
-/// reads a whole olean or none of it, and a lost race rewrites the same bytes.
-pub(crate) const SCRATCH: &str = ".tmp";
-
 /// What a key names: the toolchain and Mathlib revision `Pins` carries, and the oleans the pin's build
 /// and the artefact tree `lean_root` adds supply, by content. Mathlib's 7 GiB is named by its revision
 /// instead; those two trees are the artefacts a run supplies beside it.
