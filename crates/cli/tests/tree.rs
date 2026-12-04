@@ -87,6 +87,7 @@ fn the_library_tree_checks() {
         "std/algebra/group.ledger: 16 checked",
         "std/algebra/coset.ledger: 31 checked",
         "std/algebra/ring.ledger: 10 checked",
+        "std/algebra/ring_basic.ledger: 39 checked",
         "std/algebra/finite.ledger: 32 checked",
         "std/algebra/cyclic.ledger: 14 checked",
         "std/algebra/power.ledger: 87 checked",
@@ -109,10 +110,6 @@ fn the_library_tree_checks() {
         text.contains("ok   lemma Coset_disjoint_or_equal"),
         "{text}"
     );
-    assert!(
-        text.contains("ok   lemma Left_cosets_partition_on"),
-        "{text}"
-    );
     assert!(text.contains("ok   lemma Image_nth"), "{text}");
     assert!(text.contains("ok   lemma Card_bijection"), "{text}");
     assert!(text.contains("ok   lemma Coset_order"), "{text}");
@@ -125,6 +122,19 @@ fn the_library_tree_checks() {
         text.contains("ok   lemma Subgroup_of_abelian_normal"),
         "{text}"
     );
+    assert!(
+        text.contains("ok   lemma Left_cosets_partition_on"),
+        "{text}"
+    );
+    assert!(
+        text.contains("ok   lemma Field_imp_IntegralDomain"),
+        "{text}"
+    );
+    assert!(
+        text.contains("ok   lemma IntegralDomain_cancel_left"),
+        "{text}"
+    );
+    assert!(text.contains("ok   lemma Ring_zero_mul_right"), "{text}");
     assert!(text.contains("ok   lemma PowSeq_nth"), "{text}");
     assert!(text.contains("ok   lemma Pigeonhole"), "{text}");
     assert!(text.contains("ok   lemma PowG_add"), "{text}");

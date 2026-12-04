@@ -1,0 +1,712 @@
+# The Chapter 3 arithmetic of `Ring_on`: its conjuncts, additive cancellation, `0 * a = 0`, the
+# negation laws, the uniqueness of the additive and multiplicative identities, and the uniqueness
+# of a unit's inverse. The multiplicative statements carry `one in A`, because `Ring_on` states
+# `Op_identity(A, Mul, one)` and not `one in A`: with the identity allowed outside the carrier the
+# field proof fails on a model whose products of carrier elements are all zero.
+#
+# `Eq_or_not` is the excluded middle at one equality: `x = zero` has two names, so it is not an
+# instance of `Excluded_middle`, whose predicate argument takes exactly one free variable.
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::group::Op_commutative;
+use crate::algebra::group::Group_on;
+use crate::algebra::group::AbelianGroup_on;
+use crate::algebra::ring::Ring_on;
+use crate::algebra::ring::CommutativeRing_on;
+use crate::algebra::ring::IntegralDomain_on;
+use crate::algebra::ring::Unit_on;
+use crate::algebra::ring::ZeroDivisor_on;
+use crate::algebra::ring::Field_on;
+use crate::algebra::ring::Op_distributive_left;
+use crate::algebra::ring::Op_distributive_right;
+use crate::algebra::coset::Group_total;
+use crate::algebra::coset::Group_identity_law;
+use crate::algebra::coset::Group_e_in;
+use crate::algebra::coset::Group_inverse_elem;
+use crate::algebra::coset::Op_unique;
+use crate::algebra::coset::Op_assoc_apply;
+use crate::algebra::coset::Group_cancel_left;
+use crate::algebra::coset::Group_cancel_right;
+
+lemma Op_distributive_left_apply(A, Add, Mul, x, y, z, u, v, w, r, s):
+  given 1: Op_distributive_left(A, Add, Mul)
+  given 2: x in A
+  given 3: y in A
+  given 4: z in A
+  given 5: u in A
+  given 6: v in A
+  given 7: w in A
+  given 8: r in A
+  given 9: s in A
+  given 10: Is_op(Add, y, z, u)
+  given 11: Is_op(Mul, x, u, v)
+  given 12: Is_op(Mul, x, y, w)
+  given 13: Is_op(Mul, x, z, r)
+  given 14: Is_op(Add, w, r, s)
+  prove: v = s
+  proof:
+    15. all x in A: all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by hypothesis(1)
+    16. all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(15, 2) [x]
+    17. all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(16, 3) [y]
+    18. all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(17, 4) [z]
+    19. all v in A: all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(18, 5) [u]
+    20. all w in A: all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(19, 6) [v]
+    21. all r in A: all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(20, 7) [w]
+    22. all s in A: Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(21, 8) [r]
+    23. Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) && Is_op(Mul, x, y, w) && Is_op(Mul, x, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(22, 9) [s]
+    24. Is_op(Add, y, z, u) && Is_op(Mul, x, u, v) by and_intro(10, 11)
+    25. (Is_op(Add, y, z, u) && Is_op(Mul, x, u, v)) && Is_op(Mul, x, y, w) by and_intro(24, 12)
+    26. ((Is_op(Add, y, z, u) && Is_op(Mul, x, u, v)) && Is_op(Mul, x, y, w)) && Is_op(Mul, x, z, r) by and_intro(25, 13)
+    27. (((Is_op(Add, y, z, u) && Is_op(Mul, x, u, v)) && Is_op(Mul, x, y, w)) && Is_op(Mul, x, z, r)) && Is_op(Add, w, r, s) by and_intro(26, 14)
+    28. v = s by modus_ponens(27, 23)
+
+lemma Op_distributive_right_apply(A, Add, Mul, x, y, z, u, v, w, r, s):
+  given 1: Op_distributive_right(A, Add, Mul)
+  given 2: x in A
+  given 3: y in A
+  given 4: z in A
+  given 5: u in A
+  given 6: v in A
+  given 7: w in A
+  given 8: r in A
+  given 9: s in A
+  given 10: Is_op(Add, x, y, u)
+  given 11: Is_op(Mul, u, z, v)
+  given 12: Is_op(Mul, x, z, w)
+  given 13: Is_op(Mul, y, z, r)
+  given 14: Is_op(Add, w, r, s)
+  prove: v = s
+  proof:
+    15. all x in A: all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by hypothesis(1)
+    16. all y in A: all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(15, 2) [x]
+    17. all z in A: all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(16, 3) [y]
+    18. all u in A: all v in A: all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(17, 4) [z]
+    19. all v in A: all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(18, 5) [u]
+    20. all w in A: all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(19, 6) [v]
+    21. all r in A: all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(20, 7) [w]
+    22. all s in A: Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(21, 8) [r]
+    23. Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) && Is_op(Mul, x, z, w) && Is_op(Mul, y, z, r) && Is_op(Add, w, r, s) => v = s by all_elim(22, 9) [s]
+    24. Is_op(Add, x, y, u) && Is_op(Mul, u, z, v) by and_intro(10, 11)
+    25. (Is_op(Add, x, y, u) && Is_op(Mul, u, z, v)) && Is_op(Mul, x, z, w) by and_intro(24, 12)
+    26. ((Is_op(Add, x, y, u) && Is_op(Mul, u, z, v)) && Is_op(Mul, x, z, w)) && Is_op(Mul, y, z, r) by and_intro(25, 13)
+    27. (((Is_op(Add, x, y, u) && Is_op(Mul, u, z, v)) && Is_op(Mul, x, z, w)) && Is_op(Mul, y, z, r)) && Is_op(Add, w, r, s) by and_intro(26, 14)
+    28. v = s by modus_ponens(27, 23)
+
+lemma Eq_symm(A, a, b):
+  given 1: a in A
+  given 2: b in A
+  given 3: a = b
+  prove: b = a
+  proof:
+    4. all z in A: a = z => b = z by all_intro
+      5. z in A by intro
+      6. a = z => b = z by imply_intro
+        7. a = z by suppose
+        8. b = z by eq_subst(3, 7)
+        end
+      end
+    9. a = a => b = a by all_elim(4, 1) [a]
+    10. a = a by eq_refl
+    11. b = a by modus_ponens(10, 9)
+
+lemma Eq_or_not(zero, x):
+  prove: x = zero || !(x = zero)
+  proof:
+    1. !!(x = zero || !(x = zero)) by not_intro
+      2. !(x = zero || !(x = zero)) by suppose
+      3. !(x = zero) by not_intro
+        4. x = zero by suppose
+        5. x = zero || !(x = zero) by or_intro_l(4)
+        6. false by not_elim(5, 2)
+        end
+      7. x = zero || !(x = zero) by or_intro_r(3)
+      8. false by not_elim(7, 2)
+      end
+    9. x = zero || !(x = zero) by classical(1)
+
+lemma Ring_add_group(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Group_on(A, Add, zero)
+  proof:
+    2. ((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul)) && Op_identity(A, Mul, one) by and_elim_l(1)
+    3. (AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul) by and_elim_l(2)
+    4. AbelianGroup_on(A, Add, zero) && Op_total(A, Mul) by and_elim_l(3)
+    5. AbelianGroup_on(A, Add, zero) by and_elim_l(4)
+    6. Group_on(A, Add, zero) && Op_commutative(A, Add) by hypothesis(5)
+    7. Group_on(A, Add, zero) by and_elim_l(6)
+
+lemma Ring_add_commutative(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_commutative(A, Add)
+  proof:
+    2. ((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul)) && Op_identity(A, Mul, one) by and_elim_l(1)
+    3. (AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul) by and_elim_l(2)
+    4. AbelianGroup_on(A, Add, zero) && Op_total(A, Mul) by and_elim_l(3)
+    5. AbelianGroup_on(A, Add, zero) by and_elim_l(4)
+    6. Group_on(A, Add, zero) && Op_commutative(A, Add) by hypothesis(5)
+    7. Op_commutative(A, Add) by and_elim_r(6)
+
+lemma Ring_add_total(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_total(A, Add)
+  proof:
+    2. Group_on(A, Add, zero) by Ring_add_group(1)
+    3. Op_total(A, Add) by Group_total(O = Add, e = zero, 2)
+
+lemma Ring_zero_in(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: zero in A
+  proof:
+    2. Group_on(A, Add, zero) by Ring_add_group(1)
+    3. zero in A by Group_e_in(O = Add, e = zero, 2)
+
+lemma Ring_mul_total(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_total(A, Mul)
+  proof:
+    2. ((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul)) && Op_identity(A, Mul, one) by and_elim_l(1)
+    3. (AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul) by and_elim_l(2)
+    4. AbelianGroup_on(A, Add, zero) && Op_total(A, Mul) by and_elim_l(3)
+    5. Op_total(A, Mul) by and_elim_r(4)
+
+lemma Ring_mul_assoc(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_assoc(A, Mul)
+  proof:
+    2. ((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul)) && Op_identity(A, Mul, one) by and_elim_l(1)
+    3. (AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul) by and_elim_l(2)
+    4. Op_assoc(A, Mul) by and_elim_r(3)
+
+lemma Ring_mul_identity(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_identity(A, Mul, one)
+  proof:
+    2. ((AbelianGroup_on(A, Add, zero) && Op_total(A, Mul)) && Op_assoc(A, Mul)) && Op_identity(A, Mul, one) by and_elim_l(1)
+    3. Op_identity(A, Mul, one) by and_elim_r(2)
+
+lemma Ring_distributive_left(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_distributive_left(A, Add, Mul)
+  proof:
+    2. Op_distributive_left(A, Add, Mul) && Op_distributive_right(A, Add, Mul) by and_elim_r(1)
+    3. Op_distributive_left(A, Add, Mul) by and_elim_l(2)
+
+lemma Ring_distributive_right(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  prove: Op_distributive_right(A, Add, Mul)
+  proof:
+    2. Op_distributive_left(A, Add, Mul) && Op_distributive_right(A, Add, Mul) by and_elim_r(1)
+    3. Op_distributive_right(A, Add, Mul) by and_elim_r(2)
+
+lemma Ring_cancel_left(A, Add, Mul, zero, one, a, b, c, d):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: Is_op(Add, a, b, d)
+  given 7: Is_op(Add, a, c, d)
+  prove: b = c
+  proof:
+    8. Group_on(A, Add, zero) by Ring_add_group(1)
+    9. b = c by Group_cancel_left(O = Add, e = zero, a = a, b = b, c = c, d = d, 8, 2, 3, 4, 5, 6, 7)
+
+lemma Ring_cancel_right(A, Add, Mul, zero, one, a, b, c, d):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: Is_op(Add, b, a, d)
+  given 7: Is_op(Add, c, a, d)
+  prove: b = c
+  proof:
+    8. Group_on(A, Add, zero) by Ring_add_group(1)
+    9. b = c by Group_cancel_right(O = Add, e = zero, a = a, b = b, c = c, d = d, 8, 2, 3, 4, 5, 6, 7)
+
+lemma Ring_add_inverse_unique(A, Add, Mul, zero, one, a, b, c):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: Is_op(Add, a, b, zero)
+  given 6: Is_op(Add, a, c, zero)
+  prove: b = c
+  proof:
+    7. Group_on(A, Add, zero) by Ring_add_group(1)
+    8. zero in A by Group_e_in(O = Add, e = zero, 7)
+    9. b = c by Group_cancel_left(O = Add, e = zero, a = a, b = b, c = c, d = zero, 7, 2, 3, 4, 8, 5, 6)
+
+lemma Ring_neg_neg(A, Add, Mul, zero, one, a, b, c):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: Is_op(Add, a, b, zero)
+  given 6: Is_op(Add, b, c, zero)
+  prove: c = a
+  proof:
+    7. Group_on(A, Add, zero) by Ring_add_group(1)
+    8. zero in A by Group_e_in(O = Add, e = zero, 7)
+    9. Op_commutative(A, Add) by Ring_add_commutative(1)
+    10. all x in A: all y in A: all z in A: Is_op(Add, x, y, z) => Is_op(Add, y, x, z) by hypothesis(9)
+    11. all y in A: all z in A: Is_op(Add, a, y, z) => Is_op(Add, y, a, z) by all_elim(10, 2) [a]
+    12. all z in A: Is_op(Add, a, b, z) => Is_op(Add, b, a, z) by all_elim(11, 3) [b]
+    13. Is_op(Add, a, b, zero) => Is_op(Add, b, a, zero) by all_elim(12, 8) [zero]
+    14. Is_op(Add, b, a, zero) by modus_ponens(5, 13)
+    15. c = a by Group_cancel_left(O = Add, e = zero, a = b, b = c, c = a, d = zero, 7, 3, 4, 2, 8, 6, 14)
+
+lemma Ring_zero_mul_right(A, Add, Mul, zero, one, a):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  prove: Is_op(Mul, a, zero, zero)
+  proof:
+    3. Op_total(A, Mul) by Ring_mul_total(1)
+    4. zero in A by Ring_zero_in(1)
+    5. all y in A: some z in A: Is_op(Mul, a, y, z) && (all w in A: Is_op(Mul, a, y, w) => w = z) by all_elim(3, 2) [a]
+    6. some z in A: Is_op(Mul, a, zero, z) && (all w in A: Is_op(Mul, a, zero, w) => w = z) by all_elim(5, 4) [zero]
+    7. Is_op(Mul, a, zero, zero) by some_elim(6)
+      8. p in A && (Is_op(Mul, a, zero, p) && (all w in A: Is_op(Mul, a, zero, w) => w = p)) by witness(6)
+      9. p in A by and_elim_l(8)
+      10. Is_op(Mul, a, zero, p) && (all w in A: Is_op(Mul, a, zero, w) => w = p) by and_elim_r(8)
+      11. Is_op(Mul, a, zero, p) by and_elim_l(10)
+      12. Group_on(A, Add, zero) by Ring_add_group(1)
+      13. Op_identity(A, Add, zero) by Group_identity_law(O = Add, e = zero, 12)
+      14. all x in A: Is_op(Add, zero, x, x) && Is_op(Add, x, zero, x) by hypothesis(13)
+      15. Is_op(Add, zero, zero, zero) && Is_op(Add, zero, zero, zero) by all_elim(14, 4) [zero]
+      16. Is_op(Add, zero, zero, zero) by and_elim_l(15)
+      17. Op_total(A, Add) by Group_total(O = Add, e = zero, 12)
+      18. all y in A: some z in A: Is_op(Add, p, y, z) && (all w in A: Is_op(Add, p, y, w) => w = z) by all_elim(17, 9) [p]
+      19. some z in A: Is_op(Add, p, p, z) && (all w in A: Is_op(Add, p, p, w) => w = z) by all_elim(18, 9) [p]
+      20. Is_op(Mul, a, zero, zero) by some_elim(19)
+        21. s in A && (Is_op(Add, p, p, s) && (all w in A: Is_op(Add, p, p, w) => w = s)) by witness(19)
+        22. s in A by and_elim_l(21)
+        23. Is_op(Add, p, p, s) && (all w in A: Is_op(Add, p, p, w) => w = s) by and_elim_r(21)
+        24. Is_op(Add, p, p, s) by and_elim_l(23)
+        25. Op_distributive_left(A, Add, Mul) by Ring_distributive_left(1)
+        26. p = s by Op_distributive_left_apply(x = a, y = zero, z = zero, u = zero, v = p, w = p, r = p, s = s, 25, 2, 4, 4, 4, 9, 9, 9, 22, 16, 11, 11, 11, 24)
+        27. Is_op(Add, p, p, p) by eq_subst(26, 24)
+        28. Is_op(Add, zero, p, p) && Is_op(Add, p, zero, p) by all_elim(14, 9) [p]
+        29. Is_op(Add, p, zero, p) by and_elim_r(28)
+        30. p = zero by Group_cancel_left(O = Add, e = zero, a = p, b = p, c = zero, d = p, 12, 9, 9, 4, 9, 27, 29)
+        31. Is_op(Mul, a, zero, zero) by eq_subst(30, 11)
+        end
+      end
+
+lemma Ring_zero_mul_left(A, Add, Mul, zero, one, a):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  prove: Is_op(Mul, zero, a, zero)
+  proof:
+    3. Op_total(A, Mul) by Ring_mul_total(1)
+    4. zero in A by Ring_zero_in(1)
+    5. all y in A: some z in A: Is_op(Mul, zero, y, z) && (all w in A: Is_op(Mul, zero, y, w) => w = z) by all_elim(3, 4) [zero]
+    6. some z in A: Is_op(Mul, zero, a, z) && (all w in A: Is_op(Mul, zero, a, w) => w = z) by all_elim(5, 2) [a]
+    7. Is_op(Mul, zero, a, zero) by some_elim(6)
+      8. p in A && (Is_op(Mul, zero, a, p) && (all w in A: Is_op(Mul, zero, a, w) => w = p)) by witness(6)
+      9. p in A by and_elim_l(8)
+      10. Is_op(Mul, zero, a, p) && (all w in A: Is_op(Mul, zero, a, w) => w = p) by and_elim_r(8)
+      11. Is_op(Mul, zero, a, p) by and_elim_l(10)
+      12. Group_on(A, Add, zero) by Ring_add_group(1)
+      13. Op_identity(A, Add, zero) by Group_identity_law(O = Add, e = zero, 12)
+      14. all x in A: Is_op(Add, zero, x, x) && Is_op(Add, x, zero, x) by hypothesis(13)
+      15. Is_op(Add, zero, zero, zero) && Is_op(Add, zero, zero, zero) by all_elim(14, 4) [zero]
+      16. Is_op(Add, zero, zero, zero) by and_elim_l(15)
+      17. Op_total(A, Add) by Group_total(O = Add, e = zero, 12)
+      18. all y in A: some z in A: Is_op(Add, p, y, z) && (all w in A: Is_op(Add, p, y, w) => w = z) by all_elim(17, 9) [p]
+      19. some z in A: Is_op(Add, p, p, z) && (all w in A: Is_op(Add, p, p, w) => w = z) by all_elim(18, 9) [p]
+      20. Is_op(Mul, zero, a, zero) by some_elim(19)
+        21. q in A && (Is_op(Add, p, p, q) && (all w in A: Is_op(Add, p, p, w) => w = q)) by witness(19)
+        22. q in A by and_elim_l(21)
+        23. Is_op(Add, p, p, q) && (all w in A: Is_op(Add, p, p, w) => w = q) by and_elim_r(21)
+        24. Is_op(Add, p, p, q) by and_elim_l(23)
+        25. Op_distributive_right(A, Add, Mul) by Ring_distributive_right(1)
+        26. p = q by Op_distributive_right_apply(x = zero, y = zero, z = a, u = zero, v = p, w = p, r = p, s = q, 25, 4, 4, 2, 4, 9, 9, 9, 22, 16, 11, 11, 11, 24)
+        27. Is_op(Add, p, p, p) by eq_subst(26, 24)
+        28. Is_op(Add, zero, p, p) && Is_op(Add, p, zero, p) by all_elim(14, 9) [p]
+        29. Is_op(Add, zero, p, p) by and_elim_l(28)
+        30. p = zero by Group_cancel_right(O = Add, e = zero, a = p, b = p, c = zero, d = p, 12, 9, 9, 4, 9, 27, 29)
+        31. Is_op(Mul, zero, a, zero) by eq_subst(30, 11)
+        end
+      end
+
+lemma Ring_zero_unique(A, Add, Mul, zero, one, z):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: z in A
+  given 3: Op_identity(A, Add, z)
+  prove: z = zero
+  proof:
+    4. Group_on(A, Add, zero) by Ring_add_group(1)
+    5. Op_total(A, Add) by Group_total(O = Add, e = zero, 4)
+    6. zero in A by Group_e_in(O = Add, e = zero, 4)
+    7. all x in A: Is_op(Add, z, x, x) && Is_op(Add, x, z, x) by hypothesis(3)
+    8. Is_op(Add, z, zero, zero) && Is_op(Add, zero, z, zero) by all_elim(7, 6) [zero]
+    9. Is_op(Add, z, zero, zero) by and_elim_l(8)
+    10. Op_identity(A, Add, zero) by Group_identity_law(O = Add, e = zero, 4)
+    11. all x in A: Is_op(Add, zero, x, x) && Is_op(Add, x, zero, x) by hypothesis(10)
+    12. Is_op(Add, zero, z, z) && Is_op(Add, z, zero, z) by all_elim(11, 2) [z]
+    13. Is_op(Add, z, zero, z) by and_elim_r(12)
+    14. z = zero by Op_unique(O = Add, p = z, q = zero, r = z, s = zero, 5, 2, 6, 2, 6, 13, 9)
+
+lemma Ring_one_unique(A, Add, Mul, zero, one, e):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: e in A
+  given 4: Op_identity(A, Mul, e)
+  prove: e = one
+  proof:
+    5. Op_total(A, Mul) by Ring_mul_total(1)
+    6. Op_identity(A, Mul, one) by Ring_mul_identity(1)
+    7. all x in A: Is_op(Mul, e, x, x) && Is_op(Mul, x, e, x) by hypothesis(4)
+    8. Is_op(Mul, e, one, one) && Is_op(Mul, one, e, one) by all_elim(7, 2) [one]
+    9. Is_op(Mul, e, one, one) by and_elim_l(8)
+    10. all x in A: Is_op(Mul, one, x, x) && Is_op(Mul, x, one, x) by hypothesis(6)
+    11. Is_op(Mul, one, e, e) && Is_op(Mul, e, one, e) by all_elim(10, 3) [e]
+    12. Is_op(Mul, e, one, e) by and_elim_r(11)
+    13. one = e by Op_unique(O = Mul, p = e, q = one, r = one, s = e, 5, 3, 2, 2, 3, 9, 12)
+    14. e = one by Eq_symm(a = one, b = e, 2, 3, 13)
+
+lemma Ring_mul_neg(A, Add, Mul, zero, one, a, c, neg, d, j):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: c in A
+  given 4: neg in A
+  given 5: d in A
+  given 6: j in A
+  given 7: Is_op(Add, c, neg, zero)
+  given 8: Is_op(Mul, a, c, d)
+  given 9: Is_op(Mul, a, neg, j)
+  prove: Is_op(Add, d, j, zero)
+  proof:
+    10. zero in A by Ring_zero_in(1)
+    11. Is_op(Mul, a, zero, zero) by Ring_zero_mul_right(a = a, 1, 2)
+    12. Op_distributive_left(A, Add, Mul) by Ring_distributive_left(1)
+    13. Op_total(A, Add) by Ring_add_total(1)
+    14. all y in A: some z in A: Is_op(Add, d, y, z) && (all w in A: Is_op(Add, d, y, w) => w = z) by all_elim(13, 5) [d]
+    15. some z in A: Is_op(Add, d, j, z) && (all w in A: Is_op(Add, d, j, w) => w = z) by all_elim(14, 6) [j]
+    16. Is_op(Add, d, j, zero) by some_elim(15)
+      17. p in A && (Is_op(Add, d, j, p) && (all w in A: Is_op(Add, d, j, w) => w = p)) by witness(15)
+      18. p in A by and_elim_l(17)
+      19. Is_op(Add, d, j, p) && (all w in A: Is_op(Add, d, j, w) => w = p) by and_elim_r(17)
+      20. Is_op(Add, d, j, p) by and_elim_l(19)
+      21. zero = p by Op_distributive_left_apply(x = a, y = c, z = neg, u = zero, v = zero, w = d, r = j, s = p, 12, 2, 3, 4, 10, 10, 5, 6, 18, 7, 11, 8, 9, 20)
+      22. Is_op(Add, d, j, zero) by eq_subst(21, 20)
+      end
+
+lemma Ring_zero_not_unit(A, Add, Mul, zero, one):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: !(zero = one)
+  given 4: Unit_on(A, Mul, one, zero)
+  prove: false
+  proof:
+    5. zero in A by Ring_zero_in(1)
+    6. zero in A && some y in A: Is_op(Mul, zero, y, one) && Is_op(Mul, y, zero, one) by hypothesis(4)
+    7. some y in A: Is_op(Mul, zero, y, one) && Is_op(Mul, y, zero, one) by and_elim_r(6)
+    8. false by some_elim(7)
+      9. u in A && (Is_op(Mul, zero, u, one) && Is_op(Mul, u, zero, one)) by witness(7)
+      10. u in A by and_elim_l(9)
+      11. Is_op(Mul, zero, u, one) && Is_op(Mul, u, zero, one) by and_elim_r(9)
+      12. Is_op(Mul, u, zero, one) by and_elim_r(11)
+      13. Is_op(Mul, u, zero, zero) by Ring_zero_mul_right(a = u, 1, 10)
+      14. Op_total(A, Mul) by Ring_mul_total(1)
+      15. one = zero by Op_unique(O = Mul, p = u, q = zero, r = one, s = zero, 14, 10, 5, 2, 5, 12, 13)
+      16. zero = one by Eq_symm(a = one, b = zero, 2, 5, 15)
+      17. false by not_elim(16, 3)
+      end
+
+lemma Unit_inverse_unique(A, Add, Mul, zero, one, x, u, v):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: x in A
+  given 4: u in A
+  given 5: v in A
+  given 6: Is_op(Mul, x, u, one)
+  given 7: Is_op(Mul, u, x, one)
+  given 8: Is_op(Mul, x, v, one)
+  given 9: Is_op(Mul, v, x, one)
+  prove: u = v
+  proof:
+    10. Op_assoc(A, Mul) by Ring_mul_assoc(1)
+    11. Op_identity(A, Mul, one) by Ring_mul_identity(1)
+    12. all x in A: Is_op(Mul, one, x, x) && Is_op(Mul, x, one, x) by hypothesis(11)
+    13. Is_op(Mul, one, v, v) && Is_op(Mul, v, one, v) by all_elim(12, 5) [v]
+    14. Is_op(Mul, one, v, v) by and_elim_l(13)
+    15. Is_op(Mul, one, u, u) && Is_op(Mul, u, one, u) by all_elim(12, 4) [u]
+    16. Is_op(Mul, u, one, u) by and_elim_r(15)
+    17. v = u by Op_assoc_apply(O = Mul, x = u, y = x, z = v, u = one, v = v, w = one, r = u, 10, 4, 3, 5, 2, 5, 2, 4, 7, 14, 8, 16)
+    18. u = v by Eq_symm(a = v, b = u, 5, 4, 17)
+
+lemma Unit_mul_zero(A, Add, Mul, zero, one, x, y, u):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: x in A
+  given 4: y in A
+  given 5: u in A
+  given 6: Is_op(Mul, x, u, one)
+  given 7: Is_op(Mul, u, x, one)
+  given 8: Is_op(Mul, x, y, zero)
+  prove: y = zero
+  proof:
+    9. zero in A by Ring_zero_in(1)
+    10. Op_assoc(A, Mul) by Ring_mul_assoc(1)
+    11. Op_identity(A, Mul, one) by Ring_mul_identity(1)
+    12. all x in A: Is_op(Mul, one, x, x) && Is_op(Mul, x, one, x) by hypothesis(11)
+    13. Is_op(Mul, one, y, y) && Is_op(Mul, y, one, y) by all_elim(12, 4) [y]
+    14. Is_op(Mul, one, y, y) by and_elim_l(13)
+    15. Is_op(Mul, u, zero, zero) by Ring_zero_mul_right(a = u, 1, 5)
+    16. y = zero by Op_assoc_apply(O = Mul, x = u, y = x, z = y, u = one, v = y, w = zero, r = zero, 10, 5, 3, 4, 2, 4, 9, 9, 7, 14, 8, 15)
+
+lemma Unit_zero_mul(A, Add, Mul, zero, one, x, y, u):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: x in A
+  given 4: y in A
+  given 5: u in A
+  given 6: Is_op(Mul, x, u, one)
+  given 7: Is_op(Mul, u, x, one)
+  given 8: Is_op(Mul, y, x, zero)
+  prove: y = zero
+  proof:
+    9. zero in A by Ring_zero_in(1)
+    10. Op_assoc(A, Mul) by Ring_mul_assoc(1)
+    11. Op_identity(A, Mul, one) by Ring_mul_identity(1)
+    12. all x in A: Is_op(Mul, one, x, x) && Is_op(Mul, x, one, x) by hypothesis(11)
+    13. Is_op(Mul, one, y, y) && Is_op(Mul, y, one, y) by all_elim(12, 4) [y]
+    14. Is_op(Mul, y, one, y) by and_elim_r(13)
+    15. Is_op(Mul, zero, u, zero) by Ring_zero_mul_left(a = u, 1, 5)
+    16. zero = y by Op_assoc_apply(O = Mul, x = y, y = x, z = u, u = zero, v = zero, w = one, r = y, 10, 4, 3, 5, 9, 9, 2, 4, 8, 15, 6, 14)
+    17. y = zero by Eq_symm(a = zero, b = y, 9, 4, 16)
+
+lemma Unit_not_zero_divisor(A, Add, Mul, zero, one, x):
+  given 1: Ring_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  given 3: Unit_on(A, Mul, one, x)
+  prove: !ZeroDivisor_on(A, Mul, zero, x)
+  proof:
+    4. !ZeroDivisor_on(A, Mul, zero, x) by not_intro
+      5. ZeroDivisor_on(A, Mul, zero, x) by suppose
+      6. x in A && some y in A: !(y = zero) && (Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero)) by hypothesis(5)
+      7. x in A by and_elim_l(6)
+      8. some y in A: !(y = zero) && (Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero)) by and_elim_r(6)
+      9. false by some_elim(8)
+        10. y in A && (!(y = zero) && (Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero))) by witness(8)
+        11. y in A by and_elim_l(10)
+        12. !(y = zero) && (Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero)) by and_elim_r(10)
+        13. !(y = zero) by and_elim_l(12)
+        14. Is_op(Mul, x, y, zero) || Is_op(Mul, y, x, zero) by and_elim_r(12)
+        15. x in A && some y in A: Is_op(Mul, x, y, one) && Is_op(Mul, y, x, one) by hypothesis(3)
+        16. some y in A: Is_op(Mul, x, y, one) && Is_op(Mul, y, x, one) by and_elim_r(15)
+        17. false by some_elim(16)
+          18. u in A && (Is_op(Mul, x, u, one) && Is_op(Mul, u, x, one)) by witness(16)
+          19. u in A by and_elim_l(18)
+          20. Is_op(Mul, x, u, one) && Is_op(Mul, u, x, one) by and_elim_r(18)
+          21. Is_op(Mul, x, u, one) by and_elim_l(20)
+          22. Is_op(Mul, u, x, one) by and_elim_r(20)
+          23. false by or_elim(14)
+            24. Is_op(Mul, x, y, zero) by suppose(14)
+            25. y = zero by Unit_mul_zero(x = x, y = y, u = u, 1, 2, 7, 11, 19, 21, 22, 24)
+            26. false by not_elim(25, 13)
+            end
+            27. Is_op(Mul, y, x, zero) by suppose(14)
+            28. y = zero by Unit_zero_mul(x = x, y = y, u = u, 1, 2, 7, 11, 19, 21, 22, 27)
+            29. false by not_elim(28, 13)
+            end
+          end
+        end
+      end
+
+lemma CommutativeRing_ring(A, Add, Mul, zero, one):
+  given 1: CommutativeRing_on(A, Add, Mul, zero, one)
+  prove: Ring_on(A, Add, Mul, zero, one)
+  proof:
+    2. Ring_on(A, Add, Mul, zero, one) && Op_commutative(A, Mul) by hypothesis(1)
+    3. Ring_on(A, Add, Mul, zero, one) by and_elim_l(2)
+
+lemma CommutativeRing_commutative(A, Add, Mul, zero, one):
+  given 1: CommutativeRing_on(A, Add, Mul, zero, one)
+  prove: Op_commutative(A, Mul)
+  proof:
+    2. Ring_on(A, Add, Mul, zero, one) && Op_commutative(A, Mul) by hypothesis(1)
+    3. Op_commutative(A, Mul) by and_elim_r(2)
+
+lemma Field_commutative_ring(A, Add, Mul, zero, one):
+  given 1: Field_on(A, Add, Mul, zero, one)
+  prove: CommutativeRing_on(A, Add, Mul, zero, one)
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_elim_l(1)
+    3. CommutativeRing_on(A, Add, Mul, zero, one) by and_elim_l(2)
+
+lemma Field_nontrivial(A, Add, Mul, zero, one):
+  given 1: Field_on(A, Add, Mul, zero, one)
+  prove: !(zero = one)
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_elim_l(1)
+    3. !(zero = one) by and_elim_r(2)
+
+lemma Field_unit(A, Add, Mul, zero, one):
+  given 1: Field_on(A, Add, Mul, zero, one)
+  prove: all x in A: !(x = zero) => Unit_on(A, Mul, one, x)
+  proof:
+    2. all x in A: !(x = zero) => Unit_on(A, Mul, one, x) by and_elim_r(1)
+
+lemma IntegralDomain_ring(A, Add, Mul, zero, one):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  prove: Ring_on(A, Add, Mul, zero, one)
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_elim_l(1)
+    3. CommutativeRing_on(A, Add, Mul, zero, one) by and_elim_l(2)
+    4. Ring_on(A, Add, Mul, zero, one) by CommutativeRing_ring(3)
+
+lemma IntegralDomain_commutative(A, Add, Mul, zero, one):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  prove: Op_commutative(A, Mul)
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_elim_l(1)
+    3. CommutativeRing_on(A, Add, Mul, zero, one) by and_elim_l(2)
+    4. Op_commutative(A, Mul) by CommutativeRing_commutative(3)
+
+lemma IntegralDomain_nontrivial(A, Add, Mul, zero, one):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  prove: !(zero = one)
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_elim_l(1)
+    3. !(zero = one) by and_elim_r(2)
+
+lemma IntegralDomain_zero_product(A, Add, Mul, zero, one):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  prove: all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero
+  proof:
+    2. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) && (all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero) by hypothesis(1)
+    3. all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero by and_elim_r(2)
+
+lemma IntegralDomain_cancel_left(A, Add, Mul, zero, one, a, b, c, d):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: !(a = zero)
+  given 7: Is_op(Mul, a, b, d)
+  given 8: Is_op(Mul, a, c, d)
+  prove: b = c
+  proof:
+    9. Ring_on(A, Add, Mul, zero, one) by IntegralDomain_ring(1)
+    10. all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero by IntegralDomain_zero_product(1)
+    11. zero in A by Ring_zero_in(9)
+    12. Group_on(A, Add, zero) by Ring_add_group(9)
+    13. some y in A: Is_op(Add, c, y, zero) && Is_op(Add, y, c, zero) by Group_inverse_elem(O = Add, e = zero, p = c, 12, 4)
+    14. b = c by some_elim(13)
+      15. neg in A && (Is_op(Add, c, neg, zero) && Is_op(Add, neg, c, zero)) by witness(13)
+      16. neg in A by and_elim_l(15)
+      17. Is_op(Add, c, neg, zero) && Is_op(Add, neg, c, zero) by and_elim_r(15)
+      18. Is_op(Add, c, neg, zero) by and_elim_l(17)
+      19. Op_total(A, Mul) by Ring_mul_total(9)
+      20. all y in A: some z in A: Is_op(Mul, a, y, z) && (all w in A: Is_op(Mul, a, y, w) => w = z) by all_elim(19, 2) [a]
+      21. some z in A: Is_op(Mul, a, neg, z) && (all w in A: Is_op(Mul, a, neg, w) => w = z) by all_elim(20, 16) [neg]
+      22. b = c by some_elim(21)
+        23. j in A && (Is_op(Mul, a, neg, j) && (all w in A: Is_op(Mul, a, neg, w) => w = j)) by witness(21)
+        24. j in A by and_elim_l(23)
+        25. Is_op(Mul, a, neg, j) && (all w in A: Is_op(Mul, a, neg, w) => w = j) by and_elim_r(23)
+        26. Is_op(Mul, a, neg, j) by and_elim_l(25)
+        27. Is_op(Add, d, j, zero) by Ring_mul_neg(a = a, c = c, neg = neg, d = d, j = j, 9, 2, 4, 16, 5, 24, 18, 8, 26)
+        28. Op_total(A, Add) by Group_total(O = Add, e = zero, 12)
+        29. all y in A: some z in A: Is_op(Add, b, y, z) && (all w in A: Is_op(Add, b, y, w) => w = z) by all_elim(28, 3) [b]
+        30. some z in A: Is_op(Add, b, neg, z) && (all w in A: Is_op(Add, b, neg, w) => w = z) by all_elim(29, 16) [neg]
+        31. b = c by some_elim(30)
+          32. e in A && (Is_op(Add, b, neg, e) && (all w in A: Is_op(Add, b, neg, w) => w = e)) by witness(30)
+          33. e in A by and_elim_l(32)
+          34. Is_op(Add, b, neg, e) && (all w in A: Is_op(Add, b, neg, w) => w = e) by and_elim_r(32)
+          35. Is_op(Add, b, neg, e) by and_elim_l(34)
+          36. Op_distributive_left(A, Add, Mul) by Ring_distributive_left(9)
+          37. some z in A: Is_op(Mul, a, e, z) && (all w in A: Is_op(Mul, a, e, w) => w = z) by all_elim(20, 33) [e]
+          38. b = c by some_elim(37)
+            39. v in A && (Is_op(Mul, a, e, v) && (all w in A: Is_op(Mul, a, e, w) => w = v)) by witness(37)
+            40. v in A by and_elim_l(39)
+            41. Is_op(Mul, a, e, v) && (all w in A: Is_op(Mul, a, e, w) => w = v) by and_elim_r(39)
+            42. Is_op(Mul, a, e, v) by and_elim_l(41)
+            43. v = zero by Op_distributive_left_apply(x = a, y = b, z = neg, u = e, v = v, w = d, r = j, s = zero, 36, 2, 3, 16, 33, 40, 5, 24, 11, 35, 42, 7, 26, 27)
+            44. Is_op(Mul, a, e, zero) by eq_subst(43, 42)
+            45. all y in A: Is_op(Mul, a, y, zero) => a = zero || y = zero by all_elim(10, 2) [a]
+            46. Is_op(Mul, a, e, zero) => a = zero || e = zero by all_elim(45, 33) [e]
+            47. a = zero || e = zero by modus_ponens(44, 46)
+            48. b = c by or_elim(47)
+              49. a = zero by suppose(47)
+              50. false by not_elim(49, 6)
+              51. b = c by ex_falso(50)
+              end
+              52. e = zero by suppose(47)
+              53. Is_op(Add, b, neg, zero) by eq_subst(52, 35)
+              54. b = c by Group_cancel_right(O = Add, e = zero, a = neg, b = b, c = c, d = zero, 12, 16, 3, 4, 11, 53, 18)
+              end
+            end
+          end
+        end
+      end
+
+lemma IntegralDomain_cancel_right(A, Add, Mul, zero, one, a, b, c, d):
+  given 1: IntegralDomain_on(A, Add, Mul, zero, one)
+  given 2: a in A
+  given 3: b in A
+  given 4: c in A
+  given 5: d in A
+  given 6: !(a = zero)
+  given 7: Is_op(Mul, b, a, d)
+  given 8: Is_op(Mul, c, a, d)
+  prove: b = c
+  proof:
+    9. Op_commutative(A, Mul) by IntegralDomain_commutative(1)
+    10. all x in A: all y in A: all z in A: Is_op(Mul, x, y, z) => Is_op(Mul, y, x, z) by hypothesis(9)
+    11. all y in A: all z in A: Is_op(Mul, b, y, z) => Is_op(Mul, y, b, z) by all_elim(10, 3) [b]
+    12. all z in A: Is_op(Mul, b, a, z) => Is_op(Mul, a, b, z) by all_elim(11, 2) [a]
+    13. Is_op(Mul, b, a, d) => Is_op(Mul, a, b, d) by all_elim(12, 5) [d]
+    14. Is_op(Mul, a, b, d) by modus_ponens(7, 13)
+    15. all y in A: all z in A: Is_op(Mul, c, y, z) => Is_op(Mul, y, c, z) by all_elim(10, 4) [c]
+    16. all z in A: Is_op(Mul, c, a, z) => Is_op(Mul, a, c, z) by all_elim(15, 2) [a]
+    17. Is_op(Mul, c, a, d) => Is_op(Mul, a, c, d) by all_elim(16, 5) [d]
+    18. Is_op(Mul, a, c, d) by modus_ponens(8, 17)
+    19. b = c by IntegralDomain_cancel_left(a = a, b = b, c = c, d = d, 1, 2, 3, 4, 5, 6, 14, 18)
+
+lemma Field_imp_IntegralDomain(A, Add, Mul, zero, one):
+  given 1: Field_on(A, Add, Mul, zero, one)
+  given 2: one in A
+  prove: IntegralDomain_on(A, Add, Mul, zero, one)
+  proof:
+    3. CommutativeRing_on(A, Add, Mul, zero, one) by Field_commutative_ring(1)
+    4. !(zero = one) by Field_nontrivial(1)
+    5. Ring_on(A, Add, Mul, zero, one) by CommutativeRing_ring(3)
+    6. all x in A: !(x = zero) => Unit_on(A, Mul, one, x) by Field_unit(1)
+    7. CommutativeRing_on(A, Add, Mul, zero, one) && !(zero = one) by and_intro(3, 4)
+    8. all x in A: all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero by all_intro
+      9. x in A by intro
+      10. all y in A: Is_op(Mul, x, y, zero) => x = zero || y = zero by all_intro
+        11. y in A by intro
+        12. Is_op(Mul, x, y, zero) => x = zero || y = zero by imply_intro
+          13. Is_op(Mul, x, y, zero) by suppose
+          14. x = zero || !(x = zero) by Eq_or_not(zero = zero, x = x)
+          15. x = zero || y = zero by or_elim(14)
+            16. x = zero by suppose(14)
+            17. x = zero || y = zero by or_intro_l(16)
+            end
+            18. !(x = zero) by suppose(14)
+            19. !(x = zero) => Unit_on(A, Mul, one, x) by all_elim(6, 9) [x]
+            20. Unit_on(A, Mul, one, x) by modus_ponens(18, 19)
+            21. x in A && some y in A: Is_op(Mul, x, y, one) && Is_op(Mul, y, x, one) by hypothesis(20)
+            22. some y in A: Is_op(Mul, x, y, one) && Is_op(Mul, y, x, one) by and_elim_r(21)
+            23. x = zero || y = zero by some_elim(22)
+              24. u in A && (Is_op(Mul, x, u, one) && Is_op(Mul, u, x, one)) by witness(22)
+              25. u in A by and_elim_l(24)
+              26. Is_op(Mul, x, u, one) && Is_op(Mul, u, x, one) by and_elim_r(24)
+              27. Is_op(Mul, x, u, one) by and_elim_l(26)
+              28. Is_op(Mul, u, x, one) by and_elim_r(26)
+              29. y = zero by Unit_mul_zero(x = x, y = y, u = u, 5, 2, 9, 11, 25, 27, 28, 13)
+              30. x = zero || y = zero by or_intro_r(29)
+              end
+            end
+          end
+        end
+      end
+    31. IntegralDomain_on(A, Add, Mul, zero, one) by and_intro(7, 8)
