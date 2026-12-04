@@ -333,8 +333,8 @@ fn the_example_names_its_two_attributions() {
     );
 }
 
-/// A lemma the replay refuses is accepted by no backend: the field names what took the lemma, and a
-/// refusal is not a check.
+/// A lemma the replay refuses is accepted by no backend: the field names what took the lemma, a
+/// refusal is not a check, and a parameter it bound prints no sort.
 #[test]
 fn a_refused_lemma_names_no_backend() {
     let scratch = std::env::temp_dir().join(format!("ledger-audit-{}", std::process::id()));
@@ -343,7 +343,7 @@ fn a_refused_lemma_names_no_backend() {
     let file = scratch.join("refused.ledger");
     std::fs::write(
         &file,
-        "lemma One:\n  prove: 0 = 1\n  proof:\n    1. 0 = 1 by eq_refl\n",
+        "lemma One(a):\n  prove: 0 = 1\n  proof:\n    1. 0 = 1 by eq_refl\n",
     )
     .expect("a file the replay refuses");
     let (code, text) = run(&["check", "--audit", &file.display().to_string()]);
@@ -381,8 +381,8 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
 }
 
 /// A predicate parameter has no sort of its own: the audit names the sorts it was applied at, one
-/// tuple per distinct application, `?` for one the lemma never applied, and the `?n` a value parameter
-/// nothing pinned kept; a sort inside a `Set` or a `Seq` is the one a later use pinned it to.
+/// tuple per distinct application and only that parameter's, `?` for one the lemma never applied;
+/// every sort is the one a later use pinned it to, `?n` where nothing did.
 #[test]
 fn the_audit_names_the_sorts_the_surface_does_not_write() {
     let scratch = Scratch::new("sorts");
@@ -394,7 +394,9 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
          lemma Unapplied(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n\n\
          lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n\n\
          lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n\n\
-         lemma Sequence(xs):\n  given 1: xs = nil\n  given 2: xs = cons(0, nil)\n  prove: xs = nil\n  proof:\n    3. xs = nil by hypothesis(1)\n",
+         lemma Sequence(xs):\n  given 1: xs = nil\n  given 2: xs = cons(0, nil)\n  prove: xs = nil\n  proof:\n    3. xs = nil by hypothesis(1)\n\
+         lemma Two_vars(P/1, A, B):\n  given 1: P(A)\n  given 2: P(B)\n  given 3: A = B\n  given 4: 0 in A\n  prove: P(A)\n  proof:\n    5. P(A) by hypothesis(1)\n\
+         lemma Two_params(P/1, Q/1):\n  given 1: P(0)\n  given 2: Q(1/2)\n  prove: P(0)\n  proof:\n    3. P(0) by hypothesis(1)\n",
     );
     let path = file.display().to_string();
     let (code, text) = run(&["check", "--audit", &path]);
@@ -416,7 +418,11 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
              {path}: audit lemma Nested: backend: check, sorts: A: Set<Int>, a: Int, given: a in A; 0 < a\n\
              {path}: ok   lemma Sequence\n\
              {path}: audit lemma Sequence: backend: check, sorts: xs: Seq<Int>, given: xs = nil; xs = [0]\n\
-             {path}: 7 checked, 0 refused\n"
+             {path}: ok   lemma Two_vars\n\
+             {path}: audit lemma Two_vars: backend: check, sorts: P: (Set<Int>), A: Set<Int>, B: Set<Int>, given: P(A); P(B); A = B; 0 in A\n\
+             {path}: ok   lemma Two_params\n\
+             {path}: audit lemma Two_params: backend: check, sorts: P: (Int), Q: (Rat), given: P(0); Q(1/2)\n\
+             {path}: 9 checked, 0 refused\n"
         )
     );
 }
