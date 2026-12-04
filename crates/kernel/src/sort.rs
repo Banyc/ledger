@@ -134,6 +134,16 @@ impl Sorts {
         }
     }
 
+    /// A sort with every variable inside it resolved: `find` resolves the top one, and a `Set` or a
+    /// `Seq` may hold a variable a later use pinned.
+    pub fn settle(&mut self, sort: &Sort) -> Sort {
+        match self.find(sort) {
+            Sort::Set(inner) => Sort::Set(Box::new(self.settle(&inner))),
+            Sort::Seq(inner) => Sort::Seq(Box::new(self.settle(&inner))),
+            other => other,
+        }
+    }
+
     /// The element sort, forcing `sort` to be a set of it. Resolved, so a caller's `has_real` sees
     /// what the element ended at and not the variable it started as.
     pub fn as_set(&mut self, sort: &Sort) -> Result<Sort, String> {

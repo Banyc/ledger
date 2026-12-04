@@ -18,16 +18,6 @@ use super::{
 };
 use crate::translate::{self, Collected, Ctx};
 
-/// One sort with every variable resolved through the table that wrote it, so a signature holds a
-/// variable only where its declaration left that sort free.
-fn settled(sorts: &mut Sorts, sort: &Sort) -> Sort {
-    match sorts.find(sort) {
-        Sort::Set(inner) => Sort::Set(Box::new(settled(sorts, &inner))),
-        Sort::Seq(inner) => Sort::Seq(Box::new(settled(sorts, &inner))),
-        other => other,
-    }
-}
-
 /// One free sort as the citing file's table spells it: the declaring file's variable becomes a
 /// fresh variable here, and one index of one file is one variable within one `absorb`.
 fn remint(sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>, sort: &Sort) -> Sort {
@@ -69,7 +59,7 @@ impl Signatures {
                     let held = scope
                         .sort(name)
                         .expect("a value parameter is bound in its lemma's scope");
-                    (name, Elaborated::Value(settled(sorts, held)))
+                    (name, Elaborated::Value(sorts.settle(held)))
                 }
                 Param::Predicate { name, arity } => (
                     name,
@@ -78,7 +68,7 @@ impl Signatures {
                             .parameter_sorts(name)
                             .map(|held| {
                                 held.iter()
-                                    .map(|sort| sort.as_ref().map(|sort| settled(sorts, sort)))
+                                    .map(|sort| sort.as_ref().map(|sort| sorts.settle(sort)))
                                     .collect()
                             })
                             .unwrap_or_else(|| vec![None; *arity]),
@@ -90,7 +80,7 @@ impl Signatures {
         self.lemmas.insert(lemma.name.clone(), held);
         match collected.nil() {
             Some(nil) => {
-                let nil = settled(sorts, &nil);
+                let nil = sorts.settle(&nil);
                 self.nils.insert(lemma.name.clone(), nil);
             }
             None => {

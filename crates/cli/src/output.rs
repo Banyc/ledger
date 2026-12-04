@@ -137,11 +137,11 @@ pub struct StandsOn {
     pub systems: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// One parameter's resolved sort: a value's sort, a predicate's one parenthesized tuple per
-/// application, or the `?n` a predicate applied nowhere kept.
+/// One parameter's resolved sort: a value's sort, a predicate's one parenthesized tuple per distinct
+/// application, or the `?` of a predicate the body never applied, which has no sort of its own.
 fn parameter(parameter: &Parameter) -> String {
     let resolved = match &parameter.resolved {
-        Resolved::Value(sort) | Resolved::Unapplied(sort) => sort.to_string(),
+        Resolved::Value(sort) => sort.to_string(),
         Resolved::Predicate(applied) => applied
             .iter()
             .map(|arguments| {
@@ -150,6 +150,7 @@ fn parameter(parameter: &Parameter) -> String {
             })
             .collect::<Vec<String>>()
             .join("; "),
+        Resolved::Unapplied => "?".to_owned(),
     };
     format!("{}: {resolved}", parameter.name)
 }

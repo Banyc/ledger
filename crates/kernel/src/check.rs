@@ -30,12 +30,12 @@ pub struct Report {
 }
 
 /// The sort the elaboration resolved for one lemma parameter: a value's sort, `?n` when nothing
-/// pinned it; a predicate's sorts, one entry per application, each the sorts of its arguments; or the
-/// unsolved sort a predicate applied nowhere kept.
+/// pinned it, and a predicate's sorts, one tuple per distinct application.
 pub enum Resolved {
     Value(Sort),
     Predicate(Vec<Vec<Sort>>),
-    Unapplied(Sort),
+    /// A predicate parameter the body never applied, so it has no sort of its own.
+    Unapplied,
 }
 
 /// One lemma parameter and what the elaboration resolved for it.
@@ -315,7 +315,7 @@ impl Checker {
                         .sort(name)
                         .cloned()
                         .expect("bind_params binds every value parameter");
-                    Resolved::Value(self.sorts.find(&bound))
+                    Resolved::Value(self.sorts.settle(&bound))
                 }
                 Param::Predicate { name, .. } => {
                     let mut sorts: Vec<Vec<Sort>> = Vec::new();
@@ -323,15 +323,16 @@ impl Checker {
                         if at != name {
                             continue;
                         }
-                        let arguments: Vec<Sort> =
-                            arguments.iter().map(|sort| self.sorts.find(sort)).collect();
+                        let arguments: Vec<Sort> = arguments
+                            .iter()
+                            .map(|sort| self.sorts.settle(sort))
+                            .collect();
                         if !sorts.contains(&arguments) {
                             sorts.push(arguments);
                         }
                     }
                     if sorts.is_empty() {
-                        let unsolved = self.sorts.fresh();
-                        Resolved::Unapplied(self.sorts.find(&unsolved))
+                        Resolved::Unapplied
                     } else {
                         Resolved::Predicate(sorts)
                     }

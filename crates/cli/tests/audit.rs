@@ -69,7 +69,7 @@ fn the_audit_prints_each_lemma_and_what_it_stands_on() {
              {file}: ok   lemma Equality_is_reflexive\n\
              {file}: audit lemma Equality_is_reflexive: backend: check\n\
              {file}: ok   lemma Least_of_element\n\
-             {file}: audit lemma Least_of_element: well_ordering, backend: check, sorts: A: Set<?2>, t: Int, given: t in A; all v in A: 0 < v || 0 = v\n\
+             {file}: audit lemma Least_of_element: well_ordering, backend: check, sorts: A: Set<Int>, t: Int, given: t in A; all v in A: 0 < v || 0 = v\n\
              {file}: ok   lemma Both_of_each\n\
              {file}: audit lemma Both_of_each: backend: check, given: 0/1 < 1/2; 1/2 < 1/1\n\
              {file}: ok   lemma Half_of_positive\n\
@@ -381,9 +381,10 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
 }
 
 /// A predicate parameter has no sort of its own: the audit names the sorts it was applied at, one
-/// tuple per application, and the unsolved sort a value parameter and an unapplied predicate kept.
+/// tuple per distinct application, `?` for one the body never applied, and the `?n` a value parameter
+/// nothing pinned kept; a sort inside a `Set` is the one a later use pinned it to.
 #[test]
-fn the_audit_names_a_predicate_by_the_sorts_it_was_applied_at() {
+fn the_audit_names_the_sorts_the_surface_does_not_write() {
     let scratch = std::env::temp_dir().join(format!("ledger-audit-sorts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
     std::fs::create_dir_all(&scratch).expect("a scratch directory");
@@ -394,7 +395,8 @@ fn the_audit_names_a_predicate_by_the_sorts_it_was_applied_at() {
          lemma Two_sorts(P/1):\n  given 1: P(0)\n  given 2: P(1/2)\n  prove: P(1/2)\n  proof:\n    3. P(1/2) by hypothesis(2)\n\n\
          lemma Nullary(P/0):\n  given 1: P\n  prove: P\n  proof:\n    2. P by hypothesis(1)\n\n\
          lemma Unapplied(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n\n\
-         lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n",
+         lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n\n\
+         lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n",
     )
     .expect("a file of one lemma per spelling");
     let path = file.display().to_string();
@@ -411,10 +413,12 @@ fn the_audit_names_a_predicate_by_the_sorts_it_was_applied_at() {
              {path}: ok   lemma Nullary\n\
              {path}: audit lemma Nullary: backend: check, sorts: P: (), given: P\n\
              {path}: ok   lemma Unapplied\n\
-             {path}: audit lemma Unapplied: backend: check, sorts: P: ?0\n\
+             {path}: audit lemma Unapplied: backend: check, sorts: P: ?\n\
              {path}: ok   lemma Generic\n\
-             {path}: audit lemma Generic: backend: check, sorts: a: ?1\n\
-             {path}: 5 checked, 0 refused\n"
+             {path}: audit lemma Generic: backend: check, sorts: a: ?0\n\
+             {path}: ok   lemma Nested\n\
+             {path}: audit lemma Nested: backend: check, sorts: A: Set<Int>, a: Int, given: a in A; 0 < a\n\
+             {path}: 6 checked, 0 refused\n"
         )
     );
 }
