@@ -1,7 +1,7 @@
 # Rings and their standard subclasses, over the same carrier-and-triples encoding as
 # `std/algebra/group.ledger`: addition and multiplication are two ternary relations, `zero` and
-# `one` are elements. Every predicate names its carrier and both operations, so a ring statement is
-# a statement about sets and not about a new sort.
+# `one` are elements. Every predicate names its carrier and the operations it reads, so a ring
+# statement is a statement about sets and not about a new sort.
 use crate::algebra::group::Is_op;
 use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;

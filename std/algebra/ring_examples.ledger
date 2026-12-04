@@ -5,9 +5,8 @@
 #
 # A triple reads its three components at fixed indices, so its members are the terms they are
 # written as and no sequence equality has to be unfolded; `Int_add` and `Int_mul` say the same for
-# an integer triple. The class operations are the ones the residue group already uses: `Class_mul`
-# is `std/int/fermat.ledger`'s definition, cited here rather than copied, and `Class_add` is its
-# additive twin.
+# an integer triple. `Class_mul` is the residue group's operation, `std/int/fermat.ledger`'s
+# definition cited here rather than copied; `Class_add` is its additive twin.
 use crate::int::gcd::Divides;
 use crate::int::modular::Congruent;
 use crate::int::modular::Class;

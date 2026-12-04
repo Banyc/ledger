@@ -1,8 +1,9 @@
 # The Chapter 3 arithmetic of `Ring_on`: its conjuncts, additive cancellation, `0 * a = 0`, the
-# negation laws, the uniqueness of the additive and multiplicative identities, and the uniqueness
-# of a unit's inverse. The multiplicative statements carry `one in A`, because `Ring_on` states
-# `Op_identity(A, Mul, one)` and not `one in A`: with the identity allowed outside the carrier the
-# field proof fails on a model whose products of carrier elements are all zero.
+# negation laws, the uniqueness of the additive and multiplicative identities and of a unit's
+# inverse, the unit and zero-divisor laws, and cancellation in an integral domain. A lemma that
+# instantiates a law at `one` carries `one in A`, because `Ring_on` states `Op_identity(A, Mul,
+# one)` and not `one in A`: with the identity allowed outside the carrier the field proof fails on a
+# model whose products of carrier elements are all zero.
 #
 # `Eq_or_not` is the excluded middle at one equality: `x = zero` has two names, so it is not an
 # instance of `Excluded_middle`, whose predicate argument takes exactly one free variable.
@@ -97,20 +98,19 @@ lemma Op_distributive_right_apply(A, Add, Mul, x, y, z, u, v, w, r, s):
 
 lemma Eq_symm(A, a, b):
   given 1: a in A
-  given 2: b in A
-  given 3: a = b
+  given 2: a = b
   prove: b = a
   proof:
-    4. all z in A: a = z => b = z by all_intro
-      5. z in A by intro
-      6. a = z => b = z by imply_intro
-        7. a = z by suppose
-        8. b = z by eq_subst(3, 7)
+    3. all z in A: a = z => b = z by all_intro
+      4. z in A by intro
+      5. a = z => b = z by imply_intro
+        6. a = z by suppose
+        7. b = z by eq_subst(2, 6)
         end
       end
-    9. a = a => b = a by all_elim(4, 1) [a]
-    10. a = a by eq_refl
-    11. b = a by modus_ponens(10, 9)
+    8. a = a => b = a by all_elim(3, 1) [a]
+    9. a = a by eq_refl
+    10. b = a by modus_ponens(9, 8)
 
 lemma Eq_or_not(zero, x):
   prove: x = zero || !(x = zero)
@@ -367,7 +367,7 @@ lemma Ring_one_unique(A, Add, Mul, zero, one, e):
     11. Is_op(Mul, one, e, e) && Is_op(Mul, e, one, e) by all_elim(10, 3) [e]
     12. Is_op(Mul, e, one, e) by and_elim_r(11)
     13. one = e by Op_unique(O = Mul, p = e, q = one, r = one, s = e, 5, 3, 2, 2, 3, 9, 12)
-    14. e = one by Eq_symm(a = one, b = e, 2, 3, 13)
+    14. e = one by Eq_symm(a = one, b = e, 2, 13)
 
 lemma Ring_mul_neg(A, Add, Mul, zero, one, a, c, neg, d, j):
   given 1: Ring_on(A, Add, Mul, zero, one)
@@ -414,7 +414,7 @@ lemma Ring_zero_not_unit(A, Add, Mul, zero, one):
       13. Is_op(Mul, u, zero, zero) by Ring_zero_mul_right(a = u, 1, 10)
       14. Op_total(A, Mul) by Ring_mul_total(1)
       15. one = zero by Op_unique(O = Mul, p = u, q = zero, r = one, s = zero, 14, 10, 5, 2, 5, 12, 13)
-      16. zero = one by Eq_symm(a = one, b = zero, 2, 5, 15)
+      16. zero = one by Eq_symm(a = one, b = zero, 2, 15)
       17. false by not_elim(16, 3)
       end
 
@@ -438,7 +438,7 @@ lemma Unit_inverse_unique(A, Add, Mul, zero, one, x, u, v):
     15. Is_op(Mul, one, u, u) && Is_op(Mul, u, one, u) by all_elim(12, 4) [u]
     16. Is_op(Mul, u, one, u) by and_elim_r(15)
     17. v = u by Op_assoc_apply(O = Mul, x = u, y = x, z = v, u = one, v = v, w = one, r = u, 10, 4, 3, 5, 2, 5, 2, 4, 7, 14, 8, 16)
-    18. u = v by Eq_symm(a = v, b = u, 5, 4, 17)
+    18. u = v by Eq_symm(a = v, b = u, 5, 17)
 
 lemma Unit_mul_zero(A, Add, Mul, zero, one, x, y, u):
   given 1: Ring_on(A, Add, Mul, zero, one)
@@ -479,7 +479,7 @@ lemma Unit_zero_mul(A, Add, Mul, zero, one, x, y, u):
     14. Is_op(Mul, y, one, y) by and_elim_r(13)
     15. Is_op(Mul, zero, u, zero) by Ring_zero_mul_left(a = u, 1, 5)
     16. zero = y by Op_assoc_apply(O = Mul, x = y, y = x, z = u, u = zero, v = zero, w = one, r = y, 10, 4, 3, 5, 9, 9, 2, 4, 8, 15, 6, 14)
-    17. y = zero by Eq_symm(a = zero, b = y, 9, 4, 16)
+    17. y = zero by Eq_symm(a = zero, b = y, 9, 16)
 
 lemma Unit_not_zero_divisor(A, Add, Mul, zero, one, x):
   given 1: Ring_on(A, Add, Mul, zero, one)
