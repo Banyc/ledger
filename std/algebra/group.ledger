@@ -56,21 +56,6 @@ def Subgroup_on(A, O, e, H) =
   (all x in H: all y in A: Is_op(O, x, y, e) => y in H) &&
   (all x in H: all y in A: Is_op(O, y, x, e) => y in H)
 
-lemma Group_identity_left(A, O, e, x):
-  given 1: Group_on(A, O, e)
-  given 2: x in A
-  prove: Is_op(O, e, x, x)
-  proof:
-    3. (((e in A && Op_total(A, O)) &&
-        Op_assoc(A, O)) && Op_identity(A, O, e)) &&
-        Op_inverse(A, O, e) by hypothesis(1)
-    4. ((e in A && Op_total(A, O)) &&
-        Op_assoc(A, O)) && Op_identity(A, O, e) by and_elim_l(3)
-    5. Op_identity(A, O, e) by and_elim_r(4)
-    6. all x in A: Is_op(O, e, x, x) && Is_op(O, x, e, x) by hypothesis(5)
-    7. Is_op(O, e, x, x) && Is_op(O, x, e, x) by all_elim(6, 2) [x]
-    8. Is_op(O, e, x, x) by and_elim_l(7)
-
 # The predicates are sort-polymorphic: the carrier fixes the element sort, and nothing pins it to
 # `Any`. These two declarations are the witness that an integer carrier and a carrier of sets of
 # integers both elaborate.

@@ -18,6 +18,7 @@ use crate::algebra::group::Op_identity;
 use crate::algebra::group::Op_inverse;
 use crate::algebra::group::Op_total;
 use crate::algebra::coset::Group_total;
+use crate::algebra::coset::Op_unique;
 use crate::algebra::power::Group_pow_order;
 use crate::algebra::power::PowG;
 use crate::algebra::power::PowG_succ_at;
@@ -262,30 +263,6 @@ lemma Class_mul_agrees(p, aa, bb, xx, yy, ww):
         18. Class(rr * ss, p) = Class(aa * bb, p) by Class_mul_cong(p = p, aa = rr, cc = aa, bb = ss, dd = bb, 16, 17)
         19. ww = Class(aa * bb, p) by eq_subst(18, 13)
         end
-      end
-
-lemma Op_unique_from_total(A, O, aa, bb, uu, ww):
-  given 1: Op_total(A, O)
-  given 2: aa in A
-  given 3: bb in A
-  given 4: uu in A
-  given 5: ww in A
-  given 6: Is_op(O, aa, bb, uu)
-  given 7: Is_op(O, aa, bb, ww)
-  prove: uu = ww
-  proof:
-    8. all y in A: some z in A: Is_op(O, aa, y, z) && (all w in A: Is_op(O, aa, y, w) => w = z) by all_elim(1, 2) [aa]
-    9. some z in A: Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z) by all_elim(8, 3) [bb]
-    10. uu = ww by some_elim(9)
-      11. z in A && (Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z)) by witness(9)
-      12. z in A by and_elim_l(11)
-      13. Is_op(O, aa, bb, z) && (all w in A: Is_op(O, aa, bb, w) => w = z) by and_elim_r(11)
-      14. all w in A: Is_op(O, aa, bb, w) => w = z by and_elim_r(13)
-      15. Is_op(O, aa, bb, uu) => uu = z by all_elim(14, 4) [uu]
-      16. uu = z by modus_ponens(6, 15)
-      17. Is_op(O, aa, bb, ww) => ww = z by all_elim(14, 5) [ww]
-      18. ww = z by modus_ponens(7, 17)
-      19. uu = ww by eq_subst(18, 16)
       end
 
 lemma Divides_mul_left(dd, aa, bb):
@@ -789,7 +766,7 @@ lemma Pow_class_univ_step:
                         46. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) => u = w by imply_intro
                           47. Is_op(Class_mul(p), PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n), Class(aa, p), w) by suppose
                           48. Op_total(Nonzero_classes(p), Class_mul(p)) by Group_total(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), e = nth([Class(1, p)], 0), 16)
-                          49. u = w by Op_unique_from_total(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), aa = nth([PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n)], 0), bb = nth([Class(aa, p)], 0), uu = u, ww = w, 48, 26, 17, 41, 43, 45, 47)
+                          49. u = w by Op_unique(A = nth([Nonzero_classes(p)], 0), O = nth([Class_mul(p)], 0), p = nth([PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), n)], 0), q = nth([Class(aa, p)], 0), r = u, s = w, 48, 26, 17, 41, 43, 45, 47)
                           end
                         end
                       end

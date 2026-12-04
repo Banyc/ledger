@@ -16,6 +16,7 @@ use crate::int::euclid::Euclid;
 use crate::int::fermat::Congruent_zero_of_divides;
 use crate::int::fermat::Divides_mul_right;
 use crate::int::fermat::Fermat_unit;
+use crate::int::fermat::Product_comm;
 use crate::int::gcd::Divides;
 use crate::int::gcd::Is_gcd;
 use crate::int::induction::Induction;
@@ -55,11 +56,6 @@ lemma Pos_ge_one(x):
     2. 1 < x || 1 = x by arith(1)
 
 # Products of terms, at variables only, so the rules may fire on applications' results.
-lemma Mul_comm(x, y):
-  prove: x * y = y * x
-  proof:
-    1. x * y = y * x by ring
-
 lemma Mul_rotate(x, y, z):
   prove: x * (y * z) = y * (x * z)
   proof:
@@ -312,7 +308,7 @@ lemma Pow_mul_univ_step:
             16. Pow(a, m * (n + 1)) = Pow(a, m * n + m) by Pow_exp(15, a = a, k = m * (n + 1), j = m * n + m)
             17. Pow(a, m * n + m) = Pow(a, m * n) * Pow(a, m) by Pow_add(a = a, k = m * n, j = m, 13, 12)
             18. Pow(a, m * n) * Pow(a, m) = Pow(Pow(a, m), n) * Pow(a, m) by Mul_cong_left(a = nth([Pow(a, m * n)], 0), b = nth([Pow(Pow(a, m), n)], 0), c = nth([Pow(a, m)], 0), 11)
-            19. Pow(Pow(a, m), n) * Pow(a, m) = Pow(a, m) * Pow(Pow(a, m), n) by Mul_comm(x = nth([Pow(Pow(a, m), n)], 0), y = nth([Pow(a, m)], 0))
+            19. Pow(Pow(a, m), n) * Pow(a, m) = Pow(a, m) * Pow(Pow(a, m), n) by Product_comm(xx = nth([Pow(Pow(a, m), n)], 0), yy = nth([Pow(a, m)], 0))
             20. Pow(Pow(a, m), n + 1) = Pow(a, m) * Pow(Pow(a, m), n) by Pow_succ_at(a = nth([Pow(a, m)], 0), k = n, 14)
             21. nth([Pow(Pow(a, m), n + 1)], 0) in Z by z_in
             22. Pow(a, m) * Pow(Pow(a, m), n) = Pow(Pow(a, m), n + 1) by Eq_symm(A = Z, a = nth([Pow(Pow(a, m), n + 1)], 0), b = nth([Pow(a, m) * Pow(Pow(a, m), n)], 0), 21, 20)

@@ -19,7 +19,6 @@ use crate::algebra::coset::Group_right_identity;
 use crate::algebra::coset::Group_left_identity;
 use crate::algebra::coset::Group_assoc_law;
 use crate::algebra::coset::Group_identity_law;
-use crate::algebra::coset::Op_assoc_apply;
 use crate::algebra::coset::Op_unique;
 use crate::algebra::coset::Group_op;
 use crate::algebra::coset::Group_cancel_left;
@@ -484,25 +483,6 @@ lemma PowG_product(A, O, e, g, k, j):
       15. z in A by and_elim_l(12)
       16. some r in A: Is_op(O, PowG(A, O, e, g, k), PowG(A, O, e, g, j), r) by some_intro(15, 14) [z]
       end
-
-# The associativity instance at bare parameters: five memberships and four product facts, and the
-# two bracketings agree.
-lemma Assoc_apply(A, O, x, y, z, u, v, w, r):
-  given 1: Op_assoc(A, O)
-  given 2: x in A
-  given 3: y in A
-  given 4: z in A
-  given 5: u in A
-  given 6: v in A
-  given 7: w in A
-  given 8: r in A
-  given 9: Is_op(O, x, y, u)
-  given 10: Is_op(O, u, z, v)
-  given 11: Is_op(O, y, z, w)
-  given 12: Is_op(O, x, w, r)
-  prove: v = r
-  proof:
-    13. v = r by Op_assoc_apply(x = x, y = y, z = z, u = u, v = v, w = w, r = r, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 
 lemma Pow_add_univ_step:
   prove: all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1)

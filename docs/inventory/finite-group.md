@@ -15,16 +15,16 @@ Plan: `docs/plan/finite-group.md`.
 
 ## Evidence at current `main`
 
-- `std/algebra/group.ledger`: 16 checked.
+- `std/algebra/group.ledger`: 15 checked.
 - `std/algebra/ring.ledger`: 10 checked.
 - `std/algebra/finite.ledger`: 32 checked.
 - `std/algebra/coset.ledger`: 31 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
-- `std/algebra/power.ledger`: 87 checked.
+- `std/algebra/power.ledger`: 86 checked.
 - `std/set/image.ledger`: 28 checked.
 - `std/set/cardinality.ledger`: 22 checked.
-- `std/int/fermat.ledger`: 44 checked.
-- `std/int/rsa.ledger`: 36 checked.
+- `std/int/fermat.ledger`: 43 checked.
+- `std/int/rsa.ledger`: 35 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
 - The structural pins are list/set/arithmetic laws: `Image_*`, `Card_*`, `Pigeonhole`,
   `Length_nonneg_set`, `Classes_card_of`, `PowG_*`, `PowSeq_*`, `Pow_zero/succ`, plus the
