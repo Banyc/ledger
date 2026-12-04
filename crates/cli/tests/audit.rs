@@ -382,7 +382,7 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
 
 /// A predicate parameter has no sort of its own: the audit names the sorts it was applied at, one
 /// tuple per distinct application, `?` for one the lemma never applied, and the `?n` a value parameter
-/// nothing pinned kept; a sort inside a `Set` is the one a later use pinned it to.
+/// nothing pinned kept; a sort inside a `Set` or a `Seq` is the one a later use pinned it to.
 #[test]
 fn the_audit_names_the_sorts_the_surface_does_not_write() {
     let scratch = Scratch::new("sorts");
@@ -393,7 +393,8 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
          lemma Nullary(P/0):\n  given 1: P\n  prove: P\n  proof:\n    2. P by hypothesis(1)\n\n\
          lemma Unapplied(P/1):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n\n\
          lemma Generic(a):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n\n\
-         lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n",
+         lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n\n\
+         lemma Sequence(xs):\n  given 1: xs = nil\n  given 2: xs = cons(0, nil)\n  prove: xs = nil\n  proof:\n    3. xs = nil by hypothesis(1)\n",
     );
     let path = file.display().to_string();
     let (code, text) = run(&["check", "--audit", &path]);
@@ -413,7 +414,9 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
              {path}: audit lemma Generic: backend: check, sorts: a: ?0\n\
              {path}: ok   lemma Nested\n\
              {path}: audit lemma Nested: backend: check, sorts: A: Set<Int>, a: Int, given: a in A; 0 < a\n\
-             {path}: 6 checked, 0 refused\n"
+             {path}: ok   lemma Sequence\n\
+             {path}: audit lemma Sequence: backend: check, sorts: xs: Seq<Int>, given: xs = nil; xs = [0]\n\
+             {path}: 7 checked, 0 refused\n"
         )
     );
 }
