@@ -34,7 +34,7 @@ pub struct Report {
 pub enum Resolved {
     Value(Sort),
     Predicate(Vec<Vec<Sort>>),
-    /// A predicate parameter the body never applied, so it has no sort of its own.
+    /// A predicate parameter the lemma never applied, so it has no sort of its own.
     Unapplied,
 }
 

@@ -197,6 +197,38 @@ fn the_group_toy_tree_certifies_and_audits_its_carrier() {
     );
 }
 
+/// A predicate parameter is one function at one sort in the emitted Lean, so a lemma that applies
+/// one at two sorts is a shape only `check` accepts: the audit line names both tuples under
+/// `backend: check`, and `certify` refuses the same file naming the two sorts. The mark is the
+/// `backend:` field; a lemma nothing accepted would name `nothing`.
+#[test]
+fn a_predicate_parameter_at_two_sorts_audits_both_and_refuses_to_certify() {
+    let scratch = Scratch::new("two-sorts");
+    let file = scratch.write(
+        "two.ledger",
+        "lemma Two_sorts(P/1):\n  given 1: P(0)\n  given 2: P(1/2)\n  prove: P(1/2)\n  proof:\n    3. P(1/2) by hypothesis(2)\n",
+    );
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", "--audit", &path]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains(&format!(
+            "{path}: audit lemma Two_sorts: backend: check, sorts: P: (Int); (Rat), \
+             given: P(0); P(1/2)\n"
+        )),
+        "{text}"
+    );
+    let out = scratch.join("out");
+    let (code, text) = run(&["certify", "--emit-lean", &out.display().to_string(), &path]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "`P` is applied at Int and at Rat, and a predicate parameter is one function at one sort"
+        ),
+        "{text}"
+    );
+}
+
 #[test]
 fn an_import_prints_attributed() {
     let file = fixture("tests/machinery/std/trusted/import.ledger");

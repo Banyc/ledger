@@ -138,7 +138,7 @@ pub struct StandsOn {
 }
 
 /// One parameter's resolved sort: a value's sort, a predicate's one parenthesized tuple per distinct
-/// application, or the `?` of a predicate the body never applied, which has no sort of its own.
+/// application, or the `?` of a predicate the lemma never applied, which has no sort of its own.
 fn parameter(parameter: &Parameter) -> String {
     let resolved = match &parameter.resolved {
         Resolved::Value(sort) => sort.to_string(),

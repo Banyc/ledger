@@ -381,7 +381,7 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
 }
 
 /// A predicate parameter has no sort of its own: the audit names the sorts it was applied at, one
-/// tuple per distinct application, `?` for one the body never applied, and the `?n` a value parameter
+/// tuple per distinct application, `?` for one the lemma never applied, and the `?n` a value parameter
 /// nothing pinned kept; a sort inside a `Set` is the one a later use pinned it to.
 #[test]
 fn the_audit_names_the_sorts_the_surface_does_not_write() {
