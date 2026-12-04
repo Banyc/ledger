@@ -5,9 +5,9 @@
 # quick. `--profile certify` is the other half: it selects them, runs four at a time, and does
 # not stop at the first failure.
 #
-#   cargo nextest run                                  # fast: 337 tests, no Lean
+#   cargo nextest run                                  # fast: 349 tests, no Lean
 #   LEDGER_LEAN="$PWD/crates/certify/lean" \
-#     cargo nextest run --profile certify --run-ignored only   # 24 tests, all Lean
+#     cargo nextest run --profile certify --run-ignored only   # 26 tests, all Lean
 #
 # `binary_id(/certify/)` is the split: it matches `cli::certify` and the `certify` crate's
 # test binaries (`certify::{backed,structural,machinery,logic,arithmetic,emit}`), and
@@ -19,15 +19,14 @@
 slow-timeout = { period = "60s", terminate-after = 3 }
 
 [profile.certify]
-# Lean's own timeout, an order of magnitude over the slowest module: importing Mathlib takes
-# seconds per module, and a run that hangs is a defect, not a slow test.
+# A run that hangs is a defect, not a slow test: the slowest Lean test here takes 262 s.
 slow-timeout = { period = "900s", terminate-after = 1 }
 fail-fast = false
 
 [test-groups]
-# Four, measured: the 24 Lean tests took 654 s at the default parallelism and 1517 s serialised,
-# so running them one at a time doubled the gate. Not unlimited, because each `lean` that imports
-# Mathlib holds it in memory and this host has 8-16 cores and 13 GiB free.
+# Four, measured: the 26 Lean tests take 463 s four at a time, and their durations sum to 1673 s, so
+# running them one at a time costs the gate three times over. Not unlimited: each `lean` that imports
+# Mathlib holds it in memory.
 lean = { max-threads = 4 }
 
 [[profile.default.overrides]]
