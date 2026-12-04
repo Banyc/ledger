@@ -706,10 +706,10 @@ fn sequence_element(
 /// empty `nth` there rather than guessing one.
 fn default_element(sort: &Sort) -> Option<Term> {
     match sort {
-        Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => Some(Term::Int(0)),
         Sort::Set(_) => Some(Term::Empty),
         Sort::Seq(_) => Some(Term::Nil),
-        Sort::Any | Sort::Opaque(_) | Sort::Var(_) => None,
+        _ if sort.is_number() => Some(Term::Int(0)),
+        _ => None,
     }
 }
 

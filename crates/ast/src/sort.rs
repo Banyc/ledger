@@ -4,8 +4,8 @@
 use crate::SortName;
 
 /// One sort's facts: its spelling, the Lean type emitted, its tower rank (`None` when it is no number),
-/// whether `<` orders it. The primitives that read it are `Primitive::sorts()`'s fact, pinned against
-/// §2.5 by `crates/cli/tests/sorts_it_reads.rs`.
+/// whether `<` orders it. `row` looks one up by sort and `named` by its word; the printer, the rank,
+/// the ordered check, the parser and the emitter read them.
 #[derive(Clone)]
 pub struct Row {
     pub sort: SortName,
@@ -60,7 +60,7 @@ pub fn row(sort: &SortName) -> Option<Row> {
     ROWS.iter().find(|row| row.sort == *sort).cloned()
 }
 
-/// The row a built-in word names, which is the parser's one list of the words a sort starts with.
+/// The row a word spells: `row`'s inverse for the names the table holds.
 pub fn named(word: &str) -> Option<Row> {
     ROWS.iter().find(|row| row.name == word).cloned()
 }

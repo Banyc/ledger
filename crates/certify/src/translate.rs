@@ -217,9 +217,6 @@ impl<'a> Ctx<'a> {
             Term::Mul(a, b) => format!("({} * {})", self.term(a, &at)?, self.term(b, &at)?),
             Term::Sub(a, b) => match self.sorts.find(&at) {
                 Sort::Set(_) => format!("({} \\ {})", self.term(a, &at)?, self.term(b, &at)?),
-                Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => {
-                    format!("({} - {})", self.term(a, &at)?, self.term(b, &at)?)
-                }
                 Sort::Any => {
                     return Err(format!(
                         "`{term}` is at Any, which is neither a set nor a number"
@@ -236,6 +233,14 @@ impl<'a> Ctx<'a> {
                     ));
                 }
                 Sort::Var(_) => return Err(refuse_set_or_number(term)),
+                found if found.is_number() => {
+                    format!("({} - {})", self.term(a, &at)?, self.term(b, &at)?)
+                }
+                found => {
+                    return Err(format!(
+                        "`{term}` is at {found}, which is neither a set nor a number"
+                    ));
+                }
             },
             Term::Union(a, b) => {
                 let at = self.set_sort(&at, term)?;
@@ -509,9 +514,14 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// A rational literal: the quotient at `ℚ`, cast when the position is another sort.
+    /// A rational literal: the quotient at the Lean type of `Rat`, cast when the position is another.
     fn rational(&mut self, ratio: &Ratio, at: &Sort) -> Result<String, String> {
-        let quotient = format!("({} : ℚ) / {}", ratio.num(), ratio.den());
+        let quotient = format!(
+            "({} : {}) / {}",
+            ratio.num(),
+            self.sort(&Sort::Rat)?,
+            ratio.den()
+        );
         Ok(match self.sorts.find(at) {
             Sort::Rat => format!("({quotient})"),
             Sort::Var(index) => {
@@ -530,9 +540,11 @@ impl<'a> Ctx<'a> {
             return Ok("Complex.I".to_owned());
         }
         Ok(format!(
-            "((↑(({} : ℚ) / {}) : ℂ) * Complex.I)",
+            "((↑(({} : {}) / {}) : {}) * Complex.I)",
             ratio.num(),
-            ratio.den()
+            self.sort(&Sort::Rat)?,
+            ratio.den(),
+            self.sort(&Sort::Complex)?
         ))
     }
 }
@@ -892,8 +904,7 @@ mod tests {
         );
     }
 
-    /// A numeral at each row's sort is written at the row's Lean type, so the table and the
-    /// translation spell a sort once.
+    /// A numeral at each row's sort is written at that row's Lean type.
     #[test]
     fn every_row_writes_the_lean_type_it_names() {
         for row in ast::sort::ROWS.iter().filter(|row| row.rank.is_some()) {

@@ -54,29 +54,30 @@ pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
 
 /// `well_ordering`: the least element of a set of integers that the bound puts at or above zero.
 /// `Nat.find` needs the predicate over `ℕ` to be decidable, an inhabitant, and `Nat.find_min'` for
-/// the minimality the conclusion's comparison is read off.
+/// the minimality the conclusion's comparison is read off. `ℕ` is no ledger sort; `int` is `Int`'s row.
 pub(super) fn well_ordering(
     set: &str,
     element: &str,
     membership: &str,
     bound: &str,
 ) -> Vec<String> {
-    let found = "((Nat.find hex : ℕ) : ℤ)";
+    let int = Sort::Int.row().expect("a named sort is one row").lean;
+    let found = format!("((Nat.find hex : ℕ) : {int})");
     vec![
         "classical".to_owned(),
-        format!("letI : DecidablePred (fun n : ℕ => ((n : ℤ) ∈ {set})) := Classical.decPred _"),
+        format!("letI : DecidablePred (fun n : ℕ => ((n : {int}) ∈ {set})) := Classical.decPred _"),
         format!(
-            "have h0 : (0 : ℤ) ≤ {element} := le_iff_lt_or_eq.mpr ({bound} {element} {membership})"
+            "have h0 : (0 : {int}) ≤ {element} := le_iff_lt_or_eq.mpr ({bound} {element} {membership})"
         ),
-        format!("have h1' : ((({element}).toNat : ℕ) : ℤ) = {element} := by omega"),
+        format!("have h1' : ((({element}).toNat : ℕ) : {int}) = {element} := by omega"),
         format!(
-            "have hex : ∃ n : ℕ, ((n : ℤ) ∈ {set}) := \
+            "have hex : ∃ n : ℕ, ((n : {int}) ∈ {set}) := \
              ⟨({element}).toNat, by rw [h1']; exact {membership}⟩"
         ),
         format!("refine ⟨{found}, Nat.find_spec hex, ?_⟩"),
         "intro n hn".to_owned(),
-        format!("have h2' : (0 : ℤ) ≤ n := le_iff_lt_or_eq.mpr ({bound} n hn)"),
-        "have h3' : ((n.toNat : ℕ) : ℤ) = n := by omega".to_owned(),
+        format!("have h2' : (0 : {int}) ≤ n := le_iff_lt_or_eq.mpr ({bound} n hn)"),
+        format!("have h3' : ((n.toNat : ℕ) : {int}) = n := by omega"),
         "have hle : Nat.find hex ≤ n.toNat := Nat.find_min' hex (by rw [h3']; exact hn)".to_owned(),
         format!("have h4' : {found} ≤ n := by omega"),
         "omega".to_owned(),

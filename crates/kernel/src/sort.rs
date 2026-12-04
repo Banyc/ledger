@@ -47,6 +47,12 @@ impl Sort {
         }
     }
 
+    /// Whether the sort is a number: a row with a rank. `-` subtracts on it, a sequence's empty read
+    /// takes its zero from it, and `numeric` refuses a settled sort without one.
+    pub fn is_number(&self) -> bool {
+        self.rank().is_some()
+    }
+
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
         self.row().and_then(|row| row.rank)
@@ -228,10 +234,10 @@ impl Sorts {
                 Ok(())
             }
             found => {
-                let Some(row) = found.row().filter(|row| row.rank.is_some()) else {
+                if !found.is_number() {
                     return Err(format!("{found} is not a number"));
-                };
-                if ordered && !row.ordered {
+                }
+                if ordered && !found.row().is_some_and(|row| row.ordered) {
                     return Err(format!("{found} is not ordered"));
                 }
                 Ok(())
