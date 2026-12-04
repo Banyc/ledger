@@ -13,14 +13,14 @@ pub(crate) fn directory(pin: &Path) -> PathBuf {
     pin.join(".lake/ledger-cache")
 }
 
-/// What a key names: the toolchain, Mathlib's revision, and by content the oleans the pin's own build
-/// and the artefact tree `lean_root` adds supply. An olean a Lake package beside the pin supplies —
-/// Mathlib's 7 GiB and what it depends on — is no input: the revision names the dependency set.
+/// What a key names: the toolchain, the manifest, and by content the oleans the pin's own build and
+/// the artefact tree `lean_root` adds supply. A Lake package beside the pin is named by its manifest
+/// revision, not its oleans: Mathlib's 7 GiB and what it depends on move every key together.
 pub(crate) fn identity(pins: &Pins, added: Option<&Path>) -> Result<String, Failure> {
     let mut fields = Fields::new();
     fields.push(RECIPE);
     fields.push(&pins.toolchain);
-    fields.push(&pins.mathlib);
+    fields.push(&pins.manifest);
     fields.push(&artefacts(&pins.directory.join(ARTEFACTS))?);
     fields.push(&match added {
         Some(tree) => artefacts(tree)?,
@@ -29,9 +29,9 @@ pub(crate) fn identity(pins: &Pins, added: Option<&Path>) -> Result<String, Fail
     Ok(fields.finish())
 }
 
-/// The content of every olean under a tree: a module the pin or a `--lean-root` supplies is imported by
-/// emitted modules and is not one, so no key names it, and an olean rebuilt from other sources would
-/// otherwise hit an entry compiled against the one before it.
+/// The content of every olean under a tree, which the identity names: an olean the pin or a
+/// `--lean-root` supplies is imported by emitted modules and is not one, so no per-module key names
+/// it, and a library rebuilt from other sources would otherwise hit an entry compiled against it.
 fn artefacts(tree: &Path) -> Result<String, Failure> {
     let mut found = Vec::new();
     oleans(tree, &mut Vec::new(), &mut found)?;
@@ -241,6 +241,19 @@ mod tests {
     const TOOLCHAIN: &str = "leanprover/lean4:v4.35.0";
     const MATHLIB: &str = "56a005855ea17e0b0958f73ec801ae140b0a1679";
 
+    /// The package Mathlib depends on, as the manifest pins it: a test varies it to hold Mathlib and
+    /// move the dependency set.
+    const BATTERIES: &str = "66e469188fe07963e5cf666c7d4433f45b8131c5";
+
+    /// A manifest naming `mathlib` and `batteries`: the identity names the dependency set through the
+    /// revisions the manifest lists.
+    fn manifest(mathlib: &str, batteries: &str) -> String {
+        format!(
+            "{{\"packages\": [{{\"name\": \"mathlib\", \"rev\": \"{mathlib}\"}}, \
+             {{\"name\": \"batteries\", \"rev\": \"{batteries}\"}}]}}"
+        )
+    }
+
     /// What a `key` frames, for the tests that vary only the module: a key is the digest of its fields,
     /// so a fixed one pins them without a pin directory.
     const IDENTITY: &str = "an identity";
@@ -257,6 +270,7 @@ mod tests {
         Pins {
             directory,
             toolchain: toolchain.to_owned(),
+            manifest: manifest(mathlib, BATTERIES),
             mathlib: mathlib.to_owned(),
             wanted: "4.35.0".to_owned(),
         }
@@ -385,6 +399,20 @@ mod tests {
         .expect("a new olean");
         assert_ne!(before, identity(&rebuilt, None));
         let _ = std::fs::remove_dir_all(&rebuilt.directory);
+    }
+
+    /// A package beside the pin is an input through the manifest: an emitted olean is compiled against
+    /// Mathlib's dependency set, and a key naming Mathlib's revision alone would reuse the olean of a
+    /// dependency that moved.
+    #[test]
+    fn a_changed_package_changes_the_identity() {
+        let before = pin("package", TOOLCHAIN, MATHLIB);
+        let here = identity(&before, None);
+        let mut after = pin("package-other", TOOLCHAIN, MATHLIB);
+        after.manifest = manifest(MATHLIB, "1111111111111111111111111111111111111111");
+        assert_ne!(here, identity(&after, None));
+        let _ = std::fs::remove_dir_all(&before.directory);
+        let _ = std::fs::remove_dir_all(&after.directory);
     }
 
     /// The tree a `--lean-root` adds is named by its content too: a path names a build that can be

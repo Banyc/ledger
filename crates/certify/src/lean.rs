@@ -42,6 +42,7 @@ pub(crate) const ARTEFACTS: &str = ".lake/build/lib/lean";
 struct Pins {
     directory: PathBuf,
     toolchain: String,
+    manifest: String,
     mathlib: String,
     wanted: String,
 }
@@ -277,8 +278,8 @@ fn owns(path: &Path, token: &str) -> bool {
     std::fs::read_to_string(path).is_ok_and(|found| found == token)
 }
 
-/// The artefact directory `lean_root` adds to the run's search path, when it adds one: a tree the
-/// pin's own search path already answers, and a directory that is not there, supply no module.
+/// The artefact directory `lean_root` supplies that the pin's own search path does not answer: a tree
+/// the pin answers, and a directory that is not there, supply no module a key omits.
 fn added(lean_root: Option<&Path>, base: &str) -> Option<PathBuf> {
     let tree = canonical(&lean_root?.join(ARTEFACTS));
     let searched = std::env::split_paths(base).any(|path| canonical(&path) == tree);
@@ -463,6 +464,7 @@ fn read_pins() -> Result<Pins, Failure> {
     Ok(Pins {
         directory,
         toolchain,
+        manifest,
         mathlib,
         wanted,
     })
@@ -786,7 +788,7 @@ mod tests {
             .expect("another run's lock");
         assert!(
             !owns(&lock, &token),
-            "the name a sweep freed is another run's, however much of it that run has written"
+            "a swept name another run holds is no run's token"
         );
         drop(other);
         drop(held);
