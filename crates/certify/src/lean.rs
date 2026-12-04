@@ -83,7 +83,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
 
     let lean = lean_binary(environment);
     let base = environment_lean_path(environment);
-    let identity = cache::identity(&pins.pin(), added(lean_root, &base).as_deref());
+    let identity = cache::identity(&pins, added(lean_root, &base).as_deref())?;
     let cache = cache::directory(environment);
     let names = names(&root, &modules);
     let imports = imports(&modules);
@@ -145,6 +145,11 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
                         text.trim().to_owned()
                     },
                 }]));
+            }
+            if let Some(parent) = entry.olean.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| {
+                    Failure::Unreadable(format!("{}: {error}", parent.display()))
+                })?;
             }
             std::fs::rename(&temporary, &entry.olean).map_err(|error| {
                 Failure::Unreadable(format!("{}: {error}", entry.olean.display()))
@@ -239,7 +244,7 @@ struct Entry {
 
 /// Resolve every emitted module's entry, imports first: a module's key names the keys of the modules
 /// it imports, so a module is reusable only when they are too. A cycle — which Lean refuses — leaves
-/// the import out of the key rather than reading a key that is not computed yet.
+/// the import out of the key; an entry's directory is made when the module is compiled.
 fn entries(
     identity: &str,
     cache: &Path,
@@ -260,10 +265,6 @@ fn entries(
             .collect();
         let key = cache::key(identity, &name, &source, &imported);
         let olean = cache::olean(&cache.join(&key), &name);
-        if let Some(parent) = olean.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
-        }
         reusable[index] = olean.is_file()
             && imports[index]
                 .iter()

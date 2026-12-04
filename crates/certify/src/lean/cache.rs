@@ -4,7 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Pin;
+use crate::Failure;
+
+use super::{ARTEFACTS, Pins, canonical};
 
 /// The cache directory of a pin: beside the `.lake` build the pin's own oleans come from.
 pub(crate) fn directory(pin: &Path) -> PathBuf {
@@ -15,19 +17,70 @@ pub(crate) fn directory(pin: &Path) -> PathBuf {
 /// reads a whole olean or none of it, and a lost race rewrites the same bytes.
 pub(crate) const SCRATCH: &str = ".tmp";
 
-/// What a key names: the toolchain and Mathlib revision `Pin` carries, and the artefact directory
-/// `lean_root` adds to the search path — empty when the pin's own build already answers it. A value
-/// that can change a compiled olean changes the identity.
-pub(crate) fn identity(pin: &Pin, added: Option<&Path>) -> String {
+/// What a key names: the toolchain and Mathlib revision `Pins` carries, and the oleans the pin's build
+/// and the artefact tree `lean_root` adds supply, by content. Mathlib's 7 GiB is named by its revision
+/// instead; those two trees are the artefacts a run supplies beside it.
+pub(crate) fn identity(pins: &Pins, added: Option<&Path>) -> Result<String, Failure> {
     let mut fields = Fields::new();
     fields.push(RECIPE);
-    fields.push(&pin.toolchain);
-    fields.push(&pin.mathlib);
-    match added {
-        Some(path) => fields.push(&path.to_string_lossy()),
-        None => fields.push(""),
+    fields.push(&pins.toolchain);
+    fields.push(&pins.mathlib);
+    fields.push(&artefacts(&pins.directory.join(ARTEFACTS))?);
+    fields.push(&match added {
+        Some(tree) => artefacts(tree)?,
+        None => String::new(),
+    });
+    Ok(fields.finish())
+}
+
+/// The content of every olean under a tree: a module the pin or a `--lean-root` supplies is imported by
+/// emitted modules and is not one, so no key names it, and an olean rebuilt from other sources would
+/// otherwise hit an entry compiled against the one before it.
+fn artefacts(tree: &Path) -> Result<String, Failure> {
+    let mut found = Vec::new();
+    oleans(tree, &mut Vec::new(), &mut found)?;
+    found.sort();
+    let mut fields = Fields::new();
+    for path in &found {
+        let relative = path.strip_prefix(tree).unwrap_or(path).to_string_lossy();
+        let bytes = std::fs::read(path)
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", path.display())))?;
+        fields.push(&relative);
+        fields.bytes(&bytes);
     }
-    fields.finish()
+    Ok(fields.finish())
+}
+
+/// Every `.olean` under a directory, for `artefacts`. `visited` holds the directories already read by
+/// their canonical path, so a tree that links to a directory it is under is read once.
+fn oleans(
+    directory: &Path,
+    visited: &mut Vec<PathBuf>,
+    found: &mut Vec<PathBuf>,
+) -> Result<(), Failure> {
+    let here = canonical(directory);
+    if visited.contains(&here) {
+        return Ok(());
+    }
+    visited.push(here);
+    let read = |path: &Path, error: std::io::Error| {
+        Failure::Unreadable(format!("{}: {error}", path.display()))
+    };
+    let entries = std::fs::read_dir(directory).map_err(|error| read(directory, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| read(directory, error))?;
+        let path = entry.path();
+        let file = std::fs::metadata(&path).map_err(|error| read(&path, error))?;
+        if file.is_dir() {
+            oleans(&path, visited, found)?;
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "olean")
+        {
+            found.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// The key of one module: the identity, the module's Lean name, its source bytes, and the keys of
@@ -192,15 +245,29 @@ mod tests {
     const TOOLCHAIN: &str = "leanprover/lean4:v4.35.0";
     const MATHLIB: &str = "56a005855ea17e0b0958f73ec801ae140b0a1679";
 
-    fn pin(toolchain: &str, mathlib: &str) -> Pin {
-        Pin {
+    /// What a `key` frames, for the tests that vary only the module: a key is the digest of its fields,
+    /// so a fixed one pins them without a pin directory.
+    const IDENTITY: &str = "an identity";
+
+    /// A pin directory whose build holds one olean, at a scratch path the caller removes.
+    fn pin(name: &str, toolchain: &str, mathlib: &str) -> Pins {
+        let directory = std::env::temp_dir().join(format!(
+            "ledger-certify-cache-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(directory.join(ARTEFACTS)).expect("a build");
+        std::fs::write(directory.join(ARTEFACTS).join("Test.olean"), b"olean").expect("an olean");
+        Pins {
+            directory,
             toolchain: toolchain.to_owned(),
             mathlib: mathlib.to_owned(),
+            wanted: "4.35.0".to_owned(),
         }
     }
 
-    fn identity() -> String {
-        super::identity(&pin(TOOLCHAIN, MATHLIB), None)
+    fn identity(pins: &Pins, added: Option<&Path>) -> String {
+        super::identity(pins, added).expect("an identity")
     }
 
     /// The digest is the published one, so a key computed here is the SHA-256 of its input list and
@@ -230,47 +297,118 @@ mod tests {
     #[test]
     fn one_input_list_is_one_key() {
         assert_eq!(
-            key(&identity(), "std.set.mod", b"lemma A", &["aa", "bb"]),
-            key(&identity(), "std.set.mod", b"lemma A", &["aa", "bb"])
+            key(IDENTITY, "std.set.mod", b"lemma A", &["aa", "bb"]),
+            key(IDENTITY, "std.set.mod", b"lemma A", &["aa", "bb"])
         );
     }
 
     #[test]
     fn a_changed_source_changes_the_key() {
         assert_ne!(
-            key(&identity(), "std.set.mod", b"lemma A", &[]),
-            key(&identity(), "std.set.mod", b"lemma B", &[])
+            key(IDENTITY, "std.set.mod", b"lemma A", &[]),
+            key(IDENTITY, "std.set.mod", b"lemma B", &[])
+        );
+    }
+
+    /// Two modules of one source and one import list are two oleans: the name the key frames is what
+    /// tells them apart.
+    #[test]
+    fn a_changed_name_changes_the_key() {
+        assert_ne!(
+            key(IDENTITY, "std.set.mod", b"lemma A", &[]),
+            key(IDENTITY, "std.set.other", b"lemma A", &[])
         );
     }
 
     #[test]
     fn a_changed_import_changes_the_key() {
         assert_ne!(
-            key(&identity(), "std.set.mod", b"lemma A", &["aa"]),
-            key(&identity(), "std.set.mod", b"lemma A", &["bb"])
+            key(IDENTITY, "std.set.mod", b"lemma A", &["aa"]),
+            key(IDENTITY, "std.set.mod", b"lemma A", &["bb"])
         );
         assert_ne!(
-            key(&identity(), "std.set.mod", b"lemma A", &[]),
-            key(&identity(), "std.set.mod", b"lemma A", &["aa"])
+            key(IDENTITY, "std.set.mod", b"lemma A", &[]),
+            key(IDENTITY, "std.set.mod", b"lemma A", &["aa"])
         );
     }
 
     #[test]
-    fn a_changed_pin_changes_the_key() {
+    fn a_changed_toolchain_or_mathlib_changes_the_identity() {
+        let base = pin("identity", TOOLCHAIN, MATHLIB);
+        let here = identity(&base, None);
         for other in [
-            super::identity(&pin("leanprover/lean4:v4.36.0", MATHLIB), None),
-            super::identity(
-                &pin(TOOLCHAIN, "1111111111111111111111111111111111111111"),
-                None,
+            pin("toolchain", "leanprover/lean4:v4.36.0", MATHLIB),
+            pin(
+                "mathlib",
+                TOOLCHAIN,
+                "1111111111111111111111111111111111111111",
             ),
-            super::identity(&pin(TOOLCHAIN, MATHLIB), Some(Path::new("/elsewhere"))),
         ] {
-            assert_ne!(identity(), other);
+            let theirs = identity(&other, None);
+            assert_ne!(here, theirs);
             assert_ne!(
-                key(&identity(), "std.set.mod", b"lemma A", &[]),
-                key(&other, "std.set.mod", b"lemma A", &[])
+                key(&here, "std.set.mod", b"lemma A", &[]),
+                key(&theirs, "std.set.mod", b"lemma A", &[])
             );
+            let _ = std::fs::remove_dir_all(&other.directory);
         }
+        let _ = std::fs::remove_dir_all(&base.directory);
+    }
+
+    /// The identity names what a pin supplies by content and not by the path it sits at: two checkouts
+    /// of one pin share their entries, which is why `std/` is compiled once per pin and not once per
+    /// workspace.
+    #[test]
+    fn one_pin_at_two_paths_is_one_identity() {
+        let one = pin("path-one", TOOLCHAIN, MATHLIB);
+        let other = pin("path-two", TOOLCHAIN, MATHLIB);
+        assert_eq!(identity(&one, None), identity(&other, None));
+        let _ = std::fs::remove_dir_all(&one.directory);
+        let _ = std::fs::remove_dir_all(&other.directory);
+    }
+
+    /// The oleans a pin's build holds are imported by emitted modules and are not emitted modules, so
+    /// their content is the only thing that names them: a rebuilt library is another identity.
+    #[test]
+    fn a_rebuilt_pin_olean_changes_the_identity() {
+        let rebuilt = pin("rebuilt", TOOLCHAIN, MATHLIB);
+        let before = identity(&rebuilt, None);
+        std::fs::write(
+            rebuilt.directory.join(ARTEFACTS).join("Test.olean"),
+            b"rebuilt",
+        )
+        .expect("a rebuilt olean");
+        assert_ne!(before, identity(&rebuilt, None));
+        std::fs::create_dir_all(rebuilt.directory.join(ARTEFACTS).join("Nested"))
+            .expect("a module directory");
+        let before = identity(&rebuilt, None);
+        std::fs::write(
+            rebuilt.directory.join(ARTEFACTS).join("Nested/Test.olean"),
+            b"olean",
+        )
+        .expect("a new olean");
+        assert_ne!(before, identity(&rebuilt, None));
+        let _ = std::fs::remove_dir_all(&rebuilt.directory);
+    }
+
+    /// The tree a `--lean-root` adds is named by its content too: a path names a build that can be
+    /// rebuilt under it.
+    #[test]
+    fn a_changed_added_tree_changes_the_identity() {
+        let bases = pin("added", TOOLCHAIN, MATHLIB);
+        let tree = std::env::temp_dir().join(format!(
+            "ledger-certify-cache-{}-added-tree",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tree);
+        std::fs::create_dir_all(&tree).expect("a tree");
+        std::fs::write(tree.join("Test.olean"), b"one").expect("an olean");
+        let before = identity(&bases, Some(&tree));
+        assert_ne!(identity(&bases, None), before);
+        std::fs::write(tree.join("Test.olean"), b"two").expect("a rebuilt olean");
+        assert_ne!(before, identity(&bases, Some(&tree)));
+        let _ = std::fs::remove_dir_all(&tree);
+        let _ = std::fs::remove_dir_all(&bases.directory);
     }
 
     /// The framing is what makes a key name one input list: without it the name and the source
@@ -278,8 +416,8 @@ mod tests {
     #[test]
     fn a_field_boundary_is_part_of_the_key() {
         assert_ne!(
-            key(&identity(), "ab", b"c", &[]),
-            key(&identity(), "a", b"bc", &[])
+            key(IDENTITY, "ab", b"c", &[]),
+            key(IDENTITY, "a", b"bc", &[])
         );
     }
 }

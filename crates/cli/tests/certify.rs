@@ -483,13 +483,79 @@ fn the_olean_cache_reuses_what_an_unchanged_tree_compiled() {
     );
 }
 
+/// The pin's own library is an input to every key: the prelude imports `Test.Seq` and neither it nor
+/// `Test.Defs` is an emitted module, so a rebuilt library is an olean no key names, and a cache that
+/// misses it certifies a tree Lean never checked.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_rebuilt_pin_library_reuses_nothing() {
+    let scratch = Scratch::new("olean-rebuilt");
+    scratch.write(
+        "tree/main.ledger",
+        "symbol zeta : Complex -> Complex from: lean:Test.Defs.zeta\n\nlemma Zeta_self:\n  prove: zeta(i) = zeta(i)\n  proof:\n    1. zeta(i) = zeta(i) by eq_refl\n",
+    );
+    let root = scratch.join("tree");
+    let pin = a_pin_a_test_can_rebuild(&scratch);
+    let elsewhere = pin.display().to_string();
+    let named = [("LEDGER_LEAN", elsewhere.as_str())];
+
+    let (compiled, reused) = cached(&root, "first", &named);
+    assert!(
+        compiled > 0,
+        "the first run compiles what the cache holds not"
+    );
+    assert_eq!(reused, 0, "an empty cache reuses nothing");
+    assert_eq!(
+        cached(&root, "second", &named),
+        (0, compiled),
+        "the second run of an unchanged tree compiles nothing"
+    );
+
+    let source = std::fs::read_to_string(pin.join("Test/Defs.lean")).expect("the pin's source");
+    std::fs::write(
+        pin.join("Test/Defs.lean"),
+        source.replace("def zeta :", "def zeta_rebuilt :"),
+    )
+    .expect("a rebuilt source");
+    let built = std::process::Command::new("lake")
+        .current_dir(&pin)
+        .args(["build", "Test"])
+        .output()
+        .expect("lake runs");
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let (code, text) = run_with(&named, &["certify", &root.display().to_string()]);
+    assert_eq!(
+        code, 1,
+        "a rebuilt pin library is an input the cache must not reuse: {text}"
+    );
+    assert!(
+        text.contains("Test.Defs.zeta"),
+        "the refusal names the constant the rebuilt library lacks: {text}"
+    );
+}
+
+/// A pin of the real pin's identity whose library a test can rebuild: the pin files and sources are
+/// the real ones, and the build is a copy rather than the link `pin_of_another_identity` makes.
+fn a_pin_a_test_can_rebuild(scratch: &Scratch) -> PathBuf {
+    let real = certify::lean::pin_directory();
+    let toolchain = std::fs::read_to_string(real.join("lean-toolchain")).expect("a toolchain");
+    let pin = pin_at_another_path(scratch, "rebuilt", toolchain.trim());
+    copy_tree(&real.join("Test"), &pin.join("Test"));
+    let build = pin.join(".lake/build");
+    std::fs::remove_file(&build).expect("the build, linked");
+    copy_tree(&real.join(".lake/build"), &build);
+    pin
+}
+
 /// A pin of another identity whose build is the real pin's: the test links what `lake env` reads
 /// rather than copying a 7 GiB pin, and names the toolchain by the bare version elan resolves to the
 /// same Lean, so the identity names another string and `check_toolchain` still reads Lean's version.
 fn pin_of_another_identity(scratch: &Scratch) -> PathBuf {
     let real = certify::lean::pin_directory();
-    let elsewhere = scratch.join("pin");
-    std::fs::create_dir_all(elsewhere.join(".lake")).expect("a pin");
     let toolchain = std::fs::read_to_string(real.join("lean-toolchain")).expect("a toolchain");
     let bare = toolchain.trim().rsplit(':').next().expect("a version");
     assert_ne!(
@@ -497,7 +563,16 @@ fn pin_of_another_identity(scratch: &Scratch) -> PathBuf {
         toolchain.trim(),
         "the pin's toolchain names the version on its own after a colon"
     );
-    std::fs::write(elsewhere.join("lean-toolchain"), bare).expect("a toolchain");
+    pin_at_another_path(scratch, "pin", bare)
+}
+
+/// The real pin's files at `scratch/name`, naming `toolchain`, with the real `.lake` linked where a run
+/// reads it.
+fn pin_at_another_path(scratch: &Scratch, name: &str, toolchain: &str) -> PathBuf {
+    let real = certify::lean::pin_directory();
+    let elsewhere = scratch.join(name);
+    std::fs::create_dir_all(elsewhere.join(".lake")).expect("a pin");
+    std::fs::write(elsewhere.join("lean-toolchain"), toolchain).expect("a toolchain");
     for file in ["lakefile.toml", "lake-manifest.json"] {
         std::fs::copy(real.join(file), elsewhere.join(file)).expect("a pin file");
     }
