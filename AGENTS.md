@@ -10,9 +10,11 @@
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo nextest run --test-threads 50`, `ax comments .`, `ax gate`.
 - The release gate is part of the pre-commit checks: `certify` for `std/`, with
-  `LEDGER_LEAN` naming the pin. `crates/cli/tests/certify.rs` is `#[ignore]`d so the fast suite stays
-  offline; run `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E
-  'binary_id(/certify/)'`, which selects every `certify` test binary.
+  `LEDGER_LEAN` naming the pin. The split is `.config/nextest.toml`: a plain
+  `cargo nextest run` selects no Lean test, and `--profile certify`
+  selects only those. Run the gate as
+  `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`.
+  Do not mix the two: the `certify` profile runs one Lean test at a time on purpose.
 - **Run the Lean release gate only when the change can move it.** It re-emits `std/` and re-runs
   Lean, which takes minutes per pass, so a docs change, a Rust change to a non-`certify` crate, or a
   `std/` edit that touches no `source: lean:` clause and no `from:` primitive does not need it. The

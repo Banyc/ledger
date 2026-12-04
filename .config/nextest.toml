@@ -1,0 +1,36 @@
+# The fast suite never runs Lean; the slow suite is only Lean.
+#
+# Every test that shells out to `lean`/`lake` is `#[ignore]`d with a reason naming
+# `LEDGER_LEAN`, so a plain `cargo nextest run` selects none of them and stays offline and
+# quick. `--profile certify` is the other half: it selects them, runs them one at a time,
+# and does not stop at the first failure.
+#
+#   cargo nextest run                                  # fast: 333 tests, no Lean
+#   LEDGER_LEAN="$PWD/crates/certify/lean" \
+#     cargo nextest run --profile certify --run-ignored only   # 24 tests, all Lean
+#
+# `binary_id(/certify/)` is the split: it matches `cli::certify` and the `certify` crate's
+# test binaries (`certify::{backed,structural,machinery,logic,arithmetic,emit}`), and
+# nothing in the fast half. It is the same filter the release gate used before this file
+# existed, so the selection is unchanged.
+
+[profile.default]
+# A fast test that hangs is a defect, not a slow test.
+slow-timeout = { period = "60s", terminate-after = 3 }
+
+[profile.certify]
+# One Lean run at a time: each shells out to the same pin, and they contend for the CPU,
+# the pin's `.lake`, and (on this host) the disk.
+slow-timeout = { period = "900s", terminate-after = 1 }
+fail-fast = false
+
+[test-groups]
+lean = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'binary_id(/certify/)'
+test-group = 'lean'
+
+[[profile.certify.overrides]]
+filter = 'all()'
+test-group = 'lean'

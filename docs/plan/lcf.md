@@ -575,7 +575,7 @@ files declare.
 - The tree has no CI, so the release gate is a second command, which K5 adds to `AGENTS.md` beside
   the per-commit list. `crates/cli/tests/certify.rs` is `#[ignore]`d, which keeps `cargo nextest run`
   offline, and the release gate runs
-  `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --run-ignored only -E 'binary_id(/certify/)'`. The pin
+  `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`. The pin
   directory is `crates/certify/lean` unless `LEDGER_LEAN` names another; `certify` reads the three
   pin files and the `.lake` beside them there, so a missing directory or a missing
   `lake-manifest.json` is exit `2` with the pin it wanted. A run that does not happen is not a
