@@ -112,6 +112,13 @@ lemma Eq_symm(A, a, b):
     9. a = a by eq_refl
     10. b = a by modus_ponens(9, 8)
 
+lemma Eq_trans(a, b, c):
+  given 1: a = b
+  given 2: b = c
+  prove: a = c
+  proof:
+    3. a = c by eq_subst(2, 1)
+
 lemma Eq_or_not(zero, x):
   prove: x = zero || !(x = zero)
   proof:

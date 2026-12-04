@@ -5,12 +5,13 @@
 # and the remaining factor is the message itself. The two prime congruences combine because distinct
 # primes are coprime, and the recovered congruence is transported through `Pow(Pow(a, e), d)`.
 #
-# Every number-theoretic law used here is proved in this file from `Pow`'s two recursion laws, and
-# the one equality law, `Eq_symm`, is `std/algebra/ring_basic.ledger`'s: nothing about powers,
-# congruences or coprimality is assumed.
+# Every number-theoretic law used here is proved in this file from `Pow`'s two recursion laws; the
+# two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s; nothing about
+# powers, congruences or coprimality is assumed.
 use crate::algebra::power::Nonneg_explicit;
 use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
+use crate::algebra::ring_basic::Eq_trans;
 use crate::int::euclid::Euclid;
 use crate::int::fermat::Congruent_zero_of_divides;
 use crate::int::fermat::Divides_mul_right;
@@ -37,13 +38,6 @@ use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_succ_at;
 use crate::int::valuation::Pow_zero_at;
 use crate::logic::excluded_middle::Excluded_middle;
-
-lemma Eq_trans(a, b, c):
-  given 1: a = b
-  given 2: b = c
-  prove: a = c
-  proof:
-    3. a = c by eq_subst(2, 1)
 
 lemma Nonneg_literal(x):
   given 1: x in {m0 in Z: (0 < m0 || 0 = m0)}

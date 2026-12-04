@@ -87,13 +87,13 @@ fn the_library_tree_checks() {
         "std/algebra/group.ledger: 16 checked",
         "std/algebra/coset.ledger: 31 checked",
         "std/algebra/ring.ledger: 10 checked",
-        "std/algebra/ring_basic.ledger: 39 checked",
+        "std/algebra/ring_basic.ledger: 40 checked",
         "std/algebra/ring_examples.ledger: 38 checked",
         "std/algebra/finite.ledger: 32 checked",
         "std/algebra/cyclic.ledger: 14 checked",
         "std/algebra/power.ledger: 87 checked",
-        "std/int/fermat.ledger: 45 checked",
-        "std/int/rsa.ledger: 37 checked",
+        "std/int/fermat.ledger: 44 checked",
+        "std/int/rsa.ledger: 36 checked",
         "std/mathlib/mod.ledger: 0 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
