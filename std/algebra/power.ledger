@@ -3,7 +3,7 @@
 # read: the step is `Classical.choose` over the triples of `O` whose result lies in `A`, so the
 # primitive is total and no axiom is added.
 #
-# The five `source: lean` clauses below are the primitive's recursion, and they mention `Set`
+# The seven `source: lean` clauses below are the two primitives' laws, and they mention `Set`
 # membership and integer arithmetic alone. Every group statement is proved here and cites no Lean
 # theorem: a group fact carried as a Lean import would put the group axioms in the trusted base.
 use crate::algebra::group::Group_on;

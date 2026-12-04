@@ -5,9 +5,8 @@
 # and the remaining factor is the message itself. The two prime congruences combine because distinct
 # primes are coprime, and the recovered congruence is transported through `Pow(Pow(a, e), d)`.
 #
-# Every number-theoretic law used here is proved in this file from `Pow`'s two recursion laws; the
-# two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s; nothing about
-# powers, congruences or coprimality is assumed.
+# The two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s; every
+# other law this file uses is proved here or cited from the file that states it.
 use crate::algebra::power::Nonneg_explicit;
 use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
