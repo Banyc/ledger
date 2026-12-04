@@ -1,6 +1,6 @@
-//! The olean cache, `<pin>/.lake/ledger-cache`: one entry per module, keyed by every input that can
-//! change its olean. Nothing evicts it — an entry is 1 KB to 1.3 MB, `std/`'s 38 modules take
-//! 9.5 MB — and it sits in the pin's gitignored build area, so re-provisioning drops it.
+//! The olean cache, `<pin>/.lake/ledger-cache`: one entry per module, keyed by its source, the modules
+//! it imports, and the pin's identity. Nothing evicts it — an entry is 1 KB to 1.3 MB, `std/`'s 38
+//! modules take 9.5 MB — and it sits in the pin's gitignored build area, which re-provisioning drops.
 
 use std::path::{Path, PathBuf};
 
@@ -13,9 +13,9 @@ pub(crate) fn directory(pin: &Path) -> PathBuf {
     pin.join(".lake/ledger-cache")
 }
 
-/// What a key names: the toolchain and Mathlib revision `Pins` carries, and the oleans the pin's build
-/// and the artefact tree `lean_root` adds supply, by content. Mathlib's 7 GiB is named by its revision
-/// instead; those two trees are the artefacts a run supplies beside it.
+/// What a key names: the toolchain, Mathlib's revision, and by content the oleans the pin's own build
+/// and the artefact tree `lean_root` adds supply. An olean a Lake package beside the pin supplies —
+/// Mathlib's 7 GiB and what it depends on — is no input: the revision names the dependency set.
 pub(crate) fn identity(pins: &Pins, added: Option<&Path>) -> Result<String, Failure> {
     let mut fields = Fields::new();
     fields.push(RECIPE);
