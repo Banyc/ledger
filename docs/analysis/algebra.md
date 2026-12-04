@@ -68,7 +68,7 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
 
 | note statement | ledger |
 | --- | --- |
-| additive associativity, identity, inverse, commutativity | `std/algebra/ring.ledger`, `Ring_on`; projections `Ring_add_group`, `Ring_add_commutative` |
+| additive associativity, identity, inverse, commutativity | `std/algebra/ring.ledger`, `Ring_on`; `std/algebra/ring_basic.ledger`, projections `Ring_add_group`, `Ring_add_commutative` |
 | multiplicative associativity and identity | `Ring_on`; `Ring_mul_assoc`, `Ring_mul_identity` |
 | left and right distributivity | `Ring_on`; `Ring_distributive_left/right` |
 | both identities are unique | `std/algebra/ring_basic.ledger`, `Ring_zero_unique`, `Ring_one_unique` (`one in A` for the multiplicative one) |
