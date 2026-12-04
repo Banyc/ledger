@@ -59,7 +59,59 @@ file records which of its statements have a checked ledger proof, and which do n
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
-- **The Chapter 3 ring identities, as lemmas.** The abstract axioms are
-  predicates (`Ring_on` through `Ideal_on`), but `std/` has no ring sort and no
-  layer of derived identities such as `0 * a = 0` or `(-1) * (-1) = 1` for an
-  arbitrary ring; only the concrete residue laws are proved.
+## Chapter 3: `Ring`
+
+`Ring_on(A,Add,Mul,zero,one)` encodes the textbook axioms as a predicate; the
+lemmas below are the checked consequences. The `one in A` premise appears where
+the note uses the multiplicative identity as an element: `Ring_on` asserts the
+identity law on `A` but does not assert that the chosen `one` is itself in `A`.
+
+| note statement | ledger |
+| --- | --- |
+| additive associativity, identity, inverse, commutativity | `std/algebra/ring.ledger`, `Ring_on`; projections `Ring_add_group`, `Ring_add_commutative` |
+| multiplicative associativity and identity | `Ring_on`; `Ring_mul_assoc`, `Ring_mul_identity` |
+| left and right distributivity | `Ring_on`; `Ring_distributive_left/right` |
+| both identities are unique | `std/algebra/ring_basic.ledger`, `Ring_zero_unique`, `Ring_one_unique` (`one in A` for the multiplicative one) |
+| additive inverse is unique | `Ring_add_inverse_unique` |
+| `-(-a) = a` | `Ring_neg_neg` (relation form) |
+| additive cancellation `a+b=a+c => b=c` | `Ring_cancel_left/right` |
+| `0 * a = a * 0 = 0` | `Ring_zero_mul_left/right` |
+| commutative ring, zero-divisor, integral domain, unit, field definitions | `std/algebra/ring.ledger`, `CommutativeRing_on`, `ZeroDivisor_on`, `IntegralDomain_on`, `Unit_on`, `Field_on` |
+| fields are integral domains | `std/algebra/ring_basic.ledger`, `Field_imp_IntegralDomain` |
+| integral-domain multiplicative cancellation for a nonzero element | `IntegralDomain_cancel_left/right` |
+| a unit is a non-zero-divisor | `Unit_not_zero_divisor` |
+| the inverse of a unit is unique | `Unit_inverse_unique` |
+| `0` is not invertible in a nontrivial ring | `Ring_zero_not_unit` |
+| `Z` is a ring | `std/algebra/ring_examples.ledger`, `Int_ring` |
+| `Z/nZ` is a ring for every `n` | `std/algebra/ring_examples.ledger`, `Classes_ring(n)` |
+| `(Z/nZ)^* = { [a]_n : gcd(a,n)=1 }` | `std/int/residue.ledger`, `Unit_iff_coprime` |
+| a positive prime modulus is a field | `std/int/residue.ledger`, `Prime_imp_field` |
+
+### Chapter 3 statements not formalized
+
+- **Scalar multiples** `3a`, `0a`, `(-3)a`: these need an integer action on the
+  additive group, not a single `Ring_on` identity.
+- **Arbitrary finite products and parenthesizations**: a sequence fold over the
+  operation; the generic ring layer has no fold term.
+- **The trivial ring and `Z/1Z`**: the one-element ring is not stated as a
+  separate theorem; `Classes_ring(1)` is a ring, but no lemma says it has one
+  element or `zero = one`.
+- **The counterexamples** `5Z`, `N`, `Z<=0`, the empty set, and a non-domain
+  with multiplicative cancellation failure: no concrete non-ring or non-domain
+  carrier instance is built.
+- **Matrix rings** `M_k(R)`: no matrix carrier and no finite-sum/fold term.
+- **Polynomial rings** `R[x]`, `R[x,y]`, `R[x_1,...,x_n]`: no finite-support
+  polynomial carrier and no convolution sum.
+- **Function rings** `R^X`, and linear-transformation rings: no first-class
+  function sort; a pointwise product is not a finitely written triple relation
+  over an arbitrary `X`.
+- **The Cartesian product ring** `R x S`: no product sort. A two-element
+  sequence encoding is expressible in principle, but the construction is not
+  parameterized here.
+- **The converse "integral domain => field"**: false in general (for example
+  `Z`); only the finite case would hold, and that needs a cardinality argument
+  not present for a generic `Ring_on`.
+- **`Q`, `R`, `C` as rings**: no concrete carrier instances in `std/`.
+- **Ring homomorphisms, ideals and subrings as constructions**: the predicates
+  `Ideal_on` and `Subring_on` are declared, but the category-of-rings section’s
+  homomorphism/projection theorems are not formalized.
