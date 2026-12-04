@@ -278,3 +278,33 @@ fn the_successor_law_needs_the_range_premise() {
     );
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
+
+/// `Ring_one_unique` needs its `one in A` premise: `Ring_on` states the multiplicative identity law
+/// and not that the identity is a carrier element, so a citation that passes `e in A` where the
+/// premise is `one in A` is refused.
+#[test]
+fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
+    let main = library_copy("one", "");
+    let file = main
+        .parent()
+        .expect("the library has a directory")
+        .join("algebra/ring_basic.ledger");
+    let mut text = std::fs::read_to_string(&file).expect("a library file");
+    text.push_str(
+        "\nlemma One_unique_without_one(A, Add, Mul, zero, one, e):\n  \
+         given 1: Ring_on(A, Add, Mul, zero, one)\n  \
+         given 2: e in A\n  \
+         given 3: Op_identity(A, Mul, e)\n  \
+         prove: e = one\n  \
+         proof:\n    \
+         4. e = one by Ring_one_unique(A = A, Add = Add, Mul = Mul, zero = zero, one = one, e = e, 1, 2, 3)\n",
+    );
+    std::fs::write(&file, text).expect("a library file");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("the premise the citation needs is `one in A`, and the step says `e in A`"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}
