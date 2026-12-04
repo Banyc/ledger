@@ -391,7 +391,8 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
          lemma Nested(A, a):\n  given 1: a in A\n  given 2: 0 < a\n  prove: a in A\n  proof:\n    3. a in A by hypothesis(1)\n\n\
          lemma Sequence(xs):\n  given 1: xs = nil\n  given 2: xs = cons(0, nil)\n  prove: xs = nil\n  proof:\n    3. xs = nil by hypothesis(1)\n\
          lemma Two_vars(P/1, A, B):\n  given 1: P(A)\n  given 2: P(B)\n  given 3: A = B\n  given 4: 0 in A\n  prove: P(A)\n  proof:\n    5. P(A) by hypothesis(1)\n\
-         lemma Two_params(P/1, Q/1):\n  given 1: P(0)\n  given 2: Q(1/2)\n  prove: P(0)\n  proof:\n    3. P(0) by hypothesis(1)\n",
+         lemma Two_params(P/1, Q/1):\n  given 1: P(0)\n  given 2: Q(1/2)\n  prove: P(0)\n  proof:\n    3. P(0) by hypothesis(1)\n\
+         lemma Pair(P/2):\n  given 1: P(0, 1/2)\n  given 2: P(0, 1)\n  prove: P(0, 1/2)\n  proof:\n    3. P(0, 1/2) by hypothesis(1)\n",
     );
     let path = file.display().to_string();
     let (code, text) = run(&["check", "--audit", &path]);
@@ -417,7 +418,9 @@ fn the_audit_names_the_sorts_the_surface_does_not_write() {
              {path}: audit lemma Two_vars: backend: check, sorts: P: (Set<Int>), A: Set<Int>, B: Set<Int>, given: P(A); P(B); A = B; 0 in A\n\
              {path}: ok   lemma Two_params\n\
              {path}: audit lemma Two_params: backend: check, sorts: P: (Int), Q: (Rat), given: P(0); Q(1/2)\n\
-             {path}: 9 checked, 0 refused\n"
+             {path}: ok   lemma Pair\n\
+             {path}: audit lemma Pair: backend: check, sorts: P: (Int, Rat); (Int, Int), given: P(0, 1/2); P(0, 1)\n\
+             {path}: 10 checked, 0 refused\n"
         )
     );
 }
