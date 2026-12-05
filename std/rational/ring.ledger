@@ -1,6 +1,7 @@
 # `Ring_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, with the triples built as `std/int/ring.ledger` builds
-# the integer ones and every axiom a `ring` step. The zero-product law is not one: it needs a
-# multiplicative inverse, which no term writes, or a case split the oracle does not make.
+# the integer ones, the bridges the comprehension's two directions, and every axiom a lemma over
+# them. The zero-product law is not one: it needs a multiplicative inverse, which no term writes, or
+# a case split the oracle does not make.
 use crate::algebra::group::Is_op;
 use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;
