@@ -1,5 +1,5 @@
 //! The three oracles: `arith` decides one integer, `rat_arith` one rational, or one complex equality
-//! read as its two rational coordinates, and `ring` a polynomial constraint over one integer.
+//! read as its two rational coordinates, and `ring` a polynomial constraint over one number sort.
 
 use ast::{Atom, Formula, Ratio, Term};
 

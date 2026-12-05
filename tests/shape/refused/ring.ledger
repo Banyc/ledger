@@ -1,5 +1,5 @@
-# `ring` reads a polynomial constraint over the integers and decides it. `0 < a` is linear, and
-# `a = 2` refutes `a * a = 1`, so the goal does not follow from the premise.
+# `ring` reads a polynomial constraint over a number sort and decides it; here `a` is an `Int`.
+# `0 < a` is linear, and `a = 2` refutes `a * a = 1`, so the goal does not follow from the premise.
 
 lemma A_false_polynomial_constraint(a):
   given 1: 0 < a

@@ -625,7 +625,7 @@ impl Checker {
         }
         if found == Sort::Real {
             return Err(format!(
-                "{rule} does not read Real: a real is a sort for stating, not deciding"
+                "{rule} does not read Real: a real is the ring oracle's to decide"
             ));
         }
         if found == Sort::Any {

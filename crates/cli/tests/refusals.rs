@@ -65,11 +65,11 @@ fn each_refusal_names_its_reason() {
         ("parameter_sort_retarget", "Int is not Set<Int>"),
         (
             "real_constraint",
-            "arith does not read Real: a real is a sort for stating, not deciding",
+            "arith does not read Real: a real is the ring oracle's to decide",
         ),
         (
             "real_in_a_complex_sum",
-            "rat_arith does not read Real: a real is a sort for stating, not deciding",
+            "rat_arith does not read Real: a real is the ring oracle's to decide",
         ),
         (
             "arith_on_an_opaque_sort",

@@ -301,12 +301,12 @@ scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is
 Only the literals their scalar reads and the verdict they offer over `Complex` tell them apart:
 `rat_arith` reads a numeral as the rational it embeds, and `arith` reads no rational literal.
 Neither reads `Real` or `Any`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, so a
-constraint whose terms are of sort `Real` is refused with `arith does not read Real: a real is a sort
-for stating, not deciding`, and one over `Any` with `arith does not read Any: an opaque sort is for
+constraint whose terms are of sort `Real` is refused with `arith does not read Real: a real is the
+ring oracle's to decide`, and one over `Any` with `arith does not read Any: an opaque sort is for
 stating, not deciding`, `rat_arith` saying the same of itself in each case. A declared carrier is
 refused by the same check, `<rule> does not read Group: an opaque sort is for stating, not deciding`.
-`Real` exists so that analysis can be *stated*; its polynomial identities and linear constraints are
-`ring`'s, and no other oracle reads it.
+`Real` exists so that analysis can be *stated*, and its polynomial identities and linear constraints
+are `ring`'s: no other oracle reads it.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
 polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
@@ -315,13 +315,12 @@ polynomial. The product of any two premises' nonnegative halves is added as a co
 goal is decided from the premises by Fourier–Motzkin over exact rationals. The rational reading
 over-approximates the integers, so a step it accepts holds in every ordered commutative ring and
 hence in `Int`, `Rat` and `Real`; a polynomial identity, needing no order, holds at `Complex` too.
-The rationals are dense, so a linear system satisfiable over them is satisfiable over the reals, and
-an equality-refutation is read at `Complex` by the same span: a rational system with a complex
-solution has a rational one, so a form both nonnegative and nonpositive on the rational solutions is
-zero on all of them. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not
-in `Q`, so that step is `arith`'s. `Complex` is not ordered, so no `<` states there and an inequality
-never reaches the oracle; a step that needs a case split stays undecided at every sort. An overflow
-refuses.
+A rational system with a real solution has a rational one, so the answer at `Real` is the answer at
+`Rat`. `Complex` is not ordered, so no `<` states there and no inequality reaches the oracle; what
+is left is the equalities, whose refutation is the two strict branches of `p = 0`, and a rational
+system with a complex solution has a rational one, so both branches refusing leaves `p = 0` on every
+complex solution. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not in
+`Q`, so that step is `arith`'s. An overflow refuses.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
@@ -918,7 +917,7 @@ Each of these is a refusal with a message, not a silent pass:
 | `arith` or `rat_arith` on a constraint whose terms are of sort `Any` | `<rule> does not read Any: an opaque sort is for stating, not deciding` |
 | `arith`, `rat_arith`, `ring` or `well_ordering` on constraints naming a declared carrier `G` | `<rule> does not read Group: an opaque sort is for stating, not deciding` |
 | `arith` or `rat_arith` on constraints naming two variables | `<rule> does not decide ...` |
-| `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is a sort for stating, not deciding` |
+| `arith` or `rat_arith` on a constraint whose terms are of sort `Real` | `<rule> does not read Real: a real is the ring oracle's to decide` |
 | `well_ordering` on a set whose element sort is not `Int` | `well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>` |
 | a value written where a statement belongs | `<name> names a value, not a statement` |
 | a declaration that reaches itself | `<name> refers to itself through another declaration` |
