@@ -339,3 +339,33 @@ lemma A_real_product_is_zero(x : Real, y : Real):
   prove: y = 0
   proof:
     3. y = 0 by nlinarith(1, 2)
+
+# `0/1` is the ledger's zero at every sort the primitive reads: the elaboration embeds the integer
+# comparison into `Rat`, so the certificate pushes the cast down to the multiplication and the zero.
+lemma A_product_at_a_rat_literal_zero(x : Int, y : Int):
+  given 1: !(x = 0/1)
+  given 2: x * y = 0/1
+  prove: y = 0/1
+  proof:
+    3. y = 0/1 by nlinarith(1, 2)
+
+lemma A_sign_with_a_sum_factor_at_a_rat_literal(x : Int, y : Int, z : Int):
+  given 1: 0/1 < x + y
+  given 2: 0/1 < z
+  prove: 0/1 < (x + y) * z
+  proof:
+    3. 0/1 < (x + y) * z by nlinarith(1, 2)
+
+lemma A_real_product_at_a_rat_literal_zero(x : Real, y : Real):
+  given 1: !(x = 0/1)
+  given 2: x * y = 0/1
+  prove: y = 0/1
+  proof:
+    3. y = 0/1 by nlinarith(1, 2)
+
+lemma A_real_sign_at_a_rat_literal(x : Real, y : Real):
+  given 1: 0/1 < x
+  given 2: y < 0/1
+  prove: x * y < 0/1
+  proof:
+    3. x * y < 0/1 by nlinarith(1, 2)

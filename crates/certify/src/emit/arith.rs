@@ -49,16 +49,41 @@ pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     constraint(goal, cited)
 }
 
-/// The one rewrite both certificates need: the ledger's zero is `0/1` and Lean's product law and
-/// sign lemmas read the literal `0`. `rw` and not `simp`, because the ambient set rewrites `a * b = 0`
-/// into a disjunction and `mul_eq_zero.mp` would read that where it needs an equality of a product.
-const NORMALISATION: &str = "zero_div";
+/// The elaboration's casts and the ledger's `0/1`, pushed to the literal `0` and the multiplication
+/// the derivation splits. An explicit list and not `simp`, which rewrites `a * b = 0` into a
+/// disjunction `mul_eq_zero.mp` cannot read and decides a literal goal the step below has to close.
+const NORMALISATION: &str = "zero_div, Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_zero, \
+     Int.cast_one, Rat.cast_add, Rat.cast_sub, Rat.cast_mul, Rat.cast_div, Rat.cast_zero, \
+     Rat.cast_one, Nat.cast_add, Nat.cast_mul, Nat.cast_zero, Nat.cast_one";
+
+/// One fact, written the way the product law and a sign lemma read it.
+fn normalise(name: &str) -> String {
+    format!("try simp only [{NORMALISATION}] at {name}")
+}
+
+/// The goal, normalised as a fact is.
+fn normalise_goal() -> String {
+    format!("try simp only [{NORMALISATION}]")
+}
 
 /// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the term Lean checks; a
-/// shape it did not read is the bare tactic, so the release gate decides it.
-pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
+/// shape it did not read is the bare tactic, so the release gate decides it. The facts and the goal
+/// compare at one sort, which is the gate's rule too: Lean's lemmas are stated per sort.
+pub(super) fn nlinarith(
+    goal: &Formula,
+    at: Option<Sort>,
+    cited: &[Cited],
+) -> Result<Vec<String>, String> {
     let premises: Vec<Formula> = cited.iter().map(|fact| fact.formula.clone()).collect();
-    match kernel::nlinarith::read(&premises, goal) {
+    let compared: Option<Vec<Sort>> = cited
+        .iter()
+        .map(|fact| fact.at.clone())
+        .chain(std::iter::once(at))
+        .collect();
+    if let Some(compared) = &compared {
+        kernel::nlinarith::one_sort(compared)?;
+    }
+    Ok(match kernel::nlinarith::read(&premises, goal) {
         Ok(kernel::nlinarith::Step::ZeroProduct {
             nonzero,
             product,
@@ -66,7 +91,7 @@ pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
         }) => zero_product(goal, cited, nonzero, product, side),
         Ok(kernel::nlinarith::Step::Sign(signed)) => sign(goal, cited, &signed),
         Err(_) => constraint(goal, cited),
-    }
+    })
 }
 
 /// The sign step's certificate: every premise the derivation states restated at Lean's literal zero,
@@ -81,9 +106,9 @@ fn sign(goal: &Formula, cited: &[Cited], signed: &kernel::nlinarith::Signed) -> 
             false => name.clone(),
         };
         lines.push(format!("have {name}' := {oriented}"));
-        lines.push(format!("try rw [{NORMALISATION}] at {name}'"));
+        lines.push(normalise(&format!("{name}'")));
     }
-    lines.push(format!("try rw [{NORMALISATION}]"));
+    lines.push(normalise_goal());
     let proof = derivation(cited, signed);
     lines.push(match mirrored(goal) {
         true => format!("exact ({proof}).symm"),
@@ -164,13 +189,11 @@ fn zero_product(
         true => format!("fun h => {nonzero_fact} (Eq.symm h)"),
         false => nonzero_fact.clone(),
     };
-    let mut lines = vec![
-        format!("have hmul := {product_read}"),
-        format!("try rw [{NORMALISATION}] at hmul"),
-        format!("have hne := {nonzero_read}"),
-        format!("try rw [{NORMALISATION}] at hne"),
-        format!("try rw [{NORMALISATION}]"),
-    ];
+    let mut lines = vec![format!("have hmul := {product_read}")];
+    lines.push(normalise("hmul"));
+    lines.push(format!("have hne := {nonzero_read}"));
+    lines.push(normalise("hne"));
+    lines.push(normalise_goal());
     let resolve = match side {
         kernel::nlinarith::Side::Left => "resolve_right",
         kernel::nlinarith::Side::Right => "resolve_left",

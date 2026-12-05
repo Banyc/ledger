@@ -4,6 +4,8 @@
 
 use ast::{Atom, Formula, Ratio, Term};
 
+use crate::sort::Sort;
+
 /// The shape the fragment read: the two premises a zero-product step reads, or a sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -114,6 +116,21 @@ const PREMISES: &str = "`t = 0`, `0 < t`, `t < 0` or `!(t = 0)`";
 
 /// The shapes a step may conclude, spelled once.
 const CONCLUSIONS: &str = "`t = 0`, `0 < t` or `t < 0`";
+
+/// The one sort a step compares at, or the refusal naming the two that differ. Lean's product law and
+/// sign lemmas are stated per sort, so one certificate cannot span two: a step that compares at one
+/// sort and concludes at another reads across a cast, which the tree below writes and Lean refuses.
+pub fn one_sort(compared: &[Sort]) -> Result<(), String> {
+    let Some((first, rest)) = compared.split_first() else {
+        return Ok(());
+    };
+    match rest.iter().find(|sort| **sort != *first) {
+        None => Ok(()),
+        Some(other) => Err(format!(
+            "nlinarith reads one sort, and the step compares at {first} and {other}"
+        )),
+    }
+}
 
 /// The step the premises justify, or the refusal naming what the fragment could not read.
 pub fn read(premises: &[Formula], statement: &Formula) -> Result<Step, String> {
@@ -259,7 +276,8 @@ pub fn is_zero(term: &Term) -> bool {
 mod tests {
     use ast::{Atom, Formula, Ratio, Term};
 
-    use super::{Side, Sign, Signed, Step, read};
+    use super::{Side, Sign, Signed, Step, one_sort, read};
+    use crate::sort::Sort;
 
     fn var(name: &str) -> Term {
         Term::Var(name.to_owned())
@@ -394,5 +412,17 @@ mod tests {
         );
         assert_eq!(Sign::of_literal(&Term::Int(-1)), Some(Sign::Negative));
         assert_eq!(Sign::of_literal(&zero()), Some(Sign::Zero));
+    }
+
+    /// The product law and the sign lemmas are Lean's at one sort, so a step whose formulas sit at two
+    /// has no certificate: the rule names the two, and one sort or none is read.
+    #[test]
+    fn a_step_reads_one_sort() {
+        assert_eq!(one_sort(&[]), Ok(()));
+        assert_eq!(one_sort(&[Sort::Rat, Sort::Rat]), Ok(()));
+        assert_eq!(
+            one_sort(&[Sort::Rat, Sort::Int]),
+            Err("nlinarith reads one sort, and the step compares at Rat and Int".to_owned())
+        );
     }
 }

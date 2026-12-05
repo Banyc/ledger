@@ -45,9 +45,9 @@ functionality and composition are writable. It does not preserve the statement:
 and now a ledger theorem: `ring` decides it, and commutativity, associativity and distributivity are
 `ring`'s, by normalization.
 
-- the rules that originate an arithmetic equality are `eq_refl`, `arith`, `rat_arith`, `ring` and
-  `nlinarith`; `eq_subst` only rewrites with an equality it is handed, and `hypothesis` only cites a
-  premise;
+- the steps that originate an arithmetic equality are `eq_refl`, the `arith`, `rat_arith` and `ring`
+  rules, and the `nlinarith` primitive; `eq_subst` only rewrites with an equality it is handed, and
+  `hypothesis` only cites a premise;
 - `eq_refl` concludes `t = t` for one term, and term equality is structural (`ast::Term`), so
   `x + y` and `y + x` are two terms;
 - `ring` normalizes a polynomial term, so a monomial is an unknown and the two sides of a ring

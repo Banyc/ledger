@@ -531,8 +531,9 @@ impl Walk<'_> {
     /// written as the tactic Lean checks.
     fn invoked(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
         let goal = self.statement(number)?.clone();
+        let at = self.comparison(number);
         let cited = self.cited(refs)?;
-        Ok(lines_at(depth, &arith::nlinarith(&goal, &cited)))
+        Ok(lines_at(depth, &arith::nlinarith(&goal, at, &cited)?))
     }
 
     fn mark(&self, out: &mut String, depth: usize, step: u32) {

@@ -240,6 +240,19 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     Ok(())
 }
 
+/// The sorts a formula's comparisons sit at, which is what `well_sorted` unifies: the one fact a
+/// primitive whose lemmas are stated per sort reads, and nothing about its terms.
+#[derive(Default)]
+struct Compared(Vec<Sort>);
+
+impl crate::env::Recording for Compared {
+    fn term(&mut self, _: &Term, _: &Sort) {}
+
+    fn relation(&mut self, _: &Atom, sort: &Sort) {
+        self.0.push(sort.clone());
+    }
+}
+
 struct Checker {
     env: Env,
     sorts: Sorts,
@@ -565,7 +578,20 @@ impl Checker {
             .map_err(refused)?;
         let decided = match found {
             crate::primitives::Primitive::Nlinarith => {
-                crate::nlinarith::read(&premises, statement).map(|_| ())
+                let mut compared = Compared::default();
+                for formula in premises.iter().chain(std::iter::once(statement)) {
+                    well_sorted(
+                        formula,
+                        &frame.scope,
+                        &self.env,
+                        &mut self.sorts,
+                        &mut compared,
+                    )
+                    .map_err(refused)?;
+                }
+                crate::nlinarith::read(&premises, statement)
+                    .map(|_| ())
+                    .and_then(|()| crate::nlinarith::one_sort(&compared.0))
             }
             other => Err(format!(
                 "`{primitive}` is no primitive this kernel invokes: {other:?}"
@@ -573,7 +599,6 @@ impl Checker {
         };
         decided.map_err(refused)
     }
-
     /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and nothing
     /// else.
     fn plain_rule(
@@ -1542,6 +1567,81 @@ mod tests {
             refusal(invokes(equals(var("a"), var("b")))),
             "nlinarith does not read Group: an opaque sort is for stating, not deciding"
         );
+    }
+
+    /// A lemma over two `Int` parameters whose one step invokes `nlinarith` on the premises and the
+    /// conclusion it is given, so a test varies the sort each formula compares at.
+    fn invokes_at(premises: Vec<Formula>, conclusion: Formula) -> Decl {
+        let refs: Vec<Ref> = (1..=premises.len() as u32).map(Ref::Given).collect();
+        let number = refs.len() as u32 + 1;
+        Decl::Lemma(Lemma {
+            name: "Invokes_nlinarith_at".to_owned(),
+            params: vec![
+                Param::Value {
+                    name: "x".to_owned(),
+                    sort: Some(SortName::Int),
+                },
+                Param::Value {
+                    name: "y".to_owned(),
+                    sort: Some(SortName::Int),
+                },
+            ],
+            given: premises
+                .into_iter()
+                .enumerate()
+                .map(|(index, formula)| Given {
+                    number: index as u32 + 1,
+                    formula,
+                })
+                .collect(),
+            prove: conclusion.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number,
+                    statement: conclusion,
+                    justification: Justification::Invoked {
+                        primitive: PrimitiveId::nlinarith(),
+                        refs,
+                    },
+                }],
+            }),
+        })
+    }
+
+    /// The product law and the sign lemmas Lean decides the certificate with are stated per sort, so
+    /// a step whose premise compares at `Rat` and whose conclusion compares at `Int` has no certificate
+    /// to write: the gate refuses it, naming both sorts.
+    #[test]
+    fn an_invoked_primitive_reads_one_sort() {
+        let zero = Term::Int(0);
+        let product = Term::Mul(var("x").boxed(), var("y").boxed());
+        assert_eq!(
+            refusal(invokes_at(
+                vec![
+                    Formula::Not(equals(var("x"), Term::Rat(Ratio::ZERO)).boxed()),
+                    equals(product, zero.clone()),
+                ],
+                equals(var("y"), zero),
+            )),
+            "nlinarith reads one sort, and the step compares at Rat and Int"
+        );
+    }
+
+    /// `0/1` embeds an integer comparison into `Rat`, and one embedded step sits at one sort: the gate
+    /// reads the sort the comparison unified, so the whole step at `0/1` is read and accepted.
+    #[test]
+    fn an_invoked_primitive_reads_one_embedded_sort() {
+        let zero = Term::Rat(Ratio::ZERO);
+        let product = Term::Mul(var("x").boxed(), var("y").boxed());
+        let lemma = invokes_at(
+            vec![
+                Formula::Not(equals(var("x"), zero.clone()).boxed()),
+                equals(product, zero.clone()),
+            ],
+            equals(var("y"), zero),
+        );
+        assert!(check(&[lemma]).remove(0).is_ok());
     }
 
     /// `<` reads a number, and a carrier is not one.

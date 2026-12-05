@@ -1,0 +1,9 @@
+# `nlinarith` reads one sort: `0/1` embeds an integer comparison into `Rat` while `x * y = 0` stays
+# at `Int`, and the product law is Lean's at one sort, so no certificate spans the two.
+
+lemma A_product_across_two_sorts(x : Int, y : Int):
+  given 1: !(x = 0/1)
+  given 2: x * y = 0
+  prove: y = 0
+  proof:
+    3. y = 0 by nlinarith(1, 2)
