@@ -103,7 +103,7 @@ impl Primitive {
 
     /// The sorts the primitive reads, which is what `well_sorted` must have settled first: `ring`
     /// every number sort, whose `Complex` reaches it as equalities only, and `nlinarith` the ordered
-    /// three. A sort's decidedness is written here and nowhere else: a procedure reads this list.
+    /// three. A sort's decidedness is written here and nowhere else: the read gate refuses by this list.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
             Primitive::Arith => vec![Sort::Int],
@@ -308,17 +308,10 @@ mod tests {
     /// procedure would write to settle a sort for itself.
     const SORTS: [&str; 4] = ["Sort::Int", "Sort::Rat", "Sort::Real", "Sort::Complex"];
 
-    /// The kernel files that name one, and what each is: the elaboration that gives a term its sort,
-    /// the sort enum its row, and the gate that refuses a settled one. The registry is this file's
-    /// own `sorts()`; none of the three decides which sorts a primitive reads.
-    const NAMED: [(&str, &str); 3] = [
-        (
-            "env.rs",
-            "the elaboration gives a term and a parameter its sort",
-        ),
-        ("sort.rs", "the sort enum, and its row"),
-        ("check.rs", "the gate refuses a settled sort by name"),
-    ];
+    /// The kernel files that name one: the elaboration that gives a term its sort, the sort enum its
+    /// row, and the gate that refuses a settled one. The registry is this file's own `sorts()`; none
+    /// of the three decides which sorts a primitive reads.
+    const NAMED: [&str; 3] = ["env.rs", "sort.rs", "check.rs"];
 
     /// The kernel file the registry is in, where a sort's decidedness is written.
     const REGISTRY: &str = "primitives/mod.rs";
@@ -350,9 +343,23 @@ mod tests {
         std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
     }
 
-    /// A file's production code, which is what decides: a test below it may name a sort to try one.
-    fn production(text: &str) -> &str {
-        text.split("#[cfg(test)]").next().expect("a first split")
+    /// A file's production code, which is what decides: a `#[cfg(test)]` item and its body are
+    /// dropped, so a test may name a sort to try one and an item below it is still production.
+    fn production(text: &str) -> String {
+        let mut kept = String::new();
+        let mut testing = false;
+        for line in text.lines() {
+            if testing {
+                // rustfmt closes the item with a `}` in the first column.
+                testing = line != "}";
+            } else if line.starts_with("#[cfg(test)]") {
+                testing = true;
+            } else {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+        }
+        kept
     }
 
     /// The files whose production code names a sort by its constructor, which `NAMED` must list
@@ -381,7 +388,7 @@ mod tests {
             .collect();
         let named: BTreeSet<String> = NAMED
             .iter()
-            .map(|(file, _)| (*file).to_owned())
+            .map(|file| (*file).to_owned())
             .chain([REGISTRY.to_owned()])
             .collect();
         assert_eq!(

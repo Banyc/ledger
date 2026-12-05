@@ -1,14 +1,14 @@
-//! The arithmetic family: one constraint operator, one checked scalar, and the decisions that read
-//! one — the interval solver below, the polynomial elimination in `ring.rs`, and `nlinarith.rs`,
-//! which runs no solver and states a certificate instead. The scalar and the operator are shared.
+//! The arithmetic family: one constraint operator, one checked scalar, and three decisions over them
+//! — the interval solver below, the polynomial elimination in `ring.rs`, and `nlinarith.rs`, which
+//! runs no solver and states a certificate. All three read the scalar, the two solvers the operator.
 
 use std::collections::BTreeMap;
 
 use ast::{Atom, Formula, Term};
 
 /// A checked scalar: arithmetic that refuses overflow, and the rounding its own domain needs. `Z` and
-/// `Q` instantiate it, and it is the whole rational `ring`'s coefficients are, so the family's
-/// arithmetic is written once.
+/// `Q` instantiate it, and `Q` is the whole of `ring`'s coefficients, so the family's arithmetic is
+/// written once.
 pub trait Scalar: Clone + PartialEq + PartialOrd {
     fn zero() -> Self;
     fn one() -> Self;
@@ -31,8 +31,8 @@ pub trait Scalar: Clone + PartialEq + PartialOrd {
 }
 
 /// A constraint's shape: its form is less than zero, at most zero, or zero. It and `Form` are the one
-/// operator the two solvers read, and the three shapes of decision differ in what they do with a shape,
-/// not in how they read one.
+/// operator the two solvers read, and the three decisions differ in what they do with a shape, not in
+/// how they read one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Shape {
     Less,

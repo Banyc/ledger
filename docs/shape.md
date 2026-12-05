@@ -324,20 +324,20 @@ refused by the same check, `<rule> does not read Group: an opaque sort is for st
 are `ring`'s: no other oracle reads it.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
-polynomial and not the linear scalar the other two share. Its coefficients are that one scalar at the
-exact rational, so no copy of rational arithmetic stands beside `kernel/rational.rs`; the elimination
-is what is `ring`'s own. A term it reads is a polynomial with rational coefficients, and a monomial is
-an unknown, so `b * (q + 1)` and `b * q + b` are one
-polynomial. The product of any two premises' nonnegative halves is added as a constraint, and the
-goal is decided from the premises by Fourier–Motzkin over exact rationals. The rational reading
-over-approximates the integers, so a step it accepts holds in every ordered commutative ring and
-hence in `Int`, `Rat` and `Real`; a polynomial identity, needing no order, holds at `Complex` too.
-A rational system with a real solution has a rational one, so the answer at `Real` is the answer at
-`Rat`. `Complex` is not ordered, so no `<` states there and no inequality reaches the oracle; what
-is left is the equalities, whose refutation is the two strict branches of `p = 0`, and a rational
-system with a complex solution has a rational one, so both branches refusing leaves `p = 0` on every
-complex solution. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not in
-`Q`, so that step is `arith`'s. An overflow refuses.
+polynomial and not the linear form the other two share. Its coefficients are that one scalar at the
+exact rational, so no copy of rational arithmetic stands beside `kernel/rational.rs`; the
+elimination is what is `ring`'s own. A term it reads is a polynomial with rational coefficients,
+and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one polynomial. The product of
+any two premises' nonnegative halves is added as a constraint, and the goal is decided from the
+premises by Fourier–Motzkin over exact rationals. The rational reading over-approximates the
+integers, so a step it accepts holds in every ordered commutative ring and hence in `Int`, `Rat`
+and `Real`; a polynomial identity, needing no order, holds at `Complex` too. A rational system with
+a real solution has a rational one, so the answer at `Real` is the answer at `Rat`. `Complex` is
+not ordered, so no `<` states there and no inequality reaches the oracle; what is left is the
+equalities, whose refutation is the two strict branches of `p = 0`, and a rational system with a
+complex solution has a rational one, so both branches refusing leaves `p = 0` on every complex
+solution. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not in `Q`, so
+that step is `arith`'s. An overflow refuses.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
