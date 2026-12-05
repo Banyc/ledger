@@ -81,6 +81,12 @@ impl Facts<'_> {
         elaborate_open(formula, self.scope, self.env, &mut sorts)
     }
 
+    /// The term as the statement's elaboration writes it: every definition unfolded and every
+    /// sequence operation reduced.
+    pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
+        self.env.normalize_term(term)
+    }
+
     /// The sort of a term, as a copy of the sorts reads it: the comparison mints no sort the
     /// enclosing elaboration keeps.
     pub fn sort_of(&self, term: &Term) -> Result<Sort, String> {
@@ -176,6 +182,18 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
 pub fn same(facts: &Facts<'_>, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
     let left = facts.elaborate(left)?;
     let right = facts.elaborate(right)?;
+    if left == right {
+        return Ok(());
+    }
+    Err(format!("{what} is `{left}`, and the step says `{right}`"))
+}
+
+/// The same comparison at the term level, for a rule that builds one term of its instance and reads
+/// it against a term the step states: every definition unfolded and every sequence operation
+/// reduced, so a reduction the step's own elaboration applied is one the rule reads back.
+pub fn same_term(facts: &Facts<'_>, left: &Term, right: &Term, what: &str) -> Result<(), String> {
+    let left = facts.normalize_term(left)?;
+    let right = facts.normalize_term(right)?;
     if left == right {
         return Ok(());
     }

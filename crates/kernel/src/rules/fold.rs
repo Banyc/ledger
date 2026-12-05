@@ -4,7 +4,7 @@
 
 use ast::{Atom, Bind, Formula, Term};
 
-use super::{Facts, same};
+use super::{Facts, same, same_term};
 
 /// The four arguments of `gfold(A, O, e, xs)`.
 struct Fold {
@@ -127,12 +127,7 @@ pub fn gfold_cons(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
             "gfold_cons reads `{asked}` as its premise, and this line cites `{premise}`"
         ));
     }
-    if below != *base {
-        return Err(format!(
-            "gfold_cons reads `{below}` as the fold one entry before, and the triple names `{base}`"
-        ));
-    }
-    Ok(())
+    same_term(facts, &below, base, "the fold one entry before")
 }
 
 /// `xs = ys` yields `gfold(A, O, e, xs) = gfold(A, O, e, ys)`: the fold is a function of its four
@@ -164,4 +159,105 @@ pub fn gfold_equal(facts: &Facts<'_>, statement: &Formula) -> Result<(), String>
     Err(format!(
         "gfold_equal reads an equality of the folds' sequences, and this line cites `{premise}`"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Bind, Formula, Rule, Term};
+
+    use crate::env::Env;
+    use crate::rules::{Facts, check};
+    use crate::sort::{Scope, Sort, Sorts};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    /// The carrier, the operation, the identity, the entry and the tail of a fold of sets.
+    fn scope() -> Scope {
+        let element = Sort::Set(Box::new(Sort::Int));
+        let mut scope = Scope::default();
+        scope.bind("A".to_owned(), Sort::Set(Box::new(element.clone())));
+        scope.bind(
+            "O".to_owned(),
+            Sort::Set(Box::new(Sort::Seq(Box::new(element.clone())))),
+        );
+        scope.bind("e".to_owned(), element.clone());
+        scope.bind("x".to_owned(), element.clone());
+        scope.bind("xs".to_owned(), Sort::Seq(Box::new(element)));
+        scope
+    }
+
+    fn fold(sequence: Term) -> Term {
+        Term::Gfold(
+            var("A").boxed(),
+            var("O").boxed(),
+            var("e").boxed(),
+            sequence.boxed(),
+        )
+    }
+
+    fn cons(head: Term, tail: Term) -> Term {
+        Term::Cons(head.boxed(), tail.boxed())
+    }
+
+    fn triple(base: Term, head: Term, value: Term) -> Term {
+        cons(base, cons(head, cons(value, Term::Nil)))
+    }
+
+    fn statement(base: Term, head: Term, value: Term) -> Formula {
+        Formula::And(
+            Formula::Atom(Atom::In(triple(base, head, value.clone()), var("O"))).boxed(),
+            Formula::Atom(Atom::In(value, var("A"))).boxed(),
+        )
+    }
+
+    fn premise(below: Term, head: Term) -> Formula {
+        Formula::Some(Bind {
+            var: "z".to_owned(),
+            set: var("A"),
+            body: Formula::Atom(Atom::In(triple(below, head, var("z")), var("O"))).boxed(),
+        })
+    }
+
+    fn proves(premises: &[Formula], statement: &Formula) -> Result<(), String> {
+        check(
+            &Facts::new(
+                Rule::GfoldCons,
+                premises,
+                &[],
+                &[],
+                &Env::default(),
+                &scope(),
+                &Sorts::default(),
+            ),
+            statement,
+        )
+    }
+
+    /// The fold one entry before the `cons` is read as the elaboration writes it: the attached rule
+    /// reduces `gfold(A, O, e, nil)` to `e`, so a triple naming `e` there names that fold.
+    #[test]
+    fn the_fold_at_an_empty_tail_is_the_identity() {
+        let held = premise(fold(Term::Nil), var("x"));
+        let step = statement(var("e"), var("x"), fold(cons(var("x"), Term::Nil)));
+        assert!(
+            proves(&[held], &step).is_ok(),
+            "gfold_cons refused the fold at `nil`, and its triple names the identity"
+        );
+    }
+
+    /// And it reads the tail the fold names and no other: a triple whose first member is the fold at
+    /// a longer sequence is not the step, and the reduction does not reach one.
+    #[test]
+    fn the_fold_one_entry_before_is_the_tail_alone() {
+        let held = premise(fold(var("xs")), var("x"));
+        let longer = fold(cons(var("x"), var("xs")));
+        let step = statement(longer, var("x"), fold(cons(var("x"), Term::Nil)));
+        let refused = proves(&[held], &step);
+        assert!(
+            refused.is_err(),
+            "gfold_cons accepted a triple whose first member is not the fold at the tail"
+        );
+    }
 }
