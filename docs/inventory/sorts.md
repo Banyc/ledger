@@ -52,6 +52,15 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S2, S3, S4 after S1, in parallel: their files are disjoint from each other.
 - S5 and S6 are found by S2 and S3 and land after them; S6 follows S5 because both write `kernel/src/env.rs`.
 
+## A citation does not bind the callee's sort
+
+- Found by the review pass on the sort-generic lemma train, and pre-existing: a citation substitutes the caller's terms into the callee's statement and compares the two formulas, which carry no sort, so `check` accepts a citation at whatever sort the caller's terms have.
+- `lemma Product_one_at_rat(a : Rat, b : Rat)` proving `(a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` from `a * b = 1` by `Product_one(1, a = a, b = b)` checks: `1 checked, 0 refused`, `backend: check`, and the statement is false over `Q` at `a = 2`, `b = 1/2`.
+- `main` takes it too, so no conversion in that train caused it and no annotation prevents it: `Product_pos(a : Int, b : Int)` cited at `Rat` checks as `Product_pos(a, b)` does.
+- `certify` refuses every such citation, because it types the call the emitter writes: the callee is one declaration at `Int` and the argument is a `Rat`, so Lean reports an application type mismatch at the ledger line.
+- Nothing is released on it — `check` is the pre-filter and `certify` the authority — but a `check`-only tree reads a statement Lean would not accept at that sort, which is why the split between `Int`-only and sort-free lemmas is a convention about the facts and not a rule the checker enforces.
+- The fix is a citation that unifies the callee's declared parameter sorts with the substituted terms' sorts, or refuses; it is a language change in `crates/kernel` and its own train.
+
 ## Explicit parameter sorts
 
 - Landed: a lemma or `def` parameter declares its sort, as `symbol` and `predicate` already did: `lemma Cancel(a : Int, b : Int, c : Int)`. A parameter that declares none keeps the `?n` its first use pins, `Z` is the set constant of `Int` and not a sort, and `std/` writes the sorts the elaboration resolves. The production is in `docs/shape.md` §2 and §5.
