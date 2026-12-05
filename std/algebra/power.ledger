@@ -51,7 +51,7 @@ use crate::algebra::finite::Lagrange;
 use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_subsets;
 use crate::int::gcd::Divides;
-use crate::algebra::finite::Coset;
+use crate::algebra::coset::Coset;
 use crate::logic::excluded_middle::Excluded_middle;
 
 symbol PowG : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Set Int from: lean:Test.Seq.powG

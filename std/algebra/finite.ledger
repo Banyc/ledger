@@ -1,6 +1,7 @@
 # Finite groups and their cosets. `S` is the set constant of the carrier's sequence sort, so
-# `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. `Coset`
-# is the left coset `gH`; the partition and Lagrange law are stated over these definitions.
+# `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. The left
+# coset `gH` is `std/algebra/coset.ledger`'s `Coset`, cited here so that the coset laws do not
+# depend on this file; the partition and Lagrange law are stated over these definitions.
 use crate::algebra::group::Group_on;
 use crate::algebra::group::AbelianGroup_on;
 use crate::algebra::group::Op_commutative;
@@ -10,6 +11,7 @@ use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;
 use crate::algebra::group::Op_identity;
 use crate::algebra::group::Op_inverse;
+use crate::algebra::coset::Coset;
 use crate::algebra::coset::Coset_in_A;
 use crate::algebra::coset::Coset_in_coset;
 use crate::algebra::coset::Coset_self;
@@ -40,9 +42,6 @@ def Finite_group_on(A, O, e, n, S) =
 
 def Group_order(A, O, e, n, S) =
   Finite_group_on(A, O, e, n, S)
-
-def Coset(A, O, H, g) =
-  {x in A: some h in H: Is_op(O, g, h, x)}
 
 def Right_coset(A, O, H, g) =
   {x in A: some h in H: Is_op(O, h, g, x)}

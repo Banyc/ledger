@@ -8,6 +8,7 @@ mod valuation;
 mod factorization;
 mod modular;
 mod order;
+mod ring;
 mod absolute;
 mod residue;
 mod fermat;

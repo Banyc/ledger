@@ -19,7 +19,8 @@ file records which of its statements have a checked ledger proof, and which do n
 | Theorem 1.21: `p != 0` prime iff irreducible | `std/int/prime.ledger`, `Prime_iff_irreducible` |
 | `0` is prime and not irreducible | `std/int/prime.ledger`, `Zero_is_prime`, `Zero_not_irreducible` |
 | Lemma 1.2: `b|a` and `a != 0` imply `|b| <= |a|` | `std/int/absolute.ledger`, `Divisor_le_abs` |
-| products: nonnegative, signs, units, zero, cancellation | `std/int/order.ledger`, `Product_nonneg` through `Cancel` |
+| products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero` |
+| cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
 | `+` and `*` are well defined on classes | `std/int/modular.ledger`, `Congruent_add`, `Congruent_mul` |
 | equal classes iff congruent; `[a]_n=[r]_n` | `Class_eq_iff`, `Class_remainder` |
@@ -59,6 +60,21 @@ file records which of its statements have a checked ledger proof, and which do n
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
+- **A ring instance for a numeric carrier other than `Z`.** `IntegralDomain_on`
+  is stated over a `Ring_on` instance, so a further sort needs `Add` and `Mul`
+  triple relations (`Int_add`, `Int_mul` are `Z`'s) and their totality,
+  associativity, identity and distributivity lemmas before even the ring is
+  statable. `std/` has no `Rat_add`/`Rat_mul`, and no arithmetic over `Real` or
+  `Complex` at all, so none of the three has a ring instance and therefore no
+  domain instance. `Rat` additionally lacks the no-zero-divisor lemma that
+  `Int_integral_domain` reads from `Product_zero`: `rat_arith` decides the linear
+  fragment over the rational constants, and no lemma bounds the sign of a
+  rational product. `Field_on(Rat, ...)` is not statable at all: its `Unit_on`
+  conjunct needs the reciprocal as a *term*, and `/` in the surface is the
+  literal separator of `0/1` and `1/2`, not an operator, so no term denotes the
+  inverse of `x`. `Complex` needs that reciprocal and a product law of its own
+  for pairs; neither exists. `Real` would need the same reciprocal, once it had
+  arithmetic.
 ## Chapter 3: `Ring`
 
 `Ring_on(A,Add,Mul,zero,one)` encodes the textbook axioms as a predicate; the
@@ -79,10 +95,12 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
 | commutative ring, zero-divisor, integral domain, unit, field definitions | `std/algebra/ring.ledger`, `CommutativeRing_on`, `ZeroDivisor_on`, `IntegralDomain_on`, `Unit_on`, `Field_on` |
 | fields are integral domains | `std/algebra/ring_basic.ledger`, `Field_imp_IntegralDomain` |
 | integral-domain multiplicative cancellation for a nonzero element | `IntegralDomain_cancel_left/right` |
+| an integer product is zero only if a factor is | `std/int/order.ledger`, `Product_zero`; it is `Int_integral_domain`'s third conjunct |
 | a unit is a non-zero-divisor | `Unit_not_zero_divisor` |
 | the inverse of a unit is unique | `Unit_inverse_unique` |
 | `0` is not invertible in a nontrivial ring | `Ring_zero_not_unit` |
-| `Z` is a ring | `std/algebra/ring_examples.ledger`, `Int_ring` |
+| `Z` is a ring | `std/int/ring.ledger`, `Int_ring` |
+| `Z` is an integral domain | `std/int/ring.ledger`, `Int_integral_domain`: `Int_ring` plus `Int_mul_commutative`, `!(0 = 1)`, and `Product_zero` read through `Int_mul_pre` |
 | `Z/nZ` is a ring for every `n` | `std/algebra/ring_examples.ledger`, `Classes_ring(n)` |
 | `(Z/nZ)^* = { [a]_n : gcd(a,n)=1 }` | `std/int/residue.ledger`, `Unit_iff_coprime` |
 | a positive prime modulus is a field | `std/int/residue.ledger`, `Prime_imp_field` |
@@ -111,7 +129,9 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
 - **The converse "integral domain => field"**: false in general (for example
   `Z`); only the finite case would hold, and that needs a cardinality argument
   not present for a generic `Ring_on`.
-- **`Q`, `R`, `C` as rings**: no concrete carrier instances in `std/`.
+- **Any numeric carrier's ring beyond `Z`.** Absent; the exact missing triple
+  relations, zero-product lemma and reciprocal term are stated under *Not in
+  `std/`*.
 - **Ring homomorphisms, ideals and subrings as constructions**: the predicates
   `Ideal_on` and `Subring_on` are declared, but the category-of-rings section’s
   homomorphism/projection theorems are not formalized.

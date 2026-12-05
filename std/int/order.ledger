@@ -304,20 +304,3 @@ lemma Product_zero(a, b):
         end
       end
     31. a = 0 || b = 0 by classical(2)
-
-lemma Cancel(a, b, c):
-  given 1: !(a = 0)
-  given 2: a * b = a * c
-  prove: b = c
-  proof:
-    3. a * b - a * c = 0 by ring(2)
-    4. a * (b - c) = 0 by ring(3)
-    5. a = 0 || b - c = 0 by Product_zero(4, a = a, b = b - c)
-    6. b = c by or_elim(5)
-      7. a = 0 by suppose(5)
-      8. false by not_elim(7, 1)
-      9. b = c by ex_falso(8)
-      end
-      10. b - c = 0 by suppose(5)
-      11. b = c by ring(10)
-      end

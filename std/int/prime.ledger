@@ -1,8 +1,8 @@
 use crate::int::gcd::Divides;
 use crate::int::euclid::Euclid;
-use crate::int::order::Cancel;
 use crate::int::order::Product_one;
 use crate::int::order::Product_zero;
+use crate::int::ring::Cancel;
 use crate::int::gcd::Is_gcd;
 
 def Irreducible(p) =

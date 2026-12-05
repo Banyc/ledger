@@ -14,7 +14,6 @@ use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;
 use crate::algebra::group::Op_identity;
 use crate::algebra::group::Op_inverse;
-use crate::algebra::finite::Coset;
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::order::Subset;
 
@@ -343,6 +342,12 @@ lemma Group_cancel_right(A, O, e, a, b, c, d):
         25. b = c by eq_subst(23, 24)
         end
       end
+
+# The left coset `gH`: a member is a product of `g` with a member of `H`. It is defined here, over
+# the group laws above and nothing from the finiteness file, so that a coset statement needs no
+# cardinality machinery to unfold it.
+def Coset(A, O, H, g) =
+  {x in A: some h in H: Is_op(O, g, h, x)}
 
 # `x in gH` without the membership in `A`: the class of `g` is `{x in A: In_coset(g, x)}`, which is
 # exactly the set `Coset` unfolds to, so the two are the same set by definition.

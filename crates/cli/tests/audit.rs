@@ -365,11 +365,11 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
     let tree = library("main.ledger");
     let (code, text) = run(&["check", "--audit", &tree]);
     assert_eq!(code, 0, "{text}");
-    let order = library("int/order.ledger");
+    let order = library("int/ring.ledger");
     assert_eq!(
         audited(&text, "Cancel"),
         format!(
-            "{order}: audit lemma Cancel: arith, ring, backend: check, \
+            "{order}: audit lemma Cancel: ring, backend: check, \
              sorts: a: Int, b: Int, c: Int, given: !(a = 0); a * b = a * c"
         )
     );

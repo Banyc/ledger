@@ -4,7 +4,7 @@ use crate::int::gcd::Divides;
 use crate::int::division::Nonneg;
 use crate::int::order::Product_neg;
 use crate::int::order::Product_pos;
-use crate::int::order::Cancel;
+use crate::int::ring::Cancel;
 use crate::int::order::Nonzero_sign;
 use crate::int::order::Product_one;
 use crate::int::prime::Irreducible_imp_Prime;

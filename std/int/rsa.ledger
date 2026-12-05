@@ -5,8 +5,9 @@
 # and the remaining factor is the message itself. The two prime congruences combine because distinct
 # primes are coprime, and the recovered congruence is transported through `Pow(Pow(a, e), d)`.
 #
-# The two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s; every
-# other law this file uses is proved here or cited from the file that states it.
+# The two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s, and the
+# two product congruence laws, `Mul_cong_left` and `Mul_cong_right`, are `std/int/ring.ledger`'s;
+# every other law this file uses is proved here or cited from the file that states it.
 use crate::algebra::power::Nonneg_explicit;
 use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
@@ -34,6 +35,8 @@ use crate::int::prime::Irreducible;
 use crate::int::prime::Irreducible_coprime;
 use crate::int::prime::Prime;
 use crate::int::prime::Prime_imp_Irreducible;
+use crate::int::ring::Mul_cong_left;
+use crate::int::ring::Mul_cong_right;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_succ_at;
 use crate::int::valuation::Pow_zero_at;
@@ -70,39 +73,6 @@ lemma One_mul(x):
   proof:
     1. 1 * x = x by ring
 
-lemma Mul_cong_left(a, b, c):
-  given 1: a = b
-  prove: a * c = b * c
-  proof:
-    2. all w in Z: w * c = a * c => w * c = b * c by all_intro
-      3. w in Z by intro
-      4. w * c = a * c => w * c = b * c by imply_intro
-        5. w * c = a * c by suppose
-        6. w * c = b * c by eq_subst(1, 5)
-        end
-      end
-    7. a in Z by z_in
-    8. a * c = a * c => a * c = b * c by all_elim(2, 7) [a]
-    9. a * c = a * c by eq_refl
-    10. a * c = b * c by modus_ponens(9, 8)
-
-lemma Mul_cong_right(a, b, c):
-  given 1: b = c
-  prove: a * b = a * c
-  proof:
-    2. all w in Z: a * w = a * b => a * w = a * c by all_intro
-      3. w in Z by intro
-      4. a * w = a * b => a * w = a * c by imply_intro
-        5. a * w = a * b by suppose
-        6. a * w = a * c by eq_subst(1, 5)
-        end
-      end
-    7. b in Z by z_in
-    8. a * b = a * b => a * b = a * c by all_elim(2, 7) [b]
-    9. a * b = a * b by eq_refl
-    10. a * b = a * c by modus_ponens(9, 8)
-
-# A divisor of a divisor divides the multiple.
 lemma Divides_trans(a, b, c):
   given 1: Divides(a, b)
   given 2: Divides(b, c)
