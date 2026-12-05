@@ -36,6 +36,12 @@ impl Sort {
         sort::row(&name)
     }
 
+    /// The sort a word spells: `row`'s inverse, for the five a built-in word names.
+    pub fn named(word: &str) -> Option<Sort> {
+        let row = sort::named(word)?;
+        Some(crate::env::sort_of_name(&row.sort))
+    }
+
     /// Whether `Real` is this sort or a sort it is built from: what no decision procedure reads.
     pub fn has_real(&self) -> bool {
         match self {

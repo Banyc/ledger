@@ -26,17 +26,12 @@ fn spelled(sort: &Sort) -> String {
 
 /// A sort named in a table cell, so the design's `Set Int` and the code's `Set<Int>` are one value.
 fn named(span: &str) -> Option<Sort> {
-    match span {
-        "Int" => Some(Sort::Int),
-        "Rat" => Some(Sort::Rat),
-        "Real" => Some(Sort::Real),
-        "Complex" => Some(Sort::Complex),
-        _ => span
-            .strip_prefix("Set")
+    Sort::named(span).or_else(|| {
+        span.strip_prefix("Set")
             .map(|rest| rest.trim_matches([' ', '<', '>']))
             .and_then(named)
-            .map(|inner| Sort::Set(Box::new(inner))),
-    }
+            .map(|inner| Sort::Set(Box::new(inner)))
+    })
 }
 
 /// Each §2.5 row's id and the sorts its "sorts it reads" cell names, spelled as it spells them.
