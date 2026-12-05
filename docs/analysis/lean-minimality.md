@@ -1,6 +1,6 @@
 # Lean pin minimality
 
-`std/` reads 32 `source: lean:` theorems and 8 `from:`-backed definitions from
+`std/` reads 31 `source: lean:` theorems and 8 `from:`-backed definitions from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it.
 
@@ -10,23 +10,24 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. Where it stands
 
-Measured on `main`: **32 `source: lean:` theorems and 8 `from:` definitions**, down
-from 33 — `Length_nonneg_set` is now a ledger proof, an induction at `Seq (Set Int)`
-that the generic `seq_induction` reaches. The rest are documented below with the
-reason each survives, and §2.2 lists the six conversions that were attempted and
-blocked by a missing term or a missing reduction rather than by a missing proof.
+Measured on `main`: **31 `source: lean:` theorems and 8 `from:` definitions**, down
+from 33 — `Length_nonneg_set` is a ledger proof, an induction at `Seq (Set Int)`
+that the generic `seq_induction` reaches, and `Nth_succ` is one too, from the rule
+`nth_cons_succ`. The rest are documented below with the reason each survives, and
+§2.2 lists the conversions that were attempted and blocked by a missing term or a
+missing reduction rather than by a missing proof.
 
 ## 1. Why a pin exists
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
 | definitional: the law is the `from:` definition unfolded | 11 | no — a `symbol`'s body is not readable |
-| reducer gap: the statement needs `nth`/`cons` at a symbolic index | 2 | no — the reducer fires only at literals |
+| normalization gap: the law reads a `cons` at a variable index that fixes to the literal `0` | 1 | no — a statement naming `nth(cons(t, xs), 0)` is its head before any rule sees it |
 | enumeration: the object is a symbolic-length sequence | 1 | no — no term builds one |
-| induction gap: the statement needs a lemma or term the language lacks, not only the induction | 6 | partly — the rule is generic now, and one of the seven the rule reaches is proved; the other six need a lemma or a term former this document names |
+| induction gap: the statement needs a lemma or term the language lacks, not only the induction | 6 | partly — the rule is generic now, but its predicate may name no enclosing variable, and five of the six need a lemma or a term former this document names |
 | dogfooding gap: the relation could be defined in ledger | 9 | yes — after the `Perm` layer |
 | derived: follows from pins that are themselves reducible | 3 | yes — after the same layer |
-| | **32** | |
+| | **31** | |
 
 ## 2. The pins, by class
 
@@ -42,16 +43,18 @@ mathematical facts ledger is missing; they are the only way a proof may read a
 `PowSeq` into ledger `def`s and removes 9 of the 11; `Image` needs an image term
 former or stays.
 
-### Reducer gap (2) — irreducible while the reducer is literal-only
+### Normalization gap (1) — irreducible while `nth` at a literal index is its head
 
-`Nth_succ` and `All_irreducible_cons`.
+`All_irreducible_cons`.
 
-`nth(cons(t, xs), k + 1)` does not reduce at a symbolic `k`, so no rule connects
-the two sides; and the unconditional successor law is false at `k = -1`
-(`docs/shape.md` §2.2). The honest fix is a reduction rule carrying the
-`k in Range(length xs)` guard, which is a kernel change, not a Lean one. Proving
-them in Lean is the conservative choice, and they are the smallest pins in the
-tree.
+The guarded successor law now exists (`nth_cons_succ`), and it carries every index
+`0 < j`, so the `0 < j` branch is what a ledger proof can write. The `j = 0` branch
+is not: it needs `nth(cons(t, xs), j) = t` from `0 = j`, and no rule can supply
+that. `eq_subst` rewrites occurrences in its subject as the replay normalized it, and
+a statement naming `nth(cons(t, xs), 0)` is `t` before `eq_subst` sees it, so there is
+no occurrence to rewrite and no step connects the general index to the reduced head.
+The missing law is a fourth guarded rule, `0 = k => nth(cons(t, xs), k) = t`, the
+zero half of the pair whose positive half is the successor law.
 
 ### Enumeration (1) — irreducible while no term builds a sequence
 
@@ -77,10 +80,13 @@ at `Seq (Set Int)` whose step's `a` ranges over `power_set(Z)`.
 
 The other six stay pins, each for a lemma the library does not hold:
 `Card_of_unique` needs a bound `n <= w` from an injection `Range(n) -> Range(w)`,
-and the language has no term to name that injection; `Card_append` needs
-`nth(append(xs, ys), i)` at a variable `i`, which is the reducer gap below;
+and the language has no term to name that injection; `Card_append` needs three
+things at once — the guarded `nth` laws, a ledger `length(append(xs, ys)) = length(xs) + length(ys)`,
+and an induction whose predicate may name none of the statement's parameters (§2.2);
 `Card_partition` and `Card_subsets` need an enumeration built from another set's,
-which is the enumeration gap; `Pigeonhole` needs the same guarded `nth` law;
+which is the enumeration gap; `Pigeonhole` needs a bound on the length of a
+repeat-free sequence whose entries lie in an enumerated set — the pigeonhole itself
+over `Range` — and the library has no distinctness predicate to state it with;
 `Card_remove` needs a term that deletes an entry from a sequence.
 
 ### Dogfooding gap (9) — removable by defining `Perm` in ledger
@@ -126,7 +132,8 @@ ledger could not write.
 | pin | obstruction |
 | --- | --- |
 | `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`; no term names that injection |
-| `Card_append`, `Card_partition`, `Pigeonhole` | the goal reads `nth(append(xs, ys), k)` at a **variable** `k`; the reducer fires only at literal indices |
+| `Card_append`, `Card_partition` | `seq_induction`'s predicate may name no enclosing variable — `predicate_hole` refuses a `P` with two free variables — so `all D: all C: all xs:` cannot be induced over; and the `cons` step's index-`0` case is the normalization gap of §2.2 |
+| `Pigeonhole` | needs a bound on the length of a repeat-free sequence inside an enumerated set, and the library has no distinctness predicate to state it with; it is the law it would prove |
 | `Card_subsets`, `Card_remove` | need an enumeration built from another (a map/filter/delete former); `Seq` has `nil`, `cons`, `append` only |
 
 The `Perm` family is a fifth class and a sharper case. `Perm_sign` is a Lean `def`
@@ -138,14 +145,14 @@ uniqueness, which is why the audit keeps them.
 
 ## 3. The irreducible core
 
-Given today's kernel, 14 pins are irreducible and 18 are reducible:
+Given today's kernel, 13 pins are irreducible and 18 are reducible:
 
 | class | count | needs |
 | --- | --- | --- |
 | definitional | 11 | a `fold` term former (removes 9); `Image` needs an image former |
-| reducer gap | 2 | a guarded symbolic-index reduction rule |
+| normalization gap | 1 | a guarded zero law, `0 = k => nth(cons(t, xs), k) = t` |
 | enumeration | 1 | a term that builds a symbolic-length sequence |
-| **irreducible now** | **14** | |
+| **irreducible now** | **13** | |
 
 The 8 `from:` definitions (`Pow`, `Min`, `Max`, `PowG`, `PowSeq`, `Image`,
 `Class_seq`, `Perm_sign`) are the trust anchor itself, not theorems; `Min` and
@@ -162,20 +169,22 @@ The 8 `from:` definitions (`Pow`, `Min`, `Max`, `PowG`, `PowSeq`, `Image`,
    ledger `def`s; removes 9 definitional pins.
 4. **Re-derive** `Exponent_formula`, `Gcd_exponents`, `Lcm_exponents` — removes
    3 more.
-5. Optional: a guarded symbolic-index reduction rule retires `Nth_succ` and
-   `All_irreducible_cons`; an image/enumeration former retires `Image_*` and
+5. Done, in part: the three guarded `nth` rules (`nth_cons_succ`,
+   `nth_append_left`, `nth_append_right`) retire `Nth_succ`. `All_irreducible_cons`
+   needs a fourth, the zero law; an image/enumeration former retires `Image_*` and
    `Classes_card_of`.
 
-After 1–4 the pins fall from 32 to about 11, and the remaining Lean surface is one
-definition layer (`Pow` until step 3, `Image`, `Class_seq`) plus two guarded
-successor laws and the six counting laws step 1 does not reach.
+After 1–4 the pins fall from 31 to about 11, and the remaining Lean surface is one
+definition layer (`Pow` until step 3, `Image`, `Class_seq`) plus the one guarded
+zero law and the six counting laws step 1 does not reach.
 
 ## 5. What must stay in Lean
 
 - The opaque carrier `Any`, and the definition each `from:` names.
 - A guarded law whose guard the kernel cannot express without a new reduction
   rule. Retiring it means extending the reducer, and that is a soundness change
-  reviewed on its own merits, not a convenience.
+  reviewed on its own merits, not a convenience. The successor and the two append
+  laws are the guarded laws the kernel carries; the zero law is not.
 - Anything the language has no term for: a symbolic-length sequence, an image of
   an enumeration, an operation fold. Each retired pin of this kind needs the term
   former first; a Lean theorem is the marker that the term is missing, not a

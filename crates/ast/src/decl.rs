@@ -341,6 +341,9 @@ pub enum Rule {
     PowerSetOut,
     EmptyElim,
     SeqInduction,
+    NthConsSucc,
+    NthAppendLeft,
+    NthAppendRight,
     Suppose,
     Intro,
     Witness,
@@ -383,7 +386,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 35] = [
+    pub const ALL: [Rule; 38] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -412,6 +415,9 @@ impl Rule {
         Rule::Classical,
         Rule::ComprehendIn,
         Rule::SeqInduction,
+        Rule::NthConsSucc,
+        Rule::NthAppendLeft,
+        Rule::NthAppendRight,
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
@@ -456,6 +462,9 @@ impl Rule {
             Rule::PowerSetOut => "power_set_out",
             Rule::EmptyElim => "empty_elim",
             Rule::SeqInduction => "seq_induction",
+            Rule::NthConsSucc => "nth_cons_succ",
+            Rule::NthAppendLeft => "nth_append_left",
+            Rule::NthAppendRight => "nth_append_right",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -511,6 +520,9 @@ impl Rule {
             | Rule::PowerSetOut
             | Rule::EmptyElim
             | Rule::SeqInduction
+            | Rule::NthConsSucc
+            | Rule::NthAppendLeft
+            | Rule::NthAppendRight
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => None,
@@ -549,6 +561,9 @@ impl Rule {
             | Rule::PowerSetOut
             | Rule::EmptyElim
             | Rule::SeqInduction
+            | Rule::NthConsSucc
+            | Rule::NthAppendLeft
+            | Rule::NthAppendRight
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => 0,

@@ -1,0 +1,8 @@
+# `nth_append_left` reads `k in Range(length(xs))` as its premise. Past the first length the
+# concatenation reads the second sequence, so the equation is false without the guard and a step
+# that cites the rule with no premise states something the rule does not.
+
+lemma An_append_read_on_the_left_without_the_guard(xs : Seq Int, ys : Seq Int, k : Int):
+  prove: nth(append(xs, ys), k) = nth(xs, k)
+  proof:
+    1. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left

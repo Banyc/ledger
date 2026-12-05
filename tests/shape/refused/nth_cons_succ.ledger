@@ -1,0 +1,8 @@
+# `nth_cons_succ` reads `k in Range(length(xs))` as its premise, and that guard is the whole of the
+# law: at `k = -1` the equation forces `t = nth(xs, -1)`, so a step that cites the rule with no
+# premise states something the rule does not.
+
+lemma The_successor_without_the_guard(t : Int, xs : Seq Int, k : Int):
+  prove: nth(cons(t, xs), k + 1) = nth(xs, k)
+  proof:
+    1. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ

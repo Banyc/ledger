@@ -179,12 +179,13 @@ theorem Perm_split :
     exact nth_mem hk
   exact ⟨xs.erase p, trivial, [], trivial, by simpa using List.perm_cons_erase hmem⟩
 
-theorem Nth_succ :
-    ∀ t, t ∈ (Set.univ : Set ℤ) →
-      (∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) →
-        (k ∈ Ledger.Range (Ledger.length xs) →
-          ((Ledger.nth (List.cons t xs) (k + (1 : ℤ))) = (Ledger.nth xs k)))) := by
-  intro t _ xs k _ hk
+/-- The guarded successor law at any element sort: an index in `Range (length xs)` reads the tail
+one step earlier, so the head is shed. The guard is what makes it true — at `k = -1` the unguarded
+form forces `t = Ledger.nth xs (-1)`. The ledger states the same equation as the rule
+`nth_cons_succ`, which emits this theorem. -/
+theorem Nth_cons_succ {α : Type} [Inhabited α] (t : α) (xs : List α) (k : ℤ)
+    (hk : k ∈ Ledger.Range (Ledger.length xs)) :
+    Ledger.nth (List.cons t xs) (k + (1 : ℤ)) = Ledger.nth xs k := by
   obtain ⟨n, rfl⟩ := exists_ofNat_of_range hk
   have hlt : n < xs.length := by
     have h := range_lt hk
@@ -1147,8 +1148,9 @@ theorem Card_of_unique :
       ← List.toFinset_card_of_nodup (Card_of_nodup h2), hsets]
   omega
 
-/-- `nth` below the first sequence's length reads the appended sequence's first component. -/
-private theorem nth_append_left {α : Type} [Inhabited α] (xs ys : List α) {t : ℤ}
+/-- `nth` below the first sequence's length reads the appended sequence's first component. The
+ledger states the same equation as the rule `nth_append_left`, which emits this theorem. -/
+theorem Nth_append_left {α : Type} [Inhabited α] (xs ys : List α) (t : ℤ)
     (ht : t ∈ Ledger.Range (Ledger.length xs)) :
     Ledger.nth (xs ++ ys) t = Ledger.nth xs t := by
   have hnat := toNat_lt_of_range ht
@@ -1158,8 +1160,9 @@ private theorem nth_append_left {α : Type} [Inhabited α] (xs ys : List α) {t 
   rw [← ofNat_toNat (range_nonneg ht), nth_ofNat_eq_getElem (xs ++ ys) t.toNat hnat',
     nth_ofNat_eq_getElem xs t.toNat hnat, List.getElem_append_left hnat]
 
-/-- `nth` at the first length plus an index of the second reads the second component. -/
-private theorem nth_append_right {α : Type} [Inhabited α] (xs ys : List α) {j : ℤ}
+/-- `nth` at the first length plus an index of the second reads the second component. The ledger
+states the same equation as the rule `nth_append_right`, which emits this theorem. -/
+theorem Nth_append_right {α : Type} [Inhabited α] (xs ys : List α) (j : ℤ)
     (hj : j ∈ Ledger.Range (Ledger.length ys)) :
     Ledger.nth (xs ++ ys) (Ledger.length xs + j) = Ledger.nth ys j := by
   have hnat := toNat_lt_of_range hj
@@ -1210,7 +1213,7 @@ theorem Card_append :
       have htm : t < m := range_lt ht
       have hk0 : 0 ≤ k := by rw [← h2.1.1.1]; exact length_nonneg ys
       have hread' : Ledger.nth (xs ++ ys) t = x := by
-        rw [nth_append_left xs ys ht', hread]
+        rw [Nth_append_left xs ys t ht', hread]
       exact ⟨t, mem_Range_of_bounds ht0 (by omega), hread'⟩
     · obtain ⟨j, hj, hread⟩ := h2.1.2 x hx
       have hj' : j ∈ Ledger.Range (Ledger.length ys) := by rw [h2.1.1.1]; exact hj
@@ -1219,7 +1222,7 @@ theorem Card_append :
       have hxs0 : 0 ≤ Ledger.length xs := length_nonneg xs
       have hxsm : Ledger.length xs = m := h1.1.1.1
       have hread' : Ledger.nth (xs ++ ys) (Ledger.length xs + j) = x := by
-        rw [nth_append_right xs ys hj', hread]
+        rw [Nth_append_right xs ys j hj', hread]
       exact ⟨Ledger.length xs + j, mem_Range_of_bounds (by omega) (by omega), hread'⟩
   · intro t ht j hj heq
     have hnd : (xs ++ ys).Nodup := by

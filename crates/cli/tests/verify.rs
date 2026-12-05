@@ -181,8 +181,8 @@ fn a_citation_is_located_by_the_grammar_that_reads_it() {
 }
 
 /// The sequence base the ledger imports lives in the pin's `Test/Seq.lean`, so every `source:` clause
-/// for a sequence law resolves against the file `lake build Test` compiles. The ten names below are
-/// the whole base: nothing in `std/` is stated without one.
+/// for a sequence law resolves against the file `lake build Test` compiles. The twelve names below
+/// are the whole base: nothing in `std/` is stated without one.
 #[test]
 fn every_sequence_law_resolves_against_the_pin_sources() {
     let scratch = std::env::temp_dir().join(format!("ledger-verify-seq-{}", std::process::id()));
@@ -199,7 +199,9 @@ fn every_sequence_law_resolves_against_the_pin_sources() {
         "Perm_split",
         "Perm_preserves",
         "Perm_eq",
-        "Nth_succ",
+        "Nth_cons_succ",
+        "Nth_append_left",
+        "Nth_append_right",
         "All_irreducible_cons",
     ] {
         text.push_str(&format!(
@@ -218,6 +220,6 @@ fn every_sequence_law_resolves_against_the_pin_sources() {
     assert_eq!(code, 0, "{text}");
     assert_eq!(
         text,
-        "cited 10, resolved 10, unresolved 0, not-checkable 0\n"
+        "cited 12, resolved 12, unresolved 0, not-checkable 0\n"
     );
 }

@@ -4,6 +4,7 @@
 mod arithmetic;
 mod connectives;
 mod equality;
+mod nth;
 mod order;
 mod quantifiers;
 mod sequence;
@@ -148,6 +149,9 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::Ring => arithmetic::ring(facts, statement),
         Rule::WellOrdering => order::well_ordering(facts, statement),
         Rule::SeqInduction => sequence::seq_induction(facts, statement),
+        Rule::NthConsSucc => nth::nth_cons_succ(facts, statement),
+        Rule::NthAppendLeft => nth::nth_append_left(facts, statement),
+        Rule::NthAppendRight => nth::nth_append_right(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

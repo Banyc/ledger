@@ -732,6 +732,53 @@ fn a_seq_induction_step_emits_list_rec() {
     );
 }
 
+/// The three guarded `nth` laws over one `def Range`: a standalone file states the range for
+/// itself, as the shape fixture does.
+fn guarded_nth_rules() -> String {
+    "def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}\n\n\
+     lemma The_successor_sheds_the_head(t : Int, xs : Seq Int, k : Int):\n\
+     \x20 given 1: k in Range(length(xs))\n\
+     \x20 prove: nth(cons(t, xs), k + 1) = nth(xs, k)\n\
+     \x20 proof:\n\
+     \x20   2. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ(1)\n\n\
+     lemma Below_the_first_length(xs : Seq Int, ys : Seq Int, k : Int):\n\
+     \x20 given 1: k in Range(length(xs))\n\
+     \x20 prove: nth(append(xs, ys), k) = nth(xs, k)\n\
+     \x20 proof:\n\
+     \x20   2. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(1)\n\n\
+     lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):\n\
+     \x20 given 1: k in Range(length(ys))\n\
+     \x20 prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)\n\
+     \x20 proof:\n\
+     \x20   2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)\n"
+        .to_owned()
+}
+
+/// A guarded `nth` step is the pin's `List` recursion at the equation's own terms, with the range
+/// premise applied as the guard: the step is that application and nothing else, so the terms the
+/// rule read out of the equation are the ones Lean is given.
+#[test]
+fn a_guarded_nth_step_emits_the_pinned_law() {
+    let scratch = Scratch::new("guarded-nth");
+    let file = scratch.write("guarded.ledger", &guarded_nth_rules());
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("guarded.lean")).expect("the emitted module");
+    for expected in [
+        "exact Test.Seq.Nth_cons_succ t xs k h1",
+        "exact Test.Seq.Nth_append_left xs ys k h1",
+        "exact Test.Seq.Nth_append_right xs ys k h1",
+    ] {
+        assert!(module.contains(expected), "{expected}: {module}");
+    }
+}
+
 /// The rule's term is Lean's whatever the conclusion's binder is called: the bound names are the
 /// emitter's, so a binder named after a premise cannot shadow it.
 #[test]
@@ -1027,7 +1074,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 15] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 18] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1036,6 +1083,21 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 15] = [
     (
         "eq_subst",
         "the statement with the equal term replaced",
+        Layer::Emitter,
+    ),
+    (
+        "nth_append_left",
+        "nth_append_left needs a reference",
+        Layer::Emitter,
+    ),
+    (
+        "nth_append_right",
+        "nth_append_right needs a reference",
+        Layer::Emitter,
+    ),
+    (
+        "nth_cons_succ",
+        "nth_cons_succ needs a reference",
         Layer::Emitter,
     ),
     ("power_set_in", "every member of the subset", Layer::Lean),

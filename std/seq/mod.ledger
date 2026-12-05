@@ -40,12 +40,26 @@ lemma Nth_zero(x, xs):
     1. x = x by eq_refl
 
 # `nth(cons(x, xs), k + 1)` is `nth(xs, k)` only inside the range: at `k = -1` the unconditional
-# form forces `x = nth(xs, -1)` for every `x`. The kernel reduces a literal index alone, so the
-# guarded successor law is a theorem of the pin's `Test.Seq`, over `Ledger.nth`.
+# form forces `x = nth(xs, -1)` for every `x`. The kernel reduces a literal index alone, so a symbolic
+# index reaches the tail through the rule `nth_cons_succ`, which carries `Range(length(xs))` as its
+# guard; that guard is the whole of the law's hypothesis and the only premise the step cites.
 lemma Nth_succ:
   prove:
     all t in Z: all xs in Seq Int: all k in Z:
       k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)
-  source: lean:Test.Seq.Nth_succ
+  proof:
+    1. all t in Z: all xs in Seq Int: all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_intro
+      2. t in Z by intro
+      3. all xs in Seq Int: all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_intro
+        4. xs in Seq Int by intro
+        5. all k in Z: k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_intro
+          6. k in Z by intro
+          7. k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by imply_intro
+            8. k in Range(length(xs)) by suppose
+            9. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ(8)
+            end
+          end
+        end
+      end
 
 mod perm;

@@ -133,3 +133,27 @@ lemma A_polynomial_identity(a, b):
   prove: a = b * 0 + a
   proof:
     1. a = b * 0 + a by ring
+
+# The three guarded `nth` laws read `Range(length(xs))` as their premise and the equation's own index
+# arithmetic as the whole of the rest. `def Range` is `std/int/modular.ledger`'s, restated here
+# because a shape fixture is a file of its own; the rule reads the elaborated comprehension, not the
+# name.
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
+
+lemma The_successor_sheds_the_head(t : Int, xs : Seq Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(cons(t, xs), k + 1) = nth(xs, k)
+  proof:
+    2. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ(1)
+
+lemma Below_the_first_length(xs : Seq Int, ys : Seq Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(append(xs, ys), k) = nth(xs, k)
+  proof:
+    2. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(1)
+
+lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):
+  given 1: k in Range(length(ys))
+  prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
+  proof:
+    2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)

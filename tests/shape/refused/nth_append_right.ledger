@@ -1,0 +1,8 @@
+# `nth_append_right` reads `k in Range(length(ys))` as its premise. Below zero the index
+# `length(xs) + k` still points into the first sequence while the right side reads the default, so a
+# step that cites the rule with no premise states something the rule does not.
+
+lemma An_append_read_on_the_right_without_the_guard(xs : Seq Int, ys : Seq Int, k : Int):
+  prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
+  proof:
+    1. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right

@@ -139,8 +139,8 @@ fn a_definition_of_the_wrong_arity_fails_under_the_declaration_line() {
 }
 
 /// A `source:` clause is the pin's theorem, so each emitted `theorem` closes by
-/// `exact Test.Seq.Name`: a permutation law, the guarded successor law, and a law over the
-/// `All_positive` and `All_irreducible` predicates, whose statements are set-bounded `∀`s.
+/// `exact Test.Seq.Name`: a permutation law, and two laws over the `All_positive` and
+/// `All_irreducible` predicates, whose statements are set-bounded `∀`s.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn an_imported_sequence_law_is_proved_by_the_pin() {
@@ -166,11 +166,11 @@ fn an_imported_sequence_law_is_proved_by_the_pin() {
             "  prove: all xs in Seq Int: Perm(xs, xs)\n",
             "  source: lean:Test.Seq.Perm_refl\n",
             "\n",
-            "lemma Nth_succ:\n",
+            "lemma All_irreducible_cons:\n",
             "  prove:\n",
-            "    all t in Z: all xs in Seq Int: all k in Z:\n",
-            "      k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)\n",
-            "  source: lean:Test.Seq.Nth_succ\n",
+            "    all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>\n",
+            "      All_irreducible(cons(a, xs))\n",
+            "  source: lean:Test.Seq.All_irreducible_cons\n",
             "\n",
             "lemma Perm_preserves:\n",
             "  prove:\n",

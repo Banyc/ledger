@@ -14,7 +14,8 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
-    SourceLines, arith, blocks, connectives, equality, line, lines_at, marker, quantifiers, sets,
+    SourceLines, arith, blocks, connectives, equality, line, lines_at, marker, nth, quantifiers,
+    sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -636,9 +637,14 @@ impl Walk<'_> {
                 self.sorts.find(&found)
             }
         };
-        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        self.render(&recorded, &term, &at)
+    }
+
+    /// A term as Lean text at a sort, at what one elaboration recorded for it.
+    fn render(&mut self, recorded: &Recorded, term: &Term, at: &Sort) -> Result<String, String> {
+        let mut ctx = Ctx::new(self.env, self.sorts, recorded, &mut self.collected);
         ctx.qualify(self.named);
-        ctx.term(&term, &at)
+        ctx.term(term, at)
     }
 
     /// One argument as the Lean value its parameter takes: a term at the parameter's sort, a lambda
@@ -875,6 +881,33 @@ impl Walk<'_> {
                     )],
                 )
             }
+            Rule::NthConsSucc => {
+                let (head, tail, index) = self.cons_succ(number)?;
+                let head = self.term_text(number, &head)?;
+                let tail = self.term_text(number, &tail)?;
+                let index = self.term_text(number, &index)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &nth::nth_cons_succ(&head, &tail, &index, &held))
+            }
+            Rule::NthAppendLeft => {
+                let (first, second, index) = self.appended(number, Rule::NthAppendLeft)?;
+                let first = self.term_text(number, &first)?;
+                let second = self.term_text(number, &second)?;
+                let index = self.term_text(number, &index)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &nth::nth_append_left(&first, &second, &index, &held))
+            }
+            Rule::NthAppendRight => {
+                let (first, second, index) = self.appended(number, Rule::NthAppendRight)?;
+                let first = self.term_text(number, &first)?;
+                let second = self.term_text(number, &second)?;
+                let index = self.term_text(number, &index)?;
+                let held = self.name(refs, 0)?;
+                lines_at(
+                    depth,
+                    &nth::nth_append_right(&first, &second, &index, &held),
+                )
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
@@ -1098,6 +1131,69 @@ impl Walk<'_> {
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
         ctx.qualify(self.named);
         ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
+    }
+
+    /// A subterm as Lean text at the sort the replay gave it, elaborated in the scope of the step that
+    /// states it.
+    fn term_text(&mut self, number: u32, term: &Term) -> Result<String, String> {
+        let scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let mut recorded = Recorded::default();
+        let sort = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
+        self.render(&recorded, term, &sort)
+    }
+
+    /// The head, the tail and the index of `nth(cons(t, xs), k + 1) = nth(xs, k)`.
+    fn cons_succ(&self, number: u32) -> Result<(Term, Term, Term), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "nth_cons_succ concludes `nth(cons(t, xs), k + 1) = nth(xs, k)`, and step {number} \
+                 states `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(left, _)) = statement else {
+            return Err(refused());
+        };
+        let Term::Nth(list, index) = left else {
+            return Err(refused());
+        };
+        let Term::Cons(head, tail) = &**list else {
+            return Err(refused());
+        };
+        let Term::Add(inner, _) = &**index else {
+            return Err(refused());
+        };
+        Ok(((**head).clone(), (**tail).clone(), (**inner).clone()))
+    }
+
+    /// The two sequences of `nth(append(xs, ys), ...) = ...`, and the index the law reduces at: the
+    /// `nth` index for the left law, and the second summand for the right law, whose index is that
+    /// summand added to the first length.
+    fn appended(&self, number: u32, rule: Rule) -> Result<(Term, Term, Term), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "{rule} concludes `nth(append(xs, ys), ...)`, and step {number} states `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(left, _)) = statement else {
+            return Err(refused());
+        };
+        let Term::Nth(list, index) = left else {
+            return Err(refused());
+        };
+        let Term::Append(first, second) = &**list else {
+            return Err(refused());
+        };
+        let index = match (rule, &**index) {
+            (Rule::NthAppendRight, Term::Add(_, summand)) => (**summand).clone(),
+            _ => (**index).clone(),
+        };
+        Ok(((**first).clone(), (**second).clone(), index))
     }
 
     fn statement(&self, number: u32) -> Result<&Formula, String> {

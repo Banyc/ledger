@@ -1,0 +1,10 @@
+# `nth_cons_succ` sheds the head of the sequence its own equation reads: the tail of the `cons` on the
+# left is the sequence `nth` reads on the right. A step whose right side names another sequence states
+# an equation the rule does not, at a satisfiable index — `k = 0` reads the head on the left and
+# `nth(ys, 0)` on the right. The guard is written unfolded, so this file needs no `def Range`.
+
+lemma The_tail_is_another_sequence(t : Int, xs : Seq Int, ys : Seq Int, k : Int):
+  given 1: k in {j in Z: (0 < j || 0 = j) && j < length(xs)}
+  prove: nth(cons(t, xs), k + 1) = nth(ys, k)
+  proof:
+    2. nth(cons(t, xs), k + 1) = nth(ys, k) by nth_cons_succ(1)

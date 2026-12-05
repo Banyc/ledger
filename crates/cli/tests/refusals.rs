@@ -139,6 +139,11 @@ fn each_refusal_names_its_reason() {
              1) = nth(xs, k)`",
         ),
         (
+            "nth_cons_succ_tail",
+            "nth_cons_succ concludes `nth(cons(t, xs), k + 1) = nth(xs, k)`, and this line concludes \
+             `nth(cons(t, xs), k + 1) = nth(ys, k)`",
+        ),
+        (
             "induction_element_set",
             "seq_induction's step ranges `a` over the set constant of Set<Int>, and this line states `a \
              in {C in power_set(Z): C = C}`",

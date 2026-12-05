@@ -153,8 +153,9 @@ is symbolic, and the unconditional successor law is false at `k = -1`, where it 
 `t = nth(xs, -1)`; `nth(cons(t, xs), i)` keeps it for an index that is not an integer literal.
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
 reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
-sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; the guarded successor
-law is `Test.Seq.Nth_succ`, proved in the pin over the same `Ledger.nth`.
+sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; a symbolic index
+reaches the element through one of the three guarded rules of §2.4, each of which carries the range
+premise that makes its equation true and is emitted as the pin's `List` recursion of the same name.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -213,7 +214,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Thirty-five rules, and each one either reads statements or replays a nested proof.
+Thirty-eight rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -239,6 +240,9 @@ here because a line cites it the same way it cites a rule.
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
 | `seq_induction` | `P(nil)`, `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` at the conclusion's element sort `T`, `S(T)` that sort's own set constant | `all xs in Seq T: P(xs)` |
+| `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
+| `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
+| `nth_append_right` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -303,6 +307,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, its one free variable, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort |
+| `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -347,7 +352,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 35.
+declaration kind and not a rule, so the rule count stays 38.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -402,14 +407,16 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Perm_split` | a sequence splits at an element it contains |
 | `Test.Seq.Perm_preserves` | `All_positive` and `All_irreducible` cross a permutation |
 | `Test.Seq.Perm_eq` | equal sequences permute |
-| `Test.Seq.Nth_succ` | the `nth` successor law, guarded by `Range(length(xs))` |
+| `Test.Seq.Nth_cons_succ` | the `nth` successor law at any element sort, guarded by `Range(length(xs))` |
+| `Test.Seq.Nth_append_left` | `nth` of an append at an index inside the first sequence |
+| `Test.Seq.Nth_append_right` | `nth` of an append at the first length plus an index of the second |
 | `Test.Seq.All_irreducible_cons` | an irreducible head beside irreducible tail is irreducible |
 | `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
 | `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
 `Perm` is Lean's `List.Perm`, so the four permutation laws are Lean's own, `Perm_sign` is the
-pin's definition of the signed relation, and the other seven are proved in the pin over
-`Ledger.nth`. An import emits `theorem Name: <statement> := by exact
+pin's definition of the signed relation, and the other nine are proved in the pin, over
+`Ledger.nth` or over `List.Perm` itself. An import emits `theorem Name: <statement> := by exact
 Test.Seq.Name`, so the statement the ledger cites is the theorem's own type, and the audit counts it
 as `imported`, never as an axiom. `std/` declares no `axiom`.
 
@@ -543,7 +550,8 @@ axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the
 default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
-is `Test.Seq.Nth_succ`, proved by induction on the list in the pin.
+is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ`, which applies
+the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard.
 
 ## 3. Deriving
 
