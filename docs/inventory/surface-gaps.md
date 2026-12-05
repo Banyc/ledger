@@ -14,6 +14,21 @@ language-wide. Measured at `main` when the entry was written.
 | `power_set` in an argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement | emitter precedence gap |
 | unused cited premise | `nth_append_left(1, 2)` accepts a premise the step never reads | a weaker statement than the line claims |
 
+## No primitive decides a nonlinear fact over `Rat`
+
+Measured: `a * (b + c) = a * b + a * c` at `Rat` is refused by both oracles.
+
+```
+ring:      ring reads Int, and a * (b + c) is a Rat
+rat_arith: rat_arith does not decide `a * (b + c) = (a * b) + (a * c)` from 0 premise(s)
+```
+
+`ring` builds polynomials but decides over `Int`; `rat_arith` is linear. So the ten
+`Ring_on` axioms cannot be proved at `Rat`, which is why only `Int` has an
+`IntegralDomain_on` instance and `Cancel` serves one numeric sort rather than four.
+The same gap blocks any nonlinear inequality over an ordered field — including a
+finitary `Ω` bound, whose algebra is polynomial before it is asymptotic.
+
 ## Symbols with no laws
 
 `Min`, `Max` and `Perm_sign` are `from:`-backed and have no ledger laws at all.
