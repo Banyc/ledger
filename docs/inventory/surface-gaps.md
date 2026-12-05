@@ -14,20 +14,21 @@ language-wide. Measured at `main` when the entry was written.
 | `power_set` in an argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement | emitter precedence gap |
 | unused cited premise | `nth_append_left(1, 2)` accepts a premise the step never reads | a weaker statement than the line claims |
 
-## No primitive decides a nonlinear fact over `Rat`
+## No primitive decides a nonlinear fact over an ordered field
 
-Measured: `a * (b + c) = a * b + a * c` at `Rat` is refused by both oracles.
+Measured before `ring` widened (it now reads every number sort, so the identity is
+no longer refused):
 
 ```
-ring:      ring reads Int, and a * (b + c) is a Rat
 rat_arith: rat_arith does not decide `a * (b + c) = (a * b) + (a * c)` from 0 premise(s)
 ```
 
-`ring` builds polynomials but decides over `Int`; `rat_arith` is linear. So the ten
-`Ring_on` axioms cannot be proved at `Rat`, which is why only `Int` has an
-`IntegralDomain_on` instance and `Cancel` serves one numeric sort rather than four.
-The same gap blocks any nonlinear inequality over an ordered field — including a
-finitary `Ω` bound, whose algebra is polynomial before it is asymptotic.
+`ring` decides polynomial identities and linear constraints; what no oracle decides
+is a **case split or a nonlinear inequality** over the ordered field — the
+zero-product law `x * y = 0 => x = 0 || y = 0` at `Rat` is refused, and `0 < a &&
+0 < b => 0 < a * b` too. So `Ring_on(Rat, ...)` is proved in `std/rational/ring.ledger`
+but `IntegralDomain_on(Rat, ...)` is not, and one cancellation still serves `Int`.
+The same gap blocks the algebra of a finitary `Ω` bound.
 
 ## Symbols with no laws
 
