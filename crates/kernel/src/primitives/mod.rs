@@ -1,5 +1,5 @@
-//! The trusted base: the four oracles, the one axiom the rule list relies on, and every `axiom` a
-//! file declares, named once.
+//! The trusted base: the three oracles a rule reads, the one fragment a step invokes, the one axiom the
+//! rule list relies on, and every `axiom` a file declares, named once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
@@ -33,7 +33,7 @@ impl Display for Kind {
 }
 
 /// The registry: `arith` decides a constraint on one integer, `rat_arith` one on a rational or an
-/// equation on each `Complex` coordinate, `ring` a polynomial constraint over every number sort,
+/// equation on each `Complex` coordinate, `ring` a polynomial constraint over every number sort, and
 /// `nlinarith` a nonlinear step over an ordered field; `well_ordering` is the one axiom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
@@ -101,9 +101,9 @@ impl Primitive {
             .find(|primitive| primitive.id() == *id)
     }
 
-    /// The sorts the primitive reads, which is what `well_sorted` must have settled first. `ring`
-    /// reads every number sort; no `<` orders `Complex`, so only its equalities reach the oracle, and
-    /// `nlinarith` reads the ordered three.
+    /// The sorts the primitive reads, which is what `well_sorted` must have settled first: `ring`
+    /// every number sort, whose `Complex` reaches it as equalities only, and `nlinarith` the ordered
+    /// three. A sort's decidedness is written here and nowhere else: a procedure reads this list.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
             Primitive::Arith => vec![Sort::Int],
@@ -298,10 +298,98 @@ fn collect(proof: &Proof, read: &mut BTreeSet<PrimitiveId>) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
 
     use ast::{PrimitiveId, Rule};
 
     use super::Primitive;
+
+    /// The four sorts a file may not name by its own constructor, which is the token a decision
+    /// procedure would write to settle a sort for itself.
+    const SORTS: [&str; 4] = ["Sort::Int", "Sort::Rat", "Sort::Real", "Sort::Complex"];
+
+    /// The kernel files that name one, and what each is: the elaboration that gives a term its sort,
+    /// the sort enum its row, and the gate that refuses a settled one. The registry is this file's
+    /// own `sorts()`; none of the three decides which sorts a primitive reads.
+    const NAMED: [(&str, &str); 3] = [
+        (
+            "env.rs",
+            "the elaboration gives a term and a parameter its sort",
+        ),
+        ("sort.rs", "the sort enum, and its row"),
+        ("check.rs", "the gate refuses a settled sort by name"),
+    ];
+
+    /// The kernel file the registry is in, where a sort's decidedness is written.
+    const REGISTRY: &str = "primitives/mod.rs";
+
+    /// Every kernel source, relative to `src`, in path order.
+    fn sources() -> Vec<String> {
+        fn walk(directory: &Path, base: &Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(directory).expect("the kernel source is readable") {
+                let path: PathBuf = entry.expect("a directory entry").path();
+                if path.is_dir() {
+                    walk(&path, base, found);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    let relative = path.strip_prefix(base).expect("a path below `src`");
+                    found.push(relative.display().to_string());
+                }
+            }
+        }
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        walk(&base, &base, &mut found);
+        found.sort();
+        found
+    }
+
+    fn source(relative: &str) -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    }
+
+    /// A file's production code, which is what decides: a test below it may name a sort to try one.
+    fn production(text: &str) -> &str {
+        text.split("#[cfg(test)]").next().expect("a first split")
+    }
+
+    /// The files whose production code names a sort by its constructor, which `NAMED` must list
+    /// exactly, so a new numeric sort is a row and a `sorts()` entry and no procedure's body.
+    #[test]
+    fn a_sort_is_named_where_decidedness_is_written_and_nowhere_else() {
+        let sources = sources();
+        assert!(
+            sources.contains(&REGISTRY.to_owned()),
+            "the scan does not reach `{REGISTRY}`"
+        );
+        let registry = source(REGISTRY);
+        // The control: a scan that finds none finds none because there are none.
+        for sort in SORTS {
+            assert!(
+                production(&registry).contains(sort),
+                "the scan does not see `{sort}` in `{REGISTRY}`"
+            );
+        }
+        let found: BTreeSet<String> = sources
+            .into_iter()
+            .filter(|relative| {
+                let text = source(relative);
+                SORTS.iter().any(|sort| production(&text).contains(*sort))
+            })
+            .collect();
+        let named: BTreeSet<String> = NAMED
+            .iter()
+            .map(|(file, _)| (*file).to_owned())
+            .chain([REGISTRY.to_owned()])
+            .collect();
+        assert_eq!(
+            found, named,
+            "a file names a sort by its constructor and is not the registry: `Primitive::sorts` is \
+             where a sort's decidedness is written, and adds a sort without touching a procedure"
+        );
+    }
 
     #[test]
     fn every_primitive_a_rule_reads_is_registered() {

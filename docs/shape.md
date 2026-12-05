@@ -324,8 +324,10 @@ refused by the same check, `<rule> does not read Group: an opaque sort is for st
 are `ring`'s: no other oracle reads it.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
-polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
-rational coefficients, and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one
+polynomial and not the linear scalar the other two share. Its coefficients are that one scalar at the
+exact rational, so no copy of rational arithmetic stands beside `kernel/rational.rs`; the elimination
+is what is `ring`'s own. A term it reads is a polynomial with rational coefficients, and a monomial is
+an unknown, so `b * (q + 1)` and `b * q + b` are one
 polynomial. The product of any two premises' nonnegative halves is added as a constraint, and the
 goal is decided from the premises by Fourier–Motzkin over exact rationals. The rational reading
 over-approximates the integers, so a step it accepts holds in every ordered commutative ring and

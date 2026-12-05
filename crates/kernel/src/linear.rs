@@ -1,11 +1,14 @@
-//! The linear decision procedure, once: a constraint on one variable, decided from constraints as
-//! premises. The interval is exact in the scalar's own domain, which is why it never has to clamp.
+//! The arithmetic family: one constraint operator, one checked scalar, and the decisions that read
+//! one — the interval solver below, the polynomial elimination in `ring.rs`, and `nlinarith.rs`,
+//! which runs no solver and states a certificate instead. The scalar and the operator are shared.
 
 use std::collections::BTreeMap;
 
 use ast::{Atom, Formula, Term};
 
-/// A checked scalar: arithmetic that refuses overflow, and the rounding its own domain needs.
+/// A checked scalar: arithmetic that refuses overflow, and the rounding its own domain needs. `Z` and
+/// `Q` instantiate it, and it is the whole rational `ring`'s coefficients are, so the family's
+/// arithmetic is written once.
 pub trait Scalar: Clone + PartialEq + PartialOrd {
     fn zero() -> Self;
     fn one() -> Self;
@@ -25,6 +28,26 @@ pub trait Scalar: Clone + PartialEq + PartialOrd {
     fn below_end(value: &Self, excluded: bool, cut: &Self, cut_excluded: bool) -> bool;
     /// Whether every value at or above this end lies over the goal's cut.
     fn above_end(value: &Self, excluded: bool, cut: &Self, cut_excluded: bool) -> bool;
+}
+
+/// A constraint's shape: its form is less than zero, at most zero, or zero. It and `Form` are the one
+/// operator the two solvers read, and the three shapes of decision differ in what they do with a shape,
+/// not in how they read one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shape {
+    Less,
+    AtMost,
+    Equal,
+}
+
+/// A constraint's form, as the operator reads it: the difference an atom states, and a negation for
+/// the two readings that keep a formula one constraint. Two forms that one polynomial spells the same
+/// way must be `==`, which is what each oracle's own normalization gives.
+pub(crate) trait Form: PartialEq + Sized {
+    /// `left - right`, or `None` when a term is outside what the oracle reads.
+    fn difference(left: &Term, right: &Term) -> Option<Self>;
+    /// The form's own negation, or `None` when the arithmetic refuses it.
+    fn negate(&self) -> Option<Self>;
 }
 
 /// A linear form: coefficients by variable, and a constant.
@@ -113,14 +136,6 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Append(..) => None,
         Term::Repeat(..) | Term::Gfold(..) => None,
     }
-}
-
-/// A constraint's shape over its single variable: `coefficient * x + constant ⋈ 0`.
-#[derive(Clone, Copy)]
-enum Shape {
-    Less,
-    AtMost,
-    Equal,
 }
 
 /// One end of an interval: a value, and whether the end itself is excluded.
@@ -216,50 +231,52 @@ fn split<S: Scalar>(form: &Linear<S>) -> (Option<(String, S)>, &S) {
     }
 }
 
-/// `left - right`, when it is linear in at most one variable.
-fn difference<S: Scalar>(left: &Term, right: &Term) -> Option<Linear<S>> {
-    let form = linear(left)?.sub(&linear(right)?)?;
-    match form.coefficients.len() {
-        0 | 1 => Some(form),
-        _ => None,
+impl<S: Scalar> Form for Linear<S> {
+    /// `left - right`, when it is linear in at most one variable.
+    fn difference(left: &Term, right: &Term) -> Option<Linear<S>> {
+        let form = linear(left)?.sub(&linear(right)?)?;
+        match form.coefficients.len() {
+            0 | 1 => Some(form),
+            _ => None,
+        }
+    }
+
+    fn negate(&self) -> Option<Linear<S>> {
+        self.scale(&S::one().checked_neg()?)
     }
 }
 
-/// Reading an atom as a constraint, in both of the directions that keep it convex.
-fn atom_shape<S: Scalar>(atom: &Atom) -> Option<(Shape, Linear<S>)> {
+/// An atom as a constraint, in both of the directions that keep it convex.
+fn atom_shape<T: Form>(atom: &Atom) -> Option<(Shape, T)> {
     match atom {
-        Atom::Eq(left, right) => Some((Shape::Equal, difference(left, right)?)),
-        Atom::Lt(left, right) => Some((Shape::Less, difference(left, right)?)),
+        Atom::Eq(left, right) => Some((Shape::Equal, T::difference(left, right)?)),
+        Atom::Lt(left, right) => Some((Shape::Less, T::difference(left, right)?)),
         Atom::In(..) | Atom::Call(..) | Atom::Falsum => None,
     }
 }
 
-fn formula_shape<S: Scalar>(formula: &Formula) -> Option<(Shape, Linear<S>)> {
+/// A formula as a constraint: the four readings are the equality, the strict inequality, its
+/// negation as the non-strict one, and the disjunction of a strict inequality with the equality of
+/// the same form up to sign. Everything else refuses.
+pub(crate) fn formula_shape<T: Form>(formula: &Formula) -> Option<(Shape, T)> {
     match formula {
         Formula::Atom(atom) => atom_shape(atom),
-        Formula::Not(inner) => match formula_shape(inner)? {
-            (Shape::Less, form) => Some((Shape::AtMost, form.scale(&S::one().checked_neg()?)?)),
+        Formula::Not(inner) => match formula_shape::<T>(inner)? {
+            (Shape::Less, form) => Some((Shape::AtMost, form.negate()?)),
             (Shape::AtMost | Shape::Equal, _) => None,
         },
-        Formula::Or(left, right) => match (formula_shape(left)?, formula_shape(right)?) {
-            ((Shape::Less, first), (Shape::Equal, second)) if first == second => {
-                Some((Shape::AtMost, first))
+        Formula::Or(left, right) => {
+            let (less, equal) = match (formula_shape::<T>(left)?, formula_shape::<T>(right)?) {
+                ((Shape::Less, less), (Shape::Equal, equal))
+                | ((Shape::Equal, equal), (Shape::Less, less)) => (less, equal),
+                _ => return None,
+            };
+            if less == equal || less == equal.negate()? {
+                Some((Shape::AtMost, less))
+            } else {
+                None
             }
-            ((Shape::Equal, first), (Shape::Less, second)) if first == second => {
-                Some((Shape::AtMost, first))
-            }
-            ((Shape::Less, first), (Shape::Equal, second))
-                if Some(first.clone()) == second.scale(&S::one().checked_neg()?) =>
-            {
-                Some((Shape::AtMost, first))
-            }
-            ((Shape::Equal, first), (Shape::Less, second))
-                if Some(first.clone()) == second.scale(&S::one().checked_neg()?) =>
-            {
-                Some((Shape::AtMost, first))
-            }
-            _ => None,
-        },
+        }
         Formula::And(..) | Formula::Imply(..) | Formula::All(_) | Formula::Some(_) => None,
     }
 }
@@ -397,5 +414,63 @@ pub fn entails<S: Scalar>(hypotheses: &[Formula], goal: &Formula) -> bool {
     match formula_shape(goal) {
         Some((shape, form)) => same_axis(&mut axis, &form) && within(&interval, shape, &form),
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Formula, Term};
+
+    use super::entails;
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn lit(value: i64) -> Term {
+        Term::Int(value)
+    }
+
+    fn eq(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn lt(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Lt(left, right))
+    }
+
+    fn or(left: Formula, right: Formula) -> Formula {
+        Formula::Or(left.boxed(), right.boxed())
+    }
+
+    /// The disjunction of a cut with the equality that closes it reads as the non-strict cut on
+    /// whichever side the equality stands, and as that cut and not its reverse: `x = 1 || 1 < x` is
+    /// `1 <= x`, so `x < 2` is no consequence of it and `1 < x` is none either.
+    #[test]
+    fn a_cut_and_the_equality_that_closes_it_are_one_constraint() {
+        assert!(entails::<i64>(
+            &[or(eq(var("x"), lit(1)), lt(lit(1), var("x")))],
+            &or(lt(lit(1), var("x")), eq(var("x"), lit(1)))
+        ));
+        assert!(!entails::<i64>(
+            &[or(eq(var("x"), lit(1)), lt(lit(1), var("x")))],
+            &lt(lit(1), var("x"))
+        ));
+        assert!(!entails::<i64>(
+            &[or(eq(var("x"), lit(1)), lt(lit(1), var("x")))],
+            &lt(var("x"), lit(2))
+        ));
+        assert!(entails::<i64>(
+            &[or(lt(var("x"), lit(1)), eq(var("x"), lit(1)))],
+            &or(eq(lit(1), var("x")), lt(var("x"), lit(1)))
+        ));
+        assert!(entails::<i64>(
+            &[or(lt(var("x"), lit(1)), eq(var("x"), lit(1)))],
+            &lt(var("x"), lit(2))
+        ));
+        assert!(!entails::<i64>(
+            &[or(lt(var("x"), lit(1)), eq(var("x"), lit(1)))],
+            &lt(lit(1), var("x"))
+        ));
     }
 }

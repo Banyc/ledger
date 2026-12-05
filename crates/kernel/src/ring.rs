@@ -1,114 +1,29 @@
-//! The polynomial decision procedure: constraints over the number sorts, decided by normalization,
-//! the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals. Sound
-//! by being incomplete: an unreadable term or formula, and an overflow, both refuse.
+//! The polynomial decision procedure: normalization, the premises' products, and Fourier–Motzkin over
+//! exact rationals, which is the family's operator and scalar with none of its interval solver (see
+//! `kernel/linear.rs`). An unreadable term, an unreadable formula and an overflow all refuse.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Atom, Formula, Name, Term};
 
+use crate::linear::{self, Form, Scalar, Shape};
+use crate::rational::Rational;
+
 /// A monomial: a variable's name and a positive exponent, sorted by name. A product merges two of
 /// these, so commutativity and associativity are properties of the representation.
 type Monomial = Vec<(Name, u32)>;
-
-/// An exact rational in lowest terms, denominator positive.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Fraction {
-    num: i128,
-    den: i128,
-}
-
-impl Fraction {
-    fn integer(value: i128) -> Fraction {
-        Fraction { num: value, den: 1 }
-    }
-
-    fn zero() -> Fraction {
-        Fraction::integer(0)
-    }
-
-    fn one() -> Fraction {
-        Fraction::integer(1)
-    }
-
-    /// `num/den`, reduced, or `None` when the denominator is zero or a sign cannot be taken.
-    fn ratio(num: i128, den: i128) -> Option<Fraction> {
-        if den == 0 {
-            return None;
-        }
-        let num = if den < 0 { num.checked_neg()? } else { num };
-        let den = den.checked_abs()?;
-        let divisor = greatest_common(den, num.checked_abs()?);
-        Some(Fraction {
-            num: num / divisor,
-            den: den / divisor,
-        })
-    }
-
-    fn reciprocal(self) -> Option<Fraction> {
-        Fraction::ratio(self.den, self.num)
-    }
-
-    fn is_zero(self) -> bool {
-        self.num == 0
-    }
-
-    fn is_positive(self) -> bool {
-        self.num > 0
-    }
-
-    fn is_negative(self) -> bool {
-        self.num < 0
-    }
-
-    fn checked_add(self, other: Fraction) -> Option<Fraction> {
-        let divisor = greatest_common(self.den, other.den);
-        let left = self.den / divisor;
-        let right = other.den / divisor;
-        let num = self
-            .num
-            .checked_mul(right)?
-            .checked_add(other.num.checked_mul(left)?)?;
-        Fraction::ratio(num, self.den.checked_mul(right)?)
-    }
-
-    fn checked_mul(self, other: Fraction) -> Option<Fraction> {
-        let cancelled_left = greatest_common(self.den, other.num.checked_abs()?);
-        let cancelled_right = greatest_common(other.den, self.num.checked_abs()?);
-        Some(Fraction {
-            num: (self.num / cancelled_right).checked_mul(other.num / cancelled_left)?,
-            den: (self.den / cancelled_left).checked_mul(other.den / cancelled_right)?,
-        })
-    }
-
-    fn checked_neg(self) -> Option<Fraction> {
-        Some(Fraction {
-            num: self.num.checked_neg()?,
-            den: self.den,
-        })
-    }
-}
-
-/// The greatest common divisor of two nonnegative values, one of which is positive.
-fn greatest_common(mut left: i128, mut right: i128) -> i128 {
-    while right != 0 {
-        let next = left % right;
-        left = right;
-        right = next;
-    }
-    left
-}
 
 /// A polynomial: coefficients by monomial, the empty monomial being the constant term. A term that
 /// vanished leaves no entry, so two spellings of one polynomial are the same map.
 #[derive(Clone, PartialEq)]
 struct Poly {
-    terms: BTreeMap<Monomial, Fraction>,
+    terms: BTreeMap<Monomial, Rational>,
 }
 
 impl Poly {
-    fn constant(value: Fraction) -> Poly {
+    fn constant(value: Rational) -> Poly {
         let mut terms = BTreeMap::new();
-        if !value.is_zero() {
+        if value != Rational::zero() {
             terms.insert(Vec::new(), value);
         }
         Poly { terms }
@@ -116,18 +31,18 @@ impl Poly {
 
     fn variable(name: &Name) -> Poly {
         Poly {
-            terms: [(vec![(name.clone(), 1)], Fraction::one())]
+            terms: [(vec![(name.clone(), 1)], Rational::one())]
                 .into_iter()
                 .collect(),
         }
     }
 
-    fn accumulate(&mut self, monomial: Monomial, coefficient: Fraction) -> Option<()> {
+    fn accumulate(&mut self, monomial: Monomial, coefficient: Rational) -> Option<()> {
         let sum = match self.terms.get(&monomial) {
-            Some(held) => held.checked_add(coefficient)?,
+            Some(held) => held.checked_add(&coefficient)?,
             None => coefficient,
         };
-        if sum.is_zero() {
+        if sum == Rational::zero() {
             self.terms.remove(&monomial);
         } else {
             self.terms.insert(monomial, sum);
@@ -157,7 +72,7 @@ impl Poly {
         self.add(other.neg()?)
     }
 
-    fn scale(&self, factor: Fraction) -> Option<Poly> {
+    fn scale(&self, factor: &Rational) -> Option<Poly> {
         let mut scaled = Poly {
             terms: BTreeMap::new(),
         };
@@ -173,15 +88,15 @@ impl Poly {
         };
         for (left, first) in &self.terms {
             for (right, second) in &other.terms {
-                product.accumulate(product_monomial(left, right)?, first.checked_mul(*second)?)?;
+                product.accumulate(product_monomial(left, right)?, first.checked_mul(second)?)?;
             }
         }
         Some(product)
     }
 
     /// The constant term, when nothing but a constant is left.
-    fn constant_term(&self) -> Option<Fraction> {
-        let mut constant = Fraction::zero();
+    fn constant_term(&self) -> Option<Rational> {
+        let mut constant = Rational::zero();
         for (monomial, coefficient) in &self.terms {
             if !monomial.is_empty() {
                 return None;
@@ -189,6 +104,16 @@ impl Poly {
             constant = *coefficient;
         }
         Some(constant)
+    }
+}
+
+impl Form for Poly {
+    fn difference(left: &Term, right: &Term) -> Option<Poly> {
+        poly(left)?.sub(poly(right)?)
+    }
+
+    fn negate(&self) -> Option<Poly> {
+        self.clone().neg()
     }
 }
 
@@ -207,18 +132,21 @@ fn product_monomial(left: &Monomial, right: &Monomial) -> Option<Monomial> {
     Some(product)
 }
 
-/// A polynomial term: an `Int` or `Rat` literal, a variable, a sum, a difference or a product; every
+/// A polynomial term: a literal the scalar reads, a variable, a sum, a difference or a product; every
 /// other constructor is a set or a symbol's application and leaves the polynomial fragment. Two
 /// spellings of one polynomial are one map, so an identity it proves holds in every commutative ring.
 fn poly(term: &Term) -> Option<Poly> {
+    if let Some(literal) = Rational::literal(term) {
+        return Some(Poly::constant(literal));
+    }
     match term {
-        Term::Int(value) => Some(Poly::constant(Fraction::integer(i128::from(*value)))),
-        Term::Rat(ratio) => Some(Poly::constant(Fraction::ratio(ratio.num(), ratio.den())?)),
         Term::Var(name) => Some(Poly::variable(name)),
         Term::Add(left, right) => poly(left)?.add(poly(right)?),
         Term::Sub(left, right) => poly(left)?.sub(poly(right)?),
         Term::Mul(left, right) => poly(left)?.mul(poly(right)?),
-        Term::Imag(_)
+        Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
         | Term::Call(..)
         | Term::Apply(..)
         | Term::Ints
@@ -240,53 +168,6 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Nth(..)
         | Term::Append(..) => None,
         Term::Repeat(..) | Term::Gfold(..) => None,
-    }
-}
-
-/// A constraint's shape, over the polynomial `p` of `p ⋈ 0`.
-#[derive(Clone, Copy, PartialEq)]
-enum Shape {
-    Less,
-    AtMost,
-    Equal,
-}
-
-fn difference(left: &Term, right: &Term) -> Option<Poly> {
-    poly(left)?.sub(poly(right)?)
-}
-
-/// An atom as a constraint. `In`, `Call` and `Falsum` are no constraint at all.
-fn atom_shape(atom: &Atom) -> Option<(Shape, Poly)> {
-    match atom {
-        Atom::Eq(left, right) => Some((Shape::Equal, difference(left, right)?)),
-        Atom::Lt(left, right) => Some((Shape::Less, difference(left, right)?)),
-        Atom::In(..) | Atom::Call(..) | Atom::Falsum => None,
-    }
-}
-
-/// A formula as a constraint: the four readings are the equality, the strict inequality, its
-/// negation as the non-strict one, and the disjunction of a strict inequality with the equality of
-/// the same form up to sign. Everything else refuses.
-fn formula_shape(formula: &Formula) -> Option<(Shape, Poly)> {
-    match formula {
-        Formula::Atom(atom) => atom_shape(atom),
-        Formula::Not(inner) => match formula_shape(inner)? {
-            (Shape::Less, form) => Some((Shape::AtMost, form.neg()?)),
-            (Shape::AtMost | Shape::Equal, _) => None,
-        },
-        Formula::Or(left, right) => {
-            let (less, equal) = match (formula_shape(left)?, formula_shape(right)?) {
-                ((Shape::Less, less), (Shape::Equal, equal))
-                | ((Shape::Equal, equal), (Shape::Less, less)) => (less, equal),
-                _ => return None,
-            };
-            if less == equal || less == equal.neg()? {
-                Some((Shape::AtMost, less))
-            } else {
-                None
-            }
-        }
-        Formula::And(..) | Formula::Imply(..) | Formula::All(_) | Formula::Some(_) => None,
     }
 }
 
@@ -383,6 +264,7 @@ fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
     if system.len() > MAX_CONSTRAINTS {
         return None;
     }
+    let zero = Rational::zero();
     let mut monomials = BTreeSet::new();
     for inequality in &system {
         for monomial in inequality.poly.terms.keys() {
@@ -400,10 +282,10 @@ fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
                 None => rest.push(inequality),
                 Some(coefficient) => {
                     let scaled = Inequality {
-                        poly: inequality.poly.scale(coefficient.reciprocal()?)?,
+                        poly: inequality.poly.scale(&coefficient.reciprocal()?)?,
                         strict: inequality.strict,
                     };
-                    if coefficient.is_positive() {
+                    if *coefficient > zero {
                         positive.push(scaled);
                     } else {
                         negative.push(scaled);
@@ -428,9 +310,9 @@ fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
     for inequality in system {
         let constant = inequality.poly.constant_term()?;
         if inequality.strict {
-            violated |= !constant.is_negative();
+            violated |= constant >= zero;
         } else {
-            violated |= constant.is_positive();
+            violated |= constant > zero;
         }
     }
     Some(violated)
@@ -443,9 +325,9 @@ pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool {
     if hypotheses.len() > MAX_PREMISES {
         return false;
     }
-    let mut premises = Vec::new();
+    let mut premises: Vec<(Shape, Poly)> = Vec::new();
     for hypothesis in hypotheses {
-        let Some(shape) = formula_shape(hypothesis) else {
+        let Some(shape) = linear::formula_shape(hypothesis) else {
             return false;
         };
         premises.push(shape);
@@ -464,7 +346,7 @@ pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool {
     if matches!(goal, Formula::Atom(Atom::Falsum)) {
         return infeasible(system) == Some(true);
     }
-    let Some((shape, form)) = formula_shape(goal) else {
+    let Some((shape, form)) = linear::formula_shape(goal) else {
         return false;
     };
     let Some(branches) = refutation(shape, form) else {

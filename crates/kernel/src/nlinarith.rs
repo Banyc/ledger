@@ -1,9 +1,11 @@
-//! `nlinarith`, the one primitive no rule reads: a nonlinear step over an ordered field. `check`
-//! decides two shapes as a pre-filter and refuses the rest; `certify` writes the certificate for
-//! every use, and Lean's kernel is the authority over it.
+//! `nlinarith`, the one primitive no rule reads: not a solver but one step, a sign or a zero product,
+//! that a single certificate states, so it reads a term and not the family's operator (`linear.rs`).
+//! `check` accepts exactly what `read` names, and `certify` writes that certificate for Lean.
 
-use ast::{Atom, Formula, Ratio, Term};
+use ast::{Atom, Formula, Term};
 
+use crate::linear::Scalar;
+use crate::rational::Rational;
 use crate::sort::Sort;
 
 /// The shape the fragment read: the two premises a zero-product step reads, or a sign.
@@ -61,13 +63,10 @@ pub enum Sign {
 }
 
 impl Sign {
-    /// The sign of a literal, which no premise has to state: a numeral is the number it denotes.
+    /// The sign of a literal, which no premise has to state: a numeral is the number it denotes, read
+    /// by the one scalar that reads a numeral.
     fn of_literal(term: &Term) -> Option<Sign> {
-        match term {
-            Term::Int(value) => Some(sign_of(*value, 0)),
-            Term::Rat(ratio) => Some(sign_of(*ratio, Ratio::ZERO)),
-            _ => None,
-        }
+        Some(sign_of(&Rational::literal(term)?))
     }
 
     /// The sign of a product of two terms of these signs, which is what multiplication does to a
@@ -82,7 +81,8 @@ impl Sign {
 }
 
 /// Where a value stands against zero.
-fn sign_of<T: Ord>(value: T, zero: T) -> Sign {
+fn sign_of(value: &Rational) -> Sign {
+    let zero = Rational::zero();
     match value.cmp(&zero) {
         std::cmp::Ordering::Less => Sign::Negative,
         std::cmp::Ordering::Equal => Sign::Zero,
@@ -263,13 +263,9 @@ fn zero_product(read: &[(Premise, &Term)], goal: &Term) -> Option<Step> {
 }
 
 /// Whether a term is the literal zero, at any of the sorts the primitive reads: an embedded `Int` and
-/// a `Rat` are the same number, so both spell it.
+/// a `Rat` are the same number, so both spell it, through the one scalar that reads a numeral.
 pub fn is_zero(term: &Term) -> bool {
-    match term {
-        Term::Int(value) => *value == 0,
-        Term::Rat(ratio) => *ratio == Ratio::ZERO,
-        _ => false,
-    }
+    Rational::literal(term).is_some_and(|literal| literal == Rational::zero())
 }
 
 #[cfg(test)]

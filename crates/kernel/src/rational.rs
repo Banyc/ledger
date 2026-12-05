@@ -14,6 +14,12 @@ impl Rational {
         self.0
     }
 
+    /// The reciprocal of a nonzero rational, which is the one operation a field has and a scalar need
+    /// not: `Scalar` is what `Z` and `Q` share, so it names no division a scalar cannot take.
+    pub fn reciprocal(&self) -> Option<Rational> {
+        Rational::of(self.0.den(), self.0.num())
+    }
+
     fn of(num: i128, den: i128) -> Option<Rational> {
         Ratio::new(num, den).map(Rational)
     }
