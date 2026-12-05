@@ -8,6 +8,14 @@ The design already says Lean supplies only the core the ledger cannot prove
 (`docs/shape.md` §2.5). The list below is measured against that rule, not against
 "could a theorem prover do this".
 
+## 0. Where it stands
+
+Measured on `main`: **32 `source: lean:` theorems and 8 `from:` definitions**, down
+from 33 — `Length_nonneg_set` is now a ledger proof, an induction at `Seq (Set Int)`
+that the generic `seq_induction` reaches. The rest are documented below with the
+reason each survives, and §2.2 lists the six conversions that were attempted and
+blocked by a missing term or a missing reduction rather than by a missing proof.
+
 ## 1. Why a pin exists
 
 | reason | pins | could ledger prove it now? |
@@ -108,6 +116,25 @@ machinery did not exist when it was declared. It exists now.
 `Exponent_formula` (the counts are the valuations). Each is a repackaging of the
 factorization layer; with a ledger `Perm` and counts in ledger, they are ordinary
 proofs.
+
+### Attempted and blocked (5) — with the exact obstruction
+
+Each was tried against the generic rule and the current term language; the
+obstruction is a term or a reduction the kernel does not have, not a proof
+ledger could not write.
+
+| pin | obstruction |
+| --- | --- |
+| `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`; no term names that injection |
+| `Card_append`, `Card_partition`, `Pigeonhole` | the goal reads `nth(append(xs, ys), k)` at a **variable** `k`; the reducer fires only at literal indices |
+| `Card_subsets`, `Card_remove` | need an enumeration built from another (a map/filter/delete former); `Seq` has `nil`, `cons`, `append` only |
+
+The `Perm` family is a fifth class and a sharper case. `Perm_sign` is a Lean `def`
+over `List.Perm` and `FTA_uniqueness` is a Lean theorem about it; restating either
+over a ledger `Count`-equality unlinks `exact Test.Seq.FTA_uniqueness`, and the
+ledger proof it would then need is prime-factorisation uniqueness. So the eight
+`Perm_*` pins and `FTA_uniqueness` cannot be dogfooded without losing FTA
+uniqueness, which is why the audit keeps them.
 
 ## 3. The irreducible core
 

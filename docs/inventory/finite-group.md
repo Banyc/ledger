@@ -11,7 +11,7 @@ Plan: `docs/plan/finite-group.md`.
 | G3 | element order, cyclic subgroup order, `Lagrange`, `Group_pow_order` | `std/algebra/{finite,power,cyclic}.ledger` | done |
 | G4 | residue class group, `Fermat_unit`, `Fermat` | `std/int/{fermat,residue,valuation,modular}.ledger` | done |
 | G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger`, `std/int/mod.ledger` | done |
-| G6 | review, certify, docs, landing | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | done |
+| G6 | review, certify, docs, landing (landed; superseded by the sort/pin train) | `docs/{shape.md,analysis/algebra.md,inventory/finite-group.md}`, `tree.rs` | done |
 
 ## Evidence at current `main`
 
