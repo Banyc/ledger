@@ -1,5 +1,6 @@
-//! Sort-generic lemmas: a numeric fact proved once, at no declared sort, serves every ordered
-//! number sort that instantiates it.
+//! A citation at a second sort: `check` takes one, because it substitutes terms and compares
+//! formulas that carry no sort; `certify` writes the callee's declaration at its proof's sort, so
+//! Lean refuses the call. `docs/inventory/sorts.md` has the gap.
 
 mod harness;
 
@@ -7,14 +8,13 @@ use std::path::{Path, PathBuf};
 
 use harness::{Scratch, copy_tree, library, run, tree};
 
-/// The fixture: each lemma converted to declare no sort, cited at `Int` and at a second sort.
+/// The fixture: the five sign and `Abs` facts, each cited at `Int` and at a second ordered sort.
 fn fixture() -> String {
     tree("generic/generic.ledger")
 }
 
-/// A copy of the library with the fixture installed as `std/generic.ledger`, and `extra` appended
-/// to the root.
-fn installed(scratch: &Scratch, extra: &str) -> PathBuf {
+/// A copy of the library with the fixture installed as `std/generic.ledger`.
+fn installed(scratch: &Scratch) -> PathBuf {
     let root = scratch.join("std");
     let source = Path::new(&library("main.ledger"))
         .parent()
@@ -25,17 +25,17 @@ fn installed(scratch: &Scratch, extra: &str) -> PathBuf {
     let main = root.join("main.ledger");
     let mut text = std::fs::read_to_string(&main).expect("the root is read");
     text.push_str("\nmod generic;\n");
-    text.push_str(extra);
     std::fs::write(&main, text).expect("the root is written");
     main
 }
 
-/// One proof per numeric fact: every converted lemma is cited at `Int` and at `Rat` or `Real`, and
-/// the audit prints the caller's sort at each line.
+/// `check` takes every one of the seventeen citations, and the audit resolves each caller at the
+/// sort the caller declares. The callee's own sort is not what the citation is checked at, so these
+/// lines hold whether or not a converted lemma writes its parameters' sorts.
 #[test]
-fn a_converted_lemma_is_one_proof_at_two_sorts() {
+fn a_second_sort_citation_is_checks() {
     let scratch = Scratch::new("generic");
-    let main = installed(&scratch, "");
+    let main = installed(&scratch);
     let (code, text) = run(&["check", "--audit", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     let file = main
@@ -82,29 +82,32 @@ fn a_converted_lemma_is_one_proof_at_two_sorts() {
     assert_eq!(sorted.len(), 17);
 }
 
-/// A sign lemma writes `<`, so `Complex`, whose sort `<` refuses, cannot instantiate it: the sort
-/// check keeps every converted sign fact out of the one unordered number sort.
+/// Why the same tree does not certify: the callee is one declaration at `Int`, and the `Rat` caller
+/// applies it to its own terms, which Lean refuses. `--emit-lean` calls no Lean.
 #[test]
-fn a_sign_lemma_cannot_be_cited_at_complex() {
-    let scratch = Scratch::new("generic-complex");
-    let main = installed(&scratch, "");
-    let root = main
-        .parent()
-        .expect("the root has a directory")
-        .to_path_buf();
-    std::fs::write(root.join("not_ordered.ledger"), NOT_ORDERED).expect("a module");
-    let mut text = std::fs::read_to_string(&main).expect("the root is read");
-    text.push_str("mod not_ordered;\n");
-    std::fs::write(&main, text).expect("the root is written");
-    let (code, text) = run(&["check", &main.display().to_string()]);
-    assert_ne!(code, 0, "{text}");
+fn the_emitter_declares_the_callee_at_int_and_the_call_untyped() {
+    let scratch = Scratch::new("generic-lean");
+    let main = installed(&scratch);
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let order = std::fs::read_to_string(emitted.join("int/order.lean")).expect("int/order.lean");
     assert!(
-        text.contains("not_ordered.ledger: FAIL lemma Pos_at_complex: Complex is not ordered"),
-        "{text}"
+        order.contains("theorem Product_pos (a : ℤ) (b : ℤ)"),
+        "the callee is not one theorem at `Int`: {order}"
+    );
+    let generic = std::fs::read_to_string(emitted.join("generic.lean")).expect("generic.lean");
+    assert!(
+        generic.contains("theorem Pos_at_rat (a : ℚ) (b : ℚ)"),
+        "the caller is not at `Q`: {generic}"
+    );
+    assert!(
+        generic.contains("exact int.order.Product_pos (a := a) (b := b)"),
+        "the call at `Q` is not the `Int` theorem applied to a `Q` term: {generic}"
     );
 }
-
-/// A sign lemma cited at `Complex`: the statement it instantiates writes `<`.
-const NOT_ORDERED: &str = "use crate::int::order::Product_pos;\n\n\
-     lemma Pos_at_complex(a : Complex, b : Complex):\n  given 1: 0 < a\n  given 2: 0 < b\n  \
-     prove: 0 < a * b\n  proof:\n    3. 0 < a * b by Product_pos(1, 2, a = a, b = b)\n";
