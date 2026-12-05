@@ -766,6 +766,7 @@ step          := decimal "." formula "by" justification blocks
 blocks        := ("steps end")*      -- exactly as many as the rule reads
 steps         := step*
 justification := rule ("(" items ")")? ("[" term "]")*
+               | "nlinarith" ("(" ref ("," ref)* ")")?     -- the one primitive a step writes in its own name
                | name "(" items ")"
 items         := (ref | argument) ("," (ref | argument))*
 argument      := name "=" formula | name "=" term
@@ -890,7 +891,7 @@ verb reaches is a file every verb reaches.
 
 `ledger rules` is generated from `ast::Rule::ALL`, which is the only way a spelling becomes a rule
 (`Rule::of_spelling`). Adding a rule in Rust is therefore visible in one line of that enum and in the
-output of this verb. `ledger primitives` reads the primitive enum the same way, so the four
+output of this verb. `ledger primitives` reads the primitive enum the same way, so the five
 built-in primitives have one list and this verb prints it rather than restating it. A `symbol`, a
 `predicate`, a carrier and an import are not in that enum — a file declares them — so `files` is
 read and each is printed beside the enum, the import's id being the name it was declared under.
@@ -977,7 +978,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/audit.rs` | what `check --audit` prints: the primitives a lemma stands on, its `given` premises, its imports by system, and the sorts the elaboration resolved for its parameters, over `tests/machinery/`, `tests/structure/` and the library | every accepted lemma names what it stands on, `Cancel`'s three parameters print `Int`, a predicate parameter prints the sorts it was applied at, once per distinct application and none of another parameter's, `?` where the lemma applied it nowhere, a sort a later use pinned prints the pinned one, a refused lemma prints no sort, a `Set` or `Seq` parameter prints the element sort the body pinned, and the same signature retargeted at `Rat` in a scratch copy of the library prints `Rat` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
-| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is four ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
+| `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is five ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/sorts.rs` | §2.1's sort table, against `ast::sort::ROWS` | the table's sorts are the rows and the four derived ones, and its ordering wording is the row's `ordered` |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file, a root named without a directory | exit `0`, then `1`, then `1`, then `0` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
