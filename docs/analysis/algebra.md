@@ -61,20 +61,21 @@ file records which of its statements have a checked ledger proof, and which do n
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
 - **A ring instance for a numeric carrier other than `Z`.** `IntegralDomain_on`
-  is stated over a `Ring_on` instance, so a further sort needs `Add` and `Mul`
+  is stated over a `Ring_on` instance, so a further carrier needs `Add` and `Mul`
   triple relations (`Int_add`, `Int_mul` are `Z`'s) and their totality,
   associativity, identity and distributivity lemmas before even the ring is
-  statable. `std/` has no `Rat_add`/`Rat_mul`, and no arithmetic over `Real` or
+  statable. `std/` has no `Rat_add`/`Rat_mul` and no arithmetic over `Real` or
   `Complex` at all, so none of the three has a ring instance and therefore no
-  domain instance. `Rat` additionally lacks the no-zero-divisor lemma that
-  `Int_integral_domain` reads from `Product_zero`: `rat_arith` decides the linear
-  fragment over the rational constants, and no lemma bounds the sign of a
-  rational product. `Field_on(Rat, ...)` is not statable at all: its `Unit_on`
-  conjunct needs the reciprocal as a *term*, and `/` in the surface is the
-  literal separator of `0/1` and `1/2`, not an operator, so no term denotes the
-  inverse of `x`. `Complex` needs that reciprocal and a product law of its own
-  for pairs; neither exists. `Real` would need the same reciprocal, once it had
-  arithmetic.
+  domain or field instance. `Rat` additionally lacks the no-zero-divisor lemma
+  that `Int_integral_domain` reads from `Product_zero`: `rat_arith` decides one
+  variable's linear fragment over the rational constants, so `x * y = 0/1` is
+  outside it, and no lemma bounds the sign of a rational product.
+  `Field_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)` is statable, but its unit conjunct
+  has no proof: its witness `y` with `x * y = 1/1` is the reciprocal, `/` is the
+  literal separator of `0/1` and `1/2` rather than an operator, so no term
+  denotes the inverse of `x`, and no lemma supplies one. `Complex` needs a
+  product law of its own for pairs before its ring, and `Real` the same once it
+  had arithmetic.
 ## Chapter 3: `Ring`
 
 `Ring_on(A,Add,Mul,zero,one)` encodes the textbook axioms as a predicate; the
@@ -130,7 +131,7 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
   `Z`); only the finite case would hold, and that needs a cardinality argument
   not present for a generic `Ring_on`.
 - **Any numeric carrier's ring beyond `Z`.** Absent; the exact missing triple
-  relations, zero-product lemma and reciprocal term are stated under *Not in
+  relations, zero-product lemma and unit witness are stated under *Not in
   `std/`*.
 - **Ring homomorphisms, ideals and subrings as constructions**: the predicates
   `Ideal_on` and `Subring_on` are declared, but the category-of-rings section’s
