@@ -393,10 +393,11 @@ same question, so a lemma accepted by `check` alone audits as `backend: check` a
 
 `nlinarith` is decided at neither of the two places the rest of the trusted base is: no rule carries
 it, so no algorithm of the rule list answers for it, and no `source:` clause imports a Lean theorem
-for it. What answers is a tactic, written by `certify` for every use and checked by Lean's kernel at
-the release gate; the Rust fragment `check` runs over two shapes is a pre-filter, never the
-authority, so a step it accepts is that same `backend: check` and certified once Lean has accepted
-the tactic written for it.
+for it. What answers is the certificate `certify` writes for every use from the derivation the
+fragment read — one sign lemma per factor, or the product law at the premise's own product — which
+Lean's kernel checks at the release gate; the Rust fragment `check` runs over two shapes is a
+pre-filter, never the authority, so a step it accepts is that same `backend: check` and certified
+once Lean has accepted the certificate written for it.
 
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one. It stands in the pin's `Test.Seq`, which every
@@ -977,7 +978,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/audit.rs` | what `check --audit` prints: the primitives a lemma stands on, its `given` premises, its imports by system, and the sorts the elaboration resolved for its parameters, over `tests/machinery/`, `tests/structure/` and the library | every accepted lemma names what it stands on, `Cancel`'s three parameters print `Int`, a predicate parameter prints the sorts it was applied at, once per distinct application and none of another parameter's, `?` where the lemma applied it nowhere, a sort a later use pinned prints the pinned one, a refused lemma prints no sort, a `Set` or `Seq` parameter prints the element sort the body pinned, and the same signature retargeted at `Rat` in a scratch copy of the library prints `Rat` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
-| `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
+| `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table and per rule-less primitive, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is five ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
 | `crates/cli/tests/sorts.rs` | §2.1's sort table, against `ast::sort::ROWS` | the table's sorts are the rows and the four derived ones, and its ordering wording is the row's `ordered` |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file, a root named without a directory | exit `0`, then `1`, then `1`, then `0` |
@@ -1020,7 +1021,7 @@ fail — so the correspondence is a test, not care on the next edit.
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
 | `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals at `Int`, `Rat`, `Real` and at `Complex` for equalities, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
-| `nlinarith` | `decision` | a Rust fragment over two shapes at `Int`, `Rat` and `Real` — a product equal to zero with a factor stated not zero, and a product whose sign its factors fix — which pre-filters and never decides alone (`kernel/src/nlinarith.rs`, `kernel/src/check.rs`); the authority is the tactic `certify` writes for each use, a `nlinarith` or the product law the zero-product step is, which Lean's kernel checks at the release gate (`crates/certify/src/emit/arith.rs`) |
+| `nlinarith` | `decision` | a Rust fragment over two shapes at `Int`, `Rat` and `Real` — a product equal to zero with a factor stated not zero, and a product whose sign its factors fix — which pre-filters and never decides alone (`kernel/src/nlinarith.rs`, `kernel/src/check.rs`); the authority is the certificate `certify` writes from the derivation the fragment read, one sign lemma per factor or the product law at the premise's own product, which Lean's kernel checks at the release gate (`crates/certify/src/emit/arith.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a

@@ -213,8 +213,9 @@ lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
 
 # `nlinarith` is the one primitive no rule reads, so a step writes it in its own name. It reads two
 # shapes — a factor of a product equal to zero, and a sign a product multiplies out of its factors —
-# and each is stated at `Int` and at `Rat`, the two sorts the tree's instances spend. The `Rat`
-# zero-product step is the mirrored one, so both sides of the product are read.
+# at `Int`, `Rat` and `Real`. The certificate is the tree the shape was read as: the product law at
+# the premise's own product, or one multiplication per factor the derivation splits, so a product of
+# three factors costs two and every mirror of a statement costs its `.symm`.
 lemma A_product_of_integers_is_zero(x : Int, y : Int):
   given 1: !(x = 0)
   given 2: x * y = 0
@@ -228,6 +229,16 @@ lemma A_product_of_rationals_is_zero(x : Rat, y : Rat):
   prove: y = 0/1
   proof:
     3. y = 0/1 by nlinarith(1, 2)
+
+# The product law reads the premise's product and the statement in either direction: `0 = t` is the
+# law's `t = 0` backwards, and `!(0 = t)` is the certificate's `!(t = 0)` with the sides swapped.
+lemma A_mirrored_product_of_integers(x : Int, y : Int):
+  given 1: !(0 = x)
+  given 2: 0 = x * y
+  prove: 0 = y
+  proof:
+    3. y = 0 by nlinarith(1, 2)
+    4. 0 = y by nlinarith(1, 2)
 
 # The factor is a term, and a term is not a variable: a product of three factors, a factor that is
 # itself a product, and a numeral factor are all read, so the certificate is the product law at the
@@ -266,3 +277,65 @@ lemma A_negative_product_of_rationals(x : Rat, y : Rat):
   prove: x * y < 0/1
   proof:
     3. x * y < 0/1 by nlinarith(1, 2)
+
+# The zero factor's side names the disjunct of the product law the certificate takes.
+lemma A_product_with_a_zero_on_the_left(x : Int, y : Int):
+  given 1: x = 0
+  given 2: 0 < y
+  prove: x * y = 0
+  proof:
+    3. x * y = 0 by nlinarith(1, 2)
+
+lemma A_product_with_a_zero_on_the_right(x : Int, y : Int):
+  given 1: 0 < x
+  given 2: y = 0
+  prove: x * y = 0
+  proof:
+    3. x * y = 0 by nlinarith(1, 2)
+
+# The zero premise read backwards is the same disjunct: `0 = y` states the sign the factor has, and
+# the certificate takes its `Eq.symm`.
+lemma A_sign_with_a_mirrored_zero_factor(x : Int, y : Int):
+  given 1: 0 = y
+  given 2: 0 < x
+  prove: x * y = 0
+  proof:
+    3. x * y = 0 by nlinarith(2, 1)
+
+# A sign multiplies once per factor the derivation splits, so three factors are two multiplications
+# and each factor's sign names its own lemma.
+lemma A_positive_product_of_three_integers(x : Int, y : Int, z : Int):
+  given 1: 0 < x
+  given 2: 0 < y
+  given 3: 0 < z
+  prove: 0 < x * (y * z)
+  proof:
+    4. 0 < x * (y * z) by nlinarith(1, 2, 3)
+
+lemma A_negative_product_of_three_integers(x : Int, y : Int, z : Int):
+  given 1: 0 < x
+  given 2: y < 0
+  given 3: 0 < z
+  prove: (x * y) * z < 0
+  proof:
+    4. (x * y) * z < 0 by nlinarith(1, 2, 3)
+
+lemma A_product_of_two_negative_integers(x : Int, y : Int):
+  given 1: x < 0
+  given 2: y < 0
+  prove: 0 < x * y
+  proof:
+    3. 0 < x * y by nlinarith(1, 2)
+
+lemma A_positive_product_with_a_numeral_factor(x : Int):
+  given 1: 0 < x
+  prove: 0 < 2 * x
+  proof:
+    2. 0 < 2 * x by nlinarith(1)
+
+lemma A_real_product_is_zero(x : Real, y : Real):
+  given 1: !(x = 0)
+  given 2: x * y = 0
+  prove: y = 0
+  proof:
+    3. y = 0 by nlinarith(1, 2)

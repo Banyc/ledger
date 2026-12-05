@@ -85,7 +85,7 @@ Every ledger rule has a Lean counterpart, and so does every primitive:
 | `arith` | `omega` over `Int` |
 | `rat_arith` | `linarith` over `Rat`; twice, per coordinate, over `Complex` |
 | `ring` | `ring` for an identity, `nlinarith` for a polynomial constraint |
-| `nlinarith` | `nlinarith` for a sign, `mul_eq_zero` for the zero product |
+| `nlinarith` | `mul_pos` and its sibling sign lemmas, one per pair of factors, for a sign; `mul_eq_zero` for the zero product |
 | `well_ordering` | `Nat.find` |
 | `classical` | `Classical.byContradiction` |
 | `set_ext` | `Set.ext` |

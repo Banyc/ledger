@@ -49,24 +49,99 @@ pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     constraint(goal, cited)
 }
 
-/// The one rewrite a zero-product certificate needs: the ledger's zero is `0/1` and Lean's product law
-/// reads the literal `0`. `rw` and not `simp`, because the ambient set rewrites `a * b = 0` into a
-/// disjunction and `mul_eq_zero.mp` would read that where it needs an equality of a product.
+/// The one rewrite both certificates need: the ledger's zero is `0/1` and Lean's product law and
+/// sign lemmas read the literal `0`. `rw` and not `simp`, because the ambient set rewrites `a * b = 0`
+/// into a disjunction and `mul_eq_zero.mp` would read that where it needs an equality of a product.
 const NORMALISATION: &str = "zero_div";
 
-/// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the tactic Lean checks; a
+/// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the term Lean checks; a
 /// shape it did not read is the bare tactic, so the release gate decides it.
 pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     let premises: Vec<Formula> = cited.iter().map(|fact| fact.formula.clone()).collect();
-    if let Ok(kernel::nlinarith::Step::ZeroProduct {
-        nonzero,
-        product,
-        side,
-    }) = kernel::nlinarith::read(&premises, goal)
-    {
-        return zero_product(goal, cited, nonzero, product, side);
+    match kernel::nlinarith::read(&premises, goal) {
+        Ok(kernel::nlinarith::Step::ZeroProduct {
+            nonzero,
+            product,
+            side,
+        }) => zero_product(goal, cited, nonzero, product, side),
+        Ok(kernel::nlinarith::Step::Sign(signed)) => sign(goal, cited, &signed),
+        Err(_) => constraint(goal, cited),
     }
-    constraint(goal, cited)
+}
+
+/// The sign step's certificate: every premise the derivation states restated at Lean's literal zero,
+/// and the derivation itself, which multiplies once per factor it splits. `0/1` is the ledger's zero
+/// and Lean's `mul_pos` and `mul_neg` read `0`, so a fact is normalised before it is used.
+fn sign(goal: &Formula, cited: &[Cited], signed: &kernel::nlinarith::Signed) -> Vec<String> {
+    let mut lines = Vec::new();
+    for premise in stated(signed) {
+        let name = &cited[premise].name;
+        let oriented = match mirrored(&cited[premise].formula) {
+            true => format!("{name}.symm"),
+            false => name.clone(),
+        };
+        lines.push(format!("have {name}' := {oriented}"));
+        lines.push(format!("try rw [{NORMALISATION}] at {name}'"));
+    }
+    lines.push(format!("try rw [{NORMALISATION}]"));
+    let proof = derivation(cited, signed);
+    lines.push(match mirrored(goal) {
+        true => format!("exact ({proof}).symm"),
+        false => format!("exact {proof}"),
+    });
+    lines
+}
+
+/// The premises a derivation reads, in the order it first states one, each named once: a factor
+/// stated twice is one `have`.
+fn stated(signed: &kernel::nlinarith::Signed) -> Vec<usize> {
+    fn walk(signed: &kernel::nlinarith::Signed, found: &mut Vec<usize>) {
+        match signed {
+            kernel::nlinarith::Signed::Literal(_) => {}
+            kernel::nlinarith::Signed::Stated { premise, .. } => {
+                if !found.contains(premise) {
+                    found.push(*premise);
+                }
+            }
+            kernel::nlinarith::Signed::Product { left, right, .. } => {
+                walk(left, found);
+                walk(right, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(signed, &mut found);
+    found
+}
+
+/// One node of a sign derivation: a literal's own sign, the premise that states one, or the two
+/// factors' proofs combined by the sign lemma multiplication names.
+fn derivation(cited: &[Cited], signed: &kernel::nlinarith::Signed) -> String {
+    use kernel::nlinarith::{Sign, Signed};
+    match signed {
+        Signed::Literal(_) => "by norm_num".to_owned(),
+        Signed::Stated { premise, .. } => format!("{}'", cited[*premise].name),
+        Signed::Product { left, right, .. } => {
+            let left_proof = derivation(cited, left);
+            let right_proof = derivation(cited, right);
+            match (left.sign(), right.sign()) {
+                (Sign::Zero, _) => format!("mul_eq_zero.mpr (Or.inl ({left_proof}))"),
+                (_, Sign::Zero) => format!("mul_eq_zero.mpr (Or.inr ({right_proof}))"),
+                (Sign::Positive, Sign::Positive) => {
+                    format!("mul_pos ({left_proof}) ({right_proof})")
+                }
+                (Sign::Negative, Sign::Negative) => {
+                    format!("mul_pos_of_neg_of_neg ({left_proof}) ({right_proof})")
+                }
+                (Sign::Positive, Sign::Negative) => {
+                    format!("mul_neg_of_pos_of_neg ({left_proof}) ({right_proof})")
+                }
+                (Sign::Negative, Sign::Positive) => {
+                    format!("mul_neg_of_neg_of_pos ({left_proof}) ({right_proof})")
+                }
+            }
+        }
+    }
 }
 
 /// The product law at the premise's own product, one disjunct killed by the premise that states the

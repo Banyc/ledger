@@ -1,11 +1,11 @@
 //! `nlinarith`, the one primitive no rule reads: a nonlinear step over an ordered field. `check`
-//! decides two shapes as a pre-filter and refuses the rest; `certify` writes a Lean tactic per use,
-//! and Lean's kernel is the authority over it.
+//! decides two shapes as a pre-filter and refuses the rest; `certify` writes the certificate for
+//! every use, and Lean's kernel is the authority over it.
 
 use ast::{Atom, Formula, Ratio, Term};
 
 /// The shape the fragment read: the two premises a zero-product step reads, or a sign.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     /// The two premises read, and the side the concluded factor stands on.
     ZeroProduct {
@@ -14,7 +14,34 @@ pub enum Step {
         side: Side,
     },
     /// The signs the premises state, multiplied out over the concluded term.
-    Sign,
+    Sign(Signed),
+}
+
+/// The derivation behind a sign, which is the certificate `certify` writes for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Signed {
+    Literal(Sign),
+    /// The sign the premise at this index states.
+    Stated {
+        premise: usize,
+        sign: Sign,
+    },
+    /// Two factors' signs multiplied.
+    Product {
+        left: Box<Signed>,
+        right: Box<Signed>,
+    },
+}
+
+impl Signed {
+    /// The sign this derivation reaches, which is the sign the term has: a product multiplies its
+    /// factors' signs, so no node states a sign the tree below it does not reach.
+    pub fn sign(&self) -> Sign {
+        match self {
+            Signed::Literal(sign) | Signed::Stated { sign, .. } => *sign,
+            Signed::Product { left, right } => left.sign().product(right.sign()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,12 +126,10 @@ pub fn read(premises: &[Formula], statement: &Formula) -> Result<Step, String> {
     let (wanted, goal) = conclude(statement).ok_or_else(|| {
         format!("nlinarith cannot read `{statement}`: it concludes {CONCLUSIONS}")
     })?;
-    let stated: Vec<(&Term, Sign)> = read
-        .iter()
-        .filter_map(|(shape, term)| Some((*term, shape.sign()?)))
-        .collect();
-    if sign(goal, &stated) == Some(wanted) {
-        return Ok(Step::Sign);
+    if let Some(signed) = signed(goal, &read)
+        && signed.sign() == wanted
+    {
+        return Ok(Step::Sign(signed));
     }
     if wanted == Sign::Zero
         && let Some(step) = zero_product(&read, goal)
@@ -159,17 +184,32 @@ fn zero<'a>(left: &'a Term, right: &'a Term) -> Option<&'a Term> {
     }
 }
 
-/// The sign a term has, from its own literals and the signs the premises state: a product multiplies
-/// its factors' signs, and every other term has a sign only when a premise states it.
-fn sign(term: &Term, stated: &[(&Term, Sign)]) -> Option<Sign> {
+/// The sign a term has and the derivation that reaches it: a product multiplies its factors' signs,
+/// and every other term has a sign only when a premise states it. `certify` writes this tree, so the
+/// shape the fragment reads and the proof Lean checks are one.
+fn signed(term: &Term, read: &[(Premise, &Term)]) -> Option<Signed> {
     if let Some(literal) = Sign::of_literal(term) {
-        return Some(literal);
+        return Some(Signed::Literal(literal));
     }
-    if let Some((_, found)) = stated.iter().find(|(held, _)| *held == term) {
-        return Some(*found);
+    let stated = read
+        .iter()
+        .enumerate()
+        .find_map(|(premise, (shape, held))| {
+            let sign = shape.sign()?;
+            (*held == term).then_some((premise, sign))
+        });
+    if let Some((premise, sign)) = stated {
+        return Some(Signed::Stated { premise, sign });
     }
     match term {
-        Term::Mul(left, right) => Some(sign(left, stated)?.product(sign(right, stated)?)),
+        Term::Mul(left, right) => {
+            let left = signed(left, read)?;
+            let right = signed(right, read)?;
+            Some(Signed::Product {
+                left: Box::new(left),
+                right: Box::new(right),
+            })
+        }
         _ => None,
     }
 }
@@ -219,7 +259,7 @@ pub fn is_zero(term: &Term) -> bool {
 mod tests {
     use ast::{Atom, Formula, Ratio, Term};
 
-    use super::{Side, Sign, Step, read};
+    use super::{Side, Sign, Signed, Step, read};
 
     fn var(name: &str) -> Term {
         Term::Var(name.to_owned())
@@ -282,9 +322,45 @@ mod tests {
         let product = times(var("x"), var("y"));
         assert_eq!(
             read(&premises, &less(product.clone(), zero())),
-            Ok(Step::Sign)
+            Ok(Step::Sign(Signed::Product {
+                left: Box::new(Signed::Stated {
+                    premise: 0,
+                    sign: Sign::Positive,
+                }),
+                right: Box::new(Signed::Stated {
+                    premise: 1,
+                    sign: Sign::Negative,
+                }),
+            }))
         );
         assert!(read(&premises, &less(zero(), product)).is_err());
+    }
+
+    /// The derivation is a tree and the certificate is that tree: a product of three factors is
+    /// read as a product of two, one factor a product of the other two, so a certificate written
+    /// from it multiplies twice and not once.
+    #[test]
+    fn a_nested_product_multiplies_each_factor_in_turn() {
+        let premises = [
+            less(zero(), var("x")),
+            less(zero(), var("y")),
+            less(zero(), var("z")),
+        ];
+        let nested = times(var("x"), times(var("y"), var("z")));
+        let positive = |premise| Signed::Stated {
+            premise,
+            sign: Sign::Positive,
+        };
+        assert_eq!(
+            read(&premises, &less(zero(), nested)),
+            Ok(Step::Sign(Signed::Product {
+                left: Box::new(positive(0)),
+                right: Box::new(Signed::Product {
+                    left: Box::new(positive(1)),
+                    right: Box::new(positive(2)),
+                }),
+            }))
+        );
     }
 
     #[test]
@@ -314,7 +390,7 @@ mod tests {
     fn a_literal_carries_its_own_sign() {
         assert_eq!(
             read(&[], &less(zero(), Term::Rat(Ratio::ONE))),
-            Ok(Step::Sign)
+            Ok(Step::Sign(Signed::Literal(Sign::Positive)))
         );
         assert_eq!(Sign::of_literal(&Term::Int(-1)), Some(Sign::Negative));
         assert_eq!(Sign::of_literal(&zero()), Some(Sign::Zero));
