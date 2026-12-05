@@ -70,6 +70,13 @@ def Is_lcm(a : Int, b : Int, m : Int) =
 
 # The least and the greatest of two exponents. `Is_gcd` already exists; `Is_lcm` above is the same
 # shape with the divisibility reversed, so both corollaries are the main formula's min and max.
+#
+# Both are attributed, and neither is a ledger proof as the tree stands. Each concludes at a symbol,
+# so the law it needs — that `Min(e1, e2)` is one of `e1`, `e2` and is at most both — states what
+# the symbol means, and a symbol states its signature and nothing else: that law is a pin of its own.
+# Under it the derivation still needs a non-negative exponent at a valuation, which reads
+# `Pow(a, k) = 1` at `k <= 0`: `repeat_nonpos` gives `repeat(a, k) = nil`, and no rule carries a
+# sequence equality into `product`, whose only rule is `product_repeat_succ` under its guard.
 lemma Gcd_exponents:
   prove: all a in Z: all b in Z: 1 < a && 1 < b =>
     all d in Z: Is_gcd(a, b, d) =>

@@ -1406,6 +1406,11 @@ lemma FTA_uniqueness:
 # irreducibles has product `6` with one `2` and one `-2`; at `p = 4`, `Valuation(4, 16, 2)` holds,
 # and no irreducible sequence has `4` among its factors. `1 < p && Irreducible(p)` is the guard that
 # makes both true: `p` is a positive prime factor, so the formula states the exponents it means.
+#
+# It is attributed because the count `Card` reads and the exponent `Divides` reads are one number only
+# under the uniqueness of factorisation: that is `FTA_uniqueness`, itself a pin, and the step between
+# the two reads `Perm_sign`, a predicate no ledger lemma states a law of, so nothing carries a count
+# across it.
 lemma Exponent_formula:
   prove: all n in Z: 1 < n =>
     some xs in Seq Int:
