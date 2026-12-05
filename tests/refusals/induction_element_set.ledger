@@ -1,0 +1,11 @@
+# `seq_induction` ranges the step's `a` over the set constant of the conclusion's element sort. The
+# conclusion is over `Seq (Set Int)`, whose element sort `Set Int` has `power_set(Z)` as its
+# constant, so a proper subset of it is the wrong set: the step's `a` is a `Set Int` and still the
+# rule refuses the binder.
+
+lemma The_wrong_element_set:
+  given 1: length(append(nil, nil)) = length(nil)
+  given 2: all a in {C in power_set(Z): C = C}: all D in Seq (Set Int): (length(append(D, nil)) = length(D)) => (length(append(cons(a, D), nil)) = length(cons(a, D)))
+  prove: all D in Seq (Set Int): length(append(D, nil)) = length(D)
+  proof:
+    3. all D in Seq (Set Int): length(append(D, nil)) = length(D) by seq_induction(1, 2, P = length(append(z, nil)) = length(z))

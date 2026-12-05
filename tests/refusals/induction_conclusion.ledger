@@ -1,0 +1,9 @@
+# `seq_induction` concludes `all xs in Seq T: P(xs)`, and the conclusion here binds over `Z`: no
+# sequence law is reached, however provable the two premises are.
+
+lemma Not_a_sequence_law:
+  given 1: nil = nil
+  given 2: all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs))
+  prove: all x in Z: x = x
+  proof:
+    3. all x in Z: x = x by seq_induction(1, 2, P = z = z)

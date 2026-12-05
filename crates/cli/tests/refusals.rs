@@ -138,6 +138,24 @@ fn each_refusal_names_its_reason() {
              1) = nth(xs, k)`",
         ),
         (
+            "induction_element_set",
+            "seq_induction's step ranges `a` over the set constant of Set<Int>, and this line states `a \
+             in {C in power_set(Z): C = C}`",
+        ),
+        (
+            "induction_tail",
+            "seq_induction's step ranges `xs` over Seq Int, and this line states `Seq Set Int`",
+        ),
+        (
+            "induction_conclusion",
+            "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes `all x in Z: x = \
+             x`",
+        ),
+        (
+            "induction_predicate",
+            "the argument for P must have exactly one free variable, not 0",
+        ),
+        (
             "stray_argument",
             "eq_refl takes no schema argument, and this line supplies 1",
         ),

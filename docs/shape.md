@@ -233,7 +233,7 @@ here because a line cites it the same way it cites a rule.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| `seq_induction` | `P(nil)`, `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` | `all xs in Seq Int: P(xs)` |
+| `seq_induction` | `P(nil)`, `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` at the conclusion's element sort `T`, `S(T)` that sort's own set constant | `all xs in Seq T: P(xs)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -297,7 +297,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `power_set_in`, `power_set_out` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
-| `seq_induction` | `P`, its one free variable, and the step's two binders | the step ranges `a` over `Z` and `xs` over `Seq Int`, so every instance is at that sort |
+| `seq_induction` | `P`, its one free variable, the conclusion's `Seq T`, and the step's two binders | the conclusion names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -427,10 +427,10 @@ and `Ledger.nth` alone: two enumerations of one set have one count, two
 disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
-is the `seq_induction` rule's over `Seq Int` and is proved in the pin over `List`. `Card_eq` reads
-the two counts of `Card` without naming an enumeration; `Pigeonhole` repeats one entry at two
-increasing indices when `n + 1` entries lie in a set counted `n`, and `Length_nonneg_set` is
-`length(xs) >= 0` over `Seq (Set Int)`. `Card_subsets` is the count of a set of subsets: a set `B`
+is the pin's over `List`. `Card_eq` reads the two counts of `Card` without naming an enumeration;
+`Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries lie in a set counted
+`n`, and `Length_nonneg_set` is `length(xs) >= 0` over `Seq (Set Int)`, proved in the file from the
+rule at that element sort. `Card_subsets` is the count of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
 enumerates it from `B`'s own finite set. `Card_remove` drops one entry: an enumeration of `D` read
 at an index that reads `x` enumerates `D` without `x` at that index skipped, and its count is `n - 1`.
@@ -523,10 +523,13 @@ proved in the file from `Pow_zero`/`Pow_succ`; no RSA or CRT statement is import
 
 #### Sequence induction
 
-The rule `seq_induction` is: from `P(nil)` and
-`all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
-`all xs in Seq Int: P(xs)`. It is an inference rule, not an axiom declaration, and
-it is the only structural principle the sequence sort has.
+The rule `seq_induction` is generic in the element sort: at the element sort `T` the conclusion
+names, from `P(nil)` and `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` it concludes
+`all xs in Seq T: P(xs)`, where `S(T)` is `T`'s own set constant — `Z` for `Int`, `Rat`, `Real`,
+`Complex`, `Any` and a carrier, `power_set(U)` for `Set U`, `Seq U` for `Seq U`. The sort is the
+conclusion's, so the two premises are the instances at `nil` and at `cons(a, xs)` and nothing about
+the element sort is assumed. It is an inference rule, not an axiom declaration, and it is the only
+structural principle the sequence sort has.
 
 With the rule, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

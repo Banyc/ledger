@@ -12,8 +12,8 @@ mod structure;
 
 use ast::{Argument, Formula, Rule, Term, Value};
 
-use crate::env::elaborate_open;
-use crate::sort::{Scope, Sorts};
+use crate::env::{Quiet, elaborate_open};
+use crate::sort::{Scope, Sort, Sorts};
 
 /// The statements a rule reads, in the order its citation names them, the terms it carries, the
 /// schema arguments it supplies, and the elaboration a substituted instance is read back through.
@@ -76,6 +76,14 @@ impl Facts<'_> {
     pub fn elaborate(&self, formula: &Formula) -> Result<Formula, String> {
         let mut sorts = self.sorts.clone();
         elaborate_open(formula, self.scope, self.env, &mut sorts)
+    }
+
+    /// The sort of a term, as a copy of the sorts reads it: the comparison mints no sort the
+    /// enclosing elaboration keeps.
+    pub fn sort_of(&self, term: &Term) -> Result<Sort, String> {
+        let mut sorts = self.sorts.clone();
+        let found = crate::env::sort_of(term, self.scope, self.env, &mut sorts, &mut Quiet)?;
+        Ok(sorts.settle(&found))
     }
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.

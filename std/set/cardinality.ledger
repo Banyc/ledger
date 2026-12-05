@@ -8,6 +8,8 @@ use crate::int::gcd::Divides;
 use crate::int::modular::Congruent;
 use crate::int::modular::Class;
 use crate::int::modular::Range;
+use crate::int::order::Nonneg;
+use crate::int::order::Nonneg_add;
 
 def Card_of(A, xs, n) =
   length(xs) = n &&
@@ -135,11 +137,12 @@ lemma Card_classes(n):
 
 # Counting the pieces counts the whole. Two enumerations of one set have one length, two disjoint
 # sets enumerate by the concatenation of their enumerations, and a set carved into `q` disjoint
-# blocks of `m` members each has `m * q` members. None of the three is a law of the kernel: `length`
-# of an appended sequence needs induction the `seq_induction` rule states over `Seq Int` alone, and
-# the other two are the pigeonhole and the sum over blocks. Each is therefore the pin's theorem of
-# the same name, stated and proved there over `List`, `Set` and `Ledger.nth`; no ledger term and no
-# group notion enters the three statements.
+# blocks of `m` members each has `m * q` members. `seq_induction` states the induction each of them
+# rests on, at `Seq (Set Int)` as at `Seq Int`, and none of the three follows from it alone: the
+# first compares two enumerations index by index, the second reads `nth` of an appended sequence at
+# a variable index, and the third counts the blocks. Each is therefore the pin's theorem of the same
+# name, stated and proved there over `List`, `Set` and `Ledger.nth`; no ledger term and no group
+# notion enters the three statements.
 
 lemma Card_of_unique:
   prove: all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int):
@@ -242,10 +245,42 @@ lemma Pigeonhole:
   source: lean:Test.Seq.Pigeonhole
 
 # A sequence of sets has a non-negative length. `length` reduces on `nil` and `cons`, so the law is
-# `List` recursion and names no set, operation or group.
+# `List` recursion over `Seq (Set Int)`, whose element sort is what the induction's step ranges over.
 lemma Length_nonneg_set:
   prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
-  source: lean:Test.Seq.Length_nonneg_set
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 < 0 || 0 = 0 by or_intro_r(1)
+    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
+    4. 0 < 1 by arith
+    5. 0 < 1 || 0 = 1 by or_intro_l(4)
+    6. 1 in Z by z_in
+    7. 1 in Nonneg by comprehend_in(6, 5)
+    8. all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+      9. a in power_set(Z) by intro
+      10. all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+        11. xs in Seq (Set Int) by intro
+        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
+          13. 0 < length(xs) || 0 = length(xs) by suppose
+          14. length(xs) in Z by z_in
+          15. length(xs) in Nonneg by or_elim(13)
+            16. 0 < length(xs) by suppose(13)
+            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
+            18. length(xs) in Nonneg by comprehend_in(14, 17)
+            end
+            19. 0 = length(xs) by suppose(13)
+            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
+            21. length(xs) in Nonneg by comprehend_in(14, 20)
+            end
+          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
+          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
+          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
+          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
+          end
+        end
+      end
+    26. (0 < length(nil) || 0 = length(nil)) && (all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
+    27. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
 
 # Dropping an enumerated entry drops the count by one. The pin removes the entry the enumeration
 # reads at an index, names that entry by its own parameter, and keeps `List` construction and `nth`

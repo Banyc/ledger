@@ -94,6 +94,22 @@ lemma Every_sequence_is_itself:
       end
     9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = xs = xs)
 
+lemma Every_sequence_of_sets_is_itself:
+  prove: all D in Seq (Set Int): D = D
+  proof:
+    1. nil = nil by eq_refl
+    2. all a in power_set(Z): all D in Seq (Set Int): (D = D) => (cons(a, D) = cons(a, D)) by all_intro
+      3. a in power_set(Z) by intro
+      4. all D in Seq (Set Int): (D = D) => (cons(a, D) = cons(a, D)) by all_intro
+        5. D in Seq (Set Int) by intro
+        6. (D = D) => (cons(a, D) = cons(a, D)) by imply_intro
+          7. D = D by suppose
+          8. cons(a, D) = cons(a, D) by eq_refl
+          end
+        end
+      end
+    9. all D in Seq (Set Int): D = D by seq_induction(1, 2, P = D = D)
+
 lemma The_least_element(A, t):
   given 1: t in A
   given 2: all v in A: 0 < v || 0 = v

@@ -130,9 +130,9 @@ pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
 }
 
 /// Whether a term is the set constant a sort names: the constant `is_sort_constant` reads, or the
-/// power set of one, since `power_set` of a whole universe is again a whole universe. Any other
-/// power set is a proper subset of one, and holds only what the sort does not give away.
-fn is_set_constant(term: &Term) -> bool {
+/// power set of one, since `power_set` of a whole universe is again a whole universe. `z_in`
+/// concludes it and `seq_induction` requires it of the step's `a`.
+pub(super) fn is_set_constant(term: &Term) -> bool {
     match term {
         Term::Power(inner) => is_set_constant(inner),
         other => is_sort_constant(other),

@@ -1,6 +1,6 @@
 # Lean pin minimality
 
-`std/` reads 33 `source: lean:` theorems and 8 `from:`-backed definitions from
+`std/` reads 32 `source: lean:` theorems and 8 `from:`-backed definitions from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it.
 
@@ -15,10 +15,10 @@ The design already says Lean supplies only the core the ledger cannot prove
 | definitional: the law is the `from:` definition unfolded | 11 | no — a `symbol`'s body is not readable |
 | reducer gap: the statement needs `nth`/`cons` at a symbolic index | 2 | no — the reducer fires only at literals |
 | enumeration: the object is a symbolic-length sequence | 1 | no — no term builds one |
-| induction gap: the statement needs structural induction off `Seq Int` | 7 | no — `seq_induction` is `Seq Int` only |
+| induction gap: the statement needs structural induction off `Seq Int` | 6 | partly — the rule is generic now, and one of the seven the rule reaches is proved; the other six need a lemma or a term former this document names |
 | dogfooding gap: the relation could be defined in ledger | 9 | yes — after the `Perm` layer |
 | derived: follows from pins that are themselves reducible | 3 | yes — after the same layer |
-| | **33** | |
+| | **32** | |
 
 ## 2. The pins, by class
 
@@ -53,19 +53,27 @@ tree.
 `n`; `nil`, `cons` and `append` cannot produce one from a computation. This pin is
 the reason `|Z/nZ| = n` is statable at all.
 
-### Induction gap (7) — removable by one rule
+### Induction gap (7) — one rule, measured
 
 `Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove`,
 `Pigeonhole`, `Length_nonneg_set`.
 
 Every one is a list induction: append two enumerations, drop an entry, count a set
 of subsets, repeat an entry under a pigeonhole. Ledger has the structural rule —
-`seq_induction` — but it is hard-wired to `Seq Int`
-(`crates/kernel/src/rules/sequence.rs:10`, element `Term::Ints`), while these
-statements live at `Seq (Set Int)` and `Seq (Set (Set Int))`. A sort-generic
-`seq_induction` (the element sort as a variable, `cons` at `?T`) makes all seven
-ledger proofs. This is the largest single reduction available and it changes no
-statement's meaning.
+`seq_induction` — and it is now generic in the element sort: the conclusion names
+`Seq T`, the step's `a` ranges over `T`'s own set constant, and the sort table is
+read, not repeated. The rule alone converted one of the seven.
+
+`Length_nonneg_set` is a ledger proof in `std/set/cardinality.ledger`, an induction
+at `Seq (Set Int)` whose step's `a` ranges over `power_set(Z)`.
+
+The other six stay pins, each for a lemma the library does not hold:
+`Card_of_unique` needs a bound `n <= w` from an injection `Range(n) -> Range(w)`,
+and the language has no term to name that injection; `Card_append` needs
+`nth(append(xs, ys), i)` at a variable `i`, which is the reducer gap below;
+`Card_partition` and `Card_subsets` need an enumeration built from another set's,
+which is the enumeration gap; `Pigeonhole` needs the same guarded `nth` law;
+`Card_remove` needs a term that deletes an entry from a sequence.
 
 ### Dogfooding gap (9) — removable by defining `Perm` in ledger
 
@@ -103,7 +111,7 @@ proofs.
 
 ## 3. The irreducible core
 
-Given today's kernel, 14 pins are irreducible and 19 are reducible:
+Given today's kernel, 14 pins are irreducible and 18 are reducible:
 
 | class | count | needs |
 | --- | --- | --- |
@@ -118,8 +126,9 @@ The 8 `from:` definitions (`Pow`, `Min`, `Max`, `PowG`, `PowSeq`, `Image`,
 
 ## 4. What to change, in the order that pays
 
-1. **Sort-generic `seq_induction`.** One kernel rule; removes 7 pins and makes
-   every cardinality law a ledger proof. No statement changes.
+1. **Sort-generic `seq_induction`.** One kernel rule, done: it converts
+   `Length_nonneg_set` and makes an induction at `Seq (Set Int)` expressible. The
+   other six cardinality laws need the entries above, not this rule.
 2. **`Perm` as a ledger definition over `Count`.** Removes 8 pins plus
    `Perm_sign`, and turns `FTA_uniqueness` into a provable goal.
 3. **A `fold` term former over the operation.** `Pow`, `PowG`, `PowSeq` become
@@ -130,9 +139,9 @@ The 8 `from:` definitions (`Pow`, `Min`, `Max`, `PowG`, `PowSeq`, `Image`,
    `All_irreducible_cons`; an image/enumeration former retires `Image_*` and
    `Classes_card_of`.
 
-After 1–4 the pins fall from 33 to about 4, and the remaining Lean surface is one
+After 1–4 the pins fall from 32 to about 8, and the remaining Lean surface is one
 definition layer (`Pow` until step 3, `Image`, `Class_seq`) plus two guarded
-successor laws.
+successor laws and the six counting laws step 1 does not reach.
 
 ## 5. What must stay in Lean
 

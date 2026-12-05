@@ -2077,8 +2077,8 @@ mod sequence_rules {
         substitute(body, "z", to, &mut Fresh::default())
     }
 
-    /// The step premise `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`.
-    fn cons_step() -> Formula {
+    /// The step premise `all a in {set}: all xs in {over}: P(xs) => P(cons(a, xs))`.
+    fn cons_step_over(set: Term, over: Term) -> Formula {
         let hypothesis = at(&length_of_append(), &var("xs"));
         let conclusion = at(
             &length_of_append(),
@@ -2086,23 +2086,33 @@ mod sequence_rules {
         );
         Formula::All(Bind {
             var: "a".to_owned(),
-            set: Term::Ints,
+            set,
             body: Formula::All(Bind {
                 var: "xs".to_owned(),
-                set: sequence_of(SortName::Int),
+                set: over,
                 body: Formula::Imply(hypothesis.boxed(), conclusion.boxed()).boxed(),
             })
             .boxed(),
         })
     }
 
-    /// The conclusion `all xs in Seq Int: P(xs)`.
-    fn all_sequences() -> Formula {
+    /// The step premise `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`.
+    fn cons_step() -> Formula {
+        cons_step_over(Term::Ints, sequence_of(SortName::Int))
+    }
+
+    /// The conclusion `all xs in {over}: P(xs)`.
+    fn all_over(over: Term) -> Formula {
         Formula::All(Bind {
             var: "xs".to_owned(),
-            set: sequence_of(SortName::Int),
+            set: over,
             body: at(&length_of_append(), &var("xs")).boxed(),
         })
+    }
+
+    /// The conclusion `all xs in Seq Int: P(xs)`.
+    fn all_sequences() -> Formula {
+        all_over(sequence_of(SortName::Int))
     }
 
     fn predicate() -> Justification {
@@ -2119,7 +2129,7 @@ mod sequence_rules {
 
     /// A lemma whose one step applies the rule to a `nil` premise and the `cons` step, reaching
     /// `conclusion`.
-    fn proved(name: &str, conclusion: Formula, nil: Formula) -> Decl {
+    fn proved(name: &str, conclusion: Formula, nil: Formula, step: Formula) -> Decl {
         Decl::Lemma(Lemma {
             name: name.to_owned(),
             params: Vec::new(),
@@ -2130,7 +2140,7 @@ mod sequence_rules {
                 },
                 Given {
                     number: 2,
-                    formula: cons_step(),
+                    formula: step,
                 },
             ],
             prove: conclusion.clone(),
@@ -2152,6 +2162,24 @@ mod sequence_rules {
             "Length_of_append_nil",
             all_sequences(),
             at(&length_of_append(), &Term::Nil),
+            cons_step(),
+        );
+        let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
+        for report in &results {
+            assert!(report.result.is_ok(), "{:?}", report.result);
+        }
+    }
+
+    /// The rule is generic in the element sort: over `Seq (Set Int)` the step's `a` ranges over
+    /// `power_set(Z)`, the set constant of `Set Int`, and the same law is reached.
+    #[test]
+    fn seq_induction_proves_a_law_over_sequences_of_sets() {
+        let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
+        let lemma = proved(
+            "Length_of_append_nil_over_sets",
+            all_over(sets.clone()),
+            at(&length_of_append(), &Term::Nil),
+            cons_step_over(Term::Power(Term::Ints.boxed()), sets),
         );
         let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
         for report in &results {
@@ -2167,6 +2195,7 @@ mod sequence_rules {
             "A_missing_nil_premise",
             all_sequences(),
             equals(Term::Int(1), Term::Int(0)),
+            cons_step(),
         );
         let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
         let reason = report
@@ -2176,27 +2205,110 @@ mod sequence_rules {
         assert!(reason.contains("the `nil` premise is"), "{reason}");
     }
 
-    /// The rule concludes over the sort its premises quantify over: a predicate over another
-    /// sequence is not the instance it reaches, however provable its two premises are.
+    /// The step ranges `a` over the set constant of the element sort the conclusion names: `Z` is
+    /// no constant of `Rat`, and nothing wider is assumed.
     #[test]
-    fn seq_induction_concludes_over_integer_sequences() {
-        let rationals = Formula::All(Bind {
-            var: "xs".to_owned(),
-            set: sequence_of(SortName::Rat),
-            body: at(&length_of_append(), &var("xs")).boxed(),
-        });
+    fn seq_induction_needs_the_step_at_the_conclusions_element_sort() {
+        let rationals = all_over(sequence_of(SortName::Rat));
         let lemma = proved(
             "A_rational_conclusion",
             rationals,
             at(&length_of_append(), &Term::Nil),
+            cons_step(),
         );
         let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
         let reason = report
             .result
-            .expect_err("the conclusion is not over Seq Int")
+            .expect_err("the step ranges `a` over Z")
             .reason;
         assert!(
-            reason.contains("seq_induction concludes over Seq Int"),
+            reason
+                .contains("ranges `a` over the set constant of Rat, and this line states `a in Z`"),
+            "{reason}"
+        );
+    }
+
+    /// A set of the element sort that is no sort constant is not the set the rule induces over: the
+    /// step's `a` ranges over the whole universe of the element sort, not over a proper subset.
+    #[test]
+    fn seq_induction_needs_the_set_constant_and_no_other_set() {
+        let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
+        let proper = Term::Comprehend(Box::new(Bind {
+            var: "C".to_owned(),
+            set: Term::Power(Term::Ints.boxed()),
+            body: equals(var("C"), var("C")).boxed(),
+        }));
+        let lemma = proved(
+            "A_proper_subset",
+            all_over(sets.clone()),
+            at(&length_of_append(), &Term::Nil),
+            cons_step_over(proper, sets),
+        );
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("the step ranges `a` over a comprehension")
+            .reason;
+        assert!(
+            reason.contains("ranges `a` over the set constant of Set<Int>"),
+            "{reason}"
+        );
+    }
+
+    /// The step's `xs` is the conclusion's own `Seq T`: a step bounding a sequence of another sort
+    /// is no instance of it.
+    #[test]
+    fn seq_induction_needs_the_step_tail_at_the_conclusions_sequence() {
+        let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
+        let widest = equals(var("xs"), var("xs"));
+        let step = Formula::All(Bind {
+            var: "a".to_owned(),
+            set: Term::Ints,
+            body: Formula::All(Bind {
+                var: "xs".to_owned(),
+                set: sets,
+                body: Formula::Imply(widest.clone().boxed(), widest.boxed()).boxed(),
+            })
+            .boxed(),
+        });
+        let lemma = proved(
+            "A_wider_tail",
+            all_sequences(),
+            at(&length_of_append(), &Term::Nil),
+            step,
+        );
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("the step's tail is not Seq Int")
+            .reason;
+        assert!(
+            reason.contains("ranges `xs` over Seq Int, and this line states `Seq Set Int`"),
+            "{reason}"
+        );
+    }
+
+    /// The conclusion is `all xs in Seq T`, and a binder over another set is no sequence law.
+    #[test]
+    fn seq_induction_concludes_over_a_sequence_sort() {
+        let conclusion = Formula::All(Bind {
+            var: "x".to_owned(),
+            set: Term::Ints,
+            body: equals(var("x"), var("x")).boxed(),
+        });
+        let lemma = proved(
+            "A_conclusion_over_a_number_set",
+            conclusion,
+            at(&length_of_append(), &Term::Nil),
+            cons_step(),
+        );
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("`all x in Z` is no sequence law")
+            .reason;
+        assert!(
+            reason.contains("seq_induction concludes `all xs in Seq T: P(xs)`"),
             "{reason}"
         );
     }

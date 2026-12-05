@@ -1,0 +1,10 @@
+# `seq_induction`'s step binds `xs` over the sequence the conclusion binds. Here the conclusion is
+# over `Seq Int` and the step's `xs` over `Seq (Set Int)`, so no instance of the step is a sequence
+# of integers.
+
+lemma The_wrong_tail:
+  given 1: length(append(nil, nil)) = length(nil)
+  given 2: all a in Z: all D in Seq (Set Int): (D = D) => (D = D)
+  prove: all xs in Seq Int: length(append(xs, nil)) = length(xs)
+  proof:
+    3. all xs in Seq Int: length(append(xs, nil)) = length(xs) by seq_induction(1, 2, P = length(append(z, nil)) = length(z))

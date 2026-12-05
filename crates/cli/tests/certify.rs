@@ -676,6 +676,30 @@ fn seq_induction_rule(binder: &str) -> String {
     )
 }
 
+/// The same rule at the element sort `Set Int`, whose set constant is `power_set(Z)`, and at the
+/// element sort `Seq Int`, whose constant is `Seq Int` and whose members carry no membership premise.
+fn seq_induction_over(constant: &str, sequence: &str) -> String {
+    format!(
+        "lemma Every_sequence_is_itself(xs):\n\
+         \x20 prove: xs = xs\n\
+         \x20 proof:\n\
+         \x20   1. nil = nil by eq_refl\n\
+         \x20   2. all a in {constant}: all D in {sequence}: (D = D) => (cons(a, D) = cons(a, D)) by all_intro\n\
+         \x20     3. a in {constant} by intro\n\
+         \x20     4. all D in {sequence}: (D = D) => (cons(a, D) = cons(a, D)) by all_intro\n\
+         \x20       5. D in {sequence} by intro\n\
+         \x20       6. (D = D) => (cons(a, D) = cons(a, D)) by imply_intro\n\
+         \x20         7. D = D by suppose\n\
+         \x20         8. cons(a, D) = cons(a, D) by eq_refl\n\
+         \x20         end\n\
+         \x20       end\n\
+         \x20     end\n\
+         \x20   9. all D in {sequence}: D = D by seq_induction(1, 2, P = z = z)\n\
+         \x20  10. xs in {sequence} by z_in\n\
+         \x20  11. xs = xs by all_elim(9, 10) [xs]\n"
+    )
+}
+
 /// A `seq_induction` step is Lean's `List.rec` at the predicate argument, with both premises, and
 /// the declaration's `nil`s are the `List ℤ` the rule quantifies over.
 #[test]
@@ -717,6 +741,85 @@ fn a_seq_induction_rule_certifies_under_the_pinned_lean() {
     let file = scratch.write("seq.ledger", &seq_induction_rule("h1"));
     let (code, text) = run(&["certify", &file.display().to_string()]);
     assert_eq!(code, 0, "{text}");
+}
+
+/// The `List.rec` motive carries the element sort the conclusion names: over `Seq (Set Int)` the
+/// rule's `nil`s are `List (Set ℤ)` and the step's `a` is a `Set ℤ`, whose membership in
+/// `power_set(Z)` is the subset chain `Set.mem_univ` alone does not prove.
+#[test]
+fn a_seq_induction_step_over_sets_carries_its_element_type() {
+    let scratch = Scratch::new("seq-induction-sets");
+    let file = scratch.write(
+        "seq.ledger",
+        &seq_induction_over("power_set(Z)", "Seq (Set Int)"),
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
+    assert!(
+        module.contains("theorem Every_sequence_is_itself (xs : List (Set ℤ)) : xs = xs := by"),
+        "the rule's `nil` is one `List (Set ℤ)`: {module}"
+    );
+    assert!(
+        module.contains("have h1 : ([] : List (Set ℤ)) = ([] : List (Set ℤ)) := by"),
+        "{module}"
+    );
+    assert!(
+        module.contains(
+            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
+             (fun a xs ih => h2 a (fun x0 _ => Set.mem_univ x0) xs ih) xs"
+        ),
+        "{module}"
+    );
+}
+
+/// A member of `Seq U` is every sequence of its sort, so the emitted binder writes no membership and
+/// the step takes none: the element sort the conclusion names is one `List` of the other.
+#[test]
+fn a_seq_induction_step_over_sequences_takes_no_membership() {
+    let scratch = Scratch::new("seq-induction-sequences");
+    let file = scratch.write(
+        "seq.ledger",
+        &seq_induction_over("Seq Int", "Seq (Seq Int)"),
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
+    assert!(
+        module.contains(
+            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
+             (fun a xs ih => h2 a xs ih) xs"
+        ),
+        "{module}"
+    );
+}
+
+/// The two element sorts above are Lean's too: the emitted `List.rec` at `List (Set ℤ)` and at
+/// `List (List ℤ)` is checked by the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_seq_induction_over_another_element_sort_certifies_under_the_pinned_lean() {
+    for (name, constant, sequence) in [
+        ("sets", "power_set(Z)", "Seq (Set Int)"),
+        ("sequences", "Seq Int", "Seq (Seq Int)"),
+    ] {
+        let scratch = Scratch::new(&format!("seq-induction-{name}"));
+        let file = scratch.write("seq.ledger", &seq_induction_over(constant, sequence));
+        let (code, text) = run(&["certify", &file.display().to_string()]);
+        assert_eq!(code, 0, "{name}: {text}");
+    }
 }
 
 /// The release set emits: a `def` named in `Induction`'s schema parameter is unfolded where it is

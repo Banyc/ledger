@@ -399,9 +399,12 @@ impl Walk<'_> {
                     ..
                 }
             ) {
-                // The rule is stated at `Seq Int`, so every `nil` in the declaration is one
-                // instantiation of `Int` before the first line is written.
-                self.collected.nil_sort(self.sorts, &Sort::Int);
+                // The rule is stated at the element sort its conclusion names, so every `nil` in
+                // the declaration is one instantiation of that sort before the first line is
+                // written.
+                if let Ok(element) = self.induction_element(step.number) {
+                    self.collected.nil_sort(self.sorts, &element);
+                }
             }
             let _ = self.text(step.number, None);
             if let ast::Justification::Block { blocks, .. } = &step.justification {
@@ -409,6 +412,37 @@ impl Walk<'_> {
                     self.settle_proof(nested);
                 }
             }
+        }
+    }
+
+    /// The element sort a `seq_induction` step induces at: the `Seq T` its conclusion names, as the
+    /// elaboration that read the statement sorted it.
+    fn induction_element(&mut self, number: u32) -> Result<Sort, String> {
+        let statement = self.statement(number)?.clone();
+        let Formula::All(bind) = &statement else {
+            return Err(format!(
+                "seq_induction concludes `all xs in Seq T: P(xs)`, not `{statement}`"
+            ));
+        };
+        let scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let mut recorded = Recorded::default();
+        let found = kernel::env::sort_of(&bind.set, &scope, self.env, self.sorts, &mut recorded)?;
+        match self.sorts.find(&found) {
+            Sort::Set(inner) => match self.sorts.find(&inner) {
+                Sort::Seq(element) => Ok(*element),
+                other => Err(format!(
+                    "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over \
+                     `{other}`"
+                )),
+            },
+            other => Err(format!(
+                "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over \
+                 `{other}`"
+            )),
         }
     }
 
@@ -811,21 +845,32 @@ impl Walk<'_> {
                 let statement = self.statement(number)?;
                 if !matches!(statement, Formula::All(_)) {
                     return Err(format!(
-                        "seq_induction concludes `all xs in Seq Int: P(xs)`, not `{statement}`"
+                        "seq_induction concludes `all xs in Seq T: P(xs)`, not `{statement}`"
                     ));
                 }
-                let sequence = Sort::Seq(Box::new(Sort::Int));
+                let sequence = Sort::Seq(Box::new(self.induction_element(number)?));
                 let motive =
                     self.predicate_text(number, &argument.param, &[Some(sequence)], body)?;
                 let nil = self.name(refs, 0)?;
                 let step = self.name(refs, 1)?;
+                let premise = self.fact(refs, 1)?.clone();
+                let Formula::All(head) = &premise else {
+                    return Err(format!(
+                        "seq_induction's step is a quantifier, and `{premise}` is not one"
+                    ));
+                };
+                // The membership the binder's own line writes, which a `Seq` binder has none of.
+                let range = match sets::z_in_member(&head.set, "a") {
+                    Some(member) => format!(" a ({member})"),
+                    None => " a".to_owned(),
+                };
                 // The four names are the emitter's, not the writer's: the conclusion's binder may
                 // be any name, and reusing it would bind `a` or `ih` twice or shadow a premise.
                 lines_at(
                     depth,
                     &[format!(
                         "exact fun xs => List.rec (motive := {motive}) {nil} \
-                         (fun a xs ih => {step} a (Set.mem_univ a) xs ih) xs"
+                         (fun a xs ih => {step}{range} xs ih) xs"
                     )],
                 )
             }
@@ -852,7 +897,7 @@ impl Walk<'_> {
                 match &formula {
                     Formula::Atom(Atom::In(_, Term::Seq(_))) => lines_at(depth, &sets::z_in_seq()),
                     Formula::Atom(Atom::In(_, set @ Term::Power(_))) => {
-                        lines_at(depth, &sets::z_in_power(power_depth(set)))
+                        lines_at(depth, &sets::z_in_power(sets::power_depth(set)))
                     }
                     _ => lines_at(depth, &sets::z_in()),
                 }
@@ -1302,15 +1347,6 @@ fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(&bind.set, visit);
             walk_terms(&bind.body, visit);
         }
-    }
-}
-
-/// The number of `power_set` layers a term writes, which is the number of subset binders a
-/// membership in it unfolds to.
-fn power_depth(term: &Term) -> usize {
-    match term {
-        Term::Power(inner) => 1 + power_depth(inner),
-        _ => 0,
     }
 }
 

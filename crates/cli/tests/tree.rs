@@ -169,6 +169,53 @@ fn the_sequence_induction_principle_is_a_rule_not_an_axiom() {
     assert!(text.contains("by seq_induction("), "{text}");
 }
 
+/// The one declaration of a library file, from its `lemma` or `def` line to the next: a `source:`
+/// clause and a `proof:` block are its own, so a test reads which of the two a law carries.
+fn declaration(text: &str, name: &str) -> String {
+    let mut held = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let starts =
+            line.starts_with(&format!("lemma {name}")) || line.starts_with(&format!("def {name}"));
+        if starts {
+            inside = true;
+        } else if inside && (line.starts_with("lemma ") || line.starts_with("def ")) {
+            break;
+        }
+        if inside {
+            held.push(line);
+        }
+    }
+    assert!(!held.is_empty(), "{name} is not declared");
+    held.join("\n")
+}
+
+/// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
+/// `Length_nonneg_set` carries a `proof:` and no `source:` clause. The six laws that need a lemma the
+/// library does not hold keep their pin.
+#[test]
+fn the_rule_proves_the_length_of_a_sequence_of_sets() {
+    let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
+    let proved = declaration(&text, "Length_nonneg_set");
+    assert!(proved.contains("  proof:"), "{proved}");
+    assert!(proved.contains("by seq_induction("), "{proved}");
+    assert!(!proved.contains("source:"), "{proved}");
+    for pinned in [
+        "Card_of_unique",
+        "Card_append",
+        "Card_partition",
+        "Card_subsets",
+        "Card_remove",
+        "Pigeonhole",
+    ] {
+        let held = declaration(&text, pinned);
+        assert!(
+            held.contains("  source: lean:Test.Seq."),
+            "{pinned} is still the pin's: {held}"
+        );
+    }
+}
+
 /// The library states nothing as an axiom: every law is either proved in the file that states it or
 /// the theorem a `source:` clause names in the pin, so no declaration is trusted without a proof.
 #[test]

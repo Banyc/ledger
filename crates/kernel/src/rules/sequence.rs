@@ -1,23 +1,40 @@
-//! `seq_induction`: the structural law of `Seq Int`, from `nil` and the `cons` step.
+//! `seq_induction`: the structural law of `Seq T`, at the element sort the conclusion names.
 
-use ast::{Formula, SortName, Term};
+use ast::{Formula, Term};
 
+use super::sets::is_set_constant;
 use super::{Facts, same};
+use crate::sort::Sort;
 use crate::subst::{Fresh, predicate_hole, substitute};
-
-/// The sequence sort `Seq Int` the rule quantifies over.
-fn integers() -> Term {
-    Term::Seq(Box::new(SortName::Int))
-}
 
 /// `P(t)`, the argument's statement with its one free variable replaced.
 fn instance(body: &Formula, hole: &str, to: &Term) -> Formula {
     substitute(body, hole, to, &mut Fresh::default())
 }
 
+/// The refusal for a conclusion that is not `all xs in Seq T: P(xs)`.
+fn concluded(statement: &Formula) -> String {
+    format!(
+        "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes `{statement}`"
+    )
+}
+
+/// The element sort `T` a conclusion's `Seq T` names, and `None` for a binder set the elaboration
+/// sorts as anything else. A sequence sort is the set of its own sequences, so `T` is one layer
+/// down the sort the elaboration already holds — the sort table states no second copy of it.
+fn element_of(facts: &Facts<'_>, set: &Term) -> Result<Option<Sort>, String> {
+    Ok(match facts.sort_of(set)? {
+        Sort::Set(inner) => match *inner {
+            Sort::Seq(element) => Some(*element),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// The two premises and the conclusion are the same predicate at `nil`, at `cons(a, xs)` and at the
-/// bound sequence, so nothing but the argument's own shape is assumed. Each instance is built by
-/// substitution, so `same` reads it back through the elaboration that writes its `nth` defaults.
+/// bound sequence, at the element sort the conclusion names: the step's `a` ranges over that sort's
+/// own set constant and its `xs` over the same `Seq T`.
 pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let body = facts.predicate("P")?.clone();
     let hole = predicate_hole("P", 1, &body)?.ok_or_else(|| {
@@ -30,28 +47,37 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
         &nil,
         "the `nil` premise",
     )?;
-    let over = integers();
+    let Formula::All(done) = statement else {
+        return Err(concluded(statement));
+    };
+    let Some(element) = element_of(facts, &done.set)? else {
+        return Err(concluded(statement));
+    };
+    let constant = Sort::Set(Box::new(element.clone()));
     let step = facts.reference(1)?.clone();
-    let Formula::All(element) = &step else {
+    let Formula::All(head) = &step else {
         return Err(format!(
-            "seq_induction needs `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))`, not `{step}`"
+            "seq_induction's step ranges `a` over the set constant of {element}, and this line \
+             states `{step}`"
         ));
     };
-    if element.set != Term::Ints {
+    if !is_set_constant(&head.set) || facts.sort_of(&head.set)? != constant {
         return Err(format!(
-            "seq_induction's step ranges `a` over Z, and states `{}`",
-            element.set
+            "seq_induction's step ranges `a` over the set constant of {element}, and this line \
+             states `a in {}`",
+            head.set
         ));
     }
-    let Formula::All(tail) = element.body.as_ref() else {
+    let over = done.set.clone();
+    let Formula::All(tail) = head.body.as_ref() else {
         return Err(format!(
-            "seq_induction's step ranges `xs` over Seq Int, and states `{}`",
-            element.body
+            "seq_induction's step ranges `xs` over {over}, and this line states `{}`",
+            head.body
         ));
     };
     if tail.set != over {
         return Err(format!(
-            "seq_induction's step ranges `xs` over Seq Int, and states `{}`",
+            "seq_induction's step ranges `xs` over {over}, and this line states `{}`",
             tail.set
         ));
     }
@@ -61,13 +87,13 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
             tail.body
         ));
     };
-    if element.var == tail.var {
+    if head.var == tail.var {
         return Err(format!(
             "seq_induction's step binds `{0}` twice, so it cannot name the `a` and the `xs` apart",
-            element.var
+            head.var
         ));
     }
-    let a = Term::Var(element.var.clone());
+    let a = Term::Var(head.var.clone());
     let xs = Term::Var(tail.var.clone());
     same(
         facts,
@@ -82,17 +108,6 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
         &built.clone(),
         "the step's conclusion",
     )?;
-    let Formula::All(done) = statement else {
-        return Err(format!(
-            "seq_induction concludes `all xs in Seq Int: P(xs)`, not `{statement}`"
-        ));
-    };
-    if done.set != over {
-        return Err(format!(
-            "seq_induction concludes over Seq Int, and states `{}`",
-            done.set
-        ));
-    }
     let done_var = Term::Var(done.var.clone());
     same(
         facts,
