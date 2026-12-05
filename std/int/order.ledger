@@ -42,7 +42,7 @@ lemma Nonneg_add(x : Int, y : Int):
 
 def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 
-# `Nonneg` is `{v in Z: ...}`, so this statement is about `Z` and no other sort instantiates it.
+# `Nonneg` is `{v in Z: ...}`, so this statement is about `Z`.
 lemma Product_nonneg(a : Int, b : Int):
   given 1: a in Nonneg
   given 2: b in Nonneg
@@ -73,8 +73,8 @@ lemma Product_nonneg(a : Int, b : Int):
     21. All_products(a) by all_elim(19, 20) [a]
     22. a * b in Nonneg by all_elim(21, 2) [b]
 
-# The sign series declares no sort: `Product_pos`, `Product_neg_neg` and `Product_neg` are one
-# proof each for every ordered number sort, and `<` refuses `Complex`, which has no order.
+# The sign series stands on `nlinarith`'s product sign law and on `ring` alone, which read every
+# ordered number sort; `<` in the statement refuses `Complex`, which has no order.
 lemma Product_pos(a, b):
   given 1: 0 < a
   given 2: 0 < b
@@ -250,8 +250,9 @@ lemma Nonzero_sign(a : Int):
         end
       end
 
-# `Int`'s zero-product law: `Rat`'s is `std/rational/ring.ledger`'s `Rat_zero_product`, because
-# `certify` writes one declaration per lemma, at the sort its proof resolved.
+# `Int`'s zero-product law. `std/rational/ring.ledger` states the same fact at `Rat`, through
+# `Is_op(Rat_mul, x, y, 0/1)`: `certify` writes one declaration per lemma, at the sort its proof
+# resolved, so a `Rat` citation of this one would not certify.
 lemma Product_zero(a : Int, b : Int):
   given 1: a * b = 0
   prove: a = 0 || b = 0

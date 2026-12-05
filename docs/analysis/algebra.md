@@ -19,7 +19,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | Theorem 1.21: `p != 0` prime iff irreducible | `std/int/prime.ledger`, `Prime_iff_irreducible` |
 | `0` is prime and not irreducible | `std/int/prime.ledger`, `Zero_is_prime`, `Zero_not_irreducible` |
 | Lemma 1.2: `b|a` and `a != 0` imply `|b| <= |a|` | `std/int/absolute.ledger`, `Divisor_le_abs` |
-| products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero`; the sign series declares no sort, so one proof serves `Int`, `Rat` and `Real` |
+| products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero`; the sign series stands on primitives that read every ordered sort |
 | cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
 | cancellation of a nonzero rational factor | `std/rational/ring.ledger`, `Rat_cancel`: the same `IntegralDomain_cancel_left` at `(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, through `Rat_mul_mem`/`Rat_mul_pre`, so one proof serves both carriers |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
@@ -45,24 +45,29 @@ file records which of its statements have a checked ledger proof, and which do n
 | Fermat's little theorem, both formulations | `std/int/fermat.ledger`, `Fermat_unit`, `Fermat` |
 | RSA recovery | `std/int/rsa.ledger`, `RSA` |
 
-## One proof per numeric fact
+## One proof per fact, one sort per proof
 
-- A fact of a commutative ring or an ordered field is a lemma whose parameters declare no sort, so
-  one proof is cited at every number sort that instantiates it.
-- `Product_pos`, `Product_neg_neg` and `Product_neg` are one proof each, and `<` in the statement
-  refuses `Complex`.
-- `Abs` is a macro in the sorts it leaves unsaid, so `Abs_pos`, `Abs_neg`, `Abs_zero`,
-  `Abs_pos_value` and `Abs_neg_value` are one proof each at every ordered sort.
-- A fact about `Z` stays `Int`: `Nonneg` (`Product_nonneg`, `Abs_nonneg`), integrality
-  (`Product_one`, `Positive_product_one`, `Abs_le_mul`), trichotomy (`Nonzero_sign`), division with
-  remainder, `gcd` and the Euclidean step, irreducibility, primality, `Abs_exists` and `Divides`.
+- A fact of a commutative ring or an ordered field is proved once and cited at each sort, which is
+  what `check` takes: a citation substitutes terms and compares formulas that carry no sort. `certify`
+  writes one declaration at the sort the proof resolved, so a fact cited at two sorts in the release
+  set needs a declaration at each.
+- The five sign and `Abs` proofs stand only on primitives that read every ordered sort: `nlinarith`'s
+  product sign law, and `ring` in place of `arith`, which reads `Int` alone. Their declarations still
+  resolve to `Int`, because `<` and `*` pin it.
+- `<` in the statement is what keeps a sign fact off `Complex`, which has no order.
+- A fact whose *statement* names `Z` is written at `Int`: `Nonneg` (`Product_nonneg`, `Abs_nonneg`),
+  integrality (`Product_one`, `Positive_product_one`, `Abs_le_mul`), division with remainder, `gcd`
+  and the Euclidean step, irreducibility, primality, `Abs_exists` and `Divides`.
+- Trichotomy is not one of those: `Nonzero_sign`'s statement holds at every ordered sort, and its
+  *proof* is what reads `Int`, through `arith`.
 - `Mul_cong_left` and `Mul_cong_right` are `Int`-only: `eq_subst` replaces every occurrence of the
-  equal term, so it cannot build `a * c = b * c` from `a = b`, and `std/rational/ring.ledger`'s pair
-  is a second copy of that proof.
+  equal term, so it cannot build `a * c = b * c` from `a = b`, and the proof quantifies over `Z` to
+  reach a variable of its own. `std/rational/ring.ledger`'s pair is that proof at `Rat`; both pairs
+  are `docs/inventory/duplicates.md`'s.
 - `Cancel` and `Rat_cancel` are not copies: each is `IntegralDomain_cancel_left` at its own relation
   pair, so cancellation is proved once, at the domain.
-- `Product_zero` and `Rat_zero_product` are one fact stated twice: `certify` writes one declaration
-  per lemma, at the sort its proof resolved, so a caller at `Rat` needs a `Rat` declaration.
+- `Product_zero(a, b)` and `Rat_zero_product` state one fact two ways — `a * b = 0`, and
+  `Is_op(Rat_mul, x, y, 0/1)` — so neither is a citation of the other.
 
 ## Not in `std/`
 

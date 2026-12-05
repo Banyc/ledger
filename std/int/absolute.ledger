@@ -8,7 +8,8 @@ use crate::int::order::Product_one;
 use crate::int::order::Product_pos;
 use crate::logic::excluded_middle::Excluded_middle;
 
-# A `def` is a macro in the sorts it leaves unsaid, so `Abs` serves every ordered number sort.
+# A `def` is a macro: a use substitutes the body and elaborates it at the use's sort, so `Abs`
+# serves every ordered number sort.
 def Abs(a, r) = (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r)
 
 # `Abs_le` names `Z`, so the order it states is `Z`'s.
