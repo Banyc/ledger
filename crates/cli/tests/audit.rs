@@ -365,11 +365,11 @@ fn the_audit_names_the_elaborated_sort_of_a_value_parameter() {
     let tree = library("main.ledger");
     let (code, text) = run(&["check", "--audit", &tree]);
     assert_eq!(code, 0, "{text}");
-    let order = library("int/ring.ledger");
+    let ring = library("int/ring.ledger");
     assert_eq!(
         audited(&text, "Cancel"),
         format!(
-            "{order}: audit lemma Cancel: ring, backend: check, \
+            "{ring}: audit lemma Cancel: ring, backend: check, \
              sorts: a: Int, b: Int, c: Int, given: !(a = 0); a * b = a * c"
         )
     );
@@ -440,18 +440,18 @@ fn retargeting_a_lemma_retargets_the_sort_the_audit_prints() {
         .expect("the library directory");
     let scratch = Scratch::new("retarget");
     copy_tree(root, &scratch.join("library"));
-    let order = scratch.join("library/int/order.ledger");
-    let mut source = std::fs::read_to_string(&order).expect("a copied module");
+    let ring = scratch.join("library/int/ring.ledger");
+    let mut source = std::fs::read_to_string(&ring).expect("a copied module");
     source.push_str(RETARGETED);
-    std::fs::write(&order, source).expect("a retargeted copy");
+    std::fs::write(&ring, source).expect("a retargeted copy");
     let mutated = scratch.join("library/main.ledger").display().to_string();
-    let order = order.display().to_string();
+    let ring = ring.display().to_string();
     let (code, text) = run(&["check", "--audit", &mutated]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(
         audited(&text, "Cancel_at_rat"),
         format!(
-            "{order}: audit lemma Cancel_at_rat: backend: check, \
+            "{ring}: audit lemma Cancel_at_rat: backend: check, \
              sorts: a: Rat, b: Rat, c: Rat, given: 0/1 < a; 0/1 < b; 0/1 < c"
         )
     );
