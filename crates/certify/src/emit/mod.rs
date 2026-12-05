@@ -1099,6 +1099,40 @@ mod tests {
         assert!(text.contains("(List.cons (0 : ℤ) (s k))"), "{text}");
     }
 
+    /// A `power_set` member of the empty set is one argument of `Set.notMem_empty`, and `𝒫` is a
+    /// prefix notation, so it stands in parentheses as every other non-atomic argument does.
+    #[test]
+    fn an_empty_elim_member_that_is_a_power_set_is_parenthesized() {
+        let member = Formula::Atom(Atom::In(Term::Power(Term::Ints.boxed()), Term::Empty));
+        let lemma = Lemma {
+            name: "A_power_set_is_not_in_the_empty_set".to_owned(),
+            params: Vec::new(),
+            given: vec![Given {
+                number: 1,
+                formula: member,
+            }],
+            prove: Formula::Atom(Atom::Falsum),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 2,
+                    statement: Formula::Atom(Atom::Falsum),
+                    justification: Justification::Rule {
+                        rule: Rule::EmptyElim,
+                        refs: vec![ast::Ref::Given(1)],
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(
+            text.contains("(Set.notMem_empty (𝒫 (Set.univ : Set ℤ))) h1"),
+            "{text}"
+        );
+    }
+
     /// The one place the sequence operations are defined: `nth` takes the ledger's `ℤ` index and is
     /// total at every one of them, because it names no `Fin`, and `length` is the `Int` the ledger's
     /// `length` is. Both, and `Any`, stand in the pin's `Test.Seq`, which the prelude imports.
