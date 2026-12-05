@@ -50,10 +50,11 @@ constructor:
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
 The five sorts a built-in word names are one row each in `ast::sort::ROWS`: the spelling this table
-uses, the Lean type `certify` emits, the rank on the tower and whether `<` orders the sort. A reader
-of a spelling, a Lean type, a rank or an ordered bit reads them there, and
-`crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T` and `?n` are no row: an
-element sort or a declaration names their facts.
+uses, the Lean type `certify` emits, the rank on the tower, whether `<` orders the sort, and the set
+constant the sort names. A reader of a spelling, a Lean type, a rank, an ordered bit or a constant
+reads them there, and `crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T` and
+`?n` are no row: an element sort or a declaration names their facts, and their set constants are the
+forms' own — `power_set(T)`, `Seq T`, and the carrier's name (`ast::sort::constant`).
 
 `Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
 into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
@@ -964,8 +965,9 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/sorts.rs` | §2.1's sort table, against `ast::sort::ROWS` | the table's sorts are the rows and the four derived ones, and its ordering wording is the row's `ordered` |
 | `crates/cli/tests/structure.rs` | a module tree, a dangling `mod`, an orphan file, a root named without a directory | exit `0`, then `1`, then `1`, then `0` |
 | `crates/modules/src/tests.rs` | the tree as data: paths and names, no files | eleven cases |
-| `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, and `i` prints as `1/1 i` |
+| `crates/parse/tests/keywords.rs` | `i` as a literal and not as a name | a declaration binding `i` does not parse, `i` prints as `1/1 i`, and no row's constant word is a name |
 | `crates/parse/tests/roundtrip.rs` | every `.ledger` the tree holds | the printed form is stable and parses |
+| `crates/parse/tests/sort_constant.rs` | each sort's set constant, as a quantifier's domain | every row's constant parses to that row's term, `Z` is `Int`'s constant and the sort's own name is none, and the three forms take the constant they derive |
 
 The three directory tests walk their tree instead of listing it, so a new fixture is covered by
 putting it in the right directory.

@@ -37,10 +37,12 @@ fn an_invented_name_separator_is_not_a_name() {
 }
 
 /// A word a term can be spelled with is a keyword too: no declaration binds one as a variable, so
-/// the set a term names and a name a file writes are never the same word.
+/// the set a term names and a name a file writes are never the same word. The words are the sort
+/// table's constants, so a constant added to a row is no name here without a second list.
 #[test]
 fn a_term_spelling_is_not_a_name() {
-    for word in ["Z", "Rat", "Real", "Complex", "Any"] {
+    for row in ast::sort::ROWS.iter() {
+        let word = row.constant.to_string();
         let source = format!("def {word} = 0\n");
         let error = parse::parse_file(&source).expect_err("a term spelling is not a name");
         assert!(

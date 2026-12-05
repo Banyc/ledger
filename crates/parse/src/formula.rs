@@ -215,20 +215,8 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         symbol(input, ")")?;
         return Ok(inner);
     }
-    if keyword(input, "Z").is_ok() {
-        return Ok(Term::Ints);
-    }
-    if keyword(input, "Rat").is_ok() {
-        return Ok(Term::Rats);
-    }
-    if keyword(input, "Real").is_ok() {
-        return Ok(Term::Reals);
-    }
-    if keyword(input, "Complex").is_ok() {
-        return Ok(Term::Complexes);
-    }
-    if keyword(input, "Any").is_ok() {
-        return Ok(Term::Any);
+    if let Some(constant) = sort_constant(input)? {
+        return Ok(constant);
     }
     if keyword(input, "i").is_ok() {
         return Ok(Term::Imag(Ratio::ONE));
@@ -260,6 +248,18 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         Some(arguments) => Term::Call(name, arguments),
         None => Term::Var(name),
     })
+}
+
+/// A sort's set constant, read from the sort table: each row's constant prints the one word the
+/// statement writes it with, so `Z` is `Int`'s constant and `Rat` `Rat`'s and no second list here
+/// says which word means which universe. A word no row prints is no constant.
+fn sort_constant(input: &mut &str) -> ModalResult<Option<Term>> {
+    for row in ast::sort::ROWS.iter() {
+        if keyword(input, &row.constant.to_string()).is_ok() {
+            return Ok(Some(row.constant.clone()));
+        }
+    }
+    Ok(None)
 }
 
 /// A `(term, term)` pair, as `cons`, `nth` and `append` take one.

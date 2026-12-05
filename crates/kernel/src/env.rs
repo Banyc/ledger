@@ -46,10 +46,17 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
     }
 }
 
-/// The sort of the set constant a carrier names: `Group` as a term is the set of its elements, so a
+/// The sort of a carrier's set constant: `Group` as a term is the set of its elements, so a
 /// quantifier or a membership over it has the carrier's own sort.
 pub(crate) fn set_constant(name: &Name) -> Sort {
-    Sort::Set(Box::new(Sort::Opaque(name.clone())))
+    set_constant_of(&Term::Opaque(name.clone()))
+}
+
+/// The sort of a term that is a sort's set constant: the sort naming it, one `Set` above, so the
+/// universe a quantifier ranges over and the sort it was written for are one fact of the table.
+fn set_constant_of(term: &Term) -> Sort {
+    let sort = ast::sort::constant_sort(term).expect("a set constant names one sort");
+    Sort::Set(Box::new(sort_of_name(&sort)))
 }
 
 /// Every declaration read so far: a definition is a macro, so nothing here is an assumption.
@@ -613,12 +620,13 @@ fn sort_of_unrecorded(
             }
             signature.result.clone()
         }
-        Term::Ints => Sort::Set(Box::new(Sort::Int)),
-        Term::Rats => Sort::Set(Box::new(Sort::Rat)),
-        Term::Reals => Sort::Set(Box::new(Sort::Real)),
-        Term::Complexes => Sort::Set(Box::new(Sort::Complex)),
-        Term::Any => Sort::Set(Box::new(Sort::Any)),
-        Term::Opaque(name) => set_constant(name),
+        Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Seq(_) => set_constant_of(term),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of(a, scope, env, sorts, recorded)?;
@@ -639,7 +647,6 @@ fn sort_of_unrecorded(
             sorts.find(&a)
         }
         Term::Power(inner) => Sort::Set(Box::new(sort_of(inner, scope, env, sorts, recorded)?)),
-        Term::Seq(sort) => Sort::Set(Box::new(Sort::Seq(Box::new(sort_of_name(sort))))),
         Term::Nil => Sort::Seq(Box::new(sorts.fresh())),
         Term::Cons(head, tail) => {
             let element = sort_of(head, scope, env, sorts, recorded)?;

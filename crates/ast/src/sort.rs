@@ -1,11 +1,12 @@
 //! The sort table: one row per sort, so its spelling, the Lean type it is emitted at, its rank on the
-//! number tower and whether `<` orders it are written once instead of once per reader.
+//! number tower, whether `<` orders it and the set constant it names are written once instead of once
+//! per reader.
 
-use crate::SortName;
+use crate::{SortName, Term};
 
 /// One sort's facts: its spelling, the Lean type emitted, its tower rank (`None` when it is no number),
-/// whether `<` orders it. `row` looks one up by sort and `named` by its word; a reader of a spelling, a
-/// Lean type, a rank or an ordered bit reads them here, so no second copy states one.
+/// whether `<` orders it, and the set constant it names — the universe a quantifier over it ranges
+/// over. `row` looks one up by sort and `named` by its word, so no second copy states one.
 #[derive(Clone)]
 pub struct Row {
     pub sort: SortName,
@@ -13,6 +14,7 @@ pub struct Row {
     pub lean: &'static str,
     pub rank: Option<u8>,
     pub ordered: bool,
+    pub constant: Term,
 }
 
 /// Every sort a built-in word names, in tower order. `Set`, `Seq`, a declared carrier and `?n` are not
@@ -24,6 +26,7 @@ pub const ROWS: [Row; 5] = [
         lean: "ℤ",
         rank: Some(0),
         ordered: true,
+        constant: Term::Ints,
     },
     Row {
         sort: SortName::Rat,
@@ -31,6 +34,7 @@ pub const ROWS: [Row; 5] = [
         lean: "ℚ",
         rank: Some(1),
         ordered: true,
+        constant: Term::Rats,
     },
     Row {
         sort: SortName::Real,
@@ -38,6 +42,7 @@ pub const ROWS: [Row; 5] = [
         lean: "ℝ",
         rank: Some(2),
         ordered: true,
+        constant: Term::Reals,
     },
     Row {
         sort: SortName::Complex,
@@ -45,6 +50,7 @@ pub const ROWS: [Row; 5] = [
         lean: "ℂ",
         rank: Some(3),
         ordered: false,
+        constant: Term::Complexes,
     },
     Row {
         sort: SortName::Any,
@@ -52,8 +58,36 @@ pub const ROWS: [Row; 5] = [
         lean: "Any",
         rank: None,
         ordered: false,
+        constant: Term::Any,
     },
 ];
+
+/// The set constant a sort names: the universe a quantifier over it ranges over. A named sort's is
+/// its row's; a sort built from an argument has no row, so its form derives it — `power_set(T)` for
+/// `Set T`, the sequence itself for `Seq T`, the carrier's own name for a declared carrier.
+pub fn constant(sort: &SortName) -> Term {
+    match sort {
+        SortName::Set(inner) => Term::Power(Box::new(constant(inner))),
+        SortName::Seq(inner) => Term::Seq(inner.clone()),
+        SortName::Opaque(name) => Term::Opaque(name.clone()),
+        named => row(named).expect("a named sort is one row").constant,
+    }
+}
+
+/// The sort whose set constant a term is: `constant`'s inverse, so the word a file writes, the term
+/// the parser builds, the sort the elaboration gives it and the constant `z_in` and `seq_induction`
+/// require are one fact. `None` for a term no sort names.
+pub fn constant_sort(term: &Term) -> Option<SortName> {
+    match ROWS.iter().find(|row| row.constant == *term) {
+        Some(row) => Some(row.sort.clone()),
+        None => match term {
+            Term::Seq(inner) => Some(SortName::Seq(inner.clone())),
+            Term::Opaque(name) => Some(SortName::Opaque(name.clone())),
+            Term::Power(inner) => Some(SortName::Set(Box::new(constant_sort(inner)?))),
+            _ => None,
+        },
+    }
+}
 
 /// The row a sort name is, for the sorts the table holds.
 pub fn row(sort: &SortName) -> Option<Row> {
@@ -69,8 +103,76 @@ pub fn named(word: &str) -> Option<Row> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{ROWS, Row, named, row};
-    use crate::SortName;
+    use super::{ROWS, Row, constant, constant_sort, named, row};
+    use crate::{SortName, Term};
+
+    /// The sorts the registry holds: the five one row each, and the three a form builds from an
+    /// argument.
+    fn sorts() -> Vec<SortName> {
+        let mut sorts: Vec<SortName> = ROWS.iter().map(|row| row.sort.clone()).collect();
+        sorts.push(SortName::Set(Box::new(SortName::Int)));
+        sorts.push(SortName::Seq(Box::new(SortName::Int)));
+        sorts.push(SortName::Opaque("Group".to_owned()));
+        sorts
+    }
+
+    /// A named sort's constant is its row's, and `constant_sort` reads every constant back to its one
+    /// sort: one mapping the statement, the parser, the elaboration and the two rules read alike.
+    #[test]
+    fn a_sorts_constant_is_its_rows_and_its_rows_is_its() {
+        for sort in sorts() {
+            let found = constant(&sort);
+            assert_eq!(
+                constant_sort(&found),
+                Some(sort.clone()),
+                "`{sort}` names `{found}`, which no longer names it"
+            );
+            if let Some(row) = row(&sort) {
+                assert_eq!(found, row.constant, "`{sort}`'s constant is not its row's");
+            }
+        }
+        assert_eq!(
+            constant(&SortName::Int).to_string(),
+            "Z",
+            "`Int`'s constant is `Z`"
+        );
+        for row in ROWS.iter() {
+            let same = ROWS
+                .iter()
+                .filter(|other| other.constant == row.constant)
+                .count();
+            assert_eq!(same, 1, "two rows name one constant: `{}`", row.constant);
+        }
+    }
+
+    /// The three sorts a form builds take the constant the form derives, and nothing else: the power
+    /// set of the argument's constant, the sequence of its own, the carrier's name.
+    #[test]
+    fn a_family_constant_is_built_from_its_argument() {
+        let int = Box::new(constant(&SortName::Int));
+        assert_eq!(
+            constant(&SortName::Set(Box::new(SortName::Int))),
+            Term::Power(int)
+        );
+        assert_eq!(
+            constant(&SortName::Seq(Box::new(SortName::Int))),
+            Term::Seq(Box::new(SortName::Int))
+        );
+        assert_eq!(
+            constant(&SortName::Opaque("Group".to_owned())),
+            Term::Opaque("Group".to_owned())
+        );
+        assert_eq!(
+            constant_sort(&Term::Empty),
+            None,
+            "`{{}}` is no sort's constant"
+        );
+        assert_eq!(
+            constant_sort(&Term::Power(Box::new(Term::Empty))),
+            None,
+            "a power set of a set no sort names is no sort's constant"
+        );
+    }
 
     /// The row a variant is: the five the table holds, and none for the three it cannot. The match is
     /// exhaustive, so a variant added without a row is a compile error here.
@@ -93,18 +195,8 @@ mod tests {
     /// with no ordered sort off the tower.
     #[test]
     fn every_variant_is_one_row_or_none() {
-        let variants = [
-            SortName::Int,
-            SortName::Rat,
-            SortName::Real,
-            SortName::Complex,
-            SortName::Any,
-            SortName::Set(Box::new(SortName::Int)),
-            SortName::Seq(Box::new(SortName::Int)),
-            SortName::Opaque("Group".to_owned()),
-        ];
         let mut found = Vec::new();
-        for sort in &variants {
+        for sort in &sorts() {
             if let Some(row) = row_of(sort) {
                 assert_eq!(&row.sort, sort, "a row is another sort's");
                 assert_eq!(named(row.name).map(|named| named.sort), Some(sort.clone()));

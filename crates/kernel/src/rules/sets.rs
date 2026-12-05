@@ -129,30 +129,11 @@ pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     Err("z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned())
 }
 
-/// Whether a term is the set constant a sort names: the constant `is_sort_constant` reads, or the
-/// power set of one, since `power_set` of a whole universe is again a whole universe. `z_in`
-/// concludes it and `seq_induction` requires it of the step's `a`.
+/// Whether a term is the set constant a sort names: the term `ast::sort::constant` builds for it, or
+/// the power set of one, since `power_set` of a whole universe is again a whole universe. `z_in`
+/// concludes it and `seq_induction` requires it of the step's `a`, so the two read one table.
 pub(super) fn is_set_constant(term: &Term) -> bool {
-    match term {
-        Term::Power(inner) => is_set_constant(inner),
-        other => is_sort_constant(other),
-    }
-}
-
-/// Whether a term is the set constant a sort names: the four number sets, `Any`, a sequence sort's
-/// own constant, and the constant of a declared opaque sort, as `Rat` names both the sort and its
-/// constant.
-fn is_sort_constant(term: &Term) -> bool {
-    matches!(
-        term,
-        Term::Ints
-            | Term::Rats
-            | Term::Reals
-            | Term::Complexes
-            | Term::Any
-            | Term::Seq(_)
-            | Term::Opaque(_)
-    )
+    ast::sort::constant_sort(term).is_some()
 }
 
 #[cfg(test)]
@@ -210,19 +191,23 @@ mod tests {
         })
     }
 
-    /// The rule concludes membership in the set constant a sort names, `t in Z`, `t in Rat`,
-    /// `t in Real`, `t in Complex`, `t in Any` and `t in Group` alike, and in no other set: not a
-    /// variable and not an intersection.
+    /// The rule concludes membership in the set constant a sort names: every row's constant, `Z`,
+    /// `Rat`, `Real`, `Complex` and `Any` alike, and the constant each form derives, `power_set(Z)`,
+    /// `Seq Int` and a carrier's own name. No other set: not a variable and not an intersection.
     #[test]
     fn z_in_reaches_the_set_constant_and_no_other_set() {
-        for constant in [
-            Term::Ints,
-            Term::Rats,
-            Term::Reals,
-            Term::Complexes,
-            Term::Any,
-            Term::Opaque("Group".to_owned()),
+        let mut constants: Vec<Term> = ast::sort::ROWS
+            .iter()
+            .map(|row| row.constant.clone())
+            .collect();
+        for sort in [
+            SortName::Set(Box::new(SortName::Int)),
+            SortName::Seq(Box::new(SortName::Int)),
+            SortName::Opaque("Group".to_owned()),
         ] {
+            constants.push(ast::sort::constant(&sort));
+        }
+        for constant in constants {
             assert!(
                 holds(constant.clone()).is_ok(),
                 "z_in refused `a in {constant}`"

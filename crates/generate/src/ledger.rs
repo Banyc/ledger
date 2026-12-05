@@ -449,19 +449,10 @@ fn predicate(name: &str, sorts: &[SortName]) -> String {
     .to_string()
 }
 
-/// The ledger set term whose elements have this sort, as `all x in …` writes its domain: the term
-/// printer is what spells it.
+/// The ledger set term whose elements have this sort, as `all x in …` writes its domain: the sort
+/// table's own constant, and the term printer is what spells it.
 fn set(sort: SortName) -> Term {
-    match sort {
-        SortName::Int => Term::Ints,
-        SortName::Rat => Term::Rats,
-        SortName::Real => Term::Reals,
-        SortName::Complex => Term::Complexes,
-        SortName::Any => Term::Any,
-        SortName::Seq(inner) => Term::Seq(inner),
-        SortName::Set(inner) => Term::Power(Box::new(set(*inner))),
-        SortName::Opaque(name) => Term::Opaque(name),
-    }
+    ast::sort::constant(&sort)
 }
 
 /// The universal closure of the stand-in over its parameter sets: `all x0 in Z: all x1 in Rat:
