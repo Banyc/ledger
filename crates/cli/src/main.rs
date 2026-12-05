@@ -222,8 +222,13 @@ fn main() -> ExitCode {
             Err(structure::Failure::Unreadable(message)) => fail(&message),
         },
         Command::Rules => {
+            let width = ast::Rule::ALL
+                .iter()
+                .map(|rule| rule.spelling().len())
+                .max()
+                .unwrap_or(0);
             for rule in ast::Rule::ALL {
-                println!("{:<16} blocks: {}", rule.spelling(), rule.blocks());
+                println!("{:<width$} blocks: {}", rule.spelling(), rule.blocks());
             }
             ExitCode::SUCCESS
         }

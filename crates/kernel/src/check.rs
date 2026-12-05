@@ -694,6 +694,10 @@ impl Checker {
                 self.read_term(rule, declared, head, scope)?;
                 self.read_term(rule, declared, tail, scope)
             }
+            Term::Repeat(head, count) => {
+                self.read_term(rule, declared, head, scope)?;
+                self.read_term(rule, declared, count, scope)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(rule, declared, inner, scope)
             }
@@ -1130,6 +1134,10 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             walk_term(head, env, found);
             walk_term(tail, env, found);
+        }
+        Term::Repeat(head, count) => {
+            walk_term(head, env, found);
+            walk_term(count, env, found);
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, found),
         Term::Var(_)

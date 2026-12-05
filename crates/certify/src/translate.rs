@@ -303,6 +303,17 @@ impl<'a> Ctx<'a> {
                     self.term(right, &other)?
                 )
             }
+            Term::Repeat(head, count) => {
+                let found = self.sorts.find(&at);
+                let Sort::Seq(element) = found else {
+                    return Err(format!("`repeat` is at {found}, and not a sequence"));
+                };
+                let held = self.term(count, &Sort::Int)?;
+                format!(
+                    "(List.replicate ({held}).toNat {})",
+                    self.term(head, &element)?
+                )
+            }
             Term::Comprehend(bind) => {
                 let set = self.term(&bind.set, &at)?;
                 let body = self.formula(&bind.body)?;

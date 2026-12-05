@@ -436,28 +436,80 @@ end Test.Seq
 
 namespace Test.Seq
 
+/-! ### Repeats
+
+The ledger's `repeat(a, k)` is `k` copies of `a`, and the empty list at a count at most zero; the
+ledger writes it as `List.replicate k.toNat a`, so the three guarded laws below are the `List`
+recursion of that construction. Each carries the premise that makes it true: at `k = -1` a `cons`
+step, a length and a read all state something no copy of `a` witnesses. -/
+
+/-- One more copy conses the entry onto the `k`-copy sequence: the ledger's rule `repeat_succ`. -/
+theorem Repeat_succ {α : Type} (a : α) (k : Int) (h : 0 < k ∨ 0 = k) :
+    List.replicate (k + 1).toNat a = List.cons a (List.replicate k.toNat a) := by
+  have hk : 0 ≤ k := by omega
+  have hnat : (k + 1).toNat = k.toNat + 1 := by omega
+  rw [hnat]
+  rfl
+
+/-- The repeated sequence reads exactly its count: the ledger's rule `repeat_length`. -/
+theorem Repeat_length {α : Type} (a : α) (k : Int) (h : 0 < k ∨ 0 = k) :
+    Ledger.length (List.replicate k.toNat a) = k := by
+  have hk : 0 ≤ k := by omega
+  have hlen : ∀ n : Nat, Ledger.length (List.replicate n a) = (n : Int) := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      show (1 : Int) + Ledger.length (List.replicate n a) = ((n : Int) + 1)
+      rw [ih]
+      ring
+  rw [hlen k.toNat, Int.toNat_of_nonneg hk]
+
+/-- Every index inside the count reads the one repeated entry: the ledger's rule `repeat_nth`. -/
+theorem Repeat_nth {α : Type} [Inhabited α] (a : α) (j i : Int)
+    (hi : i ∈ Ledger.Range j) : Ledger.nth (List.replicate j.toNat a) i = a := by
+  have hi0 : 0 ≤ i := range_nonneg hi
+  have hij : i < j := range_lt hi
+  have hj0 : 0 ≤ j := by omega
+  have hnat : i.toNat < j.toNat := by
+    have hlt : (i.toNat : Int) < (j.toNat : Int) := by
+      rw [Int.toNat_of_nonneg hi0, Int.toNat_of_nonneg hj0]
+      exact hij
+    exact_mod_cast hlt
+  have hread : ∀ n : Nat, ∀ m : Nat, m < n →
+      Ledger.nth (List.replicate n a) (Int.ofNat m) = a := by
+    intro n
+    induction n with
+    | zero =>
+      intro m hm
+      omega
+    | succ n ih =>
+      intro m hm
+      cases m with
+      | zero => rfl
+      | succ m =>
+        show Ledger.nth (List.replicate n a) (Int.ofNat m) = a
+        exact ih m (by omega)
+  rw [← Int.toNat_of_nonneg hi0]
+  exact hread j.toNat i.toNat hnat
+
+/-- One more copy folds to the entry times the `k`-copy fold: the ledger's rule
+`product_repeat_succ`. The ledger cannot compose the successor law with `product`'s own `cons`
+step, so the fold states its recursion where the reducer cannot reach it. -/
+theorem Product_repeat_succ (a : Int) (k : Int) (h : 0 < k ∨ 0 = k) :
+    (List.replicate (k + 1).toNat a).prod = a * (List.replicate k.toNat a).prod := by
+  have hnat : (k + 1).toNat = k.toNat + 1 := by omega
+  rw [hnat]
+  rfl
+
 /-! ### Exponents and valuations
 
-The ledger's `Pow` is total at every `ℤ` exponent, `Valuation` reads the exponent out of a
-divisibility pair, and `Count` is the cardinality of the index set a sequence reads a value at. -/
+The ledger's `Pow` is the product of its `repeat`, so it is total at every `ℤ` exponent; `Valuation`
+reads the exponent out of a divisibility pair, and `Count` is the cardinality of the index set a
+sequence reads a value at. -/
 
-/-- `pow a k` is `a ^ k` at `k ≥ 0` and `1` below, so the symbol is total. -/
-def pow (a k : Int) : Int := if 0 ≤ k then a ^ k.toNat else 1
-
-/-- Zero copies are `1`: the ledger's `Pow_zero`. -/
-theorem Pow_zero : ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) → pow a 0 = 1 := by
-  intro a _
-  simp [pow]
-
-/-- The successor law: at a non-negative exponent `Pow (a) (k + 1)` is `a * Pow a k`. -/
-theorem Pow_succ : ∀ a : ℤ, a ∈ (Set.univ : Set ℤ) →
-    ∀ k : ℤ, k ∈ (Set.univ : Set ℤ) →
-      ((0 : ℤ) < k ∨ 0 = k) → pow a (k + 1) = a * pow a k := by
-  intro a _ k _ h
-  have hk : 0 ≤ k := by omega
-  have hk1 : 0 ≤ k + 1 := by omega
-  have hnat : (k + 1).toNat = k.toNat + 1 := by omega
-  simp only [pow, if_pos hk1, if_pos hk, hnat, pow_succ']
+/-- `pow a k` is the product of `k` copies of `a`, so it is total at every exponent and `1` below. -/
+def pow (a k : Int) : Int := (List.replicate k.toNat a).prod
 
 /-- The least of two integers. -/
 def imin (a b : Int) : Int := if a ≤ b then a else b
@@ -659,18 +711,21 @@ theorem Count_iff (xs : List Int) (p c : Int) :
       exact eq_of_nth_eq nodup_hits hk hj hkj
 
 /-- `pow` at a non-negative exponent is the integer power. -/
-private theorem pow_of_nonneg {a k : Int} (h : 0 ≤ k) : pow a k = a ^ k.toNat := by
-  simp only [pow, ite_eq_left h]
+private theorem pow_of_nonneg {a k : Int} (_h : 0 ≤ k) : pow a k = a ^ k.toNat := by
+  simp only [pow, List.prod_replicate]
 
 /-- `pow` at a negative exponent is one. -/
 private theorem pow_of_neg {a k : Int} (h : ¬ 0 ≤ k) : pow a k = 1 := by
-  simp only [pow, ite_eq_right h]
+  have hz : k.toNat = 0 := Int.toNat_eq_zero.mpr (by omega)
+  simp only [pow, hz]
+  rfl
 
 /-- `pow` at an exponent at most zero is one. -/
 private theorem pow_of_nonpos {a k : Int} (h : k ≤ 0) : pow a k = 1 := by
   rcases lt_or_eq_of_le h with hlt | rfl
   · exact pow_of_neg (not_le.mpr hlt)
-  · simp only [pow, ite_eq_left le_rfl, Int.toNat_zero, Int.pow_zero]
+  · show (List.replicate (0 : Int).toNat a).prod = 1
+    rfl
 
 /-- `Divides` is divisibility. -/
 private theorem divides_iff_dvd (a b : Int) : Divides a b ↔ a ∣ b := by

@@ -344,6 +344,10 @@ pub enum Rule {
     NthConsSucc,
     NthAppendLeft,
     NthAppendRight,
+    RepeatSucc,
+    RepeatLength,
+    RepeatNth,
+    ProductRepeatSucc,
     Suppose,
     Intro,
     Witness,
@@ -386,7 +390,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 38] = [
+    pub const ALL: [Rule; 42] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -418,6 +422,10 @@ impl Rule {
         Rule::NthConsSucc,
         Rule::NthAppendLeft,
         Rule::NthAppendRight,
+        Rule::RepeatSucc,
+        Rule::RepeatLength,
+        Rule::RepeatNth,
+        Rule::ProductRepeatSucc,
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
@@ -465,6 +473,10 @@ impl Rule {
             Rule::NthConsSucc => "nth_cons_succ",
             Rule::NthAppendLeft => "nth_append_left",
             Rule::NthAppendRight => "nth_append_right",
+            Rule::RepeatSucc => "repeat_succ",
+            Rule::RepeatLength => "repeat_length",
+            Rule::RepeatNth => "repeat_nth",
+            Rule::ProductRepeatSucc => "product_repeat_succ",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -523,6 +535,10 @@ impl Rule {
             | Rule::NthConsSucc
             | Rule::NthAppendLeft
             | Rule::NthAppendRight
+            | Rule::RepeatSucc
+            | Rule::RepeatLength
+            | Rule::RepeatNth
+            | Rule::ProductRepeatSucc
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => None,
@@ -564,6 +580,10 @@ impl Rule {
             | Rule::NthConsSucc
             | Rule::NthAppendLeft
             | Rule::NthAppendRight
+            | Rule::RepeatSucc
+            | Rule::RepeatLength
+            | Rule::RepeatNth
+            | Rule::ProductRepeatSucc
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => 0,

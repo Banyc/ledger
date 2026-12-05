@@ -483,6 +483,10 @@ impl Env {
                 self.unfold_term(left)?.boxed(),
                 self.unfold_term(right)?.boxed(),
             ),
+            Term::Repeat(head, count) => Term::Repeat(
+                self.unfold_term(head)?.boxed(),
+                self.unfold_term(count)?.boxed(),
+            ),
         })
     }
 
@@ -674,6 +678,15 @@ fn sort_of_unrecorded(
                 })?;
             Sort::Seq(Box::new(element))
         }
+        Term::Repeat(head, count) => {
+            let element = sort_of(head, scope, env, sorts, recorded)?;
+            let at = sort_of(count, scope, env, sorts, recorded)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Int)
+                .map_err(|_| format!("repeat takes an Int count, and `{count}` is {at}"))?;
+            Sort::Seq(Box::new(element))
+        }
         Term::Comprehend(bind) => {
             let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&set)?;
@@ -854,6 +867,10 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
         Term::Append(left, right) => Term::Append(
             default_term(left, sorts, recorded)?.boxed(),
             default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::Repeat(head, count) => Term::Repeat(
+            default_term(head, sorts, recorded)?.boxed(),
+            default_term(count, sorts, recorded)?.boxed(),
         ),
         terms => terms.clone(),
     })

@@ -1,0 +1,10 @@
+# `repeat_nth` reads `idx in Range(j)` at the count `j` its sequence repeats, and that bound is the
+# whole of the law: below `j + 1` there is one index the `j` copies do not have, so a step whose
+# premise counts one copy too many states a read the sequence does not make. The guard is written
+# unfolded, so this file needs no `def Range`.
+
+lemma One_position_past_the_copies(a : Int, j : Int, idx : Int):
+  given 1: idx in {x in Z: (0 < x || 0 = x) && x < j + 1}
+  prove: nth(repeat(a, j), idx) = a
+  proof:
+    2. nth(repeat(a, j), idx) = a by repeat_nth(1)

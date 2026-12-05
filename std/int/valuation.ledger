@@ -1,8 +1,8 @@
 # Exponents: the valuation a number has at a point, and the count of the positions a sequence reads
-# that point at. `Pow` is total at every integer exponent, so `Valuation` needs no domain guard, and
-# it reads the exponent the way the exponent formula does: `Pow(p, e)` divides `n` and `Pow(p, 1+e)`
-# does not. `Count` is the cardinality of the index set, so it says a sequence reads `p` exactly `c`
-# times.
+# that point at. `Pow` is the product of `k` copies of `a`, so it is total at every integer exponent
+# and `Valuation` needs no domain guard; it reads the exponent the way the exponent formula does:
+# `Pow(p, e)` divides `n` and `Pow(p, 1+e)` does not. `Count` is the cardinality of the index set, so
+# it says a sequence reads `p` exactly `c` times.
 #
 # `Min` and `Max` are the integer least and greatest, so the gcd and lcm corollaries state the
 # exponent of the result as the least and greatest of the two exponents.
@@ -13,19 +13,34 @@ use crate::int::modular::Range;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 
-symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
 symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
 symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
 
-# `Pow`'s recursion: no copies are `1`, and one more copy multiplies by `a` at a non-negative
-# exponent.
+# `Pow` is the product of `k` copies of `a`, so it is defined at every integer exponent: no copies
+# are `1`, and one more copy multiplies by `a` at a non-negative exponent.
+def Pow(a : Int, k : Int) = product(repeat(a, k))
+
 lemma Pow_zero:
   prove: all a in Z: Pow(a, 0) = 1
-  source: lean:Test.Seq.Pow_zero
+  proof:
+    1. all a in Z: Pow(a, 0) = 1 by all_intro
+      2. a in Z by intro
+      3. 1 = 1 by eq_refl
+      end
 
 lemma Pow_succ:
   prove: all a in Z: all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k)
-  source: lean:Test.Seq.Pow_succ
+  proof:
+    1. all a in Z: all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by all_intro
+      2. a in Z by intro
+      3. all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by all_intro
+        4. k in Z by intro
+        5. (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by imply_intro
+          6. 0 < k || 0 = k by suppose
+          7. Pow(a, k + 1) = a * Pow(a, k) by product_repeat_succ(6)
+          end
+        end
+      end
 
 def Valuation(p : Int, n : Int, e : Int) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
 

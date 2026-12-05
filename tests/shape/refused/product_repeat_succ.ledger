@@ -1,0 +1,8 @@
+# `product_repeat_succ` reads a non-negative count as its premise, and that guard is the whole of the
+# law: at `k = -1` one side is the product of `nil` and the other is `a * product(nil)`, so the
+# unguarded equation states `1 = a` for every integer `a`.
+
+lemma The_fold_without_the_guard(a : Int, k : Int):
+  prove: product(repeat(a, k + 1)) = a * product(repeat(a, k))
+  proof:
+    1. product(repeat(a, k + 1)) = a * product(repeat(a, k)) by product_repeat_succ

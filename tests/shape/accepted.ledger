@@ -157,3 +157,32 @@ lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):
   prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
   proof:
     2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)
+
+# The four guarded `repeat` laws read a non-negative count, or an index inside it, as the premise
+# that makes them true: `repeat(a, -1)` is `nil`, so unguarded the successor reads a `cons` off no
+# copies, the length reads `-1`, and the read names an entry the sequence has not got. The product
+# law is the fold of that step, stated on its own because no reduced fact holds the `cons` the
+# composition with `product`'s own step would replace.
+lemma One_more_copy(a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: repeat(a, k + 1) = cons(a, repeat(a, k))
+  proof:
+    2. repeat(a, k + 1) = cons(a, repeat(a, k)) by repeat_succ(1)
+
+lemma As_many_positions_as_copies(a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(repeat(a, k)) = k
+  proof:
+    2. length(repeat(a, k)) = k by repeat_length(1)
+
+lemma Every_position_reads_the_entry(a : Int, j : Int, idx : Int):
+  given 1: idx in Range(j)
+  prove: nth(repeat(a, j), idx) = a
+  proof:
+    2. nth(repeat(a, j), idx) = a by repeat_nth(1)
+
+lemma The_fold_of_one_more_copy(a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: product(repeat(a, k + 1)) = a * product(repeat(a, k))
+  proof:
+    2. product(repeat(a, k + 1)) = a * product(repeat(a, k)) by product_repeat_succ(1)

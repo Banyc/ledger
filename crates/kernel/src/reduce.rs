@@ -1,6 +1,6 @@
-//! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth` and
-//! `append` over `nil`, `cons` and a literal index. A rule builds its instance by substitution, and
-//! a statement is normalized before the rule reads it, so the instance is reduced here to meet it.
+//! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth`,
+//! `append` and `repeat` over `nil`, `cons` and a literal count. A rule builds its instance by
+//! substitution, so the instance is reduced here to meet the statement it should.
 
 use ast::{Atom, Bind, Formula, Term};
 
@@ -49,6 +49,7 @@ pub fn term(given: &Term) -> Term {
         Term::Length(inner) => length(term(inner)),
         Term::Nth(list, index) => nth(term(list), term(index)),
         Term::Append(left, right) => append(term(left), term(right)),
+        Term::Repeat(head, count) => repeat(term(head), term(count)),
     }
 }
 
@@ -115,5 +116,52 @@ fn append(left: Term, right: Term) -> Term {
         Term::Nil => right,
         Term::Cons(head, tail) => Term::Cons(head, append(*tail, right).boxed()),
         other => Term::Append(other.boxed(), right.boxed()),
+    }
+}
+
+/// `repeat(a, n)` is `nil` at a literal `n <= 0` and `cons(a, repeat(a, n - 1))` at a literal
+/// `n > 0`; a symbolic count keeps the operator, because the successor step is false at `k = -1`.
+/// Both arguments are already reduced.
+fn repeat(head: Term, count: Term) -> Term {
+    match count {
+        Term::Int(n) if n <= 0 => Term::Nil,
+        Term::Int(n) => Term::Cons(head.clone().boxed(), repeat(head, Term::Int(n - 1)).boxed()),
+        count => Term::Repeat(head.boxed(), count.boxed()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::Term;
+
+    use super::term;
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn repeated(count: Term) -> Term {
+        Term::Repeat(var("a").boxed(), count.boxed())
+    }
+
+    /// `repeat` reduces at a literal count alone: three copies are the `cons` spine of three, a
+    /// count at most zero is `nil`, and a symbolic count keeps the operator, because the successor
+    /// step is false at `k = -1` where the `cons` spine would be one copy long.
+    #[test]
+    fn repeat_reduces_at_a_literal_count() {
+        assert_eq!(
+            term(&repeated(Term::Int(3))),
+            Term::Cons(
+                var("a").boxed(),
+                Term::Cons(
+                    var("a").boxed(),
+                    Term::Cons(var("a").boxed(), Term::Nil.boxed()).boxed(),
+                )
+                .boxed(),
+            )
+        );
+        assert_eq!(term(&repeated(Term::Int(0))), Term::Nil);
+        assert_eq!(term(&repeated(Term::Int(-1))), Term::Nil);
+        assert_eq!(term(&repeated(var("k"))), repeated(var("k")));
     }
 }

@@ -57,6 +57,7 @@ impl Scalar for Rational {
             | Term::Length(_)
             | Term::Nth(..)
             | Term::Append(..) => None,
+            Term::Repeat(..) => None,
         }
     }
 

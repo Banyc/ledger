@@ -7,6 +7,7 @@ mod equality;
 mod nth;
 mod order;
 mod quantifiers;
+mod repeat;
 mod sequence;
 mod sets;
 mod structure;
@@ -152,6 +153,10 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::NthConsSucc => nth::nth_cons_succ(facts, statement),
         Rule::NthAppendLeft => nth::nth_append_left(facts, statement),
         Rule::NthAppendRight => nth::nth_append_right(facts, statement),
+        Rule::RepeatSucc => repeat::repeat_succ(facts, statement),
+        Rule::RepeatLength => repeat::repeat_length(facts, statement),
+        Rule::RepeatNth => repeat::repeat_nth(facts, statement),
+        Rule::ProductRepeatSucc => repeat::product_repeat_succ(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

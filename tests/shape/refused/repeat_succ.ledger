@@ -1,0 +1,8 @@
+# `repeat_succ` reads a non-negative count as its premise, and that guard is the whole of the law:
+# unguarded it reads a `cons` off `repeat(a, -1)`, which is `nil` — at `k = -1` the equation forces
+# `nil = cons(a, nil)`, so a step that cites the rule with no premise states something it does not.
+
+lemma One_more_copy_without_the_guard(a : Int, k : Int):
+  prove: repeat(a, k + 1) = cons(a, repeat(a, k))
+  proof:
+    1. repeat(a, k + 1) = cons(a, repeat(a, k)) by repeat_succ

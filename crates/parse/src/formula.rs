@@ -187,6 +187,10 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         let (left, right) = pair(input)?;
         return Ok(Term::Append(left.boxed(), right.boxed()));
     }
+    if keyword(input, "repeat").is_ok() {
+        let (head, count) = pair(input)?;
+        return Ok(Term::Repeat(head.boxed(), count.boxed()));
+    }
     if keyword(input, "Seq").is_ok() {
         return Ok(Term::Seq(Box::new(sort_name(input)?)));
     }

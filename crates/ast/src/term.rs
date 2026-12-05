@@ -123,6 +123,7 @@ pub enum Term {
     Length(Box<Term>),
     Nth(Box<Term>, Box<Term>),
     Append(Box<Term>, Box<Term>),
+    Repeat(Box<Term>, Box<Term>),
 }
 
 impl Term {
@@ -193,6 +194,10 @@ impl Term {
                 left.rename(name, to).boxed(),
                 right.rename(name, to).boxed(),
             ),
+            Term::Repeat(head, count) => Term::Repeat(
+                head.rename(name, to).boxed(),
+                count.rename(name, to).boxed(),
+            ),
         }
     }
 }
@@ -241,6 +246,7 @@ impl Term {
             Term::Length(inner) => format!("length({})", inner.text()),
             Term::Nth(list, index) => format!("nth({}, {})", list.text(), index.text()),
             Term::Append(left, right) => format!("append({}, {})", left.text(), right.text()),
+            Term::Repeat(head, count) => format!("repeat({}, {})", head.text(), count.text()),
         }
     }
 }
@@ -282,6 +288,7 @@ fn binary(term: &Term) -> String {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..)
+        | Term::Repeat(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -315,6 +322,7 @@ fn atom(term: &Term) -> String {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..)
+        | Term::Repeat(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

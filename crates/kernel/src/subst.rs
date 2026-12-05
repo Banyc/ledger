@@ -44,6 +44,10 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
             collect_term(head, free);
             collect_term(tail, free);
         }
+        Term::Repeat(head, count) => {
+            collect_term(head, free);
+            collect_term(count, free);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free),
     }
 }
@@ -305,6 +309,10 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(left, hole, to, fresh).boxed(),
             subst_term(right, hole, to, fresh).boxed(),
         ),
+        Term::Repeat(head, count) => Term::Repeat(
+            subst_term(head, hole, to, fresh).boxed(),
+            subst_term(count, hole, to, fresh).boxed(),
+        ),
     }
 }
 
@@ -529,6 +537,10 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Repeat(head, count) => Term::Repeat(
+            walk_predicate_term(head, name, body, fresh).boxed(),
+            walk_predicate_term(count, name, body, fresh).boxed(),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
         }
@@ -660,6 +672,10 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Repeat(head, count) => Term::Repeat(
+            replace_in_term(head, from, to, fresh).boxed(),
+            replace_in_term(count, from, to, fresh).boxed(),
+        ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
@@ -767,6 +783,10 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(head, names);
             mention_term(tail, names);
         }
+        Term::Repeat(head, count) => {
+            mention_term(head, names);
+            mention_term(count, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -790,6 +810,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             mentions_term(head, name) || mentions_term(tail, name)
         }
+        Term::Repeat(head, count) => mentions_term(head, name) || mentions_term(count, name),
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
         | Term::Nil
@@ -915,6 +936,10 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Repeat(head, count) => Term::Repeat(
+            walk_atom_term(head, name, body, fresh).boxed(),
+            walk_atom_term(count, name, body, fresh).boxed(),
+        ),
         Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Seq(_)

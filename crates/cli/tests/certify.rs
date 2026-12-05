@@ -1074,7 +1074,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 18] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1102,7 +1102,27 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 18] = [
     ),
     ("power_set_in", "every member of the subset", Layer::Lean),
     ("power_set_out", "every member of the subset", Layer::Lean),
+    (
+        "product_repeat_succ",
+        "product_repeat_succ needs a reference",
+        Layer::Emitter,
+    ),
     ("rat_arith", "rat_arith does not decide", Layer::Lean),
+    (
+        "repeat_length",
+        "repeat_length reads `0 < k || 0 = k` as its premise",
+        Layer::Lean,
+    ),
+    (
+        "repeat_nth",
+        "repeat_nth's premise guards `idx` below `j + 1`",
+        Layer::Lean,
+    ),
+    (
+        "repeat_succ",
+        "repeat_succ needs a reference",
+        Layer::Emitter,
+    ),
     ("ring", "ring does not decide", Layer::Lean),
     ("seq_induction", "the step's hypothesis", Layer::Lean),
     ("set_ext", "the equality of the two sets", Layer::Lean),

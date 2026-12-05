@@ -121,11 +121,12 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `length(xs)` | `xs : Seq T` | `Int` |
 | `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
+| `repeat(a, k)` | `a : T` and `k : Int` | `Seq T`, total: `nil` at a count at most zero |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
-`length`, `product`, `append` and `nth` reduce, and each reduction is the defining equation of a
-primitive rather than an axiom, so no proof may assume it:
+`length`, `product`, `append`, `nth` and `repeat` reduce, and each reduction is the defining
+equation of a primitive rather than an axiom, so no proof may assume it:
 
 | term | reduces to |
 | --- | --- |
@@ -138,6 +139,8 @@ primitive rather than an axiom, so no proof may assume it:
 | `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence |
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
+| `repeat(a, 0)`, `repeat(a, n)` at a literal `n < 0` | `nil` |
+| `repeat(a, n)` | `cons(a, repeat(a, n - 1))`, for a literal `n > 0` |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a literal nonnegative
 index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort.
@@ -154,8 +157,16 @@ is symbolic, and the unconditional successor law is false at `k = -1`, where it 
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
 reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
 sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; a symbolic index
-reaches the element through one of the three guarded rules of §2.4, each of which carries the range
-premise that makes its equation true and is emitted as the pin's `List` recursion of the same name.
+reaches the element through one of the three guarded `nth` rules of §2.4, each of which carries the
+range premise that makes its equation true and is emitted as the pin's `List` recursion of the same
+name.
+
+`repeat` is a sequence built from its count: it is `nil` at every count at most zero, so `nth` and
+`length` stay total, and `cons` at a literal positive count. Its symbolic successor is the guarded
+law `repeat_succ` of §2.4 rather than a reduction, because the step is false at `k = -1`: there
+`repeat(a, 0)` is `nil`, and the unconditional equation would make it `cons(a, nil)`. The same guard
+bounds the length law `repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`;
+`repeat` is `List.replicate k.toNat a` in the pin, and the emitted term is that `List` recursion.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -214,7 +225,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Thirty-eight rules, and each one either reads statements or replays a nested proof.
+Forty-two rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -243,6 +254,10 @@ here because a line cites it the same way it cites a rule.
 | `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
 | `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
 | `nth_append_right` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
+| `repeat_succ` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
+| `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
+| `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
+| `product_repeat_succ` | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -308,6 +323,9 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, its one free variable, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
+| `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
+| `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
+| `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -352,7 +370,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 38.
+declaration kind and not a rule, so the rule count stays 42.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -453,14 +471,16 @@ partition and `Coset_order` as the block size.
 
 #### Exponents
 
-`std/int/valuation.ledger` declares the three symbols the exponent formulas read, each backed by the
-pin: `symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow`, `Min` from `Test.Seq.imin`, and `Max`
-from `Test.Seq.imax`. `Pow` is total at every integer exponent — `a ^ k` at `k >= 0` and `1` below
-it — so `Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a
-sequence's occurrences of `p` through `Card`. `Pow_zero` and `Pow_succ` are the symbol's recursion:
-`Pow(a, 0) = 1`, and `Pow(a, k + 1) = a * Pow(a, k)` at a non-negative `k`. Both are stated over
-integers and integer arithmetic alone, and neither names a group. The pin's `pow`, `imin` and `imax`
-are definitions, so no ledger `axiom` is added; `Exponent_formula` in `std/int/factorization.ledger` is the
+`std/int/valuation.ledger` declares the two symbols the exponent formulas read, each backed by the
+pin: `symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin`, and `Max` from `Test.Seq.imax`. It
+defines `Pow(a, k) = product(repeat(a, k))`: `k` copies of `a`, multiplied. `Pow` is total at every
+integer exponent — `repeat(a, k)` is `nil` at a count at most zero, and `product(nil)` is `1` — so
+`Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a sequence's
+occurrences of `p` through `Card`. `Pow_zero` and `Pow_succ` are ledger proofs, not a symbol's
+recursion: `Pow(a, 0) = 1` reduces, and `Pow(a, k + 1) = a * Pow(a, k)` is the guarded rule
+`product_repeat_succ` at a non-negative `k`. Both are stated over integers and integer arithmetic
+alone, and neither names a group. The pin's `imin` and `imax` are definitions, so no ledger `axiom`
+is added; `Exponent_formula` in `std/int/factorization.ledger` is the
 finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
 `Min`/`Max` corollaries.
 

@@ -15,7 +15,7 @@ use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
     SourceLines, arith, blocks, connectives, equality, line, lines_at, marker, nth, quantifiers,
-    sets,
+    repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -908,6 +908,36 @@ impl Walk<'_> {
                     &nth::nth_append_right(&first, &second, &index, &held),
                 )
             }
+            Rule::RepeatSucc => {
+                let (head, count) = self.repeated(number, Rule::RepeatSucc)?;
+                let head = self.term_text(number, &head)?;
+                let count = self.term_text(number, &count)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::repeat_succ(&head, &count, &held))
+            }
+            Rule::RepeatLength => {
+                let (head, count) = self.repeated(number, Rule::RepeatLength)?;
+                let head = self.term_text(number, &head)?;
+                let count = self.term_text(number, &count)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::repeat_length(&head, &count, &held))
+            }
+            Rule::RepeatNth => {
+                let (head, count) = self.repeated(number, Rule::RepeatNth)?;
+                let index = self.read_index(number)?;
+                let head = self.term_text(number, &head)?;
+                let count = self.term_text(number, &count)?;
+                let index = self.term_text(number, &index)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::repeat_nth(&head, &count, &index, &held))
+            }
+            Rule::ProductRepeatSucc => {
+                let (head, count) = self.repeated(number, Rule::ProductRepeatSucc)?;
+                let head = self.term_text(number, &head)?;
+                let count = self.term_text(number, &count)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::product_repeat_succ(&head, &count, &held))
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
@@ -1196,6 +1226,82 @@ impl Walk<'_> {
         Ok(((**first).clone(), (**second).clone(), index))
     }
 
+    /// The repeated entry and the count `k` of `repeat(a, k + 1) = cons(a, repeat(a, k))`,
+    /// `length(repeat(a, k)) = k`, and `nth(repeat(a, j), i) = a`: the summand the successor law
+    /// adds one to, and the law's own count otherwise.
+    fn repeated(&self, number: u32, rule: Rule) -> Result<(Term, Term), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            let shape = match rule {
+                Rule::RepeatSucc => "repeat(a, k + 1) = cons(a, repeat(a, k))",
+                Rule::RepeatLength => "length(repeat(a, k)) = k",
+                Rule::ProductRepeatSucc => "product(repeat(a, k + 1)) = a * product(repeat(a, k))",
+                _ => "nth(repeat(a, j), i) = a",
+            };
+            format!("{rule} concludes `{shape}`, and step {number} states `{statement}`")
+        };
+        let Formula::Atom(Atom::Eq(left, _)) = statement else {
+            return Err(refused());
+        };
+        match (rule, left) {
+            (Rule::RepeatSucc, Term::Repeat(head, count)) => {
+                let Term::Add(step, one) = &**count else {
+                    return Err(refused());
+                };
+                if **one != Term::Int(1) {
+                    return Err(refused());
+                }
+                Ok(((**head).clone(), (**step).clone()))
+            }
+            (Rule::RepeatLength, Term::Length(inner)) => {
+                let Term::Repeat(head, count) = &**inner else {
+                    return Err(refused());
+                };
+                Ok(((**head).clone(), (**count).clone()))
+            }
+            (Rule::RepeatNth, Term::Nth(list, _)) => {
+                let Term::Repeat(head, count) = &**list else {
+                    return Err(refused());
+                };
+                Ok(((**head).clone(), (**count).clone()))
+            }
+            (Rule::ProductRepeatSucc, Term::Product(inner)) => {
+                let Term::Repeat(head, count) = &**inner else {
+                    return Err(refused());
+                };
+                let Term::Add(step, one) = &**count else {
+                    return Err(refused());
+                };
+                if **one != Term::Int(1) {
+                    return Err(refused());
+                }
+                Ok(((**head).clone(), (**step).clone()))
+            }
+            _ => Err(refused()),
+        }
+    }
+
+    /// The index of `nth(repeat(a, j), i) = a`.
+    fn read_index(&self, number: u32) -> Result<Term, String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "repeat_nth concludes `nth(repeat(a, j), i) = a`, and step {number} states \
+                 `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(left, _)) = statement else {
+            return Err(refused());
+        };
+        let Term::Nth(list, index) = left else {
+            return Err(refused());
+        };
+        let Term::Repeat(..) = &**list else {
+            return Err(refused());
+        };
+        Ok((**index).clone())
+    }
+
     fn statement(&self, number: u32) -> Result<&Formula, String> {
         self.statements
             .get(&number)
@@ -1461,7 +1567,8 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         ast::Term::Power(inner) => walk_term(inner, visit),
         ast::Term::Cons(head, tail)
         | ast::Term::Nth(head, tail)
-        | ast::Term::Append(head, tail) => {
+        | ast::Term::Append(head, tail)
+        | ast::Term::Repeat(head, tail) => {
             walk_term(head, visit);
             walk_term(tail, visit);
         }

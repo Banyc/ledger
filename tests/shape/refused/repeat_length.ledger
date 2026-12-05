@@ -1,0 +1,9 @@
+# `repeat_length` reads `0 < k || 0 = k` as its premise, and the disjunction is the whole of the law:
+# at `k = -1` the sequence is `nil` and its length is `0`, so `length(repeat(a, -1)) = -1` is false.
+# A step whose premise is the positive half alone states the law at the count it does not cover.
+
+lemma As_many_positions_as_copies_from_one_side(a : Int, k : Int):
+  given 1: 0 < k
+  prove: length(repeat(a, k)) = k
+  proof:
+    2. length(repeat(a, k)) = k by repeat_length(1)
