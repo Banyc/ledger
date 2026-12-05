@@ -5,6 +5,7 @@ mod arith;
 mod blocks;
 mod connectives;
 mod equality;
+mod fold;
 mod nth;
 mod quantifiers;
 mod repeat;

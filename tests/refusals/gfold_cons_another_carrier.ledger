@@ -1,0 +1,9 @@
+# `gfold_cons` reads a product inside the carrier the fold names, and a product in another carrier
+# states nothing about that fold: the two carriers would pin one fold to two values, which is why the
+# carrier is an argument of the term.
+
+lemma A_product_in_another_carrier(A : Set Set Int, B : Set Set Int, O : Set Seq (Set Int), e : Set Int, x : Set Int, xs : Seq (Set Int)):
+  given 1: some z in B: [gfold(A, O, e, xs), x, z] in O
+  prove: [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A
+  proof:
+    2. [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A by gfold_cons(1)

@@ -22,3 +22,9 @@ pub(super) fn product_repeat_succ(head: &str, count: &str, guard: &str) -> Vec<S
         "exact Test.Seq.Product_repeat_succ {head} {count} {guard}"
     )]
 }
+
+pub(super) fn repeat_nonpos(head: &str, count: &str, guard: &str) -> Vec<String> {
+    vec![format!(
+        "exact Test.Seq.Repeat_nonpos {head} {count} {guard}"
+    )]
+}

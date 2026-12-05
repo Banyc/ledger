@@ -698,6 +698,12 @@ impl Checker {
                 self.read_term(rule, declared, head, scope)?;
                 self.read_term(rule, declared, count, scope)
             }
+            Term::Gfold(carrier, op, identity, sequence) => {
+                self.read_term(rule, declared, carrier, scope)?;
+                self.read_term(rule, declared, op, scope)?;
+                self.read_term(rule, declared, identity, scope)?;
+                self.read_term(rule, declared, sequence, scope)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(rule, declared, inner, scope)
             }
@@ -1138,6 +1144,12 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         Term::Repeat(head, count) => {
             walk_term(head, env, found);
             walk_term(count, env, found);
+        }
+        Term::Gfold(carrier, op, identity, sequence) => {
+            walk_term(carrier, env, found);
+            walk_term(op, env, found);
+            walk_term(identity, env, found);
+            walk_term(sequence, env, found);
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, found),
         Term::Var(_)

@@ -1,0 +1,9 @@
+# `gfold_cons` reads a product the carrier holds as its premise, and that premise is the whole of the
+# law: the fold's value at a `cons` is a value the operation produced, so without one the fold names
+# nothing the triple can be read off. The step below states the triple with no product in hand, and
+# the rule refuses it for want of the fact.
+
+lemma A_step_with_no_product(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, x : Set Int, xs : Seq (Set Int)):
+  prove: [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A
+  proof:
+    1. [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A by gfold_cons

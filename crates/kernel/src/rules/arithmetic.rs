@@ -106,7 +106,7 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) => None,
+        Term::Repeat(..) | Term::Gfold(..) => None,
     }
 }
 
@@ -145,7 +145,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) => None,
+        Term::Repeat(..) | Term::Gfold(..) => None,
     }
 }
 
@@ -224,7 +224,7 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) => None,
+        Term::Repeat(..) | Term::Gfold(..) => None,
     }
 }
 
@@ -273,6 +273,6 @@ fn has_unit(term: &Term) -> bool {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => false,
-        Term::Repeat(..) => false,
+        Term::Repeat(..) | Term::Gfold(..) => false,
     }
 }

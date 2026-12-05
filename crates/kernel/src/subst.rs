@@ -48,6 +48,12 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
             collect_term(head, free);
             collect_term(count, free);
         }
+        Term::Gfold(carrier, op, identity, sequence) => {
+            collect_term(carrier, free);
+            collect_term(op, free);
+            collect_term(identity, free);
+            collect_term(sequence, free);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free),
     }
 }
@@ -313,6 +319,12 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(head, hole, to, fresh).boxed(),
             subst_term(count, hole, to, fresh).boxed(),
         ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            subst_term(carrier, hole, to, fresh).boxed(),
+            subst_term(op, hole, to, fresh).boxed(),
+            subst_term(identity, hole, to, fresh).boxed(),
+            subst_term(sequence, hole, to, fresh).boxed(),
+        ),
     }
 }
 
@@ -541,6 +553,12 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             walk_predicate_term(head, name, body, fresh).boxed(),
             walk_predicate_term(count, name, body, fresh).boxed(),
         ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            walk_predicate_term(carrier, name, body, fresh).boxed(),
+            walk_predicate_term(op, name, body, fresh).boxed(),
+            walk_predicate_term(identity, name, body, fresh).boxed(),
+            walk_predicate_term(sequence, name, body, fresh).boxed(),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
         }
@@ -676,6 +694,12 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(head, from, to, fresh).boxed(),
             replace_in_term(count, from, to, fresh).boxed(),
         ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            replace_in_term(carrier, from, to, fresh).boxed(),
+            replace_in_term(op, from, to, fresh).boxed(),
+            replace_in_term(identity, from, to, fresh).boxed(),
+            replace_in_term(sequence, from, to, fresh).boxed(),
+        ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
@@ -787,6 +811,12 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(head, names);
             mention_term(count, names);
         }
+        Term::Gfold(carrier, op, identity, sequence) => {
+            mention_term(carrier, names);
+            mention_term(op, names);
+            mention_term(identity, names);
+            mention_term(sequence, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -811,6 +841,12 @@ fn mentions_term(term: &Term, name: &str) -> bool {
             mentions_term(head, name) || mentions_term(tail, name)
         }
         Term::Repeat(head, count) => mentions_term(head, name) || mentions_term(count, name),
+        Term::Gfold(carrier, op, identity, sequence) => {
+            mentions_term(carrier, name)
+                || mentions_term(op, name)
+                || mentions_term(identity, name)
+                || mentions_term(sequence, name)
+        }
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
         | Term::Nil
@@ -939,6 +975,12 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
         Term::Repeat(head, count) => Term::Repeat(
             walk_atom_term(head, name, body, fresh).boxed(),
             walk_atom_term(count, name, body, fresh).boxed(),
+        ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            walk_atom_term(carrier, name, body, fresh).boxed(),
+            walk_atom_term(op, name, body, fresh).boxed(),
+            walk_atom_term(identity, name, body, fresh).boxed(),
+            walk_atom_term(sequence, name, body, fresh).boxed(),
         ),
         Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),

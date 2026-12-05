@@ -144,6 +144,10 @@ fn each_refusal_names_its_reason() {
              `nth(cons(t, xs), k + 1) = nth(ys, k)`",
         ),
         (
+            "gfold_cons_another_carrier",
+            "gfold_cons reads `some z in A:",
+        ),
+        (
             "induction_element_set",
             "seq_induction's step ranges `a` over the set constant of Set<Int>, and this line states `a \
              in {C in power_set(Z): C = C}`",

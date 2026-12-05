@@ -487,6 +487,12 @@ impl Env {
                 self.unfold_term(head)?.boxed(),
                 self.unfold_term(count)?.boxed(),
             ),
+            Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+                self.unfold_term(carrier)?.boxed(),
+                self.unfold_term(op)?.boxed(),
+                self.unfold_term(identity)?.boxed(),
+                self.unfold_term(sequence)?.boxed(),
+            ),
         })
     }
 
@@ -687,6 +693,30 @@ fn sort_of_unrecorded(
                 .map_err(|_| format!("repeat takes an Int count, and `{count}` is {at}"))?;
             Sort::Seq(Box::new(element))
         }
+        Term::Gfold(carrier, op, identity, sequence) => {
+            let element = sequence_element(sequence, scope, env, sorts, recorded)?;
+            let at = sort_of(carrier, scope, env, sorts, recorded)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Set(Box::new(element.clone())))
+                .map_err(|_| format!("gfold folds inside a carrier, and `{carrier}` is {at}"))?;
+            let at = sort_of(op, scope, env, sorts, recorded)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(
+                    &at,
+                    &Sort::Set(Box::new(Sort::Seq(Box::new(element.clone())))),
+                )
+                .map_err(|_| {
+                    format!("gfold folds an operation on sequences, and `{op}` is {at}")
+                })?;
+            let at = sort_of(identity, scope, env, sorts, recorded)?;
+            let at = sorts.find(&at);
+            sorts.unify(&at, &element).map_err(|_| {
+                format!("gfold takes an identity of the folded sort, and `{identity}` is {at}")
+            })?;
+            element
+        }
         Term::Comprehend(bind) => {
             let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
             let element = sorts.as_set(&set)?;
@@ -871,6 +901,12 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
         Term::Repeat(head, count) => Term::Repeat(
             default_term(head, sorts, recorded)?.boxed(),
             default_term(count, sorts, recorded)?.boxed(),
+        ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            default_term(carrier, sorts, recorded)?.boxed(),
+            default_term(op, sorts, recorded)?.boxed(),
+            default_term(identity, sorts, recorded)?.boxed(),
+            default_term(sequence, sorts, recorded)?.boxed(),
         ),
         terms => terms.clone(),
     })

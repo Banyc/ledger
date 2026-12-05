@@ -1074,7 +1074,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 25] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1084,6 +1084,12 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
         "eq_subst",
         "the statement with the equal term replaced",
         Layer::Emitter,
+    ),
+    ("gfold_cons", "gfold_cons needs a reference", Layer::Emitter),
+    (
+        "gfold_equal",
+        "gfold_equal reads an equality of the folds' sequences",
+        Layer::Lean,
     ),
     (
         "nth_append_left",
@@ -1116,6 +1122,11 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
     (
         "repeat_nth",
         "repeat_nth's premise guards `idx` below `j + 1`",
+        Layer::Lean,
+    ),
+    (
+        "repeat_nonpos",
+        "repeat_nonpos reads `!(0 < k)` as its premise",
         Layer::Lean,
     ),
     (

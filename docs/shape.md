@@ -122,11 +122,12 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `repeat(a, k)` | `a : T` and `k : Int` | `Seq T`, total: `nil` at a count at most zero |
+| `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
-`length`, `product`, `append`, `nth` and `repeat` reduce, and each reduction is the defining
-equation of a primitive rather than an axiom, so no proof may assume it:
+`length`, `product`, `append`, `nth`, `repeat` and `gfold` reduce, and each reduction is the
+defining equation of a primitive rather than an axiom, so no proof may assume it:
 
 | term | reduces to |
 | --- | --- |
@@ -140,6 +141,7 @@ equation of a primitive rather than an axiom, so no proof may assume it:
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
 | `repeat(a, n)` | `nil`, for a literal `n` at most `0` |
+| `gfold(A, O, e, nil)` | `e` |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
@@ -166,8 +168,23 @@ name.
 term as deep as the count. Its successor is the guarded law `repeat_succ` of §2.4 rather than a
 reduction, because the step is false at `k = -1`: there `repeat(a, 0)` is `nil`, and the
 unconditional equation would make it `cons(a, nil)`. The same guard bounds the length law
-`repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`; `repeat` is
-`List.replicate k.toNat a` in the pin, and the emitted term is that `List` recursion.
+`repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`; the law
+`repeat_nonpos` states the reduction at a literal count at a symbolic one, which is what makes
+a non-positive count read `nil`. `repeat` is `List.replicate k.toNat a` in the pin, and the emitted
+term is that `List` recursion.
+
+`gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
+the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
+produced. The step is a rule and not a reduction, because the value at a `cons` is *chosen* from the
+triples whose result lies in `A` and a rewrite cannot name it: `gfold_cons` of §2.4 states the triple
+that value forms with the fold at the tail, and only under the premise that `A` holds such a product.
+The carrier is a parameter for the same reason: the premise names a member of `A`, so a term that
+did not carry `A` could be pinned by two carriers at once and `PowG_succ_eq` would state that two
+products are one. Without the premise the fold at the `cons` is the term alone, and no rule reaches
+it. `gfold_equal` states that the fold reads its four arguments and nothing else, so a sequence
+written two ways folds to one value; it says nothing about a product, and it identifies the folds at
+two sequences only where an equality gives them. `PowG` is a definition over it in
+`std/algebra/power.ledger`: `PowG(A, O, e, g, k)` is `gfold(A, O, e, repeat(g, k))`.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -226,7 +243,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Forty-two rules, and each one either reads statements or replays a nested proof.
+Forty-five rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -258,7 +275,10 @@ here because a line cites it the same way it cites a rule.
 | `repeat_succ` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
 | `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
 | `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
+| `repeat_nonpos` | `!(0 < k)` | `repeat(a, k) = nil` |
 | `product_repeat_succ` | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
+| `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -327,6 +347,9 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
 | `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
+| `repeat_nonpos` | the count `k` the equation repeats and the premise `!(0 < k)` | `repeat(a, k)` is `nil` at every count at most zero, which is the reduction's own fact at a literal count; a positive count opens a copy and is not `nil`, so the negation is the whole of the hypothesis |
+| `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
+| `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -371,7 +394,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 42.
+declaration kind and not a rule, so the rule count stays 45.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -487,21 +510,22 @@ finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm
 
 #### Group powers
 
-`std/algebra/power.ledger` declares one more structural symbol, backed by the pin:
-`symbol PowG : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Set Int from:
-lean:Test.Seq.powG`. `PowG(A, O, e, g, k)` is the left-associated product of `k` copies of `g`
-under `O`, read inside the carrier `A`, and `e` at `k <= 0`. The carrier is the first argument
-because the step is `Classical.choose` over the triples whose result lies in `A`: an unbounded
-choice pins no member, so no membership law could be read back and no group statement reached. The
-five `source:` clauses are that recursion and nothing else — `PowG_zero`, `PowG_nonpos`,
-`PowG_succ_eq`, `PowG_exp` and `PowG_succ_mem_op` — and none names a group, a subgroup, a coset or a
-divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved here: `Op_total` names the
-unique product inside `A` and the step law reads it back, so a group step is a ledger theorem and
-not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence `[g^0, ..., g^(k-1)]`, backed by
-`List.ofFn`: `PowSeq_length` and `PowSeq_nth` are its length and `nth` laws, and both mention list
-construction and `nth` alone. `PowG_in_A` places every non-negative power in the carrier,
-`PowG_add` is `g^k * g^j = g^(k+j)`, and `PowG_mul` carries `g^d = e` to `g^(d*q) = e`; each is
-proved here, over the group's associativity and totality, so no Lean import states a group fact.
+`std/algebra/power.ledger` defines the group power over the kernel's fold:
+`def PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`. `PowG(A, O, e, g, k)` is the
+left-associated product of `k` copies of `g` under `O`, read inside the carrier `A`, and `e` at
+`k <= 0`. The carrier is the first argument of the fold because the step names a product inside
+`A`: an unbounded choice pins no member, so no membership law could be read back and no group
+statement reached. The five laws are ledger proofs and cite no Lean theorem: `PowG_zero` reduces,
+`PowG_nonpos` reads `repeat_nonpos` and then `gfold_equal`, and `PowG_succ_eq`,
+`PowG_succ_mem_op` and `PowG_exp` are `gfold_cons`, `repeat_succ` and one substitution. None names a
+group, a subgroup, a coset or a divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved
+here: `Op_total` names the unique product inside `A` and the step law reads it back, so a group step
+is a ledger theorem and not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence
+`[g^0, ..., g^(k-1)]`, backed by `List.ofFn`: `PowSeq_length` and `PowSeq_nth` are its length and
+`nth` laws, and both mention list construction and `nth` alone. `PowG_in_A` places every
+non-negative power in the carrier, `PowG_add` is `g^k * g^j = g^(k+j)`, and `PowG_mul` carries
+`g^d = e` to `g^(d*q) = e`; each is proved here, over the group's associativity and totality, so no
+Lean import states a group fact.
 
 `Order_of_element(A, O, e, g, m)` is the predicate the layer states: `m` positive, `m` copies of
 `g` the identity, and no smaller positive exponent one. `PowG_pigeonhole` reads `Pigeonhole` at the

@@ -50,6 +50,9 @@ pub fn term(given: &Term) -> Term {
         Term::Nth(list, index) => nth(term(list), term(index)),
         Term::Append(left, right) => append(term(left), term(right)),
         Term::Repeat(head, count) => repeat(term(head), term(count)),
+        Term::Gfold(carrier, op, identity, sequence) => {
+            gfold(term(carrier), term(op), term(identity), term(sequence))
+        }
     }
 }
 
@@ -126,6 +129,21 @@ fn repeat(head: Term, count: Term) -> Term {
     match count {
         Term::Int(n) if n <= 0 => Term::Nil,
         count => Term::Repeat(head.boxed(), count.boxed()),
+    }
+}
+
+/// `gfold(A, O, e, nil)` is `e`, and every other sequence keeps the operator: its value at a `cons`
+/// is the product the operation names, which is the guarded `gfold_cons`'s to state, since the
+/// choice needs a product in the carrier that this pass cannot name.
+fn gfold(carrier: Term, op: Term, identity: Term, sequence: Term) -> Term {
+    match sequence {
+        Term::Nil => identity,
+        sequence => Term::Gfold(
+            carrier.boxed(),
+            op.boxed(),
+            identity.boxed(),
+            sequence.boxed(),
+        ),
     }
 }
 

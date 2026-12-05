@@ -186,3 +186,27 @@ lemma The_fold_of_one_more_copy(a : Int, k : Int):
   prove: product(repeat(a, k + 1)) = a * product(repeat(a, k))
   proof:
     2. product(repeat(a, k + 1)) = a * product(repeat(a, k)) by product_repeat_succ(1)
+
+# The guarded fold. Its step states the triple the fold's value at a `cons` forms with the fold at
+# the tail, and only where the carrier holds that product; `gfold_equal` states that the fold reads
+# its sequence alone, which is the law a count at most zero needs. Both are stated over the unfolded
+# membership, because a shape fixture is a file of its own.
+lemma The_step_of_a_fold(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, x : Set Int, xs : Seq (Set Int)):
+  given 1: some z in A: [gfold(A, O, e, xs), x, z] in O
+  prove: [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A
+  proof:
+    2. [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A by gfold_cons(1)
+
+lemma A_fold_reads_its_sequence(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: xs = ys
+  prove: gfold(A, O, e, xs) = gfold(A, O, e, ys)
+  proof:
+    2. gfold(A, O, e, xs) = gfold(A, O, e, ys) by gfold_equal(1)
+
+# A count at most zero repeats no entry, which is the reduction at a literal count stated at a
+# symbolic one: without it the fold of `repeat(a, k)` cannot reach the empty sequence.
+lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
+  given 1: !(0 < k)
+  prove: repeat(a, k) = nil
+  proof:
+    2. repeat(a, k) = nil by repeat_nonpos(1)

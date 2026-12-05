@@ -14,8 +14,8 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
-    SourceLines, arith, blocks, connectives, equality, line, lines_at, marker, nth, quantifiers,
-    repeat, sets,
+    SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
+    quantifiers, repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -816,11 +816,17 @@ impl Walk<'_> {
                     return Err(format!("eq_subst needs an equality, not `{equality}`"));
                 };
                 let mut fresh = Fresh::default();
-                if replace_term(&subject, left, right, &mut fresh) == statement {
+                let forwards = self
+                    .env
+                    .normalize(&replace_term(&subject, left, right, &mut fresh))?;
+                if forwards == statement {
                     lines_at(depth, &equality::eq_subst_forward(&held, &content))
                 } else {
                     let mut fresh = Fresh::default();
-                    if replace_term(&subject, right, left, &mut fresh) == statement {
+                    let backwards = self
+                        .env
+                        .normalize(&replace_term(&subject, right, left, &mut fresh))?;
+                    if backwards == statement {
                         lines_at(depth, &equality::eq_subst_back(&held, &content))
                     } else {
                         return Err(format!(
@@ -930,6 +936,39 @@ impl Walk<'_> {
                 let index = self.cited_term(number, &index)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::repeat_nth(&head, &count, &index, &held))
+            }
+            Rule::RepeatNonpos => {
+                let (head, count) = self.repeated(number, Rule::RepeatNonpos)?;
+                let head = self.cited_term(number, &head)?;
+                let count = self.cited_term(number, &count)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::repeat_nonpos(&head, &count, &held))
+            }
+            Rule::GfoldCons => {
+                let (carrier, op, identity, sequence, head) = self.folded_cons(number)?;
+                let carrier = self.cited_term(number, &carrier)?;
+                let op = self.cited_term(number, &op)?;
+                let identity = self.cited_term(number, &identity)?;
+                let sequence = self.cited_term(number, &sequence)?;
+                let head = self.cited_term(number, &head)?;
+                let held = self.name(refs, 0)?;
+                lines_at(
+                    depth,
+                    &fold::gfold_cons(&carrier, &op, &identity, &sequence, &head, &held),
+                )
+            }
+            Rule::GfoldEqual => {
+                let (carrier, op, identity, from, to) = self.folded_equal(number)?;
+                let carrier = self.cited_term(number, &carrier)?;
+                let op = self.cited_term(number, &op)?;
+                let identity = self.cited_term(number, &identity)?;
+                let from = self.cited_term(number, &from)?;
+                let to = self.cited_term(number, &to)?;
+                let held = self.name(refs, 0)?;
+                lines_at(
+                    depth,
+                    &fold::gfold_equal(&carrier, &op, &identity, &from, &to, &held),
+                )
             }
             Rule::ProductRepeatSucc => {
                 let (head, count) = self.repeated(number, Rule::ProductRepeatSucc)?;
@@ -1244,6 +1283,7 @@ impl Walk<'_> {
                 Rule::RepeatSucc => "repeat(a, k + 1) = cons(a, repeat(a, k))",
                 Rule::RepeatLength => "length(repeat(a, k)) = k",
                 Rule::ProductRepeatSucc => "product(repeat(a, k + 1)) = a * product(repeat(a, k))",
+                Rule::RepeatNonpos => "repeat(a, k) = nil",
                 _ => "nth(repeat(a, j), i) = a",
             };
             format!("{rule} concludes `{shape}`, and step {number} states `{statement}`")
@@ -1285,8 +1325,85 @@ impl Walk<'_> {
                 }
                 Ok(((**head).clone(), (**step).clone()))
             }
+            (Rule::RepeatNonpos, Term::Repeat(head, count)) => {
+                Ok(((**head).clone(), (**count).clone()))
+            }
             _ => Err(refused()),
         }
+    }
+
+    /// The carrier, the operation, the identity, the sequence and the entry of a `gfold_cons` step.
+    fn folded_cons(&self, number: u32) -> Result<(Term, Term, Term, Term, Term), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "gfold_cons concludes `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, \
+                 xs))) && gfold(A, O, e, cons(x, xs)) in A`, and step {number} states `{statement}`"
+            )
+        };
+        let Formula::And(triple, membership) = statement else {
+            return Err(refused());
+        };
+        let Formula::Atom(Atom::In(held, _)) = triple.as_ref() else {
+            return Err(refused());
+        };
+        let (_, head, value) = folded_triple(held).ok_or_else(refused)?;
+        let Formula::Atom(Atom::In(member, _)) = membership.as_ref() else {
+            return Err(refused());
+        };
+        if member != value {
+            return Err(refused());
+        }
+        let Term::Gfold(carrier, op, identity, sequence) = value else {
+            return Err(refused());
+        };
+        let Term::Cons(entry, tail) = sequence.as_ref() else {
+            return Err(refused());
+        };
+        if entry.as_ref() != head {
+            return Err(refused());
+        }
+        Ok((
+            carrier.as_ref().clone(),
+            op.as_ref().clone(),
+            identity.as_ref().clone(),
+            tail.as_ref().clone(),
+            head.clone(),
+        ))
+    }
+
+    /// The carrier `A`, operation `O`, identity `e`, and the two sequences of a `gfold_equal` step.
+    /// A side the reducer has already read as the identity names the empty sequence, which is the
+    /// sequence the fold of none reads.
+    fn folded_equal(&self, number: u32) -> Result<(Term, Term, Term, Term, Term), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "gfold_equal concludes `gfold(A, O, e, xs) = gfold(A, O, e, ys)`, and step {number} \
+                 states `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(from, to)) = statement else {
+            return Err(refused());
+        };
+        let (carrier, op, identity) = match (from, to) {
+            (Term::Gfold(carrier, op, identity, _), _)
+            | (_, Term::Gfold(carrier, op, identity, _)) => (
+                carrier.as_ref().clone(),
+                op.as_ref().clone(),
+                identity.as_ref().clone(),
+            ),
+            _ => return Err(refused()),
+        };
+        let sequence = |term: &Term| match term {
+            Term::Gfold(_, _, _, held) => Some(held.as_ref().clone()),
+            other if other == &identity => Some(Term::Nil),
+            _ => None,
+        };
+        let (Some(first), Some(second)) = (sequence(from), sequence(to)) else {
+            return Err(refused());
+        };
+        Ok((carrier, op, identity, first, second))
     }
 
     /// The index of `nth(repeat(a, j), i) = a`.
@@ -1531,6 +1648,23 @@ pub(super) fn unresolved(
     found
 }
 
+/// The three members of the triple `[x, y, z]`, and `None` for any other sequence.
+fn folded_triple(term: &Term) -> Option<(&Term, &Term, &Term)> {
+    let Term::Cons(first, rest) = term else {
+        return None;
+    };
+    let Term::Cons(second, rest) = rest.as_ref() else {
+        return None;
+    };
+    let Term::Cons(third, rest) = rest.as_ref() else {
+        return None;
+    };
+    if rest.as_ref() != &Term::Nil {
+        return None;
+    }
+    Some((first, second, third))
+}
+
 fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
     match formula {
         Formula::Atom(atom) => match atom {
@@ -1577,6 +1711,12 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(tail, visit);
         }
         ast::Term::Product(inner) | ast::Term::Length(inner) => walk_term(inner, visit),
+        ast::Term::Gfold(carrier, op, identity, sequence) => {
+            walk_term(carrier, visit);
+            walk_term(op, visit);
+            walk_term(identity, visit);
+            walk_term(sequence, visit);
+        }
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {
                 walk_term(arg, visit);

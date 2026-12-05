@@ -42,7 +42,7 @@ impl Scalar for i64 {
             | Term::Length(_)
             | Term::Nth(..)
             | Term::Append(..) => None,
-            Term::Repeat(..) => None,
+            Term::Repeat(..) | Term::Gfold(..) => None,
         }
     }
 

@@ -287,6 +287,12 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(head, named);
             collect_term(count, named);
         }
+        Term::Gfold(carrier, op, identity, sequence) => {
+            collect_term(carrier, named);
+            collect_term(op, named);
+            collect_term(identity, named);
+            collect_term(sequence, named);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)
         | Term::Rat(_)

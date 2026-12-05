@@ -12,6 +12,7 @@ fn equation(rule: Rule, statement: &Formula) -> String {
     let shape = match rule {
         Rule::RepeatSucc => "repeat(a, k + 1) = cons(a, repeat(a, k))",
         Rule::RepeatLength => "length(repeat(a, k)) = k",
+        Rule::RepeatNonpos => "repeat(a, k) = nil",
         Rule::ProductRepeatSucc => "product(repeat(a, k + 1)) = a * product(repeat(a, k))",
         _ => "nth(repeat(a, j), i) = a",
     };
@@ -199,6 +200,32 @@ pub fn repeat_nth(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
     let (count, index) = read(statement)?;
     let premise = facts.reference(0)?;
     ranged(Rule::RepeatNth, premise, &count, &index)
+}
+
+/// `!(0 < k)` yields `repeat(a, k) = nil`: a count at most zero opens no copy, which is the same
+/// fact the reducer states at a literal count and the guard that keeps `nth` and `length` total.
+pub fn repeat_nonpos(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let refused = || equation(Rule::RepeatNonpos, statement);
+    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+        return Err(refused());
+    };
+    let Term::Repeat(_, count) = left else {
+        return Err(refused());
+    };
+    if right != &Term::Nil {
+        return Err(refused());
+    }
+    let premise = facts.reference(0)?;
+    let expected =
+        Formula::Not(Formula::Atom(Atom::Lt(Term::Int(0), count.as_ref().clone())).boxed());
+    if *premise == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "{rule} reads `!(0 < k)` as its premise, and this line cites `{premise}`",
+            rule = Rule::RepeatNonpos
+        ))
+    }
 }
 
 /// `0 < k || 0 = k` yields `product(repeat(a, k + 1)) = a * product(repeat(a, k))`: the fold of one

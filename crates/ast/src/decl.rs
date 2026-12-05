@@ -347,7 +347,10 @@ pub enum Rule {
     RepeatSucc,
     RepeatLength,
     RepeatNth,
+    RepeatNonpos,
     ProductRepeatSucc,
+    GfoldCons,
+    GfoldEqual,
     Suppose,
     Intro,
     Witness,
@@ -390,7 +393,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 42] = [
+    pub const ALL: [Rule; 45] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -425,7 +428,10 @@ impl Rule {
         Rule::RepeatSucc,
         Rule::RepeatLength,
         Rule::RepeatNth,
+        Rule::RepeatNonpos,
         Rule::ProductRepeatSucc,
+        Rule::GfoldCons,
+        Rule::GfoldEqual,
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
@@ -476,7 +482,10 @@ impl Rule {
             Rule::RepeatSucc => "repeat_succ",
             Rule::RepeatLength => "repeat_length",
             Rule::RepeatNth => "repeat_nth",
+            Rule::RepeatNonpos => "repeat_nonpos",
             Rule::ProductRepeatSucc => "product_repeat_succ",
+            Rule::GfoldCons => "gfold_cons",
+            Rule::GfoldEqual => "gfold_equal",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -538,7 +547,10 @@ impl Rule {
             | Rule::RepeatSucc
             | Rule::RepeatLength
             | Rule::RepeatNth
+            | Rule::RepeatNonpos
             | Rule::ProductRepeatSucc
+            | Rule::GfoldCons
+            | Rule::GfoldEqual
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => None,
@@ -583,7 +595,10 @@ impl Rule {
             | Rule::RepeatSucc
             | Rule::RepeatLength
             | Rule::RepeatNth
+            | Rule::RepeatNonpos
             | Rule::ProductRepeatSucc
+            | Rule::GfoldCons
+            | Rule::GfoldEqual
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => 0,

@@ -191,6 +191,15 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         let (head, count) = pair(input)?;
         return Ok(Term::Repeat(head.boxed(), count.boxed()));
     }
+    if keyword(input, "gfold").is_ok() {
+        let (carrier, op, identity, sequence) = quad(input)?;
+        return Ok(Term::Gfold(
+            carrier.boxed(),
+            op.boxed(),
+            identity.boxed(),
+            sequence.boxed(),
+        ));
+    }
     if keyword(input, "Seq").is_ok() {
         return Ok(Term::Seq(Box::new(sort_name(input)?)));
     }
@@ -261,6 +270,19 @@ fn pair(input: &mut &str) -> ModalResult<(Term, Term)> {
     let right = term(input)?;
     symbol(input, ")")?;
     Ok((left, right))
+}
+
+fn quad(input: &mut &str) -> ModalResult<(Term, Term, Term, Term)> {
+    symbol(input, "(")?;
+    let first = term(input)?;
+    symbol(input, ",")?;
+    let second = term(input)?;
+    symbol(input, ",")?;
+    let third = term(input)?;
+    symbol(input, ",")?;
+    let fourth = term(input)?;
+    symbol(input, ")")?;
+    Ok((first, second, third, fourth))
 }
 
 /// A `,`-separated list, including the empty one.

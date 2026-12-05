@@ -1,0 +1,9 @@
+# `gfold_equal` reads one equality of sequences, and it is the whole of the law: the fold is a
+# function of its arguments, so it identifies the folds at two sequences only where they are one
+# value. A premise naming other sequences states nothing the fold reads.
+
+lemma Two_folds_of_two_sequences(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: e = e
+  prove: gfold(A, O, e, xs) = gfold(A, O, e, ys)
+  proof:
+    2. gfold(A, O, e, xs) = gfold(A, O, e, ys) by gfold_equal(1)

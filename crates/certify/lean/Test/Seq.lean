@@ -502,6 +502,14 @@ theorem Product_repeat_succ (a : Int) (k : Int) (h : 0 < k ∨ 0 = k) :
   rw [hnat]
   rfl
 
+/-- A count at most zero repeats no entry: the ledger's rule `repeat_nonpos` states the reduction
+at a literal count at a symbolic one. -/
+theorem Repeat_nonpos {α : Type} (a : α) (k : Int) (h : ¬ (0 < k)) :
+    List.replicate k.toNat a = [] := by
+  have hk : k.toNat = 0 := by omega
+  rw [hk]
+  rfl
+
 /-! ### Exponents and valuations
 
 The ledger's `Pow` is the product of its `repeat`, so it is total at every `ℤ` exponent; `Valuation`
@@ -1553,117 +1561,47 @@ end Test.Seq
 
 namespace Test.Seq
 
-/-! ### Group powers
+/-! ### The guarded fold and group powers
 
-`powG` is the ledger's `PowG`: the left-associated product of `k` copies of `g` under the relation
-`O`, and the identity `e` at `k ≤ 0`. The carrier `A` is a parameter because the product is chosen
-inside it: an unbounded choice pins no member of `A`, so no membership law could be read back and no
-group statement reached. Every law below mentions `Set` membership and `List` recursion alone. -/
+`gfold` is the ledger's fold: the value at `[]` is the identity `e`, and the value at `x :: xs` is
+the product of the fold at `xs` with `x` inside the carrier `A` when `A` holds one. The carrier is a
+parameter because the product is chosen inside it: an unbounded choice pins no member of `A`, so no
+membership law could be read back and no group statement reached. `powG` is that fold over
+`List.replicate k.toNat g`, so the ledger's `PowG` is a definition and the two laws below are the
+rules its proofs cite. -/
 
-/-- The result chosen for `p * g` inside the carrier `A`, and `e` where `A` holds none. -/
-noncomputable def powStep (A : Set (Set Int)) (O : Set (List (Set Int))) (e g p : Set Int) :
-    Set Int :=
-  open Classical in
-  if h : ∃ z : Set Int, z ∈ A ∧ [p, g, z] ∈ O then Classical.choose h else e
+/-- The ledger's `gfold(A, O, e, xs)`: the left-associated product of the sequence under `O`, inside
+the carrier `A`, and `e` at the empty sequence. -/
+noncomputable def gfold (A : Set (Set Int)) (O : Set (List (Set Int))) (e : Set Int) :
+    List (Set Int) → Set Int
+  | [] => e
+  | x :: xs =>
+      open Classical in
+      if h : ∃ z : Set Int, z ∈ A ∧ [gfold A O e xs, x, z] ∈ O then Classical.choose h else e
 
-/-- The ledger's `PowG`: `k` left-associated copies of `g`, and `e` at `k ≤ 0`. -/
+/-- The ledger's `PowG`: `k` left-associated copies of `g` inside `A`, and `e` at `k ≤ 0`. -/
 noncomputable def powG (A : Set (Set Int)) (O : Set (List (Set Int))) (e g : Set Int) :
-    Int → Set Int
-  | Int.ofNat n => Nat.rec e (fun _ p => powStep A O e g p) n
-  | Int.negSucc _ => e
+    Int → Set Int :=
+  fun k => gfold A O e (List.replicate k.toNat g)
 
-/-- `PowG` at zero is the identity. -/
-theorem PowG_zero :
-    ∀ A : Set (Set Int), A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
-      ∀ O : Set (List (Set Int)), O ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
-        ∀ e : Set Int, e ∈ 𝒫 (Set.univ : Set ℤ) →
-          ∀ g : Set Int, g ∈ 𝒫 (Set.univ : Set ℤ) →
-            powG A O e g 0 = e := by
-  intro A _ O _ e _ g _
-  rfl
+/-- The fold at a `cons` is the product the carrier holds: the ledger's rule `gfold_cons`. -/
+theorem Gfold_cons (A : Set (Set Int)) (O : Set (List (Set Int))) (e : Set Int)
+    (xs : List (Set Int)) (x : Set Int)
+    (h : ∃ z : Set Int, z ∈ A ∧ [gfold A O e xs, x, z] ∈ O) :
+    [gfold A O e xs, x, gfold A O e (x :: xs)] ∈ O ∧ gfold A O e (x :: xs) ∈ A := by
+  have step : gfold A O e (x :: xs) = Classical.choose h := by
+    rw [show gfold A O e (x :: xs) =
+      (open Classical in
+        if h : ∃ z : Set Int, z ∈ A ∧ [gfold A O e xs, x, z] ∈ O then Classical.choose h else e)
+      from rfl]
+    rw [dite_eq_left h]
+  rw [step]
+  exact ⟨(Classical.choose_spec h).2, (Classical.choose_spec h).1⟩
 
-/-- `PowG` at a non-positive exponent is the identity. -/
-theorem PowG_nonpos :
-    ∀ A : Set (Set Int), A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
-      ∀ O : Set (List (Set Int)), O ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
-        ∀ e : Set Int, e ∈ 𝒫 (Set.univ : Set ℤ) →
-          ∀ g : Set Int, g ∈ 𝒫 (Set.univ : Set ℤ) →
-            ∀ k : Int, k ∈ (Set.univ : Set ℤ) → ¬ (0 < k) → powG A O e g k = e := by
-  intro A _ O _ e _ g _ k _ h
-  cases k using Int.rec with
-  | ofNat n =>
-      have hle : (n : Int) ≤ 0 := le_of_not_gt h
-      have hz : (n : Int) = 0 := le_antisymm hle (by omega)
-      have hn : n = 0 := by exact_mod_cast hz
-      subst hn
-      rfl
-  | negSucc n => rfl
-
-/-- One step of `PowG` at a non-negative exponent is the chosen product. -/
-theorem PowG_succ (A : Set (Set Int)) (O : Set (List (Set Int))) (e g : Set Int) (k : Int)
-    (h : 0 < k ∨ 0 = k) : powG A O e g (k + 1) = powStep A O e g (powG A O e g k) := by
-  have hle : 0 ≤ k := by
-    rcases h with h | h
-    · exact le_of_lt h
-    · exact le_of_eq h
-  obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hle
-  show powG A O e g ((n : Int) + 1) = powStep A O e g (powG A O e g (n : Int))
-  have hk : ((n : Int) + 1) = Int.ofNat (n + 1) := rfl
-  rw [hk]
-  rfl
-
-/-- The step chooses the unique product in the carrier: given a product in `A` and uniqueness among
-`A`'s members, `PowG` at the successor is that product. -/
-theorem PowG_succ_eq :
-    ∀ A : Set (Set Int), A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
-      ∀ O : Set (List (Set Int)), O ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
-        ∀ e : Set Int, e ∈ 𝒫 (Set.univ : Set ℤ) →
-          ∀ g : Set Int, g ∈ 𝒫 (Set.univ : Set ℤ) →
-            ∀ k : Int, k ∈ (Set.univ : Set ℤ) → (0 < k ∨ 0 = k) →
-              (∃ u : Set Int, u ∈ A ∧ [powG A O e g k, g, u] ∈ O) →
-                (∀ u : Set Int, u ∈ A → ∀ w : Set Int, w ∈ A →
-                  [powG A O e g k, g, u] ∈ O → [powG A O e g k, g, w] ∈ O → u = w) →
-                  (∀ z : Set Int, z ∈ A → [powG A O e g k, g, z] ∈ O →
-                    powG A O e g (k + 1) = z) := by
-  intro A _ O _ e _ g _ k _ h hex huniq z hz hp
-  rw [PowG_succ A O e g k h]
-  unfold powStep
-  rw [dite_eq_left hex]
-  exact huniq (Classical.choose hex) (Classical.choose_spec hex).1 z hz
-    (Classical.choose_spec hex).2 hp
-
-/-- Two equal exponents name one term: `PowG` reads its exponent alone. -/
-theorem PowG_exp :
-    ∀ A : Set (Set Int), A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
-      ∀ O : Set (List (Set Int)), O ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
-        ∀ e : Set Int, e ∈ 𝒫 (Set.univ : Set ℤ) →
-          ∀ g : Set Int, g ∈ 𝒫 (Set.univ : Set ℤ) →
-            ∀ k : Int, k ∈ (Set.univ : Set ℤ) →
-              ∀ j : Int, j ∈ (Set.univ : Set ℤ) → k = j →
-                powG A O e g k = powG A O e g j := by
-  intro A _ O _ e _ g _ k _ j _ h
+/-- The fold takes equal sequences to equal values: the ledger's rule `gfold_equal`. -/
+theorem Gfold_equal (A : Set (Set Int)) (O : Set (List (Set Int))) (e : Set Int)
+    (xs ys : List (Set Int)) (h : xs = ys) : gfold A O e xs = gfold A O e ys := by
   rw [h]
-
-end Test.Seq
-
-namespace Test.Seq
-
-/-- The chosen step product is a triple of `O` inside the carrier, and lies in the carrier: the
-`Classical.choose` of the step returns a member of `A` that pairs with `p` and `g`. -/
-theorem PowG_succ_mem_op :
-    ∀ A : Set (Set Int), A ∈ 𝒫 (𝒫 (Set.univ : Set ℤ)) →
-      ∀ O : Set (List (Set Int)), O ∈ 𝒫 (Set.univ : Set (List (Set Int))) →
-        ∀ e : Set Int, e ∈ 𝒫 (Set.univ : Set ℤ) →
-          ∀ g : Set Int, g ∈ 𝒫 (Set.univ : Set ℤ) →
-            ∀ k : Int, k ∈ (Set.univ : Set ℤ) → (0 < k ∨ 0 = k) →
-              (∃ z : Set Int, z ∈ A ∧ [powG A O e g k, g, z] ∈ O) →
-                ([powG A O e g k, g, powG A O e g (k + 1)] ∈ O ∧
-                  powG A O e g (k + 1) ∈ A) := by
-  intro A _ O _ e _ g _ k _ h hex
-  rw [PowG_succ A O e g k h]
-  unfold powStep
-  rw [dite_eq_left hex]
-  exact ⟨(Classical.choose_spec hex).2, (Classical.choose_spec hex).1⟩
 
 end Test.Seq
 

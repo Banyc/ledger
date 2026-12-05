@@ -1,0 +1,9 @@
+# `repeat_nonpos` reads `!(0 < k)` as its premise, and the negation is the whole of the law: at a
+# positive count the sequence opens a copy, so `repeat(a, k)` is not `nil`. A step whose premise
+# states the count it does not cover asserts an empty sequence of copies.
+
+lemma No_copy_at_a_positive_count(a : Int, k : Int):
+  given 1: 0 < k
+  prove: repeat(a, k) = nil
+  proof:
+    2. repeat(a, k) = nil by repeat_nonpos(1)

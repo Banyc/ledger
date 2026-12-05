@@ -124,6 +124,7 @@ pub enum Term {
     Nth(Box<Term>, Box<Term>),
     Append(Box<Term>, Box<Term>),
     Repeat(Box<Term>, Box<Term>),
+    Gfold(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
 }
 
 impl Term {
@@ -198,6 +199,12 @@ impl Term {
                 head.rename(name, to).boxed(),
                 count.rename(name, to).boxed(),
             ),
+            Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+                carrier.rename(name, to).boxed(),
+                op.rename(name, to).boxed(),
+                identity.rename(name, to).boxed(),
+                sequence.rename(name, to).boxed(),
+            ),
         }
     }
 }
@@ -247,6 +254,13 @@ impl Term {
             Term::Nth(list, index) => format!("nth({}, {})", list.text(), index.text()),
             Term::Append(left, right) => format!("append({}, {})", left.text(), right.text()),
             Term::Repeat(head, count) => format!("repeat({}, {})", head.text(), count.text()),
+            Term::Gfold(carrier, op, identity, sequence) => format!(
+                "gfold({}, {}, {}, {})",
+                carrier.text(),
+                op.text(),
+                identity.text(),
+                sequence.text()
+            ),
         }
     }
 }
@@ -289,6 +303,7 @@ fn binary(term: &Term) -> String {
         | Term::Nth(..)
         | Term::Append(..)
         | Term::Repeat(..)
+        | Term::Gfold(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -323,6 +338,7 @@ fn atom(term: &Term) -> String {
         | Term::Nth(..)
         | Term::Append(..)
         | Term::Repeat(..)
+        | Term::Gfold(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {
