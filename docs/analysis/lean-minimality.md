@@ -23,12 +23,12 @@ missing reduction rather than by a missing proof.
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
-| definitional: the law is the `from:` definition unfolded | 9 | no — a `symbol`'s body is not readable |
+| definitional: the law is the `from:` definition unfolded | 9 | no — a `symbol`'s body is not readable: `PowG` 5, `PowSeq` 2, `Image` 2 |
 | normalization gap: the law reads a `cons` at a variable index that fixes to the literal `0` | 1 | no — a statement naming `nth(cons(t, xs), 0)` is its head before any rule sees it |
 | enumeration: the object is a symbolic-length sequence | 1 | no — `repeat` reaches the length but repeats one entry |
 | induction gap: the statement needs a lemma or term the language lacks, not only the induction | 6 | partly — the rule is generic now, but its predicate may name no enclosing variable, and five of the six need a lemma or a term former this document names |
-| dogfooding gap: the relation could be defined in ledger | 9 | yes — after the `Perm` layer |
-| derived: follows from pins that are themselves reducible | 3 | yes — after the same layer |
+| dogfooding gap: the relation could be defined in ledger, but its Lean pin is what states FTA uniqueness | 9 | no — restating `Perm_sign` over a ledger equality unlinks `FTA_uniqueness` and needs prime-factorisation uniqueness in ledger |
+| derived: follows from the `Perm`/FTA layer | 3 | only after that layer is a ledger proof, which it cannot be |
 | | **29** | |
 
 ## 2. The pins, by class
@@ -140,6 +140,10 @@ ledger could not write.
 | `Card_append`, `Card_partition` | `seq_induction`'s predicate may name no enclosing variable — `predicate_hole` refuses a `P` with two free variables — so `all D: all C: all xs:` cannot be induced over; and the `cons` step's index-`0` case is the normalization gap of §2.2 |
 | `Pigeonhole` | needs a bound on the length of a repeat-free sequence inside an enumerated set, and the library has no distinctness predicate to state it with; it is the law it would prove |
 | `Card_subsets`, `Card_remove` | need an enumeration built from another (a map/filter/delete former); `Seq` has `nil`, `cons`, `append` and a constant `repeat` only, and deleting the entry read at one index needs an entry per index |
+| `PowG_*` (5) | a fold over a *relation* with a chosen result (`Classical.choose` on `Is_op`); `repeat` builds a sequence of one entry and no former folds a relation into an element |
+| `PowSeq_*` (2) | the index-reading former `[g^0, g^1, …]`; `Seq` has no `ofFn` analogue, the same obstruction as `Card_remove` |
+| `Perm_*` (8), `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `List.Perm` and `FTA_uniqueness` a Lean theorem about it; restating either over a ledger multiplicity equality unlinks the pin and needs prime-factorisation uniqueness in ledger |
+| `Exponent_formula`, `Gcd_exponents`, `Lcm_exponents` (3) | derived from the `Perm`/`FTA_uniqueness` layer above, so blocked transitively |
 
 The `Perm` family is a fifth class and a sharper case. `Perm_sign` is a Lean `def`
 over `List.Perm` and `FTA_uniqueness` is a Lean theorem about it; restating either
