@@ -1,0 +1,548 @@
+# `Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1)`, `IntegralDomain_on` at the same pair, and
+# `Real_cancel`, built as `std/rational/ring.ledger` builds `Rat`'s: the triples, the comprehension's
+# two directions, and every axiom a lemma over them. `Real` has no literal and no closed term — a real
+# numeral is written only where `+ - * = <` widen, relative to a real name — so the identity element is
+# `q - q` and the unit `q - q + 1/1` at a real `q`, and `Real_cancel` spends `a - a` for the zero.
+use crate::algebra::group::Is_op;
+use crate::algebra::group::Op_total;
+use crate::algebra::group::Op_assoc;
+use crate::algebra::group::Op_identity;
+use crate::algebra::group::Op_inverse;
+use crate::algebra::group::Op_commutative;
+use crate::algebra::group::Group_on;
+use crate::algebra::group::AbelianGroup_on;
+use crate::algebra::ring::Op_distributive_left;
+use crate::algebra::ring::Op_distributive_right;
+use crate::algebra::ring::Ring_on;
+use crate::algebra::ring::CommutativeRing_on;
+use crate::algebra::ring::IntegralDomain_on;
+use crate::algebra::ring_basic::IntegralDomain_cancel_left;
+use crate::algebra::ring_basic::Eq_or_not;
+
+def Real_add =
+  {t in Seq Real:
+    some u in Real: some v in Real:
+      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u + v}
+
+def Real_mul =
+  {t in Seq Real:
+    some u in Real: some v in Real:
+      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u * v}
+
+lemma Real_mul_cong_left(a : Real, b : Real, c : Real):
+  given 1: a = b
+  prove: a * c = b * c
+  proof:
+    2. all w in Real: w * c = a * c => w * c = b * c by all_intro
+      3. w in Real by intro
+      4. w * c = a * c => w * c = b * c by imply_intro
+        5. w * c = a * c by suppose
+        6. w * c = b * c by eq_subst(1, 5)
+        end
+      end
+    7. a in Real by z_in
+    8. a * c = a * c => a * c = b * c by all_elim(2, 7) [a]
+    9. a * c = a * c by eq_refl
+    10. a * c = b * c by modus_ponens(9, 8)
+
+lemma Real_mul_cong_right(a : Real, b : Real, c : Real):
+  given 1: b = c
+  prove: a * b = a * c
+  proof:
+    2. all w in Real: a * w = a * b => a * w = a * c by all_intro
+      3. w in Real by intro
+      4. a * w = a * b => a * w = a * c by imply_intro
+        5. a * w = a * b by suppose
+        6. a * w = a * c by eq_subst(1, 5)
+        end
+      end
+    7. b in Real by z_in
+    8. a * b = a * b => a * b = a * c by all_elim(2, 7) [b]
+    9. a * b = a * b by eq_refl
+    10. a * b = a * c by modus_ponens(9, 8)
+
+lemma Real_add_mem(x : Real, y : Real, z : Real):
+  given 1: x in Real
+  given 2: y in Real
+  given 3: z = x + y
+  prove: Is_op(Real_add, x, y, z)
+  proof:
+    4. [x, y, z] in Seq Real by z_in
+    5. nth([x, y, z], 0) = x by eq_refl
+    6. nth([x, y, z], 1) = y by eq_refl
+    7. nth([x, y, z], 2) = x + y by hypothesis(3)
+    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x + y by and_intro(8, 7)
+    10. some v in Real: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x + v by some_intro(2, 9) [y]
+    11. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by some_intro(1, 10) [x]
+    12. [x, y, z] in Real_add by comprehend_in(4, 11)
+    13. Is_op(Real_add, x, y, z) by hypothesis(12)
+
+lemma Real_add_pre(x : Real, y : Real, z : Real):
+  given 1: Is_op(Real_add, x, y, z)
+  prove: z = x + y
+  proof:
+    2. [x, y, z] in Real_add by hypothesis(1)
+    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by comprehend_out(2)
+    4. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(3)
+    5. z = x + y by some_elim(4)
+      6. u in Real && (some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(4)
+      7. some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(6)
+      8. z = x + y by some_elim(7)
+        9. v in Real && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(7)
+        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(9)
+        11. (x = u && y = v) && z = u + v by hypothesis(10)
+        12. x = u && y = v by and_elim_l(11)
+        13. z = u + v by and_elim_r(11)
+        14. x = u by and_elim_l(12)
+        15. y = v by and_elim_r(12)
+        16. z = x + y by ring(14, 15, 13)
+        end
+      end
+
+lemma Real_mul_mem(x : Real, y : Real, z : Real):
+  given 1: x in Real
+  given 2: y in Real
+  given 3: z = x * y
+  prove: Is_op(Real_mul, x, y, z)
+  proof:
+    4. [x, y, z] in Seq Real by z_in
+    5. nth([x, y, z], 0) = x by eq_refl
+    6. nth([x, y, z], 1) = y by eq_refl
+    7. nth([x, y, z], 2) = x * y by hypothesis(3)
+    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x * y by and_intro(8, 7)
+    10. some v in Real: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x * v by some_intro(2, 9) [y]
+    11. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by some_intro(1, 10) [x]
+    12. [x, y, z] in Real_mul by comprehend_in(4, 11)
+    13. Is_op(Real_mul, x, y, z) by hypothesis(12)
+
+lemma Real_mul_pre(x : Real, y : Real, z : Real):
+  given 1: Is_op(Real_mul, x, y, z)
+  prove: z = x * y
+  proof:
+    2. [x, y, z] in Real_mul by hypothesis(1)
+    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by comprehend_out(2)
+    4. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(3)
+    5. z = x * y by some_elim(4)
+      6. u in Real && (some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(4)
+      7. some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(6)
+      8. z = x * y by some_elim(7)
+        9. v in Real && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(7)
+        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(9)
+        11. (x = u && y = v) && z = u * v by hypothesis(10)
+        12. x = u && y = v by and_elim_l(11)
+        13. z = u * v by and_elim_r(11)
+        14. x = u by and_elim_l(12)
+        15. y = v by and_elim_r(12)
+        16. x * v = u * v by Real_mul_cong_left(a = x, b = u, c = v, 14)
+        17. x * y = x * v by Real_mul_cong_right(a = x, b = y, c = v, 15)
+        18. z = x * v by eq_subst(16, 13)
+        19. z = x * y by eq_subst(17, 18)
+        end
+      end
+
+lemma Real_add_total:
+  prove: Op_total(Real, Real_add)
+  proof:
+    1. all x in Real: all y in Real: some z in Real: Is_op(Real_add, x, y, z) && (all w in Real: Is_op(Real_add, x, y, w) => w = z) by all_intro
+      2. x in Real by intro
+      3. all y in Real: some z in Real: Is_op(Real_add, x, y, z) && (all w in Real: Is_op(Real_add, x, y, w) => w = z) by all_intro
+        4. y in Real by intro
+        5. x + y in Real by z_in
+        6. x + y = x + y by eq_refl
+        7. Is_op(Real_add, x, y, x + y) by Real_add_mem(x = x, y = y, z = x + y, 2, 4, 6)
+        8. all w in Real: Is_op(Real_add, x, y, w) => w = x + y by all_intro
+          9. w in Real by intro
+          10. Is_op(Real_add, x, y, w) => w = x + y by imply_intro
+            11. Is_op(Real_add, x, y, w) by suppose
+            12. w = x + y by Real_add_pre(x = x, y = y, z = w, 11)
+            end
+          end
+        13. Is_op(Real_add, x, y, x + y) && (all w in Real: Is_op(Real_add, x, y, w) => w = x + y) by and_intro(7, 8)
+        14. some z in Real: Is_op(Real_add, x, y, z) && (all w in Real: Is_op(Real_add, x, y, w) => w = z) by some_intro(5, 13) [x + y]
+        end
+      end
+
+lemma Real_add_assoc:
+  prove: Op_assoc(Real, Real_add)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+        4. y in Real by intro
+        5. all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+          6. z in Real by intro
+          7. all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+            8. u in Real by intro
+            9. all v in Real: all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+              10. v in Real by intro
+              11. all w in Real: all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+                12. w in Real by intro
+                13. all r in Real: Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by all_intro
+                  14. r in Real by intro
+                  15. Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) => v = r by imply_intro
+                    16. Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) && Is_op(Real_add, x, w, r) by suppose
+                    17. Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) && Is_op(Real_add, y, z, w) by and_elim_l(16)
+                    18. Is_op(Real_add, x, w, r) by and_elim_r(16)
+                    19. Is_op(Real_add, x, y, u) && Is_op(Real_add, u, z, v) by and_elim_l(17)
+                    20. Is_op(Real_add, y, z, w) by and_elim_r(17)
+                    21. Is_op(Real_add, x, y, u) by and_elim_l(19)
+                    22. Is_op(Real_add, u, z, v) by and_elim_r(19)
+                    23. u = x + y by Real_add_pre(x = x, y = y, z = u, 21)
+                    24. v = u + z by Real_add_pre(x = u, y = z, z = v, 22)
+                    25. w = y + z by Real_add_pre(x = y, y = z, z = w, 20)
+                    26. r = x + w by Real_add_pre(x = x, y = w, z = r, 18)
+                    27. v = r by ring(23, 24, 25, 26)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Real_add_identity(q : Real):
+  prove: Op_identity(Real, Real_add, q - q)
+  proof:
+    1. all x in Real: Is_op(Real_add, q - q, x, x) && Is_op(Real_add, x, q - q, x) by all_intro
+      2. x in Real by intro
+      3. q - q in Real by z_in
+      4. x = q - q + x by ring
+      5. Is_op(Real_add, q - q, x, x) by Real_add_mem(x = q - q, y = x, z = x, 3, 2, 4)
+      6. x = x + (q - q) by ring
+      7. Is_op(Real_add, x, q - q, x) by Real_add_mem(x = x, y = q - q, z = x, 2, 3, 6)
+      8. Is_op(Real_add, q - q, x, x) && Is_op(Real_add, x, q - q, x) by and_intro(5, 7)
+      end
+
+lemma Real_add_inverse(q : Real):
+  prove: Op_inverse(Real, Real_add, q - q)
+  proof:
+    1. all x in Real: some y in Real: Is_op(Real_add, x, y, q - q) && Is_op(Real_add, y, x, q - q) by all_intro
+      2. x in Real by intro
+      3. q - q - x in Real by z_in
+      4. q - q = x + ((q - q) - x) by ring
+      5. Is_op(Real_add, x, q - q - x, q - q) by Real_add_mem(x = x, y = q - q - x, z = q - q, 2, 3, 4)
+      6. q - q = (q - q - x) + x by ring
+      7. Is_op(Real_add, q - q - x, x, q - q) by Real_add_mem(x = q - q - x, y = x, z = q - q, 3, 2, 6)
+      8. Is_op(Real_add, x, q - q - x, q - q) && Is_op(Real_add, q - q - x, x, q - q) by and_intro(5, 7)
+      9. some y in Real: Is_op(Real_add, x, y, q - q) && Is_op(Real_add, y, x, q - q) by some_intro(3, 8) [q - q - x]
+      end
+
+lemma Real_add_commutative:
+  prove: Op_commutative(Real, Real_add)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: Is_op(Real_add, x, y, z) => Is_op(Real_add, y, x, z) by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: Is_op(Real_add, x, y, z) => Is_op(Real_add, y, x, z) by all_intro
+        4. y in Real by intro
+        5. all z in Real: Is_op(Real_add, x, y, z) => Is_op(Real_add, y, x, z) by all_intro
+          6. z in Real by intro
+          7. Is_op(Real_add, x, y, z) => Is_op(Real_add, y, x, z) by imply_intro
+            8. Is_op(Real_add, x, y, z) by suppose
+            9. z = x + y by Real_add_pre(x = x, y = y, z = z, 8)
+            10. z = y + x by ring(9)
+            11. Is_op(Real_add, y, x, z) by Real_add_mem(x = y, y = x, z = z, 4, 2, 10)
+            end
+          end
+        end
+      end
+
+lemma Real_mul_total:
+  prove: Op_total(Real, Real_mul)
+  proof:
+    1. all x in Real: all y in Real: some z in Real: Is_op(Real_mul, x, y, z) && (all w in Real: Is_op(Real_mul, x, y, w) => w = z) by all_intro
+      2. x in Real by intro
+      3. all y in Real: some z in Real: Is_op(Real_mul, x, y, z) && (all w in Real: Is_op(Real_mul, x, y, w) => w = z) by all_intro
+        4. y in Real by intro
+        5. x * y in Real by z_in
+        6. x * y = x * y by eq_refl
+        7. Is_op(Real_mul, x, y, x * y) by Real_mul_mem(x = x, y = y, z = x * y, 2, 4, 6)
+        8. all w in Real: Is_op(Real_mul, x, y, w) => w = x * y by all_intro
+          9. w in Real by intro
+          10. Is_op(Real_mul, x, y, w) => w = x * y by imply_intro
+            11. Is_op(Real_mul, x, y, w) by suppose
+            12. w = x * y by Real_mul_pre(x = x, y = y, z = w, 11)
+            end
+          end
+        13. Is_op(Real_mul, x, y, x * y) && (all w in Real: Is_op(Real_mul, x, y, w) => w = x * y) by and_intro(7, 8)
+        14. some z in Real: Is_op(Real_mul, x, y, z) && (all w in Real: Is_op(Real_mul, x, y, w) => w = z) by some_intro(5, 13) [x * y]
+        end
+      end
+
+lemma Real_mul_assoc:
+  prove: Op_assoc(Real, Real_mul)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+        4. y in Real by intro
+        5. all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+          6. z in Real by intro
+          7. all u in Real: all v in Real: all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+            8. u in Real by intro
+            9. all v in Real: all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+              10. v in Real by intro
+              11. all w in Real: all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+                12. w in Real by intro
+                13. all r in Real: Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by all_intro
+                  14. r in Real by intro
+                  15. Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) => v = r by imply_intro
+                    16. Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) && Is_op(Real_mul, x, w, r) by suppose
+                    17. Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, y, z, w) by and_elim_l(16)
+                    18. Is_op(Real_mul, x, w, r) by and_elim_r(16)
+                    19. Is_op(Real_mul, x, y, u) && Is_op(Real_mul, u, z, v) by and_elim_l(17)
+                    20. Is_op(Real_mul, y, z, w) by and_elim_r(17)
+                    21. Is_op(Real_mul, x, y, u) by and_elim_l(19)
+                    22. Is_op(Real_mul, u, z, v) by and_elim_r(19)
+                    23. u = x * y by Real_mul_pre(x = x, y = y, z = u, 21)
+                    24. v = u * z by Real_mul_pre(x = u, y = z, z = v, 22)
+                    25. w = y * z by Real_mul_pre(x = y, y = z, z = w, 20)
+                    26. r = x * w by Real_mul_pre(x = x, y = w, z = r, 18)
+                    27. u * z = (x * y) * z by Real_mul_cong_left(a = u, b = x * y, c = z, 23)
+                    28. v = (x * y) * z by eq_subst(27, 24)
+                    29. (x * y) * z = x * (y * z) by ring
+                    30. v = x * (y * z) by eq_subst(29, 28)
+                    31. x * w = x * (y * z) by Real_mul_cong_right(a = x, b = w, c = y * z, 25)
+                    32. r = x * (y * z) by eq_subst(31, 26)
+                    33. v = r by eq_subst(32, 30)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Real_mul_identity(q : Real):
+  prove: Op_identity(Real, Real_mul, q - q + 1/1)
+  proof:
+    1. all x in Real: Is_op(Real_mul, q - q + 1/1, x, x) && Is_op(Real_mul, x, q - q + 1/1, x) by all_intro
+      2. x in Real by intro
+      3. q - q + 1/1 in Real by z_in
+      4. x = (q - q + 1/1) * x by ring
+      5. Is_op(Real_mul, q - q + 1/1, x, x) by Real_mul_mem(x = q - q + 1/1, y = x, z = x, 3, 2, 4)
+      6. x = x * (q - q + 1/1) by ring
+      7. Is_op(Real_mul, x, q - q + 1/1, x) by Real_mul_mem(x = x, y = q - q + 1/1, z = x, 2, 3, 6)
+      8. Is_op(Real_mul, q - q + 1/1, x, x) && Is_op(Real_mul, x, q - q + 1/1, x) by and_intro(5, 7)
+      end
+
+lemma Real_distributive_left:
+  prove: Op_distributive_left(Real, Real_add, Real_mul)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+        4. y in Real by intro
+        5. all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+          6. z in Real by intro
+          7. all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+            8. u in Real by intro
+            9. all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+              10. v in Real by intro
+              11. all w in Real: all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                12. w in Real by intro
+                13. all r in Real: all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                  14. r in Real by intro
+                  15. all s in Real: Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                    16. s in Real by intro
+                    17. Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) => v = s by imply_intro
+                      18. Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) && Is_op(Real_add, w, r, s) by suppose
+                      19. Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) && Is_op(Real_mul, x, z, r) by and_elim_l(18)
+                      20. Is_op(Real_add, w, r, s) by and_elim_r(18)
+                      21. Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) && Is_op(Real_mul, x, y, w) by and_elim_l(19)
+                      22. Is_op(Real_mul, x, z, r) by and_elim_r(19)
+                      23. Is_op(Real_add, y, z, u) && Is_op(Real_mul, x, u, v) by and_elim_l(21)
+                      24. Is_op(Real_mul, x, y, w) by and_elim_r(21)
+                      25. Is_op(Real_add, y, z, u) by and_elim_l(23)
+                      26. Is_op(Real_mul, x, u, v) by and_elim_r(23)
+                      27. u = y + z by Real_add_pre(x = y, y = z, z = u, 25)
+                      28. v = x * u by Real_mul_pre(x = x, y = u, z = v, 26)
+                      29. w = x * y by Real_mul_pre(x = x, y = y, z = w, 24)
+                      30. r = x * z by Real_mul_pre(x = x, y = z, z = r, 22)
+                      31. s = w + r by Real_add_pre(x = w, y = r, z = s, 20)
+                      32. x * u = x * (y + z) by Real_mul_cong_right(a = x, b = u, c = y + z, 27)
+                      33. x * (y + z) = x * y + x * z by ring
+                      34. v = x * (y + z) by eq_subst(32, 28)
+                      35. v = x * y + x * z by eq_subst(33, 34)
+                      36. w + r = x * y + x * z by ring(29, 30)
+                      37. s = x * y + x * z by eq_subst(36, 31)
+                      38. v = s by eq_subst(37, 35)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Real_distributive_right:
+  prove: Op_distributive_right(Real, Real_add, Real_mul)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+        4. y in Real by intro
+        5. all z in Real: all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+          6. z in Real by intro
+          7. all u in Real: all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+            8. u in Real by intro
+            9. all v in Real: all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+              10. v in Real by intro
+              11. all w in Real: all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                12. w in Real by intro
+                13. all r in Real: all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                  14. r in Real by intro
+                  15. all s in Real: Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by all_intro
+                    16. s in Real by intro
+                    17. Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) => v = s by imply_intro
+                      18. Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) && Is_op(Real_add, w, r, s) by suppose
+                      19. Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) && Is_op(Real_mul, y, z, r) by and_elim_l(18)
+                      20. Is_op(Real_add, w, r, s) by and_elim_r(18)
+                      21. Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) && Is_op(Real_mul, x, z, w) by and_elim_l(19)
+                      22. Is_op(Real_mul, y, z, r) by and_elim_r(19)
+                      23. Is_op(Real_add, x, y, u) && Is_op(Real_mul, u, z, v) by and_elim_l(21)
+                      24. Is_op(Real_mul, x, z, w) by and_elim_r(21)
+                      25. Is_op(Real_add, x, y, u) by and_elim_l(23)
+                      26. Is_op(Real_mul, u, z, v) by and_elim_r(23)
+                      27. u = x + y by Real_add_pre(x = x, y = y, z = u, 25)
+                      28. v = u * z by Real_mul_pre(x = u, y = z, z = v, 26)
+                      29. w = x * z by Real_mul_pre(x = x, y = z, z = w, 24)
+                      30. r = y * z by Real_mul_pre(x = y, y = z, z = r, 22)
+                      31. s = w + r by Real_add_pre(x = w, y = r, z = s, 20)
+                      32. u * z = (x + y) * z by Real_mul_cong_left(a = u, b = x + y, c = z, 27)
+                      33. (x + y) * z = x * z + y * z by ring
+                      34. v = (x + y) * z by eq_subst(32, 28)
+                      35. v = x * z + y * z by eq_subst(33, 34)
+                      36. w + r = x * z + y * z by ring(29, 30)
+                      37. s = x * z + y * z by eq_subst(36, 31)
+                      38. v = s by eq_subst(37, 35)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Real_ring(q : Real):
+  prove: Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1)
+  proof:
+    1. q - q in Real by z_in
+    2. Op_total(Real, Real_add) by Real_add_total()
+    3. Op_assoc(Real, Real_add) by Real_add_assoc()
+    4. Op_identity(Real, Real_add, q - q) by Real_add_identity(q = q)
+    5. Op_inverse(Real, Real_add, q - q) by Real_add_inverse(q = q)
+    6. Op_commutative(Real, Real_add) by Real_add_commutative()
+    7. q - q in Real && Op_total(Real, Real_add) by and_intro(1, 2)
+    8. (q - q in Real && Op_total(Real, Real_add)) && Op_assoc(Real, Real_add) by and_intro(7, 3)
+    9. ((q - q in Real && Op_total(Real, Real_add)) && Op_assoc(Real, Real_add)) && Op_identity(Real, Real_add, q - q) by and_intro(8, 4)
+    10. (((q - q in Real && Op_total(Real, Real_add)) && Op_assoc(Real, Real_add)) && Op_identity(Real, Real_add, q - q)) && Op_inverse(Real, Real_add, q - q) by and_intro(9, 5)
+    11. Group_on(Real, Real_add, q - q) by hypothesis(10)
+    12. Group_on(Real, Real_add, q - q) && Op_commutative(Real, Real_add) by and_intro(11, 6)
+    13. AbelianGroup_on(Real, Real_add, q - q) by hypothesis(12)
+    14. Op_total(Real, Real_mul) by Real_mul_total()
+    15. Op_assoc(Real, Real_mul) by Real_mul_assoc()
+    16. Op_identity(Real, Real_mul, q - q + 1/1) by Real_mul_identity(q = q)
+    17. AbelianGroup_on(Real, Real_add, q - q) && Op_total(Real, Real_mul) by and_intro(13, 14)
+    18. (AbelianGroup_on(Real, Real_add, q - q) && Op_total(Real, Real_mul)) && Op_assoc(Real, Real_mul) by and_intro(17, 15)
+    19. ((AbelianGroup_on(Real, Real_add, q - q) && Op_total(Real, Real_mul)) && Op_assoc(Real, Real_mul)) && Op_identity(Real, Real_mul, q - q + 1/1) by and_intro(18, 16)
+    20. Op_distributive_left(Real, Real_add, Real_mul) by Real_distributive_left()
+    21. Op_distributive_right(Real, Real_add, Real_mul) by Real_distributive_right()
+    22. Op_distributive_left(Real, Real_add, Real_mul) && Op_distributive_right(Real, Real_add, Real_mul) by and_intro(20, 21)
+    23. (((AbelianGroup_on(Real, Real_add, q - q) && Op_total(Real, Real_mul)) && Op_assoc(Real, Real_mul)) && Op_identity(Real, Real_mul, q - q + 1/1)) && (Op_distributive_left(Real, Real_add, Real_mul) && Op_distributive_right(Real, Real_add, Real_mul)) by and_intro(19, 22)
+    24. Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) by hypothesis(23)
+
+lemma Real_mul_commutative:
+  prove: Op_commutative(Real, Real_mul)
+  proof:
+    1. all x in Real: all y in Real: all z in Real: Is_op(Real_mul, x, y, z) => Is_op(Real_mul, y, x, z) by all_intro
+      2. x in Real by intro
+      3. all y in Real: all z in Real: Is_op(Real_mul, x, y, z) => Is_op(Real_mul, y, x, z) by all_intro
+        4. y in Real by intro
+        5. all z in Real: Is_op(Real_mul, x, y, z) => Is_op(Real_mul, y, x, z) by all_intro
+          6. z in Real by intro
+          7. Is_op(Real_mul, x, y, z) => Is_op(Real_mul, y, x, z) by imply_intro
+            8. Is_op(Real_mul, x, y, z) by suppose
+            9. z = x * y by Real_mul_pre(x = x, y = y, z = z, 8)
+            10. z = y * x by ring(9)
+            11. Is_op(Real_mul, y, x, z) by Real_mul_mem(x = y, y = x, z = z, 4, 2, 10)
+            end
+          end
+        end
+      end
+
+lemma Real_zero_product(q : Real):
+  prove: all x in Real: all y in Real: Is_op(Real_mul, x, y, q - q) => x = q - q || y = q - q
+  proof:
+    1. all x in Real: all y in Real: Is_op(Real_mul, x, y, q - q) => x = q - q || y = q - q by all_intro
+      2. x in Real by intro
+      3. all y in Real: Is_op(Real_mul, x, y, q - q) => x = q - q || y = q - q by all_intro
+        4. y in Real by intro
+        5. Is_op(Real_mul, x, y, q - q) => x = q - q || y = q - q by imply_intro
+          6. Is_op(Real_mul, x, y, q - q) by suppose
+          7. q - q = x * y by Real_mul_pre(x = x, y = y, z = q - q, 6)
+          8. q - q = 0/1 by ring
+          9. x * y = 0/1 by eq_subst(7, 8)
+          10. x = q - q || !(x = q - q) by Eq_or_not(zero = q - q, x = x)
+          11. x = q - q || y = q - q by or_elim(10)
+            12. x = q - q by suppose(10)
+            13. x = q - q || y = q - q by or_intro_l(12)
+            end
+            14. !(x = q - q) by suppose(10)
+            15. !(x = 0/1) by not_intro
+              16. x = 0/1 by suppose
+              17. x = q - q by eq_subst(8, 16)
+              18. false by not_elim(17, 14)
+              end
+            19. y = 0/1 by nlinarith(15, 9)
+            20. y = q - q by eq_subst(8, 19)
+            21. x = q - q || y = q - q by or_intro_r(20)
+            end
+          end
+        end
+      end
+
+lemma Real_integral_domain(q : Real):
+  prove: IntegralDomain_on(Real, Real_add, Real_mul, q - q, q - q + 1/1)
+  proof:
+    1. Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) by Real_ring(q = q)
+    2. Op_commutative(Real, Real_mul) by Real_mul_commutative()
+    3. Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) && Op_commutative(Real, Real_mul) by and_intro(1, 2)
+    4. CommutativeRing_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) by hypothesis(3)
+    5. !(q - q = q - q + 1/1) by not_intro
+      6. q - q = q - q + 1/1 by suppose
+      7. false by ring(6)
+      end
+    8. all x in Real: all y in Real: Is_op(Real_mul, x, y, q - q) => x = q - q || y = q - q by Real_zero_product(q = q)
+    9. CommutativeRing_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) && !(q - q = q - q + 1/1) by and_intro(4, 5)
+    10. IntegralDomain_on(Real, Real_add, Real_mul, q - q, q - q + 1/1) by and_intro(9, 8)
+
+lemma Real_cancel(a : Real, b : Real, c : Real):
+  given 1: !(a = 0/1)
+  given 2: a * b = a * c
+  prove: b = c
+  proof:
+    3. a in Real by z_in
+    4. b in Real by z_in
+    5. c in Real by z_in
+    6. a * b in Real by z_in
+    7. a * b = a * b by eq_refl
+    8. Is_op(Real_mul, a, b, a * b) by Real_mul_mem(x = a, y = b, z = a * b, 3, 4, 7)
+    9. Is_op(Real_mul, a, b, a * c) by eq_subst(2, 8)
+    10. a * c = a * c by eq_refl
+    11. a * c in Real by z_in
+    12. Is_op(Real_mul, a, c, a * c) by Real_mul_mem(x = a, y = c, z = a * c, 3, 5, 10)
+    13. IntegralDomain_on(Real, Real_add, Real_mul, a - a, a - a + 1/1) by Real_integral_domain(q = a)
+    14. !(a = a - a) by not_intro
+      15. a = a - a by suppose
+      16. a = 0/1 by ring(15)
+      17. false by not_elim(16, 1)
+      end
+    18. b = c by IntegralDomain_cancel_left(A = Real, Add = Real_add, Mul = Real_mul, zero = a - a, one = a - a + 1/1, a = a, b = b, c = c, d = a * c, 13, 3, 4, 5, 11, 14, 9, 12)
