@@ -1,7 +1,7 @@
 # Finite groups and their cosets. `S` is the set constant of the carrier's sequence sort, so
 # `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. The left
-# coset `gH` is `std/algebra/coset.ledger`'s `Coset`, cited here so that the coset laws do not
-# depend on this file; the partition and Lagrange law are stated over these definitions.
+# coset `gH` is `std/algebra/coset.ledger`'s `Coset`, which that file defines over the group laws
+# alone; the partition and Lagrange law here are stated over it.
 use crate::algebra::group::Group_on;
 use crate::algebra::group::AbelianGroup_on;
 use crate::algebra::group::Op_commutative;
