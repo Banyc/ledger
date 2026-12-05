@@ -269,9 +269,9 @@ impl<'a> Ctx<'a> {
                     return Err(format!("`cons` is at {found}, and not a sequence"));
                 };
                 format!(
-                    "(List.cons{} {})",
+                    "(List.cons{}{})",
                     self.argument(head, &element)?,
-                    self.term(tail, &at)?
+                    self.argument(tail, &at)?
                 )
             }
             Term::Product(inner) => {

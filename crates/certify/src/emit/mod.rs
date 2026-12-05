@@ -894,6 +894,13 @@ mod tests {
             from: None,
         })
         .expect("the symbol is new");
+        env.declare_symbol(&ast::Symbol {
+            name: "s".to_owned(),
+            arguments: vec![SortName::Int],
+            result: SortName::Seq(Box::new(SortName::Int)),
+            from: None,
+        })
+        .expect("the symbol is new");
         let mut sorts = Sorts::default();
         let mut signatures = Signatures::default();
         structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures)
@@ -1053,6 +1060,43 @@ mod tests {
         };
         let text = traced(&lemma);
         assert!(text.contains("exact h1 (f x) h2"), "{text}");
+    }
+
+    /// A symbol's application as the tail of a `cons` is one argument of `List.cons`, so it is
+    /// grouped like the head: `List.cons (0 : ℤ) (s k)`, and not `List.cons (0 : ℤ) s k`.
+    #[test]
+    fn a_cons_tail_that_is_an_application_is_parenthesized() {
+        let cells = || {
+            Term::Cons(
+                Term::Int(0).boxed(),
+                Term::Apply("s".to_owned(), vec![Term::Var("k".to_owned())]).boxed(),
+            )
+        };
+        let statement = equals(cells(), cells());
+        let lemma = Lemma {
+            name: "A_cons_tail_is_an_argument".to_owned(),
+            params: vec![ast::Param::Value {
+                name: "k".to_owned(),
+                sort: Some(SortName::Int),
+            }],
+            given: Vec::new(),
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(text.contains("(List.cons (0 : ℤ) (s k))"), "{text}");
     }
 
     /// The one place the sequence operations are defined: `nth` takes the ledger's `ℤ` index and is
