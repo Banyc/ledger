@@ -18,7 +18,7 @@ lemma Equality_is_reflexive:
   proof:
     1. 0 = 0 by eq_refl
 
-lemma Least_of_element(A, t):
+lemma Least_of_element(A : Set Int, t : Int):
   given 1: t in A
   given 2: all v in A: 0 < v || 0 = v
   prove: some b in A: all n in A: b < n || b = n
@@ -32,7 +32,7 @@ lemma Both_of_each:
   proof:
     3. 0/1 < 1/2 && 1/2 < 1/1 by and_intro(1, 2)
 
-lemma Half_of_positive(x):
+lemma Half_of_positive(x : Rat):
   given 1: 0/1 < x
   prove: 0/1 < x + 1/1
   proof:

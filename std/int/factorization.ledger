@@ -30,11 +30,11 @@ use crate::set::cardinality::Card_of;
 # The trusted addition is the head law `All_irreducible_cons` and the four `Perm` laws below, beside
 # the guarded successor law `Nth_succ` from `crate::seq`; every other sequence law this file states is
 # a lemma proved here, and the structural principle `seq_induction` is a rule of the kernel.
-def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
+def All_positive(xs : Seq Int) = all j in Range(length(xs)): 0 < nth(xs, j)
 
-def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
+def All_irreducible(xs : Seq Int) = all j in Range(length(xs)): Irreducible(nth(xs, j))
 
-def Factorable(n, xs) = product(xs) = n && All_irreducible(xs)
+def Factorable(n : Int, xs : Seq Int) = product(xs) = n && All_irreducible(xs)
 
 # `Perm` is uninterpreted, and its four laws name no constructor: none adds a head to a permutation,
 # splits one at an element, carries a `Range` predicate across it, or moves an equality into it, and
@@ -62,7 +62,7 @@ lemma Perm_eq:
   prove: all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys)
   source: lean:Test.Seq.Perm_eq
 
-lemma Range_lower(n, k):
+lemma Range_lower(n : Int, k : Int):
   given 1: k in Range(n)
   prove: 0 < k || 0 = k
   proof:
@@ -70,7 +70,7 @@ lemma Range_lower(n, k):
     3. (0 < k || 0 = k) && k < n by and_elim_r(2)
     4. 0 < k || 0 = k by and_elim_l(3)
 
-lemma Range_upper(n, k):
+lemma Range_upper(n : Int, k : Int):
   given 1: k in Range(n)
   prove: k < n
   proof:
@@ -78,7 +78,7 @@ lemma Range_upper(n, k):
     3. (0 < k || 0 = k) && k < n by and_elim_r(2)
     4. k < n by and_elim_r(3)
 
-lemma Range_pred(n, k):
+lemma Range_pred(n : Int, k : Int):
   given 1: k in Range(1 + n)
   given 2: 0 < k
   prove: k - 1 in Range(n)
@@ -93,7 +93,7 @@ lemma Range_pred(n, k):
     10. (0 < k - 1 || 0 = k - 1) && k - 1 < n by and_intro(8, 9)
     11. k - 1 in Range(n) by comprehend_in(7, 10)
 
-lemma Range_step(n, k):
+lemma Range_step(n : Int, k : Int):
   given 1: k in Range(n)
   prove: k + 1 in Range(1 + n)
   proof:
@@ -107,7 +107,7 @@ lemma Range_step(n, k):
     9. (0 < k + 1 || 0 = k + 1) && k + 1 < 1 + n by and_intro(6, 7)
     10. k + 1 in Range(1 + n) by comprehend_in(8, 9)
 
-lemma Nth_succ_use(t, xs, k):
+lemma Nth_succ_use(t : Int, xs : Seq Int, k : Int):
   given 1: k in Range(length(xs))
   prove: nth(cons(t, xs), k + 1) = nth(xs, k)
   proof:
@@ -120,7 +120,7 @@ lemma Nth_succ_use(t, xs, k):
     8. k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k) by all_elim(6, 7) [k]
     9. nth(cons(t, xs), k + 1) = nth(xs, k) by modus_ponens(1, 8)
 
-lemma All_irreducible_nth(xs, m):
+lemma All_irreducible_nth(xs : Seq Int, m : Int):
   given 1: All_irreducible(xs)
   given 2: m in Range(length(xs))
   prove: Irreducible(nth(xs, m))
@@ -128,7 +128,7 @@ lemma All_irreducible_nth(xs, m):
     3. all j in Range(length(xs)): Irreducible(nth(xs, j)) by hypothesis(1)
     4. Irreducible(nth(xs, m)) by all_elim(3, 2) [m]
 
-lemma All_positive_nth(xs, m):
+lemma All_positive_nth(xs : Seq Int, m : Int):
   given 1: All_positive(xs)
   given 2: m in Range(length(xs))
   prove: 0 < nth(xs, m)
@@ -150,24 +150,24 @@ lemma All_irreducible_nil:
       end
     9. All_irreducible(nil) by hypothesis(1)
 
-lemma Succ_positive(p):
+lemma Succ_positive(p : Int):
   given 1: 0 < p
   prove: 0 < 1 + p
   proof:
     2. 0 < 1 + p by arith(1)
 
-lemma Succ_zero(p):
+lemma Succ_zero(p : Int):
   given 1: 0 = p
   prove: 0 < 1 + p
   proof:
     2. 0 < 1 + p by ring(1)
 
-lemma One_mul(a):
+lemma One_mul(a : Int):
   prove: a = 1 * a
   proof:
     1. a = 1 * a by ring
 
-lemma Mul_reassociate(a, b, c):
+lemma Mul_reassociate(a : Int, b : Int, c : Int):
   prove: a * (b * c) = (a * b) * c
   proof:
     1. a * (b * c) = (a * b) * c by ring
@@ -193,7 +193,7 @@ lemma Seq_cases:
     13. (nil = nil || (some p in Z: some ys in Seq Int: nil = cons(p, ys))) && (all a in Z: all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys)))) by and_intro(2, 3)
     14. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by seq_induction(2, 3, P = xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)))
 
-lemma Length_nonneg(xs):
+lemma Length_nonneg(xs : Seq Int):
   prove: length(xs) in Nonneg
   proof:
     1. 0 = 0 by eq_refl
@@ -282,7 +282,7 @@ lemma Zero_in_range_cons(a, xs):
     1. 0 in Range(1 + length(xs)) by Zero_in_range_succ(xs = xs)
     2. 0 in Range(length(cons(a, xs))) by hypothesis(1)
 
-lemma Head_irreducible(a, xs):
+lemma Head_irreducible(a : Int, xs : Seq Int):
   given 1: All_irreducible(cons(a, xs))
   prove: Irreducible(a)
   proof:
@@ -290,7 +290,7 @@ lemma Head_irreducible(a, xs):
     3. Irreducible(nth(cons(a, xs), 0)) by All_irreducible_nth(1, 2, xs = cons(a, xs), m = 0)
     4. Irreducible(a) by hypothesis(3)
 
-lemma Head_positive(a, xs):
+lemma Head_positive(a : Int, xs : Seq Int):
   given 1: All_positive(cons(a, xs))
   prove: 0 < a
   proof:
@@ -298,7 +298,7 @@ lemma Head_positive(a, xs):
     3. 0 < nth(cons(a, xs), 0) by All_positive_nth(1, 2, xs = cons(a, xs), m = 0)
     4. 0 < a by hypothesis(3)
 
-lemma Irreducible_gt_one(p):
+lemma Irreducible_gt_one(p : Int):
   given 1: 0 < p
   given 2: Irreducible(p)
   prove: 1 < p
@@ -316,7 +316,7 @@ lemma Irreducible_gt_one(p):
       12. 1 < p by ex_falso(11)
       end
 
-lemma Gt_one_mul(a, b):
+lemma Gt_one_mul(a : Int, b : Int):
   given 1: 1 < a
   given 2: 1 < b
   prove: 1 < a * b
@@ -328,7 +328,7 @@ lemma Gt_one_mul(a, b):
     7. 0 < (a - 1) * b + (b - 1) by ring(5, 6)
     8. 1 < a * b by ring(7)
 
-lemma Divisor_of_irreducible(a, p):
+lemma Divisor_of_irreducible(a : Int, p : Int):
   given 1: Irreducible(a)
   given 2: Irreducible(p)
   given 3: Divides(p, a)
@@ -364,7 +364,7 @@ lemma Divisor_of_irreducible(a, p):
       26. p = a || p = 0 - a by or_intro_r(25)
       end
 
-lemma Factor_at_head(a, xs, p):
+lemma Factor_at_head(a : Int, xs : Seq Int, p : Int):
   given 1: p = a || p = 0 - a
   prove: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p
   proof:
@@ -508,7 +508,7 @@ lemma All_positive_tail:
 
 
 
-lemma Not_unit_of_irreducible(p):
+lemma Not_unit_of_irreducible(p : Int):
   given 1: Irreducible(p)
   prove: !(p = 1) && !(p = 0 - 1)
   proof:
@@ -673,7 +673,7 @@ lemma Irreducible_divides_product:
 
 # Each law is cited through one wrapper: the wrapper's parameters are the law's quantified
 # variables, so a citation substitutes and normalizes in one step.
-lemma Product_append_use(xs, ys):
+lemma Product_append_use(xs : Seq Int, ys : Seq Int):
   prove: product(append(xs, ys)) = product(xs) * product(ys)
   proof:
     1. all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by Product_append()
@@ -682,7 +682,7 @@ lemma Product_append_use(xs, ys):
     4. ys in Seq Int by z_in
     5. product(append(xs, ys)) = product(xs) * product(ys) by all_elim(3, 4) [ys]
 
-lemma Perm_cons_use(a, xs, ys):
+lemma Perm_cons_use(a : Int, xs : Seq Int, ys : Seq Int):
   given 1: Perm(xs, ys)
   prove: Perm(cons(a, xs), cons(a, ys))
   proof:
@@ -695,7 +695,7 @@ lemma Perm_cons_use(a, xs, ys):
     8. Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(6, 7) [ys]
     9. Perm(cons(a, xs), cons(a, ys)) by modus_ponens(1, 8)
 
-lemma Perm_split_use(xs, p):
+lemma Perm_split_use(xs : Seq Int, p : Int):
   given 1: some k in Range(length(xs)): nth(xs, k) = p
   prove: some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
   proof:
@@ -706,14 +706,14 @@ lemma Perm_split_use(xs, p):
     6. (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by all_elim(4, 5) [p]
     7. some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by modus_ponens(1, 6)
 
-lemma Seq_cases_use(xs):
+lemma Seq_cases_use(xs : Seq Int):
   prove: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
   proof:
     1. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by Seq_cases()
     2. xs in Seq Int by z_in
     3. xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by all_elim(1, 2) [xs]
 
-lemma Irreducible_divides_product_use(xs, p):
+lemma Irreducible_divides_product_use(xs : Seq Int, p : Int):
   given 1: All_irreducible(xs)
   given 2: Irreducible(p) && Divides(p, product(xs))
   prove: some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p
@@ -726,7 +726,7 @@ lemma Irreducible_divides_product_use(xs, p):
     8. Irreducible(p) && Divides(p, product(xs)) => (some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) by all_elim(6, 7) [p]
     9. some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by modus_ponens(2, 8)
 
-lemma All_irreducible_append_use(xs, ys):
+lemma All_irreducible_append_use(xs : Seq Int, ys : Seq Int):
   given 1: All_irreducible(xs)
   given 2: All_irreducible(ys)
   prove: All_irreducible(append(xs, ys))
@@ -739,7 +739,7 @@ lemma All_irreducible_append_use(xs, ys):
     8. All_irreducible(xs) && All_irreducible(ys) by and_intro(1, 2)
     9. All_irreducible(append(xs, ys)) by modus_ponens(8, 7)
 
-lemma Perm_preserves_use(xs, ys):
+lemma Perm_preserves_use(xs : Seq Int, ys : Seq Int):
   given 1: Perm(xs, ys)
   prove: (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
   proof:
@@ -750,7 +750,7 @@ lemma Perm_preserves_use(xs, ys):
     6. Perm(xs, ys) => ((All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))) by all_elim(4, 5) [ys]
     7. (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by modus_ponens(1, 6)
 
-lemma Product_of_irreducibles_use(xs):
+lemma Product_of_irreducibles_use(xs : Seq Int):
   given 1: All_positive(xs) && All_irreducible(xs)
   prove: (product(xs) = 1 && xs = nil) || 1 < product(xs)
   proof:
@@ -759,7 +759,7 @@ lemma Product_of_irreducibles_use(xs):
     4. All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by all_elim(2, 3) [xs]
     5. (product(xs) = 1 && xs = nil) || 1 < product(xs) by modus_ponens(1, 4)
 
-lemma All_irreducible_cons_use(a, xs):
+lemma All_irreducible_cons_use(a : Int, xs : Seq Int):
   given 1: Irreducible(a) && All_irreducible(xs)
   prove: All_irreducible(cons(a, xs))
   proof:
@@ -770,7 +770,7 @@ lemma All_irreducible_cons_use(a, xs):
     6. Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_elim(4, 5) [xs]
     7. All_irreducible(cons(a, xs)) by modus_ponens(1, 6)
 
-lemma All_irreducible_tail_use(a, xs):
+lemma All_irreducible_tail_use(a : Int, xs : Seq Int):
   given 1: All_irreducible(cons(a, xs))
   prove: All_irreducible(xs)
   proof:
@@ -781,7 +781,7 @@ lemma All_irreducible_tail_use(a, xs):
     6. All_irreducible(cons(a, xs)) => All_irreducible(xs) by all_elim(4, 5) [xs]
     7. All_irreducible(xs) by modus_ponens(1, 6)
 
-lemma All_positive_tail_use(a, xs):
+lemma All_positive_tail_use(a : Int, xs : Seq Int):
   given 1: All_positive(cons(a, xs))
   prove: All_positive(xs)
   proof:
@@ -792,7 +792,7 @@ lemma All_positive_tail_use(a, xs):
     6. All_positive(cons(a, xs)) => All_positive(xs) by all_elim(4, 5) [xs]
     7. All_positive(xs) by modus_ponens(1, 6)
 
-lemma Nonempty_range_of_product_use(xs):
+lemma Nonempty_range_of_product_use(xs : Seq Int):
   given 1: 1 < product(xs)
   prove: 0 in Range(length(xs))
   proof:
@@ -801,7 +801,7 @@ lemma Nonempty_range_of_product_use(xs):
     4. 1 < product(xs) => 0 in Range(length(xs)) by all_elim(2, 3) [xs]
     5. 0 in Range(length(xs)) by modus_ponens(1, 4)
 
-lemma All_irreducible_single(a):
+lemma All_irreducible_single(a : Int):
   given 1: Irreducible(a)
   prove: All_irreducible(cons(a, nil))
   proof:
@@ -809,7 +809,7 @@ lemma All_irreducible_single(a):
     3. Irreducible(a) && All_irreducible(nil) by and_intro(1, 2)
     4. All_irreducible(cons(a, nil)) by All_irreducible_cons_use(3, a = a, xs = nil)
 
-lemma Factorable_single(p):
+lemma Factorable_single(p : Int):
   given 1: Irreducible(p)
   prove: Factorable(p, cons(p, nil))
   proof:
@@ -818,7 +818,7 @@ lemma Factorable_single(p):
     4. product(cons(p, nil)) = p && All_irreducible(cons(p, nil)) by and_intro(2, 3)
     5. Factorable(p, cons(p, nil)) by hypothesis(4)
 
-lemma Factorable_mul(xs, ys, a, b):
+lemma Factorable_mul(xs : Seq Int, ys : Seq Int, a : Int, b : Int):
   given 1: Factorable(a, xs)
   given 2: Factorable(b, ys)
   prove: Factorable(a * b, append(xs, ys))
@@ -836,7 +836,7 @@ lemma Factorable_mul(xs, ys, a, b):
     13. product(append(xs, ys)) = a * b && All_irreducible(append(xs, ys)) by and_intro(11, 12)
     14. Factorable(a * b, append(xs, ys)) by hypothesis(13)
 
-lemma Positive_divisor_pos(m, d):
+lemma Positive_divisor_pos(m : Int, d : Int):
   given 1: 1 < m
   given 2: 0 < d
   given 3: Divides(d, m)
@@ -904,7 +904,7 @@ lemma Positive_divisor_pos(m, d):
       55. some e in Z: some q in Z: 1 < e && e < m && 1 < q && q < m && m = e * q by some_intro(54, 53) [d]
       end
 
-lemma Positive_divisor(m, d):
+lemma Positive_divisor(m : Int, d : Int):
   given 1: 1 < m
   given 2: Divides(d, m)
   given 3: !(d = 1) && !(d = 0 - 1) && !(d = m) && !(d = 0 - m)
@@ -990,7 +990,7 @@ lemma Not_or_eq_four(c1, c2, c3, c4, x):
     24. !(x = c1) && !(x = c2) && !(x = c3) by and_intro(23, 14)
     25. !(x = c1) && !(x = c2) && !(x = c3) && !(x = c4) by and_intro(24, 19)
 
-lemma Not_irreducible_divisor(n):
+lemma Not_irreducible_divisor(n : Int):
   given 1: !(n = 1) && !(n = 0 - 1)
   given 2: !Irreducible(n)
   prove: some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))
@@ -1080,7 +1080,7 @@ lemma Strong_induction(P/1):
       end
       37. G by classical(2)
 
-lemma Not_irreducible_divisor_pos(n):
+lemma Not_irreducible_divisor_pos(n : Int):
   given 1: 1 < n
   given 2: !Irreducible(n)
   prove: some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))
@@ -1096,7 +1096,7 @@ lemma Not_irreducible_divisor_pos(n):
     9. !(n = 1) && !(n = 0 - 1) by and_intro(3, 6)
     10. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by Not_irreducible_divisor(9, 2, n = n)
 
-lemma Not_irreducible_divisor_neg(n):
+lemma Not_irreducible_divisor_neg(n : Int):
   given 1: 1 < n
   given 2: !Irreducible(0 - n)
   prove: some d in Z: Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n)))
@@ -1114,14 +1114,14 @@ lemma Not_irreducible_divisor_neg(n):
     11. !(0 - n = 1) && !(0 - n = 0 - 1) by and_intro(3, 7)
     12. some d in Z: Divides(d, 0 - n) && (!(d = 1) && !(d = 0 - 1) && !(d = 0 - n) && !(d = 0 - (0 - n))) by Not_irreducible_divisor(11, 2, n = 0 - n)
 
-lemma Some_factorable(ys, n):
+lemma Some_factorable(ys : Seq Int, n : Int):
   given 1: ys in Seq Int
   given 2: Factorable(n, ys)
   prove: some xs in Seq Int: Factorable(n, xs)
   proof:
     3. some xs in Seq Int: Factorable(n, xs) by some_intro(1, 2) [ys]
 
-lemma Existence_positive(n):
+lemma Existence_positive(n : Int):
   given 1: 1 < n
   prove: some xs in Seq Int: Factorable(n, xs)
   proof:
@@ -1200,7 +1200,7 @@ lemma Existence_positive(n):
     64. 1 < n => some xs in Seq Int: Factorable(n, xs) by all_elim(60, 63) [n]
     65. some xs in Seq Int: Factorable(n, xs) by modus_ponens(1, 64)
 
-lemma Existence_negative(n):
+lemma Existence_negative(n : Int):
   given 1: 1 < n
   prove: some xs in Seq Int: Factorable(0 - n, xs)
   proof:
@@ -1335,14 +1335,14 @@ lemma FTA_existence:
       end
     13. all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by hypothesis(1)
 
-lemma Perm_refl_use(xs):
+lemma Perm_refl_use(xs : Seq Int):
   prove: Perm(xs, xs)
   proof:
     1. all xs in Seq Int: Perm(xs, xs) by Perm_refl()
     2. xs in Seq Int by z_in
     3. Perm(xs, xs) by all_elim(1, 2) [xs]
 
-lemma Perm_symm_use(xs, ys):
+lemma Perm_symm_use(xs : Seq Int, ys : Seq Int):
   given 1: Perm(xs, ys)
   prove: Perm(ys, xs)
   proof:
@@ -1353,7 +1353,7 @@ lemma Perm_symm_use(xs, ys):
     6. Perm(xs, ys) => Perm(ys, xs) by all_elim(4, 5) [ys]
     7. Perm(ys, xs) by modus_ponens(1, 6)
 
-lemma Perm_trans_use(xs, ys, zs):
+lemma Perm_trans_use(xs : Seq Int, ys : Seq Int, zs : Seq Int):
   given 1: Perm(xs, ys)
   given 2: Perm(ys, zs)
   prove: Perm(xs, zs)
@@ -1368,7 +1368,7 @@ lemma Perm_trans_use(xs, ys, zs):
     10. Perm(xs, ys) && Perm(ys, zs) by and_intro(1, 2)
     11. Perm(xs, zs) by modus_ponens(10, 9)
 
-lemma Perm_product_use(xs, ys):
+lemma Perm_product_use(xs : Seq Int, ys : Seq Int):
   given 1: Perm(xs, ys)
   prove: product(xs) = product(ys)
   proof:
@@ -1379,7 +1379,7 @@ lemma Perm_product_use(xs, ys):
     6. Perm(xs, ys) => product(xs) = product(ys) by all_elim(4, 5) [ys]
     7. product(xs) = product(ys) by modus_ponens(1, 6)
 
-lemma Perm_eq_use(xs, ys):
+lemma Perm_eq_use(xs : Seq Int, ys : Seq Int):
   given 1: xs = ys
   prove: Perm(xs, ys)
   proof:

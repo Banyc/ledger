@@ -243,24 +243,36 @@ fn axiom_declaration(input: &mut &str) -> ModalResult<Lemma> {
     })
 }
 
+/// `(a : Int, b, P/1)`: a value parameter may declare its sort, and one that does not keeps a `?n`
+/// the elaboration pins at its first use. A predicate parameter writes its arity instead, and one
+/// parameter is one kind: a list that writes neither is refused rather than read as no list.
 fn parameters(input: &mut &str) -> ModalResult<Vec<Param>> {
     if symbol(input, "(").is_err() {
         return Ok(Vec::new());
     }
+    if symbol(input, ")").is_ok() {
+        return Ok(Vec::new());
+    }
     let raw = comma_list(|i: &mut &str| {
         let name = ident(i)?;
-        let arity = match symbol(i, "/") {
-            Ok(()) => Some(decimal(i)? as usize),
+        if symbol(i, "/").is_ok() {
+            return Ok((name, Some(decimal(i)? as usize), None));
+        }
+        let sort = match symbol(i, ":") {
+            Ok(()) => Some(sort_name(i)?),
             Err(_) => None,
         };
-        Ok((name, arity))
+        Ok((name, None, sort))
     })(input)?;
+    if raw.is_empty() {
+        return crate::lexeme::refuse();
+    }
     symbol(input, ")")?;
     Ok(raw
         .into_iter()
-        .map(|(name, arity)| match arity {
+        .map(|(name, arity, sort)| match arity {
             Some(arity) => Param::Predicate { name, arity },
-            None => Param::Value(name),
+            None => Param::Value { name, sort },
         })
         .collect())
 }

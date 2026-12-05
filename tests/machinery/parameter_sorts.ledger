@@ -1,0 +1,47 @@
+# A parameter may declare its sort, and one that does not keeps the `?n` its own use pins, so one
+# file writes both forms. A declared sort is a claim the elaboration holds the parameter to: the
+# body below is read at `Int` because the list says so, not because `+ 1` decided it.
+
+lemma Incremented(a : Int):
+  prove: a + 1 = a + 1
+  proof:
+    1. a + 1 = a + 1 by eq_refl
+
+# Nothing says `b` is a `Rat`, and `1/2` decides it, as every parameter was decided before the list
+# could write a sort.
+
+lemma Inferred(b):
+  prove: b + 1/2 = b + 1/2
+  proof:
+    1. b + 1/2 = b + 1/2 by eq_refl
+
+# A citation supplies the arguments, and the sort the declaration wrote travels with the name.
+
+lemma Cited(a : Int):
+  prove: a * 1 = a
+  proof:
+    1. a * 1 = a by ring
+
+lemma Cites(a : Int):
+  prove: a * 1 = a
+  proof:
+    1. a * 1 = a by Cited(a = a)
+
+# A list holds both kinds of parameter: a value writes its sort and a predicate its arity.
+
+lemma Both_kinds(a : Int, P/1):
+  given 1: P(a)
+  prove: P(a)
+  proof:
+    2. P(a) by hypothesis(1)
+
+# A `def` is a macro, and its parameters take the same list, a set's element sort included.
+
+def Doubled(a : Int) = a + a
+
+def Subset_of(A : Set Int, B : Set Int) = all x in A: x in B
+
+lemma Doubled_cited:
+  prove: Doubled(2) = 4
+  proof:
+    1. Doubled(2) = 4 by arith

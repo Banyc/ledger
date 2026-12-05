@@ -12,15 +12,15 @@ use crate::int::prime::Irreducible_coprime;
 use crate::int::euclid::Combination_of_coprime;
 use crate::int::euclid::Coprime_of_combination;
 
-def Is_unit(a, n) =
+def Is_unit(a : Int, n : Int) =
   some b in Z: Congruent(a * b, 1, n) && Congruent(b * a, 1, n)
 
-def Is_domain(n) =
+def Is_domain(n : Int) =
   all a in Z: all b in Z: Divides(n, a * b) => Divides(n, a) || Divides(n, b)
 
-def Is_field(n) =
+def Is_field(n : Int) =
   all a in Z: !Divides(n, a) => Is_unit(a, n)
-lemma Unit_imp_coprime(a, modulus):
+lemma Unit_imp_coprime(a : Int, modulus : Int):
   prove: Is_unit(a, modulus) => Is_gcd(a, modulus, 1)
   proof:
     1. Is_unit(a, modulus) => Is_gcd(a, modulus, 1) by imply_intro
@@ -46,7 +46,7 @@ lemma Unit_imp_coprime(a, modulus):
         end
       end
 
-lemma Coprime_imp_unit(a, modulus):
+lemma Coprime_imp_unit(a : Int, modulus : Int):
   prove: Is_gcd(a, modulus, 1) => Is_unit(a, modulus)
   proof:
     1. Is_gcd(a, modulus, 1) => Is_unit(a, modulus) by imply_intro
@@ -75,14 +75,14 @@ lemma Coprime_imp_unit(a, modulus):
         end
       end
 
-lemma Unit_iff_coprime(a, modulus):
+lemma Unit_iff_coprime(a : Int, modulus : Int):
   prove: (Is_unit(a, modulus) => Is_gcd(a, modulus, 1)) && (Is_gcd(a, modulus, 1) => Is_unit(a, modulus))
   proof:
     1. Is_unit(a, modulus) => Is_gcd(a, modulus, 1) by Unit_imp_coprime(a = a, modulus = modulus)
     2. Is_gcd(a, modulus, 1) => Is_unit(a, modulus) by Coprime_imp_unit(a = a, modulus = modulus)
     3. (Is_unit(a, modulus) => Is_gcd(a, modulus, 1)) && (Is_gcd(a, modulus, 1) => Is_unit(a, modulus)) by and_intro(1, 2)
 
-lemma Is_gcd_symm(a, b, d):
+lemma Is_gcd_symm(a : Int, b : Int, d : Int):
   given 1: Is_gcd(a, b, d)
   prove: Is_gcd(b, a, d)
   proof:
@@ -105,7 +105,7 @@ lemma Is_gcd_symm(a, b, d):
       end
     17. Is_gcd(b, a, d) by and_intro(6, 7)
 
-lemma Prime_imp_field(p):
+lemma Prime_imp_field(p : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Is_field(p)

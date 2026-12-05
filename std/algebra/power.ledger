@@ -92,7 +92,7 @@ lemma PowG_exp:
   source: lean:Test.Seq.PowG_exp
 
 # Every set of sets is a subset of the universe of sets.
-lemma Carrier_in_power(A):
+lemma Carrier_in_power(A : Set Set Int):
   prove: A in power_set(power_set(Z))
   proof:
     1. all x in A: x in power_set(Z) by all_intro
@@ -106,7 +106,7 @@ lemma Carrier_in_power(A):
     7. A in power_set(power_set(Z)) by power_set_in(1)
 
 # Every set of integers is a subset of `Z`.
-lemma Set_in_power(x):
+lemma Set_in_power(x : Set Int):
   prove: x in power_set(Z)
   proof:
     1. all y in x: y in Z by all_intro
@@ -116,7 +116,7 @@ lemma Set_in_power(x):
     4. x in power_set(Z) by power_set_in(1)
 
 # Every relation on sequences is a subset of the universe of sequences.
-lemma Op_in_power(O):
+lemma Op_in_power(O : Set Seq Set Int):
   prove: O in power_set(Seq (Set Int))
   proof:
     1. all p in O: p in Seq (Set Int) by all_intro
@@ -126,7 +126,7 @@ lemma Op_in_power(O):
     4. O in power_set(Seq (Set Int)) by power_set_in(1)
 
 # The zero law at the parameters a group proof carries.
-lemma PowG_zero_at(A, O, e, g):
+lemma PowG_zero_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int):
   prove: PowG(A, O, e, g, 0) = e
   proof:
     1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): PowG(A, O, e, g, 0) = e by PowG_zero()
@@ -140,7 +140,7 @@ lemma PowG_zero_at(A, O, e, g):
     9. PowG(A, O, e, g, 0) = e by all_elim(7, 8) [g]
 
 # The non-positive law at the parameters a group proof carries.
-lemma PowG_nonpos_at(A, O, e, g, k):
+lemma PowG_nonpos_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: !(0 < k)
   prove: PowG(A, O, e, g, k) = e
   proof:
@@ -159,7 +159,7 @@ lemma PowG_nonpos_at(A, O, e, g, k):
 
 # The successor law at the parameters a group proof carries: the product inside `A` that is unique
 # among `A`'s members is the value at `k + 1`.
-lemma PowG_step_eq(A, O, e, g, k, z):
+lemma PowG_step_eq(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, z : Set Int):
   given 1: 0 < k || 0 = k
   given 2: some u in A: Is_op(O, PowG(A, O, e, g, k), g, u)
   given 3: all u in A: all w in A: Is_op(O, PowG(A, O, e, g, k), g, u) => Is_op(O, PowG(A, O, e, g, k), g, w) => u = w
@@ -185,7 +185,7 @@ lemma PowG_step_eq(A, O, e, g, k, z):
     21. PowG(A, O, e, g, k + 1) = z by modus_ponens(5, 20)
 
 # The exponent law at the parameters a group proof carries.
-lemma PowG_exp_at(A, O, e, g, k, j):
+lemma PowG_exp_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, j : Int):
   given 1: k = j
   prove: PowG(A, O, e, g, k) = PowG(A, O, e, g, j)
   proof:
@@ -205,7 +205,7 @@ lemma PowG_exp_at(A, O, e, g, k, j):
     15. PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by modus_ponens(1, 14)
 
 # A non-negative index stays non-negative one step on.
-lemma Nonneg_succ(k):
+lemma Nonneg_succ(k : Int):
   given 1: k in Nonneg
   prove: k + 1 in Nonneg
   proof:
@@ -225,7 +225,7 @@ lemma Nonneg_succ(k):
     13. k + 1 in Nonneg by comprehend_in(5, 6)
 
 # A non-negative index is non-negative after one more.
-lemma Nonneg_self(k):
+lemma Nonneg_self(k : Int):
   given 1: k in Nonneg
   prove: 0 < k || 0 = k
   proof:
@@ -242,7 +242,7 @@ lemma PowG_succ_mem_op:
   source: lean:Test.Seq.PowG_succ_mem_op
 
 # The membership law at the parameters a group proof carries.
-lemma PowG_step_at(A, O, e, g, k):
+lemma PowG_step_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: 0 < k || 0 = k
   given 2: some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)
   prove: Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A
@@ -263,7 +263,7 @@ lemma PowG_step_at(A, O, e, g, k):
 
 # The product at `k + 1` when `k` copies already lie in the carrier: `Op_total` names one product
 # inside `A`, and the step law reads it back.
-lemma PowG_succ_at(A, O, e, g, k):
+lemma PowG_succ_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: k in Nonneg
@@ -304,13 +304,13 @@ lemma PowSeq_nth:
 
 # The order of an element: `m` positive, `m` copies of `g` the identity, and no smaller positive
 # exponent one. A least positive exponent is unique when it exists, so the predicate is the order.
-def Order_of_element(A, O, e, g, m) =
+def Order_of_element(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, m : Int) =
   0 < m &&
   PowG(A, O, e, g, m) = e &&
   (all k in Z: 0 < k => k < m => !(PowG(A, O, e, g, k) = e))
 
 
-lemma Nonneg_explicit(k):
+lemma Nonneg_explicit(k : Int):
   given 1: k in Nonneg
   prove: k in {m0 in Z: (0 < m0 || 0 = m0)}
   proof:
@@ -322,7 +322,7 @@ lemma Nonneg_explicit(k):
 # The membership law is proved by `Induction` over the exponent, so the carrier and the group are
 # bound inside the induction predicate: `Induction` instantiates a one-variable proposition, and a
 # free carrier would be a second variable.
-def Pow_in_univ(n) =
+def Pow_in_univ(n : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z):
   Group_on(A, O, e) => g in A => PowG(A, O, e, g, n) in A
@@ -390,7 +390,7 @@ lemma Pow_in_univ_step:
         end
       end
 
-lemma PowG_in_A(A, O, e, g, k):
+lemma PowG_in_A(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: k in Nonneg
@@ -415,7 +415,7 @@ lemma PowG_in_A(A, O, e, g, k):
 # Power addition: `g^k * g^n` is `g^(k+n)`, with the carrier and both exponents bound inside the
 # induction predicate. The step brackets the three factors `g^k`, `g^n`, `g`, and `Op_assoc` moves
 # the bracket from the left pair to the right one.
-def Pow_add_univ(t) =
+def Pow_add_univ(t : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z): all k in {m0 in Z: (0 < m0 || 0 = m0)}:
   Group_on(A, O, e) => g in A =>
@@ -463,7 +463,7 @@ lemma Pow_add_univ_zero:
 
 # The product of two powers exists in the carrier. `Op_total` names the product and the two
 # `PowG_in_A` memberships are its arguments; the citation supplies no compound term as a parameter.
-lemma PowG_product(A, O, e, g, k, j):
+lemma PowG_product(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, j : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: k in Nonneg
@@ -570,7 +570,7 @@ lemma Pow_add_univ_step:
         end
       end
 
-lemma PowG_add(A, O, e, g, k, j):
+lemma PowG_add(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, j : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: k in Nonneg
@@ -598,7 +598,7 @@ lemma PowG_add(A, O, e, g, k, j):
 # A power whose exponent is a multiple of one identity exponent is the identity: `g^d = e` carries
 # to `g^(d*q) = e`. The quotient and the carrier are bound inside the induction predicate, so
 # `Induction` has one variable, and the step multiplies `g^d` by `g^(d*q)` with `PowG_add`.
-def Pow_mul_univ(t) =
+def Pow_mul_univ(t : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z): all d in {m0 in Z: (0 < m0 || 0 = m0)}:
   Group_on(A, O, e) => g in A => PowG(A, O, e, g, d) = e => PowG(A, O, e, g, d * t) = e
@@ -705,7 +705,7 @@ lemma Pow_mul_univ_step:
         end
       end
 
-lemma PowG_mul(A, O, e, g, d, q):
+lemma PowG_mul(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, q : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: d in {m0 in Z: (0 < m0 || 0 = m0)}
@@ -731,7 +731,7 @@ lemma PowG_mul(A, O, e, g, d, q):
     21. PowG(A, O, e, g, d) = e => PowG(A, O, e, g, d * q) = e by modus_ponens(2, 20)
     22. PowG(A, O, e, g, d * q) = e by modus_ponens(4, 21)
 
-lemma Length_nonneg_set_at(xs):
+lemma Length_nonneg_set_at(xs : Seq Set Int):
   prove: 0 < length(xs) || 0 = length(xs)
   proof:
     1. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
@@ -739,7 +739,7 @@ lemma Length_nonneg_set_at(xs):
     3. 0 < length(xs) || 0 = length(xs) by all_elim(1, 2) [xs]
 
 # The power sequence's two laws at the parameters a group proof carries.
-lemma PowSeq_length_at(A, O, e, g, k):
+lemma PowSeq_length_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: 0 < k || 0 = k
   prove: length(PowSeq(A, O, e, g, k)) = k
   proof:
@@ -756,7 +756,7 @@ lemma PowSeq_length_at(A, O, e, g, k):
     12. (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_elim(10, 11) [k]
     13. length(PowSeq(A, O, e, g, k)) = k by modus_ponens(1, 12)
 
-lemma PowSeq_nth_at(A, O, e, g, k, r):
+lemma PowSeq_nth_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, r : Int):
   given 1: r in Range(k)
   prove: nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r)
   proof:
@@ -773,7 +773,7 @@ lemma PowSeq_nth_at(A, O, e, g, k, r):
     12. all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(10, 11) [k]
     13. nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(12, 1) [r]
 
-lemma Pigeonhole_pow(A, O, e, g, q, xs):
+lemma Pigeonhole_pow(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, q : Int, xs : Seq Set Int):
   given 1: Card_of(A, xs, q)
   given 2: length(PowSeq(A, O, e, g, q + 1)) = q + 1
   given 3: all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A
@@ -795,7 +795,7 @@ lemma Pigeonhole_pow(A, O, e, g, q, xs):
 # The inverse of one power is in the carrier and multiplies it to the identity on both sides. The
 # witness is named `q` so a caller's associativity instance, whose binders include `y`, does not
 # capture it.
-lemma PowG_inverse(A, O, e, g, j):
+lemma PowG_inverse(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, j : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: j in Nonneg
@@ -815,7 +815,7 @@ lemma PowG_inverse(A, O, e, g, j):
 # The pigeonhole read at the powers: the `n + 1` powers of `g` in a group of order `n` repeat, and
 # the gap between the two equal powers is a positive exponent with `g` to it the identity. The
 # addition law turns the gap into `g^u * g^(v-u) = g^v`, and left cancellation removes `g^u`.
-lemma PowG_pigeonhole(A, O, e, g, n):
+lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: g in A
   prove: some d in Z: 0 < d && PowG(A, O, e, g, d) = e
@@ -950,7 +950,7 @@ lemma PowG_pigeonhole(A, O, e, g, n):
 # The order exists: `Order_le(t)` says every identity exponent below `t + 1` has a least positive
 # one. The induction's step splits on whether the exponent is `n + 1`; when it is, the smaller
 # exponents are searched, and when none is an identity exponent the exponent itself is least.
-def Order_le(t) =
+def Order_le(t : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z): all d in Z:
   0 < d => d < t + 1 => PowG(A, O, e, g, d) = e =>
@@ -993,7 +993,7 @@ lemma Order_le_zero:
         end
       end
 
-lemma Order_le_apply(A, O, e, g, d, t):
+lemma Order_le_apply(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, t : Int):
   given 1: Order_le(t)
   given 2: 0 < d
   given 3: d < t + 1
@@ -1149,7 +1149,7 @@ lemma Order_le_step:
           end
         end
 
-lemma Order_exists(A, O, e, g, n):
+lemma Order_exists(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: g in A
   prove: some m in Z: Order_of_element(A, O, e, g, m)
@@ -1172,7 +1172,7 @@ lemma Order_exists(A, O, e, g, n):
       end
 
 # A member of a range is a non-negative exponent.
-lemma Range_nonneg(k, d):
+lemma Range_nonneg(k : Int, d : Int):
   given 1: k in Range(d)
   prove: k in Nonneg
   proof:
@@ -1220,7 +1220,7 @@ lemma Op_unique_all(A, O):
       end
 
 # One copy of `g` is `g`: the identity multiplies the single factor.
-lemma PowG_one(A, O, e, g):
+lemma PowG_one(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   prove: PowG(A, O, e, g, 1) = g
@@ -1249,7 +1249,7 @@ lemma PowG_one(A, O, e, g):
 
 # The quotient of a non-negative dividend by a positive divisor is non-negative: a negative quotient
 # puts the product between `-b` and `0`, where no non-zero multiple of `b` lies.
-lemma Division_quotient_nonneg(a, b, q, r):
+lemma Division_quotient_nonneg(a : Int, b : Int, q : Int, r : Int):
   given 1: 0 < b
   given 2: a = b * q + r
   given 3: 0 < r || 0 = r
@@ -1287,7 +1287,7 @@ lemma Division_quotient_nonneg(a, b, q, r):
       end
 
 # An exponent split as `d * q + r` reads the remainder when `d` copies are the identity.
-lemma PowG_add_mult(A, O, e, g, d, q, r):
+lemma PowG_add_mult(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, q : Int, r : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: d in Nonneg
@@ -1325,17 +1325,17 @@ lemma PowG_add_mult(A, O, e, g, d, q, r):
       end
 # The powers of one element: the members of `A` that a repeated product of `g` reaches at an exponent
 # below `d`. The exponent is bound as `j` so a caller's second exponent reads `s`.
-def Powers(A, O, e, g, d) =
+def Powers(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int) =
   {x in A: some j in Range(d): PowG(A, O, e, g, j) = x}
 
-lemma Powers_in_A(A, O, e, g, d, x):
+lemma Powers_in_A(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int):
   given 1: x in Powers(A, O, e, g, d)
   prove: x in A
   proof:
     2. x in A && (some j in Range(d): PowG(A, O, e, g, j) = x) by comprehend_out(1)
     3. x in A by and_elim_l(2)
 
-lemma Powers_exponent(A, O, e, g, d, x):
+lemma Powers_exponent(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int):
   given 1: x in Powers(A, O, e, g, d)
   prove: some j in Range(d): PowG(A, O, e, g, j) = x
   proof:
@@ -1343,7 +1343,7 @@ lemma Powers_exponent(A, O, e, g, d, x):
     3. some j in Range(d): PowG(A, O, e, g, j) = x by and_elim_r(2)
 
 # The same witness under a second name, so one proof may eliminate two members' exponents.
-lemma Powers_exponent_s(A, O, e, g, d, x):
+lemma Powers_exponent_s(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int):
   given 1: x in Powers(A, O, e, g, d)
   prove: some s in Range(d): PowG(A, O, e, g, s) = x
   proof:
@@ -1356,7 +1356,7 @@ lemma Powers_exponent_s(A, O, e, g, d, x):
       end
 
 # A power at an exponent inside the range is a member of the set.
-lemma Powers_pow(A, O, e, g, d, m):
+lemma Powers_pow(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, m : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: m in Range(d)
@@ -1369,7 +1369,7 @@ lemma Powers_pow(A, O, e, g, d, m):
     8. PowG(A, O, e, g, m) in Powers(A, O, e, g, d) by comprehend_in(5, 7)
 
 # The identity is the zero-th power.
-lemma Powers_e_in(A, O, e, g, d):
+lemma Powers_e_in(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: 0 < d
   prove: e in Powers(A, O, e, g, d)
@@ -1384,7 +1384,7 @@ lemma Powers_e_in(A, O, e, g, d):
     10. e in Powers(A, O, e, g, d) by comprehend_in(3, 9)
 
 # The generator is a member: it is the first power, or the zeroth where the order is one.
-lemma Powers_g_in(A, O, e, g, d):
+lemma Powers_g_in(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -1413,7 +1413,7 @@ lemma Powers_g_in(A, O, e, g, d):
 
 # A member's equal is a member. The exponent is read before the replacement, so the law carries a
 # value to a member without rewriting the set's own parameters.
-lemma Powers_eq(A, O, e, g, d, x, y):
+lemma Powers_eq(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int, y : Set Int):
   given 1: x in Powers(A, O, e, g, d)
   given 2: y = x
   prove: y in Powers(A, O, e, g, d)
@@ -1432,7 +1432,7 @@ lemma Powers_eq(A, O, e, g, d, x, y):
 
 # The product of two members is a member: the exponents add, and the sum reads its remainder modulo
 # the order, whose extra `d` copies are the identity.
-lemma Powers_closed(A, O, e, g, d, x, y, c):
+lemma Powers_closed(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int, y : Set Int, c : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -1504,7 +1504,7 @@ lemma Powers_closed(A, O, e, g, d, x, y, c):
 # The complement power of a positive exponent is the factor a member's inverse reads. A symbol
 # application is not a value parameter, so the power is named by a `some` of its own value and the
 # cancellation cites that name.
-lemma Powers_cancel_left_at(A, O, e, g, d, j, x, b):
+lemma Powers_cancel_left_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, j : Int, x : Set Int, b : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: j in Nonneg
@@ -1528,7 +1528,7 @@ lemma Powers_cancel_left_at(A, O, e, g, d, j, x, b):
       19. b = PowG(A, O, e, g, d - j) by eq_subst(15, 18)
       end
 
-lemma Powers_cancel_right_at(A, O, e, g, d, j, x, b):
+lemma Powers_cancel_right_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, j : Int, x : Set Int, b : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: j in Nonneg
@@ -1555,7 +1555,7 @@ lemma Powers_cancel_right_at(A, O, e, g, d, j, x, b):
 # The right inverse of a member is a member: a member's exponent is positive or zero. At a positive
 # exponent the inverse reads the complement to `d`, whose product with the exponent is the order's
 # identity, and at zero the member is the identity and the inverse is too.
-lemma Powers_right_inverse(A, O, e, g, d, x, y):
+lemma Powers_right_inverse(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int, y : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -1620,7 +1620,7 @@ lemma Powers_right_inverse(A, O, e, g, d, x, y):
       end
 
 # The left inverse of a member is a member, by the same complement exponent read on the other side.
-lemma Powers_left_inverse(A, O, e, g, d, x, y):
+lemma Powers_left_inverse(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int, y : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -1685,7 +1685,7 @@ lemma Powers_left_inverse(A, O, e, g, d, x, y):
 
 # The powers are a subgroup: they lie in the carrier, hold the identity, and close under the product
 # and both inverses.
-lemma Powers_subgroup(A, O, e, g, d):
+lemma Powers_subgroup(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -1739,7 +1739,7 @@ lemma Powers_subgroup(A, O, e, g, d):
 # A gap that reads the same power as its own start is an identity exponent. The two factors and the
 # common left factor are named by `some` of their own value, so the cancellation cites variables
 # rather than power terms.
-lemma Pow_gap(A, O, e, g, q, t):
+lemma Pow_gap(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, q : Int, t : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: q in Nonneg
@@ -1782,7 +1782,7 @@ lemma Pow_gap(A, O, e, g, q, t):
 
 # The powers at distinct exponents inside the order are distinct: a smaller exponent would give a
 # positive gap below the order whose power is the identity, which the order forbids.
-lemma Powers_distinct(A, O, e, g, d, r, s):
+lemma Powers_distinct(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, r : Int, s : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
@@ -1858,7 +1858,7 @@ lemma Powers_distinct(A, O, e, g, d, r, s):
 
 # The power sequence enumerates the powers: it has `d` entries, each an exponent inside the range,
 # every member is one of them, and two exponents read one member only when they are one exponent.
-lemma Powers_card_of(A, O, e, g, d):
+lemma Powers_card_of(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
@@ -1905,7 +1905,7 @@ lemma Powers_card_of(A, O, e, g, d):
     36. (length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d))) && (all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x) by and_intro(35, 14)
     37. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d) by and_intro(36, 24)
 
-lemma Powers_card(A, O, e, g, d):
+lemma Powers_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
@@ -1918,7 +1918,7 @@ lemma Powers_card(A, O, e, g, d):
 # The left cosets of the powers are counted: the carrier is enumerated, and a set of its subsets is
 # counted in the subsets' own sequence sort. The law names the enumeration and the subset condition,
 # so `Card_subsets` reads it without a group notion.
-lemma Left_cosets_card(A, O, e, b, d, ys, m):
+lemma Left_cosets_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, b : Set Int, d : Int, ys : Seq Set Int, m : Int):
   given 1: Card_of(A, ys, m)
   given 2: Group_on(A, O, e)
   given 3: b in A
@@ -1985,7 +1985,7 @@ lemma Left_cosets_card(A, O, e, b, d, ys, m):
 
 # Lagrange at the powers: the subgroup's order is the element's order, so the order divides the
 # group's order. The subgroup is named by a `some` of its own value, so `Lagrange` cites a variable.
-lemma Powers_lagrange(A, O, e, n, b, d, q):
+lemma Powers_lagrange(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, b : Set Int, d : Int, q : Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: Order_of_element(A, O, e, b, d)
   given 3: b in A
@@ -2018,7 +2018,7 @@ lemma Powers_lagrange(A, O, e, n, b, d, q):
 
 # The group's order kills every element: the element's order divides the group's order, and a
 # multiple of an identity exponent is one.
-lemma Group_pow_order(A, O, e, n, g):
+lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, g : Set Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: g in A
   prove: PowG(A, O, e, g, n) = e
@@ -2079,7 +2079,7 @@ lemma Group_pow_order(A, O, e, n, g):
 
 # One step inside the subgroup one element generates: the product of a power with the generator is
 # the next power, and the subgroup's closure reads it.
-lemma Cyclic_step(A, O, e, g, n):
+lemma Cyclic_step(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: n in Nonneg
@@ -2121,7 +2121,7 @@ lemma Cyclic_eq_in(A, O, e, g, x, y):
 
 # The zeroth power is in the generated subgroup: it is the identity, and every subgroup containing
 # `g` holds it. The membership is read directly, because the identity is also the set's parameter.
-lemma Cyclic_pow_zero(A, O, e, g):
+lemma Cyclic_pow_zero(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   prove: PowG(A, O, e, g, 0) in Cyclic_generated(A, O, e, g)
@@ -2139,7 +2139,7 @@ lemma Cyclic_pow_zero(A, O, e, g):
 
 # A value equal to a power of `g` is in the generated subgroup: the membership is read off the
 # power's, one occurrence at a time.
-lemma Cyclic_of_power(A, O, e, g, k, x):
+lemma Cyclic_of_power(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, x : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g)
@@ -2159,7 +2159,7 @@ lemma Cyclic_of_power(A, O, e, g, k, x):
 
 # Every non-negative power of `g` is in the subgroup `g` generates, with the carrier and the group
 # bound inside the induction predicate.
-def Pow_in_cyclic(t) =
+def Pow_in_cyclic(t : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z):
   Group_on(A, O, e) => g in A => PowG(A, O, e, g, t) in Cyclic_generated(A, O, e, g)
@@ -2223,7 +2223,7 @@ lemma Pow_in_cyclic_step:
         end
       end
 
-lemma Pow_in_cyclic_at(A, O, e, g, k):
+lemma Pow_in_cyclic_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: k in Nonneg
@@ -2246,7 +2246,7 @@ lemma Pow_in_cyclic_at(A, O, e, g, k):
     18. PowG(A, O, e, g, k) in Cyclic_generated(A, O, e, g) by modus_ponens(2, 17)
 
 # Every member of the powers is in the subgroup the generator generates.
-lemma Powers_in_cyclic(A, O, e, g, d, x):
+lemma Powers_in_cyclic(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: x in Powers(A, O, e, g, d)
@@ -2263,7 +2263,7 @@ lemma Powers_in_cyclic(A, O, e, g, d, x):
       end
 
 # The powers are inside the generated subgroup: it is the least subgroup containing `g`.
-lemma Cyclic_in_powers(A, O, e, g, d, x):
+lemma Cyclic_in_powers(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, x : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -2284,7 +2284,7 @@ lemma Cyclic_in_powers(A, O, e, g, d, x):
     15. x in Powers(A, O, e, g, d) by all_elim(6, 14) [Powers(A, O, e, g, d)]
 
 # The generated subgroup is the powers.
-lemma Cyclic_eq_Powers(A, O, e, g, d):
+lemma Cyclic_eq_Powers(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: 0 < d
@@ -2302,7 +2302,7 @@ lemma Cyclic_eq_Powers(A, O, e, g, d):
     11. Cyclic_generated(A, O, e, g) = Powers(A, O, e, g, d) by set_ext(5, 8)
 
 # The order of the generated subgroup is the element's order.
-lemma Cyclic_card(A, O, e, g, d):
+lemma Cyclic_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
@@ -2317,7 +2317,7 @@ lemma Cyclic_card(A, O, e, g, d):
     10. Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d) by eq_subst(9, 8)
 
 # The order of the subgroup `g` generates divides the group's order.
-lemma Cyclic_order_divides(A, O, e, n, g, d):
+lemma Cyclic_order_divides(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, g : Set Int, d : Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)

@@ -28,13 +28,13 @@ lemma Half_squared:
   proof:
     1. (1/2) * (1/2) = 1/4 by rat_arith
 
-lemma Half_shift(x):
+lemma Half_shift(x : Rat):
   given 1: 0/1 < x
   prove: 1/2 < x + 1/2
   proof:
     2. 1/2 < x + 1/2 by rat_arith(1)
 
-lemma Half_shift_down(x):
+lemma Half_shift_down(x : Rat):
   given 1: x < 0/1
   prove: x - 1/2 < -1/2
   proof:

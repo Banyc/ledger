@@ -1,6 +1,6 @@
 def Subset(A, B) = all x in A: x in B
 
-def Le(a, b) = a < b || a = b
+def Le(a : Int, b : Int) = a < b || a = b
 
 lemma Subset_refl(A):
   prove: Subset(A, A)

@@ -68,12 +68,17 @@ reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Gro
 number`, and no primitive reads it.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
-no `Set^n` family. A parameter's sort is a `?n` that the first use pins (`sort.rs`, union-find), so a
-`def` is polymorphic in the sorts of its parameters without a type language. `ledger check --audit`
-prints the sort the elaboration resolved for every lemma parameter (§7), `?n` for one nothing
-pinned, one tuple per distinct application of a predicate parameter, and `?` for one the lemma
-never applied, so a body edit that retargets a theorem is visible in the audit and a test can pin
-it. The print reads the table and mints nothing, so an audit changes no later line's index.
+no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
+what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
+(`sort.rs`, union-find), so a `def` stays polymorphic in the sorts it leaves unsaid without a type
+language. A declared sort binds at the declaration: a use that wants another sort meets it in
+`unify` and is refused there rather than deciding the parameter. `Z` is the set constant of `Int`
+and no sort, so a parameter over integers writes `a : Int` and one over a set of integers writes
+`A : Set Int`. `ledger check --audit` prints the sort the elaboration resolved for every lemma
+parameter (§7), `?n` for one nothing pinned, one tuple per distinct application of a predicate
+parameter, and `?` for one the lemma never applied, so a body edit that retargets a theorem is
+visible in the audit and a test can pin it. The print reads the table and mints nothing, so an audit
+changes no later line's index.
 
 A predicate parameter is one function at one sort in the emitted Lean, so a lemma that applies one
 at two sorts is a shape `check` resolves and `certify` refuses (`crates/certify/src/translate.rs`);
@@ -685,7 +690,7 @@ path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
 params        := "(" (param ("," param)*)? ")"
-param         := name | name "/" decimal          -- 0 or 1, a statement or a predicate
+param         := name (":" sort)? | name "/" decimal   -- its sort, or a predicate's 0 or 1
 premise       := "given" decimal ":" formula
 step          := decimal "." formula "by" justification blocks
 blocks        := ("steps end")*      -- exactly as many as the rule reads

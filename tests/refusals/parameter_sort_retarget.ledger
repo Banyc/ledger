@@ -1,0 +1,7 @@
+# A sort the list declares is the elaboration's to hold: `a` is an `Int`, and a body that reads it
+# as a set has asked for another sort, so the use is refused and both sorts are named.
+
+lemma Retargeted(a : Int):
+  prove: a in power_set(Z)
+  proof:
+    1. a in power_set(Z) by eq_refl

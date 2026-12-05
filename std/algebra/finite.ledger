@@ -37,10 +37,10 @@ use crate::set::image::Pairs_onto;
 use crate::set::image::Pairs_right;
 use crate::int::modular::Range;
 
-def Finite_group_on(A, O, e, n, S) =
+def Finite_group_on(A, O, e, n : Int, S) =
   Group_on(A, O, e) && Card(S, A, n)
 
-def Group_order(A, O, e, n, S) =
+def Group_order(A, O, e, n : Int, S) =
   Finite_group_on(A, O, e, n, S)
 
 def Right_coset(A, O, H, g) =
@@ -101,18 +101,18 @@ lemma Subgroup_of_abelian_normal(A, O, e, H):
     40. Normal_subgroup_on(A, O, e, H) by and_intro(2, 5)
 
 # The order of a subgroup, counted with the same predicate as the order of the group.
-def Subgroup_order(A, O, e, H, m, S2) =
+def Subgroup_order(A, O, e, H, m : Int, S2) =
   Subgroup_on(A, O, e, H) && Card(S2, H, m)
 
 # The pair relation of the coset bijection: `[h, g*h]` with the two components read by `nth`.
 # `nth` reduces at a literal index, so the pair's two sides are the terms they are written as and no
 # sequence equality has to be unfolded. The carrier is `Set (Set Int)`, the sort the image law reads.
-def Coset_pairs(A, O, H, g) =
+def Coset_pairs(A : Set Set Int, O : Set Seq Set Int, H : Set Set Int, g : Set Int) =
   {p in Seq (Set Int):
     some u in H: some v in A: Is_op(O, g, u, v) && nth(p, 0) = u && nth(p, 1) = v}
 
 # The sides and the product of a pair, read out of the relation.
-lemma Coset_pairs_preimage(A, O, H, g, d, c):
+lemma Coset_pairs_preimage(A : Set Set Int, O : Set Seq Set Int, H : Set Set Int, g : Set Int, d : Set Int, c : Set Int):
   given 1: [d, c] in Coset_pairs(A, O, H, g)
   prove: d in H && c in A && Is_op(O, g, d, c)
   proof:
@@ -142,7 +142,7 @@ lemma Coset_pairs_preimage(A, O, H, g, d, c):
         end
       end
 
-lemma Coset_pairs_in(A, O, H, g):
+lemma Coset_pairs_in(A : Set Set Int, O : Set Seq Set Int, H : Set Set Int, g : Set Int):
   prove: Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
   proof:
     1. all d in power_set(Z): all c in power_set(Z): [d, c] in Coset_pairs(A, O, H, g) => d in H && c in Coset(A, O, H, g) by all_intro
@@ -164,7 +164,7 @@ lemma Coset_pairs_in(A, O, H, g):
       end
     15. Pairs_in(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(1)
 
-lemma Coset_pairs_onto(A, O, e, H, g):
+lemma Coset_pairs_onto(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -193,7 +193,7 @@ lemma Coset_pairs_onto(A, O, e, H, g):
       end
     23. Pairs_onto(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
 
-lemma Coset_pairs_back(A, O, H, g):
+lemma Coset_pairs_back(A : Set Set Int, O : Set Seq Set Int, H : Set Set Int, g : Set Int):
   prove: Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g))
   proof:
     1. all c in Coset(A, O, H, g): some d in H: [d, c] in Coset_pairs(A, O, H, g) by all_intro
@@ -217,7 +217,7 @@ lemma Coset_pairs_back(A, O, H, g):
       end
     18. Pairs_back(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(1)
 
-lemma Coset_pairs_right(A, O, e, H, g):
+lemma Coset_pairs_right(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -250,7 +250,7 @@ lemma Coset_pairs_right(A, O, e, H, g):
       end
     25. Pairs_right(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
 
-lemma Coset_pairs_left(A, O, e, H, g):
+lemma Coset_pairs_left(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -284,7 +284,7 @@ lemma Coset_pairs_left(A, O, e, H, g):
       end
     26. Pairs_left(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by hypothesis(4)
 
-lemma Coset_pairs_bijection(A, O, e, H, g):
+lemma Coset_pairs_bijection(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -303,7 +303,7 @@ lemma Coset_pairs_bijection(A, O, e, H, g):
 # The size of one left coset, counted in the carrier's own sequence sort. `Card_bijection` carries
 # `Card` from `H` to `gH` along `Coset_pairs`; the two carriers are the quantified `C` and `R`, so the
 # call cites variables rather than the coset terms a value parameter cannot carry.
-lemma Coset_order_all(A, O, e, H, g, m):
+lemma Coset_order_all(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int, m : Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -327,7 +327,7 @@ lemma Coset_order_all(A, O, e, H, g, m):
         end
       end
 
-lemma Coset_order(A, O, e, H, g, m):
+lemma Coset_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int, m : Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: g in A
@@ -412,7 +412,7 @@ lemma Left_cosets_cover_on(A, O, e, H):
 # `Left_cosets`, every member is read at an index, and two indices that read one block are one index.
 # Each is a conjunct of `Card_of` read out, so no citation has to pass `Left_cosets(A, O, H)` as a
 # value parameter, which a citation cannot name.
-lemma Block_member(A, O, H, xs, q, k):
+lemma Block_member(A, O, H, xs, q : Int, k : Int):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: k in Range(q)
   prove: nth(xs, k) in Left_cosets(A, O, H)
@@ -423,7 +423,7 @@ lemma Block_member(A, O, H, xs, q, k):
     6. all k in Range(q): nth(xs, k) in Left_cosets(A, O, H) by and_elim_r(5)
     7. nth(xs, k) in Left_cosets(A, O, H) by all_elim(6, 2) [k]
 
-lemma Block_index(A, O, H, xs, q, C):
+lemma Block_index(A, O, H, xs, q : Int, C):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: C in Left_cosets(A, O, H)
   prove: some k in Range(q): nth(xs, k) = C
@@ -433,7 +433,7 @@ lemma Block_index(A, O, H, xs, q, C):
     5. all x in Left_cosets(A, O, H): some k in Range(q): nth(xs, k) = x by and_elim_r(4)
     6. some k in Range(q): nth(xs, k) = C by all_elim(5, 2) [C]
 
-lemma Block_distinct(A, O, H, xs, q, k, j):
+lemma Block_distinct(A, O, H, xs, q : Int, k : Int, j : Int):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: k in Range(q)
   given 3: j in Range(q)
@@ -446,7 +446,7 @@ lemma Block_distinct(A, O, H, xs, q, k, j):
     8. nth(xs, k) = nth(xs, j) => k = j by all_elim(7, 3) [j]
     9. k = j by modus_ponens(4, 8)
 
-lemma Block_is_a_coset(A, O, H, xs, q, k):
+lemma Block_is_a_coset(A, O, H, xs, q : Int, k : Int):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: k in Range(q)
   prove: some g in A: nth(xs, k) = Coset(A, O, H, g)
@@ -455,7 +455,7 @@ lemma Block_is_a_coset(A, O, H, xs, q, k):
     4. nth(xs, k) in power_set(A) && (some g in A: nth(xs, k) = Coset(A, O, H, g)) by comprehend_out(3)
     5. some g in A: nth(xs, k) = Coset(A, O, H, g) by and_elim_r(4)
 
-lemma Block_card(A, O, e, H, xs, q, k, m):
+lemma Block_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, xs : Seq Set Set Int, q : Int, k : Int, m : Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: Card(Seq (Set Int), H, m)
@@ -472,7 +472,7 @@ lemma Block_card(A, O, e, H, xs, q, k, m):
       12. Card(Seq (Set Int), nth(xs, k), m) by eq_subst(10, 11)
       end
 
-lemma Block_in_A(A, O, H, xs, q, k):
+lemma Block_in_A(A, O, H, xs, q : Int, k : Int):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: k in Range(q)
   prove: all x in nth(xs, k): x in A
@@ -488,7 +488,7 @@ lemma Block_in_A(A, O, H, xs, q, k):
         end
       end
 
-lemma Block_disjoint_with_coset(A, O, e, H, xs, q, k, j, h):
+lemma Block_disjoint_with_coset(A, O, e, H, xs, q : Int, k : Int, j : Int, h):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: Card_of(Left_cosets(A, O, H), xs, q)
@@ -524,7 +524,7 @@ lemma Block_disjoint_with_coset(A, O, e, H, xs, q, k, j, h):
         end
       end
 
-lemma Block_disjoint_or_equal(A, O, e, H, xs, q, k, j):
+lemma Block_disjoint_or_equal(A, O, e, H, xs, q : Int, k : Int, j : Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: Card_of(Left_cosets(A, O, H), xs, q)
@@ -540,7 +540,7 @@ lemma Block_disjoint_or_equal(A, O, e, H, xs, q, k, j):
       11. k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by Block_disjoint_with_coset(h = g, 1, 2, 3, 4, 5, 9, 10)
       end
 
-lemma Block_cover(A, O, e, H, xs, q, a):
+lemma Block_cover(A, O, e, H, xs, q : Int, a):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
   given 3: Card_of(Left_cosets(A, O, H), xs, q)
@@ -565,7 +565,7 @@ lemma Block_cover(A, O, e, H, xs, q, a):
 # Lagrange: the order of a subgroup divides the order of the group. `Left_cosets` is the partition
 # `Card_partition` counts, `Coset_order` gives each block `m` members, and the count of the union is
 # the order `n` the group was given, so `n = m * q` for the number `q` of cosets.
-lemma Lagrange(A, O, e, n, H, m, q):
+lemma Lagrange(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, H : Set Set Int, m : Int, q : Int):
   given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
   given 2: Subgroup_on(A, O, e, H)
   given 3: Card(Seq (Set Int), H, m)

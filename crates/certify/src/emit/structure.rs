@@ -55,7 +55,7 @@ impl Signatures {
         let mut held = BTreeMap::new();
         for param in &lemma.params {
             let (name, elaborated) = match param {
-                Param::Value(name) => {
+                Param::Value { name, .. } => {
                     let held = scope
                         .sort(name)
                         .expect("a value parameter is bound in its lemma's scope");
@@ -159,7 +159,8 @@ pub(super) fn lemma_text(
     file: File<'_>,
     signatures: &mut Signatures,
 ) -> Result<String, String> {
-    let scope = bind_params(lemma, sorts);
+    let mut scope = Scope::default();
+    bind_params(&mut scope, &lemma.params, sorts);
     env.open_parameters(&lemma.params);
     let translated = lemma_text_of(env, sorts, lemma, &scope, file, signatures);
     env.close_parameters();
@@ -248,7 +249,7 @@ fn lemma_text_of(
     let mut binders = Vec::new();
     for param in &lemma.params {
         match param {
-            Param::Value(name) => {
+            Param::Value { name, .. } => {
                 let sort = scope
                     .sort(name)
                     .cloned()

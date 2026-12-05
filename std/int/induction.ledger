@@ -38,7 +38,7 @@ lemma Induction(P/1):
       end
     27. G by classical(3)
 
-lemma Positive(P/1, l):
+lemma Positive(P/1, l : Int):
   given 1: all n in {n in Nonneg: !P(n)}: l < n || l = n
   given 2: !P(l)
   given 3: 0 < l
@@ -62,7 +62,7 @@ lemma Positive(P/1, l):
     17. P(l) by eq_subst(16, 15)
     18. false by not_elim(2, 17)
 
-lemma Zero(P/1, l):
+lemma Zero(P/1, l : Int):
   given 1: !P(l)
   given 2: 0 = l
   given 3: P(0)

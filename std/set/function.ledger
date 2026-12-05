@@ -401,12 +401,12 @@ lemma Identity_bijection(A):
 # The last two are the two conjuncts of `Classes_are_indexed`, and the last is written the way that
 # file writes it so the one proof is cited rather than copied.
 
-def Class_index(n) =
+def Class_index(n : Int) =
   (all idx in Range(n): Class(idx, n) in Classes(n)) &&
   (all C in Classes(n): some idx in Range(n): C = Class(idx, n)) &&
   (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j)
 
-lemma Class_in_Classes(idx, n):
+lemma Class_in_Classes(idx : Int, n : Int):
   given 1: idx in Z
   prove: Class(idx, n) in Classes(n)
   proof:
@@ -420,7 +420,7 @@ lemma Class_in_Classes(idx, n):
     8. some a in Z: Class(idx, n) = Class(a, n) by some_intro(1, 7) [idx]
     9. Class(idx, n) in Classes(n) by comprehend_in(6, 8)
 
-lemma Class_range_rep(n, a):
+lemma Class_range_rep(n : Int, a : Int):
   given 1: 0 < n
   given 2: a in Z
   prove: some idx in Range(n): Class(a, n) = Class(idx, n)
@@ -442,7 +442,7 @@ lemma Class_range_rep(n, a):
 # brings every class back to an index, and the second conjunct of `Classes_are_indexed` is the
 # uniqueness of the value.
 
-lemma Class_index_bijection(n):
+lemma Class_index_bijection(n : Int):
   given 1: 0 < n
   prove: Class_index(n)
   proof:

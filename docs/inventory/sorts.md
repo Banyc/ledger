@@ -52,34 +52,9 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S2, S3, S4 after S1, in parallel: their files are disjoint from each other.
 - S5 and S6 are found by S2 and S3 and land after them; S6 follows S5 because both write `kernel/src/env.rs`.
 
-## Queued for the goal after this one: explicit parameter sorts
+## Explicit parameter sorts
 
-A lemma's parameter has no sort in the surface: `lemma Cancel(a, b, c)` is
-declared with `Param::Value(name)` (`crates/ast/src/decl.rs:230`) and the sort is a
-`?n` that the first use pins (union-find, `docs/shape.md:65`). The certificate is
-right — `Cancel (a b c : ℤ)` — but the declaration does not say so, and no test
-pins it, so a body edit that moved the first pinning use would retarget the
-theorem's sort while its signature stayed the same.
-
-Every other declaration kind states its sorts: `symbol Pow : Int -> Int -> Int`,
-`predicate Perm : Seq Int -> Seq Int`, `opaque G : Type`. Lemma parameters are the
-only exception.
-
-Accepted change, in two steps:
-
-1. Make the elaborated sort observable and pinned: `ledger check --audit` (or a
-   `ledger show`) prints each declaration's parameter sorts, and a test asserts
-   `Cancel` is at `ℤ`. No surface change and no migration; a silent retarget then
-   fails a test.
-2. Require the sort in the list: `lemma Cancel(a : Z, b : Z, c : Z)`, with `?n`
-   kept as an explicit marker for genuinely generic parameters. Touches
-   `crates/parse/src/decl.rs:252` (`parameters`), `Param` in
-   `crates/ast/src/decl.rs:230`, the printer, `docs/shape.md` §2, and 684
-   lemma/def signatures in `std/`.
-
-The migration is mechanical and self-hosting: the elaborator already resolves
-every parameter's sort, so emit them from the current tree and re-parse. Step 1
-lands first because it is the test that keeps step 2 honest.
+- Landed: a lemma or `def` parameter declares its sort, as `symbol` and `predicate` already did: `lemma Cancel(a : Int, b : Int, c : Int)`. A parameter that declares none keeps the `?n` its first use pins, `Z` is the set constant of `Int` and not a sort, and `std/` writes the sorts the elaboration resolves. The production is in `docs/shape.md` §2 and §5.
 
 ## Not in this inventory
 

@@ -42,7 +42,7 @@ use crate::int::valuation::Pow_succ_at;
 use crate::int::valuation::Pow_zero_at;
 use crate::logic::excluded_middle::Excluded_middle;
 
-lemma Nonneg_literal(x):
+lemma Nonneg_literal(x : Int):
   given 1: x in {m0 in Z: (0 < m0 || 0 = m0)}
   prove: x in Nonneg
   proof:
@@ -51,29 +51,29 @@ lemma Nonneg_literal(x):
     4. 0 < x || 0 = x by and_elim_r(2)
     5. x in Nonneg by comprehend_in(3, 4)
 
-lemma Pos_ge_one(x):
+lemma Pos_ge_one(x : Int):
   given 1: 0 < x
   prove: 1 < x || 1 = x
   proof:
     2. 1 < x || 1 = x by arith(1)
 
 # Products of terms, at variables only, so the rules may fire on applications' results.
-lemma Mul_rotate(x, y, z):
+lemma Mul_rotate(x : Int, y : Int, z : Int):
   prove: x * (y * z) = y * (x * z)
   proof:
     1. x * (y * z) = y * (x * z) by ring
 
-lemma Mul_1(x):
+lemma Mul_1(x : Int):
   prove: x * 1 = x
   proof:
     1. x * 1 = x by ring
 
-lemma One_mul(x):
+lemma One_mul(x : Int):
   prove: 1 * x = x
   proof:
     1. 1 * x = x by ring
 
-lemma Divides_trans(a, b, c):
+lemma Divides_trans(a : Int, b : Int, c : Int):
   given 1: Divides(a, b)
   given 2: Divides(b, c)
   prove: Divides(a, c)
@@ -94,7 +94,7 @@ lemma Divides_trans(a, b, c):
       end
 
 # Negating the multiple negates what is divided.
-lemma Divides_neg(a, b):
+lemma Divides_neg(a : Int, b : Int):
   given 1: Divides(a, b)
   prove: Divides(a, 0 - b)
   proof:
@@ -108,7 +108,7 @@ lemma Divides_neg(a, b):
       end
 
 # A function of one variable takes equal arguments to equal values.
-lemma Pow_exp(a, k, j):
+lemma Pow_exp(a : Int, k : Int, j : Int):
   given 1: k = j
   prove: Pow(a, k) = Pow(a, j)
   proof:
@@ -124,7 +124,7 @@ lemma Pow_exp(a, k, j):
     9. Pow(a, k) = Pow(a, k) by eq_refl
     10. Pow(a, k) = Pow(a, j) by modus_ponens(9, 8)
 
-def Pow_one_univ(tt) = Pow(1, tt) = 1
+def Pow_one_univ(tt : Int) = Pow(1, tt) = 1
 
 lemma Pow_one_univ_zero:
   prove: Pow_one_univ(0)
@@ -149,7 +149,7 @@ lemma Pow_one_univ_step:
         end
       end
 
-lemma Pow_one(tt):
+lemma Pow_one(tt : Int):
   given 1: tt in Nonneg
   prove: Pow(1, tt) = 1
   proof:
@@ -159,7 +159,7 @@ lemma Pow_one(tt):
     5. Pow_one_univ(tt) by all_elim(4, 1) [tt]
     6. Pow(1, tt) = 1 by hypothesis(5)
 
-def Pow_add_univ(tt) =
+def Pow_add_univ(tt : Int) =
   all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + tt) = Pow(a, k) * Pow(a, tt)
 
 lemma Pow_add_univ_zero:
@@ -219,7 +219,7 @@ lemma Pow_add_univ_step:
         end
       end
 
-lemma Pow_add(a, k, j):
+lemma Pow_add(a : Int, k : Int, j : Int):
   given 1: k in Nonneg
   given 2: j in Nonneg
   prove: Pow(a, k + j) = Pow(a, k) * Pow(a, j)
@@ -234,7 +234,7 @@ lemma Pow_add(a, k, j):
     10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(8, 9) [a]
     11. Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(10, 3) [k]
 
-def Pow_mul_univ(tt) =
+def Pow_mul_univ(tt : Int) =
   all a in Z: all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * tt) = Pow(Pow(a, m), tt)
 
 lemma Pow_mul_univ_zero:
@@ -290,7 +290,7 @@ lemma Pow_mul_univ_step:
         end
       end
 
-lemma Pow_mul(a, m, j):
+lemma Pow_mul(a : Int, m : Int, j : Int):
   given 1: m in Nonneg
   given 2: j in Nonneg
   prove: Pow(a, m * j) = Pow(Pow(a, m), j)
@@ -305,7 +305,7 @@ lemma Pow_mul(a, m, j):
     10. all m in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, m * j) = Pow(Pow(a, m), j) by all_elim(8, 9) [a]
     11. Pow(a, m * j) = Pow(Pow(a, m), j) by all_elim(10, 3) [m]
 
-lemma Congruent_left(a, a2, b, n):
+lemma Congruent_left(a : Int, a2 : Int, b : Int, n : Int):
   given 1: a = a2
   given 2: Congruent(a, b, n)
   prove: Congruent(a2, b, n)
@@ -318,7 +318,7 @@ lemma Congruent_left(a, a2, b, n):
       8. Congruent(a2, b, n) by some_intro(5, 7) [k]
       end
 
-lemma Congruent_right(a, b, b2, n):
+lemma Congruent_right(a : Int, b : Int, b2 : Int, n : Int):
   given 1: b = b2
   given 2: Congruent(a, b, n)
   prove: Congruent(a, b2, n)
@@ -331,7 +331,7 @@ lemma Congruent_right(a, b, b2, n):
       8. Congruent(a, b2, n) by some_intro(5, 7) [k]
       end
 
-def Congruent_pow_univ(tt) =
+def Congruent_pow_univ(tt : Int) =
   all x in Z: all y in Z: all w in Z:
     Congruent(x, y, w) => Congruent(Pow(x, tt), Pow(y, tt), w)
 
@@ -398,7 +398,7 @@ lemma Congruent_pow_univ_step:
         end
       end
 
-lemma Congruent_pow_at(x, y, n, t):
+lemma Congruent_pow_at(x : Int, y : Int, n : Int, t : Int):
   given 1: Congruent(x, y, n)
   given 2: t in Nonneg
   prove: Congruent(Pow(x, t), Pow(y, t), n)
@@ -417,7 +417,7 @@ lemma Congruent_pow_at(x, y, n, t):
     14. Congruent(Pow(x, t), Pow(y, t), n) by modus_ponens(1, 13)
 
 # A non-negative product has a non-negative factor at a positive one.
-lemma Nonneg_factor(m, u):
+lemma Nonneg_factor(m : Int, u : Int):
   given 1: 0 < m
   given 2: m * u in Nonneg
   prove: u in Nonneg
@@ -454,7 +454,7 @@ lemma Nonneg_factor(m, u):
     26. u in Nonneg by comprehend_in(25, 7)
 
 # Distinct primes are coprime.
-lemma Prime_coprime(p, q):
+lemma Prime_coprime(p : Int, q : Int):
   given 1: 1 < p
   given 2: Prime(p)
   given 3: 1 < q
@@ -502,7 +502,7 @@ lemma Prime_coprime(p, q):
     34. Is_gcd(p, q, 1) by Irreducible_coprime(12, 16, p = p, b = q)
 
 # Multiplying a divisible value by a third term multiplies the divisor.
-lemma Divides_mul_shift(a, b, s):
+lemma Divides_mul_shift(a : Int, b : Int, s : Int):
   given 1: Divides(a, s)
   prove: Divides(a * b, b * s)
   proof:
@@ -517,7 +517,7 @@ lemma Divides_mul_shift(a, b, s):
       end
 
 # Two coprime divisors divide the product.
-lemma Divides_product(a, b, x):
+lemma Divides_product(a : Int, b : Int, x : Int):
   given 1: Divides(a, x)
   given 2: Divides(b, x)
   given 3: Is_gcd(a, b, 1)
@@ -534,7 +534,7 @@ lemma Divides_product(a, b, x):
       end
 
 # A prime's residue is its base when the exponent is one more than a multiple of `r - 1`.
-lemma Pow_mod_prime(a, r, d, e, u):
+lemma Pow_mod_prime(a : Int, r : Int, d : Int, e : Int, u : Int):
   given 1: 1 < r
   given 2: Prime(r)
   given 3: u in Nonneg
@@ -574,7 +574,7 @@ lemma Pow_mod_prime(a, r, d, e, u):
       end
 
 # `d * e = 1 + (r - 1) * u` with `u` non-negative, for each prime factor of the modulus.
-lemma Exponent_congruent(r, s, kk, d, e):
+lemma Exponent_congruent(r : Int, s : Int, kk : Int, d : Int, e : Int):
   given 1: 1 < r
   given 2: kk = (r - 1) * s
   given 3: Congruent(d * e, 1, kk)
@@ -608,7 +608,7 @@ lemma Exponent_congruent(r, s, kk, d, e):
       end
 
 # RSA recovery: `Pow(Pow(a, e), d)` is `a` modulo `p * q`.
-lemma RSA(p, q, n, k, e, d, a, b):
+lemma RSA(p : Int, q : Int, n : Int, k : Int, e : Int, d : Int, a : Int, b : Int):
   given 1: 1 < p
   given 2: 1 < q
   given 3: !(p = q)

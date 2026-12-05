@@ -224,10 +224,12 @@ impl LemmaBody {
     }
 }
 
-/// A parameter is a set or integer the caller supplies, or a predicate the caller supplies.
+/// A parameter is a set or integer the caller supplies, or a predicate the caller supplies. A value
+/// may declare its sort, as `symbol` and `predicate` do; one that does not keeps the `?n` its first
+/// use pins, so the declaration is polymorphic in that parameter's sort until a body decides it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Param {
-    Value(Name),
+    Value { name: Name, sort: Option<SortName> },
     Predicate { name: Name, arity: usize },
 }
 
@@ -235,8 +237,7 @@ impl Param {
     /// The name the parameter binds, whichever kind it is: the one a citation names.
     pub fn name(&self) -> &str {
         match self {
-            Param::Value(name) => name,
-            Param::Predicate { name, .. } => name,
+            Param::Value { name, .. } | Param::Predicate { name, .. } => name,
         }
     }
 }
@@ -630,7 +631,11 @@ fn params_text(params: &[Param]) -> String {
     let list: Vec<String> = params
         .iter()
         .map(|param| match param {
-            Param::Value(name) => name.clone(),
+            Param::Value { name, sort: None } => name.clone(),
+            Param::Value {
+                name,
+                sort: Some(sort),
+            } => format!("{name} : {sort}"),
             Param::Predicate { name, arity } => format!("{name}/{arity}"),
         })
         .collect();

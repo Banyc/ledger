@@ -89,3 +89,33 @@ fn a_carrier_declaration_word_is_not_a_name() {
         "{error:?}"
     );
 }
+
+/// A parameter's sort is the sort grammar a `symbol` or `predicate` signature writes, so `Z` — the
+/// set constant of `Int` and not a sort — is refused there. A value parameter writes a sort or
+/// nothing, a predicate writes its arity, and a parameter that tries to write both is no parameter.
+#[test]
+fn a_parameter_sort_is_a_sort() {
+    for source in [
+        "lemma L(a : Z):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n",
+        "def D(a : Z) = a\n",
+        "lemma L(P/1 : Int):\n  prove: 0/1 = 0/1\n  proof:\n    1. 0/1 = 0/1 by rat_arith\n",
+        "lemma L(a :):\n  prove: a = a\n  proof:\n    1. a = a by eq_refl\n",
+    ] {
+        let error = parse::parse_file(source).expect_err("`Z` and nothing are not sorts");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{source:?}: {error:?}"
+        );
+    }
+    let printed = ast::render(
+        &parse::parse_file(
+            "lemma L(a : Int, b : Set (Seq Int), c : Group, d):\n  prove: d = d\n  \
+             proof:\n    1. d = d by eq_refl\n",
+        )
+        .expect("a parameter writes the sort grammar"),
+    );
+    assert!(
+        printed.contains("lemma L(a : Int, b : Set Seq Int, c : Group, d):"),
+        "{printed}"
+    );
+}

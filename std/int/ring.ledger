@@ -32,7 +32,7 @@ def Int_mul =
     some u in Z: some v in Z:
       nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u * v}
 
-lemma Mul_cong_left(a, b, c):
+lemma Mul_cong_left(a : Int, b : Int, c : Int):
   given 1: a = b
   prove: a * c = b * c
   proof:
@@ -48,7 +48,7 @@ lemma Mul_cong_left(a, b, c):
     9. a * c = a * c by eq_refl
     10. a * c = b * c by modus_ponens(9, 8)
 
-lemma Mul_cong_right(a, b, c):
+lemma Mul_cong_right(a : Int, b : Int, c : Int):
   given 1: b = c
   prove: a * b = a * c
   proof:
@@ -64,7 +64,7 @@ lemma Mul_cong_right(a, b, c):
     9. a * b = a * b by eq_refl
     10. a * b = a * c by modus_ponens(9, 8)
 
-lemma Int_add_mem(x, y, z):
+lemma Int_add_mem(x : Int, y : Int, z : Int):
   given 1: x in Z
   given 2: y in Z
   given 3: z = x + y
@@ -81,7 +81,7 @@ lemma Int_add_mem(x, y, z):
     12. [x, y, z] in Int_add by comprehend_in(4, 11)
     13. Is_op(Int_add, x, y, z) by hypothesis(12)
 
-lemma Int_add_pre(x, y, z):
+lemma Int_add_pre(x : Int, y : Int, z : Int):
   given 1: Is_op(Int_add, x, y, z)
   prove: z = x + y
   proof:
@@ -103,7 +103,7 @@ lemma Int_add_pre(x, y, z):
         end
       end
 
-lemma Int_mul_mem(x, y, z):
+lemma Int_mul_mem(x : Int, y : Int, z : Int):
   given 1: x in Z
   given 2: y in Z
   given 3: z = x * y
@@ -120,7 +120,7 @@ lemma Int_mul_mem(x, y, z):
     12. [x, y, z] in Int_mul by comprehend_in(4, 11)
     13. Is_op(Int_mul, x, y, z) by hypothesis(12)
 
-lemma Int_mul_pre(x, y, z):
+lemma Int_mul_pre(x : Int, y : Int, z : Int):
   given 1: Is_op(Int_mul, x, y, z)
   prove: z = x * y
   proof:
@@ -507,7 +507,7 @@ lemma Int_integral_domain:
     17. CommutativeRing_on(Z, Int_add, Int_mul, 0, 1) && !(0 = 1) by and_intro(4, 5)
     18. IntegralDomain_on(Z, Int_add, Int_mul, 0, 1) by and_intro(17, 8)
 
-lemma Cancel(a, b, c):
+lemma Cancel(a : Int, b : Int, c : Int):
   given 1: !(a = 0)
   given 2: a * b = a * c
   prove: b = c

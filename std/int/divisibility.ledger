@@ -5,14 +5,14 @@ use crate::int::absolute::Divisor_le_abs;
 use crate::int::gcd::Divides;
 use crate::int::gcd::Is_gcd;
 
-lemma Divides_zero(a):
+lemma Divides_zero(a : Int):
   prove: Divides(a, 0)
   proof:
     1. 0 in Z by z_in
     2. 0 = a * 0 by ring
     3. Divides(a, 0) by some_intro(1, 2) [0]
 
-lemma Divides_zero_iff(a):
+lemma Divides_zero_iff(a : Int):
   prove: (Divides(0, a) => a = 0) && (a = 0 => Divides(0, a))
   proof:
     1. Divides(0, a) => a = 0 by imply_intro
@@ -31,7 +31,7 @@ lemma Divides_zero_iff(a):
       end
     12. (Divides(0, a) => a = 0) && (a = 0 => Divides(0, a)) by and_intro(1, 7)
 
-lemma Divides_combination(a, b, d, m, n):
+lemma Divides_combination(a : Int, b : Int, d : Int, m : Int, n : Int):
   given 1: Divides(d, a)
   given 2: Divides(d, b)
   prove: Divides(d, m * a + n * b)
@@ -52,7 +52,7 @@ lemma Divides_combination(a, b, d, m, n):
         end
       end
 
-lemma Gcd_le_positive_combination(a, b, d, k):
+lemma Gcd_le_positive_combination(a : Int, b : Int, d : Int, k : Int):
   given 1: Is_gcd(a, b, d)
   given 2: 0 < d
   given 3: 0 < k

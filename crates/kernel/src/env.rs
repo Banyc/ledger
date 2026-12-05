@@ -172,7 +172,7 @@ impl Env {
             .iter()
             .filter_map(|param| match param {
                 Param::Predicate { name, arity } => Some((name.clone(), *arity)),
-                Param::Value(_) => None,
+                Param::Value { .. } => None,
             })
             .collect();
         self.parameters.push(table);
@@ -286,7 +286,7 @@ impl Env {
         }
         let mut formals = Vec::with_capacity(args.len());
         for (param, arg) in def.params.iter().zip(args) {
-            let Param::Value(variable) = param else {
+            let Param::Value { name: variable, .. } = param else {
                 return Err(format!("def {name}: a macro takes values only"));
             };
             formals.push((variable.as_str(), arg));
@@ -1021,14 +1021,18 @@ fn well_sorted_atom(
     }
 }
 
-/// The parameters of a lemma as variables in scope.
-pub fn bind_params(lemma: &Lemma, sorts: &mut Sorts) -> Scope {
-    let mut scope = Scope::default();
-    for param in &lemma.params {
-        if let Param::Value(name) = param {
-            let sort = sorts.fresh();
-            scope.bind(name.clone(), sort);
-        }
+/// Bind each value parameter in `scope`: at the sort it declares, or at a fresh `?n` a use pins. A
+/// declared sort is the elaboration's claim to hold, so a use that wants another sort meets the
+/// declared one in `Sorts::unify` instead of deciding the parameter.
+pub fn bind_params(scope: &mut Scope, params: &[Param], sorts: &mut Sorts) {
+    for param in params {
+        let Param::Value { name, sort } = param else {
+            continue;
+        };
+        let sort = match sort {
+            Some(declared) => sort_of_name(declared),
+            None => sorts.fresh(),
+        };
+        scope.bind(name.clone(), sort);
     }
-    scope
 }

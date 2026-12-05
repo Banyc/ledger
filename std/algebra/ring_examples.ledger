@@ -34,12 +34,12 @@ use crate::int::fermat::Class_mul_cong;
 use crate::int::fermat::Is_op_class_mul;
 use crate::int::fermat::Class_mul_agrees;
 
-def Class_add(n) =
+def Class_add(n : Int) =
   {t in Seq (Set Int):
     some u in Z: some v in Z:
       nth(t, 0) = Class(u, n) && nth(t, 1) = Class(v, n) && nth(t, 2) = Class(u + v, n)}
 
-lemma Class_add_cong(n, aa, aa2, bb, bb2):
+lemma Class_add_cong(n : Int, aa : Int, aa2 : Int, bb : Int, bb2 : Int):
   given 1: Class(aa, n) = Class(aa2, n)
   given 2: Class(bb, n) = Class(bb2, n)
   prove: Class(aa + bb, n) = Class(aa2 + bb2, n)
@@ -49,7 +49,7 @@ lemma Class_add_cong(n, aa, aa2, bb, bb2):
     5. Congruent(aa + bb, aa2 + bb2, n) by Congruent_add(3, 4, a = aa, a2 = aa2, b = bb, b2 = bb2, n = n)
     6. Class(aa + bb, n) = Class(aa2 + bb2, n) by Congruent_class_eq(5, a = aa + bb, b = aa2 + bb2, n = n)
 
-lemma Class_add_triple(n, aa, bb):
+lemma Class_add_triple(n : Int, aa : Int, bb : Int):
   prove: [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n)
   proof:
     1. aa in Z by z_in
@@ -64,7 +64,7 @@ lemma Class_add_triple(n, aa, bb):
     10. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Seq (Set Int) by z_in
     11. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n) by comprehend_in(10, 9)
 
-lemma Class_add_preimage(n, xx, yy, ww):
+lemma Class_add_preimage(n : Int, xx : Set Int, yy : Set Int, ww : Set Int):
   given 1: [xx, yy, ww] in Class_add(n)
   prove: some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n)
   proof:
@@ -84,26 +84,26 @@ lemma Class_add_preimage(n, xx, yy, ww):
         end
       end
 
-lemma Class_add_op(n, aa, bb):
+lemma Class_add_op(n : Int, aa : Int, bb : Int):
   prove: Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n))
   proof:
     1. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n) by Class_add_triple(n = n, aa = aa, bb = bb)
     2. Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n)) by hypothesis(1)
 
-lemma Class_mul_op(n, aa, bb):
+lemma Class_mul_op(n : Int, aa : Int, bb : Int):
   prove: Is_op(Class_mul(n), Class(aa, n), Class(bb, n), Class(aa * bb, n))
   proof:
     1. [Class(aa, n), Class(bb, n), Class(aa * bb, n)] in Class_mul(n) by Class_mul_triple(p = n, aa = aa, bb = bb)
     2. Is_op(Class_mul(n), Class(aa, n), Class(bb, n), Class(aa * bb, n)) by hypothesis(1)
 
-lemma Is_op_class_add(n, aa, bb, ww):
+lemma Is_op_class_add(n : Int, aa : Int, bb : Int, ww : Set Int):
   given 1: Class(aa + bb, n) = ww
   prove: Is_op(Class_add(n), Class(aa, n), Class(bb, n), ww)
   proof:
     2. Is_op(Class_add(n), Class(aa, n), Class(bb, n), Class(aa + bb, n)) by Class_add_op(n = n, aa = aa, bb = bb)
     3. Is_op(Class_add(n), Class(aa, n), Class(bb, n), ww) by eq_subst(1, 2)
 
-lemma Class_add_agrees(n, aa, bb, xx, yy, ww):
+lemma Class_add_agrees(n : Int, aa : Int, bb : Int, xx : Set Int, yy : Set Int, ww : Set Int):
   given 1: xx = Class(aa, n)
   given 2: yy = Class(bb, n)
   given 3: Is_op(Class_add(n), xx, yy, ww)
@@ -128,7 +128,7 @@ lemma Class_add_agrees(n, aa, bb, xx, yy, ww):
         end
       end
 
-lemma Class_add_total(n):
+lemma Class_add_total(n : Int):
   prove: Op_total(Classes(n), Class_add(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): some z in Classes(n): Is_op(Class_add(n), x, y, z) && (all w in Classes(n): Is_op(Class_add(n), x, y, w) => w = z) by all_intro
@@ -163,7 +163,7 @@ lemma Class_add_total(n):
         end
       end
 
-lemma Class_add_assoc(n):
+lemma Class_add_assoc(n : Int):
   prove: Op_assoc(Classes(n), Class_add(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_add(n), u, z, v) && Is_op(Class_add(n), y, z, w) && Is_op(Class_add(n), x, w, r) => v = r by all_intro
@@ -223,7 +223,7 @@ lemma Class_add_assoc(n):
         end
       end
 
-lemma Class_add_identity(n):
+lemma Class_add_identity(n : Int):
   prove: Op_identity(Classes(n), Class_add(n), Class(0, n))
   proof:
     1. all x in Classes(n): Is_op(Class_add(n), Class(0, n), x, x) && Is_op(Class_add(n), x, Class(0, n), x) by all_intro
@@ -247,7 +247,7 @@ lemma Class_add_identity(n):
         end
       end
 
-lemma Class_add_inverse(n):
+lemma Class_add_inverse(n : Int):
   prove: Op_inverse(Classes(n), Class_add(n), Class(0, n))
   proof:
     1. all x in Classes(n): some y in Classes(n): Is_op(Class_add(n), x, y, Class(0, n)) && Is_op(Class_add(n), y, x, Class(0, n)) by all_intro
@@ -271,7 +271,7 @@ lemma Class_add_inverse(n):
         end
 
       end
-lemma Class_add_commutative(n):
+lemma Class_add_commutative(n : Int):
   prove: Op_commutative(Classes(n), Class_add(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): Is_op(Class_add(n), x, y, z) => Is_op(Class_add(n), y, x, z) by all_intro
@@ -306,7 +306,7 @@ lemma Class_add_commutative(n):
         end
       end
 
-lemma Class_mul_total(n):
+lemma Class_mul_total(n : Int):
   prove: Op_total(Classes(n), Class_mul(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): some z in Classes(n): Is_op(Class_mul(n), x, y, z) && (all w in Classes(n): Is_op(Class_mul(n), x, y, w) => w = z) by all_intro
@@ -341,7 +341,7 @@ lemma Class_mul_total(n):
         end
       end
 
-lemma Class_mul_assoc(n):
+lemma Class_mul_assoc(n : Int):
   prove: Op_assoc(Classes(n), Class_mul(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): Is_op(Class_mul(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), y, z, w) && Is_op(Class_mul(n), x, w, r) => v = r by all_intro
@@ -401,7 +401,7 @@ lemma Class_mul_assoc(n):
         end
       end
 
-lemma Class_mul_identity(n):
+lemma Class_mul_identity(n : Int):
   prove: Op_identity(Classes(n), Class_mul(n), Class(1, n))
   proof:
     1. all x in Classes(n): Is_op(Class_mul(n), Class(1, n), x, x) && Is_op(Class_mul(n), x, Class(1, n), x) by all_intro
@@ -425,7 +425,7 @@ lemma Class_mul_identity(n):
         end
       end
 
-lemma Class_mul_commutative(n):
+lemma Class_mul_commutative(n : Int):
   prove: Op_commutative(Classes(n), Class_mul(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): Is_op(Class_mul(n), x, y, z) => Is_op(Class_mul(n), y, x, z) by all_intro
@@ -460,7 +460,7 @@ lemma Class_mul_commutative(n):
         end
       end
 
-lemma Class_distributive_left(n):
+lemma Class_distributive_left(n : Int):
   prove: Op_distributive_left(Classes(n), Class_add(n), Class_mul(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), y, z, u) && Is_op(Class_mul(n), x, u, v) && Is_op(Class_mul(n), x, y, w) && Is_op(Class_mul(n), x, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
@@ -526,7 +526,7 @@ lemma Class_distributive_left(n):
         end
       end
 
-lemma Class_distributive_right(n):
+lemma Class_distributive_right(n : Int):
   prove: Op_distributive_right(Classes(n), Class_add(n), Class_mul(n))
   proof:
     1. all x in Classes(n): all y in Classes(n): all z in Classes(n): all u in Classes(n): all v in Classes(n): all w in Classes(n): all r in Classes(n): all s in Classes(n): Is_op(Class_add(n), x, y, u) && Is_op(Class_mul(n), u, z, v) && Is_op(Class_mul(n), x, z, w) && Is_op(Class_mul(n), y, z, r) && Is_op(Class_add(n), w, r, s) => v = s by all_intro
@@ -592,7 +592,7 @@ lemma Class_distributive_right(n):
         end
       end
 
-lemma Classes_ring(n):
+lemma Classes_ring(n : Int):
   prove: Ring_on(Classes(n), Class_add(n), Class_mul(n), Class(0, n), Class(1, n))
   proof:
     1. Class(0, n) in Classes(n) by Class_in_classes(aa = 0, n0 = n)

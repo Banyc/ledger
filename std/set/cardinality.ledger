@@ -11,16 +11,16 @@ use crate::int::modular::Range;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 
-def Card_of(A, xs, n) =
+def Card_of(A, xs, n : Int) =
   length(xs) = n &&
   (all k in Range(n): nth(xs, k) in A) &&
   (all x in A: some k in Range(n): nth(xs, k) = x) &&
   (all k in Range(n): all j in Range(n): nth(xs, k) = nth(xs, j) => k = j)
 
-def Card(S, A, n) =
+def Card(S, A, n : Int) =
   some xs in S: Card_of(A, xs, n)
 
-lemma Card_length(A, xs, n):
+lemma Card_length(A, xs, n : Int):
   given 1: Card_of(A, xs, n)
   prove: length(xs) = n
   proof:
@@ -29,7 +29,7 @@ lemma Card_length(A, xs, n):
     4. length(xs) = n && (all k in Range(n): nth(xs, k) in A) by and_elim_l(3)
     5. length(xs) = n by and_elim_l(4)
 
-lemma Card_in(A, xs, n, k):
+lemma Card_in(A, xs, n : Int, k : Int):
   given 1: Card_of(A, xs, n)
   given 2: k in Range(n)
   prove: nth(xs, k) in A
@@ -40,7 +40,7 @@ lemma Card_in(A, xs, n, k):
     6. all k in Range(n): nth(xs, k) in A by and_elim_r(5)
     7. nth(xs, k) in A by all_elim(6, 2) [k]
 
-lemma Card_covers(A, xs, n, x):
+lemma Card_covers(A, xs, n : Int, x):
   given 1: Card_of(A, xs, n)
   given 2: x in A
   prove: some k in Range(n): nth(xs, k) = x
@@ -50,7 +50,7 @@ lemma Card_covers(A, xs, n, x):
     5. all x in A: some k in Range(n): nth(xs, k) = x by and_elim_r(4)
     6. some k in Range(n): nth(xs, k) = x by all_elim(5, 2) [x]
 
-lemma Card_distinct(A, xs, n, k, j):
+lemma Card_distinct(A, xs, n : Int, k : Int, j : Int):
   given 1: Card_of(A, xs, n)
   given 2: k in Range(n)
   given 3: j in Range(n)
@@ -114,7 +114,7 @@ lemma Card_nothing:
 
 # The class set: every subset of `Z` that is one residue class modulo `n`. Its elements are sets, so
 # its cardinality is `Card(Seq (Set Int), Classes(n), n)`.
-def Classes(n) = {C in power_set(Z): some a in Z: C = Class(a, n)}
+def Classes(n : Int) = {C in power_set(Z): some a in Z: C = Class(a, n)}
 
 # The representatives `[Class(0, n), …, Class(n-1, n)]`: no ledger term writes a sequence of length a
 # symbolic `n`, so Lean's `List.ofFn` defines it and the pin proves it carries `Card_of`.
@@ -124,7 +124,7 @@ lemma Classes_card_of:
   prove: all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n)
   source: lean:Test.Seq.Classes_card_of
 
-lemma Card_classes(n):
+lemma Card_classes(n : Int):
   given 1: 0 < n
   prove: Card(Seq (Set Int), Classes(n), n)
   proof:
@@ -292,7 +292,7 @@ lemma Card_remove:
     some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1)
   source: lean:Test.Seq.Card_remove
 
-lemma Card_remove_at(D, ys, n, k, xx):
+lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : Set Int):
   given 1: Card_of(D, ys, n)
   given 2: k in Range(n)
   given 3: nth(ys, k) = xx

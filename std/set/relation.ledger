@@ -504,10 +504,10 @@ lemma Quotient_is_partition(A, R):
 # existing `Class(a, n)` and `Classes(n)`. The comprehension's own names are `u` and `v`, so a pair's
 # membership in it names its components through `Pair_first` and `Pair_second`.
 
-def Congruence(n) =
+def Congruence(n : Int) =
   {p in Rel(Z): some u in Z: some v in Z: p = Pair(Z, u, v) && Congruent(u, v, n)}
 
-lemma Congruence_pair(n, a, b):
+lemma Congruence_pair(n : Int, a : Int, b : Int):
   given 1: Congruent(a, b, n)
   prove: Pair(Z, a, b) in Congruence(n)
   proof:
@@ -520,7 +520,7 @@ lemma Congruence_pair(n, a, b):
     8. some u in Z: some v in Z: Pair(Z, a, b) = Pair(Z, u, v) && Congruent(u, v, n) by some_intro(2, 7) [a]
     9. Pair(Z, a, b) in Congruence(n) by comprehend_in(4, 8)
 
-lemma Congruence_pair_out(n, a, b):
+lemma Congruence_pair_out(n : Int, a : Int, b : Int):
   given 1: Pair(Z, a, b) in Congruence(n)
   prove: Congruent(a, b, n)
   proof:
@@ -545,7 +545,7 @@ lemma Congruence_pair_out(n, a, b):
         end
       end
 
-lemma Congruence_equivalence(n):
+lemma Congruence_equivalence(n : Int):
   prove: Equivalence(Z, Congruence(n))
   proof:
     1. all a in Z: Pair(Z, a, a) in Congruence(n) by all_intro
@@ -586,7 +586,7 @@ lemma Congruence_equivalence(n):
     28. (all a in Z: Pair(Z, a, a) in Congruence(n)) && (all a in Z: all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n)) by and_intro(1, 5)
     29. ((all a in Z: Pair(Z, a, a) in Congruence(n)) && (all a in Z: all b in Z: Pair(Z, a, b) in Congruence(n) => Pair(Z, b, a) in Congruence(n))) && (all a in Z: all b in Z: all c in Z: Pair(Z, a, b) in Congruence(n) && Pair(Z, b, c) in Congruence(n) => Pair(Z, a, c) in Congruence(n)) by and_intro(28, 14)
 
-lemma Congruence_class(n, a):
+lemma Congruence_class(n : Int, a : Int):
   given 1: a in Z
   prove: ClassOf(Z, Congruence(n), a) = Class(a, n)
   proof:
@@ -607,7 +607,7 @@ lemma Congruence_class(n, a):
       end
     15. ClassOf(Z, Congruence(n), a) = Class(a, n) by set_ext(2, 9)
 
-lemma Congruence_quotient(n):
+lemma Congruence_quotient(n : Int):
   prove: Quotient(Z, Congruence(n)) = Classes(n)
   proof:
     1. all C in Quotient(Z, Congruence(n)): C in Classes(n) by all_intro

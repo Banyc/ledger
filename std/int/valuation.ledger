@@ -27,16 +27,16 @@ lemma Pow_succ:
   prove: all a in Z: all k in Z: (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k)
   source: lean:Test.Seq.Pow_succ
 
-def Valuation(p, n, e) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
+def Valuation(p : Int, n : Int, e : Int) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
 
-lemma Pow_zero_at(a):
+lemma Pow_zero_at(a : Int):
   prove: Pow(a, 0) = 1
   proof:
     1. all a in Z: Pow(a, 0) = 1 by Pow_zero()
     2. a in Z by z_in
     3. Pow(a, 0) = 1 by all_elim(1, 2) [a]
 
-lemma Pow_succ_at(a, k):
+lemma Pow_succ_at(a : Int, k : Int):
   given 1: 0 < k || 0 = k
   prove: Pow(a, k + 1) = a * Pow(a, k)
   proof:
@@ -47,9 +47,9 @@ lemma Pow_succ_at(a, k):
     6. (0 < k || 0 = k) => Pow(a, k + 1) = a * Pow(a, k) by all_elim(4, 5) [k]
     7. Pow(a, k + 1) = a * Pow(a, k) by modus_ponens(1, 6)
 
-def Count(xs, p, c) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
+def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
 
-def Is_lcm(a, b, m) =
+def Is_lcm(a : Int, b : Int, m : Int) =
   Divides(a, m) && Divides(b, m) &&
   (all c in Z: Divides(a, c) && Divides(b, c) => Divides(m, c))
 

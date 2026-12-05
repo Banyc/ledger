@@ -3,7 +3,7 @@ use crate::logic::excluded_middle::Excluded_middle;
 use crate::int::induction::Induction;
 def Nonneg = {v in Z: 0 < v || 0 = v}
 
-lemma Nonneg_add(x, y):
+lemma Nonneg_add(x : Int, y : Int):
   given 1: x in Nonneg
   given 2: y in Nonneg
   prove: x + y in Nonneg
@@ -40,9 +40,9 @@ lemma Nonneg_add(x, y):
       end
     27. x + y in Nonneg by comprehend_in(9, 10)
 
-def All_products(n) = all y in Nonneg: n * y in Nonneg
+def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 
-lemma Product_nonneg(a, b):
+lemma Product_nonneg(a : Int, b : Int):
   given 1: a in Nonneg
   given 2: b in Nonneg
   prove: a * b in Nonneg
@@ -72,7 +72,7 @@ lemma Product_nonneg(a, b):
     21. All_products(a) by all_elim(19, 20) [a]
     22. a * b in Nonneg by all_elim(21, 2) [b]
 
-lemma Product_pos(a, b):
+lemma Product_pos(a : Int, b : Int):
   given 1: 0 < a
   given 2: 0 < b
   prove: 0 < a * b
@@ -97,7 +97,7 @@ lemma Product_pos(a, b):
     17. (m * b) + b = a * b by ring
     18. 0 < a * b by eq_subst(17, 12)
 
-lemma Product_neg_neg(a, b):
+lemma Product_neg_neg(a : Int, b : Int):
   given 1: a < 0
   given 2: b < 0
   prove: 0 < a * b
@@ -108,7 +108,7 @@ lemma Product_neg_neg(a, b):
     6. (0 - a) * (0 - b) = a * b by ring
     7. 0 < a * b by eq_subst(6, 5)
 
-lemma Product_neg(a, b):
+lemma Product_neg(a : Int, b : Int):
   given 1: 0 < a
   given 2: b < 0
   prove: a * b < 0
@@ -119,7 +119,7 @@ lemma Product_neg(a, b):
     6. 0 < 0 - a * b by eq_subst(5, 4)
     7. a * b < 0 by ring(6)
 
-lemma Positive_product_one(a, b):
+lemma Positive_product_one(a : Int, b : Int):
   given 1: 0 < a
   given 2: 0 < b
   given 3: a * b = 1
@@ -151,7 +151,7 @@ lemma Positive_product_one(a, b):
       23. a = 1 && b = 1 by and_intro(20, 22)
       end
 
-lemma Product_one(a, b):
+lemma Product_one(a : Int, b : Int):
   given 1: a * b = 1
   prove: (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)
   proof:
@@ -220,7 +220,7 @@ lemma Product_one(a, b):
         end
       end
 
-lemma Divides_one(a):
+lemma Divides_one(a : Int):
   given 1: Divides(a, 1)
   prove: a = 1 || a = 0 - 1
   proof:
@@ -240,7 +240,7 @@ lemma Divides_one(a):
         end
       end
 
-lemma Nonzero_sign(a):
+lemma Nonzero_sign(a : Int):
   given 1: !(a = 0)
   prove: 0 < a || a < 0
   proof:
@@ -261,7 +261,7 @@ lemma Nonzero_sign(a):
         end
       end
 
-lemma Product_zero(a, b):
+lemma Product_zero(a : Int, b : Int):
   given 1: a * b = 0
   prove: a = 0 || b = 0
   proof:

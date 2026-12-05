@@ -177,14 +177,13 @@ pub fn define(
 ) -> Result<(), String> {
     let mut scope = outer.clone();
     for param in &def.params {
-        if let Param::Value(name) = param {
-            if let Some(reason) = block::claimed(env, name) {
-                return Err(reason);
-            }
-            let sort = sorts.fresh();
-            scope.bind(name.clone(), sort);
+        if let Param::Value { name, .. } = param
+            && let Some(reason) = block::claimed(env, name)
+        {
+            return Err(reason);
         }
     }
+    bind_params(&mut scope, &def.params, sorts);
     match &def.body {
         Body::Formula(body) => {
             let body = env.normalize_shallow(body)?;
@@ -291,7 +290,8 @@ impl Checker {
                 });
             }
         }
-        let scope = bind_params(lemma, &mut self.sorts);
+        let mut scope = Scope::default();
+        bind_params(&mut scope, &lemma.params, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
         self.sorts.forget_applications();
         let checked = self.lemma_body(lemma, scope.clone(), site);
@@ -310,7 +310,7 @@ impl Checker {
         let mut parameters = Vec::new();
         for param in &lemma.params {
             let resolved = match param {
-                Param::Value(name) => {
+                Param::Value { name, .. } => {
                     let bound = scope
                         .sort(name)
                         .cloned()
@@ -967,12 +967,12 @@ impl Checker {
             let value = match (&argument.value, param) {
                 (
                     ast::Value::Formula(Formula::Atom(Atom::Call(bare, args))),
-                    ast::Param::Value(_),
+                    ast::Param::Value { .. },
                 ) if args.is_empty() => ast::Value::Term(Term::Var(bare.clone())),
                 (value, _) => value.clone(),
             };
             match (param, value) {
-                (ast::Param::Value(name), ast::Value::Term(term)) => {
+                (ast::Param::Value { name, .. }, ast::Value::Term(term)) => {
                     values.push((name.as_str(), Instantiation::Value(term)));
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
@@ -1190,7 +1190,16 @@ mod tests {
     fn uses(rule: Rule, statement: Formula) -> Decl {
         Decl::Lemma(Lemma {
             name: format!("Uses_{}", rule.spelling()),
-            params: vec![Param::Value("a".to_owned()), Param::Value("b".to_owned())],
+            params: vec![
+                Param::Value {
+                    name: "a".to_owned(),
+                    sort: None,
+                },
+                Param::Value {
+                    name: "b".to_owned(),
+                    sort: None,
+                },
+            ],
             given: vec![
                 Given {
                     number: 1,
@@ -1285,7 +1294,10 @@ mod tests {
     fn a_declared_carrier_is_the_set_constant_of_its_members() {
         let reached = Decl::Lemma(Lemma {
             name: "The_carrier_is_reached".to_owned(),
-            params: vec![Param::Value("a".to_owned())],
+            params: vec![Param::Value {
+                name: "a".to_owned(),
+                sort: None,
+            }],
             given: vec![],
             prove: inside(var("a"), var("Group")),
             body: LemmaBody::Proof(Proof {
@@ -1313,7 +1325,10 @@ mod tests {
     fn a_binder_may_not_claim_a_declared_carrier() {
         let lemma = Decl::Lemma(Lemma {
             name: "The_carrier_is_bound".to_owned(),
-            params: vec![Param::Value("Group".to_owned())],
+            params: vec![Param::Value {
+                name: "Group".to_owned(),
+                sort: None,
+            }],
             given: vec![],
             prove: equals(var("Group"), var("Group")),
             body: LemmaBody::Proof(Proof {
@@ -1454,7 +1469,10 @@ mod tests {
         }));
         let member = Decl::Lemma(Lemma {
             name: "The_condition_is_met".to_owned(),
-            params: vec![Param::Value("a".to_owned())],
+            params: vec![Param::Value {
+                name: "a".to_owned(),
+                sort: None,
+            }],
             given: vec![
                 Given {
                     number: 1,
@@ -1482,7 +1500,10 @@ mod tests {
         });
         let reached = Decl::Lemma(Lemma {
             name: "The_carrier_is_reached".to_owned(),
-            params: vec![Param::Value("a".to_owned())],
+            params: vec![Param::Value {
+                name: "a".to_owned(),
+                sort: None,
+            }],
             given: vec![Given {
                 number: 1,
                 formula: inside(var("a"), carrier()),
@@ -1516,7 +1537,10 @@ mod tests {
     fn over_a_sequence(statement: Formula) -> Decl {
         Decl::Lemma(Lemma {
             name: "A_sequence_step".to_owned(),
-            params: vec![Param::Value("xs".to_owned())],
+            params: vec![Param::Value {
+                name: "xs".to_owned(),
+                sort: None,
+            }],
             given: vec![Given {
                 number: 1,
                 formula: inside(var("xs"), sequence_of(SortName::Int)),
@@ -1560,7 +1584,16 @@ mod tests {
         let statement = equals(Term::Nth(var("xs").boxed(), var("i").boxed()), Term::Int(0));
         let lemma = Decl::Lemma(Lemma {
             name: "An_index_is_an_integer".to_owned(),
-            params: vec![Param::Value("xs".to_owned()), Param::Value("i".to_owned())],
+            params: vec![
+                Param::Value {
+                    name: "xs".to_owned(),
+                    sort: None,
+                },
+                Param::Value {
+                    name: "i".to_owned(),
+                    sort: None,
+                },
+            ],
             given: vec![
                 Given {
                     number: 1,
@@ -1721,7 +1754,10 @@ mod tests {
     fn a_substituted_instance_reduces_under_eq_subst() {
         let lemma = Decl::Lemma(Lemma {
             name: "The_equality_substitutes".to_owned(),
-            params: vec![Param::Value("xs".to_owned())],
+            params: vec![Param::Value {
+                name: "xs".to_owned(),
+                sort: None,
+            }],
             given: vec![
                 Given {
                     number: 1,
@@ -1991,7 +2027,10 @@ mod tests {
         };
         let lemma = Decl::Lemma(Lemma {
             name: "Seq_cases_destructures".to_owned(),
-            params: vec![Param::Value("xs".to_owned())],
+            params: vec![Param::Value {
+                name: "xs".to_owned(),
+                sort: None,
+            }],
             given: vec![
                 given(1, inside(var("xs"), sequence_of(SortName::Int))),
                 given(2, equals(Term::Product(var("xs").boxed()), Term::Int(6))),
@@ -2352,7 +2391,10 @@ mod sequence_rules {
         );
         let lemma = Decl::Lemma(Lemma {
             name: "Nth_over_the_rationals".to_owned(),
-            params: vec![Param::Value("xs".to_owned())],
+            params: vec![Param::Value {
+                name: "xs".to_owned(),
+                sort: None,
+            }],
             given: vec![Given {
                 number: 1,
                 formula: Formula::Atom(Atom::In(var("xs"), sequence_of(SortName::Rat))),
@@ -2382,7 +2424,10 @@ mod sequence_rules {
         let statement = equals(Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed()), var("x"));
         Decl::Lemma(Lemma {
             name: name.to_owned(),
-            params: vec![Param::Value("x".to_owned())],
+            params: vec![Param::Value {
+                name: "x".to_owned(),
+                sort: None,
+            }],
             given: vec![Given {
                 number: 1,
                 formula: inside(var("x"), sort),

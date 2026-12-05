@@ -1020,7 +1020,10 @@ mod tests {
         let instance = equals(applied(), applied());
         let lemma = Lemma {
             name: "An_application_is_an_atomic_witness".to_owned(),
-            params: vec![ast::Param::Value("x".to_owned())],
+            params: vec![ast::Param::Value {
+                name: "x".to_owned(),
+                sort: None,
+            }],
             given: vec![
                 Given {
                     number: 1,

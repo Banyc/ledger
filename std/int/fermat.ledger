@@ -56,16 +56,16 @@ use crate::set::cardinality::Card_remove_at;
 use crate::set::cardinality::Classes;
 
 # The nonzero residue classes modulo `p`: the class set with the class of zero removed.
-def Nonzero_classes(p) = {C in Classes(p): !(C = Class(0, p))}
+def Nonzero_classes(p : Int) = {C in Classes(p): !(C = Class(0, p))}
 
 # Class multiplication: a triple reads its three components at their fixed indices, so its members
 # are the terms they are written as and no sequence equality has to be unfolded.
-def Class_mul(p) =
+def Class_mul(p : Int) =
   {t in Seq (Set Int):
     some u in Z: some v in Z:
       nth(t, 0) = Class(u, p) && nth(t, 1) = Class(v, p) && nth(t, 2) = Class(u * v, p)}
 
-lemma Class_in_power(a, n):
+lemma Class_in_power(a : Int, n : Int):
   prove: Class(a, n) in power_set(Z)
   proof:
     1. all b in Class(a, n): b in Z by all_intro
@@ -75,7 +75,7 @@ lemma Class_in_power(a, n):
       end
     5. Class(a, n) in power_set(Z) by power_set_in(1)
 
-lemma Class_in_classes(aa, n0):
+lemma Class_in_classes(aa : Int, n0 : Int):
   prove: Class(aa, n0) in Classes(n0)
   proof:
     1. Class(aa, n0) in power_set(Z) by Class_in_power(a = aa, n = n0)
@@ -84,14 +84,14 @@ lemma Class_in_classes(aa, n0):
     4. some a in Z: Class(aa, n0) = Class(a, n0) by some_intro(2, 3) [aa]
     5. Class(aa, n0) in Classes(n0) by comprehend_in(1, 4)
 
-lemma Classes_rep(x0, p):
+lemma Classes_rep(x0 : Set Int, p : Int):
   given 1: x0 in Classes(p)
   prove: some a in Z: x0 = Class(a, p)
   proof:
     2. x0 in power_set(Z) && (some a in Z: x0 = Class(a, p)) by comprehend_out(1)
     3. some a in Z: x0 = Class(a, p) by and_elim_r(2)
 
-lemma Divides_of_congruent_zero(aa, n0):
+lemma Divides_of_congruent_zero(aa : Int, n0 : Int):
   given 1: Congruent(aa, 0, n0)
   prove: Divides(n0, aa)
   proof:
@@ -105,7 +105,7 @@ lemma Divides_of_congruent_zero(aa, n0):
       9. Divides(n0, aa) by some_intro(7, 8) [0 - k]
       end
 
-lemma Congruent_zero_of_divides(aa, n0):
+lemma Congruent_zero_of_divides(aa : Int, n0 : Int):
   given 1: Divides(n0, aa)
   prove: Congruent(aa, 0, n0)
   proof:
@@ -119,17 +119,17 @@ lemma Congruent_zero_of_divides(aa, n0):
       9. Congruent(aa, 0, n0) by some_intro(7, 8) [0 - k]
       end
 
-lemma Product_comm(xx, yy):
+lemma Product_comm(xx : Int, yy : Int):
   prove: xx * yy = yy * xx
   proof:
     1. xx * yy = yy * xx by ring
 
-lemma Product_assoc3(xx, yy, zz):
+lemma Product_assoc3(xx : Int, yy : Int, zz : Int):
   prove: (xx * yy) * zz = xx * (yy * zz)
   proof:
     1. (xx * yy) * zz = xx * (yy * zz) by ring
 
-lemma Class_zero_iff(aa, p):
+lemma Class_zero_iff(aa : Int, p : Int):
   prove: (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p))
   proof:
     1. Class(aa, p) = Class(0, p) => Divides(p, aa) by imply_intro
@@ -144,7 +144,7 @@ lemma Class_zero_iff(aa, p):
       end
     9. (Class(aa, p) = Class(0, p) => Divides(p, aa)) && (Divides(p, aa) => Class(aa, p) = Class(0, p)) by and_intro(1, 5)
 
-lemma Class_zero_divides(aa, p):
+lemma Class_zero_divides(aa : Int, p : Int):
   given 1: Class(aa, p) = Class(0, p)
   prove: Divides(p, aa)
   proof:
@@ -152,7 +152,7 @@ lemma Class_zero_divides(aa, p):
     3. Class(aa, p) = Class(0, p) => Divides(p, aa) by and_elim_l(2)
     4. Divides(p, aa) by modus_ponens(1, 3)
 
-lemma Divides_class_zero(aa, p):
+lemma Divides_class_zero(aa : Int, p : Int):
   given 1: Divides(p, aa)
   prove: Class(aa, p) = Class(0, p)
   proof:
@@ -160,7 +160,7 @@ lemma Divides_class_zero(aa, p):
     3. Divides(p, aa) => Class(aa, p) = Class(0, p) by and_elim_r(2)
     4. Class(aa, p) = Class(0, p) by modus_ponens(1, 3)
 
-lemma Class_zero_not(p, aa):
+lemma Class_zero_not(p : Int, aa : Int):
   given 1: !Divides(p, aa)
   prove: !(Class(aa, p) = Class(0, p))
   proof:
@@ -170,7 +170,7 @@ lemma Class_zero_not(p, aa):
       5. false by not_elim(4, 1)
       end
 
-lemma Class_cong_of_eq(aa, bb, n0):
+lemma Class_cong_of_eq(aa : Int, bb : Int, n0 : Int):
   given 1: aa = bb
   prove: Class(aa, n0) = Class(bb, n0)
   proof:
@@ -179,7 +179,7 @@ lemma Class_cong_of_eq(aa, bb, n0):
     4. Congruent(aa, bb, n0) by some_intro(3, 2) [0]
     5. Class(aa, n0) = Class(bb, n0) by Congruent_class_eq(4, a = aa, b = bb, n = n0)
 
-lemma Class_eq_symm(uu, vv, p):
+lemma Class_eq_symm(uu : Int, vv : Int, p : Int):
   given 1: Class(uu, p) = Class(vv, p)
   prove: Class(vv, p) = Class(uu, p)
   proof:
@@ -187,7 +187,7 @@ lemma Class_eq_symm(uu, vv, p):
     3. Congruent(vv, uu, p) by Congruent_symm(2, a = uu, b = vv, n = p)
     4. Class(vv, p) = Class(uu, p) by Congruent_class_eq(3, a = vv, b = uu, n = p)
 
-lemma Class_mul_cong(p, aa, cc, bb, dd):
+lemma Class_mul_cong(p : Int, aa : Int, cc : Int, bb : Int, dd : Int):
   given 1: Class(aa, p) = Class(cc, p)
   given 2: Class(bb, p) = Class(dd, p)
   prove: Class(aa * bb, p) = Class(cc * dd, p)
@@ -197,7 +197,7 @@ lemma Class_mul_cong(p, aa, cc, bb, dd):
     5. Congruent(aa * bb, cc * dd, p) by Congruent_mul(3, 4, a = aa, a2 = cc, b = bb, b2 = dd, n = p)
     6. Class(aa * bb, p) = Class(cc * dd, p) by Congruent_class_eq(5, a = aa * bb, b = cc * dd, n = p)
 
-lemma Class_mul_triple(p, aa, bb):
+lemma Class_mul_triple(p : Int, aa : Int, bb : Int):
   prove: [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Class_mul(p)
   proof:
     1. aa in Z by z_in
@@ -212,7 +212,7 @@ lemma Class_mul_triple(p, aa, bb):
     10. [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Seq (Set Int) by z_in
     11. [Class(aa, p), Class(bb, p), Class(aa * bb, p)] in Class_mul(p) by comprehend_in(10, 9)
 
-lemma Class_mul_preimage(p, xx, yy, ww):
+lemma Class_mul_preimage(p : Int, xx : Set Int, yy : Set Int, ww : Set Int):
   given 1: [xx, yy, ww] in Class_mul(p)
   prove: some rr in Z: some ss in Z: xx = Class(rr, p) && yy = Class(ss, p) && ww = Class(rr * ss, p)
   proof:
@@ -232,7 +232,7 @@ lemma Class_mul_preimage(p, xx, yy, ww):
         end
       end
 
-lemma Is_op_class_mul(p, aa, bb, uu):
+lemma Is_op_class_mul(p : Int, aa : Int, bb : Int, uu : Set Int):
   given 1: Class(aa * bb, p) = uu
   prove: Is_op(Class_mul(p), Class(aa, p), Class(bb, p), uu)
   proof:
@@ -240,7 +240,7 @@ lemma Is_op_class_mul(p, aa, bb, uu):
     3. [Class(aa, p), Class(bb, p), uu] in Class_mul(p) by eq_subst(1, 2)
     4. Is_op(Class_mul(p), Class(aa, p), Class(bb, p), uu) by hypothesis(3)
 
-lemma Class_mul_agrees(p, aa, bb, xx, yy, ww):
+lemma Class_mul_agrees(p : Int, aa : Int, bb : Int, xx : Set Int, yy : Set Int, ww : Set Int):
   given 1: xx = Class(aa, p)
   given 2: yy = Class(bb, p)
   given 3: Is_op(Class_mul(p), xx, yy, ww)
@@ -265,7 +265,7 @@ lemma Class_mul_agrees(p, aa, bb, xx, yy, ww):
         end
       end
 
-lemma Divides_mul_left(dd, aa, bb):
+lemma Divides_mul_left(dd : Int, aa : Int, bb : Int):
   given 1: Divides(dd, bb)
   prove: Divides(dd, aa * bb)
   proof:
@@ -280,7 +280,7 @@ lemma Divides_mul_left(dd, aa, bb):
       10. Divides(dd, aa * bb) by some_intro(9, 8) [aa * k]
       end
 
-lemma Divides_mul_right(dd, aa, bb):
+lemma Divides_mul_right(dd : Int, aa : Int, bb : Int):
   given 1: Divides(dd, aa)
   prove: Divides(dd, aa * bb)
   proof:
@@ -295,7 +295,7 @@ lemma Divides_mul_right(dd, aa, bb):
       10. Divides(dd, aa * bb) by some_intro(9, 8) [k * bb]
       end
 
-lemma Not_divides_one(p):
+lemma Not_divides_one(p : Int):
   given 1: 1 < p
   prove: !Divides(p, 1)
   proof:
@@ -311,7 +311,7 @@ lemma Not_divides_one(p):
         end
       end
 
-lemma Nonzero_class_in(p, xx):
+lemma Nonzero_class_in(p : Int, xx : Int):
   given 1: !Divides(p, xx)
   prove: Class(xx, p) in Nonzero_classes(p)
   proof:
@@ -319,7 +319,7 @@ lemma Nonzero_class_in(p, xx):
     3. !(Class(xx, p) = Class(0, p)) by Class_zero_not(p = p, aa = xx, 1)
     4. Class(xx, p) in Nonzero_classes(p) by comprehend_in(2, 3)
 
-lemma Nonzero_classes_one(p):
+lemma Nonzero_classes_one(p : Int):
   given 1: 1 < p
   prove: Class(1, p) in Nonzero_classes(p)
   proof:
@@ -328,7 +328,7 @@ lemma Nonzero_classes_one(p):
     4. !(Class(1, p) = Class(0, p)) by Class_zero_not(p = p, aa = 1, 3)
     5. Class(1, p) in Nonzero_classes(p) by comprehend_in(2, 4)
 
-lemma Nonzero_classes_mul(p, aa, bb):
+lemma Nonzero_classes_mul(p : Int, aa : Int, bb : Int):
   given 1: 1 < p
   given 2: Prime(p)
   given 3: Class(aa, p) in Nonzero_classes(p)
@@ -370,7 +370,7 @@ lemma Nonzero_classes_mul(p, aa, bb):
     32. Class(aa * bb, p) in Classes(p) by Class_in_classes(aa = aa * bb, n0 = p)
     33. Class(aa * bb, p) in Nonzero_classes(p) by comprehend_in(32, 19)
 
-lemma Nonzero_classes_card(p):
+lemma Nonzero_classes_card(p : Int):
   given 1: 0 < p
   prove: Card(Seq (Set Int), Nonzero_classes(p), p - 1)
   proof:
@@ -393,7 +393,7 @@ lemma Nonzero_classes_card(p):
         end
       end
 
-lemma Nonzero_classes_total(p):
+lemma Nonzero_classes_total(p : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Op_total(Nonzero_classes(p), Class_mul(p))
@@ -437,7 +437,7 @@ lemma Nonzero_classes_total(p):
         end
       end
 
-lemma Nonzero_classes_assoc(p):
+lemma Nonzero_classes_assoc(p : Int):
   prove: Op_assoc(Nonzero_classes(p), Class_mul(p))
   proof:
     1. all x in Nonzero_classes(p): all y in Nonzero_classes(p): all z in Nonzero_classes(p): all u in Nonzero_classes(p): all v in Nonzero_classes(p): all w in Nonzero_classes(p): all r in Nonzero_classes(p): Is_op(Class_mul(p), x, y, u) && Is_op(Class_mul(p), u, z, v) && Is_op(Class_mul(p), y, z, w) && Is_op(Class_mul(p), x, w, r) => v = r by all_intro
@@ -501,7 +501,7 @@ lemma Nonzero_classes_assoc(p):
         end
       end
 
-lemma Nonzero_classes_identity_op(p):
+lemma Nonzero_classes_identity_op(p : Int):
   given 1: 1 < p
   prove: Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p))
   proof:
@@ -527,7 +527,7 @@ lemma Nonzero_classes_identity_op(p):
         end
       end
 
-lemma Nonzero_classes_inverse(p):
+lemma Nonzero_classes_inverse(p : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Op_inverse(Nonzero_classes(p), Class_mul(p), Class(1, p))
@@ -582,7 +582,7 @@ lemma Nonzero_classes_inverse(p):
         end
       end
 
-lemma Nonzero_classes_group(p):
+lemma Nonzero_classes_group(p : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p))
@@ -598,7 +598,7 @@ lemma Nonzero_classes_group(p):
     11. (((Class(1, p) in Nonzero_classes(p) && Op_total(Nonzero_classes(p), Class_mul(p))) && Op_assoc(Nonzero_classes(p), Class_mul(p))) && Op_identity(Nonzero_classes(p), Class_mul(p), Class(1, p))) && Op_inverse(Nonzero_classes(p), Class_mul(p), Class(1, p)) by and_intro(10, 7)
     12. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) by hypothesis(11)
 
-lemma Nonzero_classes_finite(p):
+lemma Nonzero_classes_finite(p : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Finite_group_on(Nonzero_classes(p), Class_mul(p), Class(1, p), p - 1, Seq (Set Int))
@@ -609,7 +609,7 @@ lemma Nonzero_classes_finite(p):
     6. Group_on(Nonzero_classes(p), Class_mul(p), Class(1, p)) && Card(Seq (Set Int), Nonzero_classes(p), p - 1) by and_intro(3, 5)
     7. Finite_group_on(Nonzero_classes(p), Class_mul(p), Class(1, p), p - 1, Seq (Set Int)) by hypothesis(6)
 
-def Not_divides_pow_univ(tt) =
+def Not_divides_pow_univ(tt : Int) =
   all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) => !Divides(p, Pow(aa, tt))
 
 lemma Not_divides_pow_univ_zero:
@@ -686,7 +686,7 @@ lemma Not_divides_pow_univ_step:
         end
       end
 
-def Pow_class_univ(nn) =
+def Pow_class_univ(nn : Int) =
   all p in Z: all aa in Z: 1 < p => Prime(p) => !Divides(p, aa) =>
     PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), nn) = Class(Pow(aa, nn), p)
 
@@ -780,7 +780,7 @@ lemma Pow_class_univ_step:
         end
       end
 
-lemma Not_divides_pow(p, aa, kk):
+lemma Not_divides_pow(p : Int, aa : Int, kk : Int):
   given 1: 1 < p
   given 2: Prime(p)
   given 3: !Divides(p, aa)
@@ -800,7 +800,7 @@ lemma Not_divides_pow(p, aa, kk):
     15. !Divides(p, aa) => !Divides(p, Pow(aa, kk)) by modus_ponens(2, 14)
     16. !Divides(p, Pow(aa, kk)) by modus_ponens(3, 15)
 
-lemma PowG_class_bridge(p, aa, kk):
+lemma PowG_class_bridge(p : Int, aa : Int, kk : Int):
   given 1: 1 < p
   given 2: Prime(p)
   given 3: !Divides(p, aa)
@@ -820,7 +820,7 @@ lemma PowG_class_bridge(p, aa, kk):
     15. !Divides(p, aa) => PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by modus_ponens(2, 14)
     16. PowG(Nonzero_classes(p), Class_mul(p), Class(1, p), Class(aa, p), kk) = Class(Pow(aa, kk), p) by modus_ponens(3, 15)
 
-lemma Fermat_unit(p, aa):
+lemma Fermat_unit(p : Int, aa : Int):
   given 1: 1 < p
   given 2: Prime(p)
   given 3: !Divides(p, aa)
@@ -836,7 +836,7 @@ lemma Fermat_unit(p, aa):
     11. Class(Pow(aa, p - 1), p) = Class(1, p) by eq_subst(10, 6)
     12. Congruent(Pow(aa, p - 1), 1, p) by Class_eq_congruent(11, a = nth([Pow(aa, p - 1)], 0), b = 1, n = p)
 
-lemma Fermat(p, aa):
+lemma Fermat(p : Int, aa : Int):
   given 1: 1 < p
   given 2: Prime(p)
   prove: Congruent(Pow(aa, p), aa, p)

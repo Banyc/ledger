@@ -3,20 +3,20 @@ use crate::int::division::Division_unique;
 use crate::int::gcd::Divides;
 use crate::int::prime::Divides_or_not;
 
-def Congruent(a, b, n) = Divides(n, b - a)
+def Congruent(a : Int, b : Int, n : Int) = Divides(n, b - a)
 
-def Class(a, n) = {b in Z: Congruent(a, b, n)}
+def Class(a : Int, n : Int) = {b in Z: Congruent(a, b, n)}
 
-def Range(n) = {k in Z: (0 < k || 0 = k) && k < n}
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
 
-lemma Congruent_refl(a, n):
+lemma Congruent_refl(a : Int, n : Int):
   prove: Congruent(a, a, n)
   proof:
     1. 0 in Z by z_in
     2. a - a = n * 0 by ring
     3. Congruent(a, a, n) by some_intro(1, 2) [0]
 
-lemma Congruent_symm(a, b, n):
+lemma Congruent_symm(a : Int, b : Int, n : Int):
   given 1: Congruent(a, b, n)
   prove: Congruent(b, a, n)
   proof:
@@ -29,7 +29,7 @@ lemma Congruent_symm(a, b, n):
       8. Congruent(b, a, n) by some_intro(6, 7) [0 - k]
       end
 
-lemma Congruent_trans(a, b, c, n):
+lemma Congruent_trans(a : Int, b : Int, c : Int, n : Int):
   given 1: Congruent(a, b, n)
   given 2: Congruent(b, c, n)
   prove: Congruent(a, c, n)
@@ -48,7 +48,7 @@ lemma Congruent_trans(a, b, c, n):
         end
       end
 
-lemma Congruent_add(a, a2, b, b2, n):
+lemma Congruent_add(a : Int, a2 : Int, b : Int, b2 : Int, n : Int):
   given 1: Congruent(a, a2, n)
   given 2: Congruent(b, b2, n)
   prove: Congruent(a + b, a2 + b2, n)
@@ -67,7 +67,7 @@ lemma Congruent_add(a, a2, b, b2, n):
         end
       end
 
-lemma Congruent_mul(a, a2, b, b2, n):
+lemma Congruent_mul(a : Int, a2 : Int, b : Int, b2 : Int, n : Int):
   given 1: Congruent(a, a2, n)
   given 2: Congruent(b, b2, n)
   prove: Congruent(a * b, a2 * b2, n)
@@ -89,7 +89,7 @@ lemma Congruent_mul(a, a2, b, b2, n):
         end
       end
 
-lemma Congruent_zero(a, b):
+lemma Congruent_zero(a : Int, b : Int):
   prove: (Congruent(a, b, 0) => a = b) && (a = b => Congruent(a, b, 0))
   proof:
     1. Congruent(a, b, 0) => a = b by imply_intro
@@ -111,21 +111,21 @@ lemma Congruent_zero(a, b):
       end
     15. (Congruent(a, b, 0) => a = b) && (a = b => Congruent(a, b, 0)) by and_intro(1, 10)
 
-lemma Class_in(a, b, n):
+lemma Class_in(a : Int, b : Int, n : Int):
   given 1: Congruent(a, b, n)
   prove: b in Class(a, n)
   proof:
     2. b in Z by z_in
     3. b in Class(a, n) by comprehend_in(2, 1)
 
-lemma Class_out(a, b, n):
+lemma Class_out(a : Int, b : Int, n : Int):
   given 1: b in Class(a, n)
   prove: Congruent(a, b, n)
   proof:
     2. b in Z && Congruent(a, b, n) by comprehend_out(1)
     3. Congruent(a, b, n) by and_elim_r(2)
 
-lemma Class_eq_iff(a, b, n):
+lemma Class_eq_iff(a : Int, b : Int, n : Int):
   prove: (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n))
   proof:
     1. Class(a, n) = Class(b, n) => Congruent(a, b, n) by imply_intro
@@ -156,7 +156,7 @@ lemma Class_eq_iff(a, b, n):
       end
     23. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by and_intro(1, 8)
 
-lemma Class_eq_congruent(a, b, n):
+lemma Class_eq_congruent(a : Int, b : Int, n : Int):
   given 1: Class(a, n) = Class(b, n)
   prove: Congruent(a, b, n)
   proof:
@@ -164,7 +164,7 @@ lemma Class_eq_congruent(a, b, n):
     3. Class(a, n) = Class(b, n) => Congruent(a, b, n) by and_elim_l(2)
     4. Congruent(a, b, n) by modus_ponens(1, 3)
 
-lemma Congruent_class_eq(a, b, n):
+lemma Congruent_class_eq(a : Int, b : Int, n : Int):
   given 1: Congruent(a, b, n)
   prove: Class(a, n) = Class(b, n)
   proof:
@@ -172,7 +172,7 @@ lemma Congruent_class_eq(a, b, n):
     3. Congruent(a, b, n) => Class(a, n) = Class(b, n) by and_elim_r(2)
     4. Class(a, n) = Class(b, n) by modus_ponens(1, 3)
 
-lemma Class_remainder(a, n, q, r):
+lemma Class_remainder(a : Int, n : Int, q : Int, r : Int):
   given 1: a = n * q + r
   prove: Class(a, n) = Class(r, n)
   proof:
@@ -181,7 +181,7 @@ lemma Class_remainder(a, n, q, r):
     4. Congruent(a, r, n) by some_intro(3, 2) [0 - q]
     5. Class(a, n) = Class(r, n) by Congruent_class_eq(4, b = r)
 
-lemma Class_has_range_rep(a, n):
+lemma Class_has_range_rep(a : Int, n : Int):
   given 1: 0 < n
   prove: some r in Range(n): Congruent(a, r, n)
   proof:
@@ -207,7 +207,7 @@ lemma Class_has_range_rep(a, n):
         end
       end
 
-lemma Range_classes_distinct(k, l, n):
+lemma Range_classes_distinct(k : Int, l : Int, n : Int):
   given 1: 0 < n
   given 2: k in Range(n)
   given 3: l in Range(n)
@@ -234,11 +234,11 @@ lemma Range_classes_distinct(k, l, n):
       22. k = l by and_elim_r(21)
       end
 
-def Classes_are_indexed(n) =
+def Classes_are_indexed(n : Int) =
   (all a in Z: some r in Range(n): Congruent(a, r, n)) &&
   (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j)
 
-lemma Classes_are_indexed_by_range(n):
+lemma Classes_are_indexed_by_range(n : Int):
   given 1: 0 < n
   prove: Classes_are_indexed(n)
   proof:
@@ -258,7 +258,7 @@ lemma Classes_are_indexed_by_range(n):
       end
     12. Classes_are_indexed(n) by and_intro(2, 5)
 
-lemma Classes_disjoint_or_equal(a, b, n):
+lemma Classes_disjoint_or_equal(a : Int, b : Int, n : Int):
   prove: Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n))
   proof:
     1. (Class(a, n) = Class(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class(a, n) = Class(b, n)) by Class_eq_iff(a = a, b = b, n = n)

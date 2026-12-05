@@ -59,6 +59,6 @@ def Subgroup_on(A, O, e, H) =
 # The predicates are sort-polymorphic: the carrier fixes the element sort, and nothing pins it to
 # `Any`. These two declarations are the witness that an integer carrier and a carrier of sets of
 # integers both elaborate.
-def Int_carrier_group(O, e) = Group_on(Z, O, e)
+def Int_carrier_group(O : Set Seq Int, e : Int) = Group_on(Z, O, e)
 
-def Set_carrier_group(O) = Group_on(power_set(Z), O, {})
+def Set_carrier_group(O : Set Seq Set Int) = Group_on(power_set(Z), O, {})

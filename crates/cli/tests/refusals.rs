@@ -61,6 +61,7 @@ fn each_refusal_names_its_reason() {
             "parameter_twice",
             "P is a parameter twice, and a name is one thing",
         ),
+        ("parameter_sort_retarget", "Int is not Set<Int>"),
         (
             "real_constraint",
             "arith does not read Real: a real is a sort for stating, not deciding",

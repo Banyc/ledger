@@ -4,7 +4,7 @@ use crate::int::gcd::Every_common_divisor_divides_the_least;
 use crate::int::gcd::Gcd_is_a_combination;
 use crate::int::gcd::Is_gcd;
 
-lemma Combination_of_coprime(a, b):
+lemma Combination_of_coprime(a : Int, b : Int):
   given 1: Is_gcd(a, b, 1)
   prove: some m in Z: some n in Z: 1 = m * a + n * b
   proof:
@@ -65,7 +65,7 @@ lemma Combination_of_coprime(a, b):
         end
       end
 
-lemma Coprime_of_combination(a, b):
+lemma Coprime_of_combination(a : Int, b : Int):
   given 1: some m in Z: some n in Z: 1 = m * a + n * b
   prove: Is_gcd(a, b, 1)
   proof:
@@ -89,7 +89,7 @@ lemma Coprime_of_combination(a, b):
         end
       end
 
-lemma Euclid(a, b, c):
+lemma Euclid(a : Int, b : Int, c : Int):
   given 1: Divides(a, b * c)
   given 2: Is_gcd(a, b, 1)
   prove: Divides(a, c)
@@ -117,7 +117,7 @@ lemma Euclid(a, b, c):
         end
       end
 
-lemma Common_divisor_shift(a, b, q, r, c):
+lemma Common_divisor_shift(a : Int, b : Int, q : Int, r : Int, c : Int):
   given 1: a = b * q + r
   given 2: Divides(c, a)
   given 3: Divides(c, b)
@@ -141,7 +141,7 @@ lemma Common_divisor_shift(a, b, q, r, c):
       end
     18. Divides(c, b) && Divides(c, r) by and_intro(3, 4)
 
-lemma Common_divisor_unshift(a, b, q, r, c):
+lemma Common_divisor_unshift(a : Int, b : Int, q : Int, r : Int, c : Int):
   given 1: a = b * q + r
   given 2: Divides(c, b)
   given 3: Divides(c, r)
@@ -164,7 +164,7 @@ lemma Common_divisor_unshift(a, b, q, r, c):
       end
     17. Divides(c, a) && Divides(c, b) by and_intro(4, 2)
 
-lemma Is_gcd_shift(a, b, q, r, d):
+lemma Is_gcd_shift(a : Int, b : Int, q : Int, r : Int, d : Int):
   given 1: a = b * q + r
   given 2: !(b = 0)
   prove: Is_gcd(a, b, d) => Is_gcd(b, r, d)
@@ -192,7 +192,7 @@ lemma Is_gcd_shift(a, b, q, r, d):
       21. Is_gcd(b, r, d) by and_intro(11, 12)
       end
 
-lemma Is_gcd_unshift(a, b, q, r, d):
+lemma Is_gcd_unshift(a : Int, b : Int, q : Int, r : Int, d : Int):
   given 1: a = b * q + r
   given 2: !(b = 0)
   prove: Is_gcd(b, r, d) => Is_gcd(a, b, d)

@@ -31,7 +31,7 @@ lemma Image_nth:
       (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y)
   source: lean:Test.Seq.Image_nth
 
-lemma Image_length_at(R, xs):
+lemma Image_length_at(R : Set Seq Set Int, xs : Seq Set Int):
   prove: length(Image(R, xs)) = length(xs)
   proof:
     1. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by Image_length()
@@ -40,7 +40,7 @@ lemma Image_length_at(R, xs):
     4. xs in Seq (Set Int) by z_in
     5. length(Image(R, xs)) = length(xs) by all_elim(3, 4) [xs]
 
-lemma Image_nth_at(R, xs, k):
+lemma Image_nth_at(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
   given 1: k in Range(length(xs))
   given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R
   prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y
@@ -65,7 +65,7 @@ lemma Image_nth_at(R, xs, k):
 # At an index that pairs, the image value is itself the pair's second component, so the pair the
 # transport reads has no existential to eliminate.
 
-lemma Image_nth_image(R, xs, k):
+lemma Image_nth_image(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
   given 1: k in Range(length(xs))
   given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R
   prove: [nth(xs, k), nth(Image(R, xs), k)] in R
@@ -83,7 +83,7 @@ lemma Image_nth_image(R, xs, k):
 # first conjunct is the pair's sort: every pair is a pair of `D` with `C`, so a value or an argument
 # outside is not in `R`.
 
-def Pairs_in(D, C, R) =
+def Pairs_in(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int) =
   all d in power_set(Z): all c in power_set(Z): [d, c] in R => d in D && c in C
 
 def Pairs_onto(D, C, R) = all d in D: some c in C: [d, c] in R
@@ -96,11 +96,11 @@ def Pairs_right(D, C, R) =
 def Pairs_left(D, C, R) =
   all d1 in D: all d2 in D: all c in C: [d1, c] in R && [d2, c] in R => d1 = d2
 
-def Bijection_pairs(D, C, R) =
+def Bijection_pairs(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int) =
   Pairs_in(D, C, R) && Pairs_onto(D, C, R) && Pairs_back(D, C, R) &&
     Pairs_right(D, C, R) && Pairs_left(D, C, R)
 
-lemma Bijection_pairs_in(D, C, R):
+lemma Bijection_pairs_in(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
   given 1: Bijection_pairs(D, C, R)
   prove: Pairs_in(D, C, R)
   proof:
@@ -110,7 +110,7 @@ lemma Bijection_pairs_in(D, C, R):
     5. Pairs_in(D, C, R) && Pairs_onto(D, C, R) by and_elim_l(4)
     6. Pairs_in(D, C, R) by and_elim_l(5)
 
-lemma Bijection_pairs_onto(D, C, R):
+lemma Bijection_pairs_onto(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
   given 1: Bijection_pairs(D, C, R)
   prove: Pairs_onto(D, C, R)
   proof:
@@ -120,7 +120,7 @@ lemma Bijection_pairs_onto(D, C, R):
     5. Pairs_in(D, C, R) && Pairs_onto(D, C, R) by and_elim_l(4)
     6. Pairs_onto(D, C, R) by and_elim_r(5)
 
-lemma Bijection_pairs_back(D, C, R):
+lemma Bijection_pairs_back(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
   given 1: Bijection_pairs(D, C, R)
   prove: Pairs_back(D, C, R)
   proof:
@@ -129,7 +129,7 @@ lemma Bijection_pairs_back(D, C, R):
     4. Pairs_in(D, C, R) && Pairs_onto(D, C, R) && Pairs_back(D, C, R) by and_elim_l(3)
     5. Pairs_back(D, C, R) by and_elim_r(4)
 
-lemma Bijection_pairs_right(D, C, R):
+lemma Bijection_pairs_right(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
   given 1: Bijection_pairs(D, C, R)
   prove: Pairs_right(D, C, R)
   proof:
@@ -137,7 +137,7 @@ lemma Bijection_pairs_right(D, C, R):
     3. Pairs_in(D, C, R) && Pairs_onto(D, C, R) && Pairs_back(D, C, R) && Pairs_right(D, C, R) by and_elim_l(2)
     4. Pairs_right(D, C, R) by and_elim_r(3)
 
-lemma Bijection_pairs_left(D, C, R):
+lemma Bijection_pairs_left(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
   given 1: Bijection_pairs(D, C, R)
   prove: Pairs_left(D, C, R)
   proof:
@@ -188,7 +188,7 @@ lemma Pairs_left_at(D, C, R, d1, d2, c):
     9. [d1, c] in R && [d2, c] in R => d1 = d2 by all_elim(8, 4) [c]
     10. d1 = d2 by modus_ponens(5, 9)
 
-lemma Bijection_value(D, C, R, d):
+lemma Bijection_value(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, d : Set Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: d in D
   prove: some c in C: [d, c] in R
@@ -196,7 +196,7 @@ lemma Bijection_value(D, C, R, d):
     3. Pairs_onto(D, C, R) by Bijection_pairs_onto(1)
     4. some c in C: [d, c] in R by Pairs_onto_at(3, 2)
 
-lemma Bijection_preimage(D, C, R, c):
+lemma Bijection_preimage(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, c : Set Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: c in C
   prove: some d in D: [d, c] in R
@@ -204,7 +204,7 @@ lemma Bijection_preimage(D, C, R, c):
     3. Pairs_back(D, C, R) by Bijection_pairs_back(1)
     4. some d in D: [d, c] in R by Pairs_back_at(3, 2)
 
-lemma Bijection_value_in(D, C, R, d, y):
+lemma Bijection_value_in(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, d : Set Int, y : Set Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: d in power_set(Z)
   given 3: y in power_set(Z)
@@ -218,7 +218,7 @@ lemma Bijection_value_in(D, C, R, d, y):
     9. d in D && y in C by modus_ponens(4, 8)
     10. y in C by and_elim_r(9)
 
-lemma Bijection_value_unique(D, C, R, d, c1, c2):
+lemma Bijection_value_unique(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, d : Set Int, c1 : Set Int, c2 : Set Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: d in D
   given 3: c1 in C
@@ -229,7 +229,7 @@ lemma Bijection_value_unique(D, C, R, d, c1, c2):
     6. Pairs_right(D, C, R) by Bijection_pairs_right(1)
     7. c1 = c2 by Pairs_right_at(d = d, 6, 2, 3, 4, 5)
 
-lemma Bijection_arg_unique(D, C, R, d1, d2, c):
+lemma Bijection_arg_unique(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, d1 : Set Int, d2 : Set Int, c : Set Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: d1 in D
   given 3: d2 in D
@@ -243,7 +243,7 @@ lemma Bijection_arg_unique(D, C, R, d1, d2, c):
 # Every index below the sequence's length has a pair: the sequence reads a member of `D` there, and
 # `D`'s members have values in `C`.
 
-lemma Bijection_total_on(D, C, R, xs, n):
+lemma Bijection_total_on(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, xs : Seq Set Int, n : Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: Card_of(D, xs, n)
   prove: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R
@@ -263,7 +263,7 @@ lemma Bijection_total_on(D, C, R, xs, n):
         end
       end
 
-lemma Card_bijection(D, C, R, n):
+lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: Card(Seq (Set Int), D, n)
   prove: Card(Seq (Set Int), C, n)

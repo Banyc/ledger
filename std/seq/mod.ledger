@@ -19,7 +19,7 @@ lemma Product_nil:
   proof:
     1. 1 = 1 by eq_refl
 
-lemma Product_cons(x, xs):
+lemma Product_cons(x : Int, xs : Seq Int):
   prove: product(cons(x, xs)) = x * product(xs)
   proof:
     1. x * product(xs) = x * product(xs) by eq_refl
