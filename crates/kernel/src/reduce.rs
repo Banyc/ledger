@@ -1,6 +1,6 @@
 //! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth`,
-//! `append` and `repeat` over `nil`, `cons` and a literal count. A rule builds its instance by
-//! substitution, so the instance is reduced here to meet the statement it should.
+//! `append` over `nil`, `cons` and a literal index, and `repeat` at a count at most zero. An
+//! instance a rule builds by substitution is reduced here to meet the statement it should.
 
 use ast::{Atom, Bind, Formula, Term};
 
@@ -119,13 +119,12 @@ fn append(left: Term, right: Term) -> Term {
     }
 }
 
-/// `repeat(a, n)` is `nil` at a literal `n <= 0` and `cons(a, repeat(a, n - 1))` at a literal
-/// `n > 0`; a symbolic count keeps the operator, because the successor step is false at `k = -1`.
-/// Both arguments are already reduced.
+/// `repeat(a, n)` is `nil` at a literal `n <= 0`, and every other count keeps the operator: the step
+/// is false at `k = -1`, so it is the guarded `repeat_succ`'s to state, and a `cons` spine would be
+/// a term as deep as the count, which the walk that reads it cannot recurse into.
 fn repeat(head: Term, count: Term) -> Term {
     match count {
         Term::Int(n) if n <= 0 => Term::Nil,
-        Term::Int(n) => Term::Cons(head.clone().boxed(), repeat(head, Term::Int(n - 1)).boxed()),
         count => Term::Repeat(head.boxed(), count.boxed()),
     }
 }
@@ -144,24 +143,14 @@ mod tests {
         Term::Repeat(var("a").boxed(), count.boxed())
     }
 
-    /// `repeat` reduces at a literal count alone: three copies are the `cons` spine of three, a
-    /// count at most zero is `nil`, and a symbolic count keeps the operator, because the successor
-    /// step is false at `k = -1` where the `cons` spine would be one copy long.
+    /// `repeat` reduces at a literal count at most zero alone: no copies are `nil`, and a positive
+    /// literal keeps the operator as a symbolic count does, because the successor step is false at
+    /// `k = -1` and a `cons` spine would be a term as deep as the count.
     #[test]
-    fn repeat_reduces_at_a_literal_count() {
-        assert_eq!(
-            term(&repeated(Term::Int(3))),
-            Term::Cons(
-                var("a").boxed(),
-                Term::Cons(
-                    var("a").boxed(),
-                    Term::Cons(var("a").boxed(), Term::Nil.boxed()).boxed(),
-                )
-                .boxed(),
-            )
-        );
+    fn repeat_reduces_at_a_count_at_most_zero() {
         assert_eq!(term(&repeated(Term::Int(0))), Term::Nil);
         assert_eq!(term(&repeated(Term::Int(-1))), Term::Nil);
+        assert_eq!(term(&repeated(Term::Int(3))), repeated(Term::Int(3)));
         assert_eq!(term(&repeated(var("k"))), repeated(var("k")));
     }
 }

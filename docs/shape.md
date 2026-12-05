@@ -139,11 +139,11 @@ equation of a primitive rather than an axiom, so no proof may assume it:
 | `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence |
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
-| `repeat(a, 0)`, `repeat(a, n)` at a literal `n < 0` | `nil` |
-| `repeat(a, n)` | `cons(a, repeat(a, n - 1))`, for a literal `n > 0` |
+| `repeat(a, n)` | `nil`, for a literal `n` at most `0` |
 
-A reduction is one guarded step, and each consumes a `nil`, a `cons`, or a literal nonnegative
-index, so the reduction terminates; on a well-sorted term it lands on a term of the same sort.
+A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
+index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
+on a term of the same sort.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
 sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
@@ -162,11 +162,12 @@ range premise that makes its equation true and is emitted as the pin's `List` re
 name.
 
 `repeat` is a sequence built from its count: it is `nil` at every count at most zero, so `nth` and
-`length` stay total, and `cons` at a literal positive count. Its symbolic successor is the guarded
-law `repeat_succ` of §2.4 rather than a reduction, because the step is false at `k = -1`: there
-`repeat(a, 0)` is `nil`, and the unconditional equation would make it `cons(a, nil)`. The same guard
-bounds the length law `repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`;
-`repeat` is `List.replicate k.toNat a` in the pin, and the emitted term is that `List` recursion.
+`length` stay total, and every other count keeps the operator, because a `cons` spine would be a
+term as deep as the count. Its successor is the guarded law `repeat_succ` of §2.4 rather than a
+reduction, because the step is false at `k = -1`: there `repeat(a, 0)` is `nil`, and the
+unconditional equation would make it `cons(a, nil)`. The same guard bounds the length law
+`repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`; `repeat` is
+`List.replicate k.toNat a` in the pin, and the emitted term is that `List` recursion.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
