@@ -229,6 +229,30 @@ lemma A_product_of_rationals_is_zero(x : Rat, y : Rat):
   proof:
     3. y = 0/1 by nlinarith(1, 2)
 
+# The factor is a term, and a term is not a variable: a product of three factors, a factor that is
+# itself a product, and a numeral factor are all read, so the certificate is the product law at the
+# premise's own product and not at the shape `x * y`.
+lemma A_product_of_three_integers(x : Int, y : Int, z : Int):
+  given 1: !(z = 0)
+  given 2: x * y * z = 0
+  prove: x * y = 0
+  proof:
+    3. x * y = 0 by nlinarith(1, 2)
+
+lemma A_three_factors_with_a_product_stated_not_zero(x : Rat, y : Rat, z : Rat):
+  given 1: !(x * y = 0/1)
+  given 2: x * y * z = 0/1
+  prove: z = 0/1
+  proof:
+    3. z = 0/1 by nlinarith(1, 2)
+
+lemma A_product_with_a_numeral_factor(x : Int):
+  given 1: !(2 = 0)
+  given 2: 2 * x = 0
+  prove: x = 0
+  proof:
+    3. x = 0 by nlinarith(1, 2)
+
 lemma A_positive_product_of_integers(x : Int, y : Int):
   given 1: 0 < x
   given 2: 0 < y

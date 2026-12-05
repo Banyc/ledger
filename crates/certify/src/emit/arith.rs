@@ -49,9 +49,13 @@ pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     constraint(goal, cited)
 }
 
+/// The one rewrite a zero-product certificate needs: the ledger's zero is `0/1` and Lean's product law
+/// reads the literal `0`. `rw` and not `simp`, because the ambient set rewrites `a * b = 0` into a
+/// disjunction and `mul_eq_zero.mp` would read that where it needs an equality of a product.
+const NORMALISATION: &str = "zero_div";
+
 /// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the tactic Lean checks; a
-/// shape it did not read is the bare tactic, so the release gate decides it. `simpa` matches the
-/// ledger's literal zero to the product law's: `0/1` is a division.
+/// shape it did not read is the bare tactic, so the release gate decides it.
 pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     let premises: Vec<Formula> = cited.iter().map(|fact| fact.formula.clone()).collect();
     if let Ok(kernel::nlinarith::Step::ZeroProduct {
@@ -60,16 +64,67 @@ pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
         side,
     }) = kernel::nlinarith::read(&premises, goal)
     {
-        let resolve = match side {
-            kernel::nlinarith::Side::Left => "resolve_right",
-            kernel::nlinarith::Side::Right => "resolve_left",
-        };
-        return vec![format!(
-            "simpa using (mul_eq_zero.mp (by simpa using {})).{resolve} (by simpa using {})",
-            cited[product].name, cited[nonzero].name
-        )];
+        return zero_product(goal, cited, nonzero, product, side);
     }
     constraint(goal, cited)
+}
+
+/// The product law at the premise's own product, one disjunct killed by the premise that states the
+/// factor not zero. Each fact is restated as a `have` at Lean's normal form, so `mul_eq_zero.mp` reads
+/// a product whose factors are fixed, and each fact's direction is read off its own formula.
+fn zero_product(
+    goal: &Formula,
+    cited: &[Cited],
+    nonzero: usize,
+    product: usize,
+    side: kernel::nlinarith::Side,
+) -> Vec<String> {
+    let product_fact = &cited[product].name;
+    let nonzero_fact = &cited[nonzero].name;
+    let product_read = match mirrored(&cited[product].formula) {
+        true => format!("{product_fact}.symm"),
+        false => product_fact.clone(),
+    };
+    let nonzero_read = match mirrored(&cited[nonzero].formula) {
+        true => format!("fun h => {nonzero_fact} (Eq.symm h)"),
+        false => nonzero_fact.clone(),
+    };
+    let mut lines = vec![
+        format!("have hmul := {product_read}"),
+        format!("try rw [{NORMALISATION}] at hmul"),
+        format!("have hne := {nonzero_read}"),
+        format!("try rw [{NORMALISATION}] at hne"),
+        format!("try rw [{NORMALISATION}]"),
+    ];
+    let resolve = match side {
+        kernel::nlinarith::Side::Left => "resolve_right",
+        kernel::nlinarith::Side::Right => "resolve_left",
+    };
+    let resolved = format!("(mul_eq_zero.mp hmul).{resolve} hne");
+    lines.push(match mirrored(goal) {
+        true => format!("exact ({resolved}).symm"),
+        false => format!("exact {resolved}"),
+    });
+    lines
+}
+
+/// Whether a formula the kernel read as `t = 0` writes the zero on the left, which Lean's product law
+/// states the other way round: `0 = t` is `t = 0` read backwards, and `!(0 = t)` is not `!(t = 0)`.
+fn mirrored(formula: &Formula) -> bool {
+    let eq = match formula {
+        Formula::Atom(Atom::Eq(left, right)) => Some((left, right)),
+        Formula::Not(inner) => match inner.as_ref() {
+            Formula::Atom(Atom::Eq(left, right)) => Some((left, right)),
+            _ => None,
+        },
+        _ => None,
+    };
+    match eq {
+        Some((left, right)) => {
+            kernel::nlinarith::is_zero(left) && !kernel::nlinarith::is_zero(right)
+        }
+        None => false,
+    }
 }
 
 /// The `nlinarith` a polynomial constraint writes: the cited facts restated as the `≤` the tactic
