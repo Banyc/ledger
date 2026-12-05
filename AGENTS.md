@@ -16,6 +16,10 @@
   `LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`.
   Do not mix the two: the `certify` profile runs four Lean tests at a time, and the default
   profile's timeout is for tests that run no Lean at all.
+- **Rebuild the pin before the gate when `crates/certify/lean/Test/*.lean` moved.** The olean is
+  not rebuilt by the test: a stale `Test/Seq.olean` fails `the_release_gate_certifies_std_main` with
+  a defeq or unknown-identifier message that looks like a proof defect. `cd crates/certify/lean &&
+  lake build Test` costs seconds once Mathlib is built.
 - **Run the Lean release gate only when the change can move it.** It re-emits `std/` and re-runs
   Lean, which takes minutes per pass, so a docs change, a Rust change to a non-`certify` crate, or a
   `std/` edit that touches no `source: lean:` clause and no `from:` primitive does not need it. The
