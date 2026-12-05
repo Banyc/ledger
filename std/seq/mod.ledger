@@ -1,6 +1,6 @@
 # The sequence operations reduce on `nil` and on `cons` at a literal index, so each law below is an
 # identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
-# the successor law holds only inside the range, and the guarded form is the pin's `Nth_succ`.
+# the successor law holds only inside the range, and the rule `nth_cons_succ` carries that guard.
 
 use crate::int::modular::Range;
 
