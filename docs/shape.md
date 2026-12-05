@@ -50,8 +50,8 @@ constructor:
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
 The five sorts a built-in word names are one row each in `ast::sort::ROWS`: the spelling this table
-uses, the Lean type `certify` emits, the rank on the tower and whether `<` orders the sort. The
-printer, the rank, the ordered check, the parser and the emitter all read that row, and
+uses, the Lean type `certify` emits, the rank on the tower and whether `<` orders the sort. A reader
+of a spelling, a Lean type, a rank or an ordered bit reads them there, and
 `crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T` and `?n` are no row: an
 element sort or a declaration names their facts.
 

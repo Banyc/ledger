@@ -590,16 +590,18 @@ fn top_level_colon(inner: &str) -> Option<usize> {
     None
 }
 
-/// The ledger sort a Lean binder type denotes: one of the spellings below, compared whole. A type
-/// written with the parentheses a group already carries is no binder type a ledger sort names.
+/// The ledger sort a Lean binder type denotes: a row's Lean type or its own name, and `ℕ` or `Nat`,
+/// which no ledger sort names and which read as the `Int` they embed in. A type written with the
+/// parentheses a group already carries is no binder type a ledger sort names.
 fn sort_of(ty: &str) -> Option<SortName> {
-    match ty.trim() {
-        "ℕ" | "ℤ" | "Nat" | "Int" => Some(SortName::Int),
-        "ℚ" | "Rat" => Some(SortName::Rat),
-        "ℝ" | "Real" => Some(SortName::Real),
-        "ℂ" | "Complex" => Some(SortName::Complex),
-        _ => None,
+    let ty = ty.trim();
+    if matches!(ty, "ℕ" | "Nat") {
+        return Some(SortName::Int);
     }
+    ast::sort::ROWS
+        .iter()
+        .find(|row| row.lean == ty || row.name == ty)
+        .map(|row| row.sort.clone())
 }
 
 /// The textual marks that only a proposition carries. A binder whose type carries one is a

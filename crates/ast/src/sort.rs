@@ -4,8 +4,8 @@
 use crate::SortName;
 
 /// One sort's facts: its spelling, the Lean type emitted, its tower rank (`None` when it is no number),
-/// whether `<` orders it. `row` looks one up by sort and `named` by its word; the printer, the rank,
-/// the ordered check, the parser and the emitter read them.
+/// whether `<` orders it. `row` looks one up by sort and `named` by its word; a reader of a spelling, a
+/// Lean type, a rank or an ordered bit reads them here, so no second copy states one.
 #[derive(Clone)]
 pub struct Row {
     pub sort: SortName,
