@@ -1,6 +1,6 @@
 # Lean pin minimality
 
-`std/` reads 25 `source: lean:` theorems and 6 `from:`-backed definitions from
+`std/` reads 24 `source: lean:` theorems and 6 `from:`-backed definitions from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it.
 
@@ -10,7 +10,7 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. Where it stands
 
-Measured on `main`: **25 `source: lean:` theorems and 6 `from:` definitions**, down
+Measured on `main`: **24 `source: lean:` theorems and 6 `from:` definitions**, down
 from 33 — `Length_nonneg_set` is a ledger proof, an induction at `Seq (Set Int)`
 that the generic `seq_induction` reaches; `Nth_succ` is one too, from the rule
 `nth_cons_succ`; `Pow_zero`, `Pow_succ` and `Pow`'s `from:` clause are gone,
@@ -31,7 +31,7 @@ a missing reduction rather than by a missing proof.
 | induction gap: the statement needs a lemma or term the language lacks, not only the induction | 6 | partly — the rule is generic now, but its predicate may name no enclosing variable, and five of the six need a lemma or a term former this document names |
 | dogfooding gap: the relation could be defined in ledger, but its Lean pin is what states FTA uniqueness | 9 | no — restating `Perm_sign` over a ledger equality unlinks `FTA_uniqueness` and needs prime-factorisation uniqueness in ledger |
 | derived: follows from the `Perm`/FTA layer | 3 | only after that layer is a ledger proof, which it cannot be |
-| | **25** | |
+| | **24** | |
 
 ## 2. The pins, by class
 
@@ -156,7 +156,7 @@ uniqueness, which is why the audit keeps them.
 
 ## 3. The irreducible core
 
-Given today's kernel, 6 pins are irreducible and 19 are reducible:
+Given today's kernel, 6 pins are irreducible and 18 are reducible:
 
 | class | count | needs |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ The 6 `from:` definitions (`Min`, `Max`, `PowSeq`, `Image`,
    reduction at a literal count at a symbolic one. `All_irreducible_cons` needs the
    zero law; an image/enumeration former retires `Image_*` and `Classes_card_of`.
 
-After 1–4 the pins fall from 25 to about 6, and the remaining Lean surface is one
+After 1–4 the pins fall from 24 to about 6, and the remaining Lean surface is one
 definition layer (`PowSeq`, `Image`, `Class_seq`) plus the one guarded
 zero law and the six counting laws step 1 does not reach.
 
