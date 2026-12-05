@@ -15,7 +15,7 @@ The design already says Lean supplies only the core the ledger cannot prove
 | definitional: the law is the `from:` definition unfolded | 11 | no — a `symbol`'s body is not readable |
 | reducer gap: the statement needs `nth`/`cons` at a symbolic index | 2 | no — the reducer fires only at literals |
 | enumeration: the object is a symbolic-length sequence | 1 | no — no term builds one |
-| induction gap: the statement needs structural induction off `Seq Int` | 6 | partly — the rule is generic now, and one of the seven the rule reaches is proved; the other six need a lemma or a term former this document names |
+| induction gap: the statement needs a lemma or term the language lacks, not only the induction | 6 | partly — the rule is generic now, and one of the seven the rule reaches is proved; the other six need a lemma or a term former this document names |
 | dogfooding gap: the relation could be defined in ledger | 9 | yes — after the `Perm` layer |
 | derived: follows from pins that are themselves reducible | 3 | yes — after the same layer |
 | | **32** | |
@@ -53,7 +53,7 @@ tree.
 `n`; `nil`, `cons` and `append` cannot produce one from a computation. This pin is
 the reason `|Z/nZ| = n` is statable at all.
 
-### Induction gap (7) — one rule, measured
+### Induction gap (6) — one rule, measured
 
 `Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove`,
 `Pigeonhole`, `Length_nonneg_set`.
@@ -139,7 +139,7 @@ The 8 `from:` definitions (`Pow`, `Min`, `Max`, `PowG`, `PowSeq`, `Image`,
    `All_irreducible_cons`; an image/enumeration former retires `Image_*` and
    `Classes_card_of`.
 
-After 1–4 the pins fall from 32 to about 8, and the remaining Lean surface is one
+After 1–4 the pins fall from 32 to about 11, and the remaining Lean surface is one
 definition layer (`Pow` until step 3, `Image`, `Class_seq`) plus two guarded
 successor laws and the six counting laws step 1 does not reach.
 
