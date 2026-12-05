@@ -113,7 +113,8 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
   statement is written with `0 - b`, which is what the language can spell.
 - Widening `arith` to several variables or to integrality in several variables: a second algorithm,
   and D4 needs neither.
-- `Real`: `ring` reads `Int`, and a real stays a sort for stating.
+- `Real`: `ring` reads it, so a real is decided for a polynomial identity and a linear constraint; a
+  nonlinear real inequality is still no oracle's.
 - Quotient fields, gcd, the Euclidean algorithm: after the remainder, a different theorem.
 
 ## Status
