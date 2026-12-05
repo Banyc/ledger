@@ -217,16 +217,6 @@ impl<'a> Ctx<'a> {
             Term::Mul(a, b) => format!("({} * {})", self.term(a, &at)?, self.term(b, &at)?),
             Term::Sub(a, b) => match self.sorts.find(&at) {
                 Sort::Set(_) => format!("({} \\ {})", self.term(a, &at)?, self.term(b, &at)?),
-                Sort::Any => {
-                    return Err(format!(
-                        "`{term}` is at Any, which is neither a set nor a number"
-                    ));
-                }
-                Sort::Opaque(name) => {
-                    return Err(format!(
-                        "`{term}` is at {name}, which is neither a set nor a number"
-                    ));
-                }
                 Sort::Seq(_) => {
                     return Err(format!(
                         "`{term}` is at {at}, which is neither a set nor a number"
