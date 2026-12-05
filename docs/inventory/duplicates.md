@@ -55,3 +55,20 @@ lemma's proof) as a general habit across `std/`. That is a separate class from a
 duplicate authority: an uncited premise weakens a statement without duplicating
 it. It is recorded because it needs a rule rather than a fix — whether `check`
 should refuse a `given` that no step cites — and a rule change is its own train.
+
+## Routed by the guarded-`nth` review pass
+
+Four pre-existing classes, each reproduced without that train's rules. They are
+language-wide, so each is its own train rather than a fix in the pass that found it.
+
+| class | shape |
+| --- | --- |
+| binder shadowing | `check` accepts `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k) = nth(xs,k)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0`. The elaborator refuses a binder shadowing an env name, not one shadowing a parameter or an outer binder. Lean refuses it (`omega` counterexample). |
+| no `Inhabited` | `nth` at `Seq Any` or a carrier's sequence passes `check`; Lean cannot synthesize `Inhabited Any`, so `certify` refuses. |
+| `power_set` as a term argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement. Emitter precedence gap. |
+| unused cited premise | `nth_append_left(1, 2)` and `power_set_out(1, 2)` accept a premise the step never reads. |
+
+The first is the sharpest: `check` is the pre-filter and `certify` the release
+authority, so a statement `check` accepts and Lean refuses is exactly the class the
+two-backend design exists to catch — but a proof may be built on it before the
+release gate runs.
