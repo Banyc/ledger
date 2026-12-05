@@ -62,20 +62,21 @@ file records which of its statements have a checked ledger proof, and which do n
   nonzero remainder is not formalized as an algorithm.
 - **A ring instance for a numeric carrier other than `Z`.** `IntegralDomain_on`
   is stated over a `Ring_on` instance, so a further carrier needs `Add` and `Mul`
-  triple relations (`Int_add`, `Int_mul` are `Z`'s) and their totality,
-  associativity, identity and distributivity lemmas before even the ring is
-  statable. `std/` has no `Rat_add`/`Rat_mul` and no arithmetic over `Real` or
-  `Complex` at all, so none of the three has a ring instance and therefore no
-  domain or field instance. `Rat` additionally lacks the no-zero-divisor lemma
-  that `Int_integral_domain` reads from `Product_zero`: `rat_arith` decides one
-  variable's linear fragment over the rational constants, so `x * y = 0/1` is
-  outside it, and no lemma bounds the sign of a rational product.
+  triple relations (`Int_add`, `Int_mul` are `Z`'s) to state the ring, and the
+  totality, associativity, identity, inverse, commutativity and distributivity
+  lemmas `Int_ring` cites to prove it. `std/` has no `Rat_add`/`Rat_mul` and no
+  arithmetic over `Real` or `Complex` at all, so none of the three has a ring
+  instance and therefore no domain or field instance. `Rat` additionally lacks
+  the no-zero-divisor lemma that `Int_integral_domain` reads from `Product_zero`:
+  `rat_arith` decides one variable's linear fragment over the rational
+  constants, so `x * y = 0/1` is outside it, and no lemma bounds the sign of a
+  rational product.
   `Field_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)` is statable, but its unit conjunct
   has no proof: its witness `y` with `x * y = 1/1` is the reciprocal, `/` is the
   literal separator of `0/1` and `1/2` rather than an operator, so no term
   denotes the inverse of `x`, and no lemma supplies one. `Complex` needs a
-  product law of its own for pairs before its ring, and `Real` the same once it
-  had arithmetic.
+  product law of its own for pairs before its ring can be proved, and `Real` the
+  same once it had arithmetic.
 ## Chapter 3: `Ring`
 
 `Ring_on(A,Add,Mul,zero,one)` encodes the textbook axioms as a predicate; the
