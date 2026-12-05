@@ -269,11 +269,8 @@ impl<'a> Ctx<'a> {
                     return Err(format!("`cons` is at {found}, and not a sequence"));
                 };
                 format!(
-                    "(List.cons {} {})",
-                    match &**head {
-                        Term::Apply(..) => format!("({})", self.term(head, &element)?),
-                        _ => self.term(head, &element)?,
-                    },
+                    "(List.cons{} {})",
+                    self.argument(head, &element)?,
                     self.term(tail, &at)?
                 )
             }
@@ -289,18 +286,18 @@ impl<'a> Ctx<'a> {
                 let sequence = self.own(list)?;
                 self.collected.reads_nth(self.sorts, &sequence);
                 format!(
-                    "(Ledger.nth{} {})",
+                    "(Ledger.nth{}{})",
                     self.argument(list, &sequence)?,
-                    self.term(index, &Sort::Int)?
+                    self.argument(index, &Sort::Int)?
                 )
             }
             Term::Append(left, right) => {
                 let element = self.own(left)?;
                 let other = self.own(right)?;
                 format!(
-                    "(List.append{} {})",
+                    "(List.append{}{})",
                     self.argument(left, &element)?,
-                    self.term(right, &other)?
+                    self.argument(right, &other)?
                 )
             }
             Term::Repeat(head, count) => {
@@ -310,8 +307,8 @@ impl<'a> Ctx<'a> {
                 };
                 let held = self.term(count, &Sort::Int)?;
                 format!(
-                    "(List.replicate ({held}).toNat {})",
-                    self.term(head, &element)?
+                    "(List.replicate ({held}).toNat{})",
+                    self.argument(head, &element)?
                 )
             }
             Term::Comprehend(bind) => {
@@ -320,6 +317,13 @@ impl<'a> Ctx<'a> {
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
         })
+    }
+
+    /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,
+    /// without the space that separates it from the name it applies, since Lean reads
+    /// `Test.Seq.Rule f x` as `((Test.Seq.Rule f) x)`.
+    pub fn cited(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
+        Ok(self.argument(term, at)?.trim_start().to_owned())
     }
 
     /// An argument at the sort the elaboration gave it, with the grouping Lean's left-associative

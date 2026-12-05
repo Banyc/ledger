@@ -883,25 +883,25 @@ impl Walk<'_> {
             }
             Rule::NthConsSucc => {
                 let (head, tail, index) = self.cons_succ(number)?;
-                let head = self.term_text(number, &head)?;
-                let tail = self.term_text(number, &tail)?;
-                let index = self.term_text(number, &index)?;
+                let head = self.cited_term(number, &head)?;
+                let tail = self.cited_term(number, &tail)?;
+                let index = self.cited_term(number, &index)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &nth::nth_cons_succ(&head, &tail, &index, &held))
             }
             Rule::NthAppendLeft => {
                 let (first, second, index) = self.appended(number, Rule::NthAppendLeft)?;
-                let first = self.term_text(number, &first)?;
-                let second = self.term_text(number, &second)?;
-                let index = self.term_text(number, &index)?;
+                let first = self.cited_term(number, &first)?;
+                let second = self.cited_term(number, &second)?;
+                let index = self.cited_term(number, &index)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &nth::nth_append_left(&first, &second, &index, &held))
             }
             Rule::NthAppendRight => {
                 let (first, second, index) = self.appended(number, Rule::NthAppendRight)?;
-                let first = self.term_text(number, &first)?;
-                let second = self.term_text(number, &second)?;
-                let index = self.term_text(number, &index)?;
+                let first = self.cited_term(number, &first)?;
+                let second = self.cited_term(number, &second)?;
+                let index = self.cited_term(number, &index)?;
                 let held = self.name(refs, 0)?;
                 lines_at(
                     depth,
@@ -910,31 +910,31 @@ impl Walk<'_> {
             }
             Rule::RepeatSucc => {
                 let (head, count) = self.repeated(number, Rule::RepeatSucc)?;
-                let head = self.term_text(number, &head)?;
-                let count = self.term_text(number, &count)?;
+                let head = self.cited_term(number, &head)?;
+                let count = self.cited_term(number, &count)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::repeat_succ(&head, &count, &held))
             }
             Rule::RepeatLength => {
                 let (head, count) = self.repeated(number, Rule::RepeatLength)?;
-                let head = self.term_text(number, &head)?;
-                let count = self.term_text(number, &count)?;
+                let head = self.cited_term(number, &head)?;
+                let count = self.cited_term(number, &count)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::repeat_length(&head, &count, &held))
             }
             Rule::RepeatNth => {
                 let (head, count) = self.repeated(number, Rule::RepeatNth)?;
                 let index = self.read_index(number)?;
-                let head = self.term_text(number, &head)?;
-                let count = self.term_text(number, &count)?;
-                let index = self.term_text(number, &index)?;
+                let head = self.cited_term(number, &head)?;
+                let count = self.cited_term(number, &count)?;
+                let index = self.cited_term(number, &index)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::repeat_nth(&head, &count, &index, &held))
             }
             Rule::ProductRepeatSucc => {
                 let (head, count) = self.repeated(number, Rule::ProductRepeatSucc)?;
-                let head = self.term_text(number, &head)?;
-                let count = self.term_text(number, &count)?;
+                let head = self.cited_term(number, &head)?;
+                let count = self.cited_term(number, &count)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::product_repeat_succ(&head, &count, &held))
             }
@@ -1163,9 +1163,17 @@ impl Walk<'_> {
         ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
     }
 
-    /// A subterm as Lean text at the sort the replay gave it, elaborated in the scope of the step that
-    /// states it.
-    fn term_text(&mut self, number: u32, term: &Term) -> Result<String, String> {
+    /// A step's term as one argument of the citation its rule writes: grouped, so a term that is
+    /// itself an application is not read as one more argument of the rule's name.
+    fn cited_term(&mut self, number: u32, term: &Term) -> Result<String, String> {
+        let (recorded, sort) = self.sorted(number, term)?;
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.qualify(self.named);
+        ctx.cited(term, &sort)
+    }
+
+    /// A step's term with the sort that step's own elaboration recorded for it.
+    fn sorted(&mut self, number: u32, term: &Term) -> Result<(Recorded, Sort), String> {
         let scope = self
             .scopes
             .get(&number)
@@ -1173,7 +1181,7 @@ impl Walk<'_> {
             .ok_or_else(|| format!("step {number} is not in scope"))?;
         let mut recorded = Recorded::default();
         let sort = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
-        self.render(&recorded, term, &sort)
+        Ok((recorded, sort))
     }
 
     /// The head, the tail and the index of `nth(cons(t, xs), k + 1) = nth(xs, k)`.
