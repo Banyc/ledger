@@ -1,6 +1,6 @@
-//! The polynomial decision procedure: constraints over `Int`, decided by normalization, the products
-//! of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals. Sound by being
-//! incomplete: a term or formula it cannot read, and an arithmetic that would overflow, both refuse.
+//! The polynomial decision procedure: constraints over the number sorts, decided by normalization,
+//! the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals. Sound
+//! by being incomplete: an unreadable term or formula, and an overflow, both refuse.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -207,17 +207,18 @@ fn product_monomial(left: &Monomial, right: &Monomial) -> Option<Monomial> {
     Some(product)
 }
 
-/// A polynomial term: a literal, a variable, a sum, a difference or a product. Every other
-/// constructor is a set or a symbol's application and leaves the polynomial fragment.
+/// A polynomial term: an `Int` or `Rat` literal, a variable, a sum, a difference or a product; every
+/// other constructor is a set or a symbol's application and leaves the polynomial fragment. Two
+/// spellings of one polynomial are one map, so an identity it proves holds in every commutative ring.
 fn poly(term: &Term) -> Option<Poly> {
     match term {
         Term::Int(value) => Some(Poly::constant(Fraction::integer(i128::from(*value)))),
+        Term::Rat(ratio) => Some(Poly::constant(Fraction::ratio(ratio.num(), ratio.den())?)),
         Term::Var(name) => Some(Poly::variable(name)),
         Term::Add(left, right) => poly(left)?.add(poly(right)?),
         Term::Sub(left, right) => poly(left)?.sub(poly(right)?),
         Term::Mul(left, right) => poly(left)?.mul(poly(right)?),
-        Term::Rat(_)
-        | Term::Imag(_)
+        Term::Imag(_)
         | Term::Call(..)
         | Term::Apply(..)
         | Term::Ints
@@ -317,8 +318,9 @@ fn halves(shape: Shape, poly: Poly) -> Option<Vec<Inequality>> {
     })
 }
 
-/// The goal's negation, one branch per disjunct: `¬(p < 0)` is `-p <= 0`, `¬(p <= 0)` is
-/// `-p < 0`, and `¬(p = 0)` is the two branches `p < 0` and `-p < 0`.
+/// The goal's negation, one branch per disjunct: `¬(p < 0)` is `-p <= 0`, `¬(p <= 0)` is `-p < 0`,
+/// and `¬(p = 0)` is the two branches. The last needs no order: a rational system with a complex
+/// solution has a rational one, so both branches refusing leaves `p = 0` on the whole solution set.
 fn refutation(shape: Shape, poly: Poly) -> Option<Vec<Vec<Inequality>>> {
     Some(match shape {
         Shape::Less => vec![vec![Inequality {
@@ -434,8 +436,9 @@ fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
     Some(violated)
 }
 
-/// Decide a constraint over the integers from constraints as premises: the premises and the goal's
-/// negation together are infeasible, and `falsum` asks the premises alone.
+/// Decide a constraint over a number sort from constraints as premises: the premises and the goal's
+/// negation together are infeasible, and `falsum` asks the premises alone. `infeasible` is exact over
+/// the rationals, so a linear step holds at `Int`, `Rat` and `Real` alike.
 pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool {
     if hypotheses.len() > MAX_PREMISES {
         return false;
@@ -613,6 +616,16 @@ mod tests {
     }
 
     #[test]
+    fn a_rational_literal_is_a_constant() {
+        let half = Term::Rat(Ratio::new(1, 2).expect("one half"));
+        let three_halves = Term::Rat(Ratio::new(3, 2).expect("three halves"));
+        assert!(entails(
+            &[eq(var("x"), lit(1))],
+            &eq(add(var("x"), half), three_halves)
+        ));
+    }
+
+    #[test]
     fn an_unreadable_term_refuses() {
         let applied = Term::Apply("f".to_string(), vec![var("x")]);
         assert!(!entails(&[eq(applied, lit(0))], &eq(var("x"), lit(0))));
@@ -626,7 +639,7 @@ mod tests {
             &eq(var("x"), lit(0))
         ));
         assert!(!entails(
-            &[eq(Term::Rat(Ratio::integer(1)), var("x"))],
+            &[eq(Term::Imag(Ratio::integer(1)), var("x"))],
             &eq(var("x"), var("x"))
         ));
     }

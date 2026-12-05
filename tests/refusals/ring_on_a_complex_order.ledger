@@ -1,0 +1,5 @@
+lemma No_ring_order_on_the_complex_plane(z : Complex, w : Complex):
+  given 1: z = 1/1 i
+  prove: z < w
+  proof:
+    2. z < w by ring(1)

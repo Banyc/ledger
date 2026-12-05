@@ -42,7 +42,8 @@ impl Sort {
         Some(crate::env::sort_of_name(&row.sort))
     }
 
-    /// Whether `Real` is this sort or a sort it is built from: what no decision procedure reads.
+    /// Whether `Real` is this sort or a sort it is built from: what only a declaration naming the
+    /// sort itself lets a decision procedure read.
     pub fn has_real(&self) -> bool {
         match self {
             Sort::Real => true,

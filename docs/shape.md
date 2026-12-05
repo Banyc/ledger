@@ -289,7 +289,7 @@ here because a line cites it the same way it cites a rule.
 | `classical` | `!!P` | `P` |
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
-| `ring` | constraints on polynomials over one `Int` | a constraint the premises entail |
+| `ring` | constraints on polynomials over one number sort | a constraint the premises entail |
 | `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, or a declared carrier |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
@@ -305,17 +305,23 @@ constraint whose terms are of sort `Real` is refused with `arith does not read R
 for stating, not deciding`, and one over `Any` with `arith does not read Any: an opaque sort is for
 stating, not deciding`, `rat_arith` saying the same of itself in each case. A declared carrier is
 refused by the same check, `<rule> does not read Group: an opaque sort is for stating, not deciding`.
-`Real` exists so that analysis can be *stated*; a decision procedure over reals is a separate claim
-this design has not made.
+`Real` exists so that analysis can be *stated*; its polynomial identities and linear constraints are
+`ring`'s, and no other oracle reads it.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
 polynomial and not the linear scalar the other two share. A term it reads is a polynomial with
-integer coefficients, and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one
+rational coefficients, and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one
 polynomial. The product of any two premises' nonnegative halves is added as a constraint, and the
 goal is decided from the premises by Fourier–Motzkin over exact rationals. The rational reading
 over-approximates the integers, so a step it accepts holds in every ordered commutative ring and
-hence in `Int`. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not in
-`Q`, so that step is `arith`'s. An overflow refuses.
+hence in `Int`, `Rat` and `Real`; a polynomial identity, needing no order, holds at `Complex` too.
+The rationals are dense, so a linear system satisfiable over them is satisfiable over the reals, and
+an equality-refutation is read at `Complex` by the same span: a rational system with a complex
+solution has a rational one, so a form both nonnegative and nonpositive on the rational solutions is
+zero on all of them. Integrality is not decided: `0 < c` entails `1 < c || 1 = c` in `Int` and not
+in `Q`, so that step is `arith`'s. `Complex` is not ordered, so no `<` states there and an inequality
+never reaches the oracle; a step that needs a case split stays undecided at every sort. An overflow
+refuses.
 
 The last three state a block's assumption, and nothing else: the first line of a block is an ordinary
 numbered step, its rule says which assumption it states, and its formula states the assumption in
@@ -371,7 +377,7 @@ enum in `kernel/src/primitives`: it is the only list of them, `ledger primitives
 | --- | --- | --- | --- |
 | `arith` | `decision` | one `Int` | the goal's constraint follows from the premises' constraints |
 | `rat_arith` | `decision` | one `Rat`, or two `Rat` coordinates of a `Complex` | the goal's constraint follows from the premises' constraints, and over `Complex` an equality does too |
-| `ring` | `decision` | one `Int` | the goal's polynomial constraint follows from the premises' |
+| `ring` | `decision` | one `Int`, `Rat`, `Real` or `Complex` | the goal's polynomial constraint follows from the premises', and over `Complex` an equality does too |
 | `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
 
 A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
@@ -701,7 +707,8 @@ its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `rin
 `well_ordering`, and no `given` premise.
 
 `std/rational/mod.ledger` holds the same kind of facts for the rationals: the order facts and the
-midpoint.
+midpoint, and `std/rational/ring.ledger` the instance `Ring_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, as
+`std/int/ring.ledger` carries the integer one.
 
 `std/zeta/mod.ledger` states what a zero-free region would rest on and proves nothing about it:
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
@@ -903,7 +910,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a witness line naming no fresh variable, or two | `... must name exactly one fresh variable` |
 | `arith` on a difference that keeps two variables | `arith does not decide ...` |
 | `arith` on a premise that is not a constraint | `arith does not decide ...` |
-| `ring` on a term that is not a polynomial over `Int` | `ring does not decide ...` |
+| `ring` on a term that is not a polynomial over a number sort | `ring does not decide ...` |
 | a product of two non-constant terms, in `arith` or `rat_arith` | `arith does not decide ...`, `rat_arith does not decide ...` |
 | `<` between terms of sort `Complex` | `Complex` is not ordered |
 | `<` between terms of sort `Any` | `Any is not a number` |
@@ -1002,7 +1009,7 @@ fail — so the correspondence is a test, not care on the next edit.
 | --- | --- | --- |
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
-| `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
+| `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals at `Int`, `Rat`, `Real` and at `Complex` for equalities, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a

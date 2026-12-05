@@ -40,6 +40,7 @@ fn each_refusal_names_its_reason() {
             "the argument for P must be a statement with no free variables, not 1",
         ),
         ("order_on_complex", "Complex is not ordered"),
+        ("ring_on_a_complex_order", "Complex is not ordered"),
         ("product_of_variables", "rat_arith does not decide"),
         ("two_variables", "arith does not decide"),
         ("ring_on_a_symbol", "ring does not decide"),

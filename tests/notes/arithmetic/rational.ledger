@@ -24,3 +24,14 @@ lemma An_integer_leaf_embeds:
   prove: 1 + 1/2 = 3/2
   proof:
     1. 1 + 1/2 = 3/2 by rat_arith
+
+lemma A_ring_identity(a : Rat, b : Rat, c : Rat):
+  prove: a * (b + c) = a * b + c * a
+  proof:
+    1. a * (b + c) = a * b + c * a by ring
+
+lemma A_ring_lower_bound(q : Rat):
+  given 1: 0/1 < q
+  prove: 0/1 < q + 1/2
+  proof:
+    2. 0/1 < q + 1/2 by ring(1)

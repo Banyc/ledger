@@ -1,6 +1,5 @@
-# A real is a sort for stating, not deciding. The tower embeds a narrower literal where a real is
-# stated, `<` orders the result, and no arithmetic oracle reads any of it: these lemmas are assumed
-# and replaced, and none is decided.
+# A real is a sort the tower embeds a narrower literal into, and `ring` reads it: a polynomial
+# identity and a linear constraint are decided, and its nonlinear inequality is not.
 
 lemma A_rat_embeds_under_equality(x):
   given 1: x in Real
@@ -31,3 +30,14 @@ lemma The_stated_order_is_a_premise(x):
   prove: 0 < x
   proof:
     3. 0 < x by An_int_embeds_under_order(1, 2, x = x)
+
+lemma A_ring_identity(a : Real, b : Real, c : Real):
+  prove: a * (b + c) = a * b + c * a
+  proof:
+    1. a * (b + c) = a * b + c * a by ring
+
+lemma A_ring_upper_bound(x : Real):
+  given 1: x < 0
+  prove: x + 1/2 < 1/2
+  proof:
+    2. x + 1/2 < 1/2 by ring(1)

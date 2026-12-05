@@ -38,3 +38,8 @@ lemma A_real_factor_embeds:
   prove: (1/1 + 1/1 i) * 2/1 = 2/1 + 2/1 i
   proof:
     1. (1/1 + 1/1 i) * 2/1 = 2/1 + 2/1 i by rat_arith
+
+lemma A_ring_identity(a : Complex, b : Complex, c : Complex):
+  prove: a * (b + c) = a * b + c * a
+  proof:
+    1. a * (b + c) = a * b + c * a by ring

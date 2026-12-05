@@ -2,3 +2,8 @@ lemma A_zero_product_is_zero(x):
   prove: 0 * x = 0
   proof:
     1. 0 * x = 0 by arith
+
+lemma A_ring_identity(a : Int, b : Int, c : Int):
+  prove: a * (b + c) = a * b + c * a
+  proof:
+    1. a * (b + c) = a * b + c * a by ring

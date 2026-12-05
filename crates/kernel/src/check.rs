@@ -8,8 +8,7 @@ use ast::{
 
 use crate::block::{self, Expectation, Frame, Opened};
 use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, elaborate_open, sort_of,
-    well_sorted,
+    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, well_sorted,
 };
 use crate::rules;
 use crate::schedule::{self, Order};
@@ -610,8 +609,8 @@ impl Checker {
     }
 
     /// A term is one the primitive reads when its sort is what the declaration names, or a sort the
-    /// tower embeds into it, or the element sort of a declared set; and when no part of it walks
-    /// `Real`, which `Real` being opaque is what no declaration covers.
+    /// tower embeds into it, or the element sort of a declared set; a sort that walks `Real` only
+    /// where the declaration names it.
     fn read_sort(
         &mut self,
         rule: Rule,
@@ -1027,10 +1026,11 @@ impl Checker {
             .map_err(refused)
     }
 
+    /// Whether two statements are one, compared after unfolding and reduction: the sorts are not
+    /// read back here, since each side carries the ones its own context fixed.
     fn same(&self, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
-        let mut sorts = self.sorts.clone();
-        let left = elaborate_open(left, &Scope::default(), &self.env, &mut sorts)?;
-        let right = elaborate_open(right, &Scope::default(), &self.env, &mut sorts)?;
+        let left = self.env.normalize(left)?;
+        let right = self.env.normalize(right)?;
         if left == right {
             return Ok(());
         }
@@ -1039,10 +1039,10 @@ impl Checker {
 }
 
 /// Whether a primitive declaring `declared` reads a term of this sort: one the tower embeds into a
-/// declared sort, or an element of a declared set, and none that walks `Real`, which no declaration
-/// covers.
+/// declared sort, or an element of a declared set; and one that walks `Real` only when the
+/// declaration names that sort, since only `ring` reads one.
 fn reads(sorts: &mut Sorts, found: &Sort, declared: &[Sort]) -> bool {
-    if found.has_real() {
+    if found.has_real() && !declared.contains(found) {
         return false;
     }
     declared.iter().any(|one| {

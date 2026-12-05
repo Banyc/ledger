@@ -33,8 +33,8 @@ impl Display for Kind {
 }
 
 /// The registry: `arith` decides a constraint on one integer, `rat_arith` one on a rational or an
-/// equation on each `Complex` coordinate, `ring` a polynomial constraint over `Int`; `well_ordering`
-/// is the one axiom, that a set inside `Z>=0` with an element has a least one.
+/// equation on each `Complex` coordinate, `ring` a polynomial constraint over every number sort;
+/// `well_ordering` is the one axiom, that a set inside `Z>=0` with an element has a least one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
     Arith,
@@ -86,11 +86,13 @@ impl Primitive {
     }
 
     /// The sorts the primitive reads, which is what `well_sorted` must have settled first.
-    /// The verdict is decided in `linear.rs`, `rational.rs`, `ring.rs` or `rules/order.rs`.
+    /// `ring` reads every number sort; no `<` orders `Complex`, so only its equalities reach the
+    /// oracle. The verdict is decided in `linear.rs`, `ring.rs` or `rules/order.rs`.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
-            Primitive::Arith | Primitive::Ring => vec![Sort::Int],
+            Primitive::Arith => vec![Sort::Int],
             Primitive::RatArith => vec![Sort::Rat, Sort::Complex],
+            Primitive::Ring => vec![Sort::Int, Sort::Rat, Sort::Real, Sort::Complex],
             Primitive::WellOrdering => vec![Sort::Set(Box::new(Sort::Int))],
         }
     }
