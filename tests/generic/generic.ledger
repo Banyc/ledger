@@ -1,0 +1,125 @@
+# Each lemma converted to declare no sort, cited at `Int` and at a second ordered number sort: one
+# proof, and the instantiation is the caller's. `crates/cli/tests/generic.rs` installs this file as
+# `std/generic.ledger` in a copy of the library, and pins each line's two sorts.
+use crate::int::absolute::Abs;
+use crate::int::absolute::Abs_neg;
+use crate::int::absolute::Abs_neg_value;
+use crate::int::absolute::Abs_pos;
+use crate::int::absolute::Abs_pos_value;
+use crate::int::absolute::Abs_zero;
+use crate::int::order::Product_neg;
+use crate::int::order::Product_neg_neg;
+use crate::int::order::Product_pos;
+
+lemma Neg_at_int(a : Int, b : Int):
+  given 1: 0 < a
+  given 2: b < 0
+  prove: a * b < 0
+  proof:
+    3. a * b < 0 by Product_neg(1, 2, a = a, b = b)
+
+lemma Neg_at_rat(a : Rat, b : Rat):
+  given 1: 0 < a
+  given 2: b < 0
+  prove: a * b < 0
+  proof:
+    3. a * b < 0 by Product_neg(1, 2, a = a, b = b)
+
+lemma Neg_neg_at_int(a : Int, b : Int):
+  given 1: a < 0
+  given 2: b < 0
+  prove: 0 < a * b
+  proof:
+    3. 0 < a * b by Product_neg_neg(1, 2, a = a, b = b)
+
+lemma Neg_neg_at_real(a : Real, b : Real):
+  given 1: a < 0
+  given 2: b < 0
+  prove: 0 < a * b
+  proof:
+    3. 0 < a * b by Product_neg_neg(1, 2, a = a, b = b)
+
+lemma Pos_at_int(a : Int, b : Int):
+  given 1: 0 < a
+  given 2: 0 < b
+  prove: 0 < a * b
+  proof:
+    3. 0 < a * b by Product_pos(1, 2, a = a, b = b)
+
+lemma Pos_at_rat(a : Rat, b : Rat):
+  given 1: 0 < a
+  given 2: 0 < b
+  prove: 0 < a * b
+  proof:
+    3. 0 < a * b by Product_pos(1, 2, a = a, b = b)
+
+lemma Pos_at_real(a : Real, b : Real):
+  given 1: 0 < a
+  given 2: 0 < b
+  prove: 0 < a * b
+  proof:
+    3. 0 < a * b by Product_pos(1, 2, a = a, b = b)
+
+lemma Abs_neg_at_int(a : Int):
+  given 1: a < 0
+  prove: Abs(a, 0 - a)
+  proof:
+    2. Abs(a, 0 - a) by Abs_neg(1)
+
+lemma Abs_neg_at_real(a : Real):
+  given 1: a < 0
+  prove: Abs(a, 0 - a)
+  proof:
+    2. Abs(a, 0 - a) by Abs_neg(1)
+
+lemma Abs_neg_value_at_int(a : Int, r : Int):
+  given 1: Abs(a, r)
+  given 2: a < 0
+  prove: r = 0 - a
+  proof:
+    3. r = 0 - a by Abs_neg_value(1, 2, a = a, r = r)
+
+lemma Abs_neg_value_at_rat(a : Rat, r : Rat):
+  given 1: Abs(a, r)
+  given 2: a < 0
+  prove: r = 0 - a
+  proof:
+    3. r = 0 - a by Abs_neg_value(1, 2, a = a, r = r)
+
+lemma Abs_pos_at_int(a : Int):
+  given 1: 0 < a
+  prove: Abs(a, a)
+  proof:
+    2. Abs(a, a) by Abs_pos(1)
+
+lemma Abs_pos_at_rat(a : Rat):
+  given 1: 0 < a
+  prove: Abs(a, a)
+  proof:
+    2. Abs(a, a) by Abs_pos(1)
+
+lemma Abs_pos_value_at_int(a : Int, r : Int):
+  given 1: Abs(a, r)
+  given 2: 0 < a
+  prove: r = a
+  proof:
+    3. r = a by Abs_pos_value(1, 2, a = a, r = r)
+
+lemma Abs_pos_value_at_rat(a : Rat, r : Rat):
+  given 1: Abs(a, r)
+  given 2: 0 < a
+  prove: r = a
+  proof:
+    3. r = a by Abs_pos_value(1, 2, a = a, r = r)
+
+lemma Abs_zero_at_int(a : Int):
+  given 1: 0 = a
+  prove: Abs(a, 0)
+  proof:
+    2. Abs(a, 0) by Abs_zero(1)
+
+lemma Abs_zero_at_rat(a : Rat):
+  given 1: 0 = a
+  prove: Abs(a, 0)
+  proof:
+    2. Abs(a, 0) by Abs_zero(1)

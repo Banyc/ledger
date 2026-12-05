@@ -8,11 +8,13 @@ use crate::int::order::Product_one;
 use crate::int::order::Product_pos;
 use crate::logic::excluded_middle::Excluded_middle;
 
-def Abs(a : Int, r : Int) = (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r)
+# A `def` is a macro in the sorts it leaves unsaid, so `Abs` serves every ordered number sort.
+def Abs(a, r) = (0 < a && r = a) || (a < 0 && r = 0 - a) || (0 = a && 0 = r)
 
+# `Abs_le` names `Z`, so the order it states is `Z`'s.
 def Abs_le(a : Int, b : Int) = some x in Z: some y in Z: Abs(a, x) && Abs(b, y) && (x < y || x = y)
 
-lemma Abs_pos(a : Int):
+lemma Abs_pos(a):
   given 1: 0 < a
   prove: Abs(a, a)
   proof:
@@ -21,7 +23,7 @@ lemma Abs_pos(a : Int):
     4. (0 < a && a = a) || (a < 0 && a = 0 - a) by or_intro_l(3)
     5. Abs(a, a) by or_intro_l(4)
 
-lemma Abs_neg(a : Int):
+lemma Abs_neg(a):
   given 1: a < 0
   prove: Abs(a, 0 - a)
   proof:
@@ -30,7 +32,7 @@ lemma Abs_neg(a : Int):
     4. (0 < a && 0 - a = a) || (a < 0 && 0 - a = 0 - a) by or_intro_r(3)
     5. Abs(a, 0 - a) by or_intro_l(4)
 
-lemma Abs_zero(a : Int):
+lemma Abs_zero(a):
   given 1: 0 = a
   prove: Abs(a, 0)
   proof:
@@ -38,6 +40,7 @@ lemma Abs_zero(a : Int):
     3. 0 = a && 0 = 0 by and_intro(1, 2)
     4. Abs(a, 0) by or_intro_r(3)
 
+# `some r in Z`: the value exists as an integer, which `arith`'s integrality and `z_in` supply.
 lemma Abs_exists(a : Int):
   prove: some r in Z: Abs(a, r)
   proof:
@@ -64,6 +67,7 @@ lemma Abs_exists(a : Int):
         end
       end
 
+# `r in Nonneg` is membership in `{v in Z: ...}`.
 lemma Abs_nonneg(a : Int, r : Int):
   given 1: Abs(a, r)
   prove: r in Nonneg
@@ -97,7 +101,7 @@ lemma Abs_nonneg(a : Int, r : Int):
       25. r in Nonneg by comprehend_in(23, 24)
       end
 
-lemma Abs_pos_value(a : Int, r : Int):
+lemma Abs_pos_value(a, r):
   given 1: Abs(a, r)
   given 2: 0 < a
   prove: r = a
@@ -110,17 +114,17 @@ lemma Abs_pos_value(a : Int, r : Int):
         end
         8. a < 0 && r = 0 - a by suppose(4)
         9. a < 0 by and_elim_l(8)
-        10. false by arith(2, 9)
+        10. false by ring(2, 9)
         11. r = a by ex_falso(10)
         end
       end
       12. 0 = a && 0 = r by suppose(1)
       13. 0 = a by and_elim_l(12)
-      14. false by arith(2, 13)
+      14. false by ring(2, 13)
       15. r = a by ex_falso(14)
       end
 
-lemma Abs_neg_value(a : Int, r : Int):
+lemma Abs_neg_value(a, r):
   given 1: Abs(a, r)
   given 2: a < 0
   prove: r = 0 - a
@@ -130,7 +134,7 @@ lemma Abs_neg_value(a : Int, r : Int):
       5. r = 0 - a by or_elim(4)
         6. 0 < a && r = a by suppose(4)
         7. 0 < a by and_elim_l(6)
-        8. false by arith(2, 7)
+        8. false by ring(2, 7)
         9. r = 0 - a by ex_falso(8)
         end
         10. a < 0 && r = 0 - a by suppose(4)
@@ -139,10 +143,12 @@ lemma Abs_neg_value(a : Int, r : Int):
       end
       12. 0 = a && 0 = r by suppose(1)
       13. 0 = a by and_elim_l(12)
-      14. false by arith(2, 13)
+      14. false by ring(2, 13)
       15. r = 0 - a by ex_falso(14)
       end
 
+# Integrality: `0 < r` and `0 < t` give `r < r * t || r = r * t` in `Z`, and `t = 1/2`
+# refutes it in `Q`.
 lemma Abs_le_mul(r : Int, t : Int):
   given 1: 0 < r
   given 2: 0 < t
@@ -168,6 +174,7 @@ lemma Abs_le_mul(r : Int, t : Int):
       19. r < r * t || r = r * t by or_intro_r(18)
       end
 
+# `Divides` is `Z`'s relation.
 lemma Divisor_le_abs(a : Int, b : Int):
   given 1: Divides(b, a)
   given 2: !(a = 0)

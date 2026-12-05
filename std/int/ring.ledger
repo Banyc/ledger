@@ -32,6 +32,9 @@ def Int_mul =
     some u in Z: some v in Z:
       nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u * v}
 
+# Not sort-generic: `eq_subst` replaces every occurrence of the equal term, so it cannot build
+# `a * c = b * c` from `a = b`; the one proof that works quantifies over `Z`, and
+# `std/rational/ring.ledger`'s pair is a second copy of it rather than an instantiation.
 lemma Mul_cong_left(a : Int, b : Int, c : Int):
   given 1: a = b
   prove: a * c = b * c

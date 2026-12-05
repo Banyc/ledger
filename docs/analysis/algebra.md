@@ -19,7 +19,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | Theorem 1.21: `p != 0` prime iff irreducible | `std/int/prime.ledger`, `Prime_iff_irreducible` |
 | `0` is prime and not irreducible | `std/int/prime.ledger`, `Zero_is_prime`, `Zero_not_irreducible` |
 | Lemma 1.2: `b|a` and `a != 0` imply `|b| <= |a|` | `std/int/absolute.ledger`, `Divisor_le_abs` |
-| products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero` |
+| products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero`; the sign series declares no sort, so one proof serves `Int`, `Rat` and `Real` |
 | cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
 | cancellation of a nonzero rational factor | `std/rational/ring.ledger`, `Rat_cancel`: the same `IntegralDomain_cancel_left` at `(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, through `Rat_mul_mem`/`Rat_mul_pre`, so one proof serves both carriers |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
@@ -44,6 +44,25 @@ file records which of its statements have a checked ledger proof, and which do n
 | subgroup order, Lagrange, and the finite-group exponent law | `std/algebra/power.ledger`, `Powers_subgroup`, `Cyclic_order_divides`, `Group_pow_order`; `std/algebra/finite.ledger`, `Lagrange` |
 | Fermat's little theorem, both formulations | `std/int/fermat.ledger`, `Fermat_unit`, `Fermat` |
 | RSA recovery | `std/int/rsa.ledger`, `RSA` |
+
+## One proof per numeric fact
+
+- A fact of a commutative ring or an ordered field is a lemma whose parameters declare no sort, so
+  one proof is cited at every number sort that instantiates it.
+- `Product_pos`, `Product_neg_neg` and `Product_neg` are one proof each, and `<` in the statement
+  refuses `Complex`.
+- `Abs` is a macro in the sorts it leaves unsaid, so `Abs_pos`, `Abs_neg`, `Abs_zero`,
+  `Abs_pos_value` and `Abs_neg_value` are one proof each at every ordered sort.
+- A fact about `Z` stays `Int`: `Nonneg` (`Product_nonneg`, `Abs_nonneg`), integrality
+  (`Product_one`, `Positive_product_one`, `Abs_le_mul`), trichotomy (`Nonzero_sign`), division with
+  remainder, `gcd` and the Euclidean step, irreducibility, primality, `Abs_exists` and `Divides`.
+- `Mul_cong_left` and `Mul_cong_right` are `Int`-only: `eq_subst` replaces every occurrence of the
+  equal term, so it cannot build `a * c = b * c` from `a = b`, and `std/rational/ring.ledger`'s pair
+  is a second copy of that proof.
+- `Cancel` and `Rat_cancel` are not copies: each is `IntegralDomain_cancel_left` at its own relation
+  pair, so cancellation is proved once, at the domain.
+- `Product_zero` and `Rat_zero_product` are one fact stated twice: `certify` writes one declaration
+  per lemma, at the sort its proof resolved, so a caller at `Rat` needs a `Rat` declaration.
 
 ## Not in `std/`
 

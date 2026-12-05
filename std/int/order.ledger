@@ -42,6 +42,7 @@ lemma Nonneg_add(x : Int, y : Int):
 
 def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 
+# `Nonneg` is `{v in Z: ...}`, so this statement is about `Z` and no other sort instantiates it.
 lemma Product_nonneg(a : Int, b : Int):
   given 1: a in Nonneg
   given 2: b in Nonneg
@@ -72,32 +73,16 @@ lemma Product_nonneg(a : Int, b : Int):
     21. All_products(a) by all_elim(19, 20) [a]
     22. a * b in Nonneg by all_elim(21, 2) [b]
 
-lemma Product_pos(a : Int, b : Int):
+# The sign series declares no sort: `Product_pos`, `Product_neg_neg` and `Product_neg` are one
+# proof each for every ordered number sort, and `<` refuses `Complex`, which has no order.
+lemma Product_pos(a, b):
   given 1: 0 < a
   given 2: 0 < b
   prove: 0 < a * b
   proof:
-    let m = a - 1
-    3. 0 < m || 0 = m by arith(1)
-    4. m in Z by z_in
-    5. m in Nonneg by comprehend_in(4, 3)
-    6. b in Z by z_in
-    7. 0 < b || 0 = b by or_intro_l(2)
-    8. b in Nonneg by comprehend_in(6, 7)
-    9. m * b in Nonneg by Product_nonneg(5, 8, a = a - 1, b = b)
-    10. m * b in Z && (0 < m * b || 0 = m * b) by comprehend_out(9)
-    11. 0 < m * b || 0 = m * b by and_elim_r(10)
-    12. 0 < (m * b) + b by or_elim(11)
-      13. 0 < m * b by suppose(11)
-      14. 0 < (m * b) + b by ring(13, 2)
-      end
-      15. 0 = m * b by suppose(11)
-      16. 0 < (m * b) + b by ring(15, 2)
-      end
-    17. (m * b) + b = a * b by ring
-    18. 0 < a * b by eq_subst(17, 12)
+    3. 0 < a * b by nlinarith(1, 2)
 
-lemma Product_neg_neg(a : Int, b : Int):
+lemma Product_neg_neg(a, b):
   given 1: a < 0
   given 2: b < 0
   prove: 0 < a * b
@@ -108,7 +93,7 @@ lemma Product_neg_neg(a : Int, b : Int):
     6. (0 - a) * (0 - b) = a * b by ring
     7. 0 < a * b by eq_subst(6, 5)
 
-lemma Product_neg(a : Int, b : Int):
+lemma Product_neg(a, b):
   given 1: 0 < a
   given 2: b < 0
   prove: a * b < 0
@@ -119,6 +104,7 @@ lemma Product_neg(a : Int, b : Int):
     6. 0 < 0 - a * b by eq_subst(5, 4)
     7. a * b < 0 by ring(6)
 
+# `0 < a` entails `1 < a || 1 = a` in `Z` and not in `Q`: integrality, so `arith`'s and `Int`'s.
 lemma Positive_product_one(a : Int, b : Int):
   given 1: 0 < a
   given 2: 0 < b
@@ -151,6 +137,7 @@ lemma Positive_product_one(a : Int, b : Int):
       23. a = 1 && b = 1 by and_intro(20, 22)
       end
 
+# Same integrality: over `Q`, `a = 2` and `b = 1/2` multiply to `1` and neither is `1`.
 lemma Product_one(a : Int, b : Int):
   given 1: a * b = 1
   prove: (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)
@@ -220,6 +207,7 @@ lemma Product_one(a : Int, b : Int):
         end
       end
 
+# `Divides` is `Z`'s relation, so this fact is about `Z`.
 lemma Divides_one(a : Int):
   given 1: Divides(a, 1)
   prove: a = 1 || a = 0 - 1
@@ -240,6 +228,7 @@ lemma Divides_one(a : Int):
         end
       end
 
+# Totality is not a rule: `a < 0 || a = 0` from `!(0 < a)` is `arith`'s, which reads `Int` alone.
 lemma Nonzero_sign(a : Int):
   given 1: !(a = 0)
   prove: 0 < a || a < 0
@@ -261,6 +250,8 @@ lemma Nonzero_sign(a : Int):
         end
       end
 
+# `Int`'s zero-product law: `Rat`'s is `std/rational/ring.ledger`'s `Rat_zero_product`, because
+# `certify` writes one declaration per lemma, at the sort its proof resolved.
 lemma Product_zero(a : Int, b : Int):
   given 1: a * b = 0
   prove: a = 0 || b = 0
