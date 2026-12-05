@@ -10,7 +10,7 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. Where it stands
 
-Measured on `main`: **24 `source: lean:` theorems and 6 `from:` definitions**, down
+Measured at the tip: **24 `source: lean:` theorems and 6 `from:` definitions**, down
 from 33 — `Length_nonneg_set` is a ledger proof, an induction at `Seq (Set Int)`
 that the generic `seq_induction` reaches; `Nth_succ` is one too, from the rule
 `nth_cons_succ`; `Pow_zero`, `Pow_succ` and `Pow`'s `from:` clause are gone,
@@ -130,7 +130,7 @@ machinery did not exist when it was declared. It exists now.
 factorization layer; with a ledger `Perm` and counts in ledger, they are ordinary
 proofs.
 
-### Attempted and blocked (5) — with the exact obstruction
+### Attempted and blocked (8) — with the exact obstruction
 
 Each was tried against the generic rule and the current term language; the
 obstruction is a term or a reduction the kernel does not have, not a proof

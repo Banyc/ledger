@@ -5,9 +5,9 @@
 # quick. `--profile certify` is the other half: it selects them, runs four at a time, and does
 # not stop at the first failure.
 #
-#   cargo nextest run                                  # fast: 354 tests, no Lean
+#   cargo nextest run                                  # fast: the non-Lean suite, no Lean
 #   LEDGER_LEAN="$PWD/crates/certify/lean" \
-#     cargo nextest run --profile certify --run-ignored only   # 26 tests, all Lean
+#     cargo nextest run --profile certify --run-ignored only   # the Lean suite (see `cargo nextest list --profile certify --run-ignored only`)
 #
 # `binary_id(/certify/)` is the split: it matches `cli::certify` and the `certify` crate's
 # test binaries (`certify::{backed,structural,machinery,logic,arithmetic,emit}`), and
