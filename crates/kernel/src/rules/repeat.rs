@@ -2,7 +2,7 @@
 //! carrying the premise that makes it true. Without it the successor reads a `cons` off
 //! `repeat(a, 0)`, the length counts `-1` positions in `nil`, and the read names a missing entry.
 
-use ast::{Atom, Formula, Rule, Term};
+use ast::{Atom, Formula, Rule, SortName, Term};
 
 use super::Facts;
 use crate::subst::{Fresh, substitute};
@@ -139,7 +139,7 @@ fn ranged(rule: Rule, premise: &Formula, count: &Term, index: &Term) -> Result<(
             "{rule} reads `i in Range(j)` as its premise, and this line cites `{premise}`"
         ));
     };
-    if !matches!(bind.set, Term::Ints) {
+    if ast::sort::constant_sort(&bind.set) != Some(SortName::Int) {
         return Err(format!(
             "{rule} reads a count's range, which `def Range` comprehends over Z, and this premise \
              comprehends over `{}`",

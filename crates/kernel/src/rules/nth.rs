@@ -2,7 +2,7 @@
 //! carrying the range premise that makes it true. Without it the successor law forces
 //! `t = nth(xs, -1)`, the right append law reads the first sequence, and the left one the second.
 
-use ast::{Atom, Formula, Rule, Term};
+use ast::{Atom, Formula, Rule, SortName, Term};
 
 use super::Facts;
 use crate::subst::{Fresh, substitute};
@@ -91,7 +91,7 @@ fn ranged(rule: Rule, premise: &Formula) -> Result<(Term, Term), String> {
             "{rule} reads `k in Range(length(xs))` as its premise, and this line cites `{premise}`"
         ));
     };
-    if !matches!(bind.set, Term::Ints) {
+    if ast::sort::constant_sort(&bind.set) != Some(SortName::Int) {
         return Err(format!(
             "{rule} reads a sequence's range, which `def Range` comprehends over Z, and this premise \
              comprehends over `{}`",

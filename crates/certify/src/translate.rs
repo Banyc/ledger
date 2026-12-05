@@ -158,7 +158,7 @@ impl<'a> Ctx<'a> {
             Formula::All(bind) => {
                 let element = self.element_of(&bind.set)?;
                 let body = self.formula(&bind.body)?;
-                if matches!(&bind.set, Term::Seq(_)) {
+                if is_sequence_constant(&bind.set) {
                     format!("∀ {} : {}, {}", bind.var, self.sort(&element)?, body)
                 } else {
                     let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
@@ -200,15 +200,15 @@ impl<'a> Ctx<'a> {
             Term::Int(value) => format!("({value} : {})", self.numeric(&at)?),
             Term::Rat(ratio) => self.rational(ratio, &at)?,
             Term::Imag(ratio) => self.imaginary(ratio)?,
-            Term::Ints => format!("(Set.univ : Set {})", self.sort(&Sort::Int)?),
-            Term::Rats => format!("(Set.univ : Set {})", self.sort(&Sort::Rat)?),
-            Term::Reals => format!("(Set.univ : Set {})", self.sort(&Sort::Real)?),
-            Term::Complexes => format!("(Set.univ : Set {})", self.sort(&Sort::Complex)?),
-            Term::Any => format!("(Set.univ : Set {})", self.sort(&Sort::Any)?),
-            Term::Opaque(name) => format!(
-                "(Set.univ : Set {})",
-                self.sort(&Sort::Opaque(name.clone()))?
-            ),
+            Term::Ints
+            | Term::Rats
+            | Term::Reals
+            | Term::Complexes
+            | Term::Any
+            | Term::Opaque(_) => {
+                let named = ast::sort::constant_sort(term).expect("a set constant names one sort");
+                format!("(Set.univ : Set {})", self.sort(&sort_name(&named)?)?)
+            }
             Term::Empty => {
                 let element = self.element(&at)?;
                 format!("(∅ : Set {})", self.sort_argument(&element)?)
@@ -245,9 +245,12 @@ impl<'a> Ctx<'a> {
                 let inner = self.term(inner, &element)?;
                 format!("𝒫 {inner}")
             }
-            Term::Seq(name) => {
-                let element = Sort::Seq(Box::new(sort_name(name)?));
-                format!("(Set.univ : Set {})", self.sort_argument(&element)?)
+            Term::Seq(_) => {
+                let named = ast::sort::constant_sort(term).expect("a set constant names one sort");
+                format!(
+                    "(Set.univ : Set {})",
+                    self.sort_argument(&sort_name(&named)?)?
+                )
             }
             Term::Nil => {
                 let found = self.sorts.find(&at);
@@ -458,7 +461,7 @@ impl<'a> Ctx<'a> {
             }
             Atom::In(a, b) => {
                 let element = self.relation(atom)?;
-                if matches!(b, Term::Seq(_)) {
+                if is_sequence_constant(b) {
                     return Ok("True".to_owned());
                 }
                 let set = self.own(b)?;
@@ -583,6 +586,12 @@ pub fn elaborate(
     scope: &Scope,
 ) -> Result<(), String> {
     kernel::env::well_sorted(formula, scope, env, sorts, recorded)
+}
+
+/// Whether a set term is the sequence sort's own constant: a binder over it is a Lean list binder,
+/// and every term is in it, so a membership in it is `True`.
+fn is_sequence_constant(set: &Term) -> bool {
+    matches!(ast::sort::constant_sort(set), Some(SortName::Seq(_)))
 }
 
 fn sort_name(name: &SortName) -> Result<Sort, String> {
