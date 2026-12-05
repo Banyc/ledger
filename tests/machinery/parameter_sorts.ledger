@@ -15,7 +15,8 @@ lemma Inferred(b):
   proof:
     1. b + 1/2 = b + 1/2 by eq_refl
 
-# A citation supplies the arguments, and the sort the declaration wrote travels with the name.
+# A citation supplies the arguments, and the statement it instantiates is elaborated in the caller's
+# scope, where the argument's own sort is the one that counts.
 
 lemma Cited(a : Int):
   prove: a * 1 = a

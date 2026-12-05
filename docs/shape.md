@@ -685,7 +685,7 @@ decl          := "def" name params? "=" formula
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
-               | "Seq" ("(" sort ")")?
+               | "Seq" ("(" sort ")")? | "Set" ("(" sort ")")?
 path          := ("crate" | "self" | ("super" "::")+) ("::" name)+
 proof         := let* step*
 let           := "let" name params? "=" (formula | term)
