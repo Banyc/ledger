@@ -21,6 +21,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | Lemma 1.2: `b|a` and `a != 0` imply `|b| <= |a|` | `std/int/absolute.ledger`, `Divisor_le_abs` |
 | products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero` |
 | cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
+| cancellation of a nonzero rational factor | `std/rational/ring.ledger`, `Rat_cancel`: the same `IntegralDomain_cancel_left` at `(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, through `Rat_mul_mem`/`Rat_mul_pre`, so one proof serves both carriers |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
 | `+` and `*` are well defined on classes | `std/int/modular.ledger`, `Congruent_add`, `Congruent_mul` |
 | equal classes iff congruent; `[a]_n=[r]_n` | `Class_eq_iff`, `Class_remainder` |
@@ -60,17 +61,17 @@ file records which of its statements have a checked ledger proof, and which do n
 - **The Euclidean algorithm's terminating remainder chain.** The step
   `gcd(a,b)=gcd(b,r)` is `Is_gcd_shift`, but the finite iteration to the last
   nonzero remainder is not formalized as an algorithm.
-- **A ring instance for a numeric carrier other than `Z`.** `IntegralDomain_on`
+- **A ring instance for a numeric carrier other than `Z` and `Rat`.** `IntegralDomain_on`
   is stated over a `Ring_on` instance, so a further carrier needs `Add` and `Mul`
-  triple relations (`Int_add`, `Int_mul` are `Z`'s) to state the ring, and the
+  triple relations (`Int_add`, `Int_mul` are `Z`'s, `Rat_add` and `Rat_mul` are
+  `Rat`'s) to state the ring, and the
   totality, associativity, identity, inverse, commutativity and distributivity
-  lemmas `Int_ring` cites to prove it. `std/` has no `Rat_add`/`Rat_mul` and no
-  arithmetic over `Real` or `Complex` at all, so none of the three has a ring
-  instance and therefore no domain or field instance. `Rat` additionally lacks
-  the no-zero-divisor lemma that `Int_integral_domain` reads from `Product_zero`:
-  `rat_arith` decides one variable's linear fragment over the rational
-  constants, so `x * y = 0/1` is outside it, and no lemma bounds the sign of a
-  rational product.
+  lemmas `Int_ring` and `Rat_ring` cite to prove it. `std/` has no
+  arithmetic over `Real` or `Complex` at all, so neither has a ring
+  instance and therefore no domain or field instance. Each of `Z` and `Rat` reaches
+  its zero-product law — `Product_zero` at `Z`, and `Rat_zero_product`, which
+  `nlinarith` decides from `!(x = 0/1)` and `x * y = 0/1` — so `Cancel` and
+  `Rat_cancel` are the two uses of one proof, `IntegralDomain_cancel_left`.
   `Field_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)` is statable, but its unit conjunct
   has no proof: its witness `y` with `x * y = 1/1` is the reciprocal, `/` is the
   literal separator of `0/1` and `1/2` rather than an operator, so no term

@@ -1,0 +1,322 @@
+//! `nlinarith`, the one primitive no rule reads: a nonlinear step over an ordered field. `check`
+//! decides two shapes as a pre-filter and refuses the rest; `certify` writes a Lean tactic per use,
+//! and Lean's kernel is the authority over it.
+
+use ast::{Atom, Formula, Ratio, Term};
+
+/// The shape the fragment read: the two premises a zero-product step reads, or a sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The two premises read, and the side the concluded factor stands on.
+    ZeroProduct {
+        nonzero: usize,
+        product: usize,
+        side: Side,
+    },
+    /// The signs the premises state, multiplied out over the concluded term.
+    Sign,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// The sign a term is stated or computed to have, which is what a product multiplies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Negative,
+    Zero,
+    Positive,
+}
+
+impl Sign {
+    /// The sign of a literal, which no premise has to state: a numeral is the number it denotes.
+    fn of_literal(term: &Term) -> Option<Sign> {
+        match term {
+            Term::Int(value) => Some(sign_of(*value, 0)),
+            Term::Rat(ratio) => Some(sign_of(*ratio, Ratio::ZERO)),
+            _ => None,
+        }
+    }
+
+    /// The sign of a product of two terms of these signs, which is what multiplication does to a
+    /// sign in every ordered ring: a zero factor makes the product zero, and two negations cancel.
+    fn product(self, other: Sign) -> Sign {
+        match (self, other) {
+            (Sign::Zero, _) | (_, Sign::Zero) => Sign::Zero,
+            (Sign::Positive, Sign::Positive) | (Sign::Negative, Sign::Negative) => Sign::Positive,
+            (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => Sign::Negative,
+        }
+    }
+}
+
+/// Where a value stands against zero.
+fn sign_of<T: Ord>(value: T, zero: T) -> Sign {
+    match value.cmp(&zero) {
+        std::cmp::Ordering::Less => Sign::Negative,
+        std::cmp::Ordering::Equal => Sign::Zero,
+        std::cmp::Ordering::Greater => Sign::Positive,
+    }
+}
+
+/// What a premise states about one term.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Premise {
+    Zero,
+    Positive,
+    Negative,
+    Nonzero,
+}
+
+impl Premise {
+    /// The sign the premise states, for the three shapes that state one.
+    fn sign(self) -> Option<Sign> {
+        match self {
+            Premise::Zero => Some(Sign::Zero),
+            Premise::Positive => Some(Sign::Positive),
+            Premise::Negative => Some(Sign::Negative),
+            Premise::Nonzero => None,
+        }
+    }
+}
+
+/// The shapes a premise may have, spelled once, so a refusal names the whole list.
+const PREMISES: &str = "`t = 0`, `0 < t`, `t < 0` or `!(t = 0)`";
+
+/// The shapes a step may conclude, spelled once.
+const CONCLUSIONS: &str = "`t = 0`, `0 < t` or `t < 0`";
+
+/// The step the premises justify, or the refusal naming what the fragment could not read.
+pub fn read(premises: &[Formula], statement: &Formula) -> Result<Step, String> {
+    let mut read = Vec::with_capacity(premises.len());
+    for premise in premises {
+        let shape = shape(premise)
+            .ok_or_else(|| format!("nlinarith cannot read `{premise}`: a premise is {PREMISES}"))?;
+        read.push(shape);
+    }
+    let (wanted, goal) = conclude(statement).ok_or_else(|| {
+        format!("nlinarith cannot read `{statement}`: it concludes {CONCLUSIONS}")
+    })?;
+    let stated: Vec<(&Term, Sign)> = read
+        .iter()
+        .filter_map(|(shape, term)| Some((*term, shape.sign()?)))
+        .collect();
+    if sign(goal, &stated) == Some(wanted) {
+        return Ok(Step::Sign);
+    }
+    if wanted == Sign::Zero
+        && let Some(step) = zero_product(&read, goal)
+    {
+        return Ok(step);
+    }
+    Err(format!(
+        "nlinarith cannot read `{statement}`: no sign of `{goal}` follows from the {} premise(s), \
+         and no factor of a stated product equal to zero is stated not zero",
+        read.len()
+    ))
+}
+
+/// One premise, as the shape it states and the term it states it about.
+fn shape(formula: &Formula) -> Option<(Premise, &Term)> {
+    match formula {
+        Formula::Atom(Atom::Eq(left, right)) => zero(left, right).map(|term| (Premise::Zero, term)),
+        Formula::Atom(Atom::Lt(left, right)) => match (is_zero(left), is_zero(right)) {
+            (true, false) => Some((Premise::Positive, right)),
+            (false, true) => Some((Premise::Negative, left)),
+            _ => None,
+        },
+        Formula::Not(inner) => match inner.as_ref() {
+            Formula::Atom(Atom::Eq(left, right)) => {
+                zero(left, right).map(|term| (Premise::Nonzero, term))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// One conclusion, as the sign it asserts and the term it asserts it about.
+fn conclude(formula: &Formula) -> Option<(Sign, &Term)> {
+    match formula {
+        Formula::Atom(Atom::Eq(left, right)) => zero(left, right).map(|term| (Sign::Zero, term)),
+        Formula::Atom(Atom::Lt(left, right)) => match (is_zero(left), is_zero(right)) {
+            (true, false) => Some((Sign::Positive, right)),
+            (false, true) => Some((Sign::Negative, left)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The term an equation says is zero, when one side of it is the literal zero and the other is not.
+fn zero<'a>(left: &'a Term, right: &'a Term) -> Option<&'a Term> {
+    match (is_zero(left), is_zero(right)) {
+        (false, true) => Some(left),
+        (true, false) => Some(right),
+        _ => None,
+    }
+}
+
+/// The sign a term has, from its own literals and the signs the premises state: a product multiplies
+/// its factors' signs, and every other term has a sign only when a premise states it.
+fn sign(term: &Term, stated: &[(&Term, Sign)]) -> Option<Sign> {
+    if let Some(literal) = Sign::of_literal(term) {
+        return Some(literal);
+    }
+    if let Some((_, found)) = stated.iter().find(|(held, _)| *held == term) {
+        return Some(*found);
+    }
+    match term {
+        Term::Mul(left, right) => Some(sign(left, stated)?.product(sign(right, stated)?)),
+        _ => None,
+    }
+}
+
+/// The integral-domain step: a product equal to zero with one factor stated not zero concludes the
+/// other. One premise pair is read, so the certificate is one line and not a search.
+fn zero_product(read: &[(Premise, &Term)], goal: &Term) -> Option<Step> {
+    for (product, (stated, term)) in read.iter().enumerate() {
+        if *stated != Premise::Zero {
+            continue;
+        }
+        let Term::Mul(left, right) = term else {
+            continue;
+        };
+        for (nonzero, (other, factor)) in read.iter().enumerate() {
+            if *other != Premise::Nonzero {
+                continue;
+            }
+            let side = if *factor == &**left && goal == &**right {
+                Side::Right
+            } else if *factor == &**right && goal == &**left {
+                Side::Left
+            } else {
+                continue;
+            };
+            return Some(Step::ZeroProduct {
+                nonzero,
+                product,
+                side,
+            });
+        }
+    }
+    None
+}
+
+/// Whether a term is the literal zero, at any of the sorts the primitive reads: an embedded `Int` and
+/// a `Rat` are the same number, so both spell it.
+pub fn is_zero(term: &Term) -> bool {
+    match term {
+        Term::Int(value) => *value == 0,
+        Term::Rat(ratio) => *ratio == Ratio::ZERO,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Formula, Ratio, Term};
+
+    use super::{Side, Sign, Step, read};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn zero() -> Term {
+        Term::Rat(Ratio::ZERO)
+    }
+
+    fn times(left: Term, right: Term) -> Term {
+        Term::Mul(left.boxed(), right.boxed())
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn less(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Lt(left, right))
+    }
+
+    #[test]
+    fn a_factor_stated_not_zero_concludes_the_other() {
+        let premises = [
+            Formula::Not(equals(var("x"), zero()).boxed()),
+            equals(times(var("x"), var("y")), zero()),
+        ];
+        assert_eq!(
+            read(&premises, &equals(var("y"), zero())),
+            Ok(Step::ZeroProduct {
+                nonzero: 0,
+                product: 1,
+                side: Side::Right,
+            })
+        );
+        // The factor stated not zero is the one premise, so it is not the one a product equal to
+        // zero concludes.
+        assert!(read(&premises, &equals(var("x"), zero())).is_err());
+    }
+
+    #[test]
+    fn the_mirrored_step_concludes_the_left_factor() {
+        let premises = [
+            Formula::Not(equals(var("y"), zero()).boxed()),
+            equals(times(var("x"), var("y")), zero()),
+        ];
+        assert_eq!(
+            read(&premises, &equals(var("x"), zero())),
+            Ok(Step::ZeroProduct {
+                nonzero: 0,
+                product: 1,
+                side: Side::Left,
+            })
+        );
+    }
+
+    #[test]
+    fn a_sign_multiplies_out_of_the_factors() {
+        let premises = [less(zero(), var("x")), less(var("y"), zero())];
+        let product = times(var("x"), var("y"));
+        assert_eq!(
+            read(&premises, &less(product.clone(), zero())),
+            Ok(Step::Sign)
+        );
+        assert!(read(&premises, &less(zero(), product)).is_err());
+    }
+
+    #[test]
+    fn a_premise_outside_the_shapes_is_named() {
+        let premises = [Formula::Not(
+            Formula::Atom(Atom::Lt(var("x"), var("y"))).boxed(),
+        )];
+        let refusal =
+            read(&premises, &less(var("x"), zero())).expect_err("a premise outside the shapes");
+        assert!(
+            refusal.starts_with("nlinarith cannot read `!(x < y)`"),
+            "{refusal}"
+        );
+    }
+
+    #[test]
+    fn a_conclusion_outside_the_shapes_is_named() {
+        let refusal = read(&[less(zero(), var("x"))], &equals(var("x"), var("y")))
+            .expect_err("a conclusion outside the shapes");
+        assert!(
+            refusal.starts_with("nlinarith cannot read `x = y`"),
+            "{refusal}"
+        );
+    }
+
+    #[test]
+    fn a_literal_carries_its_own_sign() {
+        assert_eq!(
+            read(&[], &less(zero(), Term::Rat(Ratio::ONE))),
+            Ok(Step::Sign)
+        );
+        assert_eq!(Sign::of_literal(&Term::Int(-1)), Some(Sign::Negative));
+        assert_eq!(Sign::of_literal(&zero()), Some(Sign::Zero));
+    }
+}

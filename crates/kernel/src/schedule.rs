@@ -198,6 +198,8 @@ fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
                     collect_value(&argument.value, named);
                 }
             }
+            // An invoked step names premises by number and carries no term, so it names no name.
+            Justification::Invoked { .. } => {}
             Justification::Block {
                 blocks, arguments, ..
             } => {

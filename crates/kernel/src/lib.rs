@@ -6,6 +6,7 @@ pub mod block;
 pub mod check;
 pub mod env;
 pub mod linear;
+pub mod nlinarith;
 pub mod primitives;
 pub mod rational;
 pub mod reduce;

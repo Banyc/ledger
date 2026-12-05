@@ -46,6 +46,36 @@ pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     if cited.is_empty() && matches!(goal, Formula::Atom(Atom::Eq(..))) {
         return vec!["ring".to_owned()];
     }
+    constraint(goal, cited)
+}
+
+/// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the tactic Lean checks; a
+/// shape it did not read is the bare tactic, so the release gate decides it. `simpa` matches the
+/// ledger's literal zero to the product law's: `0/1` is a division.
+pub(super) fn nlinarith(goal: &Formula, cited: &[Cited]) -> Vec<String> {
+    let premises: Vec<Formula> = cited.iter().map(|fact| fact.formula.clone()).collect();
+    if let Ok(kernel::nlinarith::Step::ZeroProduct {
+        nonzero,
+        product,
+        side,
+    }) = kernel::nlinarith::read(&premises, goal)
+    {
+        let resolve = match side {
+            kernel::nlinarith::Side::Left => "resolve_right",
+            kernel::nlinarith::Side::Right => "resolve_left",
+        };
+        return vec![format!(
+            "simpa using (mul_eq_zero.mp (by simpa using {})).{resolve} (by simpa using {})",
+            cited[product].name, cited[nonzero].name
+        )];
+    }
+    constraint(goal, cited)
+}
+
+/// The `nlinarith` a polynomial constraint writes: the cited facts restated as the `≤` the tactic
+/// reads, the goal's own restatement, and the tactic. Both a `ring` step's constraint and the
+/// `nlinarith` primitive's sign shape are this text.
+fn constraint(goal: &Formula, cited: &[Cited]) -> Vec<String> {
     let mut lines = rewrites(cited);
     lines.extend(goal_rewrite(goal));
     lines.push("nlinarith".to_owned());

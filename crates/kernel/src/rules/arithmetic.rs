@@ -1,5 +1,6 @@
-//! The three oracles: `arith` decides one integer, `rat_arith` one rational, or one complex equality
-//! read as its two rational coordinates, and `ring` a polynomial constraint over one number sort.
+//! The three oracles a rule reads: `arith` decides one integer, `rat_arith` one rational, or one
+//! complex equality read as its two rational coordinates, and `ring` a polynomial constraint over one
+//! number sort. `nlinarith` is the fourth, and it is `kernel/nlinarith.rs` because no rule reads it.
 
 use ast::{Atom, Formula, Ratio, Term};
 

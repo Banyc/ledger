@@ -248,7 +248,9 @@ Forty-five rules, and each one either reads statements or replays a nested proof
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
-here because a line cites it the same way it cites a rule.
+here because a line cites it the same way it cites a rule. The one primitive with no row here is
+`nlinarith` (§2.5): no rule reads it, so a step writes it in its own name, `by nlinarith(1, 2)`, and
+no rule was added with it.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -377,6 +379,7 @@ enum in `kernel/src/primitives`: it is the only list of them, `ledger primitives
 | `arith` | `decision` | one `Int` | the goal's constraint follows from the premises' constraints |
 | `rat_arith` | `decision` | one `Rat`, or two `Rat` coordinates of a `Complex` | the goal's constraint follows from the premises' constraints, and over `Complex` an equality does too |
 | `ring` | `decision` | one `Int`, `Rat`, `Real` or `Complex` | the goal's polynomial constraint follows from the premises', and over `Complex` an equality does too |
+| `nlinarith` | `decision` | one `Int`, `Rat` or `Real` | the goal's nonlinear consequence follows from the premises': a factor of a product equal to zero is zero, and a product's sign is the product of its factors' signs |
 | `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
 
 A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
@@ -387,6 +390,13 @@ premises a decision is asked about, are written by the user.
 
 `check` runs these oracles and is a pre-filter, not the release authority: `certify` asks Lean the
 same question, so a lemma accepted by `check` alone audits as `backend: check` and is not certified.
+
+`nlinarith` is decided at neither of the two places the rest of the trusted base is: no rule carries
+it, so no algorithm of the rule list answers for it, and no `source:` clause imports a Lean theorem
+for it. What answers is a tactic, written by `certify` for every use and checked by Lean's kernel at
+the release gate; the Rust fragment `check` runs over two shapes is a pre-filter, never the
+authority, so a step it accepts is that same `backend: check` and certified once Lean has accepted
+the tactic written for it.
 
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one. It stands in the pin's `Test.Seq`, which every
@@ -1009,12 +1019,13 @@ fail — so the correspondence is a test, not care on the next edit.
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
 | `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals at `Int`, `Rat`, `Real` and at `Complex` for equalities, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
+| `nlinarith` | `decision` | a Rust fragment over two shapes at `Int`, `Rat` and `Real` — a product equal to zero with a factor stated not zero, and a product whose sign its factors fix — which pre-filters and never decides alone (`kernel/src/nlinarith.rs`, `kernel/src/check.rs`); the authority is the tactic `certify` writes for each use, a `nlinarith` or the product law the zero-product step is, which Lean's kernel checks at the release gate (`crates/certify/src/emit/arith.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a
 `symbol`, a `predicate`, a carrier, an `imported` and an `axiom` are kinds a file supplies and not
 ids of the built-in list, so the verb prints them only when a file supplies them, and the table keeps
-its four rows. An audit line names an import, because a citation reaches it exactly as it reaches a
+its five rows. An audit line names an import, because a citation reaches it exactly as it reaches a
 lemma: `stood_on` walks the chain and the import's id is the name it was declared under. It names an
 `axiom` the same way, under the name it was declared with, and prints that axiom's own line as
 `audit axiom <name>: unbacked`. It names a carrier too, since a declared sort rests on the Lean type

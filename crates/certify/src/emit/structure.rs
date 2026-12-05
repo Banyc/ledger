@@ -480,6 +480,7 @@ impl Walk<'_> {
     fn step(&mut self, step: &Step, depth: usize) -> Result<String, String> {
         let primitive = match &step.justification {
             Justification::Rule { rule, .. } => rule.primitive(),
+            Justification::Invoked { primitive, .. } => Some(primitive.clone()),
             _ => None,
         };
         if let Justification::Cite { lemma, .. } = &step.justification {
@@ -519,8 +520,19 @@ impl Walk<'_> {
             } => {
                 out.push_str(&self.cite(step.number, lemma, refs, arguments, depth + 1)?);
             }
+            Justification::Invoked { refs, .. } => {
+                out.push_str(&self.invoked(step.number, refs, depth + 1)?);
+            }
         }
         Ok(out)
+    }
+
+    /// A step that names the primitive it reads: the certificate is the shape the kernel read,
+    /// written as the tactic Lean checks.
+    fn invoked(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
+        let goal = self.statement(number)?.clone();
+        let cited = self.cited(refs)?;
+        Ok(lines_at(depth, &arith::nlinarith(&goal, &cited)))
     }
 
     fn mark(&self, out: &mut String, depth: usize, step: u32) {

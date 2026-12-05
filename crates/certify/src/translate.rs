@@ -634,6 +634,14 @@ pub fn justification(justification: &Justification) -> String {
             refs,
             arguments,
         } => format!("{lemma}({})", list(refs, arguments)),
+        Justification::Invoked { primitive, refs } => {
+            let parts: Vec<String> = refs.iter().map(reference).collect();
+            if parts.is_empty() {
+                primitive.to_string()
+            } else {
+                format!("{primitive} ({})", parts.join(", "))
+            }
+        }
     }
 }
 

@@ -263,8 +263,8 @@ pub struct Step {
     pub justification: Justification,
 }
 
-/// A step's reason. The three forms are a rule over earlier statements, an instance of a lemma, or
-/// a rule that reads a nested proof. A rule's arguments are the schema parameters it supplies, as a
+/// A step's reason: a rule over earlier statements, an instance of a lemma, or the primitive a step
+/// invokes in its own name. A rule's arguments are the schema parameters it supplies, as a
 /// citation's are: `seq_induction(1, 2, P = ...)` names the predicate it induces on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Justification {
@@ -284,6 +284,10 @@ pub enum Justification {
         refs: Vec<Ref>,
         blocks: Vec<Proof>,
         arguments: Vec<Argument>,
+    },
+    Invoked {
+        primitive: PrimitiveId,
+        refs: Vec<Ref>,
     },
 }
 
@@ -356,20 +360,23 @@ pub enum Rule {
     Witness,
 }
 
-/// The stable id a primitive is known by: a rule's id is the spelling of the one rule that reads it,
-/// an import's is the name it was declared under, an `axiom`'s is its own. The field is private, and
-/// `Rule::primitive`, `PrimitiveId::imported` and `PrimitiveId::axiom` are its only constructors.
+/// The stable id a primitive is known by: a rule's spelling, an import's or an `axiom`'s name, and
+/// the one spelling no rule carries. The field is private, and `Rule::primitive`,
+/// `PrimitiveId::imported`, `PrimitiveId::axiom` and `PrimitiveId::nlinarith` are its constructors.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PrimitiveId(Id);
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Id {
-    Rule(&'static str),
+    Spelling(&'static str),
     Imported(Name),
     Axiom(Name),
 }
 
 impl PrimitiveId {
+    /// The spelling of the one primitive a step invokes in its own name, which no rule carries.
+    pub const INVOKED: &'static str = "nlinarith";
+
     /// The id of an import: the name it was declared under.
     pub fn imported(name: &Name) -> Self {
         PrimitiveId(Id::Imported(name.clone()))
@@ -380,12 +387,24 @@ impl PrimitiveId {
     pub fn axiom(name: &Name) -> Self {
         PrimitiveId(Id::Axiom(name.clone()))
     }
+
+    /// `nlinarith`'s id, the one no rule reads: the parser, the printer and the registry read
+    /// `INVOKED` as the one source of the word, so a step and its audit line spell it alike.
+    pub fn nlinarith() -> Self {
+        PrimitiveId(Id::Spelling(PrimitiveId::INVOKED))
+    }
+
+    /// The id a step invokes, when `name` is the spelling a step may invoke. Every other name after
+    /// `by` is a rule's or a lemma's, so this is the whole of the grammar's fourth form.
+    pub fn invoked(name: &str) -> Option<Self> {
+        (name == PrimitiveId::INVOKED).then(PrimitiveId::nlinarith)
+    }
 }
 
 impl Display for PrimitiveId {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.0 {
-            Id::Rule(spelling) => f.pad(spelling),
+            Id::Spelling(spelling) => f.pad(spelling),
             Id::Imported(name) | Id::Axiom(name) => f.pad(name),
         }
     }
@@ -511,7 +530,7 @@ impl Rule {
     pub fn primitive(self) -> Option<PrimitiveId> {
         match self {
             Rule::Arith | Rule::RatArith | Rule::Ring | Rule::WellOrdering => {
-                Some(PrimitiveId(Id::Rule(self.spelling())))
+                Some(PrimitiveId(Id::Spelling(self.spelling())))
             }
             Rule::Hypothesis
             | Rule::ModusPonens
@@ -778,6 +797,10 @@ impl Display for Justification {
             } => {
                 write!(f, "{rule}")?;
                 write_list(f, refs, arguments)
+            }
+            Justification::Invoked { primitive, refs } => {
+                write!(f, "{primitive}")?;
+                write_list(f, refs, &[])
             }
         }
     }

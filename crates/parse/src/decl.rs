@@ -1,12 +1,12 @@
 use ast::{
     Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param,
-    Path, Predicate, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Path, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
-use crate::lexeme::{consumed, decimal, ident, keyword, source, symbol, word, ws};
+use crate::lexeme::{consumed, decimal, ident, keyword, refuse, source, symbol, word, ws};
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
@@ -370,6 +370,19 @@ fn step(input: &mut &str) -> ModalResult<Step> {
 
 fn justification(input: &mut &str) -> ModalResult<Justification> {
     let name = word(input)?;
+    if let Some(primitive) = PrimitiveId::invoked(&name) {
+        let mut refs = Vec::new();
+        if symbol(input, "(").is_ok() {
+            for item in comma_list(rule_item)(input)? {
+                let Either::Reference(reference) = item else {
+                    return refuse();
+                };
+                refs.push(reference);
+            }
+            symbol(input, ")")?;
+        }
+        return Ok(Justification::Invoked { primitive, refs });
+    }
     if let Some(rule) = Rule::of_spelling(&name) {
         let mut refs = Vec::new();
         let mut arguments = Vec::new();

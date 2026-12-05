@@ -210,3 +210,35 @@ lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
   prove: repeat(a, k) = nil
   proof:
     2. repeat(a, k) = nil by repeat_nonpos(1)
+
+# `nlinarith` is the one primitive no rule reads, so a step writes it in its own name. It reads two
+# shapes — a factor of a product equal to zero, and a sign a product multiplies out of its factors —
+# and each is stated at `Int` and at `Rat`, the two sorts the tree's instances spend. The `Rat`
+# zero-product step is the mirrored one, so both sides of the product are read.
+lemma A_product_of_integers_is_zero(x : Int, y : Int):
+  given 1: !(x = 0)
+  given 2: x * y = 0
+  prove: y = 0
+  proof:
+    3. y = 0 by nlinarith(1, 2)
+
+lemma A_product_of_rationals_is_zero(x : Rat, y : Rat):
+  given 1: !(x = 0/1)
+  given 2: y * x = 0/1
+  prove: y = 0/1
+  proof:
+    3. y = 0/1 by nlinarith(1, 2)
+
+lemma A_positive_product_of_integers(x : Int, y : Int):
+  given 1: 0 < x
+  given 2: 0 < y
+  prove: 0 < x * y
+  proof:
+    3. 0 < x * y by nlinarith(1, 2)
+
+lemma A_negative_product_of_rationals(x : Rat, y : Rat):
+  given 1: 0 < x
+  given 2: y < 0/1
+  prove: x * y < 0/1
+  proof:
+    3. x * y < 0/1 by nlinarith(1, 2)

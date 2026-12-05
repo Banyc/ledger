@@ -3,7 +3,7 @@ use std::path::Path;
 
 use ast::{
     Argument, Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Opaque, Param,
-    Predicate, Proof, Ref, Rule, Step, Symbol, Term, Value,
+    Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -504,7 +504,7 @@ impl Checker {
             reason,
         };
         let gated = match &step.justification {
-            Justification::Cite { .. } => None,
+            Justification::Cite { .. } | Justification::Invoked { .. } => None,
             Justification::Rule {
                 rule, refs, terms, ..
             } => Some((*rule, terms.as_slice(), refs.as_slice())),
@@ -525,6 +525,9 @@ impl Checker {
             Justification::Block { rule, .. } => {
                 self.block_rule(*rule, step, statement, frame, next, site)
             }
+            Justification::Invoked { primitive, refs } => {
+                self.invoked(primitive, refs, statement, frame, site)
+            }
             Justification::Rule {
                 rule,
                 refs,
@@ -534,6 +537,41 @@ impl Checker {
                 .plain_rule(*rule, refs, terms, arguments, statement, frame)
                 .map_err(refused),
         }
+    }
+
+    /// A step that names the primitive it reads instead of a rule: the sorts it may read are gated as
+    /// a rule's are, and the fragment the primitive declares decides the rest.
+    fn invoked(
+        &mut self,
+        primitive: &PrimitiveId,
+        refs: &[Ref],
+        statement: &Formula,
+        frame: &Frame,
+        site: &Site,
+    ) -> Result<(), Refusal> {
+        let refused = |reason: String| Refusal {
+            site: site.clone(),
+            reason,
+        };
+        let found = crate::primitives::Primitive::of_id(primitive)
+            .ok_or_else(|| refused(format!("no primitive is invoked as `{primitive}`")))?;
+        let name = primitive.to_string();
+        self.read_by(found, &name, &[], refs, statement, frame)
+            .map_err(refused)?;
+        let premises: Vec<Formula> = refs
+            .iter()
+            .map(|reference| frame.fact(reference).cloned())
+            .collect::<Result<_, _>>()
+            .map_err(refused)?;
+        let decided = match found {
+            crate::primitives::Primitive::Nlinarith => {
+                crate::nlinarith::read(&premises, statement).map(|_| ())
+            }
+            other => Err(format!(
+                "`{primitive}` is no primitive this kernel invokes: {other:?}"
+            )),
+        };
+        decided.map_err(refused)
     }
 
     /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and nothing
@@ -596,16 +634,30 @@ impl Checker {
         let Some(primitive) = crate::primitives::Primitive::reads(rule) else {
             return Ok(());
         };
+        self.read_by(primitive, rule.spelling(), terms, refs, statement, frame)
+    }
+
+    /// The gate one primitive reads, named as the step spelled it: a rule's spelling, or the id a step
+    /// invokes.
+    fn read_by(
+        &mut self,
+        primitive: crate::primitives::Primitive,
+        name: &str,
+        terms: &[Term],
+        refs: &[Ref],
+        statement: &Formula,
+        frame: &Frame,
+    ) -> Result<(), String> {
         let declared = primitive.sorts();
         for term in terms {
             let term = self.env.normalize_term(term)?;
-            self.read_term(rule, &declared, &term, &frame.scope)?;
+            self.read_term(name, &declared, &term, &frame.scope)?;
         }
         for reference in refs {
             let premise = frame.fact(reference)?.clone();
-            self.read_formula(rule, &declared, &premise, &frame.scope)?;
+            self.read_formula(name, &declared, &premise, &frame.scope)?;
         }
-        self.read_formula(rule, &declared, statement, &frame.scope)
+        self.read_formula(name, &declared, statement, &frame.scope)
     }
 
     /// A term is one the primitive reads when its sort is what the declaration names, or a sort the
@@ -613,7 +665,7 @@ impl Checker {
     /// where the declaration names it.
     fn read_sort(
         &mut self,
-        rule: Rule,
+        name: &str,
         declared: &[Sort],
         term: &Term,
         scope: &Scope,
@@ -625,56 +677,56 @@ impl Checker {
         }
         if found == Sort::Real {
             return Err(format!(
-                "{rule} does not read Real: a real is the ring oracle's to decide"
+                "{name} does not read Real: a real is the ring oracle's to decide"
             ));
         }
         if found == Sort::Any {
             return Err(format!(
-                "{rule} does not read Any: an opaque sort is for stating, not deciding"
+                "{name} does not read Any: an opaque sort is for stating, not deciding"
             ));
         }
-        if let Sort::Opaque(name) = &found {
+        if let Sort::Opaque(carrier) = &found {
             return Err(format!(
-                "{rule} does not read {name}: an opaque sort is for stating, not deciding"
+                "{name} does not read {carrier}: an opaque sort is for stating, not deciding"
             ));
         }
         let names: Vec<String> = declared.iter().map(ToString::to_string).collect();
         Err(format!(
-            "{rule} reads {}, and {term} is a {found}",
+            "{name} reads {}, and {term} is a {found}",
             names.join(", ")
         ))
     }
 
     fn read_term(
         &mut self,
-        rule: Rule,
+        name: &str,
         declared: &[Sort],
         term: &Term,
         scope: &Scope,
     ) -> Result<(), String> {
-        self.read_sort(rule, declared, term, scope)?;
+        self.read_sort(name, declared, term, scope)?;
         match term {
             Term::Add(a, b)
             | Term::Sub(a, b)
             | Term::Mul(a, b)
             | Term::Union(a, b)
             | Term::Inter(a, b) => {
-                self.read_term(rule, declared, a, scope)?;
-                self.read_term(rule, declared, b, scope)
+                self.read_term(name, declared, a, scope)?;
+                self.read_term(name, declared, b, scope)
             }
-            Term::Power(inner) => self.read_term(rule, declared, inner, scope),
+            Term::Power(inner) => self.read_term(name, declared, inner, scope),
             Term::Call(_, args) | Term::Apply(_, args) => {
                 for argument in args {
-                    self.read_term(rule, declared, argument, scope)?;
+                    self.read_term(name, declared, argument, scope)?;
                 }
                 Ok(())
             }
             Term::Comprehend(bind) => {
-                self.read_term(rule, declared, &bind.set, scope)?;
+                self.read_term(name, declared, &bind.set, scope)?;
                 let element = self.element_sort(&bind.set, scope)?;
                 let mut inner = scope.clone();
                 inner.bind(bind.var.clone(), element);
-                self.read_formula(rule, declared, &bind.body, &inner)
+                self.read_formula(name, declared, &bind.body, &inner)
             }
             Term::Var(_)
             | Term::Int(_)
@@ -690,28 +742,28 @@ impl Checker {
             | Term::Seq(_)
             | Term::Nil => Ok(()),
             Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
-                self.read_term(rule, declared, head, scope)?;
-                self.read_term(rule, declared, tail, scope)
+                self.read_term(name, declared, head, scope)?;
+                self.read_term(name, declared, tail, scope)
             }
             Term::Repeat(head, count) => {
-                self.read_term(rule, declared, head, scope)?;
-                self.read_term(rule, declared, count, scope)
+                self.read_term(name, declared, head, scope)?;
+                self.read_term(name, declared, count, scope)
             }
             Term::Gfold(carrier, op, identity, sequence) => {
-                self.read_term(rule, declared, carrier, scope)?;
-                self.read_term(rule, declared, op, scope)?;
-                self.read_term(rule, declared, identity, scope)?;
-                self.read_term(rule, declared, sequence, scope)
+                self.read_term(name, declared, carrier, scope)?;
+                self.read_term(name, declared, op, scope)?;
+                self.read_term(name, declared, identity, scope)?;
+                self.read_term(name, declared, sequence, scope)
             }
             Term::Product(inner) | Term::Length(inner) => {
-                self.read_term(rule, declared, inner, scope)
+                self.read_term(name, declared, inner, scope)
             }
         }
     }
 
     fn read_formula(
         &mut self,
-        rule: Rule,
+        name: &str,
         declared: &[Sort],
         formula: &Formula,
         scope: &Scope,
@@ -719,28 +771,28 @@ impl Checker {
         match formula {
             Formula::Atom(atom) => match atom {
                 Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
-                    self.read_term(rule, declared, a, scope)?;
-                    self.read_term(rule, declared, b, scope)
+                    self.read_term(name, declared, a, scope)?;
+                    self.read_term(name, declared, b, scope)
                 }
                 Atom::Call(_, args) => {
                     for argument in args {
-                        self.read_term(rule, declared, argument, scope)?;
+                        self.read_term(name, declared, argument, scope)?;
                     }
                     Ok(())
                 }
                 Atom::Falsum => Ok(()),
             },
-            Formula::Not(inner) => self.read_formula(rule, declared, inner, scope),
+            Formula::Not(inner) => self.read_formula(name, declared, inner, scope),
             Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-                self.read_formula(rule, declared, a, scope)?;
-                self.read_formula(rule, declared, b, scope)
+                self.read_formula(name, declared, a, scope)?;
+                self.read_formula(name, declared, b, scope)
             }
             Formula::All(bind) | Formula::Some(bind) => {
-                self.read_term(rule, declared, &bind.set, scope)?;
+                self.read_term(name, declared, &bind.set, scope)?;
                 let element = self.element_sort(&bind.set, scope)?;
                 let mut inner = scope.clone();
                 inner.bind(bind.var.clone(), element);
-                self.read_formula(rule, declared, &bind.body, &inner)
+                self.read_formula(name, declared, &bind.body, &inner)
             }
         }
     }
@@ -1174,7 +1226,7 @@ mod tests {
 
     use ast::{
         Atom, Bind, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque,
-        Param, Proof, Ratio, Ref, Rule, SortName, Step, Term,
+        Param, PrimitiveId, Proof, Ratio, Ref, Rule, SortName, Step, Term,
     };
 
     use super::check_file;
@@ -1245,6 +1297,22 @@ mod tests {
                 }],
             }),
         })
+    }
+
+    /// A lemma over `a` and `b`, both members of the carrier, whose one step invokes `nlinarith` at
+    /// `statement`.
+    fn invokes(statement: Formula) -> Decl {
+        let Decl::Lemma(mut lemma) = uses(Rule::Hypothesis, statement.clone()) else {
+            unreachable!("a lemma")
+        };
+        lemma.name = "Invokes_nlinarith".to_owned();
+        if let LemmaBody::Proof(proof) = &mut lemma.body {
+            proof.steps[0].justification = Justification::Invoked {
+                primitive: PrimitiveId::nlinarith(),
+                refs: Vec::new(),
+            };
+        }
+        Decl::Lemma(lemma)
     }
 
     pub(super) fn check(declarations: &[Decl]) -> Vec<Result<(), super::Refusal>> {
@@ -1451,10 +1519,10 @@ mod tests {
         assert!(reports[0].result.is_ok(), "{:?}", reports[0].result);
     }
 
-    /// The four primitives read a numeral and no carrier: a step of each over a term at a declared
-    /// opaque sort is refused, naming the sort.
+    /// The four primitives a rule reads read a numeral and no carrier: a step of each over a term at a
+    /// declared opaque sort is refused, naming the sort.
     #[test]
-    fn the_four_primitives_refuse_an_opaque_sort() {
+    fn the_four_primitives_a_rule_reads_refuse_an_opaque_sort() {
         for rule in [Rule::Arith, Rule::RatArith, Rule::Ring, Rule::WellOrdering] {
             assert_eq!(
                 refusal(uses(rule, equals(var("a"), var("b")))),
@@ -1464,6 +1532,16 @@ mod tests {
                 )
             );
         }
+    }
+
+    /// The primitive no rule reads is gated the same way: a step that invokes it over a carrier is
+    /// refused, and the refusal names the id the step wrote rather than a rule's spelling.
+    #[test]
+    fn an_invoked_primitive_refuses_an_opaque_sort() {
+        assert_eq!(
+            refusal(invokes(equals(var("a"), var("b")))),
+            "nlinarith does not read Group: an opaque sort is for stating, not deciding"
+        );
     }
 
     /// `<` reads a number, and a carrier is not one.

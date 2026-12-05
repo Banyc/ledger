@@ -45,8 +45,9 @@ functionality and composition are writable. It does not preserve the statement:
 and now a ledger theorem: `ring` decides it, and commutativity, associativity and distributivity are
 `ring`'s, by normalization.
 
-- the rules that originate an arithmetic equality are `eq_refl`, `arith`, `rat_arith` and `ring`;
-  `eq_subst` only rewrites with an equality it is handed, and `hypothesis` only cites a premise;
+- the rules that originate an arithmetic equality are `eq_refl`, `arith`, `rat_arith`, `ring` and
+  `nlinarith`; `eq_subst` only rewrites with an equality it is handed, and `hypothesis` only cites a
+  premise;
 - `eq_refl` concludes `t = t` for one term, and term equality is structural (`ast::Term`), so
   `x + y` and `y + x` are two terms;
 - `ring` normalizes a polynomial term, so a monomial is an unknown and the two sides of a ring
@@ -64,6 +65,7 @@ formulas it can be asked about:
 | `arith` | one `Int`, linear, one variable | a second variable, a product of two variables |
 | `rat_arith` | one `Rat`, or two `Rat` coordinates of a `Complex`, equations | products of variables; `<` is not a formula over `Complex` |
 | `ring` | polynomials over one `Int`, each monomial an unknown | integrality across two variables, a quotient, a term a product does not normalize to |
+| `nlinarith` | a factor of a product equal to zero, and a product whose sign its factors fix, at one `Int`, `Rat` or `Real` | a case split, a quotient, a nonlinear fact outside those two shapes |
 | `well_ordering` | `Set Int` | `Set Rat`, `Set Real`, `Set (Set Int)` |
 
 `Real` is an ordered arithmetic sort for stating, with no completeness axiom and no division: a
@@ -75,7 +77,7 @@ of what is derivable; it does not remove the ceiling. So `T_ledger` is a proper 
 
 ## The direction that is an embedding
 
-Every ledger rule has a Lean counterpart, and the four primitives are theorems there:
+Every ledger rule has a Lean counterpart, and so does every primitive:
 
 | ledger | Lean |
 | --- | --- |
@@ -83,6 +85,7 @@ Every ledger rule has a Lean counterpart, and the four primitives are theorems t
 | `arith` | `omega` over `Int` |
 | `rat_arith` | `linarith` over `Rat`; twice, per coordinate, over `Complex` |
 | `ring` | `ring` for an identity, `nlinarith` for a polynomial constraint |
+| `nlinarith` | `nlinarith` for a sign, `mul_eq_zero` for the zero product |
 | `well_ordering` | `Nat.find` |
 | `classical` | `Classical.byContradiction` |
 | `set_ext` | `Set.ext` |
@@ -102,7 +105,7 @@ systems can be compared at all.
   ledger can state, import the rest, compose propositionally. That is attribution, not equivalence,
   and the audit line is the measure.
 - The number worth counting is the fraction of declarations whose statement is a ledger formula and
-  whose proof stays inside the 45 rules and 4 primitives. `ledger gen --lean` counts naming skips; a
+  whose proof stays inside the 45 rules and 5 primitives. `ledger gen --lean` counts naming skips; a
   statement classifier would count this one.
 
 Same expressiveness: no. Same end theorem with the rest attributed: yes, and that is the claim the

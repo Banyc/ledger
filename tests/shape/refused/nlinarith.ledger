@@ -1,0 +1,8 @@
+# `nlinarith` reads a sign its premises fix and a factor of a product equal to zero. `0 < x` fixes
+# the sign of `x` and of no difference, and the conclusion below is false at `x = 1`.
+
+lemma A_sign_of_a_difference(x : Int):
+  given 1: 0 < x
+  prove: 0 < x - 1
+  proof:
+    2. 0 < x - 1 by nlinarith(1)

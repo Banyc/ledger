@@ -1,4 +1,4 @@
-//! The trusted base: the three oracles, the one axiom the rule list relies on, and every `axiom` a
+//! The trusted base: the four oracles, the one axiom the rule list relies on, and every `axiom` a
 //! file declares, named once.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,45 +33,53 @@ impl Display for Kind {
 }
 
 /// The registry: `arith` decides a constraint on one integer, `rat_arith` one on a rational or an
-/// equation on each `Complex` coordinate, `ring` a polynomial constraint over every number sort;
-/// `well_ordering` is the one axiom, that a set inside `Z>=0` with an element has a least one.
+/// equation on each `Complex` coordinate, `ring` a polynomial constraint over every number sort,
+/// `nlinarith` a nonlinear step over an ordered field; `well_ordering` is the one axiom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
     Arith,
     RatArith,
     Ring,
+    Nlinarith,
     WellOrdering,
 }
 
 impl Primitive {
     /// Every primitive, in id order, which is the order the verb prints.
-    pub const ALL: [Primitive; 4] = [
+    pub const ALL: [Primitive; 5] = [
         Primitive::Arith,
         Primitive::RatArith,
         Primitive::Ring,
+        Primitive::Nlinarith,
         Primitive::WellOrdering,
     ];
 
-    /// The one rule that reads this primitive.
-    pub fn rule(self) -> Rule {
+    /// The one rule that reads this primitive, and `None` for the one a step invokes in its own name:
+    /// four of the five have a rule, and `nlinarith` is spelled by the step itself.
+    pub fn rule(self) -> Option<Rule> {
         match self {
-            Primitive::Arith => Rule::Arith,
-            Primitive::RatArith => Rule::RatArith,
-            Primitive::Ring => Rule::Ring,
-            Primitive::WellOrdering => Rule::WellOrdering,
+            Primitive::Arith => Some(Rule::Arith),
+            Primitive::RatArith => Some(Rule::RatArith),
+            Primitive::Ring => Some(Rule::Ring),
+            Primitive::Nlinarith => None,
+            Primitive::WellOrdering => Some(Rule::WellOrdering),
         }
     }
 
-    /// The primitive's id: the rule's own spelling, so the two are never spelled twice.
+    /// The primitive's id: the rule's own spelling, so the two are never spelled twice, and the
+    /// `nlinarith` a step writes for the one no rule carries.
     pub fn id(self) -> PrimitiveId {
-        self.rule()
-            .primitive()
-            .expect("a primitive is the rule that reads it")
+        match self.rule() {
+            Some(rule) => rule.primitive().expect("a primitive's rule reads it"),
+            None => PrimitiveId::nlinarith(),
+        }
     }
 
     pub fn kind(self) -> Kind {
         match self {
-            Primitive::Arith | Primitive::RatArith | Primitive::Ring => Kind::Decision,
+            Primitive::Arith | Primitive::RatArith | Primitive::Ring | Primitive::Nlinarith => {
+                Kind::Decision
+            }
             Primitive::WellOrdering => Kind::Axiom,
         }
     }
@@ -85,14 +93,23 @@ impl Primitive {
             .find(|primitive| primitive.id() == id)
     }
 
-    /// The sorts the primitive reads, which is what `well_sorted` must have settled first.
-    /// `ring` reads every number sort; no `<` orders `Complex`, so only its equalities reach the
-    /// oracle. The verdict is decided in `linear.rs`, `ring.rs` or `rules/order.rs`.
+    /// The primitive an id names, which is the reverse of `id`: a step's invocation is gated and
+    /// decided by the same registry a rule is.
+    pub fn of_id(id: &PrimitiveId) -> Option<Primitive> {
+        Primitive::ALL
+            .into_iter()
+            .find(|primitive| primitive.id() == *id)
+    }
+
+    /// The sorts the primitive reads, which is what `well_sorted` must have settled first. `ring`
+    /// reads every number sort; no `<` orders `Complex`, so only its equalities reach the oracle, and
+    /// `nlinarith` reads the ordered three.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
             Primitive::Arith => vec![Sort::Int],
             Primitive::RatArith => vec![Sort::Rat, Sort::Complex],
             Primitive::Ring => vec![Sort::Int, Sort::Rat, Sort::Real, Sort::Complex],
+            Primitive::Nlinarith => vec![Sort::Int, Sort::Rat, Sort::Real],
             Primitive::WellOrdering => vec![Sort::Set(Box::new(Sort::Int))],
         }
     }
@@ -265,6 +282,9 @@ fn collect(proof: &Proof, read: &mut BTreeSet<PrimitiveId>) {
             Justification::Rule { rule, .. } | Justification::Block { rule, .. } => {
                 read.extend(rule.primitive());
             }
+            Justification::Invoked { primitive, .. } => {
+                read.insert(primitive.clone());
+            }
             Justification::Cite { .. } => {}
         }
         if let Justification::Block { blocks, .. } = &step.justification {
@@ -279,26 +299,43 @@ fn collect(proof: &Proof, read: &mut BTreeSet<PrimitiveId>) {
 mod tests {
     use std::collections::BTreeSet;
 
-    use ast::Rule;
+    use ast::{PrimitiveId, Rule};
 
     use super::Primitive;
 
     #[test]
     fn every_primitive_a_rule_reads_is_registered() {
-        let read: BTreeSet<_> = Rule::ALL
-            .iter()
-            .filter_map(|rule| rule.primitive())
-            .collect();
         let registered: BTreeSet<_> = Primitive::ALL
             .iter()
             .map(|primitive| primitive.id())
             .collect();
-        assert_eq!(read, registered);
+        for rule in Rule::ALL {
+            if let Some(id) = rule.primitive() {
+                assert!(registered.contains(&id), "{id} is read and not registered");
+            }
+        }
+    }
+
+    /// The one id no rule reads is the one a step invokes, so the registry and the grammar name the
+    /// same set.
+    #[test]
+    fn the_one_primitive_no_rule_reads_is_the_one_a_step_invokes() {
+        let read: BTreeSet<_> = Rule::ALL
+            .iter()
+            .filter_map(|rule| rule.primitive())
+            .collect();
+        let unread: Vec<_> = Primitive::ALL
+            .iter()
+            .filter(|primitive| !read.contains(&primitive.id()))
+            .collect();
+        assert_eq!(unread, vec![&Primitive::Nlinarith]);
+        assert_eq!(unread[0].id(), PrimitiveId::nlinarith());
     }
 
     #[test]
     fn no_primitive_is_read_by_two_rules() {
         let readers = Rule::ALL.iter().filter_map(|rule| rule.primitive()).count();
-        assert_eq!(readers, Primitive::ALL.len());
+        let carriers = Primitive::ALL.iter().filter(|p| p.rule().is_some()).count();
+        assert_eq!(readers, carriers);
     }
 }

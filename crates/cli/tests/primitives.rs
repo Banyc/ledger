@@ -76,7 +76,7 @@ fn a_file_adds_the_symbols_it_declares_to_the_enum() {
         text.lines()
             .filter(|line| line.contains("kind: decision") || line.contains("kind: axiom"))
             .count(),
-        4,
+        5,
         "{text}"
     );
 }
