@@ -2255,6 +2255,36 @@ mod sequence_rules {
         );
     }
 
+    /// The conclusion binds over `Seq T` itself, the element sort's own constant: `nil` and `cons`
+    /// generate every sequence of a sort and no proper subset of them, so a conclusion over a subset
+    /// claims its members from the `nil` premise and the step alone.
+    #[test]
+    fn seq_induction_concludes_over_the_whole_sequence_sort() {
+        let subset = Term::Comprehend(Box::new(Bind {
+            var: "y".to_owned(),
+            set: sequence_of(SortName::Int),
+            body: Formula::Atom(Atom::Lt(Term::Int(0), Term::Length(var("y").boxed()))).boxed(),
+        }));
+        let lemma = proved(
+            "A_subset_conclusion",
+            all_over(subset.clone()),
+            at(&length_of_append(), &Term::Nil),
+            cons_step_over(Term::Ints, subset),
+        );
+        let report = check_file(&[lemma], Path::new("std/seq/induction.ledger")).remove(0);
+        let reason = report
+            .result
+            .expect_err("the conclusion binds over a subset of Seq Int")
+            .reason;
+        assert!(
+            reason.contains(
+                "binds `xs` over the sort's own constant, and this line binds it over `{y in Seq Int: \
+                 0 < length(y)}`"
+            ),
+            "{reason}"
+        );
+    }
+
     /// The step's `xs` is the conclusion's own `Seq T`: a step bounding a sequence of another sort
     /// is no instance of it.
     #[test]

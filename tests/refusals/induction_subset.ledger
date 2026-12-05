@@ -1,0 +1,11 @@
+# `seq_induction`'s conclusion binds `xs` over the sequence sort itself, the sort's own constant,
+# because `nil` and `cons` generate every sequence of a sort and no proper subset of them. Here the
+# conclusion and the step bind `xs` over the sequences of positive length, whose members of length
+# one are no `cons` of a member of the set: the two premises reach none of them.
+
+lemma The_wrong_conclusion_set:
+  given 1: !(length(nil) = 1)
+  given 2: all a in Z: all xs in {y in Seq Int: 0 < length(y)}: !(length(xs) = 1) => !(length(cons(a, xs)) = 1)
+  prove: all xs in {y in Seq Int: 0 < length(y)}: !(length(xs) = 1)
+  proof:
+    3. all xs in {y in Seq Int: 0 < length(y)}: !(length(xs) = 1) by seq_induction(1, 2, P = !(length(z) = 1))

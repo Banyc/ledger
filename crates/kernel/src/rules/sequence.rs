@@ -33,8 +33,8 @@ fn element_of(facts: &Facts<'_>, set: &Term) -> Result<Option<Sort>, String> {
 }
 
 /// The two premises and the conclusion are the same predicate at `nil`, at `cons(a, xs)` and at the
-/// bound sequence, at the element sort the conclusion names: the step's `a` ranges over that sort's
-/// own set constant and its `xs` over the same `Seq T`.
+/// bound sequence, at the element sort the conclusion names: `xs` binds over that sort's own sequence
+/// constant and `a` over its set constant, which `nil` and `cons` generate in full.
 pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let body = facts.predicate("P")?.clone();
     let hole = predicate_hole("P", 1, &body)?.ok_or_else(|| {
@@ -53,6 +53,13 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     let Some(element) = element_of(facts, &done.set)? else {
         return Err(concluded(statement));
     };
+    if !is_set_constant(&done.set) {
+        return Err(format!(
+            "seq_induction's conclusion binds `xs` over the sort's own constant, and this line \
+             binds it over `{}`",
+            done.set
+        ));
+    }
     let constant = Sort::Set(Box::new(element.clone()));
     let step = facts.reference(1)?.clone();
     let Formula::All(head) = &step else {

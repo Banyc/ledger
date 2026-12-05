@@ -143,6 +143,11 @@ fn each_refusal_names_its_reason() {
              in {C in power_set(Z): C = C}`",
         ),
         (
+            "induction_subset",
+            "seq_induction's conclusion binds `xs` over the sort's own constant, and this line binds it \
+             over `{y in Seq Int: 0 < length(y)}`",
+        ),
+        (
             "induction_tail",
             "seq_induction's step ranges `xs` over Seq Int, and this line states `Seq Set Int`",
         ),
