@@ -7,8 +7,6 @@ language-wide. Measured at `main` when the entry was written.
 
 | gap | shape | consequence |
 | --- | --- | --- |
-| no `product` congruence | nothing carries `xs = ys` to `product(xs) = product(ys)`; `gfold_equal` is the group fold, and `product`'s only rule is `product_repeat_succ` under its guard | `Pow(a,k) = 1` at `k <= 0` is unprovable, so no valuation's exponent can be shown non-negative — this is what keeps `Gcd_exponents`/`Lcm_exponents` pinned |
-| no binder-shadowing refusal | `check` refuses a binder shadowing an *env* name, not one shadowing a parameter or an outer binder; `given 1: k in Range(length(xs))` then proves `all k in Z: nth(append(xs,ys),k) = nth(xs,k)`, false at `xs=[7]`, `ys=[9]`, `k=0` | **the sharpest gap here**: `check` accepts what Lean refuses, so a proof may be built on it before the release gate runs |
 | `power_set` in an argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement | emitter precedence gap |
 | unused cited premise | `nth_append_left(1, 2)` accepts a premise the step never reads | a weaker statement than the line claims |
 | a numeral inside a predicate argument | `Excluded_middle(P = x = 0/1, x = x)` at `x : Real` checks and emits `fun x => x = ((0 : ℚ) / 1)`, so `certify` refuses the step: `Application type mismatch: The argument x has type ℝ but is expected to have type ℚ`; `P = 0 < x` emits `fun x => (0 : ℤ) < x` | the lambda's binder carries no sort, so a numeral in the argument keeps its own row instead of the hole's; `std/real/ring.ledger:493`'s split spends `Eq_or_not` at the zero term for this reason |
