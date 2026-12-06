@@ -108,10 +108,11 @@ theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
 Each ledger lemma carries `source: lean:Test.Seq.<Name>`, and `certify` emits
 `theorem Name: <statement> := by exact Test.Seq.Name`, so the emitted statement is
 the pin theorem's own type and no `axiom` remains. The only new inference rule is
-`seq_induction`, the thirty-third. The ten sequence laws of `std/`'s sequence
-base, recorded in `docs/shape.md` §2.5, are `Perm_refl`, `Perm_symm`, `Perm_trans`,
-`Perm_product`, `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_eq`, `Nth_succ`
-and `All_irreducible_cons`, all in `Test.Seq`; the base adds the definition
+`seq_induction`, the twenty-eighth of the 49 in `Rule::ALL`. The sequence laws of
+`std/`'s base are ledger proofs: `Perm_refl`, `Perm_symm`, `Perm_trans` and
+`Perm_eq` in `std/seq/perm.ledger`, and `Nth_succ` and `All_irreducible_cons` from
+the guarded `nth` rules. `Perm_cons`, `Perm_split`, `Perm_preserves` and
+`Perm_product` are stated nowhere, and the base still pins the definition
 `Test.Seq.Perm_sign` and the theorem `Test.Seq.FTA_uniqueness`. The statement is:
 
 ```
@@ -130,15 +131,16 @@ absolute value, and applies `Nat.primeFactorsList_unique` to the two lists of pr
 absolute values. `[2, -3]` and `[-2, 3]` are related, and both factor `-6`. No
 positivity hypothesis remains.
 
-`seq_induction` is the thirty-third rule: from `P(nil)` and
+`seq_induction` is the twenty-eighth rule: from `P(nil)` and
 `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
 `all xs in Seq Int: P(xs)`. `Seq_cases`, `Length_nonneg`, `Product_append`,
 `All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
 `Nonempty_range_of_product`, `Product_of_irreducibles` and
-`Irreducible_divides_product` are lemmas proved from it. `Nth_succ`,
-`All_irreducible_cons`, `Perm_cons`, `Perm_split`, `Perm_eq` and `Perm_preserves`
-are imports of the pin theorems rather than ledger proofs: each states the same
-proposition, and the kernel replays no step for it.
+`Irreducible_divides_product` are lemmas proved from it. `Nth_succ` and
+`All_irreducible_cons` are lemmas the guarded `nth` rules prove, `Perm_eq` a lemma
+over the ledger `Perm`, and `Perm_cons`, `Perm_split` and `Perm_preserves` are
+stated nowhere: `Perm` is a definition, and no count law under a constructor
+exists.
 
 `nth` is total on `Seq Int`: `nth(nil, i) = 0`, `nth(cons(t, xs), 0) = t`, and
 `nth(cons(t, xs), n) = nth(xs, n - 1)` for a literal `n > 0`. The guarded successor
@@ -193,13 +195,15 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is the thirty-third inference rule; it is a rule, not an axiom.
-- `std/` declares no `axiom`. The sequence base is the ten theorems of
-  `Test.Seq` listed in `docs/shape.md` §2.5, imported by `source:` clauses, plus
-  the definition `Perm_sign` and the theorem `FTA_uniqueness`; `well_ordering` is
+- `seq_induction` is one of the 49 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `std/` declares no `axiom`. The pinned sequence base is the 13 `source: lean:`
+  theorems and the 5 `from:` names of
+  `docs/analysis/lean-minimality.md` §2.2, `Test.Seq.Perm_sign` and
+  `Test.Seq.FTA_uniqueness` among them; `well_ordering` is
   the only axiom of the built-in primitive table.
 - `nth` is total on `Seq Int`, and a `cons` sheds its head at a literal index alone;
-  `Nth_succ` and `All_irreducible_cons` are those theorems imported.
+  `Nth_succ` and `All_irreducible_cons` are ledger proofs of the rules
+  `nth_cons_succ` and `nth_cons_zero`.
 - `product` is a term constructor; `Product_append` and `Product_of_irreducibles`
   are checked lemmas.
 
