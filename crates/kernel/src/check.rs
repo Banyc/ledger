@@ -241,22 +241,10 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     Ok(())
 }
 
-/// The sorts a formula's comparisons sit at, which is what `well_sorted` unifies: the one fact a
-/// primitive whose lemmas are stated per sort reads, and nothing about its terms.
-#[derive(Default)]
-struct Compared(Vec<Sort>);
-
-impl crate::env::Recording for Compared {
-    fn term(&mut self, _: &Term, _: &Sort) {}
-
-    fn relation(&mut self, _: &Atom, sort: &Sort, _: &BTreeSet<Name>) {
-        self.0.push(sort.clone());
-    }
-}
-
-/// The sorts one formula reads a narrowed argument at: what the elaboration recorded for the
+/// The sorts a formula's relations sit at, filtered to the ones a narrowed argument fills: the
 /// relations whose own names are the argument's, since a coercion there is a coercion the emitted
-/// step has to write. A literal names no variable, so it fills every relation the formula holds.
+/// step writes. A literal fills every relation, and an empty argument asks for all of them.
+#[derive(Default)]
 struct Filled {
     argument: BTreeSet<Name>,
     at: Vec<Sort>,
@@ -639,19 +627,19 @@ impl Checker {
             .map_err(refused)?;
         let decided = match found {
             crate::primitives::Primitive::Nlinarith => {
-                let mut compared = Compared::default();
+                let mut filled = Filled::default();
                 for formula in premises.iter().chain(std::iter::once(statement)) {
                     well_sorted(
                         formula,
                         &frame.scope,
                         &self.env,
                         &mut self.sorts,
-                        &mut compared,
+                        &mut filled,
                     )
                     .map_err(refused)?;
                 }
                 crate::nlinarith::read(&premises, statement)
-                    .and_then(|step| crate::nlinarith::gate(&step, &compared.0))
+                    .and_then(|step| crate::nlinarith::gate(&step, &filled.at))
             }
             other => Err(format!(
                 "`{primitive}` is no primitive this kernel invokes: {other:?}"
