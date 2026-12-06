@@ -1005,6 +1005,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a binder repeating a name a `given:` or `prove:` line binds | `<name> is in scope, and cannot also be bound` |
 | a binder repeating a name an enclosing binder took | `<name> is bound by \`<binding>\`, and cannot also be bound` |
 | a citation of a fact whose free name a block has bound since | `step <n> states \`<formula>\`, and the block that cites it binds <name> again` |
+| a citation of a value parameter at a sort its declaration does not accept | `<name>'s parameter <p> is declared <s>, and the argument is <t>` |
+| a narrowed argument the step or a premise reads at another sort | `a narrowed argument is read at <s>, so the step has to be at that sort, and it is <t>`; `... so premise <n> has to be at that sort, and it is <t>`; `... so the step has to be at that sort, and one it fills is <t>`; `... so the step has to be at that sort, and it names no comparison` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
