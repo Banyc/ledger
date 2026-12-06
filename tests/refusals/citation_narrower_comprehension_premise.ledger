@@ -1,0 +1,14 @@
+# The same rule for a premise: the step `z = z` names no argument, so only the premise the citation
+# passes is read, and `F`'s `Complex` parameter meets `n` there in the comprehension's body at `Int`.
+
+lemma F(a : Complex, z : Complex):
+  given 1: z in {y in Complex: a = 1}
+  prove: z = z
+  proof:
+    2. z = z by eq_refl
+
+lemma F_at_int(n : Int, z : Complex):
+  given 1: z in {y in Complex: n = 1}
+  prove: z = z
+  proof:
+    2. z = z by F(1, a = n, z = z)

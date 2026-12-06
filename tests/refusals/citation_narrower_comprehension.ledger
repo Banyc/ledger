@@ -1,0 +1,10 @@
+# A narrowed argument is read at the declared sort in every relation it fills, and a comprehension's
+# body inside a term is one: `K`'s parameter is `Complex`, and `n` reaches `a = 1` inside the set at
+# `Int`, so the emitted step writes `n = (1 : ℤ)` where the citation leaves `(↑n : ℂ) = 1`.
+
+axiom K(a : Complex, x : Complex): x in {y in Complex: a = 1}
+
+lemma K_at_int(n : Int, x : Complex):
+  prove: x in {y in Complex: n = 1}
+  proof:
+    1. x in {y in Complex: n = 1} by K(a = n, x = x)

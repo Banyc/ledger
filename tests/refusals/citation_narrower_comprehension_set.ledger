@@ -1,0 +1,10 @@
+# The same rule for the set a binder ranges over: `L`'s parameter is `Complex`, the step writes it
+# at `Complex` in its body and at `Int` in the comprehension the binder reads, so the step and the
+# cited conclusion are two Lean types.
+
+axiom L(a : Complex, c : Complex): all y in {z in Complex: a = 1}: y + c = c + y && a + c = c + a
+
+lemma L_at_int(n : Int, c : Complex):
+  prove: all y in {z in Complex: n = 1}: y + c = c + y && n + c = c + n
+  proof:
+    1. all y in {z in Complex: n = 1}: y + c = c + y && n + c = c + n by L(a = n, c = c)

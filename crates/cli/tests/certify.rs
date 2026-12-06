@@ -1226,6 +1226,9 @@ fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
         "citation_narrower_premise",
         "citation_narrower_disjunction",
         "citation_narrower_premise_disjunction",
+        "citation_narrower_comprehension",
+        "citation_narrower_comprehension_set",
+        "citation_narrower_comprehension_premise",
     ] {
         let file = harness::tree(&format!("refusals/{name}.ledger"));
         let (code, text) = run(&["check", &file]);
@@ -1234,6 +1237,64 @@ fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
         assert_eq!(code, 1, "{name}: {text}");
         assert!(refused_by_lean(&text), "{name} is refused by Lean: {text}");
     }
+}
+
+/// A narrowed argument the step writes only inside a comprehension fills no atom sort: `in` reads its
+/// left operand at the element sort, `=` its operands at the comparison's, and `n` sits in neither.
+/// `check` takes both citations and Lean reads both emitted calls.
+#[test]
+fn a_narrower_argument_that_reaches_only_a_comprehension_fills_no_atom_sort() {
+    let scratch = Scratch::new("narrower-comprehension-only");
+    let file = scratch.write(
+        "inside.ledger",
+        concat!(
+            "axiom K(a : Rat, x : Int, r : Rat): x in {y in Z: a + r = 1}\n",
+            "\n",
+            "lemma K_at_int(n : Int, x : Int, r : Rat):\n",
+            "  prove: x in {y in Z: n + r = 1}\n",
+            "  proof:\n",
+            "    1. x in {y in Z: n + r = 1} by K(a = n, x = x, r = r)\n",
+            "\n",
+            "symbol card : Set Complex -> Int\n",
+            "\n",
+            "axiom L(a : Complex, c : Complex): card({y in Complex: a = c}) = 0\n",
+            "\n",
+            "lemma L_at_int(n : Int, c : Complex):\n",
+            "  prove: card({y in Complex: n = c}) = 0\n",
+            "  proof:\n",
+            "    1. card({y in Complex: n = c}) = 0 by L(a = n, c = c)\n",
+        ),
+    );
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", &path]);
+    assert_eq!(code, 0, "{text}");
+    let out = scratch.join("out");
+    let (code, text) = run(&["certify", "--emit-lean", &out.display().to_string(), &path]);
+    assert_eq!(code, 0, "{text}");
+    let emitted = std::fs::read_to_string(out.join("inside.lean")).expect("the emitted module");
+    let membership = "x ∈ {y ∈ (Set.univ : Set ℤ) | ((↑n : ℚ) + r) = (1 : ℚ)}";
+    let comparison = "card {y ∈ (Set.univ : Set ℂ) | (↑n : ℂ) = c} = (0 : ℤ)";
+    for (theorem, statement) in [
+        ("theorem K_at_int (n : ℤ) (x : ℤ) (r : ℚ) : ", membership),
+        ("theorem L_at_int (n : ℤ) (c : ℂ) : ", comparison),
+    ] {
+        assert!(
+            emitted.contains(&format!("{theorem}{statement}")),
+            "{emitted}"
+        );
+        assert!(
+            emitted.contains(&format!("have h1 : {statement} := by")),
+            "{emitted}"
+        );
+    }
+    assert!(
+        emitted.contains("exact K (a := (↑n : ℚ)) (x := x) (r := r)"),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("exact L (a := (↑n : ℂ)) (c := c)"),
+        "{emitted}"
+    );
 }
 
 /// A scratch copy of the library with `extra` appended to its root, so a lemma that cites the image

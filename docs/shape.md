@@ -92,8 +92,14 @@ declared sort, since `certify` reads the argument as the coercion to that sort �
 parameter, `Rat` at a `Complex` — and the cited conclusion and the premises it passes then land
 there: `Int` at a `Rat` parameter is `(↑n : ℚ)`, so a step at `Int` is refused, so is a premise at
 `Int` that the argument fills, and so is a disjunction whose other side writes it at `Int`. A
-formula that does not name the argument reads nothing of it, and one that names it only outside a
-relation is refused, as `certify` refuses that shape too.
+comprehension's body is one of those relations wherever the term holding it sits, an atom's operand
+or the set a binder ranges over; an atom's own sort is an operand's, so it is read only where the
+argument occurs in the operand outside every comprehension it holds, and a membership reads its left
+operand alone. A formula that does not name the argument reads
+nothing of it, and one that names it only outside a relation is refused, as `certify` refuses that
+shape too. A literal argument is counted at every relation and at every atom sort, so one that lands
+only inside a comprehension is refused where Lean reads the emitted call: no name says where a
+literal sits, and that refusal is the safe direction.
 `Product_one` declares
 `a : Int, b : Int`, so a `Q` citation of its
 `a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` is refused, and that statement is false
