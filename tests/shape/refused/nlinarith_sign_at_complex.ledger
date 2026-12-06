@@ -1,7 +1,7 @@
 # `nlinarith` reads `Complex` for the product law and not for a sign: `mul_pos` and its three
-# mirrors are stated at a linearly ordered ring, so a sign step there has no certificate. Two zero
-# factors multiply to a zero, which is a sign of zero, and the gate refuses the shape rather than
-# writing a lemma `Complex` has no instance for.
+# mirrors are stated at a linearly ordered ring, and the gate refuses every step the fragment reads as
+# a product of stated signs. Two zero factors read as a sign of zero, whose derivation spends
+# `mul_eq_zero` and not `mul_pos`: the refusal is the shape gate's, not a lemma `Complex` lacks.
 
 lemma A_sign_at_complex(x : Complex, y : Complex):
   given 1: x = 0

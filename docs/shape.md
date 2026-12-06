@@ -744,7 +744,8 @@ midpoint, and `std/rational/ring.ledger` the instance `Ring_on(Rat, Rat_add, Rat
 ring's zero and one are written `q - q` and `q - q + 1/1` at a parameter `q : Real`; the axioms hold
 at that term for every `q`, so nothing is weakened. `Complex` has closed terms and needs no
 parameter: its zero is `0/1 i`, the rational zero written before `i`, and its one is `i - i + 1/1`,
-because every literal at `Complex` is imaginary. One cancellation serves all four:
+which is `0 + 1` because a literal at `Complex` is imaginary, so a bare `1/1` is a `Rat` term that no
+element position takes and `i - i` is what pins the sort. One cancellation serves all four:
 `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul)`, at `(Rat, Rat_add, Rat_mul)`, at
 `(Real, Real_add, Real_mul)` and at `(Complex, Complex_add, Complex_mul)`. What the fourth instance
 spends is `Complex_zero_product`'s step, which is `nlinarith`'s: the product law holds at `Complex`

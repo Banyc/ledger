@@ -1,9 +1,9 @@
 # `Ring_on(Complex, Complex_add, Complex_mul, 0/1 i, i - i + 1/1)`, `IntegralDomain_on` at the same
 # pair, and `Complex_cancel`, built as `std/real/ring.ledger` builds `Real`'s: the triples, the
 # comprehension's two directions, and every axiom a lemma over them. `Complex` has closed terms, so
-# neither the zero nor the unit is a parameter: the zero is `0/1 i`, the rational zero written before
-# `i`, which is a zero factor and so the zero of the ring, and the unit is `i - i + 1/1`, because
-# every literal at `Complex` is imaginary — `i`, and `a i` — so no one of them denotes one.
+# neither the zero nor the unit is a parameter: the zero is `0/1 i`, a zero factor and so the zero of
+# the ring, and the unit is `i - i + 1/1` — `0 + 1` — because a literal at `Complex` is imaginary
+# (`i`, `a i`), so a bare `1/1` is a `Rat` term no element position takes, and `i - i` pins the sort.
 # `Complex_zero_product`'s step is `nlinarith`'s, and the product law is the one shape it reads here:
 # the law needs no order, and a sign does, which is why no `<` reaches this file.
 use crate::algebra::group::Is_op;
