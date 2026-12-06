@@ -205,6 +205,14 @@ unconditional equation would make it `cons(a, nil)`. The same guard bounds the l
 a non-positive count read `nil`. `repeat` is `List.replicate k.toNat a` in the pin, and the emitted
 term is that `List` recursion.
 
+`product` folds an integer sequence, so it is a function of its sequence and names no count: the law
+`product_equal` of §2.4 carries `xs = ys` to `product(xs) = product(ys)`. It is a rule and not a
+rewrite, because `eq_subst` replaces every occurrence of the equal term — the subject
+`product(xs) = product(xs)` becomes `product(ys) = product(ys)` — and never the one-sided
+replacement the conclusion states. `gfold_equal` is not the same authority: it reads a `gfold` at a
+named carrier, which `product` is not. The two laws are all `product` reads, and neither implies the
+other.
+
 `gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
 the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
 produced. The step is a rule and not a reduction, because the value at a `cons` is *chosen* from the
@@ -312,6 +320,7 @@ no rule was added with it.
 | `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
 | `repeat_nonpos` | `!(0 < k)` | `repeat(a, k) = nil` |
 | `product_repeat_succ` | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| `product_equal` | `xs = ys` | `product(xs) = product(ys)` |
 | `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
 | `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
@@ -390,6 +399,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
 | `repeat_nonpos` | the count `k` the equation repeats and the premise `!(0 < k)` | `repeat(a, k)` is `nil` at every count at most zero, which is the reduction's own fact at a literal count; a positive count opens a copy and is not `nil`, so the negation is the whole of the hypothesis |
+| `product_equal` | the two products of the equation and the premise as an equality of the two sequences | the product is a function of its sequence, so two terms of one integer sequence that are one value fold to one value; the rule reads no count, so it identifies no two products an equality of their sequences does not give, and the same length is not the same sequence |
 | `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
 | `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
@@ -450,7 +460,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 45.
+declaration kind and not a rule, so the rule count stays 46.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies

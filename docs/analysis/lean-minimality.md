@@ -136,12 +136,31 @@ is not a term this language has; it is the enumeration gap of this section.
 `List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) ∧ List.prod xs = List.prod ys`, so a ledger `def`
 would need a former for `map` and one for `Int.natAbs`, and `Seq` has neither.
 
-### Derived (3) — removable after either of the two above
+### Derived (3) — attempted: the corollaries stop at one `Min`/`Max` law
 
 `Gcd_exponents`, `Lcm_exponents` (min/max of valuations at an irreducible) and
 `Exponent_formula` (the counts are the valuations). Each is a repackaging of the
 factorization layer; `Perm` and `Count` are ledger definitions now, so what they still
 need is the uniqueness `FTA_uniqueness` states.
+
+`Gcd_exponents` was attempted by the direct route, and it stops at its first `Min`
+step. `Valuation(p, a, e1)` gives `Divides(Pow(p, e1), a)` by `and_elim_l`, and the
+step after it does not close: `Divides(Pow(p, Min(e1, e2)), a)` needs
+`Divides(Pow(p, Min(e1, e2)), Pow(p, e1))`, which needs
+`Min(e1, e2) < e1 || Min(e1, e2) = e1`. Nothing concludes it: `Min` is a `symbol`,
+so `arith` decides nothing about it — `Min(x, y) < x || Min(x, y) = x` and
+`Min(1, 2) = 1` are both refused — and no ledger lemma mentions `Min` outside the
+two pinned statements. `Lcm_exponents` stops at the same step with the mirror law,
+`Max(e1, e2) < e2 || Max(e1, e2) = e2`. Those laws state what the symbols mean, so
+each is a `source: lean:` pin of its own: the corollaries stay pinned and no
+`Min`/`Max` law was added.
+
+The other half of the conversion is now a ledger proof. `Pow(a, k) = 1` at
+`k <= 0` was unreachable while no rule carried a sequence equality into
+`product`; the rule `product_equal` does, and `Pow_nonpos_at` in
+`std/int/valuation.ledger` is `repeat_nonpos` and `product_equal`. Behind the
+`Min` law the route then needs `Divides(Pow(p, j), Pow(p, i))` at `j < i`, which
+`std/` does not hold: that is a proof to write, not a term the language lacks.
 
 ### Attempted and blocked (12) — with the exact obstruction
 
@@ -162,7 +181,7 @@ ledger could not write.
 | `Perm_preserves` | `some c in Z: Count(xs, p, c)` has no derivation at a value `p`: a count is an enumeration of a comprehension, and only `Card_of`'s own conjunct supplies one |
 | `Perm_product` | needs `Exponent_formula` as a ledger proof, which needs `FTA_uniqueness`, which needs prime factorisation: counts reach a product only through the finite-support formula |
 | `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` and `FTA_uniqueness` a Lean theorem about it; restating either over a ledger multiplicity equality unlinks the pin and needs prime-factorisation uniqueness in ledger |
-| `Exponent_formula`, `Gcd_exponents`, `Lcm_exponents` (3) | derived from the `Perm`/`FTA_uniqueness` layer above, so blocked transitively |
+| `Exponent_formula`, `Gcd_exponents`, `Lcm_exponents` (3) | the corollaries are attempted and stop at `Min(e1, e2) < e1 || Min(e1, e2) = e1` (`Max`, mirrored), a `symbol`'s law and so a pin of its own; behind it they need `Divides(Pow(p, j), Pow(p, i))` at `j < i`, which `std/` does not hold; `Exponent_formula` needs the uniqueness above |
 
 ## 3. The irreducible core
 
@@ -193,14 +212,17 @@ The 6 `from:` definitions (`Min`, `Max`, `PowSeq`, `Image`,
    `PowSeq` still needs an index-reading former, which is the same obstruction as
    `Card_remove`.
 4. **Re-derive** `Exponent_formula`, `Gcd_exponents`, `Lcm_exponents` — removes
-   3 more.
+   3 more. The corollaries now stop at one `Min`/`Max` law (§2.2), which costs the
+   pin it removes; `Exponent_formula` waits on step 2.
 5. Done, in part: the three guarded `nth` rules (`nth_cons_succ`,
    `nth_append_left`, `nth_append_right`) retire `Nth_succ`, the four guarded
    `repeat` rules (`repeat_succ`, `repeat_length`, `repeat_nth`,
    `product_repeat_succ`) over the former `repeat(a, k)` retire `Pow_zero`,
-   `Pow_succ` and `Pow`'s `from:` clause, and the guarded `repeat_nonpos` states the
-   reduction at a literal count at a symbolic one. `All_irreducible_cons` needs the
-   zero law; an image/enumeration former retires `Image_*` and `Classes_card_of`.
+   `Pow_succ` and `Pow`'s `from:` clause, `repeat_nonpos` states the reduction at a
+   literal count at a symbolic one, and the congruence `product_equal` carries
+   `xs = ys` into `product(xs) = product(ys)`, which is what makes `Pow(a, k) = 1`
+   at `k <= 0` provable. `All_irreducible_cons` needs the zero law; an
+   image/enumeration former retires `Image_*` and `Classes_card_of`.
 
 The pins stand at 16. After step 4 they fall to 13, and the remaining Lean surface is
 one definition layer (`PowSeq`, `Image`, `Class_seq`), the one guarded zero law, the

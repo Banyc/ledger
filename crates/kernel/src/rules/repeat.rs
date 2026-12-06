@@ -1,10 +1,10 @@
-//! The guarded `repeat` laws: the equations the reducer does not reach at a symbolic count, each
-//! carrying the premise that makes it true. Without it the successor reads a `cons` off
-//! `repeat(a, 0)`, the length counts `-1` positions in `nil`, and the read names a missing entry.
+//! The guarded `repeat` laws and the `product` laws: each states an equation the reducer cannot reach
+//! at a symbolic count or a symbolic sequence, with the premise that makes it true. Without the
+//! premise the successor reads a `cons` off `repeat(a, 0)` and the length counts `-1` positions.
 
 use ast::{Atom, Formula, Rule, SortName, Term};
 
-use super::Facts;
+use super::{Facts, same};
 use crate::subst::{Fresh, substitute};
 
 /// The refusal that names the equation a rule reduces.
@@ -235,4 +235,48 @@ pub fn product_repeat_succ(facts: &Facts<'_>, statement: &Formula) -> Result<(),
     let count = product(statement)?;
     let premise = facts.reference(0)?;
     nonnegative(Rule::ProductRepeatSucc, premise, &count)
+}
+
+/// `xs = ys` yields `product(xs) = product(ys)`: the fold is a function of its sequence, so two
+/// sequences that are one value fold to one value, and no other equality reaches it. It reads no
+/// count, so it identifies no two products the sequences do not, and no fold of another carrier.
+pub fn product_equal(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let refused = || {
+        format!(
+            "product_equal concludes `product(xs) = product(ys)` from `xs = ys`, and this line \
+             concludes `{statement}`"
+        )
+    };
+    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+        return Err(refused());
+    };
+    if !matches!(left, Term::Product(_)) && !matches!(right, Term::Product(_)) {
+        return Err(refused());
+    }
+    let premise = facts.reference(0)?;
+    let Formula::Atom(Atom::Eq(first, second)) = premise else {
+        return Err(format!(
+            "product_equal needs an equality of sequences, and this line cites `{premise}`"
+        ));
+    };
+    for (from, to) in [(first, second), (second, first)] {
+        let wanted = Formula::Atom(Atom::Eq(
+            Term::Product(from.clone().boxed()),
+            Term::Product(to.clone().boxed()),
+        ));
+        if same(
+            facts,
+            &wanted,
+            statement,
+            "the two products of one sequence",
+        )
+        .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "product_equal reads an equality of the products' sequences, and this line cites \
+         `{premise}`"
+    ))
 }

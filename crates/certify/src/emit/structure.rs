@@ -1005,6 +1005,10 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &repeat::product_repeat_succ(&head, &count, &held))
             }
+            Rule::ProductEqual => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &repeat::product_equal(&held))
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))

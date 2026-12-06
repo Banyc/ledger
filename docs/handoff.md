@@ -20,7 +20,7 @@ verdict. `origin/main` is one train behind, so nothing unreviewed is published.
 | one cancellation at `Complex` | **in `main`, unreviewed** |
 | parameter sorts explicit | 366 of 577 declarations; 211 left at `?n` |
 
-Counts: 24 `source: lean:` theorems, 6 `from: lean:` definitions, 45 rules,
+Counts: 16 `source: lean:` theorems, 6 `from: lean:` definitions, 46 rules,
 5 primitives, 5 sort rows. `docs/analysis/lean-minimality.md` records the reason
 each surviving pin survives.
 

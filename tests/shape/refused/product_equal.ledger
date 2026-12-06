@@ -1,0 +1,10 @@
+# `product_equal` reads one equality of the sequences, and it is the whole of the law: the product is
+# a function of its sequence, so two sequences of one length keep two products. At
+# `xs = cons(2, nil)` and `ys = cons(3, nil)` the premise holds at length `1` and the conclusion
+# states `2 = 3`.
+
+lemma Two_products_of_one_length(xs : Seq Int, ys : Seq Int):
+  given 1: length(xs) = length(ys)
+  prove: product(xs) = product(ys)
+  proof:
+    2. product(xs) = product(ys) by product_equal(1)

@@ -202,6 +202,15 @@ lemma The_fold_of_one_more_copy(a : Int, k : Int):
   proof:
     2. product(repeat(a, k + 1)) = a * product(repeat(a, k)) by product_repeat_succ(1)
 
+# The product is a function of its sequence: two terms of one integer sequence that are one value
+# fold to one value, which is the law that carries a `repeat` into a `product` at a count at most
+# zero.
+lemma One_product_of_one_sequence(xs : Seq Int, ys : Seq Int):
+  given 1: xs = ys
+  prove: product(xs) = product(ys)
+  proof:
+    2. product(xs) = product(ys) by product_equal(1)
+
 # The guarded fold. Its step states the triple the fold's value at a `cons` forms with the fold at
 # the tail, and only where the carrier holds that product; `gfold_equal` states that the fold reads
 # its sequence alone, which is the law a count at most zero needs. Both are stated over the unfolded

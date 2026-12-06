@@ -165,6 +165,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RepeatNth => repeat::repeat_nth(facts, statement),
         Rule::RepeatNonpos => repeat::repeat_nonpos(facts, statement),
         Rule::ProductRepeatSucc => repeat::product_repeat_succ(facts, statement),
+        Rule::ProductEqual => repeat::product_equal(facts, statement),
         Rule::GfoldCons => fold::gfold_cons(facts, statement),
         Rule::GfoldEqual => fold::gfold_equal(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
