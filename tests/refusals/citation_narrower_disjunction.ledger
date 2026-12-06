@@ -1,6 +1,6 @@
 # A narrowed argument is read at the declared sort in every relation it fills, not only the first:
-# `H`'s parameter is `Complex`, and the `Int` argument `n` sits at `n + z = z + n` at `Complex` and
-# at `n + 0 = n` at `Int` in the emitted step, so Lean refuses a goal `H` cannot prove there.
+# `H`'s parameter is `Complex`, and `n` reaches it at `Complex` in `n + z = z + n` and at `Int` in
+# `n + 0 = n`, so the `exact` Lean reads has a `Complex` second disjunct and the step an `Int` one.
 
 axiom H(a : Complex, z : Complex): a + z = z + a || a + 0 = a
 
