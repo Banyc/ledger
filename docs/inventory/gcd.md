@@ -84,7 +84,7 @@ primitive list do not move.
 
 ## Queue
 
-- One item: dispatch, then the review pass, then the marks and `main`.
+- One item.
 
 ## Not in this inventory
 

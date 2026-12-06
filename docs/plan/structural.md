@@ -30,7 +30,7 @@ consequences and composes them.** It is not a type theory, and it does not make 
 - The laws are **`imported` lemmas** or `from:`-backed predicates/operations. No new axiom kind:
   `imported lemma Assoc: prove: all a in Group: ... source: lean:...` is a law, and the audit names
   it. A law proved in ledger would be a structural proof; that is not this plan.
-- `check` treats an opaque sort as an atom: the 32 rule ids are unchanged, `z_in` widening its
+- `check` treats an opaque sort as an atom: no rule id changes, `z_in` widening its
   statement and no rule added, and a file with no `opaque` declaration parses, checks and prints
   exactly as today. `certify` emits the Lean type and the constants a `from:` names.
 - An `opaque`, `symbol`, `predicate` or `imported` declaration is trusted by its kind, wherever it

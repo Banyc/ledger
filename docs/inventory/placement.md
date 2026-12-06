@@ -24,7 +24,6 @@ declarations are cited, so they are data in `assumptions/`, never code.
 ## Queue
 
 - Q1, Q2, Q3 in parallel: the three file sets are disjoint.
-- One review pass at the tip afterwards.
 
 ## Not in this inventory
 
@@ -33,6 +32,4 @@ declarations are cited, so they are data in `assumptions/`, never code.
 ## Status
 
 - Q1, Q2, Q3 landed: `assumptions/` is a crate tree, the audit counts by system with `--audit=full`, and `gen` emits `lean/` plus the `mod` wiring and checks the tree it emits.
-- Found in review and fixed: `structure`'s reachability walk swallowed `read_dir` errors, so a directory it could not read made it print a clean tree and exit 0; the system token had two spellings; two docs claimed a structural refusal leaves nothing on disk when it leaves the written tree.
-- Found and fixed by the master: `next/tree` was forked from `next/lean` before this inventory's commit, so `main` was not an ancestor of the train and forwarding would have dropped it. Rebased; 12 commits, no conflict.
 - Not a defect, checked: the audit cannot under-report — the summary count and `--audit=full`'s list come from one map, and a `source:` with no `:` still counts and still prints.

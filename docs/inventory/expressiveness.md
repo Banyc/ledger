@@ -13,8 +13,7 @@ Plan: `docs/plan/expressiveness.md`.
 
 ## Status
 
-- E2 landed: `std/set/relation.ledger`, 46 checked, and `power_set_in`/`power_set_out`, taking
-  the rule count to 35.
+- E2 landed: `std/set/relation.ledger`, 46 checked, with `power_set_in` and `power_set_out`.
 - Found in review and fixed: both power-set emitters wrote `Set.mem_powerset_iff.mpr` and `.mp`,
   names Lean does not have, so `certify std/main.ledger` refused five steps of
   `std/set/relation.ledger`. `Set.mem_powerset_iff` takes its two sets explicitly, so the emitters
