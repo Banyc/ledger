@@ -454,7 +454,8 @@ proof of that statement and nothing else. An axiom is a claim `ledger` makes on 
 an import is one it attributes, so the two are different kinds and the audit keeps their ids apart.
 A `source: lean:` clause names a Lean declaration, so it is emitted as `theorem Name: <statement> :=
 by exact <constant>` and its module is imported; a clause naming another system names no Lean term
-and stays an `axiom`.
+and stays an `axiom`, and so does a `lean:` clause whose module the `--lean-root` package holds no
+`.olean` for, since the module an `exact` reads is the artefact that package built.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier, import and
 `axiom` those files declare, since a list that stops at the enum would leave out the kinds a file
 adds. A `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or

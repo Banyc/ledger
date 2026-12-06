@@ -14,7 +14,7 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
-    SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
+    Citation, SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
     quantifiers, repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
@@ -142,17 +142,19 @@ impl Signatures {
     }
 }
 
-/// What one emitted file reads besides its declarations: the `.ledger` source its markers name, and
-/// the Lean name each imported name is spelled by.
+/// What one emitted file reads besides its declarations: the `.ledger` source its markers name, the
+/// Lean name each imported name is spelled by, and the declaration each of its `source: lean:`
+/// clauses cites.
 #[derive(Clone, Copy)]
 pub(super) struct File<'a> {
     pub path: &'a Path,
     pub lines: &'a SourceLines,
     pub named: &'a BTreeMap<ast::Name, String>,
+    pub citations: &'a BTreeMap<ast::Name, Citation>,
 }
 
-/// A lemma's Lean declaration: a theorem for a proof or a `lean:` import, an axiom for a statement
-/// attributed to another system or assumed outright.
+/// A lemma's Lean declaration: a theorem for a proof, a theorem for a `lean:` import the Lean tree
+/// holds, an axiom for a statement attributed elsewhere or assumed outright.
 pub(super) fn lemma_text(
     env: &mut Env,
     sorts: &mut Sorts,
@@ -303,14 +305,14 @@ fn lemma_text_of(
         (LemmaBody::Axiom, _) => {
             format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name)
         }
-        // A `lean:` clause names the declaration it proves; another system names no Lean term.
-        (LemmaBody::Import(source), _) if source.system == "lean" => format!(
-            "{marker}theorem {}{header}: {conclusion} := by\n  exact {}\n\n",
-            lemma.name, source.identifier
-        ),
-        (LemmaBody::Import(_), _) => {
-            format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name)
-        }
+        // A held module names the declaration this clause proves; no other clause names a Lean term.
+        (LemmaBody::Import(_), _) => match file.citations.get(&lemma.name) {
+            Some(citation) => format!(
+                "{marker}theorem {}{header}: {conclusion} := by\n  exact {}\n\n",
+                lemma.name, citation.constant
+            ),
+            None => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
+        },
         (_, Some(_)) => format!(
             "{marker}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
             lemma.name

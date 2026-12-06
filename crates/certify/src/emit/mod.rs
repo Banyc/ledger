@@ -69,21 +69,32 @@ impl Resolution {
                 "`from: {source}` names no module, so no artefact resolves it"
             ));
         }
-        if let Some(root) = root {
-            let build = root.join(crate::lean::ARTEFACTS);
-            let olean = build.join(module.replace('.', "/")).with_extension("olean");
-            if !olean.is_file() {
-                return Err(format!(
-                    "`from: {source}` names module {module}, and {} has not built it",
-                    build.display()
-                ));
-            }
+        if let Some(root) = root
+            && !olean(root, module).is_file()
+        {
+            return Err(format!(
+                "`from: {source}` names module {module}, and {} has not built it",
+                artefacts(root).display()
+            ));
         }
         Ok(Resolution {
             module: module.to_owned(),
             constant: source.identifier.clone(),
         })
     }
+}
+
+/// The build directory a root's Lean modules stand in, under the package's own root.
+fn artefacts(root: &Path) -> PathBuf {
+    root.join(crate::lean::ARTEFACTS)
+}
+
+/// The `.olean` a module is read from: the artefact the root that builds it writes, and the one path
+/// a `from:` clause and a `source: lean:` clause resolve through.
+fn olean(root: &Path, module: &str) -> PathBuf {
+    artefacts(root)
+        .join(module.replace('.', "/"))
+        .with_extension("olean")
 }
 
 /// The `from:` clauses a file's declarations carry, resolved, by name.
@@ -111,6 +122,65 @@ fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
         }
     }
     Ok(found)
+}
+
+/// A `source: lean:` clause the Lean tree holds: the module its declaration is read from, and the
+/// identifier the emitted `exact` spells.
+pub(super) struct Citation {
+    module: Option<String>,
+    pub(super) constant: String,
+}
+
+/// The `source: lean:` clauses a file's lemmas cite, by lemma: a clause whose module the root has not
+/// built names no declaration the Lean tree holds, so it cites none and its statement keeps the axiom
+/// another system's attribution writes; with no root, the identifier is read as it stands.
+fn citations(read: &Read, root: Option<&Path>) -> BTreeMap<Name, Citation> {
+    let mut found = BTreeMap::new();
+    for declaration in &read.declarations {
+        let Decl::Lemma(lemma) = declaration else {
+            continue;
+        };
+        let Some(source) = lemma.body.source() else {
+            continue;
+        };
+        if source.system != "lean" {
+            continue;
+        }
+        let module = source
+            .identifier
+            .rsplit_once('.')
+            .map(|(module, _)| module)
+            .filter(|module| !module.is_empty());
+        if let (Some(module), Some(root)) = (module, root)
+            && !olean(root, module).is_file()
+        {
+            continue;
+        }
+        found.insert(
+            lemma.name.clone(),
+            Citation {
+                module: module.map(ToOwned::to_owned),
+                constant: source.identifier.clone(),
+            },
+        );
+    }
+    found
+}
+
+/// What a file reads from Lean: the constants its `from:` clauses abbreviate, and the declarations
+/// its `source: lean:` clauses cite.
+struct References {
+    backings: Backings,
+    citations: BTreeMap<Name, Citation>,
+}
+
+impl References {
+    fn read(read: &Read, root: Option<&Path>) -> Result<References, Failure> {
+        Ok(References {
+            backings: backings(read, root)?,
+            citations: citations(read, root),
+        })
+    }
 }
 
 /// One file of a read tree: where it is, what it says, and the source lines its declarations open
@@ -316,9 +386,9 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 .iter()
                 .filter_map(|entry| written.get(&entry.module))
                 .collect();
-            let backings = backings(read, request.lean_root)?;
-            let imports = imports(&rooted, &module, path, read, &backings);
-            let (text, own) = module_text(read, &lean, &imports, &used, imported, &backings)?;
+            let references = References::read(read, request.lean_root)?;
+            let imports = imports(&rooted, &module, path, read, &references);
+            let (text, own) = module_text(read, &lean, &imports, &used, imported, &references)?;
             written.insert(module, own);
             texts.push((target, text));
         }
@@ -349,15 +419,15 @@ fn write(target: &Path, text: &str) -> Result<(), Failure> {
         .map_err(|error| Failure::Unreadable(format!("{}: {error}", target.display())))
 }
 
-/// The imports a module's file writes: the prelude, the module of every `mod` it declares, the
-/// module every `use` line names as a Lean name, the module of every `from:` clause, and the module
-/// every `source: lean:` clause names, so the `exact` a clause emits is a name the file can read.
+/// The imports a module's file writes: the prelude, the module of every `mod` it declares, the module
+/// every `use` line names as a Lean name, the module of every `from:` clause, and the module of every
+/// `source: lean:` clause the root has built, so the file can read every name it spells.
 fn imports(
     rooted: &Rooted,
     module: &modules::Module,
     path: &str,
     read: &Read,
-    backings: &Backings,
+    references: &References,
 ) -> Vec<String> {
     let mut imports = vec![format!("import {PRELUDE_MODULE}")];
     for declaration in &read.declarations {
@@ -374,21 +444,17 @@ fn imports(
             imports.push(format!("import {}", rooted.lean(&resolved.module)));
         }
     }
-    for resolution in backings.values() {
+    for resolution in references.backings.values() {
         imports.push(format!("import {}", resolution.module));
     }
     for declaration in &read.declarations {
         let Decl::Lemma(lemma) = declaration else {
             continue;
         };
-        let Some(source) = lemma.body.source() else {
-            continue;
-        };
-        if source.system != "lean" {
-            continue;
-        }
-        if let Some((module, _)) = source.identifier.rsplit_once('.')
-            && !module.is_empty()
+        if let Some(module) = references
+            .citations
+            .get(&lemma.name)
+            .and_then(|citation| citation.module.as_deref())
         {
             imports.push(format!("import {module}"));
         }
@@ -607,7 +673,7 @@ fn module_text(
     imports: &[String],
     used: &[Used],
     imported: Vec<&Signatures>,
-    backings: &Backings,
+    references: &References,
 ) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
     let mut sorts = Sorts::default();
@@ -661,20 +727,27 @@ fn module_text(
                     path: &read.path,
                     lines: &read.lines,
                     named: &named,
+                    citations: &references.citations,
                 },
                 &mut signatures,
             ),
-            Decl::Symbol(symbol) => {
-                symbol_text(&mut sorts, symbol, read, backings.get(&symbol.name))
-            }
-            Decl::Predicate(predicate) => {
-                predicate_declaration(&mut sorts, predicate, read, backings.get(&predicate.name))
-            }
+            Decl::Symbol(symbol) => symbol_text(
+                &mut sorts,
+                symbol,
+                read,
+                references.backings.get(&symbol.name),
+            ),
+            Decl::Predicate(predicate) => predicate_declaration(
+                &mut sorts,
+                predicate,
+                read,
+                references.backings.get(&predicate.name),
+            ),
             Decl::Opaque(opaque) => Ok(declaration_text(
                 read,
                 &opaque.name,
                 "Type",
-                backings.get(&opaque.name),
+                references.backings.get(&opaque.name),
             )),
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
         };
@@ -875,10 +948,12 @@ mod tests {
     fn traced(lemma: &Lemma) -> String {
         let lines = SourceLines::default();
         let named = BTreeMap::new();
+        let citations = BTreeMap::new();
         let file = structure::File {
             path: Path::new("tests/machinery/sequences.ledger"),
             lines: &lines,
             named: &named,
+            citations: &citations,
         };
         let mut env = Env::default();
         let sequence = || SortName::Seq(Box::new(SortName::Int));

@@ -673,6 +673,50 @@ fn an_import_is_the_theorem_the_source_names() {
     assert!(!text.contains("axiom Perm_refl"), "{text}");
 }
 
+/// A `source: lean:` clause whose module the root has not built names no declaration the Lean tree
+/// holds, so the file writes its statement as an axiom and imports nothing for it: only a module the
+/// root has built gives the `exact` a term, which is `Test.Seq` beside it here and not `New.Endgame`.
+#[test]
+fn a_citation_the_root_has_not_built_stays_an_axiom() {
+    let scratch = Scratch::new("unbuilt-citation");
+    let root = scratch.join("root");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Test")).expect("a build directory");
+    std::fs::write(root.join(".lake/build/lib/lean/Test/Seq.olean"), b"").expect("a built module");
+    let file = scratch.write(
+        "std/trusted/cited.ledger",
+        concat!(
+            "predicate Short\n",
+            "\n",
+            "lemma Read_in_the_root:\n",
+            "  prove: Short\n",
+            "  source: lean:Test.Seq.Perm_refl\n",
+            "\n",
+            "lemma Absent_from_the_root:\n",
+            "  prove: Short\n",
+            "  source: lean:New.Endgame.short_forms\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: Some(&root),
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect("the citations emit");
+    let text = read(&out.join("cited.lean"));
+    assert!(text.contains("import Test.Seq"), "{text}");
+    assert!(!text.contains("import New.Endgame"), "{text}");
+    assert!(
+        text.contains("theorem Read_in_the_root: Short := by\n  exact Test.Seq.Perm_refl"),
+        "{text}"
+    );
+    assert!(text.contains("axiom Absent_from_the_root: Short"), "{text}");
+    assert!(!text.contains("New.Endgame.short_forms"), "{text}");
+}
+
 /// A clause naming another system names no Lean term, so its statement stays an attributed axiom:
 /// a `paper:` attribution is a claim this tree neither proves nor reads a Lean proof of.
 #[test]
