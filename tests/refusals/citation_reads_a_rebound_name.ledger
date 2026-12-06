@@ -1,0 +1,17 @@
+# The step's binder takes the parameter `k`, and the block then cites premise 1, which is about the
+# parameter: the citation cannot mean the bound `k`, so `nth_append_left` reads a bound the step never
+# stated, and the lemma concludes a false equation — at `xs = [7]`, `ys = [9]` the two sides are 9 and
+# 0. Lean refuses the emitted proof (`exact h1` has type `k✝ ∈ ...` where `k ∈ ...` is expected). The
+# premise is written unfolded, so this file needs no `def Range`.
+
+lemma At_length(xs : Seq Int, ys : Seq Int, k : Int):
+  given 1: k in {j in Z: (0 < j || 0 = j) && j < length(xs)}
+  given 2: length(xs) in Z
+  prove: nth(append(xs, ys), length(xs)) = nth(xs, length(xs))
+  proof:
+    3. all k in Z: nth(append(xs, ys), k) = nth(xs, k) by all_intro
+      4. k in Z by intro
+      5. k in {j in Z: (0 < j || 0 = j) && j < length(xs)} by hypothesis(1)
+      6. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(5)
+      end
+    7. nth(append(xs, ys), length(xs)) = nth(xs, length(xs)) by all_elim(3, 2) [length(xs)]

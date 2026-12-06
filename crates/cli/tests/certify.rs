@@ -1313,6 +1313,21 @@ fn a_narrower_argument_that_reaches_only_a_comprehension_fills_no_atom_sort() {
     );
 }
 
+/// A step whose binder takes the name a premise it cites is about reads another variable there: the
+/// kernel refuses the citation, and the emitter writes the premise under a shadowing `intro`, so Lean
+/// reports the same step.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_citation_that_reads_a_rebound_name_is_refused_by_lean_too() {
+    let name = "citation_reads_a_rebound_name";
+    let file = harness::tree(&format!("refusals/{name}.ledger"));
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 1, "{name} is the kernel's to refuse: {text}");
+    let (code, text) = run(&["certify", &file]);
+    assert_eq!(code, 1, "{name}: {text}");
+    assert!(refused_by_lean(&text), "{name} is refused by Lean: {text}");
+}
+
 /// A scratch copy of the library with `extra` appended to its root, so a lemma that cites the image
 /// laws is certified in the tree that declares them.
 fn image_tree(name: &str, extra: &str) -> PathBuf {

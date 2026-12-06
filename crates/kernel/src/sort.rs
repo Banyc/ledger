@@ -282,6 +282,20 @@ impl Scope {
     pub fn names(&self) -> BTreeSet<Name> {
         self.bindings.iter().map(|(name, _)| name.clone()).collect()
     }
+
+    /// How many bindings the scope holds: the depth a statement stated in it records, so a citation can
+    /// tell a name it still reads from one a block has taken since.
+    pub fn depth(&self) -> usize {
+        self.bindings.len()
+    }
+
+    /// The depth at which `name` was bound last, or `None` when the scope binds it nowhere.
+    pub fn bound_at(&self, name: &str) -> Option<usize> {
+        self.bindings
+            .iter()
+            .rposition(|(bound, _)| bound == name)
+            .map(|at| at + 1)
+    }
 }
 
 #[cfg(test)]

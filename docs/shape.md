@@ -1004,6 +1004,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a carrier's name claimed as a binder, parameter, or witness | `<name> is a declared carrier, and cannot also be bound` |
 | a binder repeating a name a `given:` or `prove:` line binds | `<name> is in scope, and cannot also be bound` |
 | a binder repeating a name an enclosing binder took | `<name> is bound by \`<binding>\`, and cannot also be bound` |
+| a citation of a fact whose free name a block has bound since | `step <n> states \`<formula>\`, and the block that cites it binds <name> again` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |

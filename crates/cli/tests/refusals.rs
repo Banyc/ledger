@@ -202,6 +202,11 @@ fn each_refusal_names_its_reason() {
             "k is in scope, and cannot also be bound",
         ),
         (
+            "citation_reads_a_rebound_name",
+            "step 1 states `k in {j in Z: (0 < j || 0 = j) && j < length(xs)}`, and the block that \
+             cites it binds k again",
+        ),
+        (
             "nth_succ_unguarded",
             "the proof ends at `nth(xs, k) = nth(xs, k)`, and the lemma states `nth(cons(x, xs), k + \
              1) = nth(xs, k)`",
