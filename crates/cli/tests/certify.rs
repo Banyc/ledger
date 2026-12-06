@@ -1245,6 +1245,10 @@ fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
         "citation_narrower_comprehension",
         "citation_narrower_comprehension_set",
         "citation_narrower_comprehension_premise",
+        "citation_narrower_not",
+        "citation_narrower_implication",
+        "citation_narrower_term",
+        "citation_wider_parameter",
     ] {
         let file = harness::tree(&format!("refusals/{name}.ledger"));
         let (code, text) = run(&["check", &file]);
@@ -1311,6 +1315,17 @@ fn a_narrower_argument_that_reaches_only_a_comprehension_fills_no_atom_sort() {
         emitted.contains("exact L (a := (↑n : ℂ)) (c := c)"),
         "{emitted}"
     );
+}
+
+/// The narrowed argument the rule accepts: `tests/machinery/narrowed_argument.ledger` holds the
+/// shapes where every relation the argument fills is at the declared sort, which the fast suite
+/// checks and Lean reads here.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_narrowed_argument_whose_relations_are_at_the_declared_sort_certifies() {
+    let file = harness::tree("machinery/narrowed_argument.ledger");
+    let (code, text) = run(&["certify", &file]);
+    assert_eq!(code, 0, "{text}");
 }
 
 /// A step whose binder takes the name a premise it cites is about reads another variable there: the
