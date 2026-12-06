@@ -579,9 +579,9 @@ some index, and distinct indices reading distinct elements; `Card(S, A, n)` is
 `some xs in S: Card_of(A, xs, n)`. `S` is the sequence sort the caller names — `Card(Seq Int, A, n)`
 for a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets — because a `def` has one sort,
 and generic `nth` is what lets the second sort read its elements. `Card_classes(n)` is
-`Card(Seq (Set Int), Classes(n), n)` for `0 < n`, read from `Classes_card_of`, a pin theorem over
-`Class_seq`; it is the literal `|Z/nZ| = n` stated rather than assumed. There is no `card` term, no
-new sort, and no axiom.
+`Card(Seq (Set Int), Classes(n), n)` for `0 < n`, read from `Classes_card_of`, a ledger proof over
+`Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
+There is no `card` term, no new sort, and no axiom.
 
 The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition`,
 `Card_subsets` and `Card_remove`, together with `Image_length`/`Image_nth` for the image

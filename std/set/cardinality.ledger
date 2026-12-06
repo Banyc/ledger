@@ -7,7 +7,11 @@
 use crate::int::gcd::Divides;
 use crate::int::modular::Congruent;
 use crate::int::modular::Class;
+use crate::int::modular::Class_eq_congruent;
+use crate::int::modular::Class_has_range_rep;
+use crate::int::modular::Congruent_class_eq;
 use crate::int::modular::Range;
+use crate::int::modular::Range_classes_distinct;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 
@@ -116,13 +120,68 @@ lemma Card_nothing:
 # its cardinality is `Card(Seq (Set Int), Classes(n), n)`.
 def Classes(n : Int) = {C in power_set(Z): some a in Z: C = Class(a, n)}
 
-# The representatives `[Class(0, n), …, Class(n-1, n)]`: no ledger term writes a sequence of length a
-# symbolic `n`, so Lean's `List.ofFn` defines it and the pin proves it carries `Card_of`.
-symbol Class_seq : Int -> Seq (Set Int) from: lean:Test.Seq.Class_seq
+# The representatives `[Class(0, n), …, Class(n-1, n)]`, one entry per index below `n`: the
+# index-body former writes it, and its two laws are what a proof reads it by.
+def Class_seq(n : Int) = of_fn(n, j, Class(j, n))
 
 lemma Classes_card_of:
   prove: all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n)
-  source: lean:Test.Seq.Classes_card_of
+  proof:
+    1. all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n) by all_intro
+      2. n in Z by intro
+      3. 0 < n => Card_of(Classes(n), Class_seq(n), n) by imply_intro
+        4. 0 < n by suppose
+        5. 0 < n || 0 = n by or_intro_l(4)
+        6. length(Class_seq(n)) = n by of_fn_length(5)
+        7. all k in Range(n): nth(Class_seq(n), k) in Classes(n) by all_intro
+          8. k in Range(n) by intro
+          9. nth(Class_seq(n), k) in power_set(Z) by z_in
+          10. nth(Class_seq(n), k) = Class(k, n) by of_fn_nth(8)
+          11. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(8)
+          12. k in Z by and_elim_l(11)
+          13. some a in Z: nth(Class_seq(n), k) = Class(a, n) by some_intro(12, 10) [k]
+          14. nth(Class_seq(n), k) in Classes(n) by comprehend_in(9, 13)
+          end
+        15. all x in Classes(n): some k in Range(n): nth(Class_seq(n), k) = x by all_intro
+          16. x in Classes(n) by intro
+          17. x in power_set(Z) && some a in Z: x = Class(a, n) by comprehend_out(16)
+          18. x in power_set(Z) by and_elim_l(17)
+          19. some a in Z: x = Class(a, n) by and_elim_r(17)
+          20. some k in Range(n): nth(Class_seq(n), k) = x by some_elim(19)
+            21. a in Z && x = Class(a, n) by witness(19)
+            22. x = Class(a, n) by and_elim_r(21)
+            23. some r in Range(n): Congruent(a, r, n) by Class_has_range_rep(4, a = a)
+            24. some k in Range(n): nth(Class_seq(n), k) = x by some_elim(23)
+              25. r in Range(n) && Congruent(a, r, n) by witness(23)
+              26. r in Range(n) by and_elim_l(25)
+              27. Congruent(a, r, n) by and_elim_r(25)
+              28. Class(a, n) = Class(r, n) by Congruent_class_eq(27, a = a, b = r, n = n)
+              29. x = Class(r, n) by eq_subst(28, 22)
+              30. nth(Class_seq(n), r) = Class(r, n) by of_fn_nth(26)
+              31. nth(Class_seq(n), r) = x by eq_subst(29, 30)
+              32. some k in Range(n): nth(Class_seq(n), k) = x by some_intro(26, 31) [r]
+              end
+            end
+          end
+        33. all k in Range(n): all j in Range(n): nth(Class_seq(n), k) = nth(Class_seq(n), j) => k = j by all_intro
+          34. k in Range(n) by intro
+          35. all j in Range(n): nth(Class_seq(n), k) = nth(Class_seq(n), j) => k = j by all_intro
+            36. j in Range(n) by intro
+            37. nth(Class_seq(n), k) = nth(Class_seq(n), j) => k = j by imply_intro
+              38. nth(Class_seq(n), k) = nth(Class_seq(n), j) by suppose
+              39. nth(Class_seq(n), k) = Class(k, n) by of_fn_nth(34)
+              40. nth(Class_seq(n), j) = Class(j, n) by of_fn_nth(36)
+              41. Class(k, n) = nth(Class_seq(n), j) by eq_subst(39, 38)
+              42. Class(k, n) = Class(j, n) by eq_subst(40, 41)
+              43. k = j by Range_classes_distinct(l = j, 4, 34, 36, 42)
+              end
+            end
+          end
+        44. length(Class_seq(n)) = n && (all k in Range(n): nth(Class_seq(n), k) in Classes(n)) by and_intro(6, 7)
+        45. (length(Class_seq(n)) = n && (all k in Range(n): nth(Class_seq(n), k) in Classes(n))) && (all x in Classes(n): some k in Range(n): nth(Class_seq(n), k) = x) by and_intro(44, 15)
+        46. ((length(Class_seq(n)) = n && (all k in Range(n): nth(Class_seq(n), k) in Classes(n))) && (all x in Classes(n): some k in Range(n): nth(Class_seq(n), k) = x)) && (all k in Range(n): all j in Range(n): nth(Class_seq(n), k) = nth(Class_seq(n), j) => k = j) by and_intro(45, 33)
+        end
+      end
 
 lemma Card_classes(n : Int):
   given 1: 0 < n
