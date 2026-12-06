@@ -55,7 +55,7 @@ accepts what Lean refuses:
 | --- | --- |
 | a citation never binds the callee's declared parameter sorts | `docs/inventory/sorts.md` §"A citation does not bind the callee's sort"; a second-sort citation of an `Int` lemma checks and Lean refuses |
 | a binder shadowing a parameter or an outer binder is not refused | `docs/inventory/surface-gaps.md`; `check` proves a false `all k` statement, Lean refuses it |
-| `ring` with cited facts at `Complex` emits `linarith`, which has no `Complex` instance | `docs/inventory/surface-gaps.md`; one line in the emitter's tactic choice |
+| `ring` with cited facts at `Complex` emits `nlinarith`, which has no `Complex` instance | `docs/inventory/surface-gaps.md` §"Kernel and emitter"; one line in the emitter's tactic choice |
 | `nil` at an unsolved element sort emits bare `[]`; `nth` at `Seq Any` has no `Inhabited` | `docs/inventory/surface-gaps.md` |
 
 Each is a kernel or emitter change with its own train. The first is the sharpest:

@@ -25,7 +25,8 @@ a missing reduction rather than by a missing proof.
 
 Five primitives, four of which decide and one of which is the order axiom: `arith` (`Int`),
 `rat_arith` (`Rat`, `Complex`), `ring` (`Int`, `Rat`, `Real`, `Complex` — equalities everywhere,
-inequalities where the sort is ordered), `nlinarith` (`Int`, `Rat`, `Real` — the one primitive whose
+inequalities where the sort is ordered), `nlinarith` (`Int`, `Rat`, `Real`, `Complex` — the one
+primitive whose
 authority is the certificate `certify` writes for Lean, not an algorithm of the kernel), and
 `well_ordering`. One scalar and one constraint operator are shared by the three solvers
 (`crates/kernel/src/linear.rs`); `nlinarith` runs no solver. `Primitive::sorts` is the only place a

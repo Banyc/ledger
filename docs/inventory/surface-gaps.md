@@ -15,23 +15,7 @@ language-wide. Measured at `main` when the entry was written.
 | unused cited premise | `nth_append_left(1, 2)` accepts a premise the step never reads | a weaker statement than the line claims |
 | a numeral inside a predicate argument | `Excluded_middle(P = x = 0/1, x = x)` at `x : Real` checks and emits `fun x => x = ((0 : ℚ) / 1)`, so `certify` refuses the step: `Application type mismatch: The argument x has type ℝ but is expected to have type ℚ`; `P = 0 < x` emits `fun x => (0 : ℤ) < x` | the lambda's binder carries no sort, so a numeral in the argument keeps its own row instead of the hole's; `std/real/ring.ledger:493`'s split spends `Eq_or_not` at the zero term for this reason |
 | a `def` binder matching a parameter | `Op_total` binds `some z`, and a `z : Real` parameter makes the unfold freshen it, so the step that writes it is refused: `the instance is ... some z?0 in Real ..., and the step says ... some z ...`; `z?0` is not spellable | no lemma consumes `Op_total` under a parameter named `z`: `std/real/ring.ledger` spends `q`, and `std/algebra/ring_basic.ledger:618` names its witness `j` |
-
-## No primitive decides the zero-product law over `Complex`
-
-Measured before `ring` widened (it now reads every number sort, so the identity is
-no longer refused):
-
-```
-rat_arith: rat_arith does not decide `a * (b + c) = (a * b) + (a * c)` from 0 premise(s)
-```
-
-`ring` decides polynomial identities and linear constraints over the four number
-sorts, and `nlinarith` the zero-product and sign fragment over the three ordered
-ones: `x * y = 0 => x = 0 || y = 0` at `Rat` (`std/rational/ring.ledger:480`) and at
-`Real` (`std/real/ring.ledger:481`), and `0 < a && 0 < b => 0 < a * b` at `Real`,
-are decided. `Complex` is where the fragment stops — `nlinarith reads Int, Rat, Real,
-and a * b is a Complex` — so `Complex` reaches neither `IntegralDomain_on` nor a
-field instance.
+| `ring` at `Complex` with a cited fact | a linear constraint from premises checks at `Complex` — `x + x = y + y` from `x = y` — and the emitter writes the bare `nlinarith`, which `ℂ` has no instance for | `check` accepts what Lean refuses; no `std/` step meets it, because every `ring` step at `Complex` cites nothing and emits `ring` |
 
 ## Symbols with no laws
 
@@ -47,8 +31,6 @@ is why the exponent corollaries cannot be converted for less than they cost.
 - `crates/parse/tests/keywords.rs` says "a constant added to a row is no name here
   without a second list", but `parse::lexeme::KEYWORDS` still lists the five words
   by hand, so a new row's word must be added there.
-- `docs/shape.md` §4 lists the root's modules as nine names and not `std/real`, and its prose
-  names `std/rational/ring.ledger`'s instance and not `std/real/ring.ledger`'s.
 - `docs/shape.md` §8's refusal table has no row for the two refusals that keep a closed real
   numeral out of a statement: `given 1: Ring_on(Real, Real_add, Real_mul, 0/1, 1/1)` is refused
   `Rat is not Real` (a value position), and `given 1: Is_op(Real_add, 0/1, q, q)` is refused

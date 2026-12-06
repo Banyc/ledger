@@ -65,7 +65,7 @@ formulas it can be asked about:
 | `arith` | one `Int`, linear, one variable | a second variable, a product of two variables |
 | `rat_arith` | one `Rat`, or two `Rat` coordinates of a `Complex`, equations | products of variables; `<` is not a formula over `Complex` |
 | `ring` | polynomials over one `Int`, each monomial an unknown | integrality across two variables, a quotient, a term a product does not normalize to |
-| `nlinarith` | a factor of a product equal to zero, and a product whose sign its factors fix, at one `Int`, `Rat` or `Real` | a case split, a quotient, a nonlinear fact outside those two shapes |
+| `nlinarith` | a factor of a product equal to zero at one `Int`, `Rat`, `Real` or `Complex`, and a product whose sign its factors fix at one of the three ordered sorts | a case split, a quotient, a nonlinear fact outside those two shapes |
 | `well_ordering` | `Set Int` | `Set Rat`, `Set Real`, `Set (Set Int)` |
 
 `Real` is an ordered arithmetic sort for stating, with no completeness axiom and no division: a

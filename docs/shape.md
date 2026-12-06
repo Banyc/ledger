@@ -662,7 +662,7 @@ analysed, and a citation cannot launder a proof that was never accepted.
 ## 4. The library
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
-`std/rational`, `std/real`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and
+`std/rational`, `std/complex`, `std/real`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and
 `std/mathlib`; one test checks the root and every file (`crates/cli/tests/tree.rs`,
 `the_library_tree_checks`).
 `std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
