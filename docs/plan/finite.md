@@ -108,7 +108,7 @@ theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
 Each ledger lemma carries `source: lean:Test.Seq.<Name>`, and `certify` emits
 `theorem Name: <statement> := by exact Test.Seq.Name`, so the emitted statement is
 the pin theorem's own type and no `axiom` remains. The only new inference rule is
-`seq_induction`, the twenty-eighth of the 49 in `Rule::ALL`. The sequence laws of
+`seq_induction`, the twenty-eighth of the 51 in `Rule::ALL`. The sequence laws of
 `std/`'s base are ledger proofs: `Perm_refl`, `Perm_symm`, `Perm_trans` and
 `Perm_eq` in `std/seq/perm.ledger`, and `Nth_succ` and `All_irreducible_cons` from
 the guarded `nth` rules. `Perm_cons`, `Perm_split`, `Perm_preserves` and
@@ -195,9 +195,9 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is one of the 49 rules in `Rule::ALL`; it is a rule, not an axiom.
-- `std/` declares no `axiom`. The pinned sequence base is the 13 `source: lean:`
-  theorems and the 5 `from:` names of
+- `seq_induction` is one of the 51 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `std/` declares no `axiom`. The pinned sequence base is the 12 `source: lean:`
+  theorems and the 4 `from:` names of
   `docs/analysis/lean-minimality.md` §2.2, `Test.Seq.Perm_sign` and
   `Test.Seq.FTA_uniqueness` among them; `well_ordering` is
   the only axiom of the built-in primitive table.

@@ -141,8 +141,8 @@ needs the index set of a `Count` under one constructor:
 
 ### 2.3 Enumeration — what the index-body former retires
 
-`Classes_card_of`, over the `Class_seq` symbol, and the `from:` clause that named
-it.
+`Classes_card_of` and `Class_seq`, which was a `symbol` with a `from:` clause and
+is now a `def` over the index-body former.
 
 `Card(Seq (Set Int), Classes(n), n)` needs an enumeration of length the symbolic
 `n` whose entries are the `n` classes. `repeat(a, n)` reaches that length but repeats

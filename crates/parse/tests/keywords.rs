@@ -52,6 +52,27 @@ fn a_term_spelling_is_not_a_name() {
     }
 }
 
+/// A term former's word is a keyword too, in the term it writes and in the binding it takes: a
+/// `def` or a parameter named after one would be a name the grammar reads as a former, and
+/// `of_fn(1, j, 3)` would silently be the former and not the file's own three-argument name.
+#[test]
+fn a_former_spelling_is_not_a_name() {
+    for word in ["repeat", "gfold", "powers", "of_fn"] {
+        for source in [
+            format!("def {word} = 0\n"),
+            format!(
+                "lemma L({word} : Int):\n  prove: {word} = {word}\n  proof:\n    1. {word} = {word} by eq_refl\n"
+            ),
+        ] {
+            let error = parse::parse_file(&source).expect_err("a former's word is not a name");
+            assert!(
+                format!("{error:?}").contains("a declaration was expected"),
+                "{source:?}: {error:?}"
+            );
+        }
+    }
+}
+
 /// `example` is a declaration word, so no declaration binds it as a name.
 #[test]
 fn an_example_word_is_not_a_name() {
