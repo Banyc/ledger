@@ -8,7 +8,8 @@ use ast::{
 
 use crate::block::{self, Expectation, Frame, Opened};
 use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, well_sorted,
+    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
+    well_sorted,
 };
 use crate::rules;
 use crate::schedule::{self, Order};
@@ -427,11 +428,16 @@ impl Checker {
 
     /// The term unfolded, sort-checked, its `nth` defaults written, and reduced, as `elaborate`.
     fn elaborate_term(&mut self, term: &Term, scope: &Scope) -> Result<Term, String> {
+        Ok(self.elaborated_term(term, scope)?.0)
+    }
+
+    /// The same term, with the sort the elaboration resolved for it.
+    fn elaborated_term(&mut self, term: &Term, scope: &Scope) -> Result<(Term, Sort), String> {
         let shallow = self.env.normalize_term_shallow(term)?;
         let mut recorded = Recorded::default();
-        sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
+        let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
         let written = default_term(&shallow, &mut self.sorts, &recorded)?;
-        self.env.normalize_term(&written)
+        Ok((self.env.normalize_term(&written)?, sort))
     }
 
     fn replay(
@@ -1014,6 +1020,9 @@ impl Checker {
             .map_err(refused)
     }
 
+    /// Whether the citation proves the step: a value parameter's declared sort is the argument's to
+    /// meet in `Sorts::unify` or be refused, a narrower number needs no binding (`Sorts::at_most`),
+    /// a parameter that declares none keeps the caller's term's sort, and `same` decides the formulas.
     fn cite(
         &mut self,
         lemma: &str,
@@ -1057,7 +1066,21 @@ impl Checker {
                 (value, _) => value.clone(),
             };
             match (param, value) {
-                (ast::Param::Value { name, .. }, ast::Value::Term(term)) => {
+                (ast::Param::Value { name, sort }, ast::Value::Term(term)) => {
+                    if let Some(declared) = sort {
+                        let declared = sort_of_name(declared);
+                        let (_, found) =
+                            self.elaborated_term(&term, &frame.scope).map_err(refused)?;
+                        let found = self.sorts.find(&found);
+                        if !found.at_most(&declared) {
+                            self.sorts.unify(&declared, &found).map_err(|_| {
+                                refused(format!(
+                                    "{lemma}'s parameter {name} is declared {declared}, and the \
+                                     argument is {found}"
+                                ))
+                            })?;
+                        }
+                    }
                     values.push((name.as_str(), Instantiation::Value(term)));
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {

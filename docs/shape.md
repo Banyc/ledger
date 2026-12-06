@@ -84,15 +84,18 @@ changes no later line's index.
 One fact, one sort per proof. A lemma has one declaration, at the sort its elaboration resolved: `+`
 and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)` and
 `Product_pos(a : Int, b : Int)` settle on the same statement about `Z` and `certify` writes
-`(a : ℤ)` for both. A citation is not checked against that declaration: it substitutes the caller's
-terms into the callee's statement, and a formula carries no sort, so `check` compares the two
-formulas and accepts a citation at any sort the caller's terms have, while `certify` types the call
-and Lean refuses one. So a second-sort citation is `check`'s and never Lean's, of every lemma and not
-of an unannotated one: `Product_one`'s `a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` is
-false over `Q` at `a = 2`, `b = 1/2`, and `check` takes a `Q` citation of it. A proof reaches only
-the sorts its primitives read, which is why no sign fact is written at `Complex`: `<` refuses it.
-`crates/cli/tests/generic.rs` cites the five sign and `Abs` facts at `Int`, `Rat` and `Real`, and
-pins what `certify` writes for them: the declaration at `Int`, and the untyped call Lean refuses.
+`(a : ℤ)` for both. A citation binds what the callee declares: each value parameter's sort is
+unified with the sort the substituted argument elaborates to, and a pair that does not unify is
+refused with the parameter and both sorts named. A narrower number needs no binding, since it is the
+coercion `certify` writes and the embedding the rest of the elaboration reads: `Int` at a `Rat`
+parameter, `Rat` at a `Complex`. `Product_one` declares `a : Int, b : Int`, so a `Q` citation of its
+`a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` is refused, and that statement is false
+over `Q` at `a = 2`, `b = 1/2`. Lean refuses the emitted call the same way, so `check` says it
+first. A parameter that declares no sort still binds nothing, and the formula comparison alone
+decides the step: `crates/cli/tests/generic.rs` cites the five sign and `Abs` facts, which declare
+none, at `Int`, `Rat` and `Real`, and pins what `certify` writes for them: the declaration at `Int`,
+and the untyped call Lean refuses. A proof reaches only the sorts its primitives read, which is why
+no sign fact is written at `Complex`: `<` refuses it.
 
 A predicate parameter is one function at one sort in the emitted Lean, so a lemma that applies one
 at two sorts is a shape `check` resolves and `certify` refuses (`crates/certify/src/translate.rs`);

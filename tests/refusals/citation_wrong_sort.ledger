@@ -1,0 +1,20 @@
+# A citation binds the callee's declared parameter sorts: `Product_one`'s parameters are `Int`, so a
+# `Rat` argument for one is refused with both sorts named. The statement is the `Int` one that is
+# false over `Q` at `a = 2`, `b = 1/2`, which is why a `Q` citation of it may not check, and an
+# `axiom` states it without the proof that its `Int` reading would need.
+
+axiom Product_one_at_int(a : Int, b : Int):
+  a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)
+
+lemma Product_one(a : Int, b : Int):
+  given 1: a * b = 1
+  prove: (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)
+  proof:
+    2. a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1) by Product_one_at_int(a = a, b = b)
+    3. (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1) by modus_ponens(2, 1)
+
+lemma Product_one_at_rat(a : Rat, b : Rat):
+  given 1: a * b = 1
+  prove: (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)
+  proof:
+    2. (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1) by Product_one(1, a = a, b = b)

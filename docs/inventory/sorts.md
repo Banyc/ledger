@@ -52,14 +52,13 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S2, S3, S4 after S1, in parallel: their files are disjoint from each other.
 - S5 and S6 are found by S2 and S3 and land after them; S6 follows S5 because both write `kernel/src/env.rs`.
 
-## A citation does not bind the callee's sort
+## A citation binds the callee's declared parameter sorts
 
-- Found by the review pass on the sort-generic lemma train, and pre-existing: a citation substitutes the caller's terms into the callee's statement and compares the two formulas, which carry no sort, so `check` accepts a citation at whatever sort the caller's terms have.
-- `lemma Product_one_at_rat(a : Rat, b : Rat)` proving `(a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` from `a * b = 1` by `Product_one(1, a = a, b = b)` checks: `1 checked, 0 refused`, `backend: check`, and the statement is false over `Q` at `a = 2`, `b = 1/2`.
-- `main` takes it too, so no conversion in that train caused it and no annotation prevents it: `Product_pos(a : Int, b : Int)` cited at `Rat` checks as `Product_pos(a, b)` does.
-- `certify` refuses every such citation, because it types the call the emitter writes: the callee is one declaration at `Int` and the argument is a `Rat`, so Lean reports an application type mismatch at the ledger line.
-- Nothing is released on it — `check` is the pre-filter and `certify` the authority — but a `check`-only tree reads a statement Lean would not accept at that sort, which is why the split between `Int`-only and sort-free lemmas is a convention about the facts and not a rule the checker enforces.
-- The fix is a citation that unifies the callee's declared parameter sorts with the substituted terms' sorts, or refuses; it is a language change in `crates/kernel` and its own train.
+- `Checker::cite` substitutes the caller's arguments into the callee's `given`/`prove`, elaborates both in the caller's scope, and compares the formulas with `same`; a formula carries no sort, so the comparison alone binds nothing about the callee's own sorts.
+- Each value parameter that declares a sort is unified with the sort the substituted argument elaborates to, by the one `Sorts::unify` (`crates/kernel/src/check.rs`), and a pair that does not unify is refused with the callee, the parameter and both sorts: `Product_one's parameter a is declared Int, and the argument is Rat`. `tests/refusals/citation_wrong_sort.ledger` and `crates/cli/tests/refusals.rs` pin it.
+- A narrower number needs no binding: `Int` at a `Rat` parameter, `Rat` at a `Complex`, is the coercion the emitter writes and the embedding `=`, `<`, `+`, `*` and `-` read anyway, so `Sorts::at_most` decides it before `unify` sees it.
+- The statement the guard exists for is `Product_one(a : Int, b : Int)`'s, which is false over `Q` at `a = 2`, `b = 1/2`: `Product_one(1, a = a, b = b)` at `a, b : Rat` is that citation, and it is refused. `certify` refuses the emitted call too — `The argument a has type ℚ but is expected to have type ℤ` — so the two halves now say the same thing about it, `check` first.
+- One residual: a callee that declares no parameter sort still binds nothing, so a citation of it at another sort checks. `std/int/order.ledger`'s `Product_pos` and `Product_neg` and `std/int/absolute.ledger`'s `Abs` facts declare none, and `crates/cli/tests/generic.rs` cites them at `Int`, `Rat` and `Real`, where `certify` writes the `Int` declaration and the call at `Q` that Lean refuses.
 
 ## Explicit parameter sorts
 

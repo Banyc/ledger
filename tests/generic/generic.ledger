@@ -1,7 +1,7 @@
-# The five sign and `Abs` facts, each cited at `Int` and at a second ordered number sort. `check`
-# takes every citation, because a citation substitutes terms and compares formulas that carry no
-# sort; `certify` writes each callee's one declaration at the sort its proof resolved, which is
-# `Int`, so Lean refuses the second-sort call. `crates/cli/tests/generic.rs` installs this file as
+# The five sign and `Abs` facts, each cited at `Int` and at a second ordered number sort. The facts
+# declare no parameter sorts, so a citation of one binds nothing and `check` takes it; `certify`
+# writes each callee's one declaration at the sort its proof resolved, which is `Int`, so Lean
+# refuses the second-sort call. `crates/cli/tests/generic.rs` installs this file as
 # `std/generic.ledger` in a copy of the library and pins both halves.
 use crate::int::absolute::Abs;
 use crate::int::absolute::Abs_neg;

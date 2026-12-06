@@ -103,6 +103,10 @@ fn each_refusal_names_its_reason() {
         ),
         ("wrong_kind", "a has the wrong kind"),
         (
+            "citation_wrong_sort",
+            "Product_one's parameter a is declared Int, and the argument is Rat",
+        ),
+        (
             "citation_conclusion",
             "the lemma's conclusion is `a = a`, and the step says `a = b`",
         ),

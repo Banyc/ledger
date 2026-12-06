@@ -1,6 +1,6 @@
-//! A citation at a second sort: `check` takes one, because it substitutes terms and compares
-//! formulas that carry no sort; `certify` writes the callee's declaration at its proof's sort, so
-//! Lean refuses the call. `docs/inventory/sorts.md` has the gap.
+//! A citation at a second sort: the five sign and `Abs` facts declare no parameter sorts, so a
+//! citation of one binds nothing and `check` takes the caller's sort, while `certify` writes the
+//! `Int` declaration and Lean refuses the call. `docs/shape.md` §2 has the rule and the residual.
 
 mod harness;
 
@@ -30,8 +30,8 @@ fn installed(scratch: &Scratch) -> PathBuf {
 }
 
 /// `check` takes every one of the seventeen citations, and the audit resolves each caller at the
-/// sort the caller declares. The callee's own sort is not what the citation is checked at, so these
-/// lines hold whether or not a converted lemma writes its parameters' sorts.
+/// sort the caller declares. The callee declares no parameter sorts, so these lines hold whatever
+/// sort a converted lemma writes its parameters at.
 #[test]
 fn a_second_sort_citation_is_checks() {
     let scratch = Scratch::new("generic");

@@ -48,19 +48,19 @@ workspace, delete the bookmark.
 ## 3. The gap that matters most
 
 `check` is a pre-filter and `certify` the authority, and the two still disagree in
-four recorded places. Three are soundness holes in the pre-filter, i.e. `check`
+three recorded places. Two are soundness holes in the pre-filter, i.e. `check`
 accepts what Lean refuses:
 
 | gap | where |
 | --- | --- |
-| a citation never binds the callee's declared parameter sorts | `docs/inventory/sorts.md` §"A citation does not bind the callee's sort"; a second-sort citation of an `Int` lemma checks and Lean refuses |
 | a binder shadowing a parameter or an outer binder is not refused | `docs/inventory/surface-gaps.md`; `check` proves a false `all k` statement, Lean refuses it |
 | `ring` with cited facts at `Complex` emits `nlinarith`, which has no `Complex` instance | `docs/inventory/surface-gaps.md` §"Kernel and emitter"; one line in the emitter's tactic choice |
 | `nil` at an unsolved element sort emits bare `[]`; `nth` at `Seq Any` has no `Inhabited` | `docs/inventory/surface-gaps.md` |
 
-Each is a kernel or emitter change with its own train. The first is the sharpest:
-it is why "one proof serves every numeric sort" is true in `check` and false in
-`certify` — the emitter writes one declaration at the sort the proof resolved.
+A citation now binds the callee's declared parameter sorts, which closed the sharpest
+of them; a callee that declares none still binds nothing, and that residual is in
+`docs/inventory/sorts.md` §"A citation binds the callee's declared parameter sorts".
+The remaining three are kernel or emitter changes with their own trains.
 
 ## 4. Optional: the remaining pins
 
