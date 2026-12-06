@@ -334,6 +334,27 @@ struct Nesting<'a> {
     frame: &'a kernel::block::Frame,
 }
 
+/// The equation a `nth` law concludes, and the refusal that names the law's shape: the left side's
+/// list and index, which the law reads, and the right side.
+struct Concluded {
+    number: u32,
+    rule: Rule,
+    shape: &'static str,
+    statement: String,
+    list: Term,
+    index: Term,
+    right: Term,
+}
+
+impl Concluded {
+    fn refused(&self) -> String {
+        format!(
+            "{} concludes `{}`, and step {} states `{}`",
+            self.rule, self.shape, self.number, self.statement
+        )
+    }
+}
+
 /// The walk that writes a lemma's steps in the replay's order.
 struct Walk<'a> {
     env: &'a mut Env,
@@ -1263,24 +1284,16 @@ impl Walk<'_> {
 
     /// The head, the tail and the index of `nth(cons(t, xs), k + 1) = nth(xs, k)`.
     fn cons_succ(&self, number: u32) -> Result<(Term, Term, Term), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "nth_cons_succ concludes `nth(cons(t, xs), k + 1) = nth(xs, k)`, and step {number} \
-                 states `{statement}`"
-            )
+        let read = self.concluded(
+            number,
+            Rule::NthConsSucc,
+            "nth(cons(t, xs), k + 1) = nth(xs, k)",
+        )?;
+        let Term::Cons(head, tail) = &read.list else {
+            return Err(read.refused());
         };
-        let Formula::Atom(Atom::Eq(left, _)) = statement else {
-            return Err(refused());
-        };
-        let Term::Nth(list, index) = left else {
-            return Err(refused());
-        };
-        let Term::Cons(head, tail) = &**list else {
-            return Err(refused());
-        };
-        let Term::Add(inner, _) = &**index else {
-            return Err(refused());
+        let Term::Add(inner, _) = &read.index else {
+            return Err(read.refused());
         };
         Ok(((**head).clone(), (**tail).clone(), (**inner).clone()))
     }
@@ -1288,24 +1301,12 @@ impl Walk<'_> {
     /// The statement `nth(cons(t, xs), k) = t` the zero law concludes: a list that is not a `cons`
     /// has no head to read, and a right side that is not the head states another equation.
     fn cons_zero(&self, number: u32) -> Result<(), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "nth_cons_zero concludes `nth(cons(t, xs), k) = t`, and step {number} states \
-                 `{statement}`"
-            )
+        let read = self.concluded(number, Rule::NthConsZero, "nth(cons(t, xs), k) = t")?;
+        let Term::Cons(head, _) = &read.list else {
+            return Err(read.refused());
         };
-        let Formula::Atom(Atom::Eq(left, right)) = statement else {
-            return Err(refused());
-        };
-        let Term::Nth(list, _) = left else {
-            return Err(refused());
-        };
-        let Term::Cons(head, _) = &**list else {
-            return Err(refused());
-        };
-        if right != &**head {
-            return Err(refused());
+        if read.right != **head {
+            return Err(read.refused());
         }
         Ok(())
     }
@@ -1314,24 +1315,13 @@ impl Walk<'_> {
     /// `nth` index for the left law, and the second summand for the right law, whose index is that
     /// summand added to the first length.
     fn appended(&self, number: u32, rule: Rule) -> Result<(Term, Term, Term), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "{rule} concludes `nth(append(xs, ys), ...)`, and step {number} states `{statement}`"
-            )
+        let read = self.concluded(number, rule, "nth(append(xs, ys), ...)")?;
+        let Term::Append(first, second) = &read.list else {
+            return Err(read.refused());
         };
-        let Formula::Atom(Atom::Eq(left, _)) = statement else {
-            return Err(refused());
-        };
-        let Term::Nth(list, index) = left else {
-            return Err(refused());
-        };
-        let Term::Append(first, second) = &**list else {
-            return Err(refused());
-        };
-        let index = match (rule, &**index) {
+        let index = match (rule, &read.index) {
             (Rule::NthAppendRight, Term::Add(_, summand)) => (**summand).clone(),
-            _ => (**index).clone(),
+            _ => read.index.clone(),
         };
         Ok(((**first).clone(), (**second).clone(), index))
     }
@@ -1471,23 +1461,33 @@ impl Walk<'_> {
 
     /// The index of `nth(repeat(a, j), i) = a`.
     fn read_index(&self, number: u32) -> Result<Term, String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "repeat_nth concludes `nth(repeat(a, j), i) = a`, and step {number} states \
-                 `{statement}`"
-            )
+        let read = self.concluded(number, Rule::RepeatNth, "nth(repeat(a, j), i) = a")?;
+        let Term::Repeat(..) = &read.list else {
+            return Err(read.refused());
         };
-        let Formula::Atom(Atom::Eq(left, _)) = statement else {
+        Ok(read.index)
+    }
+
+    /// The equation a `nth` law concludes, read once for every law that concludes one.
+    fn concluded(&self, number: u32, rule: Rule, shape: &'static str) -> Result<Concluded, String> {
+        let statement = self.statement(number)?;
+        let refused =
+            || format!("{rule} concludes `{shape}`, and step {number} states `{statement}`");
+        let Formula::Atom(Atom::Eq(left, right)) = statement else {
             return Err(refused());
         };
         let Term::Nth(list, index) = left else {
             return Err(refused());
         };
-        let Term::Repeat(..) = &**list else {
-            return Err(refused());
-        };
-        Ok((**index).clone())
+        Ok(Concluded {
+            number,
+            rule,
+            shape,
+            statement: statement.to_string(),
+            list: (**list).clone(),
+            index: (**index).clone(),
+            right: right.clone(),
+        })
     }
 
     fn statement(&self, number: u32) -> Result<&Formula, String> {

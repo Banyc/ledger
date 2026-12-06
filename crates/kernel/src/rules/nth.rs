@@ -20,22 +20,38 @@ struct Indexed {
     index: Term,
 }
 
-/// The two sides of the equation the rule reduces, with the sequence and index they name. Every shape
+/// The equation a law concludes, `nth(list, index) = right`, as the elaboration wrote it. Every shape
 /// the law does not state is refused here, so what the rule accepts is exactly what it concludes.
+struct Concluded<'a> {
+    list: &'a Term,
+    index: &'a Term,
+    right: &'a Term,
+}
+
+impl<'a> Concluded<'a> {
+    fn read(rule: Rule, shape: &str, statement: &'a Formula) -> Result<Concluded<'a>, String> {
+        let refused = || equation(rule, shape, statement);
+        let Formula::Atom(Atom::Eq(left, right)) = statement else {
+            return Err(refused());
+        };
+        let Term::Nth(list, index) = left else {
+            return Err(refused());
+        };
+        Ok(Concluded { list, index, right })
+    }
+}
+
+/// The sequence and index of the equation the successor and append laws reduce. Every shape those
+/// laws do not state is refused here, so what each accepts is exactly what it concludes.
 fn sides(rule: Rule, shape: &str, statement: &Formula) -> Result<Indexed, String> {
     let refused = || equation(rule, shape, statement);
-    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+    let conclusion = Concluded::read(rule, shape, statement)?;
+    let Term::Nth(sequence, read) = conclusion.right else {
         return Err(refused());
     };
-    let Term::Nth(list, index) = left else {
-        return Err(refused());
-    };
-    let Term::Nth(sequence, read) = right else {
-        return Err(refused());
-    };
-    match (rule, &**list) {
+    match (rule, conclusion.list) {
         (Rule::NthConsSucc, Term::Cons(_, tail)) => {
-            let Term::Add(step, one) = &**index else {
+            let Term::Add(step, one) = conclusion.index else {
                 return Err(refused());
             };
             if step == read && **one == Term::Int(1) && sequence == tail {
@@ -48,17 +64,17 @@ fn sides(rule: Rule, shape: &str, statement: &Formula) -> Result<Indexed, String
             }
         }
         (Rule::NthAppendLeft, Term::Append(first, _)) => {
-            if index == read && sequence == first {
+            if conclusion.index == &**read && sequence == first {
                 Ok(Indexed {
                     sequence: (**first).clone(),
-                    index: (**index).clone(),
+                    index: conclusion.index.clone(),
                 })
             } else {
                 Err(refused())
             }
         }
         (Rule::NthAppendRight, Term::Append(first, second)) => {
-            let Term::Add(length, step) = &**index else {
+            let Term::Add(length, step) = conclusion.index else {
                 return Err(refused());
             };
             let Term::Length(counted) = &**length else {
@@ -154,16 +170,11 @@ pub fn nth_cons_succ(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
 pub fn nth_cons_zero(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let shape = "nth(cons(t, xs), k) = t";
     let refused = || equation(Rule::NthConsZero, shape, statement);
-    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+    let conclusion = Concluded::read(Rule::NthConsZero, shape, statement)?;
+    let Term::Cons(head, _) = conclusion.list else {
         return Err(refused());
     };
-    let Term::Nth(list, index) = left else {
-        return Err(refused());
-    };
-    let Term::Cons(head, _) = &**list else {
-        return Err(refused());
-    };
-    if right != &**head {
+    if conclusion.right != &**head {
         return Err(refused());
     }
     let premise = facts.reference(0)?;
@@ -179,10 +190,11 @@ pub fn nth_cons_zero(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
             Rule::NthConsZero
         ));
     }
-    if *guarded != **index {
+    if *guarded != *conclusion.index {
         return Err(format!(
-            "{}'s premise fixes `{guarded}` at zero, and the equation it concludes indexes `{index}`",
-            Rule::NthConsZero
+            "{}'s premise fixes `{guarded}` at zero, and the equation it concludes indexes `{}`",
+            Rule::NthConsZero,
+            conclusion.index
         ));
     }
     Ok(())
