@@ -1,0 +1,7 @@
+# `nth_cons_zero` reads `0 = k` about the index its equation reads: a premise fixing another
+# variable at zero fixes nothing, so the step states an equation no guard reaches.
+lemma A_guard_about_another_variable(t : Int, xs : Seq Int, k : Int, m : Int):
+  given 1: 0 = m
+  prove: nth(cons(t, xs), k) = t
+  proof:
+    2. nth(cons(t, xs), k) = t by nth_cons_zero(1)

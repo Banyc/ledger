@@ -1,0 +1,6 @@
+# `nth_cons_zero` carries `0 = k` as the whole of its hypothesis: without it the index is any
+# integer, where the equation names a head the reducer reads at the literal zero alone.
+lemma The_zero_index_without_the_guard(t : Int, xs : Seq Int, k : Int):
+  prove: nth(cons(t, xs), k) = t
+  proof:
+    1. nth(cons(t, xs), k) = t by nth_cons_zero
