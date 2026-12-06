@@ -12,10 +12,11 @@ use crate::int::prime::Prime;
 use crate::int::prime::Zero_not_irreducible;
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::seq::perm::Perm;
+use crate::seq::perm::Same_multiplicity;
 use crate::seq::perm::Perm_refl;
 use crate::seq::perm::Perm_symm;
 use crate::seq::perm::Perm_trans;
-use crate::seq::perm::Perm_product;
+use crate::seq::perm::Perm_eq;
 use crate::seq::Nth_succ;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Valuation;
@@ -27,40 +28,14 @@ use crate::set::cardinality::Card_of;
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
-# The trusted addition is the head law `All_irreducible_cons` and the four `Perm` laws below, beside
-# the guarded successor law `Nth_succ` from `crate::seq`; every other sequence law this file states is
-# a lemma proved here, and the structural principle `seq_induction` is a rule of the kernel.
+# The trusted addition is the head law `All_irreducible_cons`, beside the guarded successor law
+# `Nth_succ` from `crate::seq`; every other sequence law this file states is a lemma proved here, and
+# the structural principle `seq_induction` is a rule of the kernel.
 def All_positive(xs : Seq Int) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs : Seq Int) = all j in Range(length(xs)): Irreducible(nth(xs, j))
 
 def Factorable(n : Int, xs : Seq Int) = product(xs) = n && All_irreducible(xs)
-
-# `Perm` is uninterpreted, and its four laws name no constructor: none adds a head to a permutation,
-# splits one at an element, carries a `Range` predicate across it, or moves an equality into it, and
-# the `seq_induction` rule builds no `Perm` fact. Each law is the proposition Lean proves in the
-# pin's `Test.Seq`, stated here in the ledger's spelling of the same relations.
-lemma Perm_cons:
-  prove:
-    all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys))
-  source: lean:Test.Seq.Perm_cons
-
-lemma Perm_split:
-  prove:
-    all xs in Seq Int: all p in Z:
-      (some k in Range(length(xs)): nth(xs, k) = p) =>
-      some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
-  source: lean:Test.Seq.Perm_split
-
-lemma Perm_preserves:
-  prove:
-    all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) =>
-      (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
-  source: lean:Test.Seq.Perm_preserves
-
-lemma Perm_eq:
-  prove: all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys)
-  source: lean:Test.Seq.Perm_eq
 
 lemma Range_lower(n : Int, k : Int):
   given 1: k in Range(n)
@@ -682,30 +657,6 @@ lemma Product_append_use(xs : Seq Int, ys : Seq Int):
     4. ys in Seq Int by z_in
     5. product(append(xs, ys)) = product(xs) * product(ys) by all_elim(3, 4) [ys]
 
-lemma Perm_cons_use(a : Int, xs : Seq Int, ys : Seq Int):
-  given 1: Perm(xs, ys)
-  prove: Perm(cons(a, xs), cons(a, ys))
-  proof:
-    2. all a in Z: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by Perm_cons()
-    3. a in Z by z_in
-    4. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(2, 3) [a]
-    5. xs in Seq Int by z_in
-    6. all ys in Seq Int: Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(4, 5) [xs]
-    7. ys in Seq Int by z_in
-    8. Perm(xs, ys) => Perm(cons(a, xs), cons(a, ys)) by all_elim(6, 7) [ys]
-    9. Perm(cons(a, xs), cons(a, ys)) by modus_ponens(1, 8)
-
-lemma Perm_split_use(xs : Seq Int, p : Int):
-  given 1: some k in Range(length(xs)): nth(xs, k) = p
-  prove: some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs)))
-  proof:
-    2. all xs in Seq Int: all p in Z: (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by Perm_split()
-    3. xs in Seq Int by z_in
-    4. all p in Z: (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by all_elim(2, 3) [xs]
-    5. p in Z by z_in
-    6. (some k in Range(length(xs)): nth(xs, k) = p) => some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by all_elim(4, 5) [p]
-    7. some as in Seq Int: some bs in Seq Int: Perm(xs, cons(p, append(as, bs))) by modus_ponens(1, 6)
-
 lemma Seq_cases_use(xs : Seq Int):
   prove: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))
   proof:
@@ -738,17 +689,6 @@ lemma All_irreducible_append_use(xs : Seq Int, ys : Seq Int):
     7. All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by all_elim(5, 6) [ys]
     8. All_irreducible(xs) && All_irreducible(ys) by and_intro(1, 2)
     9. All_irreducible(append(xs, ys)) by modus_ponens(8, 7)
-
-lemma Perm_preserves_use(xs : Seq Int, ys : Seq Int):
-  given 1: Perm(xs, ys)
-  prove: (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))
-  proof:
-    2. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by Perm_preserves()
-    3. xs in Seq Int by z_in
-    4. all ys in Seq Int: Perm(xs, ys) => (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by all_elim(2, 3) [xs]
-    5. ys in Seq Int by z_in
-    6. Perm(xs, ys) => ((All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))) by all_elim(4, 5) [ys]
-    7. (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys)) by modus_ponens(1, 6)
 
 lemma Product_of_irreducibles_use(xs : Seq Int):
   given 1: All_positive(xs) && All_irreducible(xs)
@@ -1367,17 +1307,6 @@ lemma Perm_trans_use(xs : Seq Int, ys : Seq Int, zs : Seq Int):
     9. Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_elim(7, 8) [zs]
     10. Perm(xs, ys) && Perm(ys, zs) by and_intro(1, 2)
     11. Perm(xs, zs) by modus_ponens(10, 9)
-
-lemma Perm_product_use(xs : Seq Int, ys : Seq Int):
-  given 1: Perm(xs, ys)
-  prove: product(xs) = product(ys)
-  proof:
-    2. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys) by Perm_product()
-    3. xs in Seq Int by z_in
-    4. all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys) by all_elim(2, 3) [xs]
-    5. ys in Seq Int by z_in
-    6. Perm(xs, ys) => product(xs) = product(ys) by all_elim(4, 5) [ys]
-    7. product(xs) = product(ys) by modus_ponens(1, 6)
 
 lemma Perm_eq_use(xs : Seq Int, ys : Seq Int):
   given 1: xs = ys

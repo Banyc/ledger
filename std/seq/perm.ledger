@@ -1,21 +1,142 @@
-# `Perm` is Lean's `List.Perm`, so the four laws below are the permutation laws Lean proves over
-# that relation: each states the same proposition the pin's `Test.Seq` theorem does, and an import
-# of it is that theorem.
+# `Perm` is equal multiplicity: the two sequences read every value with one count. `Count` supplies
+# the count, so `Perm` is a definition and the laws below are proofs. No `length` conjunct: no rule
+# carries `xs = ys` into `length`, and the counts fix the length anyway.
+use crate::int::modular::Range;
+use crate::int::valuation::Count;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
 
-predicate Perm : Seq Int -> Seq Int
+def Same_multiplicity(xs : Seq Int, ys : Seq Int) =
+  all p in Z: all c in Z: Count(xs, p, c) => Count(ys, p, c)
+
+def Perm(xs : Seq Int, ys : Seq Int) =
+  Same_multiplicity(xs, ys) && Same_multiplicity(ys, xs)
 
 lemma Perm_refl:
   prove: all xs in Seq Int: Perm(xs, xs)
-  source: lean:Test.Seq.Perm_refl
+  proof:
+    1. all xs in Seq Int: Perm(xs, xs) by all_intro
+      2. xs in Seq Int by intro
+      3. Same_multiplicity(xs, xs) by all_intro
+        4. p in Z by intro
+        5. all c in Z: Count(xs, p, c) => Count(xs, p, c) by all_intro
+          6. c in Z by intro
+          7. Count(xs, p, c) => Count(xs, p, c) by imply_intro
+            8. Count(xs, p, c) by suppose
+            9. Count(xs, p, c) by hypothesis(8)
+            end
+          end
+        end
+      10. Same_multiplicity(xs, xs) && Same_multiplicity(xs, xs) by and_intro(3, 3)
+      11. Perm(xs, xs) by hypothesis(10)
+      end
 
 lemma Perm_symm:
   prove: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs)
-  source: lean:Test.Seq.Perm_symm
+  proof:
+    1. all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs) by all_intro
+      2. xs in Seq Int by intro
+      3. all ys in Seq Int: Perm(xs, ys) => Perm(ys, xs) by all_intro
+        4. ys in Seq Int by intro
+        5. Perm(xs, ys) => Perm(ys, xs) by imply_intro
+          6. Perm(xs, ys) by suppose
+          7. Same_multiplicity(xs, ys) && Same_multiplicity(ys, xs) by hypothesis(6)
+          8. Same_multiplicity(ys, xs) by and_elim_r(7)
+          9. Same_multiplicity(xs, ys) by and_elim_l(7)
+          10. Same_multiplicity(ys, xs) && Same_multiplicity(xs, ys) by and_intro(8, 9)
+          11. Perm(ys, xs) by hypothesis(10)
+          end
+        end
+      end
 
 lemma Perm_trans:
-  prove: all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
-  source: lean:Test.Seq.Perm_trans
+  prove:
+    all xs in Seq Int: all ys in Seq Int: all zs in Seq Int:
+      Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
+  proof:
+    1. all xs in Seq Int: all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_intro
+      2. xs in Seq Int by intro
+      3. all ys in Seq Int: all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_intro
+        4. ys in Seq Int by intro
+        5. all zs in Seq Int: Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by all_intro
+          6. zs in Seq Int by intro
+          7. Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs) by imply_intro
+            8. Perm(xs, ys) && Perm(ys, zs) by suppose
+            9. Same_multiplicity(xs, ys) && Same_multiplicity(ys, xs) by and_elim_l(8)
+            10. Same_multiplicity(xs, ys) by and_elim_l(9)
+            11. Same_multiplicity(ys, xs) by and_elim_r(9)
+            12. Same_multiplicity(ys, zs) && Same_multiplicity(zs, ys) by and_elim_r(8)
+            13. Same_multiplicity(ys, zs) by and_elim_l(12)
+            14. Same_multiplicity(zs, ys) by and_elim_r(12)
+            15. Same_multiplicity(xs, zs) by all_intro
+              16. p in Z by intro
+              17. all c in Z: Count(xs, p, c) => Count(zs, p, c) by all_intro
+                18. c in Z by intro
+                19. Count(xs, p, c) => Count(zs, p, c) by imply_intro
+                  20. Count(xs, p, c) by suppose
+                  21. all c in Z: Count(xs, p, c) => Count(ys, p, c) by all_elim(10, 16) [p]
+                  22. Count(xs, p, c) => Count(ys, p, c) by all_elim(21, 18) [c]
+                  23. Count(ys, p, c) by modus_ponens(20, 22)
+                  24. all c in Z: Count(ys, p, c) => Count(zs, p, c) by all_elim(13, 16) [p]
+                  25. Count(ys, p, c) => Count(zs, p, c) by all_elim(24, 18) [c]
+                  26. Count(zs, p, c) by modus_ponens(23, 25)
+                  end
+                end
+              end
+            27. Same_multiplicity(zs, xs) by all_intro
+              28. p in Z by intro
+              29. all c in Z: Count(zs, p, c) => Count(xs, p, c) by all_intro
+                30. c in Z by intro
+                31. Count(zs, p, c) => Count(xs, p, c) by imply_intro
+                  32. Count(zs, p, c) by suppose
+                  33. all c in Z: Count(zs, p, c) => Count(ys, p, c) by all_elim(14, 28) [p]
+                  34. Count(zs, p, c) => Count(ys, p, c) by all_elim(33, 30) [c]
+                  35. Count(ys, p, c) by modus_ponens(32, 34)
+                  36. all c in Z: Count(ys, p, c) => Count(xs, p, c) by all_elim(11, 28) [p]
+                  37. Count(ys, p, c) => Count(xs, p, c) by all_elim(36, 30) [c]
+                  38. Count(xs, p, c) by modus_ponens(35, 37)
+                  end
+                end
+              end
+            39. Same_multiplicity(xs, zs) && Same_multiplicity(zs, xs) by and_intro(15, 27)
+            40. Perm(xs, zs) by hypothesis(39)
+            end
+          end
+        end
+      end
 
-lemma Perm_product:
-  prove: all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) => product(xs) = product(ys)
-  source: lean:Test.Seq.Perm_product
+lemma Perm_eq:
+  prove: all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys)
+  proof:
+    1. all xs in Seq Int: all ys in Seq Int: xs = ys => Perm(xs, ys) by all_intro
+      2. xs in Seq Int by intro
+      3. all ys in Seq Int: xs = ys => Perm(xs, ys) by all_intro
+        4. ys in Seq Int by intro
+        5. xs = ys => Perm(xs, ys) by imply_intro
+          6. xs = ys by suppose
+          7. Same_multiplicity(xs, ys) by all_intro
+            8. p in Z by intro
+            9. all c in Z: Count(xs, p, c) => Count(ys, p, c) by all_intro
+              10. c in Z by intro
+              11. Count(xs, p, c) => Count(ys, p, c) by imply_intro
+                12. Count(xs, p, c) by suppose
+                13. Count(ys, p, c) by eq_subst(6, 12)
+                end
+              end
+            end
+          14. Same_multiplicity(ys, xs) by all_intro
+            15. p in Z by intro
+            16. all c in Z: Count(ys, p, c) => Count(xs, p, c) by all_intro
+              17. c in Z by intro
+              18. Count(ys, p, c) => Count(xs, p, c) by imply_intro
+                19. Count(ys, p, c) by suppose
+                20. Count(xs, p, c) by eq_subst(6, 19)
+                end
+              end
+            end
+          21. Same_multiplicity(xs, ys) && Same_multiplicity(ys, xs) by and_intro(7, 14)
+          22. Perm(xs, ys) by hypothesis(21)
+          end
+        end
+      end
+
