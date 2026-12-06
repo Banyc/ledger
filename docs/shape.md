@@ -659,8 +659,9 @@ analysed, and a citation cannot launder a proof that was never accepted.
 ## 4. The library
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
-`std/rational`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and `std/mathlib`; one
-test checks the root and every file (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
+`std/rational`, `std/real`, `std/seq`, `std/zeta`, `std/int`, `std/set`, `std/algebra` and
+`std/mathlib`; one test checks the root and every file (`crates/cli/tests/tree.rs`,
+`the_library_tree_checks`).
 `std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
 declared in any file (see §2.5). The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
 
@@ -735,7 +736,13 @@ its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `rin
 
 `std/rational/mod.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint, and `std/rational/ring.ledger` the instance `Ring_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, as
-`std/int/ring.ledger` carries the integer one.
+`std/int/ring.ledger` carries the integer one and `std/real/ring.ledger` the real one. `Real` has no
+closed numeral in the surface, so the real ring's zero and one are written `q - q` and
+`q - q + 1/1` at a parameter `q : Real`; the axioms hold at that term for every `q`, so nothing is
+weakened. One cancellation serves all three: `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul)`,
+at `(Rat, Rat_add, Rat_mul)` and at `(Real, Real_add, Real_mul)`. `Complex` has no zero-product law
+to state, because the only procedure that decides one is `nlinarith` and its sorts are the ordered
+three.
 
 `std/zeta/mod.ledger` states what a zero-free region would rest on and proves nothing about it:
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
