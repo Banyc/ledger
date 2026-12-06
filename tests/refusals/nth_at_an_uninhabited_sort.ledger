@@ -1,0 +1,8 @@
+# `nth` is total through the element sort's default, so the pin's `Ledger.nth` reads
+# `Inhabited.default`. `Any` is an axiom in the pin and carries no instance, so a read at `Seq Any`
+# has no term to fall back on.
+
+lemma Nth_at_any(xs : Seq Any):
+  prove: nth(xs, 0) = nth(xs, 0)
+  proof:
+    1. nth(xs, 0) = nth(xs, 0) by eq_refl

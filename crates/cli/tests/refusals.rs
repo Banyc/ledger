@@ -255,6 +255,11 @@ fn each_refusal_names_its_reason() {
             "opening_argument",
             "intro takes no schema argument, and this line supplies 1",
         ),
+        ("nil_at_an_open_sort", "has no element sort pinned"),
+        (
+            "nth_at_an_uninhabited_sort",
+            "reads an element of Any, and Lean has no `Inhabited Any` instance",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

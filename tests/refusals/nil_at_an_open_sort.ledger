@@ -1,0 +1,7 @@
+# `append(nil, nil)` reduces to `nil`, and no line of the declaration pins the element sort: the
+# `[]` it is emitted as is a `List ?n` Lean cannot read, and no default sort is written for one.
+
+lemma Nil_with_no_element:
+  prove: append(nil, nil) = nil
+  proof:
+    1. append(nil, nil) = nil by eq_refl

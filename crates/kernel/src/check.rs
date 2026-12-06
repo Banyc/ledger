@@ -14,7 +14,7 @@ use crate::env::{
 use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
-use crate::sort::{Scope, Sort, Sorts};
+use crate::sort::{Nils, Scope, Sort, Sorts};
 use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate};
 
 pub use crate::schedule::Kind;
@@ -58,6 +58,7 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
+        nils: Nils::default(),
         resolved: BTreeMap::new(),
     };
     let gated = match checker.import(imported) {
@@ -263,6 +264,10 @@ impl crate::env::Recording for Filled {
 struct Checker {
     env: Env,
     sorts: Sorts,
+    /// The `nil`s of the declaration being replayed, at the one element sort they are one
+    /// instantiation of: an open one is refused at the end of the declaration, once every statement
+    /// that could pin it has been read.
+    nils: Nils,
     resolved: BTreeMap<usize, Vec<Parameter>>,
 }
 
@@ -323,8 +328,17 @@ impl Checker {
         bind_params(&mut scope, &lemma.params, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
         self.sorts.forget_applications();
-        let checked = self.lemma_body(lemma, scope.clone(), site);
+        self.nils = Nils::default();
+        let checked = self.lemma_body(lemma, scope.clone(), site.clone());
         self.env.close_parameters();
+        // A `nil` is emitted as `[]` at a `List α` the declaration writes, so its element sort has to
+        // be pinned by the declaration by the time its last statement is read.
+        let checked = checked.and_then(|()| {
+            self.nils.demand(&mut self.sorts).map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })
+        });
         if checked.is_ok() {
             let parameters = self.parameters(lemma, &scope);
             self.resolved.insert(position, parameters);
@@ -464,9 +478,13 @@ impl Checker {
         self.elaborate(formula, scope).map_err(refused)
     }
 
-    /// The formula unfolded, sort-checked, its `nth` defaults written, and reduced.
+    /// The formula unfolded, sort-checked, its `nth` defaults written, its `nil`s taken at the one
+    /// element sort the declaration writes, and reduced.
     fn elaborate(&mut self, formula: &Formula, scope: &Scope) -> Result<Formula, String> {
-        elaborate(formula, scope, &self.env, &mut self.sorts)
+        let Self {
+            env, sorts, nils, ..
+        } = self;
+        elaborate(formula, scope, env, sorts, nils)
     }
 
     /// The term unfolded, sort-checked, its `nth` defaults written, and reduced, as `elaborate`.
@@ -577,6 +595,24 @@ impl Checker {
         if let Some((rule, terms, refs)) = gated {
             self.read_by_primitive(rule, terms, refs, statement, frame)
                 .map_err(refused)?;
+        }
+        if let (
+            Justification::Rule {
+                rule: Rule::SeqInduction,
+                ..
+            },
+            Formula::All(bind),
+        ) = (&step.justification, statement)
+        {
+            // The rule is stated at the element sort its conclusion names, so every `nil` in the
+            // declaration is one instantiation of that sort before the declaration is closed.
+            let Self {
+                env, sorts, nils, ..
+            } = self;
+            if let Ok(element) = crate::env::induction_element(&bind.set, &frame.scope, env, sorts)
+            {
+                nils.note(sorts, &element);
+            }
         }
         match &step.justification {
             Justification::Cite {

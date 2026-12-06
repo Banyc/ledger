@@ -4,7 +4,7 @@ use ast::{
     Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, Term,
 };
 
-use crate::sort::{Scope, Sort, Sorts};
+use crate::sort::{Nils, Scope, Sort, Sorts};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
 
 /// A lemma's statement, without its proof: what a citation is checked against.
@@ -519,6 +519,8 @@ impl Env {
 pub trait Recording {
     fn term(&mut self, term: &Term, sort: &Sort);
     fn relation(&mut self, atom: &Atom, sort: &Sort, reads: &BTreeSet<Name>);
+    /// A `nil` at this sequence sort, with the names in scope where it stands.
+    fn nil(&mut self, _: &Sort, _: &Scope) {}
 }
 
 /// An elaboration that records nothing: what the replay passes, since it never translates.
@@ -529,13 +531,13 @@ impl Recording for Quiet {
     fn relation(&mut self, _: &Atom, _: &Sort, _: &BTreeSet<Name>) {}
 }
 
-/// The sorts one declaration's elaboration gave, by the identity of the node it gave them to. The
-/// statement is elaborated and translated without being rebuilt, so a node's address is its
-/// identity; a node with no entry is a refusal, never a guessed sort.
+/// The sorts one declaration's elaboration gave, by the identity of the node it gave them to; a node
+/// with no entry is a refusal, never a guessed sort.
 #[derive(Default)]
 pub struct Recorded {
     terms: BTreeMap<usize, Sort>,
     relations: BTreeMap<usize, Sort>,
+    nils: Vec<(Sort, Scope)>,
 }
 
 impl Recording for Recorded {
@@ -546,9 +548,31 @@ impl Recording for Recorded {
     fn relation(&mut self, atom: &Atom, sort: &Sort, _: &BTreeSet<Name>) {
         self.relations.insert(address(atom), sort.clone());
     }
+
+    fn nil(&mut self, sort: &Sort, scope: &Scope) {
+        self.nils.push((sort.clone(), scope.clone()));
+    }
 }
 
 impl Recorded {
+    /// The element sort each `nil` this elaboration read sits at, into the one instantiation the
+    /// declaration's `nil`s are: a `nil` a later pass reduces away still fixes it.
+    pub fn unite_nils(&self, sorts: &mut Sorts, nils: &mut Nils) {
+        for (sequence, _) in &self.nils {
+            if let Sort::Seq(element) = sorts.find(sequence) {
+                nils.note(sorts, &element);
+            }
+        }
+    }
+
+    /// The same, and each `nil` with the names in scope at it, so the declaration asks for a type only
+    /// for the `nil`s its last statement still writes.
+    pub fn record_nils(&self, sorts: &mut Sorts, nils: &mut Nils) {
+        for (sequence, scope) in &self.nils {
+            nils.record(sorts, sequence, scope);
+        }
+    }
+
     /// The sort the elaboration gave this term, resolved through the file's `Sorts`.
     pub fn term(&self, term: &Term, sorts: &mut Sorts) -> Option<Sort> {
         self.terms.get(&address(term)).map(|sort| sorts.find(sort))
@@ -686,7 +710,11 @@ fn sort_of_unrecorded(
         Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
             inner, scope, env, sorts, recorded, shadow,
         )?)),
-        Term::Nil => Sort::Seq(Box::new(sorts.fresh())),
+        Term::Nil => {
+            let sort = Sort::Seq(Box::new(sorts.fresh()));
+            recorded.nil(&sort, scope);
+            sort
+        }
         Term::Cons(head, tail) => {
             let element = sort_of_shadowed(head, scope, env, sorts, recorded, shadow)?;
             let element = sorts.find(&element);
@@ -717,6 +745,15 @@ fn sort_of_unrecorded(
             sorts
                 .unify(&at, &Sort::Int)
                 .map_err(|_| format!("nth takes an Int index, and `{index}` is {at}"))?;
+            let element = sorts.find(&element);
+            // An unsolved element sort is the `[Inhabited α]` binder the emitter adds. A settled one
+            // has to hold an instance, or the default `Ledger.nth` reads past the end is no term.
+            if !matches!(element, Sort::Var(_)) && !element.inhabited() {
+                return Err(format!(
+                    "`nth` reads an element of {element}, and Lean has no `Inhabited {element}` \
+                     instance for the default a read past the end takes"
+                ));
+            }
             element
         }
         Term::Append(left, right) => {
@@ -960,27 +997,35 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
     })
 }
 
-/// The formula unfolded, sort-checked, its `nth` defaults written, and reduced. The elaboration
-/// records each term's sort as it unifies, so the default a `nth` off an empty sequence reads is
-/// the sort's, never a guess.
+/// The formula unfolded, sort-checked, its `nth` defaults written, and reduced, with its `nil`s taken
+/// at the one element sort the declaration writes.
 pub fn elaborate(
     formula: &Formula,
     scope: &Scope,
     env: &Env,
     sorts: &mut Sorts,
+    nils: &mut Nils,
 ) -> Result<Formula, String> {
-    let once = pass(formula, scope, env, sorts)?;
-    pass(&once, scope, env, sorts)
+    let (once, first) = pass(formula, scope, env, sorts)?;
+    let (twice, second) = pass(&once, scope, env, sorts)?;
+    // A `nil` the second pass reduces away may be the one that pinned the element sort.
+    first.unite_nils(sorts, nils);
+    second.record_nils(sorts, nils);
+    Ok(twice)
 }
 
-/// One unfolding, sort check, defaulting and reduction. The second reads a statement the first has
-/// reduced, so an out-of-range literal index lands on the `nil` the default is written off.
-fn pass(formula: &Formula, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<Formula, String> {
+/// One unfolding, sort check, defaulting and reduction, with what the walk recorded.
+fn pass(
+    formula: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<(Formula, Recorded), String> {
     let shallow = env.normalize_shallow(formula)?;
     let mut recorded = Recorded::default();
     well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
     let written = default_formula(&shallow, sorts, &recorded)?;
-    env.normalize(&written)
+    Ok((env.normalize(&written)?, recorded))
 }
 
 /// `elaborate` with every free variable the scope does not hold bound to a fresh sort. A formula a
@@ -999,7 +1044,33 @@ pub fn elaborate_open(
             inner.bind(name, sort);
         }
     }
-    elaborate(formula, &inner, env, sorts)
+    elaborate(formula, &inner, env, sorts, &mut Nils::default())
+}
+
+/// The element sort a `seq_induction` step induces at: the `Seq T` of the constant its conclusion
+/// binds over. The declaration's `nil`s are one instantiation of it, for the kernel's demand and the
+/// emitter's text alike.
+pub fn induction_element(
+    set: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<Sort, String> {
+    let mut recorded = Recorded::default();
+    let found = sort_of(set, scope, env, sorts, &mut recorded)?;
+    match sorts.find(&found) {
+        Sort::Set(inner) => match sorts.find(&inner) {
+            Sort::Seq(element) => Ok(*element),
+            other => Err(not_a_sequence(&other)),
+        },
+        other => Err(not_a_sequence(&other)),
+    }
+}
+
+fn not_a_sequence(found: &Sort) -> String {
+    format!(
+        "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over `{found}`"
+    )
 }
 
 /// Whether a statement is well sorted. This is what makes the arithmetic oracle sound: it is only

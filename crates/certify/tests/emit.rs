@@ -149,6 +149,59 @@ fn a_lemma_the_schedule_drops_is_refused_rather_than_left_out() {
 }
 
 #[test]
+fn a_nil_at_no_element_sort_is_refused_rather_than_written_bare() {
+    let scratch = Scratch::new("nil");
+    let file = scratch.write(
+        "nil.ledger",
+        "lemma Nil_with_no_element:\n  prove: append(nil, nil) = nil\n  proof:\n    1. append(nil, nil) = nil by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    let failure = emit(&[file], &out).expect_err("a `nil` at no element sort is refused");
+    assert!(
+        failure.message().contains("has no element sort pinned"),
+        "{}",
+        failure.message()
+    );
+}
+
+#[test]
+fn a_nil_at_a_pinned_element_sort_is_written_at_its_type() {
+    let scratch = Scratch::new("nil-typed");
+    let file = scratch.write(
+        "typed.ledger",
+        "lemma Cons_one:\n  prove: [1] = [1]\n  proof:\n    1. [1] = [1] by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("typed.lean"));
+    // `[]` is read at a `List α`, so the type is written from the row's Lean spelling and no bare
+    // `[]` is left for Lean to guess.
+    assert!(
+        text.contains("exact rfl") && text.contains("([] : List ℤ)"),
+        "{text}"
+    );
+    assert!(!text.contains(" : [] = []"), "{text}");
+}
+
+#[test]
+fn a_nth_at_an_uninhabited_element_sort_is_refused() {
+    let scratch = Scratch::new("nth-uninhabited");
+    let file = scratch.write(
+        "nth.ledger",
+        "lemma Nth_at_any(xs : Seq Any):\n  prove: nth(xs, 0) = nth(xs, 0)\n  proof:\n    1. nth(xs, 0) = nth(xs, 0) by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    let failure = emit(&[file], &out).expect_err("`nth` at an uninhabited sort is refused");
+    assert!(
+        failure
+            .message()
+            .contains("reads an element of Any, and Lean has no `Inhabited Any` instance"),
+        "{}",
+        failure.message()
+    );
+}
+
+#[test]
 fn a_citing_lemma_is_written_after_the_lemma_it_cites() {
     let scratch = Scratch::new("forward");
     let file = scratch.write("forward.ledger", FORWARD);

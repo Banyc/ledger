@@ -67,6 +67,16 @@ impl Sort {
         self.row().is_some_and(|row| row.ordered)
     }
 
+    /// Whether Lean holds an `Inhabited` instance for the sort, so a total read at an index has a
+    /// default to reach: a row's bit, and a set and a sequence build one from their element. A carrier
+    /// and `Any` are `axiom`s, so `nth` at one has no default.
+    pub fn inhabited(&self) -> bool {
+        match self {
+            Sort::Set(_) | Sort::Seq(_) => true,
+            other => other.row().is_some_and(|row| row.inhabited),
+        }
+    }
+
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
         self.row().and_then(|row| row.rank)
@@ -260,6 +270,67 @@ impl Sorts {
     }
 }
 
+/// One declaration's `nil`s: they are one instantiation of one element sort, each recorded with the
+/// names in scope where it stands, so an element sort no line pins is refused rather than generalized
+/// over. The one authority for that reading, in the kernel and the emitter.
+#[derive(Clone, Default)]
+pub struct Nils {
+    held: Option<Sort>,
+    each: Vec<(Sort, Scope)>,
+}
+
+impl Nils {
+    /// Take a `nil` at this sequence sort, with the names in scope where it stands, and answer the
+    /// element sort the declaration's `nil`s are one instantiation of.
+    pub fn record(&mut self, sorts: &mut Sorts, sequence: &Sort, scope: &Scope) -> Sort {
+        self.each.push((sequence.clone(), scope.clone()));
+        let Sort::Seq(element) = sorts.find(sequence) else {
+            return sorts.find(sequence);
+        };
+        self.note(sorts, &element)
+    }
+
+    /// One element sort for the declaration's `nil`s: a `nil` the elaboration never fixed takes the
+    /// sort a later one did, and two that disagree keep the sorts they had.
+    pub fn note(&mut self, sorts: &mut Sorts, element: &Sort) -> Sort {
+        let found = sorts.find(element);
+        match &self.held {
+            None => self.held = Some(found.clone()),
+            Some(held) => {
+                if held != &found && sorts.unify(held, &found).is_err() {
+                    return found;
+                }
+                self.held = Some(sorts.find(held));
+            }
+        }
+        sorts.find(&found)
+    }
+
+    /// The element sort the declaration's `nil`s are one instantiation of, if it wrote one.
+    pub fn element(&self) -> Option<&Sort> {
+        self.held.as_ref()
+    }
+
+    /// The demand every `nil` makes: it is read at a type the declaration writes, a settled element
+    /// sort or an open one a name in scope at it carries. Nothing defaults one.
+    pub fn demand(&mut self, sorts: &mut Sorts) -> Result<(), String> {
+        for (sequence, scope) in &self.each {
+            let Sort::Seq(element) = sorts.find(sequence) else {
+                continue;
+            };
+            let element = sorts.find(&element);
+            if !matches!(element, Sort::Var(_)) || scope.carries(sorts, &element) {
+                continue;
+            }
+            return Err(format!(
+                "`nil` has no element sort pinned: `{element}` is unsolved, and no name in scope is \
+                 read at it, so the `[]` it is emitted as has no `List α` to be written"
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The names in scope and the sort of each.
 #[derive(Clone, Default)]
 pub struct Scope {
@@ -295,6 +366,16 @@ impl Scope {
             .iter()
             .rposition(|(bound, _)| bound == name)
             .map(|at| at + 1)
+    }
+
+    /// Whether a name in scope is bound at this sort, resolved: a `nil` at an open element sort is
+    /// emitted at a type parameter, so one a binder carries is a type the declaration writes and one
+    /// no binder carries is a statement about a sort the surface never wrote.
+    pub fn carries(&self, sorts: &mut Sorts, sort: &Sort) -> bool {
+        let wanted = sorts.find(sort);
+        self.bindings
+            .iter()
+            .any(|(_, bound)| sorts.find(bound) == wanted)
     }
 }
 

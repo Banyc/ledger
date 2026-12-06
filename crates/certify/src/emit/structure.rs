@@ -81,7 +81,7 @@ impl Signatures {
         self.lemmas.insert(lemma.name.clone(), held);
         match collected.nil() {
             Some(nil) => {
-                let nil = sorts.settle(&nil);
+                let nil = sorts.settle(nil);
                 self.nils.insert(lemma.name.clone(), nil);
             }
             None => {
@@ -222,6 +222,7 @@ fn lemma_text_of(
     }
     // Every statement is translated once and discarded, in the order the text is written.
     walk.settle(lemma, proof);
+    walk.collected.nil_demand(walk.sorts, &walk.recorded)?;
     walk.collected = Collected::default();
 
     let mut givens = Vec::new();
@@ -427,12 +428,14 @@ impl Walk<'_> {
                     ..
                 }
             ) {
-                // The rule is stated at the element sort its conclusion names, so every `nil` in
-                // the declaration is one instantiation of that sort before the first line is
-                // written.
+                // The rule is stated at the element sort its conclusion names.
                 if let Ok(element) = self.induction_element(step.number) {
                     self.collected.nil_sort(self.sorts, &element);
                 }
+            }
+            // A cited declaration's `nil`s are this declaration's one instantiation too.
+            if let Justification::Cite { lemma, .. } = &step.justification {
+                self.unite_nils(lemma);
             }
             let _ = self.text(step.number, None);
             if let ast::Justification::Block { blocks, .. } = &step.justification {
@@ -457,21 +460,7 @@ impl Walk<'_> {
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let mut recorded = Recorded::default();
-        let found = kernel::env::sort_of(&bind.set, &scope, self.env, self.sorts, &mut recorded)?;
-        match self.sorts.find(&found) {
-            Sort::Set(inner) => match self.sorts.find(&inner) {
-                Sort::Seq(element) => Ok(*element),
-                other => Err(format!(
-                    "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over \
-                     `{other}`"
-                )),
-            },
-            other => Err(format!(
-                "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over \
-                 `{other}`"
-            )),
-        }
+        kernel::env::induction_element(&bind.set, &scope, self.env, self.sorts)
     }
 
     /// Write a proof's steps and close at the statement it reaches.

@@ -144,7 +144,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
-| `nil` | — | `Seq ?n` |
+| `nil` | — | `Seq ?n`, refused where no name in scope is read at `?n`, since `[]` is written at a `List α` and nothing defaults `α` |
 | `cons(t, xs)` | `t : T` and `xs : Seq T` | `Seq T` |
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
@@ -181,7 +181,9 @@ sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `
 sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
 sequence has no default at ...`) rather than guessing one, and a sort the elaboration left unsolved
 keeps the term as written. The pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the
-two defaults agree at every element sort.
+same three sorts are the ones it can be read at: a settled element sort with no instance (`Any`, a
+declared carrier) refuses the read, and an unsolved one is the `[Inhabited α]` binder the emitter
+writes.
 
 An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
@@ -1005,6 +1007,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
+| a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
+| `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in

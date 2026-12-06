@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Atom, Formula, Justification, Name, Ratio, SortName, Term};
 use kernel::env::{Env, Recorded};
-use kernel::sort::{Scope, Sort, Sorts};
+use kernel::sort::{Nils, Scope, Sort, Sorts};
 
 /// The Lean constant a name is, when Lean already defines the relation: `Perm` is `List.Perm`, so no
 /// declaration of it is emitted. The one table, read by the formula translation and the emitter.
@@ -23,8 +23,8 @@ pub struct Collected {
     /// The type parameters `Ledger.nth` reads, which need `Inhabited` for its default element.
     inhabited: BTreeSet<u32>,
     parameters: BTreeMap<Name, Vec<Option<Sort>>>,
-    /// The element sort the declaration's `nil`s are one instantiation of.
-    nil: Option<Sort>,
+    /// The `nil`s of the declaration being emitted, as one instantiation of one element sort.
+    nil: Nils,
 }
 
 impl Collected {
@@ -56,22 +56,19 @@ impl Collected {
     /// constant: a `nil` the elaboration never fixed takes the sort a later one did, and two that
     /// disagree keep the sorts they had. A cited declaration's instantiation enters here too.
     pub fn nil_sort(&mut self, sorts: &mut Sorts, element: &Sort) -> Sort {
-        let found = sorts.find(element);
-        match &self.nil {
-            None => self.nil = Some(found.clone()),
-            Some(held) => {
-                if held != &found && sorts.unify(held, &found).is_err() {
-                    return found;
-                }
-                self.nil = Some(sorts.find(held));
-            }
-        }
-        sorts.find(&found)
+        self.nil.note(sorts, element)
     }
 
     /// The element sort the declaration's `nil`s are one instantiation of, if it wrote one.
-    pub fn nil(&self) -> Option<Sort> {
-        self.nil.clone()
+    pub fn nil(&self) -> Option<&Sort> {
+        self.nil.element()
+    }
+
+    /// Take the declaration's `nil`s and ask each for a type it is written at, then hold the one
+    /// instantiation they are for the text: this is the demand `check` makes, at the same sorts.
+    pub fn nil_demand(&mut self, sorts: &mut Sorts, recorded: &Recorded) -> Result<(), String> {
+        recorded.record_nils(sorts, &mut self.nil);
+        self.nil.demand(sorts)
     }
 
     /// Note that a predicate parameter was applied with an argument at `sort`. One parameter is one
@@ -259,6 +256,8 @@ impl<'a> Ctx<'a> {
                 };
                 let held = self.collected.nil_sort(self.sorts, &element);
                 let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
+                // `[]` is read at a `List α`, so a pinned element sort is written in the row's Lean
+                // spelling. An open one is left bare: a binder carries it and Lean reads it there.
                 match self.sorts.find(&at) {
                     Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
                         format!("([] : List {})", self.sort_argument(&inner)?)
