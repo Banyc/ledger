@@ -567,8 +567,9 @@ fn address<T>(node: &T) -> usize {
 }
 
 /// The comparison whose operands a statement's sort is read from: whether it stands alone, under
-/// `!`, or on either side of `||`. One reader of the shape, for the sort a step's goal is written at
-/// and the sort a citation's narrowed argument has to meet.
+/// `!`, or on either side of `||`. One reader of the shape, for the sort the emitter writes a
+/// statement's goal at; the kernel reads the sort of every relation a statement holds, which is not
+/// this question.
 pub fn comparison(formula: &Formula) -> Option<&Atom> {
     match formula {
         Formula::Atom(atom @ (Atom::Eq(..) | Atom::Lt(..))) => Some(atom),

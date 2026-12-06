@@ -1224,6 +1224,8 @@ fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
         "citation_narrower_sort",
         "citation_narrower_literal",
         "citation_narrower_premise",
+        "citation_narrower_disjunction",
+        "citation_narrower_premise_disjunction",
     ] {
         let file = harness::tree(&format!("refusals/{name}.ledger"));
         let (code, text) = run(&["check", &file]);

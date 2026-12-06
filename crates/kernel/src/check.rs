@@ -2,20 +2,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Argument, Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Opaque, Param,
+    Argument, Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Opaque, Param,
     Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
 use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, comparison, default_term, elaborate, sort_of,
-    sort_of_name, well_sorted,
+    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
+    well_sorted,
 };
 use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate};
+use crate::subst::{Fresh, Instantiation, free_vars, free_vars_atom, free_vars_term, instantiate};
 
 pub use crate::schedule::Kind;
 
@@ -261,13 +261,13 @@ struct Checker {
 }
 
 /// A parameter cited at a narrower sort than it declares: the emitter reads the argument at the
-/// declared sort, so every formula the argument fills has to be at that sort too.
+/// declared sort, so every relation the argument fills has to be at that sort too.
 struct Narrowed {
     lemma: String,
     name: String,
     declared: Sort,
     found: Sort,
-    term: Term,
+    argument: BTreeSet<Name>,
 }
 
 impl Checker {
@@ -1030,22 +1030,66 @@ impl Checker {
             .map_err(refused)
     }
 
-    /// The sort a step's own statement is at: the relation the elaboration embedded its operands at,
-    /// which is what the emitter writes the goal at. `None` when the statement names no comparison,
-    /// so a narrower argument has no sort to be read at there.
-    fn step_sort(&mut self, statement: &Formula, scope: &Scope) -> Result<Option<Sort>, String> {
-        let shallow = self.env.normalize_shallow(statement)?;
-        let Some(atom) = comparison(&shallow) else {
-            return Ok(None);
-        };
+    /// A narrowed argument read at the declared sort in one formula, or nothing when the formula
+    /// does not name the argument: the emitter reads the argument at the declared sort, so every
+    /// relation the formula writes one of the argument's names at is read there too.
+    fn read_at(
+        &mut self,
+        narrowed: &Narrowed,
+        formula: &Formula,
+        scope: &Scope,
+        place: &str,
+        refused: &impl Fn(String) -> Refusal,
+    ) -> Result<(), Refusal> {
+        let shallow = self.env.normalize_shallow(formula).map_err(refused)?;
+        let argument = &narrowed.argument;
+        if !argument.is_empty() && free_vars(&shallow).is_disjoint(argument) {
+            return Ok(());
+        }
         let mut recorded = Recorded::default();
-        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
-        Ok(recorded.relation(atom, &mut self.sorts))
+        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut recorded).map_err(refused)?;
+        let mut at = Vec::new();
+        relations(
+            &shallow,
+            argument,
+            &BTreeSet::new(),
+            &recorded,
+            &mut self.sorts,
+            &mut at,
+        );
+        let Narrowed {
+            lemma,
+            name,
+            declared,
+            found,
+            ..
+        } = narrowed;
+        let narrowed = |tail: String| {
+            refused(format!(
+                "{lemma}'s parameter {name} is declared {declared}, and the argument is {found}: a \
+                 narrowed argument is read at {declared}, so {place} has to be at that sort, and \
+                 {tail}"
+            ))
+        };
+        let one = at.len() == 1;
+        match at.first() {
+            None => Err(narrowed("it names no comparison".to_owned())),
+            Some(_) => {
+                for sort in &at {
+                    self.sorts.unify(declared, sort).map_err(|_| {
+                        narrowed(if one {
+                            format!("it is {sort}")
+                        } else {
+                            format!("one it fills is {sort}")
+                        })
+                    })?;
+                }
+                Ok(())
+            }
+        }
     }
 
-    /// The premises a narrowed argument lands in, each at the declared sort the emitter writes it at:
-    /// a premise the argument fills has to be there too, and a term no name finds, a literal, is taken
-    /// to fill every premise.
+    /// The premises the narrowed argument fills, each read at the declared sort where it is.
     fn premises_at(
         &mut self,
         narrowed: &Narrowed,
@@ -1053,37 +1097,14 @@ impl Checker {
         scope: &Scope,
         refused: &impl Fn(String) -> Refusal,
     ) -> Result<(), Refusal> {
-        let Narrowed {
-            lemma,
-            name,
-            declared,
-            found,
-            term,
-        } = narrowed;
-        let argument = free_vars_term(term);
         for (index, premise) in given.iter().enumerate() {
-            if !argument.is_empty() && argument.is_disjoint(&free_vars(premise)) {
-                continue;
-            }
-            let number = index + 1;
-            let narrowed = |tail: String| {
-                refused(format!(
-                    "{lemma}'s parameter {name} is declared {declared}, and the argument is \
-                     {found}: a narrowed argument is read at {declared}, so {tail}"
-                ))
-            };
-            match self.step_sort(premise, scope).map_err(refused)? {
-                None => {
-                    return Err(narrowed(format!(
-                        "premise {number} has to be at that sort, and it names no comparison"
-                    )));
-                }
-                Some(at) => self.sorts.unify(declared, &at).map_err(|_| {
-                    narrowed(format!(
-                        "premise {number} has to be at that sort, and it is {at}"
-                    ))
-                })?,
-            }
+            self.read_at(
+                narrowed,
+                premise,
+                scope,
+                &format!("premise {}", index + 1),
+                refused,
+            )?;
         }
         Ok(())
     }
@@ -1149,30 +1170,15 @@ impl Checker {
                                 ))
                             })?;
                         } else if self.sorts.find(&declared) != found {
-                            let at = self.step_sort(statement, &frame.scope).map_err(refused)?;
-                            let at = at.ok_or_else(|| {
-                                refused(format!(
-                                    "{lemma}'s parameter {name} is declared {declared}, and the \
-                                     argument is {found}: a narrowed argument is read at \
-                                     {declared}, so the step has to be at that sort, and it \
-                                     names no comparison"
-                                ))
-                            })?;
-                            self.sorts.unify(&declared, &at).map_err(|_| {
-                                refused(format!(
-                                    "{lemma}'s parameter {name} is declared {declared}, and the \
-                                     argument is {found}: a narrowed argument is read at \
-                                     {declared}, so the step has to be at that sort, and it is \
-                                     {at}"
-                                ))
-                            })?;
-                            narrowed.push(Narrowed {
+                            let binding = Narrowed {
                                 lemma: lemma.to_owned(),
                                 name: name.clone(),
                                 declared: declared.clone(),
                                 found: found.clone(),
-                                term: written,
-                            });
+                                argument: free_vars_term(&written),
+                            };
+                            self.read_at(&binding, statement, &frame.scope, "the step", &refused)?;
+                            narrowed.push(binding);
                         }
                     }
                     values.push((name.as_str(), Instantiation::Value(term)));
@@ -1231,6 +1237,41 @@ impl Checker {
             return Ok(());
         }
         Err(format!("{what} is `{left}`, and the step says `{right}`"))
+    }
+}
+
+/// Every relation sort a formula writes these names at, in order: one per atom the names reach,
+/// a binder's body read under the name it shadows, and a literal argument, one that names nothing,
+/// read at every relation the formula holds.
+fn relations(
+    formula: &Formula,
+    argument: &BTreeSet<Name>,
+    bound: &BTreeSet<Name>,
+    recorded: &Recorded,
+    sorts: &mut Sorts,
+    at: &mut Vec<Sort>,
+) {
+    match formula {
+        Formula::Atom(atom) => {
+            let mut free = free_vars_atom(atom);
+            free.retain(|name| !bound.contains(name));
+            if !argument.is_empty() && free.is_disjoint(argument) {
+                return;
+            }
+            if let Some(sort) = recorded.relation(atom, sorts) {
+                at.push(sort);
+            }
+        }
+        Formula::Not(inner) => relations(inner, argument, bound, recorded, sorts, at),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            relations(a, argument, bound, recorded, sorts, at);
+            relations(b, argument, bound, recorded, sorts, at);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            let mut inner = bound.clone();
+            inner.insert(bind.var.clone());
+            relations(&bind.body, argument, &inner, recorded, sorts, at);
+        }
     }
 }
 

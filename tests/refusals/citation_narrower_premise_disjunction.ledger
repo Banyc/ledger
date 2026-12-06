@@ -1,0 +1,17 @@
+# The same rule for a premise: the step `z + 0 = z` names no argument, so only the premise the
+# citation passes is read, and `M`'s `Complex` parameter meets `n` there at `Complex` in the first
+# disjunct and at `Int` in the second.
+
+lemma M(a : Complex, z : Complex):
+  given 1: a + z = z + a || a + 0 = a
+  given 2: (a + z = z + a || a + 0 = a) => z + 0 = z
+  prove: z + 0 = z
+  proof:
+    3. z + 0 = z by modus_ponens(2, 1)
+
+lemma M_at_int(n : Int, z : Complex):
+  given 1: n + z = z + n || n + 0 = n
+  given 2: (n + z = z + n || n + 0 = n) => z + 0 = z
+  prove: z + 0 = z
+  proof:
+    3. z + 0 = z by M(1, 2, a = n, z = z)

@@ -72,6 +72,14 @@ pub fn free_vars_term(term: &Term) -> BTreeSet<Name> {
     free
 }
 
+/// The names an atom leaves free, so a reader can ask which of an argument's names one relation
+/// holds.
+pub fn free_vars_atom(atom: &Atom) -> BTreeSet<Name> {
+    let mut free = BTreeSet::new();
+    collect_atom(atom, &mut free);
+    free
+}
+
 fn collect(formula: &Formula, free: &mut BTreeSet<Name>) {
     match formula {
         Formula::Atom(atom) => collect_atom(atom, free),
