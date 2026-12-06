@@ -256,8 +256,8 @@ impl<'a> Ctx<'a> {
                 };
                 let held = self.collected.nil_sort(self.sorts, &element);
                 let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
-                // `[]` is read at a `List α`, so a pinned element sort is written in the row's Lean
-                // spelling. An open one is left bare: a binder carries it and Lean reads it there.
+                // `[]` is read at a `List α`, so a settled element sort is written in the row's Lean
+                // spelling. An open one is left bare: the `cons` head beside it writes the type.
                 match self.sorts.find(&at) {
                     Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
                         format!("([] : List {})", self.sort_argument(&inner)?)

@@ -23,9 +23,9 @@ pub(super) fn product_repeat_succ(head: &str, count: &str, guard: &str) -> Vec<S
     )]
 }
 
-/// The product is a function of its sequence, so the step is the pin's `List.prod` applied to the
-/// cited equality of the two sequences: the equation's own terms are what Lean reads, and the rewrite
-/// is the whole of the proof in either direction the step states.
+/// The product is a function of its sequence, so the step is `List.prod` applied to the cited
+/// equality: the kernel states the equation in that equality's own order, so the one guard is the
+/// whole of the proof.
 pub(super) fn product_equal(guard: &str) -> Vec<String> {
     vec![format!("exact congrArg List.prod {guard}")]
 }

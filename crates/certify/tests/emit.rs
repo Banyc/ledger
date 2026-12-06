@@ -184,6 +184,40 @@ fn a_nil_at_a_pinned_element_sort_is_written_at_its_type() {
 }
 
 #[test]
+fn a_nil_no_cons_head_writes_is_refused() {
+    let scratch = Scratch::new("nil-open");
+    let file = scratch.write(
+        "open.ledger",
+        "lemma One_nil_written_and_one_not(x):\n  prove: cons(x, nil) = cons(x, nil) && nil = nil\n  proof:\n    1. cons(x, nil) = cons(x, nil) by eq_refl\n    2. nil = nil by eq_refl\n    3. cons(x, nil) = cons(x, nil) && nil = nil by and_intro(1, 2)\n",
+    );
+    let out = scratch.join("lean");
+    let failure = emit(&[file], &out).expect_err("the second `nil` has no `cons` head to write it");
+    // Lean reads a bare `[]`'s element type off the term around it, and the `cons` writes one for its
+    // own tail alone: the `nil` beside it is a `List ?m` Lean leaves unsolved.
+    assert!(
+        failure.message().contains("has no element sort pinned"),
+        "{}",
+        failure.message()
+    );
+}
+
+#[test]
+fn a_nil_written_by_a_cons_head_is_left_bare() {
+    let scratch = Scratch::new("nil-written");
+    let file = scratch.write(
+        "written.ledger",
+        "lemma Cons_one_way(x):\n  prove: cons(x, nil) = cons(x, nil)\n  proof:\n    1. cons(x, nil) = cons(x, nil) by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("written.lean"));
+    assert!(
+        text.contains("(List.cons x [])") && !text.contains("has no element"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_nth_at_an_uninhabited_element_sort_is_refused() {
     let scratch = Scratch::new("nth-uninhabited");
     let file = scratch.write(

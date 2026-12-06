@@ -144,7 +144,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
-| `nil` | — | `Seq ?n`, refused where no name in scope is read at `?n`, since `[]` is written at a `List α` and nothing defaults `α` |
+| `nil` | — | `Seq ?n`, refused where no `cons` head writes the `?n` beside it and no line settles it, since a bare `[]` is a `List ?m` Lean reads the element type of off the term around it, and nothing defaults `?m` |
 | `cons(t, xs)` | `t : T` and `xs : Seq T` | `Seq T` |
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
@@ -211,7 +211,8 @@ rewrite, because `eq_subst` replaces every occurrence of the equal term — the 
 `product(xs) = product(xs)` becomes `product(ys) = product(ys)` — and never the one-sided
 replacement the conclusion states. `gfold_equal` is not the same authority: it reads a `gfold` at a
 named carrier, which `product` is not. The two laws are all `product` reads, and neither implies the
-other.
+other. Both state their equation in the order the cited equality gives it, so the reverse equation is
+`Eq_symm` of the step and not the step: the emitted proof is one `congrArg` at the cited fact.
 
 `gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
 the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
@@ -399,9 +400,9 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
 | `repeat_nonpos` | the count `k` the equation repeats and the premise `!(0 < k)` | `repeat(a, k)` is `nil` at every count at most zero, which is the reduction's own fact at a literal count; a positive count opens a copy and is not `nil`, so the negation is the whole of the hypothesis |
-| `product_equal` | the two products of the equation and the premise as an equality of the two sequences | the product is a function of its sequence, so two terms of one integer sequence that are one value fold to one value; the rule reads no count, so it identifies no two products an equality of their sequences does not give, and the same length is not the same sequence |
+| `product_equal` | the two products of the equation and the premise as an equality of the two sequences, read in the order the premise states them | the product is a function of its sequence, so two terms of one integer sequence that are one value fold to one value; the rule reads no count, so it identifies no two products an equality of their sequences does not give, and the same length is not the same sequence |
 | `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
-| `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
+| `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -523,9 +524,12 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 
 `Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
 it, stated over `List.Perm` alone; the other four are proved in the pin over `Ledger.nth`, and `Perm`
-is the ledger definition `std/seq/perm.ledger` writes over `Count`. An import emits `theorem Name:
-<statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the theorem's own type,
-and the audit counts it as `imported`, never as an axiom. `std/` declares no `axiom`.
+is the ledger definition `std/seq/perm.ledger` writes over `Count`. The four permutation laws a count
+under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_product` — are
+stated nowhere: `docs/analysis/lean-minimality.md` §2.2 names the term each one needs. An import
+emits `theorem Name: <statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the
+theorem's own type, and the audit counts it as `imported`, never as an axiom. `std/` declares no
+`axiom`.
 
 #### Cardinality
 

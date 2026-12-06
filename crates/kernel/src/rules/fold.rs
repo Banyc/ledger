@@ -150,15 +150,16 @@ pub fn gfold_equal(facts: &Facts<'_>, statement: &Formula) -> Result<(), String>
             "gfold_equal needs an equality of sequences, and this line cites `{premise}`"
         ));
     };
-    for (from, to) in [(first, second), (second, first)] {
-        let wanted = Formula::Atom(Atom::Eq(at(&found, from.clone()), at(&found, to.clone())));
-        if same(facts, &wanted, statement, "the two folds of one sequence").is_ok() {
-            return Ok(());
-        }
-    }
-    Err(format!(
-        "gfold_equal reads an equality of the folds' sequences, and this line cites `{premise}`"
-    ))
+    let wanted = Formula::Atom(Atom::Eq(
+        at(&found, first.clone()),
+        at(&found, second.clone()),
+    ));
+    same(facts, &wanted, statement, "the two folds of one sequence").map_err(|_| {
+        format!(
+            "gfold_equal reads an equality of the folds' sequences, in the order the cited equality \
+             states them, and this line concludes `{statement}`"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -235,6 +236,21 @@ mod tests {
         )
     }
 
+    fn proves_equal(premises: &[Formula], statement: &Formula) -> Result<(), String> {
+        check(
+            &Facts::new(
+                Rule::GfoldEqual,
+                premises,
+                &[],
+                &[],
+                &Env::default(),
+                &scope(),
+                &Sorts::default(),
+            ),
+            statement,
+        )
+    }
+
     /// The fold one entry before the `cons` is read as the elaboration writes it: the attached rule
     /// reduces `gfold(A, O, e, nil)` to `e`, so a triple naming `e` there names that fold.
     #[test]
@@ -258,6 +274,25 @@ mod tests {
         assert!(
             refused.is_err(),
             "gfold_cons accepted a triple whose first member is not the fold at the tail"
+        );
+    }
+
+    /// And it reads the sequences in the order the citation states them: a statement whose two
+    /// sides are the citation's own reversed is the same equation read backwards, and the step that
+    /// states it is `Eq_symm` of this one, not this rule.
+    #[test]
+    fn the_two_folds_are_stated_in_the_citations_order() {
+        let tail = cons(var("x"), var("xs"));
+        let held = Formula::Atom(Atom::Eq(var("xs"), tail.clone()));
+        let forward = Formula::Atom(Atom::Eq(fold(var("xs")), fold(tail.clone())));
+        let reversed = Formula::Atom(Atom::Eq(fold(tail), fold(var("xs"))));
+        assert!(
+            proves_equal(std::slice::from_ref(&held), &forward).is_ok(),
+            "gfold_equal refused the fold at the cited equality's own order"
+        );
+        assert!(
+            proves_equal(&[held], &reversed).is_err(),
+            "gfold_equal accepted the reversed equation, which no emission writes"
         );
     }
 }

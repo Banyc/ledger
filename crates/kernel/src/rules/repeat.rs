@@ -237,9 +237,9 @@ pub fn product_repeat_succ(facts: &Facts<'_>, statement: &Formula) -> Result<(),
     nonnegative(Rule::ProductRepeatSucc, premise, &count)
 }
 
-/// `xs = ys` yields `product(xs) = product(ys)`: the fold is a function of its sequence, so two
-/// sequences that are one value fold to one value, and no other equality reaches it. It reads no
-/// count, so it identifies no two products the sequences do not, and no fold of another carrier.
+/// `xs = ys` yields `product(xs) = product(ys)`: the product is a function of its sequence, and it
+/// reads no count, so it identifies no two products an equality of their sequences does not give. The
+/// equation is the citation's own order, and the reverse is `Eq_symm` of this conclusion.
 pub fn product_equal(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let refused = || {
         format!(
@@ -259,24 +259,95 @@ pub fn product_equal(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
             "product_equal needs an equality of sequences, and this line cites `{premise}`"
         ));
     };
-    for (from, to) in [(first, second), (second, first)] {
-        let wanted = Formula::Atom(Atom::Eq(
-            Term::Product(from.clone().boxed()),
-            Term::Product(to.clone().boxed()),
-        ));
-        if same(
-            facts,
-            &wanted,
-            statement,
-            "the two products of one sequence",
+    let wanted = Formula::Atom(Atom::Eq(
+        Term::Product(first.clone().boxed()),
+        Term::Product(second.clone().boxed()),
+    ));
+    same(
+        facts,
+        &wanted,
+        statement,
+        "the two products of one sequence",
+    )
+    .map_err(|_| {
+        format!(
+            "product_equal reads an equality of the products' sequences, in the order the cited \
+             equality states them, and this line concludes `{statement}`"
         )
-        .is_ok()
-        {
-            return Ok(());
-        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Formula, Rule, Term};
+
+    use crate::env::Env;
+    use crate::rules::{Facts, check};
+    use crate::sort::{Scope, Sort, Sorts};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
     }
-    Err(format!(
-        "product_equal reads an equality of the products' sequences, and this line cites \
-         `{premise}`"
-    ))
+
+    fn scope() -> Scope {
+        let mut scope = Scope::default();
+        scope.bind("xs".to_owned(), Sort::Seq(Box::new(Sort::Int)));
+        scope.bind("ys".to_owned(), Sort::Seq(Box::new(Sort::Int)));
+        scope
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn product(sequence: &str) -> Term {
+        Term::Product(var(sequence).boxed())
+    }
+
+    fn proves(premises: &[Formula], statement: &Formula) -> Result<(), String> {
+        check(
+            &Facts::new(
+                Rule::ProductEqual,
+                premises,
+                &[],
+                &[],
+                &Env::default(),
+                &scope(),
+                &Sorts::default(),
+            ),
+            statement,
+        )
+    }
+
+    /// The equation is the citation's own, and it reads no other: a citation of `ys = xs` states the
+    /// products the other way round, and that is not the equation this step concludes.
+    #[test]
+    fn the_two_products_are_stated_in_the_citations_order() {
+        let held = equals(var("xs"), var("ys"));
+        let forward = equals(product("xs"), product("ys"));
+        let reversed = equals(product("ys"), product("xs"));
+        assert!(
+            proves(std::slice::from_ref(&held), &forward).is_ok(),
+            "product_equal refused the product at the cited equality's own order"
+        );
+        assert!(
+            proves(&[held], &reversed).is_err(),
+            "product_equal accepted the reversed equation, which no emission writes"
+        );
+    }
+
+    /// The premise is an equality of the products' sequences and nothing else: a length equation
+    /// states one number at two sequences, and no product follows from it.
+    #[test]
+    fn a_count_is_no_equality_of_the_sequences() {
+        let held = equals(
+            Term::Length(var("xs").boxed()),
+            Term::Length(var("ys").boxed()),
+        );
+        let step = equals(product("xs"), product("ys"));
+        assert!(
+            proves(&[held], &step).is_err(),
+            "product_equal read a length equation as an equality of the sequences"
+        );
+    }
 }

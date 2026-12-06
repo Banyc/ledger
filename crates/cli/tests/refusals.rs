@@ -256,6 +256,7 @@ fn each_refusal_names_its_reason() {
             "intro takes no schema argument, and this line supplies 1",
         ),
         ("nil_at_an_open_sort", "has no element sort pinned"),
+        ("nil_no_cons_head_writes", "has no element sort pinned"),
         (
             "nth_at_an_uninhabited_sort",
             "reads an element of Any, and Lean has no `Inhabited Any` instance",

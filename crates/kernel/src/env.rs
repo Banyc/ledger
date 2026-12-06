@@ -4,7 +4,7 @@ use ast::{
     Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, Term,
 };
 
-use crate::sort::{Nils, Scope, Sort, Sorts};
+use crate::sort::{Nils, Scope, Sort, Sorts, Written};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
 
 /// A lemma's statement, without its proof: what a citation is checked against.
@@ -519,8 +519,9 @@ impl Env {
 pub trait Recording {
     fn term(&mut self, term: &Term, sort: &Sort);
     fn relation(&mut self, atom: &Atom, sort: &Sort, reads: &BTreeSet<Name>);
-    /// A `nil` at this sequence sort, with the names in scope where it stands.
-    fn nil(&mut self, _: &Sort, _: &Scope) {}
+    /// A `nil` at this sequence sort, with the names in scope where it stands, and whether a `cons`
+    /// head writes the `[]` it is.
+    fn nil(&mut self, _: &Sort, _: &Scope, _: Written) {}
 }
 
 /// An elaboration that records nothing: what the replay passes, since it never translates.
@@ -537,7 +538,7 @@ impl Recording for Quiet {
 pub struct Recorded {
     terms: BTreeMap<usize, Sort>,
     relations: BTreeMap<usize, Sort>,
-    nils: Vec<(Sort, Scope)>,
+    nils: Vec<(Sort, Scope, Written)>,
 }
 
 impl Recording for Recorded {
@@ -549,8 +550,8 @@ impl Recording for Recorded {
         self.relations.insert(address(atom), sort.clone());
     }
 
-    fn nil(&mut self, sort: &Sort, scope: &Scope) {
-        self.nils.push((sort.clone(), scope.clone()));
+    fn nil(&mut self, sort: &Sort, scope: &Scope, written: Written) {
+        self.nils.push((sort.clone(), scope.clone(), written));
     }
 }
 
@@ -558,7 +559,7 @@ impl Recorded {
     /// The element sort each `nil` this elaboration read sits at, into the one instantiation the
     /// declaration's `nil`s are: a `nil` a later pass reduces away still fixes it.
     pub fn unite_nils(&self, sorts: &mut Sorts, nils: &mut Nils) {
-        for (sequence, _) in &self.nils {
+        for (sequence, _, _) in &self.nils {
             if let Sort::Seq(element) = sorts.find(sequence) {
                 nils.note(sorts, &element);
             }
@@ -568,8 +569,8 @@ impl Recorded {
     /// The same, and each `nil` with the names in scope at it, so the declaration asks for a type only
     /// for the `nil`s its last statement still writes.
     pub fn record_nils(&self, sorts: &mut Sorts, nils: &mut Nils) {
-        for (sequence, scope) in &self.nils {
-            nils.record(sorts, sequence, scope);
+        for (sequence, scope, written) in &self.nils {
+            nils.record(sorts, sequence, scope, *written);
         }
     }
 
@@ -712,14 +713,24 @@ fn sort_of_unrecorded(
         )?)),
         Term::Nil => {
             let sort = Sort::Seq(Box::new(sorts.fresh()));
-            recorded.nil(&sort, scope);
+            recorded.nil(&sort, scope, Written::No);
             sort
         }
         Term::Cons(head, tail) => {
             let element = sort_of_shadowed(head, scope, env, sorts, recorded, shadow)?;
             let element = sorts.find(&element);
-            let rest = sort_of_shadowed(tail, scope, env, sorts, recorded, shadow)?;
-            let rest = sorts.find(&rest);
+            // A `nil` tail is the `[]` this head writes: Lean reads that element type off the `cons`.
+            let rest = match tail.as_ref() {
+                Term::Nil => {
+                    let rest = Sort::Seq(Box::new(element.clone()));
+                    recorded.nil(&rest, scope, Written::Yes);
+                    rest
+                }
+                _ => {
+                    let held = sort_of_shadowed(tail, scope, env, sorts, recorded, shadow)?;
+                    sorts.find(&held)
+                }
+            };
             sorts
                 .unify(&rest, &Sort::Seq(Box::new(element.clone())))
                 .map_err(|_| {

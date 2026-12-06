@@ -270,20 +270,35 @@ impl Sorts {
     }
 }
 
+/// Whether a `cons` head writes the `[]` a `nil` is: Lean reads the element type of a bare `[]` off
+/// the term around it, and the `cons` is the one term that writes one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Written {
+    Yes,
+    No,
+}
+
 /// One declaration's `nil`s: they are one instantiation of one element sort, each recorded with the
 /// names in scope where it stands, so an element sort no line pins is refused rather than generalized
 /// over. The one authority for that reading, in the kernel and the emitter.
 #[derive(Clone, Default)]
 pub struct Nils {
     held: Option<Sort>,
-    each: Vec<(Sort, Scope)>,
+    each: Vec<(Sort, Scope, Written)>,
 }
 
 impl Nils {
-    /// Take a `nil` at this sequence sort, with the names in scope where it stands, and answer the
-    /// element sort the declaration's `nil`s are one instantiation of.
-    pub fn record(&mut self, sorts: &mut Sorts, sequence: &Sort, scope: &Scope) -> Sort {
-        self.each.push((sequence.clone(), scope.clone()));
+    /// Take a `nil` at this sequence sort, with the names in scope where it stands and whether a
+    /// `cons` head writes it, and answer the element sort the declaration's `nil`s are one
+    /// instantiation of.
+    pub fn record(
+        &mut self,
+        sorts: &mut Sorts,
+        sequence: &Sort,
+        scope: &Scope,
+        written: Written,
+    ) -> Sort {
+        self.each.push((sequence.clone(), scope.clone(), written));
         let Sort::Seq(element) = sorts.find(sequence) else {
             return sorts.find(sequence);
         };
@@ -312,19 +327,19 @@ impl Nils {
     }
 
     /// The demand every `nil` makes: it is read at a type the declaration writes, a settled element
-    /// sort or an open one a name in scope at it carries. Nothing defaults one.
+    /// sort or one a `cons` head writes beside it. Nothing defaults one.
     pub fn demand(&mut self, sorts: &mut Sorts) -> Result<(), String> {
-        for (sequence, scope) in &self.each {
+        for (sequence, _, written) in &self.each {
             let Sort::Seq(element) = sorts.find(sequence) else {
                 continue;
             };
             let element = sorts.find(&element);
-            if !matches!(element, Sort::Var(_)) || scope.carries(sorts, &element) {
+            if !matches!(element, Sort::Var(_)) || *written == Written::Yes {
                 continue;
             }
             return Err(format!(
-                "`nil` has no element sort pinned: `{element}` is unsolved, and no name in scope is \
-                 read at it, so the `[]` it is emitted as has no `List α` to be written"
+                "`nil` has no element sort pinned: `{element}` is unsolved, and no `cons` head writes \
+                 the `[]` Lean reads it at"
             ));
         }
         Ok(())
@@ -366,16 +381,6 @@ impl Scope {
             .iter()
             .rposition(|(bound, _)| bound == name)
             .map(|at| at + 1)
-    }
-
-    /// Whether a name in scope is bound at this sort, resolved: a `nil` at an open element sort is
-    /// emitted at a type parameter, so one a binder carries is a type the declaration writes and one
-    /// no binder carries is a statement about a sort the surface never wrote.
-    pub fn carries(&self, sorts: &mut Sorts, sort: &Sort) -> bool {
-        let wanted = sorts.find(sort);
-        self.bindings
-            .iter()
-            .any(|(_, bound)| sorts.find(bound) == wanted)
     }
 }
 

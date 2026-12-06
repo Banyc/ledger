@@ -1,0 +1,10 @@
+# Lean reads a bare `[]`'s element type off the term around it, and a `cons` head writes one for the
+# tail it holds alone. The second `nil` here stands beside a `cons` and inside none, so the `[]` it is
+# emitted as is a `List ?m` Lean leaves unsolved, and the declaration states no element sort for it.
+
+lemma Nil_written_and_nil_not(x):
+  prove: cons(x, nil) = cons(x, nil) && nil = nil
+  proof:
+    1. cons(x, nil) = cons(x, nil) by eq_refl
+    2. nil = nil by eq_refl
+    3. cons(x, nil) = cons(x, nil) && nil = nil by and_intro(1, 2)
