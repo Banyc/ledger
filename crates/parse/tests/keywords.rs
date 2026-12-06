@@ -37,8 +37,8 @@ fn an_invented_name_separator_is_not_a_name() {
 }
 
 /// A word a term can be spelled with is a keyword too: no declaration binds one as a variable, so
-/// the set a term names and a name a file writes are never the same word. The words are the sort
-/// table's constants, so a constant added to a row is no name here without a second list.
+/// the set a term names and a name a file writes are never the same word. `lexeme::KEYWORDS` spells
+/// a sort's constant by hand beside `sort::ROWS`, so a constant added to a row is added there too.
 #[test]
 fn a_term_spelling_is_not_a_name() {
     for row in ast::sort::ROWS.iter() {

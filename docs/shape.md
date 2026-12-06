@@ -529,8 +529,11 @@ in the rule table in §2.4 is a defect in this design, not a missing feature.
 
 #### The sequence base
 
-The sequence laws are theorems of the pin, `crates/certify/lean/Test/Seq.lean`, and each ledger
-lemma that states one carries `source: lean:Test.Seq.<Name>`. The same module holds the definitions
+The sequence laws are theorems of the pin, `crates/certify/lean/Test/Seq.lean`. A ledger lemma
+that states one carries `source: lean:Test.Seq.<Name>`, and a guarded kernel rule that states one
+emits that constant as its step's citation (§2.4): `Repeat_*`, `Product_repeat_succ`, `Gfold_*` and
+`PowSeq_*` are the latter, and `nth_cons_zero` cites none, because its step is the guard's direction
+and `rfl`. The same module holds the definitions
 every emitted file reads through `Ledger.Prelude`: `Any`, `Ledger.length` and `Ledger.nth`, and the
 set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 
@@ -592,7 +595,9 @@ integer exponent — `repeat(a, k)` is `nil` at a count at most zero, and `produ
 occurrences of `p` through `Card`. `Pow_zero` and `Pow_succ` are ledger proofs, not a symbol's
 recursion: `Pow(a, 0) = 1` reduces, and `Pow(a, k + 1) = a * Pow(a, k)` is the guarded rule
 `product_repeat_succ` at a non-negative `k`. Both are stated over integers and integer arithmetic
-alone, and neither names a group. The pin's `imin` and `imax` are definitions, so no ledger `axiom`
+alone, and neither names a group. `Pow_nonpos_at` states the same value at a count at most zero:
+`repeat_nonpos` gives the empty sequence and `product_equal` carries its equation into the product.
+The pin's `imin` and `imax` are definitions, so no ledger `axiom`
 is added; `Exponent_formula` in `std/int/factorization.ledger` is the
 finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
 `Min`/`Max` corollaries.
@@ -813,7 +818,7 @@ premises, so its audit line is the whole of what it rests on, and no primitive i
 
 `std/seq/perm.ledger` defines `Perm` over `Count` and proves `Perm_refl`, `Perm_symm`, `Perm_trans`
 and `Perm_eq`; with `std/seq/mod.ledger` and `std/int/factorization.ledger` the sequence base is the
-four names of §2.5, and no declaration of
+five constants of §2.5, and no declaration of
 `std/` is an axiom. The fixtures under `tests/machinery/std/trusted` show the shape: a
 `symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
 by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and
@@ -1024,6 +1029,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
+| a `cons` whose head and tail disagree on the element sort | `cons takes a tail of sequence Rat, and its tail is Seq<Real>` |
 | a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |

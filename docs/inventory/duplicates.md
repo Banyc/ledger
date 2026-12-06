@@ -1,7 +1,7 @@
 # Duplicate declarations and name collisions
 
-Routed here by review passes rather than fixed in the train that found them: each
-is a pre-existing defect outside that train's file scope. One authority per pin
+Routed here rather than fixed where it was found: each is a defect outside the
+file scope of the change that met it. One authority per pin
 means a second declaration of one statement is a defect even when the two agree,
 because a change to either leaves the other stale.
 
@@ -67,25 +67,16 @@ soundness one. Renaming them is optional.
 
 ## Routed, not verified here
 
-A review pass also reported uncited premises (a `given` never referenced in its
-lemma's proof) as a general habit across `std/`. That is a separate class from a
-duplicate authority: an uncited premise weakens a statement without duplicating
-it. It is recorded because it needs a rule rather than a fix — whether `check`
-should refuse a `given` that no step cites — and a rule change is its own train.
+Uncited premises (a `given` never referenced in its lemma's proof) are reported
+across `std/`. That is a separate class from a duplicate authority: an uncited
+premise weakens a statement without duplicating it. It needs a rule rather than a
+fix — whether `check` should refuse a `given` that no step cites.
 
-## Routed by the guarded-`nth` review pass
-
-Four pre-existing classes, each reproduced without that train's rules. They are
-language-wide, so each is its own train rather than a fix in the pass that found it.
+## Language-wide classes
 
 | class | shape |
 | --- | --- |
-| binder shadowing | `check` accepts `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k) = nth(xs,k)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0`. The elaborator refuses a binder shadowing an env name, not one shadowing a parameter or an outer binder. Lean refuses it (`omega` counterexample). |
-| no `Inhabited` | `nth` at `Seq Any` or a carrier's sequence passes `check`; Lean cannot synthesize `Inhabited Any`, so `certify` refuses. |
-| `power_set` as a term argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement. Emitter precedence gap. |
-| unused cited premise | `nth_append_left(1, 2)` and `power_set_out(1, 2)` accept a premise the step never reads. |
-
-The first is the sharpest: `check` is the pre-filter and `certify` the release
-authority, so a statement `check` accepts and Lean refuses is exactly the class the
-two-backend design exists to catch — but a proof may be built on it before the
-release gate runs.
+| binder shadowing | `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k) = nth(xs,k)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0` — is refused `k is in scope, and cannot also be bound`, as `tests/refusals/binder_shadows_a_parameter.ledger` pins. |
+| no `Inhabited` | `nth` at `Seq Any` or a carrier's sequence is refused `nth reads an element of Any, and Lean has no Inhabited Any instance for the default a read past the end takes`. |
+| `power_set` as a term argument | `cons(power_set(A), xs)` passes `check` and emits `List.cons (𝒫 A) xs`: the emitter parenthesizes the argument, so Lean reads it at the list's element sort |
+| unused cited premise | `nth_append_left(1, 2)` and `power_set_out(1, 2)` accept a premise the step never reads: open, and `docs/inventory/surface-gaps.md` carries it. |

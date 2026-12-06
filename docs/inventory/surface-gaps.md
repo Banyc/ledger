@@ -1,38 +1,20 @@
-# Gaps the sort-and-pin rounds routed
+# Language-wide gaps
 
-Each was found while landing a train and left out of it because the fix is
-language-wide. Measured at `main` when the entry was written.
+Each gap is language-wide: the fix is a kernel rule, an emitter rule or a surface
+production, so no one item carries it. Every row reproduces at `main` with the
+input it names.
 
 ## Kernel and emitter
 
 | gap | shape | consequence |
 | --- | --- | --- |
-| `power_set` in an argument | `cons(power_set(A), xs) = cons(power_set(A), xs)` by `eq_refl` passes `check`; the emitter writes `List.cons 𝒫 A xs` and Lean rejects the statement | emitter precedence gap |
-| unused cited premise | `nth_append_left(1, 2)` accepts a premise the step never reads | a weaker statement than the line claims |
-| a numeral inside a predicate argument | `Excluded_middle(P = x = 0/1, x = x)` at `x : Real` checks and emits `fun x => x = ((0 : ℚ) / 1)`, so `certify` refuses the step: `Application type mismatch: The argument x has type ℝ but is expected to have type ℚ`; `P = 0 < x` emits `fun x => (0 : ℤ) < x` | the lambda's binder carries no sort, so a numeral in the argument keeps its own row instead of the hole's; `std/real/ring.ledger:493`'s split spends `Eq_or_not` at the zero term for this reason |
-| a `def` binder matching a parameter | `Op_total` binds `some z`, and a `z : Real` parameter makes the unfold freshen it, so the step that writes it is refused: `the instance is ... some z?0 in Real ..., and the step says ... some z ...`; `z?0` is not spellable | no lemma consumes `Op_total` under a parameter named `z`: `std/real/ring.ledger` spends `q`, and `std/algebra/ring_basic.ledger:618` names its witness `j` |
+| unused cited premise | `nth_append_left(5, 1)` accepts a premise the step never reads | a weaker statement than the line claims |
+| a numeral inside a predicate argument | `Excluded_middle(P = x = 0/1, x = x)` at `x : Real` checks and emits `fun x => x = ((0 : ℚ) / 1)`, which Lean cannot read at a real: `Application type mismatch`. `P = 0 < x` emits `fun x => (0 : ℤ) < x` | the lambda's binder carries no sort, so a numeral in the argument keeps its own row instead of the hole's; `std/real/ring.ledger:493`'s split spends `Eq_or_not` at the zero term for this reason |
+| a binder repeating a parameter | a premise `all x in A: some z in A: …` cited at a parameter named `z` builds an instance whose binder the substitution renames, and the step that would state it is refused: `z is in scope, and cannot also be bound`; `z?0` is not spellable | a lemma whose parameter is named `z` cannot consume that premise: `std/real/ring.ledger` spends `q` and `std/algebra/ring_basic.ledger:623` names its witness `j` |
 
 ## Symbols with no laws
 
 `Min`, `Max` and `Perm_sign` are `from:`-backed and have no ledger laws at all.
 Any lemma concluding at one costs a `source: lean:` pin for the law it needs, which
-is why the exponent corollaries cannot be converted for less than they cost.
-
-## Docs that disagree with the tree
-
-- `docs/shape.md` §Exponents says `Pow` "is total at every integer exponent … so
-  `Valuation(p, n, e)` states the exponent without a guard". Total in the reducer;
-  the ledger cannot *prove* the non-positive case.
-- `crates/parse/tests/keywords.rs` says "a constant added to a row is no name here
-  without a second list", but `parse::lexeme::KEYWORDS` still lists the five words
-  by hand, so a new row's word must be added there.
-- `docs/shape.md` §8's refusal table has no row for the two refusals that keep a closed real
-  numeral out of a statement: `given 1: Ring_on(Real, Real_add, Real_mul, 0/1, 1/1)` is refused
-  `Rat is not Real` (a value position), and `given 1: Is_op(Real_add, 0/1, q, q)` is refused
-  `cons takes a tail of sequence Rat, and its tail is Seq<Real>` (a triple, as `nth(nil, 0)` is
-  refused `cons takes a tail of sequence Int, and its tail is Seq<Real>`).
-
-## Unaudited
-
-`std/int/rsa.ledger` imports `std/int/valuation.ledger` while `valuation.ledger`
-still cites `rsa`'s lemmas; `ledger structure` was not run on that pair.
+is why the exponent corollaries cannot be converted for less than they cost
+(`docs/analysis/lean-minimality.md` §2.6).
