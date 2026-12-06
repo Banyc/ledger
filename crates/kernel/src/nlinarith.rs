@@ -1,8 +1,8 @@
 //! `nlinarith`, the one primitive no rule reads: not a solver but one step, a sign or a zero product,
 //! that a single certificate states, so it reads a term and not the family's operator (`linear.rs`).
-//! `check` accepts exactly what `read` names, and `certify` writes that certificate for Lean.
+//! `certify` writes the certificate `gate` admits, so the two refuse the same shapes at the same sorts.
 
-use ast::{Atom, Formula, Term};
+use ast::{Atom, Formula, Ratio, Term};
 
 use crate::linear::Scalar;
 use crate::rational::Rational;
@@ -17,7 +17,7 @@ pub enum Step {
         product: usize,
         side: Side,
     },
-    /// The signs the premises state, multiplied out over the concluded term.
+    /// The signs the premises state, multiplied out over the concluded term: `mul_pos`'s shape.
     Sign(Signed),
 }
 
@@ -132,6 +132,32 @@ pub fn one_sort(compared: &[Sort]) -> Result<(), String> {
     }
 }
 
+/// The gate `check` and the emitter share, so a step the first accepts is one the second certifies:
+/// the one sort the certificate is stated at, and the shapes that sort can state. `one_sort` is the
+/// first half, and the second is the order a sign reads and a zero product does not.
+pub fn gate(step: &Step, compared: &[Sort]) -> Result<(), String> {
+    one_sort(compared)?;
+    match step {
+        Step::ZeroProduct { .. } => Ok(()),
+        Step::Sign(_) => ordered(compared),
+    }
+}
+
+/// A sign is `<`'s fact — `mul_pos` and its three mirrors are stated at a linearly ordered ring — so
+/// a number sort no row orders has no sign lemma to spend: `Complex` states no `<`, and refuses the
+/// shape. The product law is no sign, so `gate`'s other arm never asks this.
+fn ordered(compared: &[Sort]) -> Result<(), String> {
+    match compared
+        .iter()
+        .find(|sort| sort.is_number() && !sort.is_ordered())
+    {
+        None => Ok(()),
+        Some(sort) => Err(format!(
+            "nlinarith reads a sign only where `<` orders the terms, and {sort} is not ordered"
+        )),
+    }
+}
+
 /// The step the premises justify, or the refusal naming what the fragment could not read.
 pub fn read(premises: &[Formula], statement: &Formula) -> Result<Step, String> {
     let mut read = Vec::with_capacity(premises.len());
@@ -232,7 +258,8 @@ fn signed(term: &Term, read: &[(Premise, &Term)]) -> Option<Signed> {
 }
 
 /// The integral-domain step: a product equal to zero with one factor stated not zero concludes the
-/// other. One premise pair is read, so the certificate is one line and not a search.
+/// other, as `mul_eq_zero` does at every integral domain including `Complex`. One premise pair is
+/// read, so the certificate is one line and not a search.
 fn zero_product(read: &[(Premise, &Term)], goal: &Term) -> Option<Step> {
     for (product, (stated, term)) in read.iter().enumerate() {
         if *stated != Premise::Zero {
@@ -262,17 +289,21 @@ fn zero_product(read: &[(Premise, &Term)], goal: &Term) -> Option<Step> {
     None
 }
 
-/// Whether a term is the literal zero, at any of the sorts the primitive reads: an embedded `Int` and
-/// a `Rat` are the same number, so both spell it, through the one scalar that reads a numeral.
+/// Whether a term is the zero, at any of the sorts the primitive reads: an embedded `Int` and a `Rat`
+/// are the same number, and `Complex` writes it `0/1 i`, a zero factor before `i`, which is the zero
+/// of every ring. A zero is no sign, so this asks no order.
 pub fn is_zero(term: &Term) -> bool {
-    Rational::literal(term).is_some_and(|literal| literal == Rational::zero())
+    match term {
+        Term::Imag(ratio) => *ratio == Ratio::ZERO,
+        _ => Rational::literal(term).is_some_and(|literal| literal == Rational::zero()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use ast::{Atom, Formula, Ratio, Term};
 
-    use super::{Side, Sign, Signed, Step, one_sort, read};
+    use super::{Side, Sign, Signed, Step, gate, is_zero, one_sort, read};
     use crate::sort::Sort;
 
     fn var(name: &str) -> Term {
@@ -420,5 +451,47 @@ mod tests {
             one_sort(&[Sort::Rat, Sort::Int]),
             Err("nlinarith reads one sort, and the step compares at Rat and Int".to_owned())
         );
+    }
+
+    /// A zero is the number it denotes, and `0/1 i` denotes `Complex`'s: a zero factor times `i` is
+    /// the zero of every ring, so a product law reads it and a sign does not.
+    #[test]
+    fn a_zero_before_i_is_the_complex_zero() {
+        assert!(is_zero(&Term::Imag(Ratio::ZERO)));
+        assert!(!is_zero(&Term::Imag(Ratio::ONE)));
+    }
+
+    /// The two shapes are two laws and so two sets of sorts: the product law is every integral
+    /// domain's and the sign lemmas are an ordered ring's. A zero product is admitted at `Complex`
+    /// and a sign there is refused with the words `<` refuses the sort by.
+    #[test]
+    fn a_sign_is_read_only_where_an_order_is() {
+        let zero = zero();
+        let product = read(
+            &[
+                Formula::Not(equals(var("x"), zero.clone()).boxed()),
+                equals(times(var("x"), var("y")), zero.clone()),
+            ],
+            &equals(var("y"), zero.clone()),
+        )
+        .expect("a zero product");
+        assert_eq!(gate(&product, &[Sort::Complex, Sort::Complex]), Ok(()));
+        let sign = read(
+            &[
+                equals(var("x"), zero.clone()),
+                equals(var("y"), zero.clone()),
+            ],
+            &equals(times(var("x"), var("y")), zero),
+        )
+        .expect("a product of two zero factors is a sign of zero");
+        assert_eq!(
+            gate(&sign, &[Sort::Complex]),
+            Err(
+                "nlinarith reads a sign only where `<` orders the terms, and Complex is not \
+                 ordered"
+                    .to_owned()
+            )
+        );
+        assert_eq!(gate(&sign, &[Sort::Rat]), Ok(()));
     }
 }

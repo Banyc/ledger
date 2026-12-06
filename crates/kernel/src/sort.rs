@@ -60,6 +60,13 @@ impl Sort {
         self.rank().is_some()
     }
 
+    /// Whether `<` orders the sort: a row's `ordered` bit, which is the one place the five rows say
+    /// so. `numeric` refuses an unordered sort with `<`'s own words, and a primitive that states a
+    /// sign asks here, so `Complex` has one answer in both.
+    pub fn is_ordered(&self) -> bool {
+        self.row().is_some_and(|row| row.ordered)
+    }
+
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
         self.row().and_then(|row| row.rank)
@@ -244,7 +251,7 @@ impl Sorts {
                 if !found.is_number() {
                     return Err(format!("{found} is not a number"));
                 }
-                if ordered && !found.row().is_some_and(|row| row.ordered) {
+                if ordered && !found.is_ordered() {
                     return Err(format!("{found} is not ordered"));
                 }
                 Ok(())

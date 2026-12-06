@@ -1,0 +1,11 @@
+# `nlinarith` reads `Complex` for the product law and not for a sign: `mul_pos` and its three
+# mirrors are stated at a linearly ordered ring, so a sign step there has no certificate. Two zero
+# factors multiply to a zero, which is a sign of zero, and the gate refuses the shape rather than
+# writing a lemma `Complex` has no instance for.
+
+lemma A_sign_at_complex(x : Complex, y : Complex):
+  given 1: x = 0
+  given 2: y = 0
+  prove: x * y = 0
+  proof:
+    3. x * y = 0 by nlinarith(1, 2)

@@ -394,7 +394,7 @@ enum in `kernel/src/primitives`: it is the only list of them, `ledger primitives
 | `arith` | `decision` | one `Int` | the goal's constraint follows from the premises' constraints |
 | `rat_arith` | `decision` | one `Rat`, or two `Rat` coordinates of a `Complex` | the goal's constraint follows from the premises' constraints, and over `Complex` an equality does too |
 | `ring` | `decision` | one `Int`, `Rat`, `Real` or `Complex` | the goal's polynomial constraint follows from the premises', and over `Complex` an equality does too |
-| `nlinarith` | `decision` | one `Int`, `Rat` or `Real` | the goal's nonlinear consequence follows from the premises': a factor of a product equal to zero is zero, and a product's sign is the product of its factors' signs |
+| `nlinarith` | `decision` | one `Int`, `Rat`, `Real` or `Complex` | the goal's nonlinear consequence follows from the premises': a factor of a product equal to zero is zero, and at an ordered sort a product's sign is the product of its factors' signs |
 | `well_ordering` | `axiom` | `Set Int` | a subset of `Z>=0` with an element has a least one |
 
 A `decision` is an oracle, and it can be wrong by being incomplete: it answers the one question its
@@ -412,9 +412,12 @@ for it. What answers is the certificate `certify` writes for every use from the 
 fragment read — one sign lemma per factor, or the product law at the premise's own product — which
 Lean's kernel checks at the release gate; the Rust fragment `check` runs over two shapes is a
 pre-filter, never the authority, so a step it accepts is that same `backend: check` and certified
-once Lean has accepted the certificate written for it. A step reads one sort: the product law and
-the sign lemmas are Lean's at `Int`, at `Rat` or at `Real`, never at two, so a premise that compares
-at one and a conclusion at another is refused rather than certified.
+once Lean has accepted the certificate written for it. A step reads one sort — the product law and
+the sign lemmas are Lean's per sort, so a premise that compares at one and a conclusion at another
+is refused rather than certified — and it reads a shape that sort can state, which
+`kernel::nlinarith::gate` is the one authority for: a zero product is every integral domain's law
+and `Complex`'s included, and a sign is `<`'s, so a sign step at `Complex` is refused with
+`Complex is not ordered` where a product step there is certified.
 
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
 way to state a type and no way to decide one. It stands in the pin's `Test.Seq`, which every
@@ -736,13 +739,16 @@ its own antecedent. The audit line of `Gcd_is_a_combination` names `arith`, `rin
 
 `std/rational/mod.ledger` holds the same kind of facts for the rationals: the order facts and the
 midpoint, and `std/rational/ring.ledger` the instance `Ring_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, as
-`std/int/ring.ledger` carries the integer one and `std/real/ring.ledger` the real one. `Real` has no
-closed numeral in the surface, so the real ring's zero and one are written `q - q` and
-`q - q + 1/1` at a parameter `q : Real`; the axioms hold at that term for every `q`, so nothing is
-weakened. One cancellation serves all three: `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul)`,
-at `(Rat, Rat_add, Rat_mul)` and at `(Real, Real_add, Real_mul)`. `Complex` has no zero-product law
-to state, because the only procedure that decides one is `nlinarith` and its sorts are the ordered
-three.
+`std/int/ring.ledger` carries the integer one, `std/real/ring.ledger` the real one and
+`std/complex/ring.ledger` the complex one. `Real` has no closed numeral in the surface, so the real
+ring's zero and one are written `q - q` and `q - q + 1/1` at a parameter `q : Real`; the axioms hold
+at that term for every `q`, so nothing is weakened. `Complex` has closed terms and needs no
+parameter: its zero is `0/1 i`, the rational zero written before `i`, and its one is `i - i + 1/1`,
+because every literal at `Complex` is imaginary. One cancellation serves all four:
+`IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul)`, at `(Rat, Rat_add, Rat_mul)`, at
+`(Real, Real_add, Real_mul)` and at `(Complex, Complex_add, Complex_mul)`. What the fourth instance
+spends is `Complex_zero_product`'s step, which is `nlinarith`'s: the product law holds at `Complex`
+because it needs no order, and a sign is the shape that sort refuses.
 
 `std/zeta/mod.ledger` states what a zero-free region would rest on and proves nothing about it:
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
@@ -1045,7 +1051,7 @@ fail — so the correspondence is a test, not care on the next edit.
 | `arith` | `decision` | a constraint on one integer is decided exactly: the interval is an over-approximation never a clamp, every coefficient is checked so a step that would overflow is refused rather than wrapped, and a constraint naming another variable is refused (`kernel/linear.rs`, `kernel/arith.rs`, `kernel/rules/arithmetic.rs`) |
 | `rat_arith` | `decision` | the same solver over one rational, and over `Complex` an equation on each coordinate and nothing else (`kernel/rational.rs`, `kernel/rules/arithmetic.rs`) |
 | `ring` | `decision` | normalization over monomials, the products of the premises' nonnegative halves, and Fourier–Motzkin over exact rationals at `Int`, `Rat`, `Real` and at `Complex` for equalities, with every cap and every overflow refusing rather than clamping (`kernel/src/ring.rs`, `kernel/src/rules/arithmetic.rs`) |
-| `nlinarith` | `decision` | a Rust fragment over two shapes at `Int`, `Rat` and `Real` — a product equal to zero with a factor stated not zero, and a product whose sign its factors fix — which pre-filters and never decides alone (`kernel/src/nlinarith.rs`, `kernel/src/check.rs`); it reads one sort, and a step whose formulas compare at two is refused (`kernel::nlinarith::one_sort`); the authority is the certificate `certify` writes from the derivation the fragment read, one sign lemma per factor or the product law at the premise's own product, with the elaboration's casts and the ledger's `0/1` pushed down to the literal `0` the lemmas read, which Lean's kernel checks at the release gate (`crates/certify/src/emit/arith.rs`) |
+| `nlinarith` | `decision` | a Rust fragment over two shapes at `Int`, `Rat`, `Real` and `Complex` — a product equal to zero with a factor stated not zero, and a product whose sign its factors fix — which pre-filters and never decides alone (`kernel/src/nlinarith.rs`, `kernel/src/check.rs`); it reads one sort and a shape that sort can state, so a step whose formulas compare at two sorts, or states a sign at `Complex`, is refused (`kernel::nlinarith::gate`); the authority is the certificate `certify` writes from the derivation the fragment read, one sign lemma per factor or the product law at the premise's own product, with the elaboration's casts and the ledger's `0/1` pushed down to the literal `0` the lemmas read, which Lean's kernel checks at the release gate (`crates/certify/src/emit/arith.rs`) |
 | `well_ordering` | `axiom` | a subset of `Z>=0` with an element has a least one; taken as true, not derived (`kernel/rules/order.rs`) |
 
 `ledger primitives <files...>` prints more than that table, and the difference is the point: a

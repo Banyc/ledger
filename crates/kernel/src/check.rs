@@ -590,8 +590,7 @@ impl Checker {
                     .map_err(refused)?;
                 }
                 crate::nlinarith::read(&premises, statement)
-                    .map(|_| ())
-                    .and_then(|()| crate::nlinarith::one_sort(&compared.0))
+                    .and_then(|step| crate::nlinarith::gate(&step, &compared.0))
             }
             other => Err(format!(
                 "`{primitive}` is no primitive this kernel invokes: {other:?}"
@@ -1569,9 +1568,9 @@ mod tests {
         );
     }
 
-    /// A lemma over two `Int` parameters whose one step invokes `nlinarith` on the premises and the
-    /// conclusion it is given, so a test varies the sort each formula compares at.
-    fn invokes_at(premises: Vec<Formula>, conclusion: Formula) -> Decl {
+    /// A lemma over two parameters of one sort whose one step invokes `nlinarith` on the premises and
+    /// the conclusion it is given, so a test varies the sort each formula compares at.
+    fn invokes_at(sort: SortName, premises: Vec<Formula>, conclusion: Formula) -> Decl {
         let refs: Vec<Ref> = (1..=premises.len() as u32).map(Ref::Given).collect();
         let number = refs.len() as u32 + 1;
         Decl::Lemma(Lemma {
@@ -1579,11 +1578,11 @@ mod tests {
             params: vec![
                 Param::Value {
                     name: "x".to_owned(),
-                    sort: Some(SortName::Int),
+                    sort: Some(sort.clone()),
                 },
                 Param::Value {
                     name: "y".to_owned(),
-                    sort: Some(SortName::Int),
+                    sort: Some(sort),
                 },
             ],
             given: premises
@@ -1618,6 +1617,7 @@ mod tests {
         let product = Term::Mul(var("x").boxed(), var("y").boxed());
         assert_eq!(
             refusal(invokes_at(
+                SortName::Int,
                 vec![
                     Formula::Not(equals(var("x"), Term::Rat(Ratio::ZERO)).boxed()),
                     equals(product, zero.clone()),
@@ -1635,6 +1635,7 @@ mod tests {
         let zero = Term::Rat(Ratio::ZERO);
         let product = Term::Mul(var("x").boxed(), var("y").boxed());
         let lemma = invokes_at(
+            SortName::Int,
             vec![
                 Formula::Not(equals(var("x"), zero.clone()).boxed()),
                 equals(product, zero.clone()),
@@ -1642,6 +1643,42 @@ mod tests {
             equals(var("y"), zero),
         );
         assert!(check(&[lemma]).remove(0).is_ok());
+    }
+
+    /// A zero product is every integral domain's law, so the step is read at `Complex` as it is at the
+    /// ordered sorts: the zero is `0/1 i`, a zero factor before `i`.
+    #[test]
+    fn an_invoked_primitive_reads_a_complex_zero_product() {
+        let zero = Term::Imag(Ratio::ZERO);
+        let product = Term::Mul(var("x").boxed(), var("y").boxed());
+        let lemma = invokes_at(
+            SortName::Complex,
+            vec![
+                Formula::Not(equals(var("x"), zero.clone()).boxed()),
+                equals(product, zero.clone()),
+            ],
+            equals(var("y"), zero),
+        );
+        assert!(check(&[lemma]).remove(0).is_ok());
+    }
+
+    /// A sign is `<`'s fact and `Complex` is not ordered, so `mul_pos` and its three mirrors state
+    /// nothing there: the shape gate refuses the step with `<`'s own words, where the product step at
+    /// the same sort is accepted.
+    #[test]
+    fn an_invoked_primitive_refuses_a_sign_at_complex() {
+        let zero = Term::Imag(Ratio::ZERO);
+        assert_eq!(
+            refusal(invokes_at(
+                SortName::Complex,
+                vec![
+                    equals(var("x"), zero.clone()),
+                    equals(var("y"), zero.clone())
+                ],
+                equals(Term::Mul(var("x").boxed(), var("y").boxed()), zero),
+            )),
+            "nlinarith reads a sign only where `<` orders the terms, and Complex is not ordered"
+        );
     }
 
     /// `<` reads a number, and a carrier is not one.

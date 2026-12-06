@@ -213,9 +213,10 @@ lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
 
 # `nlinarith` is the one primitive no rule reads, so a step writes it in its own name. It reads two
 # shapes — a factor of a product equal to zero, and a sign a product multiplies out of its factors —
-# at `Int`, `Rat` and `Real`. The certificate is the tree the shape was read as: the product law at
-# the premise's own product, or one multiplication per factor the derivation splits, so a product of
-# three factors costs two and every mirror of a statement costs its `.symm`.
+# at `Int`, `Rat` and `Real`, where `<` orders the terms a sign is stated at. The certificate is the
+# tree the shape was read as: the product law at the premise's own product, or one multiplication per
+# factor the derivation splits, so a product of three factors costs two and every mirror of a
+# statement costs its `.symm`.
 lemma A_product_of_integers_is_zero(x : Int, y : Int):
   given 1: !(x = 0)
   given 2: x * y = 0
@@ -369,3 +370,13 @@ lemma A_real_sign_at_a_rat_literal(x : Real, y : Real):
   prove: x * y < 0/1
   proof:
     3. x * y < 0/1 by nlinarith(1, 2)
+
+# The product law is every integral domain's and the sign lemmas are an ordered ring's, so the
+# primitive reads one sort more than the three it states a sign at: `Complex` reaches the product
+# step and no sign step, and its zero is `0/1 i`, a zero factor before `i`.
+lemma A_complex_product_is_zero(x : Complex, y : Complex):
+  given 1: !(x = 0/1 i)
+  given 2: x * y = 0/1 i
+  prove: y = 0/1 i
+  proof:
+    3. y = 0/1 i by nlinarith(1, 2)

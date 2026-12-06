@@ -63,6 +63,8 @@ fn the_library_tree_checks() {
         "std/logic/excluded_middle.ledger: 1 checked",
         "std/order/mod.ledger: 9 checked",
         "std/rational/mod.ledger: 9 checked",
+        "std/complex/mod.ledger: 0 checked",
+        "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
         "std/seq/mod.ledger: 8 checked",
@@ -138,6 +140,12 @@ fn the_library_tree_checks() {
         text.contains("ok   lemma IntegralDomain_cancel_left"),
         "{text}"
     );
+    assert!(text.contains("ok   lemma Complex_ring"), "{text}");
+    assert!(
+        text.contains("ok   lemma Complex_integral_domain"),
+        "{text}"
+    );
+    assert!(text.contains("ok   lemma Complex_cancel"), "{text}");
     assert!(text.contains("ok   lemma Ring_zero_mul_right"), "{text}");
     assert!(text.contains("ok   lemma PowSeq_nth"), "{text}");
     assert!(text.contains("ok   lemma Pigeonhole"), "{text}");

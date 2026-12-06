@@ -67,8 +67,7 @@ fn normalise_goal() -> String {
 }
 
 /// `nlinarith`: the two shapes `kernel::nlinarith` reads, each written as the term Lean checks; a
-/// shape it did not read is the bare tactic, so the release gate decides it. The facts and the goal
-/// compare at one sort, which is the gate's rule too: Lean's lemmas are stated per sort.
+/// shape it did not read is the bare tactic. `kernel::nlinarith::gate` gates this writer too.
 pub(super) fn nlinarith(
     goal: &Formula,
     at: Option<Sort>,
@@ -80,10 +79,14 @@ pub(super) fn nlinarith(
         .map(|fact| fact.at.clone())
         .chain(std::iter::once(at))
         .collect();
-    if let Some(compared) = &compared {
-        kernel::nlinarith::one_sort(compared)?;
+    let step = kernel::nlinarith::read(&premises, goal);
+    match (&step, &compared) {
+        (Ok(step), Some(compared)) => kernel::nlinarith::gate(step, compared)?,
+        // A shape the fragment did not read has no certificate of this writer's: gate the sort only.
+        (Err(_), Some(compared)) => kernel::nlinarith::one_sort(compared)?,
+        (_, None) => {}
     }
-    Ok(match kernel::nlinarith::read(&premises, goal) {
+    Ok(match step {
         Ok(kernel::nlinarith::Step::ZeroProduct {
             nonzero,
             product,

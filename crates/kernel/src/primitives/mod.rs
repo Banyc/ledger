@@ -102,14 +102,14 @@ impl Primitive {
     }
 
     /// The sorts the primitive reads, which is what `well_sorted` must have settled first: `ring`
-    /// every number sort, whose `Complex` reaches it as equalities only, and `nlinarith` the ordered
-    /// three. A sort's decidedness is written here and nowhere else: the read gate refuses by this list.
+    /// every number sort, whose `Complex` reaches it as equalities only, and `nlinarith` the same
+    /// four, whose `Complex` reaches it as zero products only. The read gate refuses by this list.
     pub fn sorts(self) -> Vec<Sort> {
         match self {
             Primitive::Arith => vec![Sort::Int],
             Primitive::RatArith => vec![Sort::Rat, Sort::Complex],
             Primitive::Ring => vec![Sort::Int, Sort::Rat, Sort::Real, Sort::Complex],
-            Primitive::Nlinarith => vec![Sort::Int, Sort::Rat, Sort::Real],
+            Primitive::Nlinarith => vec![Sort::Int, Sort::Rat, Sort::Real, Sort::Complex],
             Primitive::WellOrdering => vec![Sort::Set(Box::new(Sort::Int))],
         }
     }

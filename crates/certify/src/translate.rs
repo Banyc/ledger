@@ -560,10 +560,15 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// `i` as one `Imag` node: the ratio `1/1` is `Complex.I` and any other is a rational times it.
+    /// `i` as one `Imag` node: the ratio `1/1` is `Complex.I`, the ratio `0/1` is `Complex`'s zero —
+    /// a zero factor times `i`, written as the numeral it denotes — and any other is a rational times
+    /// it. The zero is a literal and not a product, so the product law reads the term as it stands.
     fn imaginary(&mut self, ratio: &Ratio) -> Result<String, String> {
         if *ratio == Ratio::ONE {
             return Ok("Complex.I".to_owned());
+        }
+        if *ratio == Ratio::ZERO {
+            return Ok(format!("(0 : {})", self.sort(&Sort::Complex)?));
         }
         Ok(format!(
             "((↑(({} : {}) / {}) : {}) * Complex.I)",
@@ -994,6 +999,9 @@ mod tests {
             text(&eq(three_halves.clone(), three_halves), &[]),
             "((↑((3 : ℚ) / 2) : ℂ) * Complex.I) = ((↑((3 : ℚ) / 2) : ℂ) * Complex.I)"
         );
+        // A zero before `i` is a zero factor, and the numeral is what it denotes.
+        let zero = Term::Imag(Ratio::ZERO);
+        assert_eq!(text(&eq(zero.clone(), zero), &[]), "(0 : ℂ) = (0 : ℂ)");
     }
 
     #[test]

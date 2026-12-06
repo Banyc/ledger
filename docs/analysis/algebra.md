@@ -22,7 +22,8 @@ file records which of its statements have a checked ledger proof, and which do n
 | products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero`; the sign series stands on primitives that read every ordered sort |
 | cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
 | cancellation of a nonzero rational factor | `std/rational/ring.ledger`, `Rat_cancel`: the same `IntegralDomain_cancel_left` at `(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, through `Rat_mul_mem`/`Rat_mul_pre`, so one proof serves both carriers |
-| cancellation of a nonzero real factor | `std/real/ring.ledger`, `Real_cancel`: the same `IntegralDomain_cancel_left` at `(Real, Real_add, Real_mul, q - q, q - q + 1/1)` for a real `q`, through `Real_mul_mem`/`Real_mul_pre`, so one proof serves three carriers |
+| cancellation of a nonzero real factor | `std/real/ring.ledger`, `Real_cancel`: the same `IntegralDomain_cancel_left` at `(Real, Real_add, Real_mul, q - q, q - q + 1/1)` for a real `q`, through `Real_mul_mem`/`Real_mul_pre`, so one proof serves four carriers |
+| cancellation of a nonzero complex factor | `std/complex/ring.ledger`, `Complex_cancel`: the fourth instance of the same `IntegralDomain_cancel_left`, at `(Complex, Complex_add, Complex_mul, 0/1 i, i - i + 1/1)`, through `Complex_mul_mem`/`Complex_mul_pre` |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
 | `+` and `*` are well defined on classes | `std/int/modular.ledger`, `Congruent_add`, `Congruent_mul` |
 | equal classes iff congruent; `[a]_n=[r]_n` | `Class_eq_iff`, `Class_remainder` |
@@ -63,14 +64,16 @@ file records which of its statements have a checked ledger proof, and which do n
   *proof* is what reads `Int`, through `arith`.
 - `Mul_cong_left` and `Mul_cong_right` are `Int`-only: `eq_subst` replaces every occurrence of the
   equal term, so it cannot build `a * c = b * c` from `a = b`, and the proof quantifies over `Z` to
-  reach a variable of its own. `std/rational/ring.ledger`'s pair is that proof at `Rat` and
-  `std/real/ring.ledger`'s the third at `Real`; all three pairs are
-  `docs/inventory/duplicates.md`'s.
-- `Cancel`, `Rat_cancel` and `Real_cancel` are not copies: each is `IntegralDomain_cancel_left` at
-  its own relation pair, so cancellation is proved once, at the domain.
-- `Product_zero(a, b)`, `Rat_zero_product` and `Real_zero_product` state one fact three ways —
-  `a * b = 0`, `Is_op(Rat_mul, x, y, 0/1)` with `x = 0/1 || y = 0/1`, and the same at the real
-  zero `q - q` — so no one of them is a citation of another.
+  reach a variable of its own. `std/rational/ring.ledger`'s pair is that proof at `Rat`,
+  `std/real/ring.ledger`'s the third at `Real` and `std/complex/ring.ledger`'s the fourth at
+  `Complex`; all four pairs are `docs/inventory/duplicates.md`'s.
+- `Cancel`, `Rat_cancel`, `Real_cancel` and `Complex_cancel` are not copies: each is
+  `IntegralDomain_cancel_left` at its own relation pair, so cancellation is proved once, at the
+  domain.
+- `Product_zero(a, b)`, `Rat_zero_product`, `Real_zero_product` and `Complex_zero_product` state
+  one fact four ways — `a * b = 0`, `Is_op(Rat_mul, x, y, 0/1)` with `x = 0/1 || y = 0/1`, the
+  same at the real zero `q - q`, and the same at the complex zero `0/1 i` — so no one of them is a
+  citation of another.
 
 ## Not in `std/`
 
@@ -95,20 +98,21 @@ file records which of its statements have a checked ledger proof, and which do n
   unify instead of embedding, so `0/1` is refused in a triple as `cons takes a tail of sequence Rat`,
   and `nth(nil, 0)` — the only other closed candidate — is written as the integer `0` by the
   elaboration's first pass and refused the same way in the second.
-- **`Complex`'s ring and cancellation.** `nlinarith`'s `sorts()` is the three ordered sorts, so the
-  zero-product law has no decision procedure over `Complex`: no `<` states there, and the
-  product-equal-zero fragment has no sign lemma to spend. Its ring is statable — `i` and `a i` are
-  literals — but `IntegralDomain_on`'s third conjunct would have no proof, so `Complex` cancellation
-  is not stated.
-- **A ring instance for a numeric carrier other than `Z`, `Rat` and `Real`, a field instance, and the
-  unit witness.** `IntegralDomain_on` is stated over a `Ring_on` instance, so a further carrier needs
-  `Add` and `Mul` triple relations to state the ring, and the totality, associativity, identity,
-  inverse, commutativity and distributivity lemmas a `<_>_ring` cites to prove it: `Int_add` and
-  `Int_mul` are `Z`'s, `Rat_add` and `Rat_mul` `Rat`'s, `Real_add` and `Real_mul` `Real`'s.
+- **A sign fact at `Complex`.** `nlinarith` reads `Complex` for the zero-product shape and not for
+  the sign shape: the product law is every integral domain's, and the sign lemmas are an ordered
+  ring's, so a step stating a sign at `Complex` is refused with `Complex is not ordered`. Nothing
+  at `Complex` states `<`, so no sign fact — `Product_pos`, `Nonzero_sign`, `Abs_le_mul` — is stated
+  there. Its ring, integral domain and cancellation are, in `std/complex/ring.ledger`.
+- **A ring instance for a numeric carrier other than `Z`, `Rat`, `Real` and `Complex`, a field
+  instance, and the unit witness.** `IntegralDomain_on` is stated over a `Ring_on` instance, so a
+  further carrier needs `Add` and `Mul` triple relations to state the ring, and the totality,
+  associativity, identity, inverse, commutativity and distributivity lemmas a `<_>_ring` cites to
+  prove it: `Int_add` and `Int_mul` are `Z`'s, `Rat_add` and `Rat_mul` `Rat`'s, `Real_add` and
+  `Real_mul` `Real`'s, `Complex_add` and `Complex_mul` `Complex`'s.
   `Field_on(Rat, Rat_add, Rat_mul, 0/1, 1/1)` is statable, but its unit conjunct has no proof: its
   witness `y` with `x * y = 1/1` is the reciprocal, `/` is the literal separator of `0/1` and `1/2`
   rather than an operator, so no term denotes the inverse of `x`, and no lemma supplies one. `Real`
-  reaches `IntegralDomain_on` and stops at the same missing reciprocal.
+  reaches `IntegralDomain_on` and stops at the same missing reciprocal, as `Complex` does.
 
 ## Chapter 3: `Ring`
 
@@ -164,8 +168,8 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
 - **The converse "integral domain => field"**: false in general (for example
   `Z`); only the finite case would hold, and that needs a cardinality argument
   not present for a generic `Ring_on`.
-- **Any numeric carrier's ring beyond `Z`, `Rat` and `Real`.** `Complex`'s is absent; the exact
-  missing zero-product proof is stated under *Not in `std/`*.
+- **Any numeric carrier's ring beyond `Z`, `Rat`, `Real` and `Complex`.** The four are stated; a
+  fifth carrier needs its own `Add` and `Mul` triple relations and the same ten axiom lemmas.
 - **Ring homomorphisms, ideals and subrings as constructions**: the predicates
   `Ideal_on` and `Subring_on` are declared, but the category-of-rings section’s
   homomorphism/projection theorems are not formalized.
