@@ -116,7 +116,7 @@ fn read(statement: &Formula) -> Result<(Term, Term), String> {
 
 /// The count a `0 < k || 0 = k` premise guards, which is what makes the successor and the length
 /// laws true: at `k = -1` they read a `cons` and a length off a sequence of none.
-fn nonnegative(rule: Rule, premise: &Formula, count: &Term) -> Result<(), String> {
+pub(super) fn nonnegative(rule: Rule, premise: &Formula, count: &Term) -> Result<(), String> {
     let expected = Formula::Or(
         Formula::Atom(Atom::Lt(Term::Int(0), count.clone())).boxed(),
         Formula::Atom(Atom::Eq(Term::Int(0), count.clone())).boxed(),

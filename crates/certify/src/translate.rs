@@ -331,6 +331,19 @@ impl<'a> Ctx<'a> {
                     self.argument(sequence, &sequence_sort)?
                 )
             }
+            Term::Powers(carrier, op, identity, head, count) => {
+                let element = Sort::Set(Box::new(Sort::Int));
+                let carrier_sort = Sort::Set(Box::new(element.clone()));
+                let op_sort = Sort::Set(Box::new(Sort::Seq(Box::new(element.clone()))));
+                format!(
+                    "(Test.Seq.powSeq{}{}{}{}{})",
+                    self.argument(carrier, &carrier_sort)?,
+                    self.argument(op, &op_sort)?,
+                    self.argument(identity, &element)?,
+                    self.argument(head, &element)?,
+                    self.argument(count, &Sort::Int)?
+                )
+            }
             Term::Comprehend(bind) => {
                 let set = self.term(&bind.set, &at)?;
                 let body = self.formula(&bind.body)?;

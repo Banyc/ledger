@@ -1,0 +1,10 @@
+# `powers_length` reads `0 < k || 0 = k` as its premise, and the disjunction is the whole of the
+# law: at `k = -1` the sequence is `nil` and its length is `0`, so `length(powers(A, O, e, g, -1)) =
+# -1` is false. A step whose premise is the positive half alone states the law at a count it does
+# not cover, and Lean refuses the `powSeq` law's guard at it.
+
+lemma As_many_positions_as_powers(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, g : Set Int, k : Int):
+  given 1: 0 < k
+  prove: length(powers(A, O, e, g, k)) = k
+  proof:
+    2. length(powers(A, O, e, g, k)) = k by powers_length(1)

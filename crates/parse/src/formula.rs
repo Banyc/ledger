@@ -200,6 +200,16 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
             sequence.boxed(),
         ));
     }
+    if keyword(input, "powers").is_ok() {
+        let (carrier, op, identity, head, count) = quint(input)?;
+        return Ok(Term::Powers(
+            carrier.boxed(),
+            op.boxed(),
+            identity.boxed(),
+            head.boxed(),
+            count.boxed(),
+        ));
+    }
     if keyword(input, "Seq").is_ok() {
         return Ok(Term::Seq(Box::new(sort_name(input)?)));
     }
@@ -283,6 +293,21 @@ fn quad(input: &mut &str) -> ModalResult<(Term, Term, Term, Term)> {
     let fourth = term(input)?;
     symbol(input, ")")?;
     Ok((first, second, third, fourth))
+}
+
+fn quint(input: &mut &str) -> ModalResult<(Term, Term, Term, Term, Term)> {
+    symbol(input, "(")?;
+    let first = term(input)?;
+    symbol(input, ",")?;
+    let second = term(input)?;
+    symbol(input, ",")?;
+    let third = term(input)?;
+    symbol(input, ",")?;
+    let fourth = term(input)?;
+    symbol(input, ",")?;
+    let fifth = term(input)?;
+    symbol(input, ")")?;
+    Ok((first, second, third, fourth, fifth))
 }
 
 /// A `,`-separated list, including the empty one.

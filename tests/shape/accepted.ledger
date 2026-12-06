@@ -250,6 +250,21 @@ lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
   proof:
     2. repeat(a, k) = nil by repeat_nonpos(1)
 
+# The index-reading former: the sequence has one position per count the guard admits, and the entry
+# at an index below that count is the fold at that index. Its two laws are the ones a symbolic-length
+# sequence states, since no `cons` spine writes one.
+lemma As_many_positions_as_powers(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, g : Set Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(powers(A, O, e, g, k)) = k
+  proof:
+    2. length(powers(A, O, e, g, k)) = k by powers_length(1)
+
+lemma The_power_at_a_position_inside_the_count(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, g : Set Int, k : Int, r : Int):
+  given 1: r in Range(k)
+  prove: nth(powers(A, O, e, g, k), r) = gfold(A, O, e, repeat(g, r))
+  proof:
+    2. nth(powers(A, O, e, g, k), r) = gfold(A, O, e, repeat(g, r)) by powers_nth(1)
+
 # `nlinarith` is the one primitive no rule reads, so a step writes it in its own name. It reads two
 # shapes — a factor of a product equal to zero, and a sign a product multiplies out of its factors —
 # at `Int`, `Rat` and `Real`, where `<` orders the terms a sign is stated at. The certificate is the

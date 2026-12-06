@@ -1,6 +1,6 @@
 //! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth`,
-//! `append` over `nil`, `cons` and a literal index, and `repeat` at a count at most zero. An
-//! instance a rule builds by substitution is reduced here to meet the statement it should.
+//! `append` over `nil`, `cons` and a literal index, `repeat` at a count at most zero, and `powers`
+//! with its length and its entry at a literal index.
 
 use ast::{Atom, Bind, Formula, Term};
 
@@ -53,6 +53,13 @@ pub fn term(given: &Term) -> Term {
         Term::Gfold(carrier, op, identity, sequence) => {
             gfold(term(carrier), term(op), term(identity), term(sequence))
         }
+        Term::Powers(carrier, op, identity, head, count) => powers(
+            term(carrier),
+            term(op),
+            term(identity),
+            term(head),
+            term(count),
+        ),
     }
 }
 
@@ -88,27 +95,44 @@ fn product(inner: Term) -> Term {
     }
 }
 
-/// `length(nil)` is `0`, `length(cons(_, xs))` is `1 + length(xs)`, and another list is the
-/// operator on it. The argument is already reduced.
+/// `length(nil)` is `0`, `length(cons(_, xs))` is `1 + length(xs)`, another list is the operator on
+/// it, and the index-reading former counts to its count. The argument is already reduced.
 fn length(inner: Term) -> Term {
     match inner {
         Term::Nil => Term::Int(0),
         Term::Cons(_, tail) => Term::Add(Term::Int(1).boxed(), length(*tail).boxed()),
+        Term::Powers(carrier, op, identity, head, count) => match count.as_ref() {
+            Term::Int(n) if 0 <= *n => Term::Int(*n),
+            _ => Term::Length(Term::Powers(carrier, op, identity, head, count).boxed()),
+        },
         other => Term::Length(other.boxed()),
     }
 }
 
 /// `nth(nil, i)` is the element sort's default, and this pass has no sort to pick it with, so the
-/// `nth` is kept for `env::default_formula`. A `cons` at a literal nonnegative index sheds its head;
-/// a symbolic or negative index keeps the operator, whose law fails at `k = -1`.
+/// `nth` is kept for `env::default_formula`. A `cons` at a literal nonnegative index sheds its head,
+/// and the former's entry at a literal index inside a literal count is the fold at that index.
 fn nth(list: Term, index: Term) -> Term {
-    let Term::Cons(head, tail) = list else {
-        return Term::Nth(list.boxed(), index.boxed());
-    };
-    match index {
-        Term::Int(0) => *head,
-        Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1)),
-        index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
+    match list {
+        Term::Cons(head, tail) => match index {
+            Term::Int(0) => *head,
+            Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1)),
+            index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
+        },
+        Term::Powers(carrier, op, identity, head, count) => {
+            let inside = match (count.as_ref(), &index) {
+                (Term::Int(n), Term::Int(at)) if 0 <= *at && *at < *n => Some(*at),
+                _ => None,
+            };
+            match inside {
+                Some(at) => gfold(*carrier, *op, *identity, repeat(*head, Term::Int(at))),
+                None => Term::Nth(
+                    Term::Powers(carrier, op, identity, head, count).boxed(),
+                    index.boxed(),
+                ),
+            }
+        }
+        other => Term::Nth(other.boxed(), index.boxed()),
     }
 }
 
@@ -147,6 +171,22 @@ fn gfold(carrier: Term, op: Term, identity: Term, sequence: Term) -> Term {
     }
 }
 
+/// `powers(A, O, e, g, n)` is `nil` at a literal `n <= 0`, and every other count keeps the operator:
+/// the entries are one fold per index, so a `cons` spine is a term as long as the count, which the
+/// walk that reads it cannot recurse into.
+fn powers(carrier: Term, op: Term, identity: Term, head: Term, count: Term) -> Term {
+    match count {
+        Term::Int(n) if n <= 0 => Term::Nil,
+        count => Term::Powers(
+            carrier.boxed(),
+            op.boxed(),
+            identity.boxed(),
+            head.boxed(),
+            count.boxed(),
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ast::Term;
@@ -170,5 +210,74 @@ mod tests {
         assert_eq!(term(&repeated(Term::Int(-1))), Term::Nil);
         assert_eq!(term(&repeated(Term::Int(3))), repeated(Term::Int(3)));
         assert_eq!(term(&repeated(var("k"))), repeated(var("k")));
+    }
+
+    fn powers(count: Term) -> Term {
+        Term::Powers(
+            var("A").boxed(),
+            var("O").boxed(),
+            var("e").boxed(),
+            var("g").boxed(),
+            count.boxed(),
+        )
+    }
+
+    fn fold(index: Term) -> Term {
+        Term::Gfold(
+            var("A").boxed(),
+            var("O").boxed(),
+            var("e").boxed(),
+            Term::Repeat(var("g").boxed(), index.boxed()).boxed(),
+        )
+    }
+
+    /// The index-reading former is `nil` at a literal count at most zero, as `repeat` is, and a
+    /// positive literal keeps the operator: a `cons` spine would be a term as deep as the count.
+    #[test]
+    fn powers_reduce_at_a_count_at_most_zero() {
+        assert_eq!(term(&powers(Term::Int(0))), Term::Nil);
+        assert_eq!(term(&powers(Term::Int(-2))), Term::Nil);
+        assert_eq!(term(&powers(Term::Int(2))), powers(Term::Int(2)));
+        assert_eq!(term(&powers(var("k"))), powers(var("k")));
+    }
+
+    /// Its length is the count it opens, and its entry at a literal index inside a literal count is
+    /// the fold at that index: the two reductions its guarded laws state at a symbolic pair.
+    #[test]
+    fn the_length_and_the_entry_are_the_reductions() {
+        assert_eq!(
+            term(&Term::Length(powers(Term::Int(3)).boxed())),
+            Term::Int(3)
+        );
+        assert_eq!(
+            term(&Term::Length(powers(Term::Int(0)).boxed())),
+            Term::Int(0)
+        );
+        assert_eq!(
+            term(&Term::Nth(
+                powers(Term::Int(3)).boxed(),
+                Term::Int(1).boxed()
+            )),
+            fold(Term::Int(1))
+        );
+        assert_eq!(
+            term(&Term::Nth(
+                powers(Term::Int(3)).boxed(),
+                Term::Int(0).boxed()
+            )),
+            var("e")
+        );
+    }
+
+    /// An index outside the count is no entry, so the read stays written: the reduction at a
+    /// literal pair is the one the guard states, and past the count there is nothing to reduce to.
+    #[test]
+    fn an_index_past_the_count_is_no_reduction() {
+        let read = Term::Nth(powers(Term::Int(2)).boxed(), Term::Int(2).boxed());
+        assert_eq!(term(&read), read);
+        let symbolic = Term::Nth(powers(var("k")).boxed(), var("i").boxed());
+        assert_eq!(term(&symbolic), symbolic);
+        let counted = Term::Length(powers(var("k")).boxed());
+        assert_eq!(term(&counted), counted);
     }
 }

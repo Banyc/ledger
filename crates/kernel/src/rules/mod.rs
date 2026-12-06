@@ -7,6 +7,7 @@ mod equality;
 mod fold;
 mod nth;
 mod order;
+mod powers;
 mod quantifiers;
 mod repeat;
 mod sequence;
@@ -169,6 +170,8 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::ProductEqual => repeat::product_equal(facts, statement),
         Rule::GfoldCons => fold::gfold_cons(facts, statement),
         Rule::GfoldEqual => fold::gfold_equal(facts, statement),
+        Rule::PowersLength => powers::powers_length(facts, statement),
+        Rule::PowersNth => powers::powers_nth(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

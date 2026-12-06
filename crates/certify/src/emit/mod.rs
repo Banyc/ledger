@@ -7,6 +7,7 @@ mod connectives;
 mod equality;
 mod fold;
 mod nth;
+mod powers;
 mod quantifiers;
 mod repeat;
 mod sets;

@@ -22,14 +22,18 @@ struct Indexed {
 
 /// The equation a law concludes, `nth(list, index) = right`, as the elaboration wrote it. Every shape
 /// the law does not state is refused here, so what the rule accepts is exactly what it concludes.
-struct Concluded<'a> {
-    list: &'a Term,
-    index: &'a Term,
-    right: &'a Term,
+pub(super) struct Concluded<'a> {
+    pub(super) list: &'a Term,
+    pub(super) index: &'a Term,
+    pub(super) right: &'a Term,
 }
 
 impl<'a> Concluded<'a> {
-    fn read(rule: Rule, shape: &str, statement: &'a Formula) -> Result<Concluded<'a>, String> {
+    pub(super) fn read(
+        rule: Rule,
+        shape: &str,
+        statement: &'a Formula,
+    ) -> Result<Concluded<'a>, String> {
         let refused = || equation(rule, shape, statement);
         let Formula::Atom(Atom::Eq(left, right)) = statement else {
             return Err(refused());
@@ -96,7 +100,7 @@ fn sides(rule: Rule, shape: &str, statement: &Formula) -> Result<Indexed, String
 /// The index a range premise is in, and the bound it is below: the elaborated `Range(n)`, which is
 /// `{k in Z: (0 < k || 0 = k) && k < n}`. The replay unfolds a premise before any rule reads it, so
 /// the rule reads that comprehension and not the name `Range`.
-fn ranged(rule: Rule, premise: &Formula) -> Result<(Term, Term), String> {
+pub(super) fn ranged(rule: Rule, premise: &Formula) -> Result<(Term, Term), String> {
     let Formula::Atom(Atom::In(index, Term::Comprehend(bind))) = premise else {
         return Err(format!(
             "{rule} reads `k in Range(length(xs))` as its premise, and this line cites `{premise}`"

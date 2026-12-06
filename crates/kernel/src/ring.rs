@@ -167,7 +167,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) | Term::Gfold(..) => None,
+        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) => None,
     }
 }
 

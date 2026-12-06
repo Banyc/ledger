@@ -864,6 +864,13 @@ impl Checker {
                 self.read_term(name, declared, identity, scope)?;
                 self.read_term(name, declared, sequence, scope)
             }
+            Term::Powers(carrier, op, identity, head, count) => {
+                self.read_term(name, declared, carrier, scope)?;
+                self.read_term(name, declared, op, scope)?;
+                self.read_term(name, declared, identity, scope)?;
+                self.read_term(name, declared, head, scope)?;
+                self.read_term(name, declared, count, scope)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(name, declared, inner, scope)
             }
@@ -1464,6 +1471,13 @@ fn walk_term(
             walk_term(op, env, declared, bound)?;
             walk_term(identity, env, declared, bound)?;
             walk_term(sequence, env, declared, bound)
+        }
+        Term::Powers(carrier, op, identity, head, count) => {
+            walk_term(carrier, env, declared, bound)?;
+            walk_term(op, env, declared, bound)?;
+            walk_term(identity, env, declared, bound)?;
+            walk_term(head, env, declared, bound)?;
+            walk_term(count, env, declared, bound)
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)

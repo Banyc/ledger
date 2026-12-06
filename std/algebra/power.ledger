@@ -416,23 +416,62 @@ lemma PowG_succ_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set In
     end
 
 # The powers of one element as a sequence: `PowSeq(A, O, e, g, k)` is `[g^0, g^1, ..., g^(k-1)]`,
-# and the empty sequence at `k <= 0`. No ledger term writes a sequence of a symbolic length, so the
-# primitive is `List.ofFn` in the pin; its two laws are list construction and `nth` alone.
-symbol PowSeq : Set (Set Int) -> Set (Seq (Set Int)) -> Set Int -> Set Int -> Int -> Seq (Set Int) from: lean:Test.Seq.powSeq
+# and the empty sequence at `k <= 0`. The index-reading former `powers` writes it: its entry at an
+# index is the fold at that many copies of `g`, so the sequence has a length a symbolic count names.
+def PowSeq(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int) =
+  powers(A, O, e, g, k)
 
 # The power sequence reads `k` entries at a non-negative exponent.
 lemma PowSeq_length:
   prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
     all e in power_set(Z): all g in power_set(Z): all k in Z:
     (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k
-  source: lean:Test.Seq.PowSeq_length
+  proof:
+    1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_intro
+      2. A in power_set(power_set(Z)) by intro
+      3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_intro
+        4. O in power_set(Seq (Set Int)) by intro
+        5. all e in power_set(Z): all g in power_set(Z): all k in Z: (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_intro
+          6. e in power_set(Z) by intro
+          7. all g in power_set(Z): all k in Z: (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_intro
+            8. g in power_set(Z) by intro
+            9. all k in Z: (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by all_intro
+              10. k in Z by intro
+              11. (0 < k || 0 = k) => length(PowSeq(A, O, e, g, k)) = k by imply_intro
+                12. 0 < k || 0 = k by suppose
+                13. length(PowSeq(A, O, e, g, k)) = k by powers_length(12)
+                end
+              end
+            end
+          end
+        end
+      end
 
 # The entry at an index inside the power sequence is the power at that index.
 lemma PowSeq_nth:
   prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
     all e in power_set(Z): all g in power_set(Z): all k in Z:
     all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r)
-  source: lean:Test.Seq.PowSeq_nth
+  proof:
+    1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+      2. A in power_set(power_set(Z)) by intro
+      3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+        4. O in power_set(Seq (Set Int)) by intro
+        5. all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+          6. e in power_set(Z) by intro
+          7. all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+            8. g in power_set(Z) by intro
+            9. all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+              10. k in Z by intro
+              11. all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+                12. r in Range(k) by intro
+                13. nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by powers_nth(12)
+                end
+              end
+            end
+          end
+        end
+      end
 
 # The order of an element: `m` positive, `m` copies of `g` the identity, and no smaller positive
 # exponent one. A least positive exponent is unique when it exists, so the predicate is the order.

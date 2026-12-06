@@ -63,6 +63,13 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(identity, free, reach);
             collect_term(sequence, free, reach);
         }
+        Term::Powers(carrier, op, identity, head, count) => {
+            collect_term(carrier, free, reach);
+            collect_term(op, free, reach);
+            collect_term(identity, free, reach);
+            collect_term(head, free, reach);
+            collect_term(count, free, reach);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
     }
 }
@@ -362,6 +369,13 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(identity, hole, to, fresh).boxed(),
             subst_term(sequence, hole, to, fresh).boxed(),
         ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            subst_term(carrier, hole, to, fresh).boxed(),
+            subst_term(op, hole, to, fresh).boxed(),
+            subst_term(identity, hole, to, fresh).boxed(),
+            subst_term(head, hole, to, fresh).boxed(),
+            subst_term(count, hole, to, fresh).boxed(),
+        ),
     }
 }
 
@@ -596,6 +610,13 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             walk_predicate_term(identity, name, body, fresh).boxed(),
             walk_predicate_term(sequence, name, body, fresh).boxed(),
         ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            walk_predicate_term(carrier, name, body, fresh).boxed(),
+            walk_predicate_term(op, name, body, fresh).boxed(),
+            walk_predicate_term(identity, name, body, fresh).boxed(),
+            walk_predicate_term(head, name, body, fresh).boxed(),
+            walk_predicate_term(count, name, body, fresh).boxed(),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
         }
@@ -737,6 +758,13 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(identity, from, to, fresh).boxed(),
             replace_in_term(sequence, from, to, fresh).boxed(),
         ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            replace_in_term(carrier, from, to, fresh).boxed(),
+            replace_in_term(op, from, to, fresh).boxed(),
+            replace_in_term(identity, from, to, fresh).boxed(),
+            replace_in_term(head, from, to, fresh).boxed(),
+            replace_in_term(count, from, to, fresh).boxed(),
+        ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
@@ -854,6 +882,13 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(identity, names);
             mention_term(sequence, names);
         }
+        Term::Powers(carrier, op, identity, head, count) => {
+            mention_term(carrier, names);
+            mention_term(op, names);
+            mention_term(identity, names);
+            mention_term(head, names);
+            mention_term(count, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -883,6 +918,13 @@ fn mentions_term(term: &Term, name: &str) -> bool {
                 || mentions_term(op, name)
                 || mentions_term(identity, name)
                 || mentions_term(sequence, name)
+        }
+        Term::Powers(carrier, op, identity, head, count) => {
+            mentions_term(carrier, name)
+                || mentions_term(op, name)
+                || mentions_term(identity, name)
+                || mentions_term(head, name)
+                || mentions_term(count, name)
         }
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
@@ -1018,6 +1060,13 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(op, name, body, fresh).boxed(),
             walk_atom_term(identity, name, body, fresh).boxed(),
             walk_atom_term(sequence, name, body, fresh).boxed(),
+        ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            walk_atom_term(carrier, name, body, fresh).boxed(),
+            walk_atom_term(op, name, body, fresh).boxed(),
+            walk_atom_term(identity, name, body, fresh).boxed(),
+            walk_atom_term(head, name, body, fresh).boxed(),
+            walk_atom_term(count, name, body, fresh).boxed(),
         ),
         Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),

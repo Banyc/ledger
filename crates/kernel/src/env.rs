@@ -500,6 +500,13 @@ impl Env {
                 self.unfold_term(identity)?.boxed(),
                 self.unfold_term(sequence)?.boxed(),
             ),
+            Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+                self.unfold_term(carrier)?.boxed(),
+                self.unfold_term(op)?.boxed(),
+                self.unfold_term(identity)?.boxed(),
+                self.unfold_term(head)?.boxed(),
+                self.unfold_term(count)?.boxed(),
+            ),
         })
     }
 
@@ -811,6 +818,37 @@ fn sort_of_unrecorded(
             })?;
             element
         }
+        Term::Powers(carrier, op, identity, head, count) => {
+            let at = sort_of_shadowed(carrier, scope, env, sorts, recorded, shadow)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Set(Box::new(Sort::Set(Box::new(Sort::Int)))))
+                .map_err(|_| format!("powers folds inside a carrier, and `{carrier}` is {at}"))?;
+            let element = Sort::Set(Box::new(Sort::Int));
+            let at = sort_of_shadowed(op, scope, env, sorts, recorded, shadow)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(
+                    &at,
+                    &Sort::Set(Box::new(Sort::Seq(Box::new(element.clone())))),
+                )
+                .map_err(|_| {
+                    format!("powers folds an operation on sequences, and `{op}` is {at}")
+                })?;
+            for (name, held) in [("identity", identity), ("entry", head)] {
+                let at = sort_of_shadowed(held, scope, env, sorts, recorded, shadow)?;
+                let at = sorts.find(&at);
+                sorts.unify(&at, &element).map_err(|_| {
+                    format!("powers takes a {name} of the folded sort, and `{held}` is {at}")
+                })?;
+            }
+            let at = sort_of_shadowed(count, scope, env, sorts, recorded, shadow)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Int)
+                .map_err(|_| format!("powers takes an Int count, and `{count}` is {at}"))?;
+            Sort::Seq(Box::new(element))
+        }
         Term::Comprehend(bind) => {
             let set = sort_of_shadowed(&bind.set, scope, env, sorts, recorded, shadow)?;
             let element = sorts.as_set(&set)?;
@@ -1003,6 +1041,13 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             default_term(op, sorts, recorded)?.boxed(),
             default_term(identity, sorts, recorded)?.boxed(),
             default_term(sequence, sorts, recorded)?.boxed(),
+        ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            default_term(carrier, sorts, recorded)?.boxed(),
+            default_term(op, sorts, recorded)?.boxed(),
+            default_term(identity, sorts, recorded)?.boxed(),
+            default_term(head, sorts, recorded)?.boxed(),
+            default_term(count, sorts, recorded)?.boxed(),
         ),
         terms => terms.clone(),
     })

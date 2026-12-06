@@ -1,0 +1,10 @@
+# `powers_nth` reads `i in Range(k)` at the count its sequence opens, and that bound is the whole of
+# the law: one position past the count is no entry of the sequence. A step whose premise counts one
+# position too many states a read the sequence does not make, and Lean refuses the `powSeq` law's
+# range at it.
+
+lemma One_position_past_the_powers(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, g : Set Int, k : Int, r : Int):
+  given 1: r in {x in Z: (0 < x || 0 = x) && x < k + 1}
+  prove: nth(powers(A, O, e, g, k), r) = gfold(A, O, e, repeat(g, r))
+  proof:
+    2. nth(powers(A, O, e, g, k), r) = gfold(A, O, e, repeat(g, r)) by powers_nth(1)
