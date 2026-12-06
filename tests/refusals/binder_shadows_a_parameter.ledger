@@ -1,9 +1,7 @@
 # `k` is the lemma's parameter, and the statement then binds `all k` over it: the later binder
 # captures the parameter, so the statement reads the index `k` of the sequence as the bound one. It
 # is false at `xs = [7]`, `ys = [9]`, `k = 0`, and the premise about the parameter says nothing about
-# the bound variable. The set is written unfolded, so this file needs no `def Range`.
+# the bound variable. It is an axiom, so the false statement needs no proof and no Lean tree.
 
-lemma Nth_append_capture(xs : Seq Int, ys : Seq Int, k : Int):
-  given 1: k in {j in Z: (0 < j || 0 = j) && j < length(xs)}
-  prove: all k in Z: nth(append(xs, ys), k) = nth(xs, k)
-  source: lean:Test.Seq.nth_append_capture
+axiom Nth_append_capture(xs : Seq Int, ys : Seq Int, k : Int):
+  k in {j in Z: (0 < j || 0 = j) && j < length(xs)} => all k in Z: nth(append(xs, ys), k) = nth(xs, k)
