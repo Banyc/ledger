@@ -13,8 +13,8 @@ Measured on `main` at `f2a8baf5`.
 | --- | --- | --- |
 | `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:4` | open, blocked by a kernel defect |
 | `lemma One_mul` | `std/int/factorization.ledger:165` (`a = 1 * a`), `std/int/rsa.ledger:93` (`1 * x = x`) | open |
-| `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:35,51`; `std/rational/ring.ledger:31,47` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat` |
-| `lemma Product_zero` | `std/int/order.ledger:264` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`) | open: one fact in two spellings, so neither cites the other |
+| `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
+| `lemma Product_zero` | `std/int/order.ledger:256` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`) | open: one fact in three spellings, so none cites another |
 
 `Nonneg` is one statement written twice identically and once with another bound
 name. Three files import whichever copy their `use` names, so a change to one
@@ -36,17 +36,19 @@ cites the def's expansion, so one set is written two ways. The fix is in
 `crates/kernel` (def unfolding / binder freshening), then the three `Nonneg`
 declarations collapse to one.
 
-`Mul_cong_left` and `Rat_mul_cong_left` are the same ten steps with `Z` replaced by `Rat`, and the
-four declarations are two proofs of two statements: `eq_subst` replaces every occurrence of the equal
-term, so the proof needs a quantifier over the carrier's set constant to reach a variable of its own,
-and `Z` and `Rat` are two such constants. A citation of the `Int` pair at `Rat` would be a proof that
-`certify` refuses, so the `Rat` copy is not removable by an instantiation: the fix is a
-single-occurrence replacement in `crates/kernel`, then one pair at each carrier's own proof.
+`Mul_cong_left`, `Rat_mul_cong_left` and `Real_mul_cong_left` are one proof of one statement with the
+carrier replaced, and the six declarations are three copies of it: `eq_subst` replaces every
+occurrence of the equal term, so the proof needs a quantifier over the carrier's set constant to
+reach a variable of its own, and `Z`, `Rat` and `Real` are three such constants. A citation of the
+`Int` pair at `Rat` or at `Real` would be a proof that `certify` refuses, so neither copy is
+removable by an instantiation: the fix is a single-occurrence replacement in `crates/kernel`, then
+one pair at each carrier's own proof.
 
-`Product_zero` and `Rat_zero_product` state one fact two ways — `a * b = 0` and
-`Is_op(Rat_mul, x, y, 0/1)` — and `Rat_mul_pre` is what equates the two spellings, so a `Rat`
-citation of `Product_zero` would be a citation at another sort, which `certify` refuses. One
-statement in one spelling at each carrier, each citing the other's relation law, is the fix.
+`Product_zero`, `Rat_zero_product` and `Real_zero_product` state one fact three ways —
+`a * b = 0`, `Is_op(Rat_mul, x, y, 0/1)` and `Is_op(Real_mul, x, y, q - q)` — and each carrier's
+`<_>_mul_pre` is what equates its two spellings, so a `Rat` citation of `Product_zero` would be a
+citation at another sort, which `certify` refuses. One statement in one spelling at each carrier,
+each citing the other's relation law, is the fix.
 
 `One_mul` is one name for two statements. They are equal by commutativity, which
 is why both pass, but a citation of `One_mul` says nothing about which orientation

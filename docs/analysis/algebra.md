@@ -22,7 +22,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | products: nonnegative, signs, units, zero | `std/int/order.ledger`, `Product_nonneg` through `Product_one`, and `Product_zero`; the sign series stands on primitives that read every ordered sort |
 | cancellation of a nonzero integer factor | `std/int/ring.ledger`, `Cancel`: `std/algebra/ring_basic.ledger`'s `IntegralDomain_cancel_left` at `(Z, Int_add, Int_mul, 0, 1)`, through `Int_mul_mem`/`Int_mul_pre`, so `std/` proves cancellation once, at the domain |
 | cancellation of a nonzero rational factor | `std/rational/ring.ledger`, `Rat_cancel`: the same `IntegralDomain_cancel_left` at `(Rat, Rat_add, Rat_mul, 0/1, 1/1)`, through `Rat_mul_mem`/`Rat_mul_pre`, so one proof serves both carriers |
-| cancellation of a nonzero real factor | `std/real/ring.ledger`, `Real_cancel`: the same `IntegralDomain_cancel_left` at `(Real, Real_add, Real_mul, q - q, q - q + 1/1)`, through `Real_mul_mem`/`Real_mul_pre`, so one proof serves three carriers |
+| cancellation of a nonzero real factor | `std/real/ring.ledger`, `Real_cancel`: the same `IntegralDomain_cancel_left` at `(Real, Real_add, Real_mul, q - q, q - q + 1/1)` for a real `q`, through `Real_mul_mem`/`Real_mul_pre`, so one proof serves three carriers |
 | congruence mod `n` is reflexive, symmetric, transitive | `std/int/modular.ledger`, `Congruent_refl`, `_symm`, `_trans` |
 | `+` and `*` are well defined on classes | `std/int/modular.ledger`, `Congruent_add`, `Congruent_mul` |
 | equal classes iff congruent; `[a]_n=[r]_n` | `Class_eq_iff`, `Class_remainder` |
