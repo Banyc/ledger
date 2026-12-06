@@ -258,7 +258,8 @@ one argument and `predicate Rh` one of none, every sort an argument because an a
 statement and never a term, so `Rh` alone is a statement. A predicate may name `Any` among its sorts:
 `predicate Opaque : Any` is the relation a term of the opaque sort may satisfy. An application sorts
 **exactly** against the signature, as a symbol's does, and prints as a statement. It may name `Seq T`
-too, so `predicate Perm : Seq Int -> Seq Int` is the permutation statement `Perm(xs, ys)`.
+too, so `predicate Perm_sign : Seq Int -> Seq Int` is the signed-factorisation statement
+`Perm_sign(xs, ys)`.
 
 An `axiom` is a declaration whose statement the tree takes as true: `axiom Name : <formula>` has no
 `proof:` and no `source:`, so the `<formula>` is well-sorted and nothing is replayed. It carries no
@@ -501,14 +502,6 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 
 | constant | states |
 | --- | --- |
-| `Test.Seq.Perm_refl` | every sequence permutes itself |
-| `Test.Seq.Perm_symm` | a permutation relation is symmetric |
-| `Test.Seq.Perm_trans` | a permutation relation is transitive |
-| `Test.Seq.Perm_product` | permuted sequences have one product |
-| `Test.Seq.Perm_cons` | `Perm(xs, ys)` carries to `Perm(cons(a, xs), cons(a, ys))` |
-| `Test.Seq.Perm_split` | a sequence splits at an element it contains |
-| `Test.Seq.Perm_preserves` | `All_positive` and `All_irreducible` cross a permutation |
-| `Test.Seq.Perm_eq` | equal sequences permute |
 | `Test.Seq.Nth_cons_succ` | the `nth` successor law at any element sort, guarded by `Range(length(xs))` |
 | `Test.Seq.Nth_append_left` | `nth` of an append at an index inside the first sequence |
 | `Test.Seq.Nth_append_right` | `nth` of an append at the first length plus an index of the second |
@@ -516,11 +509,11 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
 | `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
-`Perm` is Lean's `List.Perm`, so the four permutation laws are Lean's own, `Perm_sign` is the
-pin's definition of the signed relation, and the other nine are proved in the pin, over
-`Ledger.nth` or over `List.Perm` itself. An import emits `theorem Name: <statement> := by exact
-Test.Seq.Name`, so the statement the ledger cites is the theorem's own type, and the audit counts it
-as `imported`, never as an axiom. `std/` declares no `axiom`.
+`Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
+it, stated over `List.Perm` alone; the other four are proved in the pin over `Ledger.nth`, and `Perm`
+is the ledger definition `std/seq/perm.ledger` writes over `Count`. An import emits `theorem Name:
+<statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the theorem's own type,
+and the audit counts it as `imported`, never as an axiom. `std/` declares no `axiom`.
 
 #### Cardinality
 
@@ -778,8 +771,9 @@ because it needs no order, and a sign is the shape that sort refuses.
 `No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
 premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
-`std/seq/perm.ledger` declares `Perm` and imports its four laws; with `std/seq/mod.ledger` and
-`std/int/factorization.ledger` the sequence base is the twelve names of §2.5, and no declaration of
+`std/seq/perm.ledger` defines `Perm` over `Count` and proves `Perm_refl`, `Perm_symm`, `Perm_trans`
+and `Perm_eq`; with `std/seq/mod.ledger` and `std/int/factorization.ledger` the sequence base is the
+four names of §2.5, and no declaration of
 `std/` is an axiom. The fixtures under `tests/machinery/std/trusted` show the shape: a
 `symbol`, one lemma attributed to Lean, one attribution to a paper, and `Conclusion` composing them
 by `modus_ponens` alone. Its audit line is the two imports and no `given` premise, so the kernel decides nothing and

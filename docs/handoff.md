@@ -64,13 +64,13 @@ The remaining three are kernel or emitter changes with their own trains.
 
 ## 4. Optional: the remaining pins
 
-24 `source: lean:` theorems. Each is documented with its obstruction in
+16 `source: lean:` theorems. Each is documented with its obstruction in
 `docs/analysis/lean-minimality.md` §2.2; the reducible ones need:
 
 - **`PowSeq`** (2 pins): an index-reading former (`[g^0, g^1, …]`); `Seq` has no
   `ofFn` analogue. Same obstruction as `Card_remove`.
-- **`Perm_*` (8) and `FTA_uniqueness` (1)**: `Perm_sign` is a Lean `def` over
-  `List.Perm`; restating it over a ledger multiplicity equality unlinks the pin and
+- **`FTA_uniqueness` (1)**: `Perm_sign` is a Lean `def` over `map Int.natAbs`, and
+  `Seq` has no map former, so restating it over a ledger multiplicity equality
   needs prime-factorisation uniqueness in ledger.
 - **`Gcd_exponents`/`Lcm_exponents` (2)**: `Min`/`Max` have no ledger laws, so
   converting costs as many pins as it removes.
