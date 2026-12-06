@@ -18,21 +18,18 @@ struct Powers {
 }
 
 impl Powers {
-    /// The sequence the equation's head names, and the count it is read at.
-    fn of(term: &Term) -> Option<(Powers, Term)> {
+    /// The five arguments a term writes, when it is the former.
+    fn of(term: &Term) -> Option<Powers> {
         let Term::Powers(carrier, op, identity, head, count) = term else {
             return None;
         };
-        Some((
-            Powers {
-                carrier: carrier.as_ref().clone(),
-                op: op.as_ref().clone(),
-                identity: identity.as_ref().clone(),
-                head: head.as_ref().clone(),
-                count: count.as_ref().clone(),
-            },
-            count.as_ref().clone(),
-        ))
+        Some(Powers {
+            carrier: carrier.as_ref().clone(),
+            op: op.as_ref().clone(),
+            identity: identity.as_ref().clone(),
+            head: head.as_ref().clone(),
+            count: count.as_ref().clone(),
+        })
     }
 
     /// The fold at `index` copies of the entry: the value the sequence names at that index.
@@ -61,8 +58,8 @@ pub fn powers_length(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     let Term::Length(inner) = left else {
         return Err(refused());
     };
-    let (powers, count) = Powers::of(inner).ok_or_else(refused)?;
-    if count != *right {
+    let powers = Powers::of(inner).ok_or_else(refused)?;
+    if powers.count != *right {
         return Err(refused());
     }
     let premise = facts.reference(0)?;
@@ -74,7 +71,7 @@ pub fn powers_length(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
 pub fn powers_nth(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let shape = "nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))";
     let conclusion = nth::Concluded::read(Rule::PowersNth, shape, statement)?;
-    let (powers, _) = Powers::of(conclusion.list).ok_or_else(|| {
+    let powers = Powers::of(conclusion.list).ok_or_else(|| {
         format!(
             "powers_nth concludes `{shape}`, and this line reads `{}`",
             conclusion.list

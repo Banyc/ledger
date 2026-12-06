@@ -835,11 +835,11 @@ fn sort_of_unrecorded(
                 .map_err(|_| {
                     format!("powers folds an operation on sequences, and `{op}` is {at}")
                 })?;
-            for (name, held) in [("identity", identity), ("entry", head)] {
+            for (name, held) in [("an identity", identity), ("an entry", head)] {
                 let at = sort_of_shadowed(held, scope, env, sorts, recorded, shadow)?;
                 let at = sorts.find(&at);
                 sorts.unify(&at, &element).map_err(|_| {
-                    format!("powers takes a {name} of the folded sort, and `{held}` is {at}")
+                    format!("powers takes {name} of the folded sort, and `{held}` is {at}")
                 })?;
             }
             let at = sort_of_shadowed(count, scope, env, sorts, recorded, shadow)?;
