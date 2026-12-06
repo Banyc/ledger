@@ -158,6 +158,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::WellOrdering => order::well_ordering(facts, statement),
         Rule::SeqInduction => sequence::seq_induction(facts, statement),
         Rule::NthConsSucc => nth::nth_cons_succ(facts, statement),
+        Rule::NthConsZero => nth::nth_cons_zero(facts, statement),
         Rule::NthAppendLeft => nth::nth_append_left(facts, statement),
         Rule::NthAppendRight => nth::nth_append_right(facts, statement),
         Rule::RepeatSucc => repeat::repeat_succ(facts, statement),

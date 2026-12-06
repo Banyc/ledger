@@ -1,0 +1,8 @@
+# `nth_cons_zero` concludes `nth(cons(t, xs), k) = t`, so its list is a `cons` and its head is the
+# term the step names. A `nil` or a variable list carries no head, and the guard does not supply one.
+
+lemma A_head_of_a_list_that_has_none(xs : Seq Int, t : Int, k : Int):
+  given 1: 0 = k
+  prove: nth(xs, k) = t
+  proof:
+    2. nth(xs, k) = t by nth_cons_zero(1)

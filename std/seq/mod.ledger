@@ -1,6 +1,7 @@
 # The sequence operations reduce on `nil` and on `cons` at a literal index, so each law below is an
 # identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
-# the successor law holds only inside the range, and the rule `nth_cons_succ` carries that guard.
+# the successor law holds only inside the range and the zero law only at an index the guard fixes at
+# zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards.
 
 use crate::int::modular::Range;
 
@@ -61,5 +62,14 @@ lemma Nth_succ:
           end
         end
       end
+
+# `nth(cons(t, xs), k)` is `t` where the guard fixes the index at zero: the reducer reads the head of
+# a `cons` at the literal `0` alone, so a symbolic index reaches it through the rule
+# `nth_cons_zero`, whose premise `0 = k` is the whole of the law.
+lemma Nth_zero_guarded(t : Int, xs : Seq Int, k : Int):
+  given 1: 0 = k
+  prove: nth(cons(t, xs), k) = t
+  proof:
+    2. nth(cons(t, xs), k) = t by nth_cons_zero(1)
 
 mod perm;

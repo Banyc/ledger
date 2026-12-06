@@ -1,0 +1,8 @@
+# `nth_cons_zero` concludes `nth(cons(t, xs), k) = t`: the right side is the head the `cons` carries,
+# so a step that names another term states an equation the rule does not conclude.
+
+lemma A_head_the_cons_does_not_carry(t : Int, xs : Seq Int, s : Int, k : Int):
+  given 1: 0 = k
+  prove: nth(cons(t, xs), k) = s
+  proof:
+    2. nth(cons(t, xs), k) = s by nth_cons_zero(1)

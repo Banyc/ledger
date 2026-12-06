@@ -149,10 +149,10 @@ lemma A_complex_constraint_over_a_monomial(x : Complex, y : Complex):
   proof:
     2. x * x + x * x = y * y + y * y by ring(1)
 
-# The three guarded `nth` laws read `Range(length(xs))` as their premise and the equation's own index
-# arithmetic as the whole of the rest. `def Range` is `std/int/modular.ledger`'s, restated here
-# because a shape fixture is a file of its own; the rule reads the elaborated comprehension, not the
-# name.
+# The four guarded `nth` laws read `Range(length(xs))` or `0 = k` as their premise and the equation's
+# own index arithmetic as the whole of the rest. `def Range` is `std/int/modular.ledger`'s, restated
+# here because a shape fixture is a file of its own; the rule reads the elaborated comprehension, not
+# the name.
 def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
 
 lemma The_successor_sheds_the_head(t : Int, xs : Seq Int, k : Int):
@@ -172,6 +172,14 @@ lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):
   prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
   proof:
     2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)
+
+# The zero law reads the guard's direction: the index the premise fixes at zero is the literal the
+# reducer reads a `cons`'s head at, so the equation is that reduction stated at a symbolic index.
+lemma The_zero_index_is_the_head(t : Int, xs : Seq Int, k : Int):
+  given 1: 0 = k
+  prove: nth(cons(t, xs), k) = t
+  proof:
+    2. nth(cons(t, xs), k) = t by nth_cons_zero(1)
 
 # The four guarded `repeat` laws read a non-negative count, or an index inside it, as the premise
 # that makes them true: `repeat(a, -1)` is `nil`, so unguarded the successor reads a `cons` off no

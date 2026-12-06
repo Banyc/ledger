@@ -1,0 +1,9 @@
+# `nth_cons_zero` reads `0 = k` as its premise, and that guard is the whole of the law: the reducer
+# reads a `cons`'s head at the literal zero alone, so a premise fixing the index anywhere else states
+# an equation the rule does not conclude.
+
+lemma An_index_the_guard_does_not_fix(t : Int, xs : Seq Int, k : Int):
+  given 1: 1 = k
+  prove: nth(cons(t, xs), k) = t
+  proof:
+    2. nth(cons(t, xs), k) = t by nth_cons_zero(1)

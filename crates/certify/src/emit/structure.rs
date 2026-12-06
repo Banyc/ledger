@@ -923,6 +923,11 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &nth::nth_cons_succ(&head, &tail, &index, &held))
             }
+            Rule::NthConsZero => {
+                self.cons_zero(number)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &nth::nth_cons_zero(&held))
+            }
             Rule::NthAppendLeft => {
                 let (first, second, index) = self.appended(number, Rule::NthAppendLeft)?;
                 let first = self.cited_term(number, &first)?;
@@ -1278,6 +1283,31 @@ impl Walk<'_> {
             return Err(refused());
         };
         Ok(((**head).clone(), (**tail).clone(), (**inner).clone()))
+    }
+
+    /// The statement `nth(cons(t, xs), k) = t` the zero law concludes: a list that is not a `cons`
+    /// has no head to read, and a right side that is not the head states another equation.
+    fn cons_zero(&self, number: u32) -> Result<(), String> {
+        let statement = self.statement(number)?;
+        let refused = || {
+            format!(
+                "nth_cons_zero concludes `nth(cons(t, xs), k) = t`, and step {number} states \
+                 `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(left, right)) = statement else {
+            return Err(refused());
+        };
+        let Term::Nth(list, _) = left else {
+            return Err(refused());
+        };
+        let Term::Cons(head, _) = &**list else {
+            return Err(refused());
+        };
+        if right != &**head {
+            return Err(refused());
+        }
+        Ok(())
     }
 
     /// The two sequences of `nth(append(xs, ys), ...) = ...`, and the index the law reduces at: the

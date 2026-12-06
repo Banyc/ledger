@@ -191,8 +191,8 @@ is symbolic, and the unconditional successor law is false at `k = -1`, where it 
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
 reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
 sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; a symbolic index
-reaches the element through one of the three guarded `nth` rules of §2.4, each of which carries the
-range premise that makes its equation true and is emitted as the pin's `List` recursion of the same
+reaches the element through one of the four guarded `nth` rules of §2.4, each of which carries the
+premise that makes its equation true and is emitted as the pin's `List` recursion of the same
 name.
 
 `repeat` is a sequence built from its count: it is `nil` at every count at most zero, so `nth` and
@@ -314,6 +314,7 @@ no rule was added with it.
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
 | `seq_induction` | `P(nil)`, `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` at the conclusion's element sort `T`, `S(T)` that sort's own set constant | `all xs in Seq T: P(xs)` |
 | `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
+| `nth_cons_zero` | `0 = k` | `nth(cons(t, xs), k) = t` |
 | `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
 | `nth_append_right` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
 | `repeat_succ` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
@@ -396,6 +397,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, its one free variable, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
+| `nth_cons_zero` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
 | `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
 | `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
@@ -518,12 +520,12 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Nth_cons_succ` | the `nth` successor law at any element sort, guarded by `Range(length(xs))` |
 | `Test.Seq.Nth_append_left` | `nth` of an append at an index inside the first sequence |
 | `Test.Seq.Nth_append_right` | `nth` of an append at the first length plus an index of the second |
-| `Test.Seq.All_irreducible_cons` | an irreducible head beside irreducible tail is irreducible |
 | `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
 | `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
 `Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
-it, stated over `List.Perm` alone; the other four are proved in the pin over `Ledger.nth`, and `Perm`
+`Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
+it, stated over `List.Perm` alone; the other three are proved in the pin over `Ledger.nth`, and `Perm`
 is the ledger definition `std/seq/perm.ledger` writes over `Count`. The four permutation laws a count
 under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_product` — are
 stated nowhere: `docs/analysis/lean-minimality.md` §2.2 names the term each one needs. An import
@@ -665,7 +667,9 @@ default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n -
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
 is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ`, which applies
-the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard.
+the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard; the zero law
+`0 = k => nth(cons(t, xs), k) = t` is `Nth_zero_guarded` there, proved from the rule
+`nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.nth` already computes.
 
 ## 3. Deriving
 

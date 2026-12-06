@@ -18,6 +18,7 @@ use crate::seq::perm::Perm_symm;
 use crate::seq::perm::Perm_trans;
 use crate::seq::perm::Perm_eq;
 use crate::seq::Nth_succ;
+use crate::seq::Nth_zero_guarded;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Valuation;
 use crate::int::valuation::Count;
@@ -28,9 +29,9 @@ use crate::set::cardinality::Card_of;
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
 # [2, -3])` holds and a positive-factor sequence is the one whose factors are all positive.
 #
-# The trusted addition is the head law `All_irreducible_cons`, beside the guarded successor law
-# `Nth_succ` from `crate::seq`; every other sequence law this file states is a lemma proved here, and
-# the structural principle `seq_induction` is a rule of the kernel.
+# The trusted addition is `Nth_succ` and `Nth_zero_guarded` from `crate::seq`, the two guarded halves
+# of the `cons` read; every sequence law this file states is a lemma proved here, and the structural
+# principle `seq_induction` is a rule of the kernel.
 def All_positive(xs : Seq Int) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs : Seq Int) = all j in Range(length(xs)): Irreducible(nth(xs, j))
@@ -223,14 +224,46 @@ lemma All_irreducible_tail:
         end
       end
 
-# `nth(cons(a, xs), j)` does not reduce for a variable `j`: the kernel reduces `nth` at a literal
-# index alone, and the `seq_induction` rule supplies no step for a generic index. The head law is a
-# theorem of the pin's `Test.Seq`, and it is the same proposition the emitted file states.
+# `nth(cons(a, xs), j)` reduces at no variable `j`, so the head is read through the two guarded
+# halves of the `cons` law: the successor sheds the head from `j - 1` inside `Range(length(xs))`, and
+# the zero law states the head at the index the guard fixes at zero.
 lemma All_irreducible_cons:
   prove:
     all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>
       All_irreducible(cons(a, xs))
-  source: lean:Test.Seq.All_irreducible_cons
+  proof:
+    1. all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_intro
+      2. a in Z by intro
+      3. all xs in Seq Int: Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_intro
+        4. xs in Seq Int by intro
+        5. Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by imply_intro
+          6. Irreducible(a) && All_irreducible(xs) by suppose
+          7. Irreducible(a) by and_elim_l(6)
+          8. All_irreducible(xs) by and_elim_r(6)
+          9. all j in Range(length(cons(a, xs))): Irreducible(nth(cons(a, xs), j)) by all_intro
+            10. j in Range(1 + length(xs)) by intro
+            11. j in Z && ((0 < j || 0 = j) && j < 1 + length(xs)) by comprehend_out(10)
+            12. (0 < j || 0 = j) && j < 1 + length(xs) by and_elim_r(11)
+            13. 0 < j || 0 = j by and_elim_l(12)
+            14. j < 1 + length(xs) by and_elim_r(12)
+            15. Irreducible(nth(cons(a, xs), j)) by or_elim(13)
+              16. 0 < j by suppose(13)
+              17. j - 1 in Range(length(xs)) by Range_pred(10, 16, n = length(xs), k = j)
+              18. Irreducible(nth(xs, j - 1)) by All_irreducible_nth(8, 17, xs = xs, m = j - 1)
+              19. j - 1 + 1 = j by ring
+              20. nth(cons(a, xs), j - 1 + 1) = nth(xs, j - 1) by Nth_succ_use(17, t = a, xs = xs, k = j - 1)
+              21. nth(cons(a, xs), j) = nth(xs, j - 1) by eq_subst(19, 20)
+              22. Irreducible(nth(cons(a, xs), j)) by eq_subst(21, 18)
+              end
+              23. 0 = j by suppose(13)
+              24. nth(cons(a, xs), j) = a by Nth_zero_guarded(23, t = a, xs = xs, k = j)
+              25. Irreducible(nth(cons(a, xs), j)) by eq_subst(24, 7)
+              end
+            end
+          26. All_irreducible(cons(a, xs)) by hypothesis(9)
+          end
+        end
+      end
 
 lemma Zero_in_range_succ(xs):
   prove: 0 in Range(1 + length(xs))
