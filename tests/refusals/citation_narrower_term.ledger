@@ -1,0 +1,9 @@
+# A relation's sort is not a term's: the step reads `nth(xs, 1) = n` at `Int`, and `n` is the right
+# operand, so the coercion the citation writes at `Complex` meets an `Int` comparison.
+
+axiom Nt(a : Complex, xs : Seq Int): nth(xs, 1) = a
+
+lemma Nt_at_int(n : Int, xs : Seq Int):
+  prove: nth(xs, 1) = n
+  proof:
+    1. nth(xs, 1) = n by Nt(a = n, xs = xs)

@@ -2,21 +2,30 @@ use std::collections::BTreeSet;
 
 use ast::{Atom, Bind, Formula, Name, Term};
 
+/// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
+/// the names a relation's own sort is the sort of do not, since a body is a statement whose own
+/// relations hold its names.
+#[derive(Clone, Copy)]
+enum Reach {
+    Everywhere,
+    Own,
+}
+
 /// The free variables of a term, so a substitution can tell whether it would capture one.
 pub fn term_vars(term: &Term) -> BTreeSet<Name> {
     let mut free = BTreeSet::new();
-    collect_term(term, &mut free);
+    collect_term(term, &mut free, Reach::Everywhere);
     free
 }
 
-fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
+fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
     match term {
         Term::Var(name) => {
             free.insert(name.clone());
         }
         Term::Call(_, args) | Term::Apply(_, args) => {
             for arg in args {
-                collect_term(arg, free);
+                collect_term(arg, free, reach);
             }
         }
         Term::Int(_)
@@ -30,31 +39,43 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>) {
         | Term::Opaque(_)
         | Term::Empty => {}
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
-            collect_term(a, free);
-            collect_term(b, free);
+            collect_term(a, free, reach);
+            collect_term(b, free, reach);
         }
-        Term::Comprehend(bind) => collect_bind(bind, free),
+        Term::Comprehend(bind) => collect_comprehend(bind, free, reach),
         Term::Union(a, b) | Term::Inter(a, b) => {
-            collect_term(a, free);
-            collect_term(b, free);
+            collect_term(a, free, reach);
+            collect_term(b, free, reach);
         }
-        Term::Power(inner) => collect_term(inner, free),
+        Term::Power(inner) => collect_term(inner, free, reach),
         Term::Seq(_) | Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
-            collect_term(head, free);
-            collect_term(tail, free);
+            collect_term(head, free, reach);
+            collect_term(tail, free, reach);
         }
         Term::Repeat(head, count) => {
-            collect_term(head, free);
-            collect_term(count, free);
+            collect_term(head, free, reach);
+            collect_term(count, free, reach);
         }
         Term::Gfold(carrier, op, identity, sequence) => {
-            collect_term(carrier, free);
-            collect_term(op, free);
-            collect_term(identity, free);
-            collect_term(sequence, free);
+            collect_term(carrier, free, reach);
+            collect_term(op, free, reach);
+            collect_term(identity, free, reach);
+            collect_term(sequence, free, reach);
         }
-        Term::Product(inner) | Term::Length(inner) => collect_term(inner, free),
+        Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
+    }
+}
+
+/// A comprehension's names: the set it ranges over always, since that set's element sort is the
+/// comprehension's, and the body's only where the body is read.
+fn collect_comprehend(bind: &Bind, free: &mut BTreeSet<Name>, reach: Reach) {
+    collect_term(&bind.set, free, reach);
+    if let Reach::Everywhere = reach {
+        let mut inner = BTreeSet::new();
+        collect(&bind.body, &mut inner);
+        inner.remove(&bind.var);
+        free.extend(inner);
     }
 }
 
@@ -68,15 +89,15 @@ pub fn free_vars(formula: &Formula) -> BTreeSet<Name> {
 /// with none, a literal, is one no name finds.
 pub fn free_vars_term(term: &Term) -> BTreeSet<Name> {
     let mut free = BTreeSet::new();
-    collect_term(term, &mut free);
+    collect_term(term, &mut free, Reach::Everywhere);
     free
 }
 
-/// The names an atom leaves free, so a reader can ask which of an argument's names one relation
-/// holds.
-pub fn free_vars_atom(atom: &Atom) -> BTreeSet<Name> {
+/// The names a term's own sort is the sort of: the variables outside every comprehension it holds,
+/// since a comprehension's sort is its element's, so its body's relations hold the body's names.
+pub fn own_vars_term(term: &Term) -> BTreeSet<Name> {
     let mut free = BTreeSet::new();
-    collect_atom(atom, &mut free);
+    collect_term(term, &mut free, Reach::Own);
     free
 }
 
@@ -93,7 +114,7 @@ fn collect(formula: &Formula, free: &mut BTreeSet<Name>) {
 }
 
 fn collect_bind(bind: &Bind, free: &mut BTreeSet<Name>) {
-    collect_term(&bind.set, free);
+    collect_term(&bind.set, free, Reach::Everywhere);
     let mut inner = BTreeSet::new();
     collect(&bind.body, &mut inner);
     inner.remove(&bind.var);
@@ -103,12 +124,12 @@ fn collect_bind(bind: &Bind, free: &mut BTreeSet<Name>) {
 fn collect_atom(atom: &Atom, free: &mut BTreeSet<Name>) {
     match atom {
         Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
-            collect_term(a, free);
-            collect_term(b, free);
+            collect_term(a, free, Reach::Everywhere);
+            collect_term(b, free, Reach::Everywhere);
         }
         Atom::Call(_, args) => {
             for arg in args {
-                collect_term(arg, free);
+                collect_term(arg, free, Reach::Everywhere);
             }
         }
         Atom::Falsum => {}

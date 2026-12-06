@@ -5,7 +5,7 @@ use ast::{
 };
 
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term};
+use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
 
 /// A lemma's statement, without its proof: what a citation is checked against.
 #[derive(Clone)]
@@ -514,11 +514,11 @@ impl Env {
 }
 
 /// What an elaboration unified, as it walked: the sort of each term, and the sort a relation's
-/// literal operand fills. A translation reads these rather than asking again, because a second walk
-/// would mint a sort the enclosing `unify` never met.
+/// operand fills, with the names that sort is the sort of. A reader takes these rather than asking
+/// again, because a second walk would mint a sort the first never met.
 pub trait Recording {
     fn term(&mut self, term: &Term, sort: &Sort);
-    fn relation(&mut self, atom: &Atom, sort: &Sort);
+    fn relation(&mut self, atom: &Atom, sort: &Sort, reads: &BTreeSet<Name>);
 }
 
 /// An elaboration that records nothing: what the replay passes, since it never translates.
@@ -526,7 +526,7 @@ pub struct Quiet;
 
 impl Recording for Quiet {
     fn term(&mut self, _: &Term, _: &Sort) {}
-    fn relation(&mut self, _: &Atom, _: &Sort) {}
+    fn relation(&mut self, _: &Atom, _: &Sort, _: &BTreeSet<Name>) {}
 }
 
 /// The sorts one declaration's elaboration gave, by the identity of the node it gave them to. The
@@ -543,7 +543,7 @@ impl Recording for Recorded {
         self.terms.insert(address(term), sort.clone());
     }
 
-    fn relation(&mut self, atom: &Atom, sort: &Sort) {
+    fn relation(&mut self, atom: &Atom, sort: &Sort, _: &BTreeSet<Name>) {
         self.relations.insert(address(atom), sort.clone());
     }
 }
@@ -587,7 +587,31 @@ pub fn sort_of(
     sorts: &mut Sorts,
     recorded: &mut dyn Recording,
 ) -> Result<Sort, String> {
-    let sort = sort_of_unrecorded(term, scope, env, sorts, recorded)?;
+    sort_of_shadowed(term, scope, env, sorts, recorded, &UNSHADOWED)
+}
+
+/// A name no binder of the formula being elaborated holds.
+const UNSHADOWED: BTreeSet<Name> = BTreeSet::new();
+
+/// The names `shadow` plus the one a binder holds, since a binder's own name is not the enclosing
+/// formula's to read under it.
+fn beneath(shadow: &BTreeSet<Name>, var: &Name) -> BTreeSet<Name> {
+    let mut deeper = shadow.clone();
+    deeper.insert(var.clone());
+    deeper
+}
+
+/// `sort_of` under the names the formula being elaborated binds, so the names an atom's sort is the
+/// sort of leave out the ones a binder shadows.
+fn sort_of_shadowed(
+    term: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
+) -> Result<Sort, String> {
+    let sort = sort_of_unrecorded(term, scope, env, sorts, recorded, shadow)?;
     recorded.term(term, &sort);
     Ok(sort)
 }
@@ -598,6 +622,7 @@ fn sort_of_unrecorded(
     env: &Env,
     sorts: &mut Sorts,
     recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
 ) -> Result<Sort, String> {
     Ok(match term {
         Term::Int(_) => Sort::Int,
@@ -620,7 +645,7 @@ fn sort_of_unrecorded(
                 ));
             }
             for (index, (argument, wanted)) in args.iter().zip(&signature.arguments).enumerate() {
-                let found = sort_of(argument, scope, env, sorts, recorded)?;
+                let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                 let found = sorts.find(&found);
                 sorts.unify(&found, wanted).map_err(|_| {
                     format!(
@@ -641,29 +666,31 @@ fn sort_of_unrecorded(
         | Term::Seq(_) => set_constant_of(term),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = sorts.embed(&a, &b)?;
             sorts.numeric(&found, false)?;
             found
         }
         Term::Sub(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             sorts.embed(&a, &b)?
         }
         Term::Union(a, b) | Term::Inter(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             sorts.unify(&a, &b)?;
             sorts.find(&a)
         }
-        Term::Power(inner) => Sort::Set(Box::new(sort_of(inner, scope, env, sorts, recorded)?)),
+        Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
+            inner, scope, env, sorts, recorded, shadow,
+        )?)),
         Term::Nil => Sort::Seq(Box::new(sorts.fresh())),
         Term::Cons(head, tail) => {
-            let element = sort_of(head, scope, env, sorts, recorded)?;
+            let element = sort_of_shadowed(head, scope, env, sorts, recorded, shadow)?;
             let element = sorts.find(&element);
-            let rest = sort_of(tail, scope, env, sorts, recorded)?;
+            let rest = sort_of_shadowed(tail, scope, env, sorts, recorded, shadow)?;
             let rest = sorts.find(&rest);
             sorts
                 .unify(&rest, &Sort::Seq(Box::new(element.clone())))
@@ -673,19 +700,19 @@ fn sort_of_unrecorded(
             Sort::Seq(Box::new(element))
         }
         Term::Product(inner) => {
-            let element = sequence_element(inner, scope, env, sorts, recorded)?;
+            let element = sequence_element_shadowed(inner, scope, env, sorts, recorded, shadow)?;
             sorts.unify(&element, &Sort::Int).map_err(|_| {
                 format!("product takes a sequence of Int, and `{inner}` is a sequence of {element}")
             })?;
             Sort::Int
         }
         Term::Length(inner) => {
-            sequence_element(inner, scope, env, sorts, recorded)?;
+            sequence_element_shadowed(inner, scope, env, sorts, recorded, shadow)?;
             Sort::Int
         }
         Term::Nth(list, index) => {
-            let element = sequence_element(list, scope, env, sorts, recorded)?;
-            let at = sort_of(index, scope, env, sorts, recorded)?;
+            let element = sequence_element_shadowed(list, scope, env, sorts, recorded, shadow)?;
+            let at = sort_of_shadowed(index, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
             sorts
                 .unify(&at, &Sort::Int)
@@ -693,8 +720,8 @@ fn sort_of_unrecorded(
             element
         }
         Term::Append(left, right) => {
-            let element = sequence_element(left, scope, env, sorts, recorded)?;
-            let other = sort_of(right, scope, env, sorts, recorded)?;
+            let element = sequence_element_shadowed(left, scope, env, sorts, recorded, shadow)?;
+            let other = sort_of_shadowed(right, scope, env, sorts, recorded, shadow)?;
             let other = sorts.find(&other);
             sorts
                 .unify(&other, &Sort::Seq(Box::new(element.clone())))
@@ -704,8 +731,8 @@ fn sort_of_unrecorded(
             Sort::Seq(Box::new(element))
         }
         Term::Repeat(head, count) => {
-            let element = sort_of(head, scope, env, sorts, recorded)?;
-            let at = sort_of(count, scope, env, sorts, recorded)?;
+            let element = sort_of_shadowed(head, scope, env, sorts, recorded, shadow)?;
+            let at = sort_of_shadowed(count, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
             sorts
                 .unify(&at, &Sort::Int)
@@ -713,13 +740,13 @@ fn sort_of_unrecorded(
             Sort::Seq(Box::new(element))
         }
         Term::Gfold(carrier, op, identity, sequence) => {
-            let element = sequence_element(sequence, scope, env, sorts, recorded)?;
-            let at = sort_of(carrier, scope, env, sorts, recorded)?;
+            let element = sequence_element_shadowed(sequence, scope, env, sorts, recorded, shadow)?;
+            let at = sort_of_shadowed(carrier, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
             sorts
                 .unify(&at, &Sort::Set(Box::new(element.clone())))
                 .map_err(|_| format!("gfold folds inside a carrier, and `{carrier}` is {at}"))?;
-            let at = sort_of(op, scope, env, sorts, recorded)?;
+            let at = sort_of_shadowed(op, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
             sorts
                 .unify(
@@ -729,7 +756,7 @@ fn sort_of_unrecorded(
                 .map_err(|_| {
                     format!("gfold folds an operation on sequences, and `{op}` is {at}")
                 })?;
-            let at = sort_of(identity, scope, env, sorts, recorded)?;
+            let at = sort_of_shadowed(identity, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
             sorts.unify(&at, &element).map_err(|_| {
                 format!("gfold takes an identity of the folded sort, and `{identity}` is {at}")
@@ -737,25 +764,27 @@ fn sort_of_unrecorded(
             element
         }
         Term::Comprehend(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
+            let set = sort_of_shadowed(&bind.set, scope, env, sorts, recorded, shadow)?;
             let element = sorts.as_set(&set)?;
             let mut inner = scope.clone();
             inner.bind(bind.var.clone(), element.clone());
-            well_sorted(&bind.body, &inner, env, sorts, recorded)?;
+            let deeper = beneath(shadow, &bind.var);
+            well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
             Sort::Set(Box::new(element))
         }
     })
 }
 
 /// The element sort of a sequence term, or a refusal naming what the term is instead.
-fn sequence_element(
+fn sequence_element_shadowed(
     term: &Term,
     scope: &Scope,
     env: &Env,
     sorts: &mut Sorts,
     recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
 ) -> Result<Sort, String> {
-    let found = sort_of(term, scope, env, sorts, recorded)?;
+    let found = sort_of_shadowed(term, scope, env, sorts, recorded, shadow)?;
     let found = sorts.find(&found);
     let element = sorts
         .as_seq(&found)
@@ -982,21 +1011,52 @@ pub fn well_sorted(
     sorts: &mut Sorts,
     recorded: &mut dyn Recording,
 ) -> Result<(), String> {
+    well_sorted_shadowed(formula, scope, env, sorts, recorded, &UNSHADOWED)
+}
+
+/// `well_sorted` under the names the formula's binders hold, so each relation records the names its
+/// own sort is the sort of with the binders' own names left out.
+fn well_sorted_shadowed(
+    formula: &Formula,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
+) -> Result<(), String> {
     match formula {
-        Formula::Atom(atom) => well_sorted_atom(atom, scope, env, sorts, recorded),
-        Formula::Not(inner) => well_sorted(inner, scope, env, sorts, recorded),
+        Formula::Atom(atom) => well_sorted_atom(atom, scope, env, sorts, recorded, shadow),
+        Formula::Not(inner) => well_sorted_shadowed(inner, scope, env, sorts, recorded, shadow),
         Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            well_sorted(a, scope, env, sorts, recorded)?;
-            well_sorted(b, scope, env, sorts, recorded)
+            well_sorted_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            well_sorted_shadowed(b, scope, env, sorts, recorded, shadow)
         }
         Formula::All(bind) | Formula::Some(bind) => {
-            let set = sort_of(&bind.set, scope, env, sorts, recorded)?;
+            let set = sort_of_shadowed(&bind.set, scope, env, sorts, recorded, shadow)?;
             let element = sorts.as_set(&set)?;
             let mut inner = scope.clone();
             inner.bind(bind.var.clone(), element);
-            well_sorted(&bind.body, &inner, env, sorts, recorded)
+            let deeper = beneath(shadow, &bind.var);
+            well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
         }
     }
+}
+
+/// The names whose sort a relation's own sort is: the operands a comparison reads at it, and a
+/// membership's element, since the set it names is read at the sort of that element. A binder's name
+/// in the formula is no citation's to read there.
+fn reads(atom: &Atom, shadow: &BTreeSet<Name>) -> BTreeSet<Name> {
+    let mut vars = match atom {
+        Atom::Eq(a, b) | Atom::Lt(a, b) => {
+            let mut vars = own_vars_term(a);
+            vars.extend(own_vars_term(b));
+            vars
+        }
+        Atom::In(element, _) => own_vars_term(element),
+        Atom::Call(..) | Atom::Falsum => BTreeSet::new(),
+    };
+    vars.retain(|name| !shadow.contains(name));
+    vars
 }
 
 fn well_sorted_atom(
@@ -1005,29 +1065,30 @@ fn well_sorted_atom(
     env: &Env,
     sorts: &mut Sorts,
     recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
 ) -> Result<(), String> {
     match atom {
         Atom::Eq(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = sorts.embed(&a, &b)?;
-            recorded.relation(atom, &found);
+            recorded.relation(atom, &found, &reads(atom, shadow));
             Ok(())
         }
         Atom::Lt(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = sorts.embed(&a, &b)?;
             sorts.numeric(&found, true)?;
-            recorded.relation(atom, &found);
+            recorded.relation(atom, &found, &reads(atom, shadow));
             Ok(())
         }
         Atom::In(a, b) => {
-            let a = sort_of(a, scope, env, sorts, recorded)?;
-            let b = sort_of(b, scope, env, sorts, recorded)?;
+            let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
+            let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let element = sorts.as_set(&b)?;
             sorts.unify(&a, &element)?;
-            recorded.relation(atom, &element);
+            recorded.relation(atom, &element, &reads(atom, shadow));
             Ok(())
         }
         Atom::Call(name, args) => {
@@ -1040,7 +1101,9 @@ fn well_sorted_atom(
                 }
                 let mut applied = Vec::new();
                 for argument in args {
-                    applied.push(sort_of(argument, scope, env, sorts, recorded)?);
+                    applied.push(sort_of_shadowed(
+                        argument, scope, env, sorts, recorded, shadow,
+                    )?);
                 }
                 sorts.applied(name, applied);
                 return Ok(());
@@ -1054,7 +1117,7 @@ fn well_sorted_atom(
                     ));
                 }
                 for (index, (argument, wanted)) in args.iter().zip(signature).enumerate() {
-                    let found = sort_of(argument, scope, env, sorts, recorded)?;
+                    let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);
                     sorts.unify(&found, wanted).map_err(|_| {
                         format!(
@@ -1067,7 +1130,7 @@ fn well_sorted_atom(
                 return Ok(());
             }
             for arg in args {
-                sort_of(arg, scope, env, sorts, recorded)?;
+                sort_of_shadowed(arg, scope, env, sorts, recorded, shadow)?;
             }
             if env.is_symbol(name) {
                 return Err(format!(
@@ -1106,5 +1169,74 @@ pub fn bind_params(scope: &mut Scope, params: &[Param], sorts: &mut Sorts) {
             None => sorts.fresh(),
         };
         scope.bind(name.clone(), sort);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use ast::{Atom, Bind, Formula, Name, Term};
+
+    use super::{Env, Recording, Scope, Sort, Sorts, well_sorted};
+
+    /// One relation as the elaboration reported it: the sort it gave, and the names that sort is the
+    /// sort of.
+    #[derive(Default)]
+    struct Reported(Vec<(String, Vec<Name>)>);
+
+    impl Recording for Reported {
+        fn term(&mut self, _: &Term, _: &Sort) {}
+
+        fn relation(&mut self, _: &Atom, sort: &Sort, reads: &BTreeSet<Name>) {
+            self.0
+                .push((sort.to_string(), reads.iter().cloned().collect()));
+        }
+    }
+
+    fn named(names: &[&str]) -> Vec<Name> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// A relation reports the names its own sort is the sort of: a comprehension stands for a set,
+    /// which holds none of its body's names, and a binder's name is not the body's under it.
+    #[test]
+    fn a_relation_reports_the_names_its_sort_is_the_sort_of() {
+        let mut scope = Scope::default();
+        let mut sorts = Sorts::default();
+        scope.bind("c".to_owned(), Sort::Complex);
+        scope.bind("n".to_owned(), Sort::Int);
+        let comprehension = Term::Comprehend(Box::new(Bind {
+            var: "z".to_owned(),
+            set: Term::Complexes,
+            body: Formula::Atom(Atom::Eq(Term::Var("n".to_owned()), Term::Int(1))).boxed(),
+        }));
+        let sum = |left: &str, right: &str| {
+            Term::Add(
+                Term::Var(left.to_owned()).boxed(),
+                Term::Var(right.to_owned()).boxed(),
+            )
+        };
+        let formula = Formula::All(Bind {
+            var: "y".to_owned(),
+            set: Term::Ints,
+            body: Formula::And(
+                Formula::Atom(Atom::Eq(sum("y", "c"), sum("c", "y"))).boxed(),
+                Formula::Atom(Atom::Eq(comprehension.clone(), comprehension)).boxed(),
+            )
+            .boxed(),
+        });
+        let mut reported = Reported::default();
+        well_sorted(&formula, &scope, &Env::default(), &mut sorts, &mut reported)
+            .expect("the formula is well sorted");
+        assert_eq!(
+            reported.0,
+            vec![
+                ("Complex".to_owned(), named(&["c"])),
+                ("Int".to_owned(), named(&["n"])),
+                ("Int".to_owned(), named(&["n"])),
+                ("Set<Complex>".to_owned(), named(&[])),
+            ]
+        );
     }
 }

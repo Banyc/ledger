@@ -1,0 +1,9 @@
+# `!` wraps a step and does not hide it: `N`'s parameter is `Complex`, the atom under the negation is
+# at `Int`, and the emitted step writes `!(↑n + 0 = ↑n)` where the goal has `n + 0 = n` at `Int`.
+
+axiom N(a : Complex): !(a + 0 = a)
+
+lemma N_at_int(n : Int):
+  prove: !(n + 0 = n)
+  proof:
+    1. !(n + 0 = n) by N(a = n)

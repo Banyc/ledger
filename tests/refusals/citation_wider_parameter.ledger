@@ -1,0 +1,9 @@
+# A parameter's declared sort is read first: `W`'s `a` is `Int` and the argument is `Rat`, which no
+# relation of the step can excuse, although the step's one relation is at `Complex`.
+
+axiom W(a : Int, c : Complex): c = c
+
+lemma W_at_rat(a : Rat, c : Complex):
+  prove: c = c
+  proof:
+    1. c = c by W(a = a, c = c)

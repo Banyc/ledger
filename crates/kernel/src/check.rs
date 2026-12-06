@@ -15,7 +15,7 @@ use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, free_vars, free_vars_atom, free_vars_term, instantiate};
+use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate};
 
 pub use crate::schedule::Kind;
 
@@ -249,8 +249,26 @@ struct Compared(Vec<Sort>);
 impl crate::env::Recording for Compared {
     fn term(&mut self, _: &Term, _: &Sort) {}
 
-    fn relation(&mut self, _: &Atom, sort: &Sort) {
+    fn relation(&mut self, _: &Atom, sort: &Sort, _: &BTreeSet<Name>) {
         self.0.push(sort.clone());
+    }
+}
+
+/// The sorts one formula reads a narrowed argument at: what the elaboration recorded for the
+/// relations whose own names are the argument's, since a coercion there is a coercion the emitted
+/// step has to write. A literal names no variable, so it fills every relation the formula holds.
+struct Filled {
+    argument: BTreeSet<Name>,
+    at: Vec<Sort>,
+}
+
+impl crate::env::Recording for Filled {
+    fn term(&mut self, _: &Term, _: &Sort) {}
+
+    fn relation(&mut self, _: &Atom, sort: &Sort, reads: &BTreeSet<Name>) {
+        if self.argument.is_empty() || !reads.is_disjoint(&self.argument) {
+            self.at.push(sort.clone());
+        }
     }
 }
 
@@ -1031,8 +1049,8 @@ impl Checker {
     }
 
     /// A narrowed argument read at the declared sort in one formula, or nothing when the formula
-    /// does not name the argument: the emitter reads the argument at the declared sort, so every
-    /// relation the formula writes one of the argument's names at is read there too.
+    /// does not name it: the elaboration recorded each relation's sort with the names that sort is
+    /// the sort of, so the sorts the argument fills are the ones it recorded for it.
     fn read_at(
         &mut self,
         narrowed: &Narrowed,
@@ -1046,17 +1064,12 @@ impl Checker {
         if !argument.is_empty() && free_vars(&shallow).is_disjoint(argument) {
             return Ok(());
         }
-        let mut recorded = Recorded::default();
-        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut recorded).map_err(refused)?;
-        let mut at = Vec::new();
-        relations(
-            &shallow,
-            argument,
-            &BTreeSet::new(),
-            &recorded,
-            &mut self.sorts,
-            &mut at,
-        );
+        let mut filled = Filled {
+            argument: argument.clone(),
+            at: Vec::new(),
+        };
+        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut filled).map_err(refused)?;
+        let at: Vec<Sort> = filled.at.iter().map(|sort| self.sorts.find(sort)).collect();
         let Narrowed {
             lemma,
             name,
@@ -1237,152 +1250,6 @@ impl Checker {
             return Ok(());
         }
         Err(format!("{what} is `{left}`, and the step says `{right}`"))
-    }
-}
-
-/// Every relation sort a formula writes these names at, in order: one per atom the names reach,
-/// a binder's body read under the name it shadows, a comprehension's body inside any term at any
-/// depth, and a literal argument, one that names nothing, read at every relation the formula holds.
-fn relations(
-    formula: &Formula,
-    argument: &BTreeSet<Name>,
-    bound: &BTreeSet<Name>,
-    recorded: &Recorded,
-    sorts: &mut Sorts,
-    at: &mut Vec<Sort>,
-) {
-    match formula {
-        Formula::Atom(atom) => {
-            let mut free = free_vars_atom(atom);
-            free.retain(|name| !bound.contains(name));
-            if !argument.is_empty() && free.is_disjoint(argument) {
-                return;
-            }
-            if let Some(sort) = recorded.relation(atom, sorts)
-                && reached(atom, argument, bound)
-            {
-                at.push(sort);
-            }
-            superterms(atom, &mut |term| {
-                relations_term(term, argument, bound, recorded, sorts, at);
-            });
-        }
-        Formula::Not(inner) => relations(inner, argument, bound, recorded, sorts, at),
-        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            relations(a, argument, bound, recorded, sorts, at);
-            relations(b, argument, bound, recorded, sorts, at);
-        }
-        Formula::All(bind) | Formula::Some(bind) => {
-            relations_term(&bind.set, argument, bound, recorded, sorts, at);
-            let mut inner = bound.clone();
-            inner.insert(bind.var.clone());
-            relations(&bind.body, argument, &inner, recorded, sorts, at);
-        }
-    }
-}
-
-/// Whether the atom's relation sort is one the argument fills. An atom is read at one sort, so that
-/// sort is an operand's, and it is the argument's only where the argument sits in the operand outside
-/// every comprehension it holds; a literal, which names nothing, fills it wherever it lands.
-fn reached(atom: &Atom, argument: &BTreeSet<Name>, bound: &BTreeSet<Name>) -> bool {
-    if argument.is_empty() {
-        return true;
-    }
-    let mut direct = BTreeSet::new();
-    match atom {
-        Atom::In(element, _) => direct_vars(element, &mut direct),
-        _ => superterms(atom, &mut |term| direct_vars(term, &mut direct)),
-    }
-    direct.retain(|name| !bound.contains(name));
-    !direct.is_disjoint(argument)
-}
-
-/// Every relation sort inside a term: a comprehension's body, read under the names its binders
-/// shadow, and the set each binder ranges over.
-fn relations_term(
-    term: &Term,
-    argument: &BTreeSet<Name>,
-    bound: &BTreeSet<Name>,
-    recorded: &Recorded,
-    sorts: &mut Sorts,
-    at: &mut Vec<Sort>,
-) {
-    parts(term, &mut |part| {
-        relations_term(part, argument, bound, recorded, sorts, at);
-    });
-    if let Term::Comprehend(bind) = term {
-        let mut inner = bound.clone();
-        inner.insert(bind.var.clone());
-        relations(&bind.body, argument, &inner, recorded, sorts, at);
-    }
-}
-
-/// The names a term reads outside every comprehension it holds: the positions its sort is the sort
-/// of, unlike a comprehension's body, whose relations say what they read.
-fn direct_vars(term: &Term, into: &mut BTreeSet<Name>) {
-    if let Term::Var(name) = term {
-        into.insert(name.clone());
-    }
-    parts(term, &mut |part| direct_vars(part, into));
-}
-
-/// The subterms of a term, so the walks over one shape of term agree on it. A comprehension's body
-/// is not among them: it is a formula, read by `relations` under the name the binder shadows.
-fn parts(term: &Term, visit: &mut dyn FnMut(&Term)) {
-    match term {
-        Term::Call(_, args) | Term::Apply(_, args) => {
-            for part in args {
-                visit(part);
-            }
-        }
-        Term::Add(a, b)
-        | Term::Mul(a, b)
-        | Term::Union(a, b)
-        | Term::Inter(a, b)
-        | Term::Sub(a, b)
-        | Term::Cons(a, b)
-        | Term::Nth(a, b)
-        | Term::Append(a, b)
-        | Term::Repeat(a, b) => {
-            visit(a);
-            visit(b);
-        }
-        Term::Power(inner) | Term::Product(inner) | Term::Length(inner) => visit(inner),
-        Term::Gfold(a, b, c, d) => {
-            for part in [a, b, c, d] {
-                visit(part);
-            }
-        }
-        Term::Comprehend(bind) => visit(&bind.set),
-        Term::Var(_)
-        | Term::Int(_)
-        | Term::Rat(_)
-        | Term::Imag(_)
-        | Term::Ints
-        | Term::Rats
-        | Term::Reals
-        | Term::Complexes
-        | Term::Any
-        | Term::Opaque(_)
-        | Term::Empty
-        | Term::Seq(_)
-        | Term::Nil => {}
-    }
-}
-
-/// The terms an atom reads, so each one's comprehensions are walked.
-fn superterms(atom: &Atom, visit: &mut dyn FnMut(&Term)) {
-    match atom {
-        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
-            visit(a);
-            visit(b);
-        }
-        Atom::Call(_, args) => {
-            for part in args {
-                visit(part);
-            }
-        }
-        Atom::Falsum => {}
     }
 }
 

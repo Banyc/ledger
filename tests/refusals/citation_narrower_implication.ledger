@@ -1,0 +1,9 @@
+# An implication is read on both sides: `I`'s parameter is `Complex` and the two atoms of the emitted
+# step are at `Int`, so the step is no type the citation's conclusion is.
+
+axiom I(a : Complex): (a + 0 = a) => (a + 0 = a)
+
+lemma I_at_int(n : Int):
+  prove: (n + 0 = n) => (n + 0 = n)
+  proof:
+    1. (n + 0 = n) => (n + 0 = n) by I(a = n)

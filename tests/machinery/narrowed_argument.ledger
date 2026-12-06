@@ -1,0 +1,44 @@
+# A narrowed argument is read at the declared sort only where one of its names is the sort's: the
+# elaboration records each relation with the names its own sort is the sort of, so a relation whose
+# sort is a set's reads the body beneath it, and a term that names nothing lands everywhere.
+
+# The argument is inside a membership's comprehension body, at `Complex` there, while the membership
+# itself is read at the comprehension's element sort. The two sorts differ and nothing is refused.
+
+axiom In_body(a : Complex, r : Complex, x : Int): x in {y in Z: a + r = 1}
+
+lemma Body_at_declared(n : Int, r : Complex, x : Int):
+  prove: x in {y in Z: n + r = 1}
+  proof:
+    1. x in {y in Z: n + r = 1} by In_body(a = n, r = r, x = x)
+
+# A comparison of two sets is read at a set sort, and the argument's names are the comprehension
+# bodies' at `Complex`: the set sort is no position the argument fills.
+
+axiom Same_set(a : Complex, c : Complex): {y in Complex: a = c} = {y in Complex: a = c}
+
+lemma Set_at_declared(n : Int, c : Complex):
+  prove: {y in Complex: n = c} = {y in Complex: n = c}
+  proof:
+    1. {y in Complex: n = c} = {y in Complex: n = c} by Same_set(a = n, c = c)
+
+# A literal names no variable, so it fills every relation the step holds, and both are at the sort it
+# is read at. The narrowed `n` lands nowhere in the conclusion, so it fills none.
+
+axiom Idle(k : Complex, a : Complex, z : Complex): z = z
+
+lemma Idle_at_declared(z : Complex, n : Int):
+  prove: z = z
+  proof:
+    1. z = z by Idle(k = 1, z = z, a = n)
+
+# A narrowed argument that the conclusion reads nowhere, inside a term whose index is an `Int`
+# position: the step's one relation is at the sort the step writes, and the argument fills no part of
+# it.
+
+axiom Nth_tail(a : Complex, xs : Seq Int, k : Int): nth(xs, k) = 0 - 1
+
+lemma Nth_at_declared(n : Int, xs : Seq Int, k : Int):
+  prove: nth(xs, k) = 0 - 1
+  proof:
+    1. nth(xs, k) = 0 - 1 by Nth_tail(a = n, xs = xs, k = k)
