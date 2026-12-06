@@ -125,7 +125,7 @@ pub(super) fn nonnegative(rule: Rule, premise: &Formula, count: &Term) -> Result
         Ok(())
     } else {
         Err(format!(
-            "{rule} reads `0 < k || 0 = k` as its premise, and this line cites `{premise}`"
+            "{rule} reads `{expected}` as its premise, and this line cites `{premise}`"
         ))
     }
 }

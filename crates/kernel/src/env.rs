@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, Term,
+    Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, TBind,
+    Term,
 };
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
@@ -507,6 +508,13 @@ impl Env {
                 self.unfold_term(head)?.boxed(),
                 self.unfold_term(count)?.boxed(),
             ),
+            Term::OfFn(count, index) => Term::OfFn(
+                self.unfold_term(count)?.boxed(),
+                Box::new(TBind {
+                    var: index.var.clone(),
+                    body: self.unfold_term(&index.body)?.boxed(),
+                }),
+            ),
         })
     }
 
@@ -849,6 +857,18 @@ fn sort_of_unrecorded(
                 .map_err(|_| format!("powers takes an Int count, and `{count}` is {at}"))?;
             Sort::Seq(Box::new(element))
         }
+        Term::OfFn(count, index) => {
+            let at = sort_of_shadowed(count, scope, env, sorts, recorded, shadow)?;
+            let at = sorts.find(&at);
+            sorts
+                .unify(&at, &Sort::Int)
+                .map_err(|_| format!("of_fn takes an Int count, and `{count}` is {at}"))?;
+            let mut inner = scope.clone();
+            inner.bind(index.var.clone(), Sort::Int);
+            let deeper = beneath(shadow, &index.var);
+            let element = sort_of_shadowed(&index.body, &inner, env, sorts, recorded, &deeper)?;
+            Sort::Seq(Box::new(sorts.find(&element)))
+        }
         Term::Comprehend(bind) => {
             let set = sort_of_shadowed(&bind.set, scope, env, sorts, recorded, shadow)?;
             let element = sorts.as_set(&set)?;
@@ -1048,6 +1068,13 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             default_term(identity, sorts, recorded)?.boxed(),
             default_term(head, sorts, recorded)?.boxed(),
             default_term(count, sorts, recorded)?.boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            default_term(count, sorts, recorded)?.boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: default_term(&index.body, sorts, recorded)?.boxed(),
+            }),
         ),
         terms => terms.clone(),
     })

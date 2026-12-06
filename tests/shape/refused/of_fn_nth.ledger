@@ -1,0 +1,9 @@
+# `of_fn_nth` reads `i in Range(k)` at the count its sequence opens, and that bound is the whole of
+# the law: one position past the count is no entry of the sequence. A step whose premise counts one
+# position too many states a read the sequence does not make.
+
+lemma One_position_past_the_count(k : Int, r : Int):
+  given 1: r in {x in Z: (0 < x || 0 = x) && x < k + 1}
+  prove: nth(of_fn(k, j, cons(j, nil)), r) = cons(r, nil)
+  proof:
+    2. nth(of_fn(k, j, cons(j, nil)), r) = cons(r, nil) by of_fn_nth(1)

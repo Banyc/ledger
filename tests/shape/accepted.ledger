@@ -434,3 +434,18 @@ lemma A_complex_product_is_zero(x : Complex, y : Complex):
   prove: y = 0/1 i
   proof:
     3. y = 0/1 i by nlinarith(1, 2)
+
+# The index-body former: the sequence has one position per count the guard admits, and the entry at
+# an index below that count is the body with the index written for the binder. Its two laws are the
+# ones a symbolic-length sequence states, since no `cons` spine writes one.
+lemma As_many_positions_as_its_count(k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(of_fn(k, j, cons(j, nil))) = k
+  proof:
+    2. length(of_fn(k, j, cons(j, nil))) = k by of_fn_length(1)
+
+lemma The_entry_of_an_index_body(k : Int, r : Int):
+  given 1: r in Range(k)
+  prove: nth(of_fn(k, j, {x in Z: x = j}), r) = {x in Z: x = r}
+  proof:
+    2. nth(of_fn(k, j, {x in Z: x = j}), r) = {x in Z: x = r} by of_fn_nth(1)

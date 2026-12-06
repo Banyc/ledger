@@ -359,6 +359,8 @@ pub enum Rule {
     GfoldEqual,
     PowersLength,
     PowersNth,
+    OfFnLength,
+    OfFnNth,
     Suppose,
     Intro,
     Witness,
@@ -416,7 +418,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 49] = [
+    pub const ALL: [Rule; 51] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -459,6 +461,8 @@ impl Rule {
         Rule::GfoldEqual,
         Rule::PowersLength,
         Rule::PowersNth,
+        Rule::OfFnLength,
+        Rule::OfFnNth,
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
@@ -517,6 +521,8 @@ impl Rule {
             Rule::GfoldEqual => "gfold_equal",
             Rule::PowersLength => "powers_length",
             Rule::PowersNth => "powers_nth",
+            Rule::OfFnLength => "of_fn_length",
+            Rule::OfFnNth => "of_fn_nth",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -586,6 +592,8 @@ impl Rule {
             | Rule::GfoldEqual
             | Rule::PowersLength
             | Rule::PowersNth
+            | Rule::OfFnLength
+            | Rule::OfFnNth
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => None,
@@ -638,6 +646,8 @@ impl Rule {
             | Rule::GfoldEqual
             | Rule::PowersLength
             | Rule::PowersNth
+            | Rule::OfFnLength
+            | Rule::OfFnNth
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness => 0,

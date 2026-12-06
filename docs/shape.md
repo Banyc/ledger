@@ -154,11 +154,12 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `repeat(a, k)` | `a : T` and `k : Int` | `Seq T`, total: `nil` at a count at most zero |
 | `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
+| `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
-`length`, `product`, `append`, `nth`, `repeat`, `gfold` and `powers` reduce, and each reduction is
-the defining equation of a primitive rather than an axiom, so no proof may assume it:
+`length`, `product`, `append`, `nth`, `repeat`, `gfold`, `powers` and `of_fn` reduce, and each
+reduction is the defining equation of a primitive rather than an axiom, so no proof may assume it:
 
 | term | reduces to |
 | --- | --- |
@@ -176,6 +177,9 @@ the defining equation of a primitive rather than an axiom, so no proof may assum
 | `powers(A, O, e, g, n)` | `nil`, for a literal `n` at most `0` |
 | `length(powers(A, O, e, g, n))` | `n`, for a literal `n` at least `0` |
 | `nth(powers(A, O, e, g, n), i)` | `gfold(A, O, e, repeat(g, i))`, for literal `n` and `i` at `0 <= i < n` |
+| `of_fn(n, x, t)` | `nil`, for a literal `n` at most `0` |
+| `length(of_fn(n, x, t))` | `n`, for a literal `n` at least `0` |
+| `nth(of_fn(n, x, t), i)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
@@ -242,6 +246,15 @@ inside a literal count is the fold at that index. The former carries the fold's 
 and identity because each entry is a fold's value: a term that named none of them could name no
 entry. `PowSeq` is a definition over it in `std/algebra/power.ledger`.
 
+`of_fn(k, x, t)` is the index-body sequence: one entry per index below `k`, and the entry at `i` is
+`t` with `i` written for the binder `x`. It is the only former whose body is a term that names an
+index, so `[Class(0, n), ..., Class(n-1, n)]` is `of_fn(n, j, Class(j, n))` and no `List.ofFn` pin
+states one. It is `nil` at every count at most zero, as `repeat` is, and every other count keeps the
+operator, since the entries would be a term as deep as the count. Its two laws are the guarded
+`of_fn_length` and `of_fn_nth` of §2.4; the entry law writes the body with the index for the binder,
+and a binder inside the body that would capture the index is renamed first, so the two terms are one
+up to the names they bind.
+
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
 
@@ -300,7 +313,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Forty-nine rules, and each one either reads statements or replays a nested proof.
+Fifty-one rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -342,6 +355,8 @@ no rule was added with it.
 | `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `powers_length` | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
 | `powers_nth` | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
+| `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
+| `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -424,6 +439,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `powers_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1`. The count is a literal the reducer reaches, and the law is the same equation at a symbolic one |
 | `powers_nth` | the count `k` the sequence opens, the index `i`, and the premise as the elaborated `Range(k)` | the entries below the count are the folds at the indices below it, so an index inside the count reads the fold at that index; past it the sequence has no entry, so the negation of the guard is a read no law gives. The literal index and count are the reduction's, and the law is the same equation at a symbolic pair |
+| `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
+| `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -482,7 +499,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 49.
+declaration kind and not a rule, so the rule count stays 51.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies

@@ -6,6 +6,7 @@ mod connectives;
 mod equality;
 mod fold;
 mod nth;
+mod of_fn;
 mod order;
 mod powers;
 mod quantifiers;
@@ -172,6 +173,8 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::GfoldEqual => fold::gfold_equal(facts, statement),
         Rule::PowersLength => powers::powers_length(facts, statement),
         Rule::PowersNth => powers::powers_nth(facts, statement),
+        Rule::OfFnLength => of_fn::of_fn_length(facts, statement),
+        Rule::OfFnNth => of_fn::of_fn_nth(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }
@@ -181,13 +184,13 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     }
 }
 
-/// The one message shape: what the rule built, and what the step says. A rule builds its instance
-/// by substitution, and the replay normalizes the statement before the rule reads it, so both sides
-/// are elaborated and reduced by the sequence laws here rather than compared as terms.
+/// The one message shape: what the rule built, and what the step says. Both sides are elaborated
+/// and reduced here, and compared up to the names they bind, because a substitution freshens a
+/// binder the substituted term would be captured by.
 pub fn same(facts: &Facts<'_>, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
     let left = facts.elaborate(left)?;
     let right = facts.elaborate(right)?;
-    if left == right {
+    if crate::subst::canonical_formula(&left) == crate::subst::canonical_formula(&right) {
         return Ok(());
     }
     Err(format!("{what} is `{left}`, and the step says `{right}`"))
@@ -199,7 +202,7 @@ pub fn same(facts: &Facts<'_>, left: &Formula, right: &Formula, what: &str) -> R
 pub fn same_term(facts: &Facts<'_>, left: &Term, right: &Term, what: &str) -> Result<(), String> {
     let left = facts.normalize_term(left)?;
     let right = facts.normalize_term(right)?;
-    if left == right {
+    if crate::subst::canonical(&left) == crate::subst::canonical(&right) {
         return Ok(());
     }
     Err(format!("{what} is `{left}`, and the step says `{right}`"))

@@ -1,4 +1,4 @@
-use ast::{Atom, Bind, Formula, Ratio, Term};
+use ast::{Atom, Bind, Formula, Ratio, TBind, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
@@ -208,6 +208,22 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
             identity.boxed(),
             head.boxed(),
             count.boxed(),
+        ));
+    }
+    if keyword(input, "of_fn").is_ok() {
+        symbol(input, "(")?;
+        let count = term(input)?;
+        symbol(input, ",")?;
+        let var = ident(input)?;
+        symbol(input, ",")?;
+        let body = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::OfFn(
+            count.boxed(),
+            Box::new(TBind {
+                var,
+                body: body.boxed(),
+            }),
         ));
     }
     if keyword(input, "Seq").is_ok() {

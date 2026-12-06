@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, Formula, Name, Term};
+use ast::{Atom, Bind, Formula, Name, TBind, Term};
 
 /// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
 /// the names a relation's own sort is the sort of do not, since a body is a statement whose own
@@ -69,6 +69,12 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(identity, free, reach);
             collect_term(head, free, reach);
             collect_term(count, free, reach);
+        }
+        Term::OfFn(count, index) => {
+            collect_term(count, free, reach);
+            let mut inner = BTreeSet::new();
+            collect_term(&index.body, &mut inner, reach);
+            free.extend(inner.into_iter().filter(|name| *name != index.var));
         }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
     }
@@ -172,6 +178,201 @@ impl Fresh {
     }
 }
 
+/// The formula with every binder renamed to its own depth, as `canonical` does it for a term.
+pub fn canonical_formula(formula: &Formula) -> Formula {
+    let mut bound = BTreeMap::new();
+    let mut next = 0;
+    rename_atom_in_formula(formula, &mut bound, &mut next)
+}
+
+/// The term with every binder renamed to its own depth, so two terms that differ only in the names
+/// they bind are one term. A canonical name carries `#`, which no written and no invented name
+/// spells, so it captures nothing.
+pub fn canonical(term: &Term) -> Term {
+    let mut bound = BTreeMap::new();
+    let mut next = 0;
+    rename_binders(term, &mut bound, &mut next)
+}
+
+fn canonical_name(next: &mut usize) -> Name {
+    let name = format!("#{next}");
+    *next += 1;
+    name
+}
+
+fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usize) -> Term {
+    match term {
+        Term::Var(name) => Term::Var(bound.get(name).cloned().unwrap_or_else(|| name.clone())),
+        Term::Call(name, args) => Term::Call(name.clone(), rename_all(args, bound, next)),
+        Term::Apply(name, args) => Term::Apply(name.clone(), rename_all(args, bound, next)),
+        Term::Int(value) => Term::Int(*value),
+        Term::Rat(value) => Term::Rat(*value),
+        Term::Imag(value) => Term::Imag(*value),
+        Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Reals => Term::Reals,
+        Term::Complexes => Term::Complexes,
+        Term::Any => Term::Any,
+        Term::Opaque(name) => Term::Opaque(name.clone()),
+        Term::Empty => Term::Empty,
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Add(a, b) => Term::Add(
+            rename_binders(a, bound, next).boxed(),
+            rename_binders(b, bound, next).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            rename_binders(a, bound, next).boxed(),
+            rename_binders(b, bound, next).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            rename_binders(a, bound, next).boxed(),
+            rename_binders(b, bound, next).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            rename_binders(a, bound, next).boxed(),
+            rename_binders(b, bound, next).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            rename_binders(a, bound, next).boxed(),
+            rename_binders(b, bound, next).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(rename_binders(inner, bound, next).boxed()),
+        Term::Product(inner) => Term::Product(rename_binders(inner, bound, next).boxed()),
+        Term::Length(inner) => Term::Length(rename_binders(inner, bound, next).boxed()),
+        Term::Cons(head, tail) => Term::Cons(
+            rename_binders(head, bound, next).boxed(),
+            rename_binders(tail, bound, next).boxed(),
+        ),
+        Term::Nth(list, index) => Term::Nth(
+            rename_binders(list, bound, next).boxed(),
+            rename_binders(index, bound, next).boxed(),
+        ),
+        Term::Append(left, right) => Term::Append(
+            rename_binders(left, bound, next).boxed(),
+            rename_binders(right, bound, next).boxed(),
+        ),
+        Term::Repeat(head, count) => Term::Repeat(
+            rename_binders(head, bound, next).boxed(),
+            rename_binders(count, bound, next).boxed(),
+        ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            rename_binders(carrier, bound, next).boxed(),
+            rename_binders(op, bound, next).boxed(),
+            rename_binders(identity, bound, next).boxed(),
+            rename_binders(sequence, bound, next).boxed(),
+        ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            rename_binders(carrier, bound, next).boxed(),
+            rename_binders(op, bound, next).boxed(),
+            rename_binders(identity, bound, next).boxed(),
+            rename_binders(head, bound, next).boxed(),
+            rename_binders(count, bound, next).boxed(),
+        ),
+        Term::OfFn(count, index) => {
+            let count = rename_binders(count, bound, next).boxed();
+            let fresh = canonical_name(next);
+            let held = bound.insert(index.var.clone(), fresh.clone());
+            let body = rename_binders(&index.body, bound, next).boxed();
+            match held {
+                Some(previous) => {
+                    bound.insert(index.var.clone(), previous);
+                }
+                None => {
+                    bound.remove(&index.var);
+                }
+            }
+            Term::OfFn(count, Box::new(TBind { var: fresh, body }))
+        }
+        Term::Comprehend(bind) => {
+            let set = rename_binders(&bind.set, bound, next).boxed();
+            let fresh = canonical_name(next);
+            let held = bound.insert(bind.var.clone(), fresh.clone());
+            let body = rename_atom_in_formula(&bind.body, bound, next).boxed();
+            match held {
+                Some(previous) => {
+                    bound.insert(bind.var.clone(), previous);
+                }
+                None => {
+                    bound.remove(&bind.var);
+                }
+            }
+            Term::Comprehend(Box::new(Bind {
+                var: fresh,
+                set: *set,
+                body: body.boxed(),
+            }))
+        }
+    }
+}
+
+fn rename_all(args: &[Term], bound: &mut BTreeMap<Name, Name>, next: &mut usize) -> Vec<Term> {
+    args.iter()
+        .map(|arg| rename_binders(arg, bound, next))
+        .collect()
+}
+
+fn rename_atom_in_formula(
+    formula: &Formula,
+    bound: &mut BTreeMap<Name, Name>,
+    next: &mut usize,
+) -> Formula {
+    match formula {
+        Formula::Atom(Atom::Eq(a, b)) => Formula::Atom(Atom::Eq(
+            rename_binders(a, bound, next),
+            rename_binders(b, bound, next),
+        )),
+        Formula::Atom(Atom::Lt(a, b)) => Formula::Atom(Atom::Lt(
+            rename_binders(a, bound, next),
+            rename_binders(b, bound, next),
+        )),
+        Formula::Atom(Atom::In(a, b)) => Formula::Atom(Atom::In(
+            rename_binders(a, bound, next),
+            rename_binders(b, bound, next),
+        )),
+        Formula::Atom(Atom::Call(name, args)) => {
+            Formula::Atom(Atom::Call(name.clone(), rename_all(args, bound, next)))
+        }
+        Formula::Atom(Atom::Falsum) => Formula::falsum(),
+        Formula::Not(inner) => Formula::Not(rename_atom_in_formula(inner, bound, next).boxed()),
+        Formula::And(a, b) => Formula::And(
+            rename_atom_in_formula(a, bound, next).boxed(),
+            rename_atom_in_formula(b, bound, next).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            rename_atom_in_formula(a, bound, next).boxed(),
+            rename_atom_in_formula(b, bound, next).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            rename_atom_in_formula(a, bound, next).boxed(),
+            rename_atom_in_formula(b, bound, next).boxed(),
+        ),
+        Formula::All(bind) | Formula::Some(bind) => {
+            let set = rename_binders(&bind.set, bound, next).boxed();
+            let fresh = canonical_name(next);
+            let held = bound.insert(bind.var.clone(), fresh.clone());
+            let body = rename_atom_in_formula(&bind.body, bound, next).boxed();
+            match held {
+                Some(previous) => {
+                    bound.insert(bind.var.clone(), previous);
+                }
+                None => {
+                    bound.remove(&bind.var);
+                }
+            }
+            let rebuilt = Bind {
+                var: fresh,
+                set: *set,
+                body: body.boxed(),
+            };
+            match formula {
+                Formula::All(_) => Formula::All(rebuilt),
+                _ => Formula::Some(rebuilt),
+            }
+        }
+    }
+}
+
 /// Replace the free variable `hole` by `to`, renaming bound variables that would capture a name
 /// of `to`.
 pub fn substitute(formula: &Formula, hole: &str, to: &Term, fresh: &mut Fresh) -> Formula {
@@ -250,6 +451,14 @@ where
 }
 
 /// A formula with every parameter of `params` replaced at once.
+/// The entry an index binder names at `index`: its body with the binder's variable read as that
+/// index, capture-avoiding, so a body that binds the index name again keeps its own occurrences.
+pub fn at_index(index: &TBind, at: &Term) -> Term {
+    let mut fresh = Fresh::default();
+    fresh.seed(term_names(at));
+    substitute_term(&index.body, &index.var, at, &mut fresh)
+}
+
 pub fn instantiate(
     formula: &Formula,
     params: &[(&str, Instantiation)],
@@ -376,6 +585,39 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(head, hole, to, fresh).boxed(),
             subst_term(count, hole, to, fresh).boxed(),
         ),
+        Term::OfFn(count, index) => {
+            let counted = subst_term(count, hole, to, fresh);
+            Term::OfFn(
+                counted.boxed(),
+                Box::new(subst_index(index, hole, to, fresh, subst_term)),
+            )
+        }
+    }
+}
+
+/// The term body of an index binder, rebuilt under the two rules a binder owes: a bound variable is
+/// no occurrence of a substituted name, and a term substituted under the binder would be captured by
+/// a variable it holds, so that variable is renamed first. `walk` is the enclosing substitution.
+fn subst_index(
+    index: &TBind,
+    hole: &str,
+    to: &Term,
+    fresh: &mut Fresh,
+    walk: fn(&Term, &str, &Term, &mut Fresh) -> Term,
+) -> TBind {
+    if index.var == hole {
+        return index.clone();
+    }
+    let mut var = index.var.clone();
+    let mut body = index.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    TBind {
+        var,
+        body: walk(&body, hole, to, fresh).boxed(),
     }
 }
 
@@ -617,6 +859,13 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             walk_predicate_term(head, name, body, fresh).boxed(),
             walk_predicate_term(count, name, body, fresh).boxed(),
         ),
+        Term::OfFn(count, index) => Term::OfFn(
+            walk_predicate_term(count, name, body, fresh).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: walk_predicate_term(&index.body, name, body, fresh).boxed(),
+            }),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
         }
@@ -671,6 +920,25 @@ fn walk_replace(formula: &Formula, from: &Term, to: &Term, fresh: &mut Fresh) ->
         ),
         Formula::All(bind) => Formula::All(replace_in_bind(bind, from, to, fresh)),
         Formula::Some(bind) => Formula::Some(replace_in_bind(bind, from, to, fresh)),
+    }
+}
+
+/// An index binder, rebuilt under the same two rules: the replaced variable is bound here, so its
+/// body is left alone, and a term holding the binder's variable is renamed out of the way first.
+fn replace_in_index(index: &TBind, from: &Term, to: &Term, fresh: &mut Fresh) -> TBind {
+    if term_vars(from).contains(&index.var) {
+        return index.clone();
+    }
+    let mut var = index.var.clone();
+    let mut body = index.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    TBind {
+        var,
+        body: replace_in_term(&body, from, to, fresh).boxed(),
     }
 }
 
@@ -765,6 +1033,11 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(head, from, to, fresh).boxed(),
             replace_in_term(count, from, to, fresh).boxed(),
         ),
+        Term::OfFn(count, index) => {
+            let counted = replace_in_term(count, from, to, fresh);
+            let index = replace_in_index(index, from, to, fresh);
+            Term::OfFn(counted.boxed(), Box::new(index))
+        }
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
@@ -889,6 +1162,10 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(head, names);
             mention_term(count, names);
         }
+        Term::OfFn(count, index) => {
+            mention_term(count, names);
+            mention_term(&index.body, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -926,6 +1203,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
                 || mentions_term(head, name)
                 || mentions_term(count, name)
         }
+        Term::OfFn(count, index) => mentions_term(count, name) || mentions_term(&index.body, name),
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
         | Term::Nil
@@ -1068,6 +1346,23 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(head, name, body, fresh).boxed(),
             walk_atom_term(count, name, body, fresh).boxed(),
         ),
+        Term::OfFn(count, index) => {
+            let mut var = index.var.clone();
+            let mut inner = index.body.clone();
+            let counted = walk_atom_term(count, name, body, fresh);
+            if free_vars(body).contains(&var) {
+                let renamed = fresh.next(&var);
+                inner = inner.rename(&var, &renamed).boxed();
+                var = renamed;
+            }
+            Term::OfFn(
+                counted.boxed(),
+                Box::new(TBind {
+                    var,
+                    body: walk_atom_term(&inner, name, body, fresh).boxed(),
+                }),
+            )
+        }
         Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Seq(_)

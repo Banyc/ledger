@@ -1,0 +1,9 @@
+# `of_fn_length` reads `0 < k || 0 = k` at the count its sequence opens, and that guard is the whole
+# of the law: below `1` the sequence is `nil` and its length is `0`, so the unguarded equation states
+# `0 = -1`. A premise guarding another count states nothing about this one.
+
+lemma As_many_positions_as_another_count(n : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(of_fn(n, j, cons(j, nil))) = n
+  proof:
+    2. length(of_fn(n, j, cons(j, nil))) = n by of_fn_length(1)

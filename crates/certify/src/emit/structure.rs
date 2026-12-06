@@ -15,7 +15,7 @@ use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
 use super::{
     Citation, SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
-    powers, quantifiers, repeat, sets,
+    of_fn, powers, quantifiers, repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -328,6 +328,10 @@ const CONCLUSION: u32 = 0;
 /// The two shapes the index-reading former's laws conclude, as the rules state them.
 const POWERS_LENGTH: &str = "length(powers(A, O, e, g, k)) = k";
 const POWERS_NTH: &str = "nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))";
+
+/// The two shapes the index-body former's laws conclude, as the rules state them.
+const OF_FN_LENGTH: &str = "length(of_fn(k, j, b)) = k";
+const OF_FN_NTH: &str = "nth(of_fn(k, j, b), i) = b[j := i]";
 
 /// What the enclosing step says about its nested proofs.
 struct Nesting<'a> {
@@ -1071,6 +1075,39 @@ impl Walk<'_> {
                     &powers::powers_nth(&carrier, &op, &identity, &head, &count, &index, &held),
                 )
             }
+            Rule::OfFnLength => {
+                let statement = self.statement(number)?.clone();
+                let refused = || {
+                    format!(
+                        "{rule} concludes `{OF_FN_LENGTH}`, and step {number} states `{statement}`"
+                    )
+                };
+                let Formula::Atom(Atom::Eq(Term::Length(inner), _)) = &statement else {
+                    return Err(refused());
+                };
+                let Term::OfFn(count, _) = inner.as_ref() else {
+                    return Err(refused());
+                };
+                let count = (**count).clone();
+                let count = self.cited_term(number, &count)?;
+                lines_at(depth, &of_fn::of_fn_length(&count))
+            }
+            Rule::OfFnNth => {
+                let read = self.concluded(number, Rule::OfFnNth, OF_FN_NTH)?;
+                let Term::OfFn(count, _) = &read.list else {
+                    return Err(format!(
+                        "{rule} concludes `of_fn(k, j, b)`, and step {number} reads `{}`",
+                        read.list
+                    ));
+                };
+                let count_term = (**count).clone();
+                let count = self.cited_term(number, &count_term)?;
+                let index_term = read.index.clone();
+                let index = self.cited_term(number, &index_term)?;
+                let element = self.element_text(number, &read.list)?;
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &of_fn::of_fn_nth(&element, &index, &count, &held))
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
@@ -1304,6 +1341,19 @@ impl Walk<'_> {
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
         ctx.cited(term, &sort)
+    }
+
+    /// The element sort of a sequence a step reads, as the type argument Lean writes it: the
+    /// `List` an `of_fn` reads its entries off is one `List` of that element.
+    fn element_text(&mut self, number: u32, list: &Term) -> Result<String, String> {
+        let (recorded, sort) = self.sorted(number, list)?;
+        let found = self.sorts.find(&sort);
+        let Sort::Seq(element) = found else {
+            return Err(format!("`{list}` is {found}, and not a sequence"));
+        };
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.qualify(self.named);
+        ctx.type_argument(&element)
     }
 
     /// A step's term with the sort that step's own elaboration recorded for it.
@@ -1849,6 +1899,10 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(identity, visit);
             walk_term(head, visit);
             walk_term(count, visit);
+        }
+        ast::Term::OfFn(count, index) => {
+            walk_term(count, visit);
+            walk_term(&index.body, visit);
         }
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {

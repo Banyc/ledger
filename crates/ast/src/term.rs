@@ -126,6 +126,33 @@ pub enum Term {
     Repeat(Box<Term>, Box<Term>),
     Gfold(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     Powers(Box<Term>, Box<Term>, Box<Term>, Box<Term>, Box<Term>),
+    OfFn(Box<Term>, Box<TBind>),
+}
+
+/// A term body over the index `var`: the entry `of_fn` reads at that index. The only term binder, so
+/// every walk that renames one name to another, or substitutes a term for a free one, binds here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TBind {
+    pub var: Name,
+    pub body: Box<Term>,
+}
+
+impl TBind {
+    /// The body with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
+    /// `to` itself, as a comprehension's binder does.
+    pub(crate) fn rename(&self, name: &str, to: &Name) -> TBind {
+        if self.var == name || self.var == *to {
+            TBind {
+                var: self.var.clone(),
+                body: self.body.clone(),
+            }
+        } else {
+            TBind {
+                var: self.var.clone(),
+                body: self.body.rename(name, to).boxed(),
+            }
+        }
+    }
 }
 
 impl Term {
@@ -213,6 +240,10 @@ impl Term {
                 head.rename(name, to).boxed(),
                 count.rename(name, to).boxed(),
             ),
+            Term::OfFn(count, index) => Term::OfFn(
+                count.rename(name, to).boxed(),
+                Box::new(index.rename(name, to)),
+            ),
         }
     }
 }
@@ -277,6 +308,12 @@ impl Term {
                 head.text(),
                 count.text()
             ),
+            Term::OfFn(count, index) => format!(
+                "of_fn({}, {}, {})",
+                count.text(),
+                index.var,
+                index.body.text()
+            ),
         }
     }
 }
@@ -321,6 +358,7 @@ fn binary(term: &Term) -> String {
         | Term::Repeat(..)
         | Term::Gfold(..)
         | Term::Powers(..)
+        | Term::OfFn(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -357,6 +395,7 @@ fn atom(term: &Term) -> String {
         | Term::Repeat(..)
         | Term::Gfold(..)
         | Term::Powers(..)
+        | Term::OfFn(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

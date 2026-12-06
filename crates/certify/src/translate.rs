@@ -103,8 +103,7 @@ impl Collected {
     }
 }
 
-/// One statement's translation: the environment the elaboration read, the file's `Sorts` to resolve
-/// what it recorded, and the sorts it recorded for this statement's nodes.
+/// One statement's translation: the environment, the file's `Sorts`, and the nodes recorded.
 pub struct Ctx<'a> {
     env: &'a Env,
     sorts: &'a mut Sorts,
@@ -112,6 +111,8 @@ pub struct Ctx<'a> {
     collected: &'a mut Collected,
     /// The Lean name of each imported name, by the short name the file spells it with.
     named: Option<&'a BTreeMap<Name, String>>,
+    /// The index variables `of_fn` binds, innermost last, with the Lean name each is read by.
+    indices: Vec<(Name, String)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -127,6 +128,7 @@ impl<'a> Ctx<'a> {
             recorded,
             collected,
             named: None,
+            indices: Vec::new(),
         }
     }
 
@@ -144,6 +146,25 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Whether `name` is an index an enclosing `of_fn` binds, and no binder inside it shadows it.
+    /// The Lean name an index an enclosing `of_fn` binds is read by, when no binder inside it
+    /// shadows that name.
+    fn indexes(&self, name: &str) -> Option<&str> {
+        self.indices
+            .iter()
+            .find_map(|(held, lean)| (held == name).then_some(lean.as_str()))
+    }
+
+    /// The names an enclosing `of_fn` binds, less the ones a binder named `var` shadows: the index
+    /// stack a body below that binder is translated against.
+    fn without(&self, var: &str) -> Vec<(Name, String)> {
+        self.indices
+            .iter()
+            .filter(|(held, _)| held != var)
+            .cloned()
+            .collect()
+    }
+
     /// A statement, at no sort of its own.
     pub fn formula(&mut self, formula: &Formula) -> Result<String, String> {
         Ok(match formula {
@@ -154,21 +175,35 @@ impl<'a> Ctx<'a> {
             Formula::Imply(a, b) => format!("({}) → ({})", self.formula(a)?, self.formula(b)?),
             Formula::All(bind) => {
                 let element = self.element_of(&bind.set)?;
-                let body = self.formula(&bind.body)?;
+                let set = self.term(&bind.set, &Sort::Set(Box::new(element.clone())))?;
+                let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 if is_sequence_constant(&bind.set) {
                     format!("∀ {} : {}, {}", bind.var, self.sort(&element)?, body)
                 } else {
-                    let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
                     format!("∀ {}, {} ∈ {} → ({})", bind.var, bind.var, set, body)
                 }
             }
             Formula::Some(bind) => {
                 let element = self.element_of(&bind.set)?;
                 let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
-                let body = self.formula(&bind.body)?;
+                let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("∃ {}, {} ∈ {} ∧ ({})", bind.var, bind.var, set, body)
             }
         })
+    }
+
+    /// The text a body below a binder named `var` is translated to, with the indices that binder
+    /// shadows taken off the stack for the duration: an occurrence below it is that binder's.
+    fn beneath(
+        &mut self,
+        var: &str,
+        write: impl FnOnce(&mut Self) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let shadowed = self.without(var);
+        let held = std::mem::replace(&mut self.indices, shadowed);
+        let written = write(self);
+        self.indices = held;
+        written
     }
 
     /// A term at the sort of the position it fills, with every coercion and every grouping written.
@@ -182,6 +217,12 @@ impl<'a> Ctx<'a> {
             ));
         }
         Ok(match term {
+            Term::Var(name) if self.indexes(name).is_some() => {
+                let lean = self
+                    .indexes(name)
+                    .expect("an index is bound by an enclosing of_fn");
+                format!("((↑{lean} : ℤ))")
+            }
             Term::Var(name) => name.clone(),
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
@@ -256,8 +297,7 @@ impl<'a> Ctx<'a> {
                 };
                 let held = self.collected.nil_sort(self.sorts, &element);
                 let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
-                // `[]` is read at a `List α`, so a settled element sort is written in the row's Lean
-                // spelling. An open one is left bare: the `cons` head beside it writes the type.
+                // A settled element sort is written out; an open one is left bare for the `cons` head.
                 match self.sorts.find(&at) {
                     Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
                         format!("([] : List {})", self.sort_argument(&inner)?)
@@ -344,9 +384,22 @@ impl<'a> Ctx<'a> {
                     self.argument(count, &Sort::Int)?
                 )
             }
+            Term::OfFn(count, index) => {
+                let found = self.sorts.find(&at);
+                let Sort::Seq(element) = found else {
+                    return Err(format!("`of_fn` is at {found}, and not a sequence"));
+                };
+                let held = self.term(count, &Sort::Int)?;
+                // Guillemets, which no ledger name spells, so no name the body reads shadows it.
+                let lean = format!("«{}:of_fn»", index.var);
+                self.indices.push((index.var.clone(), lean.clone()));
+                let body = self.term(&index.body, &element);
+                self.indices.pop();
+                format!("(List.ofFn (fun {lean} : Fin ({held}).toNat => {}))", body?)
+            }
             Term::Comprehend(bind) => {
                 let set = self.term(&bind.set, &at)?;
-                let body = self.formula(&bind.body)?;
+                let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
         })
@@ -357,6 +410,11 @@ impl<'a> Ctx<'a> {
     /// `Test.Seq.Rule f x` as `((Test.Seq.Rule f) x)`.
     pub fn cited(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
         Ok(self.argument(term, at)?.trim_start().to_owned())
+    }
+
+    /// A sort as a type argument, in parentheses when it is itself an application.
+    pub fn type_argument(&mut self, sort: &Sort) -> Result<String, String> {
+        self.sort_argument(sort)
     }
 
     /// An argument at the sort the elaboration gave it, with the grouping Lean's left-associative

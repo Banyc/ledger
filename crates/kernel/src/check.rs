@@ -871,6 +871,12 @@ impl Checker {
                 self.read_term(name, declared, head, scope)?;
                 self.read_term(name, declared, count, scope)
             }
+            Term::OfFn(count, index) => {
+                self.read_term(name, declared, count, scope)?;
+                let mut inner = scope.clone();
+                inner.bind(index.var.clone(), Sort::Int);
+                self.read_term(name, declared, &index.body, &inner)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(name, declared, inner, scope)
             }
@@ -1478,6 +1484,17 @@ fn walk_term(
             walk_term(identity, env, declared, bound)?;
             walk_term(head, env, declared, bound)?;
             walk_term(count, env, declared, bound)
+        }
+        Term::OfFn(count, index) => {
+            walk_term(count, env, declared, bound)?;
+            let binding = format!("the index of of_fn({count})");
+            if let Some(reason) = block::claimed(env, &index.var) {
+                return Err(reason);
+            }
+            bound.claim(&index.var, binding, declared)?;
+            let held = walk_term(&index.body, env, declared, bound);
+            bound.0.pop();
+            held
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)
