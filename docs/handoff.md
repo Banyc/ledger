@@ -1,7 +1,7 @@
 # Handoff
 
 State of the sort-and-pin work, and what is left. Written at local `main` =
-`kxttkupw` (`2eea616c`), `origin/main` = `132779f1`.
+`kxttkupw` (`0c94d472`), `origin/main` = `132779f1`.
 
 ## 1. Where the tree stands
 
@@ -38,7 +38,7 @@ Brief a reviewer per `implwork` §The review pass: stand at the tip with
 `jj edit next/complexring`, gate `main..<parents>..next/complexring`, amend-only,
 until SOUND. What to attack: whether a **sign** step can reach `Complex` by any
 route (`nlinarith::gate` must refuse it); whether `ring` with cited facts at
-`Complex` is accepted by `check` while the emitter writes `linarith`, which has no
+`Complex` is accepted by `check` while the emitter writes `nlinarith`, which has no
 `Complex` instance — that one is disclosed and unfixed; and whether the 23 `std/complex`
 statements say what they claim at `0/1 i` and `i - i + 1/1`.
 
