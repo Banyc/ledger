@@ -1067,8 +1067,9 @@ impl Walk<'_> {
             }
             Rule::Ring => {
                 let goal = self.statement(number)?.clone();
+                let complex = self.comparison(number);
                 let cited = self.cited(refs)?;
-                lines_at(depth, &arith::ring(&goal, &cited))
+                lines_at(depth, &arith::ring(&goal, complex, &cited)?)
             }
             Rule::WellOrdering => {
                 let set = self.set_text(number)?;

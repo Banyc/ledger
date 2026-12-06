@@ -30,8 +30,8 @@ pub(super) fn rat_arith(
     at: Option<Sort>,
     cited: &[Cited],
 ) -> Result<Vec<String>, String> {
-    if matches!(at, Some(Sort::Complex)) || cited.iter().any(Cited::complex) {
-        return coordinates(goal, cited);
+    if splits(goal, at, cited) {
+        return coordinates("rat_arith", goal, cited);
     }
     let mut lines = rewrites(cited);
     lines.extend(goal_rewrite(goal));
@@ -39,14 +39,30 @@ pub(super) fn rat_arith(
     Ok(lines)
 }
 
-/// `ring`: `ring` proves a polynomial identity, and `nlinarith` a polynomial constraint. An identity
-/// is the goal an equality states with no cited fact to feed it; every step that reads one is a
-/// constraint, and `nlinarith` decides it from the facts `linarith` can read.
-pub(super) fn ring(goal: &Formula, cited: &[Cited]) -> Vec<String> {
-    if cited.is_empty() && matches!(goal, Formula::Atom(Atom::Eq(..))) {
-        return vec!["ring".to_owned()];
+/// Whether the goal is the one two coordinates are split from: a goal at `ℂ`, or a `false` goal, which
+/// has no sort of its own and takes the split when a cited fact compares at `ℂ`.
+fn splits(goal: &Formula, at: Option<Sort>, cited: &[Cited]) -> bool {
+    match goal {
+        Formula::Atom(Atom::Falsum) => cited.iter().any(Cited::complex),
+        _ => matches!(at, Some(Sort::Complex)),
     }
-    constraint(goal, cited)
+}
+
+/// `ring`: `ring` proves a polynomial identity, and `nlinarith` a polynomial constraint; a goal at
+/// `ℂ` is neither's, and takes the two coordinates `rat_arith` splits it into. An identity is the
+/// goal an equality states with no cited fact to feed it, and every step that reads one is a constraint.
+pub(super) fn ring(
+    goal: &Formula,
+    at: Option<Sort>,
+    cited: &[Cited],
+) -> Result<Vec<String>, String> {
+    if cited.is_empty() && matches!(goal, Formula::Atom(Atom::Eq(..))) {
+        return Ok(vec!["ring".to_owned()]);
+    }
+    if splits(goal, at, cited) {
+        return coordinates("ring", goal, cited);
+    }
+    Ok(constraint(goal, cited))
 }
 
 /// The elaboration's casts and the ledger's `0/1`, pushed to the literal `0` and the multiplication
@@ -279,15 +295,16 @@ const COORDINATES: &str = "Complex.add_re, Complex.add_im, Complex.sub_re, Compl
      Complex.intCast_im, Complex.natCast_re, Complex.natCast_im, Complex.one_re, Complex.one_im, \
      Complex.zero_re, Complex.zero_im, Complex.I_re, Complex.I_im";
 
-/// A step over `ℂ`: each cited equality splits into its two coordinates, and each coordinate of the
-/// goal is one `linarith`, which closes on the coordinate the premises contradict when the goal is
-/// `false`.
-fn coordinates(goal: &Formula, cited: &[Cited]) -> Result<Vec<String>, String> {
+/// A step over `ℂ`: each cited equality whose comparison is at `ℂ` splits into its two coordinates,
+/// and each coordinate of the goal is one `linarith`, which closes on the coordinate the premises
+/// contradict when the goal is `false`. `rule` names the caller a refusal answers to.
+fn coordinates(rule: &str, goal: &Formula, cited: &[Cited]) -> Result<Vec<String>, String> {
     let mut lines = Vec::new();
-    for fact in cited {
+    let mut names = Vec::new();
+    for fact in cited.iter().filter(|fact| fact.complex()) {
         if !matches!(&fact.formula, Formula::Atom(Atom::Eq(..))) {
             return Err(format!(
-                "rat_arith over ℂ reads a complex equality, and `{}` is not one",
+                "{rule} over ℂ reads a complex equality, and `{}` is not one",
                 fact.formula
             ));
         }
@@ -295,9 +312,6 @@ fn coordinates(goal: &Formula, cited: &[Cited]) -> Result<Vec<String>, String> {
             "obtain ⟨{name}re, {name}im⟩ := Complex.ext_iff.mp {name}",
             name = fact.name
         ));
-    }
-    let mut names = Vec::new();
-    for fact in cited {
         names.push(format!("{}re", fact.name));
         names.push(format!("{}im", fact.name));
     }
@@ -317,7 +331,7 @@ fn coordinates(goal: &Formula, cited: &[Cited]) -> Result<Vec<String>, String> {
         }
         other => {
             return Err(format!(
-                "rat_arith over ℂ reads a complex equality or `false`, and `{other}` is neither"
+                "{rule} over ℂ reads a complex equality or `false`, and `{other}` is neither"
             ));
         }
     }

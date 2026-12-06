@@ -134,6 +134,21 @@ lemma A_polynomial_identity(a, b):
   proof:
     1. a = b * 0 + a by ring
 
+# A step whose goal compares at `Complex` is the two coordinates `Complex.ext` splits it into, each
+# decided by `linarith`: `nlinarith` has no `ℂ` instance. A fact at another sort stays whole, and one
+# stated over a product is read as its monomial is, so a constraint linear in `x * x` is a constraint.
+lemma A_complex_linear_constraint(x : Complex, y : Complex):
+  given 1: x = y
+  prove: x + x = y + y
+  proof:
+    2. x + x = y + y by ring(1)
+
+lemma A_complex_constraint_over_a_monomial(x : Complex, y : Complex):
+  given 1: x * x = y * y
+  prove: x * x + x * x = y * y + y * y
+  proof:
+    2. x * x + x * x = y * y + y * y by ring(1)
+
 # The three guarded `nth` laws read `Range(length(xs))` as their premise and the equation's own index
 # arithmetic as the whole of the rest. `def Range` is `std/int/modular.ledger`'s, restated here
 # because a shape fixture is a file of its own; the rule reads the elaborated comprehension, not the

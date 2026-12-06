@@ -138,6 +138,42 @@ fn every_arithmetic_rule_writes_its_tactic() {
     }
 }
 
+/// The one theorem of an emitted module, from its header to the next one.
+fn theorem<'a>(emitted: &'a str, name: &str) -> &'a str {
+    let header = format!("{name} ");
+    emitted
+        .split("\ntheorem ")
+        .find(|block| block.starts_with(&header))
+        .unwrap_or_else(|| panic!("the emitted text has no `{name}`:\n{emitted}"))
+}
+
+/// A goal that compares at `Complex` is no constraint's: `nlinarith` has no `ℂ` instance, so the step
+/// writes `Complex.ext`'s two coordinates and each coordinate is one `linarith`. The fixture is the
+/// shape gate's accepted tree, and a fact at another sort is left whole rather than split.
+#[test]
+fn a_step_at_complex_is_split_into_its_coordinates() {
+    let scratch = Scratch::new("coordinates");
+    let root = fixture("tests/shape/accepted.ledger");
+    let report = emit(&root, &scratch.join("lean"))
+        .unwrap_or_else(|failure| panic!("{}: {}", root.display(), failure.message()));
+    let emitted = text(&report);
+    let block = theorem(&emitted, "A_complex_linear_constraint");
+    for tactic in [
+        "obtain ⟨h1re, h1im⟩ := Complex.ext_iff.mp h1",
+        "apply Complex.ext",
+        "<;> linarith",
+    ] {
+        assert!(
+            block.contains(tactic),
+            "the step writes no `{tactic}`:\n{block}"
+        );
+    }
+    assert!(
+        !block.contains("nlinarith"),
+        "the step writes the tactic `ℂ` has no instance for:\n{block}"
+    );
+}
+
 #[test]
 fn an_identity_is_ring_and_well_ordering_is_nat_find() {
     let scratch = Scratch::new("identity");
