@@ -27,8 +27,8 @@ Plan: `docs/plan/finite-group.md`.
 - `std/int/rsa.ledger`: 33 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
 - The pins are the 13 of `docs/analysis/lean-minimality.md` §2.2: `Image_length`,
-  `Image_nth`, the seven `Card_*`/`Pigeonhole` laws, `FTA_uniqueness`,
-  `Exponent_formula`, `Gcd_exponents` and `Lcm_exponents`.
+  `Image_nth`, `Classes_card_of`, the five `Card_*` laws, `Pigeonhole`,
+  `FTA_uniqueness`, `Exponent_formula`, `Gcd_exponents` and `Lcm_exponents`.
   `Length_nonneg_set`, `PowG_*`, `PowSeq_*`, `Pow_zero` and `Pow_succ` are ledger proofs.
 
 ## What the files state

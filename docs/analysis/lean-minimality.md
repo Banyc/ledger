@@ -33,11 +33,13 @@ would take:
   The laws those formers make provable are ledger proofs, and the three `from:`
   clauses they replace are gone (§2.2).
 - A guarded kernel rule turns a guarded Lean law into a ledger proof:
-  `nth_cons_succ`, `nth_cons_zero`, `nth_append_left` and `nth_append_right`
-  (design §2.4) make `Nth_succ` (`std/seq/mod.ledger:47`) and
-  `All_irreducible_cons` (`std/int/factorization.ledger:230`) ledger proofs;
-  `repeat_nonpos` with `product_equal` makes `Pow(a, k) = 1` at a count at most
-  zero (`Pow_nonpos_at`, `std/int/valuation.ledger:67`).
+  `nth_cons_succ` and `nth_cons_zero` (design §2.4) make `Nth_succ`
+  (`std/seq/mod.ledger:47`) and `All_irreducible_cons`
+  (`std/int/factorization.ledger:230`) ledger proofs; `nth_append_left` and
+  `nth_append_right` are the two guarded append laws the kernel carries, and no
+  `std/` proof cites them. `repeat_nonpos` with `product_equal` makes
+  `Pow(a, k) = 1` at a count at most zero (`Pow_nonpos_at`,
+  `std/int/valuation.ledger:67`).
 
 `Perm` is the third kind of conversion: the relation is a ledger `def` over
 `Count` (`std/seq/perm.ledger`), which states four of its laws as proofs and
@@ -90,7 +92,7 @@ The 13 pins:
 | `std/set/image.ledger:23` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it |
 | `std/set/image.ledger:32` `Image_nth` | the same at the entry: no term reads `Image`'s body |
 | `std/set/cardinality.ledger:125` `Classes_card_of` | needs a sequence of length `n` whose entry at `i` is `Class(i, n)`; `repeat(a, n)` repeats one entry and `powers(A, O, e, g, n)` folds one entry, so neither reads a set's members (§2.3) |
-| `std/set/cardinality.ledger:150` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`, and no term names an injection |
+| `std/set/cardinality.ledger:150` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
 | `std/set/cardinality.ledger:157` `Card_append` | `seq_induction`'s predicate may name no enclosing variable — `predicate_hole` at arity one refuses a `P` with two free variables — so `all D: all C: all xs:` cannot be induced over; and `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` holds (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
 | `std/set/cardinality.ledger:172` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
 | `std/set/cardinality.ledger:183` `Card_subsets` | needs an entry read off `power_set`'s ordering, which is no term; `seq_induction` alone reaches a set of subsets, not an enumeration of one |
