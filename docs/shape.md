@@ -1002,6 +1002,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a `predicate` applied to the wrong number of arguments | `predicate Short takes n arguments, not m` |
 | a predicate's name claimed as a binder, parameter, or witness | `<name> is a predicate, and cannot also be bound` |
 | a carrier's name claimed as a binder, parameter, or witness | `<name> is a declared carrier, and cannot also be bound` |
+| a binder repeating a name a `given:` or `prove:` line binds | `<name> is in scope, and cannot also be bound` |
+| a binder repeating a name an enclosing binder took | `<name> is bound by \`<binding>\`, and cannot also be bound` |
 | a `from:` under a system other than `lean` | `\`from: <source>\` names another system, and only \`lean\` is resolved` |
 | a `from:` whose identifier names no module | `\`from: <source>\` names no module, so no artefact resolves it` |
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |

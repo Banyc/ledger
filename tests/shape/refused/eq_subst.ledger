@@ -1,9 +1,15 @@
-# `eq_subst` reads the equal term's occurrences where they denote it. The binder `x` shadows the
-# free `x` of the equality, so `x + 1` under it is the binder's, and the step does not follow.
+# `eq_subst` reads the equal term's occurrences where they denote it. The `x + 1` of the second
+# premise sits under a binder named `x`, so it is that `x`'s, not the parameter's the equality
+# reads, and the step does not follow. The binder is written at a step, where it instantiates a
+# lemma's own statement; a `given:` or `prove:` line that bound a parameter's name is refused
+# before any rule reads the step.
 
 lemma Inside_a_binder(x, y):
   given 1: x + 1 = y
-  given 2: all x in Z: x < x + 1
-  prove: all x in Z: x < y
+  prove: all z in Z: z < y
   proof:
-    3. all x in Z: x < y by eq_subst(1, 2)
+    2. all x in Z: x < x + 1 by all_intro
+      3. x in Z by intro
+      4. x < x + 1 by arith
+      end
+    5. all z in Z: z < y by eq_subst(1, 2)

@@ -195,7 +195,11 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "capture",
-            "the instance is `all v?0 in Z: all u in {z in Z: v?0 = z}: v?0 + v?0 = u`",
+            "y is bound by `all y in Z`, and cannot also be bound",
+        ),
+        (
+            "binder_shadows_a_parameter",
+            "k is in scope, and cannot also be bound",
         ),
         (
             "nth_succ_unguarded",

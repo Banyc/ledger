@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Argument, Atom, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Opaque, Param,
-    Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
+    Argument, Atom, Bind, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Opaque,
+    Param, Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -433,17 +433,44 @@ impl Checker {
         Ok(())
     }
 
+    /// A declaration's own statement: a `given:` line, or the `prove:` line. Nothing outside the
+    /// declaration decides what it says, so a binder that repeats a name the declaration already binds
+    /// there captures it silently, and the line reads other than it means.
     fn statement(
         &mut self,
         formula: &Formula,
         scope: &Scope,
         site: &Site,
     ) -> Result<Formula, Refusal> {
+        self.settled(formula, scope, site, Some(scope))
+    }
+
+    /// A step's statement names its binders after the statement it instantiates: a citation of a
+    /// quantified lemma must spell that lemma's binders, since one renamed from an argument's name
+    /// freshens to a name no surface writes. So only the statement's own binders are read here.
+    fn step_statement(
+        &mut self,
+        formula: &Formula,
+        scope: &Scope,
+        site: &Site,
+    ) -> Result<Formula, Refusal> {
+        self.settled(formula, scope, site, None)
+    }
+
+    /// The statement, refused when a binder shadows a name it may not, with the scope `declared` reads
+    /// (see `shadowing`) and elaborated in `scope`.
+    fn settled(
+        &mut self,
+        formula: &Formula,
+        scope: &Scope,
+        site: &Site,
+        declared: Option<&Scope>,
+    ) -> Result<Formula, Refusal> {
         let refused = |reason: String| Refusal {
             site: site.clone(),
             reason,
         };
-        if let Some(reason) = shadowing(formula, &self.env) {
+        if let Some(reason) = shadowing(formula, &self.env, declared) {
             return Err(refused(reason));
         }
         self.elaborate(formula, scope).map_err(refused)
@@ -530,7 +557,7 @@ impl Checker {
                 });
             }
             *next += 1;
-            let statement = self.statement(&step.statement, &frame.scope, &here)?;
+            let statement = self.step_statement(&step.statement, &frame.scope, &here)?;
             self.justify(step, &statement, frame, next, &here)?;
             frame.see(step.number, statement.clone());
             frame.hold(statement);
@@ -1034,7 +1061,7 @@ impl Checker {
             &mut self.sorts,
         )
         .map_err(refused)?;
-        let statement = self.statement(&first.statement, &scope, site)?;
+        let statement = self.step_statement(&first.statement, &scope, site)?;
         self.same(&assumption, &statement, "what the block assumes")
             .map_err(refused)?;
         *next += 1;
@@ -1284,89 +1311,137 @@ fn declare_opaque(env: &mut Env, opaque: &Opaque) -> Result<(), String> {
     env.declare_opaque(opaque)
 }
 
-/// A name a definition owns cannot also be a bound variable: the macro would win. The certificate
-/// reads the same check, so a statement the replay refuses for a shadowed name is refused there.
-pub fn shadowing(formula: &Formula, env: &Env) -> Option<String> {
-    let mut found = None;
-    walk_shadowing(formula, env, &mut found);
-    found
+/// Why a statement may not take a name it already holds, or `None`: `block::claimed` for the names a
+/// declaration owns, then a repeat of an enclosing binder's name, and, when `declared` is the scope the
+/// line is written in, a repeat of a name that scope binds already. The certificate reads the same check.
+pub fn shadowing(formula: &Formula, env: &Env, declared: Option<&Scope>) -> Option<String> {
+    walk_shadowing(formula, env, declared, &mut Bound::default()).err()
 }
 
-fn walk_shadowing(formula: &Formula, env: &Env, found: &mut Option<String>) {
-    if found.is_some() {
-        return;
+/// The binders a statement has taken on the way to the leaf being walked, each with the binding that
+/// took it, so a repeat is refused and told where the name already lives.
+#[derive(Default)]
+struct Bound(Vec<(String, String)>);
+
+impl Bound {
+    /// Whether the binder may take `name`, and why not: a binder above it in this statement already
+    /// holds the name, or the scope `declared` reads already binds it. Otherwise the binder keeps the
+    /// name for its body alone.
+    fn claim(
+        &mut self,
+        name: &str,
+        binding: String,
+        declared: Option<&Scope>,
+    ) -> Result<(), String> {
+        if let Some((_, outer)) = self.0.iter().rev().find(|(bound, _)| bound == name) {
+            return Err(format!(
+                "{name} is bound by `{outer}`, and cannot also be bound"
+            ));
+        }
+        if declared.is_some_and(|scope| scope.sort(name).is_some()) {
+            return Err(format!("{name} is in scope, and cannot also be bound"));
+        }
+        self.0.push((name.to_owned(), binding));
+        Ok(())
     }
+}
+
+fn walk_shadowing(
+    formula: &Formula,
+    env: &Env,
+    declared: Option<&Scope>,
+    bound: &mut Bound,
+) -> Result<(), String> {
     match formula {
         Formula::Atom(Atom::Eq(a, b))
         | Formula::Atom(Atom::Lt(a, b))
         | Formula::Atom(Atom::In(a, b)) => {
-            walk_term(a, env, found);
-            walk_term(b, env, found);
+            walk_term(a, env, declared, bound)?;
+            walk_term(b, env, declared, bound)
         }
         Formula::Atom(Atom::Call(_, args)) => {
             for arg in args {
-                walk_term(arg, env, found);
+                walk_term(arg, env, declared, bound)?;
             }
+            Ok(())
         }
-        Formula::Atom(Atom::Falsum) => {}
-        Formula::Not(inner) => walk_shadowing(inner, env, found),
+        Formula::Atom(Atom::Falsum) => Ok(()),
+        Formula::Not(inner) => walk_shadowing(inner, env, declared, bound),
         Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
-            walk_shadowing(a, env, found);
-            walk_shadowing(b, env, found);
+            walk_shadowing(a, env, declared, bound)?;
+            walk_shadowing(b, env, declared, bound)
         }
         Formula::All(bind) | Formula::Some(bind) => {
-            if found.is_none() {
-                *found = block::claimed(env, &bind.var);
-            }
-            walk_term(&bind.set, env, found);
-            walk_shadowing(&bind.body, env, found);
+            let keyword = match formula {
+                Formula::All(_) => "all",
+                _ => "some",
+            };
+            let binding = format!("{keyword} {} in {}", bind.var, bind.set);
+            walk_binder(bind, binding, env, declared, bound)
         }
     }
 }
 
-fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
+/// A binder's set is written outside the binder and its body inside: the claim happens between, and
+/// the name holds over the body alone.
+fn walk_binder(
+    bind: &Bind,
+    binding: String,
+    env: &Env,
+    declared: Option<&Scope>,
+    bound: &mut Bound,
+) -> Result<(), String> {
+    walk_term(&bind.set, env, declared, bound)?;
+    if let Some(reason) = block::claimed(env, &bind.var) {
+        return Err(reason);
+    }
+    bound.claim(&bind.var, binding, declared)?;
+    let held = walk_shadowing(&bind.body, env, declared, bound);
+    bound.0.pop();
+    held
+}
+
+fn walk_term(
+    term: &Term,
+    env: &Env,
+    declared: Option<&Scope>,
+    bound: &mut Bound,
+) -> Result<(), String> {
     match term {
         Term::Comprehend(bind) => {
-            if found.is_none() {
-                *found = block::claimed(env, &bind.var);
-            }
-            walk_term(&bind.set, env, found);
-            walk_shadowing(&bind.body, env, found);
+            let binding = format!("{} in {}", bind.var, bind.set);
+            walk_binder(bind, binding, env, declared, bound)
         }
-        Term::Call(_, args) => {
+        Term::Call(_, args) | Term::Apply(_, args) => {
             for arg in args {
-                walk_term(arg, env, found);
+                walk_term(arg, env, declared, bound)?;
             }
-        }
-        Term::Apply(_, args) => {
-            for arg in args {
-                walk_term(arg, env, found);
-            }
+            Ok(())
         }
         Term::Add(a, b)
         | Term::Sub(a, b)
         | Term::Mul(a, b)
         | Term::Union(a, b)
         | Term::Inter(a, b) => {
-            walk_term(a, env, found);
-            walk_term(b, env, found);
+            walk_term(a, env, declared, bound)?;
+            walk_term(b, env, declared, bound)
         }
-        Term::Power(inner) => walk_term(inner, env, found),
+        Term::Power(inner) => walk_term(inner, env, declared, bound),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
-            walk_term(head, env, found);
-            walk_term(tail, env, found);
+            walk_term(head, env, declared, bound)?;
+            walk_term(tail, env, declared, bound)
         }
         Term::Repeat(head, count) => {
-            walk_term(head, env, found);
-            walk_term(count, env, found);
+            walk_term(head, env, declared, bound)?;
+            walk_term(count, env, declared, bound)
         }
         Term::Gfold(carrier, op, identity, sequence) => {
-            walk_term(carrier, env, found);
-            walk_term(op, env, found);
-            walk_term(identity, env, found);
-            walk_term(sequence, env, found);
+            walk_term(carrier, env, declared, bound)?;
+            walk_term(op, env, declared, bound)?;
+            walk_term(identity, env, declared, bound)?;
+            walk_term(sequence, env, declared, bound)
         }
-        Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, found),
+        Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
@@ -1379,7 +1454,7 @@ fn walk_term(term: &Term, env: &Env, found: &mut Option<String>) {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Seq(_)
-        | Term::Nil => {}
+        | Term::Nil => Ok(()),
     }
 }
 

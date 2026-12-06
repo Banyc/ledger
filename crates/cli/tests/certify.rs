@@ -779,6 +779,22 @@ fn a_guarded_nth_step_emits_the_pinned_law() {
     }
 }
 
+/// A statement whose binder repeats a name the declaration binds is refused before any Lean is
+/// written, and with the kernel's own message: `check` and `certify` read one walk, so the two halves
+/// refuse the same file for the same reason.
+#[test]
+fn a_binder_that_shadows_a_parameter_is_refused_before_lean() {
+    let file = fixture("tests/refusals/binder_shadows_a_parameter.ledger");
+    let scratch = Scratch::new("shadowed-binder");
+    let out = scratch.join("lean");
+    let (code, text) = run(&["certify", &file, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("k is in scope, and cannot also be bound"),
+        "{text}"
+    );
+}
+
 /// The rule's term is Lean's whatever the conclusion's binder is called: the bound names are the
 /// emitter's, so a binder named after a premise cannot shadow it.
 #[test]

@@ -1,6 +1,11 @@
+# A binder cannot take a name a binder above it in the same statement took: the inner `all y` would
+# capture the outer one, and the statement would read as though `y` were still the outer variable. A
+# parameter's name is refused the same way (`binder_shadows_a_parameter.ledger`); this file is the
+# outer binder's own term in the message.
+
 lemma Capture(v):
   given 1: v in Z
-  given 2: all y in Z: all v in Z: all u in {z in Z: v = z}: v + v = u
+  given 2: all y in Z: all y in Z: all u in {z in Z: v = z}: v + v = u
   prove: all u in Z: v + v = u
   proof:
     3. all u in Z: v + v = u by all_elim(2, 1) [v]

@@ -352,14 +352,38 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// Normalize one statement, keep it by its number, and elaborate it into the file's `Sorts`.
+    /// A declaration's own statement — a `given:` line, or the `prove:` line — reads the scope, so a
+    /// binder repeating a name it binds is refused, as the replay refuses it.
     fn prepare(
         &mut self,
         number: u32,
         formula: &Formula,
         scope: &Scope,
     ) -> Result<Formula, String> {
-        if let Some(reason) = kernel::check::shadowing(formula, self.env) {
+        self.prepare_with(number, formula, scope, Some(scope))
+    }
+
+    /// A step's statement names its binders after the statement it instantiates, so no name is read
+    /// from the scope here: `all t in Z: ...` after a lemma parameterised by `t` is the instance the
+    /// citation spells.
+    fn prepare_step(
+        &mut self,
+        number: u32,
+        formula: &Formula,
+        scope: &Scope,
+    ) -> Result<Formula, String> {
+        self.prepare_with(number, formula, scope, None)
+    }
+
+    /// Normalize one statement, keep it by its number, and elaborate it into the file's `Sorts`.
+    fn prepare_with(
+        &mut self,
+        number: u32,
+        formula: &Formula,
+        scope: &Scope,
+        declared: Option<&Scope>,
+    ) -> Result<Formula, String> {
+        if let Some(reason) = kernel::check::shadowing(formula, self.env, declared) {
             return Err(reason);
         }
         let normalized = self.env.normalize(formula)?;
@@ -1512,7 +1536,7 @@ impl Walk<'_> {
                 ));
             }
             *next += 1;
-            let normalized = self.prepare(step.number, &step.statement, frame.outer())?;
+            let normalized = self.prepare_step(step.number, &step.statement, frame.outer())?;
             frame.see(step.number, normalized.clone());
             frame.hold(normalized.clone());
             if let ast::Justification::Block {
