@@ -79,7 +79,7 @@ arithmetic lives in new modules, and `arith` keeps its Int-only meaning.
 - S1, S2, S3, S4, S5 and S6 are on `main`.
 - S7 queued: `Formula::rename` renames a binder and not the terms under it.
 - S7 landed: `Formula::rename` reaches term occurrences and a comprehension's binder is a binder; 49 mutations over `ast`, 48 killed, one provably equivalent.
-- S8 landed: a def and a citation replace every parameter at once, and an invented name clears every name the body already spells; the collision that can cause and the refusal that named `P?0` are both pinned.
+- S8 landed: a def and a citation replace every parameter at once, and an invented name `base?index` clears every name the body already spells, so no bound name collides (`tests/machinery/substitution.ledger`).
 
 ## S8: one substitution for every parameter
 
