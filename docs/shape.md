@@ -285,7 +285,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Forty-five rules, and each one either reads statements or replays a nested proof.
+Forty-seven rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -523,7 +523,6 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
 | `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
-`Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
 `Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
 it, stated over `List.Perm` alone; the other three are proved in the pin over `Ledger.nth`, and `Perm`
 is the ledger definition `std/seq/perm.ledger` writes over `Count`. The four permutation laws a count
