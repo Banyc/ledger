@@ -59,16 +59,11 @@ impl Resolution {
                 "`from: {source}` names another system, and only `lean` is resolved"
             ));
         }
-        let Some((module, constant)) = source.identifier.rsplit_once('.') else {
+        let Some((module, constant)) = placed(&source.identifier) else {
             return Err(format!(
                 "`from: {source}` names no module, so no artefact resolves it"
             ));
         };
-        if module.is_empty() || constant.is_empty() {
-            return Err(format!(
-                "`from: {source}` names no module, so no artefact resolves it"
-            ));
-        }
         if let Some(root) = root
             && !olean(root, module).is_file()
         {
@@ -79,9 +74,17 @@ impl Resolution {
         }
         Ok(Resolution {
             module: module.to_owned(),
-            constant: source.identifier.clone(),
+            constant: constant.to_owned(),
         })
     }
+}
+
+/// A Lean identifier as the module that declares it and the constant read there: `A.B.c` is `A.B`
+/// and `A.B.c`, the one reading a `from:` clause and a `source: lean:` clause both make of the field
+/// they spell.
+fn placed(identifier: &str) -> Option<(&str, &str)> {
+    let (module, constant) = identifier.rsplit_once('.')?;
+    (!module.is_empty() && !constant.is_empty()).then_some((module, identifier))
 }
 
 /// The build directory a root's Lean modules stand in, under the package's own root.
@@ -146,11 +149,7 @@ fn citations(read: &Read, root: Option<&Path>) -> BTreeMap<Name, Citation> {
         if source.system != "lean" {
             continue;
         }
-        let module = source
-            .identifier
-            .rsplit_once('.')
-            .map(|(module, _)| module)
-            .filter(|module| !module.is_empty());
+        let module = placed(&source.identifier).map(|(module, _)| module);
         if let (Some(module), Some(root)) = (module, root)
             && !olean(root, module).is_file()
         {

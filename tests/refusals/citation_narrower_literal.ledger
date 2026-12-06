@@ -1,0 +1,15 @@
+# The same rule for a literal: `C_lit`'s parameter is `Complex`, so the `1/1` it is cited with is read
+# at `Complex`, and the step `1/1 * 1/1 = 1/1` at `Rat` is refused although the literal adapts to
+# either sort on its own.
+
+axiom C_lit(b : Complex): 1/1 * b = b
+
+lemma C_lit_at_complex(x : Complex):
+  prove: 1/1 * x = x
+  proof:
+    1. 1/1 * x = x by C_lit(b = x)
+
+lemma C_lit_at_rat:
+  prove: 1/1 * 1/1 = 1/1
+  proof:
+    1. 1/1 * 1/1 = 1/1 by C_lit(b = 1/1)

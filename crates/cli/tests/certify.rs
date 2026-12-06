@@ -1213,6 +1213,26 @@ fn every_shape_rule_certifies_its_own_shape_and_refuses_a_false_one() {
     }
 }
 
+/// The citation rule is a kernel rule: `check` refuses a citation at a wrong or a narrowed sort in
+/// the fast suite, and the emitted `exact` is refused by Lean for the same reason, since the
+/// argument is read at the cited parameter's declared sort.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
+    for name in [
+        "citation_wrong_sort",
+        "citation_narrower_sort",
+        "citation_narrower_literal",
+    ] {
+        let file = harness::tree(&format!("refusals/{name}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{name} is the kernel's to refuse: {text}");
+        let (code, text) = run(&["certify", &file]);
+        assert_eq!(code, 1, "{name}: {text}");
+        assert!(refused_by_lean(&text), "{name} is refused by Lean: {text}");
+    }
+}
+
 /// A scratch copy of the library with `extra` appended to its root, so a lemma that cites the image
 /// laws is certified in the tree that declares them.
 fn image_tree(name: &str, extra: &str) -> PathBuf {

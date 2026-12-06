@@ -9,7 +9,7 @@ use ast::{
     Value,
 };
 use kernel::block::{self, Expectation};
-use kernel::env::{Env, Recorded, bind_params};
+use kernel::env::{Env, Recorded, bind_params, comparison};
 use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
 
@@ -1197,7 +1197,7 @@ impl Walk<'_> {
 
     /// The sort a statement compares at, when a comparison is what it states.
     fn comparison(&mut self, number: u32) -> Option<Sort> {
-        let atom = comparison_atom(self.statements.get(&number)?.as_ref())?;
+        let atom = comparison(self.statements.get(&number)?.as_ref())?;
         self.recorded.relation(atom, self.sorts)
     }
 
@@ -1593,17 +1593,6 @@ fn value_term(value: &Value) -> Result<Term, String> {
         Value::Formula(formula) => Err(format!(
             "a value parameter takes a term, and `{formula}` is a statement"
         )),
-    }
-}
-
-/// The comparison whose operands the elaboration embedded at one sort, whether it stands alone,
-/// under `!`, or on either side of `||`.
-fn comparison_atom(formula: &Formula) -> Option<&Atom> {
-    match formula {
-        Formula::Atom(atom @ (Atom::Eq(..) | Atom::Lt(..))) => Some(atom),
-        Formula::Not(inner) => comparison_atom(inner),
-        Formula::Or(left, right) => comparison_atom(left).or_else(|| comparison_atom(right)),
-        _ => None,
     }
 }
 

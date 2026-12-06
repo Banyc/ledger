@@ -673,6 +673,44 @@ fn an_import_is_the_theorem_the_source_names() {
     assert!(!text.contains("axiom Perm_refl"), "{text}");
 }
 
+/// A narrower argument is read at the cited parameter's declared sort, so the proof writes the
+/// coercion the step needs: `Complex`'s declaration takes `(↑n : ℂ)`, and the same citation at an
+/// `Int` step is refused (`tests/refusals/citation_narrower_sort.ledger`).
+#[test]
+fn a_narrower_argument_is_read_at_the_declared_sort() {
+    let scratch = Scratch::new("narrower-argument");
+    let file = scratch.write(
+        "std/broaden.ledger",
+        concat!(
+            "axiom C_sum(a : Complex, b : Complex): a + b = b + a\n",
+            "\n",
+            "lemma From_int(n : Int, z : Complex):\n",
+            "  prove: n + z = z + n\n",
+            "  proof:\n",
+            "    1. n + z = z + n by C_sum(a = n, b = z)\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: std::slice::from_ref(&file),
+        out: Some(&out),
+        lean_root: None,
+        audit: false,
+        core: false,
+        run: false,
+    })
+    .expect("the citation emits");
+    let text = read(&out.join("broaden.lean"));
+    assert!(
+        text.contains("theorem From_int (n : ℤ) (z : ℂ) : ((↑n : ℂ) + z) = (z + (↑n : ℂ))"),
+        "{text}"
+    );
+    assert!(
+        text.contains("exact C_sum (a := (↑n : ℂ)) (b := z)"),
+        "{text}"
+    );
+}
+
 /// A `source: lean:` clause whose module the root has not built names no declaration the Lean tree
 /// holds, so the file writes its statement as an axiom and imports nothing for it: only a module the
 /// root has built gives the `exact` a term, which is `Test.Seq` beside it here and not `New.Endgame`.

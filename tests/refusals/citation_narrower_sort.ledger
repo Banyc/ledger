@@ -1,0 +1,15 @@
+# A citation reads a narrower argument at the declared sort, so the step has to be at that sort too:
+# `C_zero`'s parameter is `Complex`, an `Int` argument is read there as `C_zero (a := (↑n : ℂ))`, and
+# at `Int` the emitted `exact` is a `Complex` proof of an `Int` statement, which Lean refuses.
+
+axiom C_zero(a : Complex): a + 0 = a
+
+lemma C_zero_at_complex(a : Complex):
+  prove: a + 0 = a
+  proof:
+    1. a + 0 = a by C_zero(a = a)
+
+lemma C_zero_at_int(n : Int):
+  prove: n + 0 = n
+  proof:
+    1. n + 0 = n by C_zero(a = n)

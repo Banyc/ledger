@@ -8,8 +8,8 @@ use ast::{
 
 use crate::block::{self, Expectation, Frame, Opened};
 use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
-    well_sorted,
+    Env, Quiet, Recorded, Signature, bind_params, comparison, default_term, elaborate, sort_of,
+    sort_of_name, well_sorted,
 };
 use crate::rules;
 use crate::schedule::{self, Order};
@@ -1020,9 +1020,22 @@ impl Checker {
             .map_err(refused)
     }
 
-    /// Whether the citation proves the step: a value parameter's declared sort is the argument's to
-    /// meet in `Sorts::unify` or be refused, a narrower number needs no binding (`Sorts::at_most`),
-    /// a parameter that declares none keeps the caller's term's sort, and `same` decides the formulas.
+    /// The sort a step's own statement is at: the relation the elaboration embedded its operands at,
+    /// which is what the emitter writes the goal at. `None` when the statement names no comparison,
+    /// so a narrower argument has no sort to be read at there.
+    fn step_sort(&mut self, statement: &Formula, scope: &Scope) -> Result<Option<Sort>, String> {
+        let shallow = self.env.normalize_shallow(statement)?;
+        let Some(atom) = comparison(&shallow) else {
+            return Ok(None);
+        };
+        let mut recorded = Recorded::default();
+        well_sorted(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
+        Ok(recorded.relation(atom, &mut self.sorts))
+    }
+
+    /// Whether the citation proves the step: a declared parameter sort unifies with the argument's
+    /// or refuses it, a narrower number is read at the declared sort so `step_sort` must be there,
+    /// a parameter that declares none binds nothing, and `same` decides the formulas.
     fn cite(
         &mut self,
         lemma: &str,
@@ -1077,6 +1090,24 @@ impl Checker {
                                 refused(format!(
                                     "{lemma}'s parameter {name} is declared {declared}, and the \
                                      argument is {found}"
+                                ))
+                            })?;
+                        } else if self.sorts.find(&declared) != found {
+                            let at = self.step_sort(statement, &frame.scope).map_err(refused)?;
+                            let at = at.ok_or_else(|| {
+                                refused(format!(
+                                    "{lemma}'s parameter {name} is declared {declared}, and the \
+                                     argument is {found}: a narrowed argument is read at \
+                                     {declared}, so the step has to be at that sort, and it \
+                                     names no comparison"
+                                ))
+                            })?;
+                            self.sorts.unify(&declared, &at).map_err(|_| {
+                                refused(format!(
+                                    "{lemma}'s parameter {name} is declared {declared}, and the \
+                                     argument is {found}: a narrowed argument is read at \
+                                     {declared}, so the step has to be at that sort, and it is \
+                                     {at}"
                                 ))
                             })?;
                         }

@@ -86,9 +86,11 @@ and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)`
 `Product_pos(a : Int, b : Int)` settle on the same statement about `Z` and `certify` writes
 `(a : ℤ)` for both. A citation binds what the callee declares: each value parameter's sort is
 unified with the sort the substituted argument elaborates to, and a pair that does not unify is
-refused with the parameter and both sorts named. A narrower number needs no binding, since it is the
-coercion `certify` writes and the embedding the rest of the elaboration reads: `Int` at a `Rat`
-parameter, `Rat` at a `Complex`. `Product_one` declares `a : Int, b : Int`, so a `Q` citation of its
+refused with the parameter and both sorts named. A narrower number needs no binding of its own, but
+its step must be at the declared sort, since `certify` reads the argument as the coercion to that
+sort — `Int` at a `Rat` parameter, `Rat` at a `Complex` — and the cited conclusion then lands there:
+`Int` at a `Rat` parameter is `(↑n : ℚ)`, so a step at `Int` is refused. `Product_one` declares
+`a : Int, b : Int`, so a `Q` citation of its
 `a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` is refused, and that statement is false
 over `Q` at `a = 2`, `b = 1/2`. Lean refuses the emitted call the same way, so `check` says it
 first. A parameter that declares no sort still binds nothing, and the formula comparison alone

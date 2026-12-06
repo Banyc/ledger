@@ -566,6 +566,18 @@ fn address<T>(node: &T) -> usize {
     node as *const T as usize
 }
 
+/// The comparison whose operands a statement's sort is read from: whether it stands alone, under
+/// `!`, or on either side of `||`. One reader of the shape, for the sort a step's goal is written at
+/// and the sort a citation's narrowed argument has to meet.
+pub fn comparison(formula: &Formula) -> Option<&Atom> {
+    match formula {
+        Formula::Atom(atom @ (Atom::Eq(..) | Atom::Lt(..))) => Some(atom),
+        Formula::Not(inner) => comparison(inner),
+        Formula::Or(left, right) => comparison(left).or_else(|| comparison(right)),
+        _ => None,
+    }
+}
+
 /// The sort of a term: `+`, `-`, `*`, `=` and `<` embed a number into the wider number, and every
 /// other shape unifies what it forces.
 pub fn sort_of(

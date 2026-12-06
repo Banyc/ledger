@@ -107,6 +107,16 @@ fn each_refusal_names_its_reason() {
             "Product_one's parameter a is declared Int, and the argument is Rat",
         ),
         (
+            "citation_narrower_sort",
+            "C_zero's parameter a is declared Complex, and the argument is Int: a narrowed argument is \
+             read at Complex, so the step has to be at that sort, and it is Int",
+        ),
+        (
+            "citation_narrower_literal",
+            "C_lit's parameter b is declared Complex, and the argument is Rat: a narrowed argument is \
+             read at Complex, so the step has to be at that sort, and it is Rat",
+        ),
+        (
             "citation_conclusion",
             "the lemma's conclusion is `a = a`, and the step says `a = b`",
         ),
