@@ -15,7 +15,7 @@ use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, instantiate};
+use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate};
 
 pub use crate::schedule::Kind;
 
@@ -258,6 +258,16 @@ struct Checker {
     env: Env,
     sorts: Sorts,
     resolved: BTreeMap<usize, Vec<Parameter>>,
+}
+
+/// A parameter cited at a narrower sort than it declares: the emitter reads the argument at the
+/// declared sort, so every formula the argument fills has to be at that sort too.
+struct Narrowed {
+    lemma: String,
+    name: String,
+    declared: Sort,
+    found: Sort,
+    term: Term,
 }
 
 impl Checker {
@@ -1033,9 +1043,53 @@ impl Checker {
         Ok(recorded.relation(atom, &mut self.sorts))
     }
 
-    /// Whether the citation proves the step: a declared parameter sort unifies with the argument's
-    /// or refuses it, a narrower number is read at the declared sort so `step_sort` must be there,
-    /// a parameter that declares none binds nothing, and `same` decides the formulas.
+    /// The premises a narrowed argument lands in, each at the declared sort the emitter writes it at:
+    /// a premise the argument fills has to be there too, and a term no name finds, a literal, is taken
+    /// to fill every premise.
+    fn premises_at(
+        &mut self,
+        narrowed: &Narrowed,
+        given: &[Formula],
+        scope: &Scope,
+        refused: &impl Fn(String) -> Refusal,
+    ) -> Result<(), Refusal> {
+        let Narrowed {
+            lemma,
+            name,
+            declared,
+            found,
+            term,
+        } = narrowed;
+        let argument = free_vars_term(term);
+        for (index, premise) in given.iter().enumerate() {
+            if !argument.is_empty() && argument.is_disjoint(&free_vars(premise)) {
+                continue;
+            }
+            let number = index + 1;
+            let narrowed = |tail: String| {
+                refused(format!(
+                    "{lemma}'s parameter {name} is declared {declared}, and the argument is \
+                     {found}: a narrowed argument is read at {declared}, so {tail}"
+                ))
+            };
+            match self.step_sort(premise, scope).map_err(refused)? {
+                None => {
+                    return Err(narrowed(format!(
+                        "premise {number} has to be at that sort, and it names no comparison"
+                    )));
+                }
+                Some(at) => self.sorts.unify(declared, &at).map_err(|_| {
+                    narrowed(format!(
+                        "premise {number} has to be at that sort, and it is {at}"
+                    ))
+                })?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The citation's argument sorts: a declared sort unifies with the argument's or refuses it, and a
+    /// narrowed one is read at the declared sort, so the step and every premise it fills are there.
     fn cite(
         &mut self,
         lemma: &str,
@@ -1058,6 +1112,8 @@ impl Checker {
             params,
         } = signature;
         let mut values = Vec::with_capacity(arguments.len());
+        // A parameter cited narrower than it declares, for `premises_at` once the premises elaborate.
+        let mut narrowed: Vec<Narrowed> = Vec::new();
         for argument in arguments {
             let Some(param) = params.iter().find(|param| param.name() == argument.param) else {
                 return Err(refused(format!(
@@ -1082,7 +1138,7 @@ impl Checker {
                 (ast::Param::Value { name, sort }, ast::Value::Term(term)) => {
                     if let Some(declared) = sort {
                         let declared = sort_of_name(declared);
-                        let (_, found) =
+                        let (written, found) =
                             self.elaborated_term(&term, &frame.scope).map_err(refused)?;
                         let found = self.sorts.find(&found);
                         if !found.at_most(&declared) {
@@ -1110,6 +1166,13 @@ impl Checker {
                                      {at}"
                                 ))
                             })?;
+                            narrowed.push(Narrowed {
+                                lemma: lemma.to_owned(),
+                                name: name.clone(),
+                                declared: declared.clone(),
+                                found: found.clone(),
+                                term: written,
+                            });
                         }
                     }
                     values.push((name.as_str(), Instantiation::Value(term)));
@@ -1140,6 +1203,9 @@ impl Checker {
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
         let prove = self.elaborate(&prove, &scope).map_err(refused)?;
+        for narrowed in &narrowed {
+            self.premises_at(narrowed, &given, &scope, &refused)?;
+        }
         for (reference, expected) in refs.iter().zip(&given) {
             let fact = frame.fact(reference).map_err(refused)?.clone();
             self.same(expected, &fact, "the premise the citation needs")

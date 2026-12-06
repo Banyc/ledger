@@ -1213,9 +1213,9 @@ fn every_shape_rule_certifies_its_own_shape_and_refuses_a_false_one() {
     }
 }
 
-/// The citation rule is a kernel rule: `check` refuses a citation at a wrong or a narrowed sort in
-/// the fast suite, and the emitted `exact` is refused by Lean for the same reason, since the
-/// argument is read at the cited parameter's declared sort.
+/// The citation rule is a kernel rule: `check` refuses a wrong or a narrowed sort in the fast suite
+/// and Lean refuses each emitted call, so the two halves agree. The check's `↑` is not what this pins,
+/// since Lean inserts it too: `a_narrower_argument_is_read_at_the_declared_sort` pins the text.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
@@ -1223,6 +1223,7 @@ fn a_citation_at_a_wrong_sort_is_refused_by_lean_too() {
         "citation_wrong_sort",
         "citation_narrower_sort",
         "citation_narrower_literal",
+        "citation_narrower_premise",
     ] {
         let file = harness::tree(&format!("refusals/{name}.ledger"));
         let (code, text) = run(&["check", &file]);

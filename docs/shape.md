@@ -87,9 +87,11 @@ and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)`
 `(a : ℤ)` for both. A citation binds what the callee declares: each value parameter's sort is
 unified with the sort the substituted argument elaborates to, and a pair that does not unify is
 refused with the parameter and both sorts named. A narrower number needs no binding of its own, but
-its step must be at the declared sort, since `certify` reads the argument as the coercion to that
-sort — `Int` at a `Rat` parameter, `Rat` at a `Complex` — and the cited conclusion then lands there:
-`Int` at a `Rat` parameter is `(↑n : ℚ)`, so a step at `Int` is refused. `Product_one` declares
+its step and every premise the argument fills must be at the declared sort, since `certify` reads the
+argument as the coercion to that sort — `Int` at a `Rat` parameter, `Rat` at a `Complex` — and the
+cited conclusion and the premise it passes then land there: `Int` at a `Rat` parameter is
+`(↑n : ℚ)`, so a step at `Int` is refused, and so is a premise at `Int` that the argument fills.
+`Product_one` declares
 `a : Int, b : Int`, so a `Q` citation of its
 `a * b = 1 => (a = 1 && b = 1) || (a = 0 - 1 && b = 0 - 1)` is refused, and that statement is false
 over `Q` at `a = 2`, `b = 1/2`. Lean refuses the emitted call the same way, so `check` says it
@@ -457,7 +459,11 @@ an import is one it attributes, so the two are different kinds and the audit kee
 A `source: lean:` clause names a Lean declaration, so it is emitted as `theorem Name: <statement> :=
 by exact <constant>` and its module is imported; a clause naming another system names no Lean term
 and stays an `axiom`, and so does a `lean:` clause whose module the `--lean-root` package holds no
-`.olean` for, since the module an `exact` reads is the artefact that package built.
+`.olean` for, since the module an `exact` reads is the artefact that package built. The audit is
+root-blind: it prints `imported: 1 (lean <name>)` for that clause whether or not a package built the
+module, and `primitives --certify` prints it `attributed`, so `certify` on a tree citing an unbuilt
+module accepts the emitted axiom and proves no statement. A generated tree is the case that asks for
+it: a stand-in predicate is not the Lean statement, so no `exact` proves one.
 `ledger primitives <files...>` prints the enum and then every symbol, predicate, carrier, import and
 `axiom` those files declare, since a list that stops at the enum would leave out the kinds a file
 adds. A `symbol`, `predicate` or `opaque` may carry a `from:` clause naming the Lean definition or

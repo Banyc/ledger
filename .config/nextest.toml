@@ -24,9 +24,8 @@ slow-timeout = { period = "900s", terminate-after = 1 }
 fail-fast = false
 
 [test-groups]
-# Four, measured: the 26 Lean tests take 463 s four at a time, and their durations sum to 1673 s, so
-# running them one at a time costs the gate three times over. Not unlimited: each `lean` that imports
-# Mathlib holds it in memory.
+# Four, measured: the 28 Lean tests run three times faster four at a time than one at a time, and
+# not unlimited: each `lean` that imports Mathlib holds it in memory.
 lean = { max-threads = 4 }
 
 [[profile.default.overrides]]

@@ -1,0 +1,18 @@
+# A narrowed argument is read at the declared sort in the premise it fills and not only in the
+# conclusion: `F`'s parameter is `Complex`, so an `Int` argument is `(↑n : ℂ)` in the premise the
+# citation passes, and the `Int` premise this line cites is not that type.
+
+axiom F_law(a : Complex, b : Complex): a + 0 = a => a + b = b + a
+
+lemma F(a : Complex, b : Complex):
+  given 1: a + 0 = a
+  prove: a + b = b + a
+  proof:
+    2. a + 0 = a => a + b = b + a by F_law(a = a, b = b)
+    3. a + b = b + a by modus_ponens(2, 1)
+
+lemma At_complex(n : Int, z : Complex):
+  given 1: n + 0 = n
+  prove: n + z = z + n
+  proof:
+    2. n + z = z + n by F(1, a = n, b = z)

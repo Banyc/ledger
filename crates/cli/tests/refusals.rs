@@ -117,6 +117,11 @@ fn each_refusal_names_its_reason() {
              read at Complex, so the step has to be at that sort, and it is Rat",
         ),
         (
+            "citation_narrower_premise",
+            "F's parameter a is declared Complex, and the argument is Int: a narrowed argument is read \
+             at Complex, so premise 1 has to be at that sort, and it is Int",
+        ),
+        (
             "citation_conclusion",
             "the lemma's conclusion is `a = a`, and the step says `a = b`",
         ),

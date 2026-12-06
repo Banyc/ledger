@@ -64,6 +64,14 @@ pub fn free_vars(formula: &Formula) -> BTreeSet<Name> {
     free
 }
 
+/// The names a term leaves free, so a reader can ask whether an argument lands in a formula. A term
+/// with none, a literal, is one no name finds.
+pub fn free_vars_term(term: &Term) -> BTreeSet<Name> {
+    let mut free = BTreeSet::new();
+    collect_term(term, &mut free);
+    free
+}
+
 fn collect(formula: &Formula, free: &mut BTreeSet<Name>) {
     match formula {
         Formula::Atom(atom) => collect_atom(atom, free),
