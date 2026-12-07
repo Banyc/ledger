@@ -155,6 +155,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
+| `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: `a` where `c` holds and `b` where it does not, which is the whole of its reading |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -183,7 +184,9 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
-on a term of the same sort.
+on a term of the same sort. A conditional reduces nothing: its condition is a formula, and the two
+laws above are the whole of what it states, so `cond(c, a, b)` is kept as written and the two arms
+are the only parts a reduction reaches.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
 sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
@@ -255,6 +258,16 @@ operator, since the entries would be a term as deep as the count. Its two laws a
 and a binder inside the body that would capture the index is renamed first, so the two terms are one
 up to the names they bind.
 
+`cond(c, a, b)` is the entry a formula chooses: `a` where `c` holds and `b` where it fails, both arms
+at one sort. The condition is a formula, not a term, so a comparison is the condition a caller writes
+and `cond(0 < a, a, b)` is well sorted while a term in that position is not. Its reading is its two
+laws, `cond_pos` and `cond_neg` of §2.4, and they are the whole of it: nothing else states anything
+about the term, and nothing reduces it, since a condition is symbolic until a proof says otherwise. A
+condition that is itself a comparison is the ordinary case, two equal arms state the one value under
+both laws, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do. It is the term a
+removal or a minimum is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is
+`cond(i < p, nth(xs, i), nth(xs, i + 1))`, and `Min` and `Max` are definitions over it.
+
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
 
@@ -263,6 +276,7 @@ variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1
 `0 < 1/2` are two ways of writing the same rational fact: `<` embeds the `Int` into the `Rat` it is
 compared with. `+`, `-`, `*`, `=` and `<` are the places a sort widens: `1 + 1/2` is a `Rat`, because
 `Int < Rat < Real < Complex` and a term written in the narrower sort embeds into the wider one.
+`+`, `-`, `*`, `=`, `<` and a conditional's two arms are the places a sort widens.
 Membership and the set operators still unify instead, so a `Rat` never reaches a `Set`. A literal
 keeps its own spelling: the widening is in the sort the term has, not in a rewritten term.
 
@@ -313,7 +327,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Fifty-one rules, and each one either reads statements or replays a nested proof.
+Fifty-three rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -357,6 +371,8 @@ no rule was added with it.
 | `powers_nth` | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
 | `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
+| `cond_pos` | `c` | `cond(c, a, b) = a` |
+| `cond_neg` | `!c` | `cond(c, a, b) = b` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -441,6 +457,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `powers_nth` | the count `k` the sequence opens, the index `i`, and the premise as the elaborated `Range(k)` | the entries below the count are the folds at the indices below it, so an index inside the count reads the fold at that index; past it the sequence has no entry, so the negation of the guard is a read no law gives. The literal index and count are the reduction's, and the law is the same equation at a symbolic pair |
 | `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
+| `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
+| `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 

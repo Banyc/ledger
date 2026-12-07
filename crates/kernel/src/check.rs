@@ -877,6 +877,11 @@ impl Checker {
                 inner.bind(index.var.clone(), Sort::Int);
                 self.read_term(name, declared, &index.body, &inner)
             }
+            Term::Cond(condition, first, second) => {
+                self.read_formula(name, declared, condition, scope)?;
+                self.read_term(name, declared, first, scope)?;
+                self.read_term(name, declared, second, scope)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(name, declared, inner, scope)
             }
@@ -1495,6 +1500,11 @@ fn walk_term(
             let held = walk_term(&index.body, env, declared, bound);
             bound.0.pop();
             held
+        }
+        Term::Cond(condition, first, second) => {
+            walk_shadowing(condition, env, declared, bound)?;
+            walk_term(first, env, declared, bound)?;
+            walk_term(second, env, declared, bound)
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)

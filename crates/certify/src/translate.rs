@@ -402,6 +402,12 @@ impl<'a> Ctx<'a> {
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
+            Term::Cond(condition, first, second) => {
+                let condition = self.formula(condition)?;
+                let first = self.term(first, &at)?;
+                let second = self.term(second, &at)?;
+                format!("(if {condition} then {first} else {second})")
+            }
         })
     }
 

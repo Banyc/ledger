@@ -1108,6 +1108,16 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &of_fn::of_fn_nth(&element, &index, &count, &held))
             }
+            Rule::CondPos | Rule::CondNeg => {
+                self.conditional(number)?;
+                let held = self.name(refs, 0)?;
+                let law = if rule == Rule::CondPos {
+                    "ite_eq_left"
+                } else {
+                    "ite_eq_right"
+                };
+                lines_at(depth, &[format!("exact {law} {held}")])
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
@@ -1621,6 +1631,25 @@ impl Walk<'_> {
             .ok_or_else(|| format!("step {number} is not in scope"))
     }
 
+    /// The conditional equation a `cond` law concludes: the two laws are Lean's `ite_eq_left` and
+    /// `ite_eq_right` at the condition the step carries, so a step that states anything else is no
+    /// instance of either.
+    fn conditional(&self, number: u32) -> Result<(), String> {
+        let statement = self.statement(number)?;
+        let formula = matches!(
+            statement,
+            Formula::Atom(Atom::Eq(left, _)) if matches!(left, Term::Cond(..))
+        );
+        if formula {
+            Ok(())
+        } else {
+            Err(format!(
+                "cond concludes `cond(c, a, b) = a` or `cond(c, a, b) = b`, and step {number} \
+                 states `{statement}`"
+            ))
+        }
+    }
+
     /// The number of the fact at a citation position, so its membership can be read as a term.
     fn membership(&self, refs: &[Ref], index: usize) -> Result<u32, String> {
         let reference = refs
@@ -1912,6 +1941,11 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         ast::Term::Comprehend(bind) => {
             walk_term(&bind.set, visit);
             walk_terms(&bind.body, visit);
+        }
+        ast::Term::Cond(condition, first, second) => {
+            walk_terms(condition, visit);
+            walk_term(first, visit);
+            walk_term(second, visit);
         }
         ast::Term::Var(_)
         | ast::Term::Int(_)

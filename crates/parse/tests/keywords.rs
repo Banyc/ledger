@@ -57,7 +57,7 @@ fn a_term_spelling_is_not_a_name() {
 /// `of_fn(1, j, 3)` would silently be the former and not the file's own three-argument name.
 #[test]
 fn a_former_spelling_is_not_a_name() {
-    for word in ["repeat", "gfold", "powers", "of_fn"] {
+    for word in ["repeat", "gfold", "powers", "of_fn", "cond"] {
         for source in [
             format!("def {word} = 0\n"),
             format!(

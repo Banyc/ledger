@@ -76,6 +76,11 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(&index.body, &mut inner, reach);
             free.extend(inner.into_iter().filter(|name| *name != index.var));
         }
+        Term::Cond(condition, first, second) => {
+            collect(condition, free);
+            collect_term(first, free, reach);
+            collect_term(second, free, reach);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
     }
 }
@@ -284,6 +289,11 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             }
             Term::OfFn(count, Box::new(TBind { var: fresh, body }))
         }
+        Term::Cond(condition, first, second) => Term::Cond(
+            rename_atom_in_formula(condition, bound, next).boxed(),
+            rename_binders(first, bound, next).boxed(),
+            rename_binders(second, bound, next).boxed(),
+        ),
         Term::Comprehend(bind) => {
             let set = rename_binders(&bind.set, bound, next).boxed();
             let fresh = canonical_name(next);
@@ -592,6 +602,11 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
                 Box::new(subst_index(index, hole, to, fresh, subst_term)),
             )
         }
+        Term::Cond(condition, first, second) => Term::Cond(
+            subst_formula(condition, hole, to, fresh).boxed(),
+            subst_term(first, hole, to, fresh).boxed(),
+            subst_term(second, hole, to, fresh).boxed(),
+        ),
     }
 }
 
@@ -870,6 +885,11 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
         }
         Term::Length(inner) => Term::Length(walk_predicate_term(inner, name, body, fresh).boxed()),
+        Term::Cond(condition, first, second) => Term::Cond(
+            walk_predicate(condition, name, body, fresh).boxed(),
+            walk_predicate_term(first, name, body, fresh).boxed(),
+            walk_predicate_term(second, name, body, fresh).boxed(),
+        ),
     }
 }
 
@@ -1038,6 +1058,11 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             let index = replace_in_index(index, from, to, fresh);
             Term::OfFn(counted.boxed(), Box::new(index))
         }
+        Term::Cond(condition, first, second) => Term::Cond(
+            walk_replace(condition, from, to, fresh).boxed(),
+            replace_in_term(first, from, to, fresh).boxed(),
+            replace_in_term(second, from, to, fresh).boxed(),
+        ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Var(_)
@@ -1166,6 +1191,11 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(count, names);
             mention_term(&index.body, names);
         }
+        Term::Cond(condition, first, second) => {
+            mention(condition, names);
+            mention_term(first, names);
+            mention_term(second, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -1204,6 +1234,9 @@ fn mentions_term(term: &Term, name: &str) -> bool {
                 || mentions_term(count, name)
         }
         Term::OfFn(count, index) => mentions_term(count, name) || mentions_term(&index.body, name),
+        Term::Cond(condition, first, second) => {
+            mentions(condition, name) || mentions_term(first, name) || mentions_term(second, name)
+        }
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
         | Term::Nil
@@ -1365,6 +1398,11 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
         }
         Term::Product(inner) => Term::Product(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Length(inner) => Term::Length(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::Cond(condition, first, second) => Term::Cond(
+            walk_atom(condition, name, body, fresh).boxed(),
+            walk_atom_term(first, name, body, fresh).boxed(),
+            walk_atom_term(second, name, body, fresh).boxed(),
+        ),
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)

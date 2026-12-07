@@ -67,6 +67,11 @@ pub fn term(given: &Term) -> Term {
                 body: term(&index.body).boxed(),
             },
         ),
+        Term::Cond(condition, first, second) => Term::Cond(
+            formula(condition).boxed(),
+            term(first).boxed(),
+            term(second).boxed(),
+        ),
     }
 }
 

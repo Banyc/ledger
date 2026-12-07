@@ -3,7 +3,7 @@ use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
 use crate::decl::SortName;
-use crate::formula::Bind;
+use crate::formula::{Bind, Formula};
 
 /// A rational literal: `num/den`, reduced, with a positive denominator. The one form a `Rat`
 /// constant takes, so `2/4` and `1/2` are the same term.
@@ -91,8 +91,7 @@ impl Display for Ratio {
     }
 }
 
-/// A term: a number, a variable, a set, or an application — `Call` a definition's, unfolded before
-/// anything compares, `Apply` a symbol's, checked against its signature and never unfolded.
+/// A term: a number, a variable, a set, an application, or a conditional over a formula.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
@@ -127,6 +126,8 @@ pub enum Term {
     Gfold(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     Powers(Box<Term>, Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     OfFn(Box<Term>, Box<TBind>),
+    /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
+    Cond(Box<Formula>, Box<Term>, Box<Term>),
 }
 
 /// A term body over the index `var`: the entry `of_fn` reads at that index. The only term binder, so
@@ -244,6 +245,11 @@ impl Term {
                 count.rename(name, to).boxed(),
                 Box::new(index.rename(name, to)),
             ),
+            Term::Cond(condition, first, second) => Term::Cond(
+                condition.rename(name, to).boxed(),
+                first.rename(name, to).boxed(),
+                second.rename(name, to).boxed(),
+            ),
         }
     }
 }
@@ -314,6 +320,9 @@ impl Term {
                 index.var,
                 index.body.text()
             ),
+            Term::Cond(condition, first, second) => {
+                format!("cond({}, {}, {})", condition, first.text(), second.text())
+            }
         }
     }
 }
@@ -359,6 +368,7 @@ fn binary(term: &Term) -> String {
         | Term::Gfold(..)
         | Term::Powers(..)
         | Term::OfFn(..)
+        | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -396,6 +406,7 @@ fn atom(term: &Term) -> String {
         | Term::Gfold(..)
         | Term::Powers(..)
         | Term::OfFn(..)
+        | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

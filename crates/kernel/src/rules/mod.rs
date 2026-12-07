@@ -2,6 +2,7 @@
 //! else, so what a rule cannot see it cannot depend on.
 
 mod arithmetic;
+mod cond;
 mod connectives;
 mod equality;
 mod fold;
@@ -175,6 +176,8 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::PowersNth => powers::powers_nth(facts, statement),
         Rule::OfFnLength => of_fn::of_fn_length(facts, statement),
         Rule::OfFnNth => of_fn::of_fn_nth(facts, statement),
+        Rule::CondPos => cond::cond_pos(facts, statement),
+        Rule::CondNeg => cond::cond_neg(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

@@ -515,6 +515,11 @@ impl Env {
                     body: self.unfold_term(&index.body)?.boxed(),
                 }),
             ),
+            Term::Cond(condition, first, second) => Term::Cond(
+                Box::new(self.normalize_with(condition, false)?),
+                self.unfold_term(first)?.boxed(),
+                self.unfold_term(second)?.boxed(),
+            ),
         })
     }
 
@@ -878,6 +883,14 @@ fn sort_of_unrecorded(
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
             Sort::Set(Box::new(element))
         }
+        Term::Cond(condition, first, second) => {
+            well_sorted_shadowed(condition, scope, env, sorts, recorded, shadow)?;
+            let first = sort_of_shadowed(first, scope, env, sorts, recorded, shadow)?;
+            let second = sort_of_shadowed(second, scope, env, sorts, recorded, shadow)?;
+            sorts.embed(&first, &second).map_err(|_| {
+                format!("cond takes two arms at one sort, and they are {first} and {second}")
+            })?
+        }
     })
 }
 
@@ -1075,6 +1088,11 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
                 var: index.var.clone(),
                 body: default_term(&index.body, sorts, recorded)?.boxed(),
             }),
+        ),
+        Term::Cond(condition, first, second) => Term::Cond(
+            Box::new(default_formula(condition, sorts, recorded)?),
+            default_term(first, sorts, recorded)?.boxed(),
+            default_term(second, sorts, recorded)?.boxed(),
         ),
         terms => terms.clone(),
     })

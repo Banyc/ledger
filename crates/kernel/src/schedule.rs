@@ -306,6 +306,11 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(count, named);
             collect_term(&index.body, named);
         }
+        Term::Cond(condition, first, second) => {
+            collect_formula(condition, named);
+            collect_term(first, named);
+            collect_term(second, named);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)
         | Term::Rat(_)

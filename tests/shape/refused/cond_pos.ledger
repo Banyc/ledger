@@ -1,0 +1,8 @@
+# `cond_pos` reads its premise as the condition the conclusion writes: a premise about another
+# condition says nothing about this term's first arm.
+
+lemma Another_condition_states_nothing(a : Int, b : Int):
+  given 1: 0 < a
+  prove: cond(0 < b, a, b) = a
+  proof:
+    2. cond(0 < b, a, b) = a by cond_pos(1)

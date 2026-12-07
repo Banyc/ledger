@@ -226,6 +226,16 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
             }),
         ));
     }
+    if keyword(input, "cond").is_ok() {
+        symbol(input, "(")?;
+        let condition = formula(input)?;
+        symbol(input, ",")?;
+        let first = term(input)?;
+        symbol(input, ",")?;
+        let second = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Cond(condition.boxed(), first.boxed(), second.boxed()));
+    }
     if keyword(input, "Seq").is_ok() {
         return Ok(Term::Seq(Box::new(sort_name(input)?)));
     }

@@ -1,0 +1,8 @@
+# `cond_neg` reads `!c` as its premise, where `c` is the condition the conclusion writes: the
+# second arm is the term where that condition fails, and no conditional premise states it.
+
+lemma Another_condition_states_nothing(a : Int, b : Int):
+  given 1: 0 < a
+  prove: cond(0 < a, a, b) = b
+  proof:
+    2. cond(0 < a, a, b) = b by cond_neg(1)

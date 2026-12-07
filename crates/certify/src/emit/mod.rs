@@ -44,6 +44,10 @@ import Test.Seq
 /// The module name of the emitted prelude.
 const PRELUDE_MODULE: &str = "Ledger.Prelude";
 
+/// The scope a conditional's `if` needs: its condition is a proposition, and the classical
+/// `Decidable` instance for one is scoped.
+const CLASSICAL: &str = "\nopen scoped Classical\n";
+
 /// Where a `from:` clause resolves: the Lean module the identifier names, and the constant there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Resolution {
@@ -765,7 +769,7 @@ fn module_text(
         text.push_str(line);
         text.push('\n');
     }
-    text.push('\n');
+    text.push_str(CLASSICAL);
     if !body.is_empty() {
         text.push_str(&format!("namespace {lean}\n\n"));
         text.push_str(&body);

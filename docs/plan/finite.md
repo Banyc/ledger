@@ -195,7 +195,7 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is one of the 51 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `seq_induction` is one of the 53 rules in `Rule::ALL`; it is a rule, not an axiom.
 - `std/` declares no `axiom`. The pinned sequence base is the 12 `source: lean:`
   theorems and the 4 `from:` names of
   `docs/analysis/lean-minimality.md` §2.2, `Test.Seq.Perm_sign` and

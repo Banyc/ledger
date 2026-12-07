@@ -449,3 +449,18 @@ lemma The_entry_of_an_index_body(k : Int, r : Int):
   prove: nth(of_fn(k, j, {x in Z: x = j}), r) = {x in Z: x = r}
   proof:
     2. nth(of_fn(k, j, {x in Z: x = j}), r) = {x in Z: x = r} by of_fn_nth(1)
+
+# The conditional: where its condition holds the term is its first arm, and where the condition
+# fails it is the second. The condition is a formula, so a comparison is one, and the two arms are
+# one sort.
+lemma The_first_arm_where_the_condition_holds(a : Int, b : Int):
+  given 1: 0 < a
+  prove: cond(0 < a, a, b) = a
+  proof:
+    2. cond(0 < a, a, b) = a by cond_pos(1)
+
+lemma The_second_arm_where_the_condition_fails(a : Int, b : Int):
+  given 1: !(0 < a)
+  prove: cond(0 < a, a, b) = b
+  proof:
+    2. cond(0 < a, a, b) = b by cond_neg(1)
