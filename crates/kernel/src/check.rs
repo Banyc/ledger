@@ -2985,13 +2985,18 @@ mod sequence_rules {
     }
 
     /// `nth(nil, i)` is the element sort's default: `0` for a number, `{}` for a set, `nil` for a
-    /// sequence. The reduction has no sort to choose with, so the elaboration writes it.
+    /// sequence, and the pair of the two for a product. The reduction has no sort to choose with, so
+    /// the elaboration writes it.
     #[test]
     fn nth_of_nil_is_the_element_sorts_default() {
         let cases = [
             ("An_integer_default", Term::Int(0)),
             ("A_set_default", Term::Empty),
             ("A_sequence_default", Term::Nil),
+            (
+                "A_product_default",
+                Term::Pair(Term::Int(0).boxed(), Term::Int(0).boxed()),
+            ),
         ];
         for (name, default) in cases {
             let statement = equals(
@@ -3017,6 +3022,32 @@ mod sequence_rules {
                     }],
                 }),
             });
+            let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
+            assert!(report.result.is_ok(), "{name}: {:?}", report.result);
+        }
+    }
+
+    /// The defaulting walk reads every part a pair and a pair set are built from, so a `nth` of an
+    /// empty sequence inside one reads the default its element sort gives, not its own writing.
+    #[test]
+    fn nth_of_nil_inside_a_pair_is_the_element_sorts_default() {
+        let nth = || Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed());
+        let pair = |left: Term, right: Term| Term::Pair(left.boxed(), right.boxed());
+        let sets = |left: Term, right: Term| Term::PairSet(left.boxed(), right.boxed());
+        let cases = [
+            (
+                "A_default_inside_a_pair",
+                equals(pair(nth(), Term::Int(1)), pair(Term::Int(0), Term::Int(1))),
+                pair(Term::Int(0), Term::Int(1)),
+            ),
+            (
+                "A_default_inside_a_pair_set",
+                equals(sets(nth(), Term::Ints), sets(Term::Empty, Term::Ints)),
+                sets(Term::Empty, Term::Ints),
+            ),
+        ];
+        for (name, statement, default) in cases {
+            let lemma = reflexive_lemma(name, statement, default);
             let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
             assert!(report.result.is_ok(), "{name}: {:?}", report.result);
         }

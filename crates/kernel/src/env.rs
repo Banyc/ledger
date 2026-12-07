@@ -951,12 +951,16 @@ fn sequence_element_shadowed(
 }
 
 /// The element a `nth` reads off an empty sequence, per element sort: zero for a number, `{}` for a
-/// set, `nil` for a sequence. `None` for a sort with no written default, so the caller refuses an
-/// empty `nth` there rather than guessing one.
+/// set, `nil` for a sequence, and the pair of the two defaults for a product. `None` for a sort with
+/// no written default, so the caller refuses an empty `nth` there rather than guessing one.
 fn default_element(sort: &Sort) -> Option<Term> {
     match sort {
         Sort::Set(_) => Some(Term::Empty),
         Sort::Seq(_) => Some(Term::Nil),
+        Sort::Product(left, right) => Some(Term::Pair(
+            default_element(left)?.boxed(),
+            default_element(right)?.boxed(),
+        )),
         _ if sort.is_number() => Some(Term::Int(0)),
         _ => None,
     }
@@ -1094,6 +1098,14 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
         ),
         Term::Power(inner) => Term::Power(default_term(inner, sorts, recorded)?.boxed()),
         Term::SUnion(inner) => Term::SUnion(default_term(inner, sorts, recorded)?.boxed()),
+        Term::Pair(left, right) => Term::Pair(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
+        Term::PairSet(left, right) => Term::PairSet(
+            default_term(left, sorts, recorded)?.boxed(),
+            default_term(right, sorts, recorded)?.boxed(),
+        ),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(default_bind(bind, sorts, recorded)?)),
         Term::Cons(head, tail) => Term::Cons(
             default_term(head, sorts, recorded)?.boxed(),
