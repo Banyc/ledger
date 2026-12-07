@@ -1169,13 +1169,16 @@ impl Walk<'_> {
                 lines_at(depth, &sets::empty_elim(&term, &fact))
             }
             Rule::ZIn => {
-                let formula = self.statement(number)?.clone();
-                match &formula {
-                    Formula::Atom(Atom::In(_, Term::Seq(_))) => lines_at(depth, &sets::z_in_seq()),
-                    Formula::Atom(Atom::In(_, set @ Term::Power(_))) => {
-                        lines_at(depth, &sets::z_in_power(sets::power_depth(set)))
-                    }
-                    _ => lines_at(depth, &sets::z_in()),
+                let element = self.membership_term(number)?;
+                let statement = self.statement(number)?;
+                let Formula::Atom(Atom::In(_, set)) = statement else {
+                    return Err(format!(
+                        "z_in concludes a membership, and `{statement}` is not one"
+                    ));
+                };
+                match set {
+                    Term::Seq(_) => lines_at(depth, &sets::z_in_seq()),
+                    set => lines_at(depth, &sets::z_in_constant(&element, set)),
                 }
             }
             Rule::Duality => {
@@ -1692,22 +1695,17 @@ impl Walk<'_> {
         })
     }
 
-    /// The element term of a cited membership, read at the sort the elaboration gave that node.
+    /// The element term of a cited membership, read at the sort that step's own elaboration gave it.
     fn membership_term(&mut self, number: u32) -> Result<String, String> {
-        let formula = self
-            .statements
-            .get(&number)
-            .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let Formula::Atom(Atom::In(term, _)) = formula.as_ref() else {
-            return Err(format!("`{formula}` is not a membership"));
+        let statement = self.statement(number)?;
+        let Formula::Atom(Atom::In(element, _)) = statement else {
+            return Err(format!("`{statement}` is not a membership"));
         };
-        let sort = self
-            .recorded
-            .term(term, self.sorts)
-            .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))?;
-        let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
+        let element = element.clone();
+        let (recorded, sort) = self.sorted(number, &element)?;
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
-        ctx.cited(term, &sort)
+        ctx.cited(&element, &sort)
     }
 
     fn play(

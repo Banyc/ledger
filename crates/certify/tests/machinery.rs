@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use certify::{Failure, Request, run};
 
 /// Every machinery root and file whose emitted module names Lean resolves.
-const ROOTS: [&str; 18] = [
+const ROOTS: [&str; 19] = [
     "aliases.ledger",
     "audit.ledger",
     "file.ledger",
@@ -18,6 +18,7 @@ const ROOTS: [&str; 18] = [
     "sets.ledger",
     "substitution.ledger",
     "std/trusted/opaque_sort.ledger",
+    "std/trusted/product_sort.ledger",
     "std/trusted/predicate.ledger",
     "std/trusted/symbol.ledger",
     "std/trusted/systems.ledger",

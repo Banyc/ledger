@@ -65,8 +65,10 @@ pub(super) fn pair_out(element: &str, held: &str) -> Vec<String> {
     )]
 }
 
-pub(super) fn z_in() -> Vec<String> {
-    vec!["exact Set.mem_univ _".to_owned()]
+/// A membership in a set constant that is not a named one: the constant's own form is the chain a
+/// proof reads, and the element is the goal's.
+pub(super) fn z_in_constant(element: &str, set: &Term) -> Vec<String> {
+    vec![format!("exact {}", constant_member(set, element))]
 }
 
 /// A sequence sort's membership is `True`, so its `z_in` step is discharged without a set.
@@ -74,28 +76,26 @@ pub(super) fn z_in_seq() -> Vec<String> {
     vec!["trivial".to_owned()]
 }
 
-/// A membership in the power set of a set constant is a subset chain, one `fun` per `power_set`:
-/// `Set.mem_univ` proves only the innermost layer, where the member sits in the constant's own
-/// universe.
-fn power_member(depth: usize) -> String {
-    let mut text = String::new();
-    for index in 0..depth {
-        text.push_str(&format!("fun x{index} _ => "));
-    }
-    text.push_str(&format!("Set.mem_univ x{}", depth - 1));
-    text
+/// The proof that a term is in a set constant, read off the constant's own form: `Set.mem_univ` at a
+/// named one, one `fun` binder per `power_set`, and the two projections of a `pair_set`.
+pub(super) fn constant_member(set: &Term, name: &str) -> String {
+    let mut binder = 0;
+    member_at(set, name, &mut binder)
 }
 
-pub(super) fn z_in_power(depth: usize) -> Vec<String> {
-    vec![format!("exact {}", power_member(depth))]
-}
-
-/// The number of `power_set` layers a term writes, which is the number of subset binders a
-/// membership in it unfolds to.
-pub(super) fn power_depth(term: &Term) -> usize {
-    match term {
-        Term::Power(inner) => 1 + power_depth(inner),
-        _ => 0,
+fn member_at(set: &Term, name: &str, binder: &mut usize) -> String {
+    match set {
+        Term::Power(inner) => {
+            let held = format!("x{binder}");
+            *binder += 1;
+            format!("fun {held} _ => {}", member_at(inner, &held, binder))
+        }
+        Term::PairSet(left, right) => format!(
+            "Set.mem_prod.mpr ⟨{}, {}⟩",
+            member_at(left, &format!("{name}.1"), binder),
+            member_at(right, &format!("{name}.2"), binder)
+        ),
+        _ => format!("Set.mem_univ {name}"),
     }
 }
 
@@ -105,7 +105,6 @@ pub(super) fn power_depth(term: &Term) -> usize {
 pub(super) fn z_in_member(set: &Term, name: &str) -> Option<String> {
     match set {
         Term::Seq(_) => None,
-        Term::Power(_) => Some(power_member(power_depth(set))),
-        _ => Some(format!("Set.mem_univ {name}")),
+        set => Some(constant_member(set, name)),
     }
 }

@@ -25,3 +25,21 @@ lemma Every_pair_of_the_pair_set_is_itself:
       end
 
 def Integers_times_rationals = pair_set(Z, Rat)
+
+lemma The_pair_is_in_the_set_of_pairs(A, B, a, b):
+  given 1: a in A
+  given 2: b in B
+  prove: pair(a, b) in pair_set(A, B)
+  proof:
+    3. pair(a, b) in pair_set(A, B) by pair_in(1, 2)
+
+lemma A_member_of_a_pair_set_is_the_pair_of_its_components(A, B, p):
+  given 1: p in pair_set(A, B)
+  prove: some a in A: some b in B: p = pair(a, b)
+  proof:
+    2. some a in A: some b in B: p = pair(a, b) by pair_out(1)
+
+lemma A_pair_is_in_the_product_of_two_constants(p : Int * Rat):
+  prove: p in pair_set(Z, Rat)
+  proof:
+    1. p in pair_set(Z, Rat) by z_in

@@ -1493,3 +1493,64 @@ fn the_image_pair_law_certifies_with_the_totality_premise() {
     assert_eq!(code, 0, "{text}");
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
+
+/// The product sort's emissions: `A * B` is a Lean product type, `pair(a, b)` is `Prod.mk`, and
+/// `pair_set(A, B)` is the set product `×ˢ`, entered by `Set.mk_mem_prod`, left by `Set.mem_prod`, and
+/// reached by `z_in` through the product of the two constants.
+#[test]
+fn the_product_sort_emits_prod_mk_and_the_set_product() {
+    let scratch = Scratch::new("product-sort");
+    let file = scratch.write(
+        "products.ledger",
+        "lemma Into(A, B, a, b):\n\
+         \x20 given 1: a in A\n\
+         \x20 given 2: b in B\n\
+         \x20 prove: pair(a, b) in pair_set(A, B)\n\
+         \x20 proof:\n\
+         \x20   3. pair(a, b) in pair_set(A, B) by pair_in(1, 2)\n\n\
+         lemma Out(A, B, p):\n\
+         \x20 given 1: p in pair_set(A, B)\n\
+         \x20 prove: some a in A: some b in B: p = pair(a, b)\n\
+         \x20 proof:\n\
+         \x20   2. some a in A: some b in B: p = pair(a, b) by pair_out(1)\n\n\
+         lemma Constant(p : Int * Rat):\n\
+         \x20 prove: p in pair_set(Z, Rat)\n\
+         \x20 proof:\n\
+         \x20   1. p in pair_set(Z, Rat) by z_in\n\n\
+         lemma Works(p : Int * Rat):\n\
+         \x20 prove: p = p\n\
+         \x20 proof:\n\
+         \x20   1. p = p by eq_refl\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("products.lean")).expect("the emitted module");
+    assert!(
+        module.contains("theorem Works (p : ℤ × ℚ) : p = p := by"),
+        "the sort is a Lean product type: {module}"
+    );
+    assert!(
+        module.contains(": (Prod.mk a b) ∈ (A ×ˢ B) := by"),
+        "the pair is `Prod.mk` and the pair set is `×ˢ`: {module}"
+    );
+    assert!(module.contains("exact Set.mk_mem_prod h1 h2"), "{module}");
+    assert!(
+        module
+            .contains("exact ⟨(p).1, (Set.mem_prod.mp h1).1, (p).2, (Set.mem_prod.mp h1).2, rfl⟩"),
+        "{module}"
+    );
+    assert!(
+        module.contains("p ∈ ((Set.univ : Set ℤ) ×ˢ (Set.univ : Set ℚ)) := by"),
+        "the product constant is the product of the two constants: {module}"
+    );
+    assert!(
+        module.contains("exact Set.mem_prod.mpr ⟨Set.mem_univ p.1, Set.mem_univ p.2⟩"),
+        "{module}"
+    );
+}
