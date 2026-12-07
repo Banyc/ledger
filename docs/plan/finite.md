@@ -1,8 +1,18 @@
 # Finite sequences
 
+This is the plan as written, before its stages ran; the tree is the record of what
+landed. The tree holds 60 rules, 5 primitives and 881 declarations. `Perm` is a `def`
+over `Count` (`std/seq/perm.ledger`) with its laws proved, and `Perm_sign` is a `def`,
+so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. `Card_partition` and
+`Card_subsets` in `std/set/cardinality.ledger` are the only `source: lean:` laws left,
+and no `from:` name is left in `std/` (`docs/analysis/lean-minimality.md`). A relation
+across two sorts is the product sort (`docs/plan/product-sort.md`), so §5's map is one
+statement of the bijection and not the only one.
+
 This plan adds the minimum a finite product needs, then states the fundamental
-theorem of arithmetic and the size of `Z/nZ`. The surface has no finite product,
-no sequence, and no cardinality; FTA and `|Z/nZ| = n` are unstatable without one.
+theorem of arithmetic and the size of `Z/nZ`. The surface had no finite product, no
+sequence, and no cardinality when this plan was written; FTA and `|Z/nZ| = n` were
+unstatable without one.
 
 ## 1. Surface
 
@@ -28,8 +38,8 @@ term    := ... | "nil" | "cons" term "," term
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
-One new inference rule is added: `seq_induction`, the thirty-third. `Seq` itself is a
-sort family, not a rule, and the four primitives stay four.
+One new inference rule is added: `seq_induction`, the 28th of the 60. `Seq` itself is a
+sort family, not a rule, and the five primitives stay five.
 
 ## 2. Kernel
 
@@ -91,10 +101,11 @@ Perm(xs, ys) && Perm(ys, zs) => Perm(xs, zs)
 Perm(xs, ys) => product(xs) = product(ys)
 ```
 
-`Perm` is a statement, not a term, so it joins `predicate` in §2.3:
-`predicate Perm : Seq Int -> Seq Int`.
+`Perm` is a statement, not a term, so it joins `predicate` in §2.3. The tree writes it
+as a `def` over `Count`: `def Perm(xs, ys) = Same_multiplicity(xs, ys) &&
+Same_multiplicity(ys, xs)` in `std/seq/perm.ledger`.
 
-The four laws are theorems of the pin, over `List.Perm`:
+The four laws are statements over `List.Perm`:
 
 ```
 theorem Perm_refl: all xs in Seq Int: Perm(xs, xs)
@@ -105,15 +116,14 @@ theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
   Perm(xs, ys) => product(xs) = product(ys)
 ```
 
-Each ledger lemma carries `source: lean:Test.Seq.<Name>`, and `certify` emits
+A lemma attributed this way carries `source: lean:Test.Seq.<Name>`, and `certify` emits
 `theorem Name: <statement> := by exact Test.Seq.Name`, so the emitted statement is
 the pin theorem's own type and no `axiom` remains. The only new inference rule is
 `seq_induction`, the twenty-eighth of the 60 in `Rule::ALL`. The sequence laws of
 `std/`'s base are ledger proofs: `Perm_refl`, `Perm_symm`, `Perm_trans` and
 `Perm_eq` in `std/seq/perm.ledger`, and `Nth_succ` and `All_irreducible_cons` from
 the guarded `nth` rules. `Perm_cons`, `Perm_split`, `Perm_preserves` and
-`Perm_product` are stated nowhere, and the base still pins the definition
-`Test.Seq.Perm_sign` and the theorem `Test.Seq.FTA_uniqueness`. The statement is:
+`Perm_product` are stated nowhere. The statement is:
 
 ```
 theorem FTA_uniqueness:
@@ -122,14 +132,15 @@ theorem FTA_uniqueness:
       => Perm_sign(xs, ys)
 ```
 
-`Perm_sign` is the absolute-value multiset equality together with one product,
-written `predicate Perm_sign : Seq Int -> Seq Int from: lean:Test.Seq.Perm_sign`,
-so the emitted `abbrev` is the pin's definition. `FTA_uniqueness` carries
-`source: lean:Test.Seq.FTA_uniqueness`: the pin turns a ledger irreducible into a
-Mathlib `Irreducible` (its divisors are `±1` and itself), reads `Nat.Prime` on the
-absolute value, and applies `Nat.primeFactorsList_unique` to the two lists of prime
-absolute values. `[2, -3]` and `[-2, 3]` are related, and both factor `-6`. No
-positivity hypothesis remains.
+`Perm_sign` is the absolute-value multiset equality together with one product, a
+`def` in `std/int/factorization.ledger`:
+`Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`. The pin
+declares a theorem of that name (`Test/Seq.lean:313`) and the tree proves the statement
+itself: `Count_map_val` reads a count at a positive irreducible as the exponent of `p`
+in the product, `Count_map_transfer` carries a count between two factorisations of one
+product, and `Count_map_not_prime` gives count `0` off the positive irreducibles.
+`[2, -3]` and `[-2, 3]` are related, and both factor `-6`. No positivity hypothesis
+remains.
 
 `seq_induction` is the twenty-eighth rule: from `P(nil)` and
 `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
@@ -177,8 +188,8 @@ is not needed and is not part of this plan.
 
 - **F1 — surface and kernel.** Add `Seq`, `nil`, `cons`, `product`, `length`,
   `nth`; parser, printer, sort check, substitution, `z_in`. Acceptance: parser
-  round trips; ill-sorted programs are refused with a named reason; existing 35
-  rules and four primitives unchanged.
+  round trips; ill-sorted programs are refused with a named reason; the rules and the
+  five primitives outside the sequence base unchanged.
 - **F2 — certification.** Lean emitter for the new terms and quantifier.
   Acceptance: an emitted file with a sequence product is accepted by Lean's
   kernel.
@@ -196,11 +207,10 @@ is not needed and is not part of this plan.
 
 - F1 adds terms, not rules. It adds no assumption.
 - `seq_induction` is one of the 60 rules in `Rule::ALL`; it is a rule, not an axiom.
-- `std/` declares no `axiom`. The pinned sequence base is the 12 `source: lean:`
-  theorems and the 4 `from:` names of
-  `docs/analysis/lean-minimality.md` §2.2, `Test.Seq.Perm_sign` and
-  `Test.Seq.FTA_uniqueness` among them; `well_ordering` is
-  the only axiom of the built-in primitive table.
+- `std/` declares no `axiom`. The pinned sequence base is the 2 `source: lean:` laws of
+  `docs/analysis/lean-minimality.md` §0, `Card_partition` and `Card_subsets`, and no
+  `from:` name is left; `well_ordering` is the only axiom of the built-in primitive
+  table.
 - `nth` is total on `Seq Int`, and a `cons` sheds its head at a literal index alone;
   `Nth_succ` and `All_irreducible_cons` are ledger proofs of the rules
   `nth_cons_succ` and `nth_cons_zero`.

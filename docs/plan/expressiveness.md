@@ -1,6 +1,18 @@
 # Cardinality, quotients, functions, and exponents
 
-Four statements in the algebra note are still outside the surface: a literal
+This is the plan as written, before its stages ran; the tree is the record of what
+landed. Every stage landed, and the tree records:
+
+- `Pow`, `Min` and `Max` are ledger `def`s (`std/int/valuation.ledger`) rather than
+  `from: lean:` symbols, and `Gcd_exponents` and `Lcm_exponents` are ledger proofs over
+  them.
+- `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are the only
+  `source: lean:` laws left, and no `from:` name is left in `std/`
+  (`docs/analysis/lean-minimality.md`).
+- The tree holds 60 rules, 5 primitives and 881 declarations, and a relation across two
+  sorts is the product sort of `docs/plan/product-sort.md`.
+
+Four statements in the algebra note were outside the surface when this plan was written: a literal
 `|A| = n`, a general equivalence relation and its quotient, first-class
 functions/index maps, and the exponent formulas for `n`, `gcd`, and `lcm`.
 
@@ -102,7 +114,8 @@ for the four statements and is out of scope here.
 The literal infinite product `2^v2 · 3^v3 · …` is not added. The finite-support
 form is equivalent and is what the note's formulas mean.
 
-Add three Lean-backed terms:
+Planned as three Lean-backed terms, and the tree writes them as `def`s with their laws
+proved (`std/int/valuation.ledger`):
 
 ```
 symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
@@ -141,8 +154,8 @@ The `1 < p && Irreducible(p)` guard is load-bearing, not a convenience: at
 unguarded form is false; at `p = -2`, `Valuation(-2,6,1)` holds, and a sequence
 of product `6` cannot read both `2` and `-2`. `std/int/factorization.ledger`
 records both counterexamples beside the statement. The `gcd`/`lcm` formulas are
-the same statement with `Min`/`Max` of the two valuation relations; each is a
-Lean-backed theorem over the same constants.
+the same statement with `Min`/`Max` of the two valuation relations; each is a ledger
+proof over the same constants.
 
 ## Stages
 
@@ -156,11 +169,11 @@ Lean-backed theorem over the same constants.
 - **E3 — functional relations.** Add `Functional`, `Graph`, `Apply`,
   `Bijection`; prove graph laws and the class indexing as a bijection. No
   first-class function sort.
-- **E4 — exponent term.** Add `Pow`, `Min` and `Max` as Lean-backed symbols
-  (`from: lean:`), prove the exponent facts in the pin, add `Valuation`, `Count`
-  and the `Is_lcm` dual of `Is_gcd`, and state the finite-support exponent
-  formula with the `gcd`/`lcm` min/max corollaries. Acceptance: no ledger
-  `axiom`, `certify` passes.
+- **E4 — exponent term.** Add `Pow`, `Min` and `Max` (planned as Lean-backed
+  `from: lean:` symbols, and the tree writes them as `def`s with their laws
+  proved), add `Valuation`, `Count` and the `Is_lcm` dual of `Is_gcd`, and state
+  the finite-support exponent formula with the `gcd`/`lcm` min/max corollaries.
+  Acceptance: no ledger `axiom`, `certify` passes.
 - **E5 — docs and gates.** `docs/shape.md` records the new terms and the generic
   `nth` default; `docs/analysis/algebra.md` moves the four limits to checked.
   Gates: fmt, clippy, full nextest, `ax comments`, `ax gate`, `verify`, and

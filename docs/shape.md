@@ -75,7 +75,10 @@ no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : 
 what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
 (`sort.rs`, union-find), so a `def` stays polymorphic in the sorts it leaves unsaid without a type
 language. A declared sort binds at the declaration: a use that wants another sort meets it in
-`unify` and is refused there rather than deciding the parameter. `Z` is the set constant of `Int`
+`unify` and is refused there rather than deciding the parameter. A binding that would make a sort its
+own part is refused rather than recorded: `?n` against `Set ?n` or `?n * Int` is a cycle, `find` and
+`Display` would not survive it, and `Sorts::unify`'s occurs check refuses the use with `?n occurs in
+Set<?n>, and no binding makes a sort its own part` (`sort.rs`). `Z` is the set constant of `Int`
 and no sort, so a parameter over integers writes `a : Int` and one over a set of integers writes
 `A : Set Int`. `ledger check --audit` prints the sort the elaboration resolved for every lemma
 parameter (§7), `?n` for one nothing pinned, one tuple per distinct application of a predicate
@@ -191,7 +194,8 @@ A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal 
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
 on a term of the same sort. A conditional reduces nothing: its condition is a formula, and the two
 laws above are the whole of what it states, so `cond(c, a, b)` is kept as written and the two arms
-are the only parts a reduction reaches.
+are the only parts a reduction reaches. A pair reduces nothing: `pair(a, b)`'s whole reading is
+`pair_in`, `pair_out` and `z_in`, and a component is read through `pair_out`'s `some`.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
 sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
@@ -397,7 +401,7 @@ no rule was added with it.
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
 | `ring` | constraints on polynomials over one number sort | a constraint the premises entail |
-| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, or a declared carrier |
+| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, a declared carrier, `power_set` of one of these, or `pair_set` of two |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
@@ -597,9 +601,9 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 
 The three are proved in the pin over `Ledger.nth`. `Perm_sign` is not attribution: it is a `def`
 over `Perm` — the ledger definition `std/seq/perm.ledger` writes over `Count` — `Map` and `product`,
-and `FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.2). The four
+and `FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.3). The four
 permutation laws a count under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`,
-`Perm_product` — are stated nowhere: `docs/analysis/lean-minimality.md` §2.2 names the term each one needs. An import
+`Perm_product` — are stated nowhere: `docs/analysis/lean-minimality.md` §3 names the term each one needs. An import
 emits `theorem Name: <statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the
 theorem's own type, and the audit counts it as `imported`, never as an axiom. `std/` declares no
 `axiom`.
@@ -660,7 +664,8 @@ alone, and neither names a group. `Pow_nonpos_at` states the same value at a cou
 exponent is the lesser of the two, so the lesser power divides each input's power and `Divides_Pow`
 names the multiple, and the lcm's is the greater, bounded above because the lcm divides every common
 multiple. `Exponent_formula` in `std/int/factorization.ledger` is the finite-support reading of
-`n = 2^v2 * 3^v3 * ...`, and it stays pinned.
+`n = 2^v2 * 3^v3 * ...`, and it is a ledger proof: `Count_map_val` and `Count_map_transfer` are the
+count law under a product, and `Existence_positive` returns a witness whose entries are positive.
 
 #### Group powers
 
@@ -1104,6 +1109,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a declaration depending on a refused one | `<name> depends on a declaration that refers to itself` |
 | a statement mentioning a name out of scope | `<name> is not in scope` |
 | a well-sortedness failure | `<sort> is not <sort>` |
+| a `pair_set` whose operand is not a set | ``pair_set takes a set of first components, and `1` is Int``; ``pair_set takes a set of second components, and `1` is Int`` |
+| a sort binding that would make `?n` its own part | `<variable> occurs in <sort>, and no binding makes a sort its own part` |
 | a `cons` whose head and tail disagree on the element sort | `cons takes a tail of sequence Rat, and its tail is Seq<Real>` |
 | a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |

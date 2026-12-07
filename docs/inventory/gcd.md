@@ -1,9 +1,9 @@
 # Inventory: the gcd is an integer linear combination
 
-`lib/int/gcd.ledger` proves Bézout from the well-ordering principle: the least positive combination
+`std/int/gcd.ledger` proves Bézout from the well-ordering principle: the least positive combination
 `m*a + n*b` is a common divisor of `a` and `b`, and every common divisor divides it. No primitive is
 added; the polynomial steps are `ring`'s and the integrality steps are `arith`'s, as in
-`lib/int/division.ledger`. `check` replays one file and a library file reaches no other file's
+`std/int/division.ledger`. `check` replays one file and a library file reaches no other file's
 lemma, so this file restates division with remainder as `A_least_remainder(d, x)` and cites it at
 each dividend.
 
@@ -32,14 +32,14 @@ each dividend.
 
 | id | item | expected files | cluster |
 | --- | --- | --- | --- |
-| G1 | `lib/int/gcd.ledger`: `Divides`, `Combinations`, `Is_gcd`, the least-combination argument, the two divisibility halves, the universal property, and the zero-zero branch | `lib/int/gcd.ledger` new, `crates/cli/tests/machinery.rs`, `README.md`, `docs/shape.md` | library |
+| G1 | `std/int/gcd.ledger`: `Divides`, `Combinations`, `Is_gcd`, the least-combination argument, the two divisibility halves, the universal property, and the zero-zero branch | `std/int/gcd.ledger` new, `crates/cli/tests/machinery.rs`, `README.md`, `docs/shape.md` | library |
 
 No item touches the kernel, the parser, the registry or the design's tables: the rule list and the
 primitive list do not move.
 
 ## G1, the proof
 
-`lib/int/gcd.ledger` holds, in this order:
+`std/int/gcd.ledger` holds, in this order:
 
 - `def Divides(a, b) = some k in Z: b = a * k`.
 - `def Combinations(a, b) = {k in Z: 0 < k && some m in Z: some n in Z: k = m * a + n * b}` — the
@@ -62,7 +62,7 @@ primitive list do not move.
   `!(0 < k)` into `k < 0 || k = 0`, the first branch contradicting `0 < k || 0 = k`.
 - `lemma A_least_remainder(d, x)`, `given 1: 0 < d`, `prove: some q in Z: some r in Z: (0 < r ||
   0 = r) && r < d && x = d * q + r`: division with remainder restated here, because no library file
-  cites another's lemma; the argument is the one `lib/int/division.ledger` writes.
+  cites another's lemma; the argument is the one `std/int/division.ledger` writes.
 - `lemma Least_combination_divides(a, b, d, m, n)`, `given 1: 0 < d`, `given 2: d = m * a + n * b`,
   `given 3: all j in Combinations(a, b): d < j || d = j`, `prove: Divides(d, a) && Divides(d, b)`:
   cite `A_least_remainder` at `x = a` and at `x = b`; each time
@@ -94,20 +94,17 @@ primitive list do not move.
 - Uniqueness of the nonnegative representative: it is `Is_gcd` plus `Divides` twice, a second item.
 - The Euclidean algorithm: an algorithm, not a theorem of the language; the proof above is
   non-effective by construction, as `well_ordering` is an axiom.
-- `lib/int/division.ledger` gains no lemma: the remainder identity it would share is already there
+- `std/int/division.ledger` gains no lemma: the remainder identity it would share is already there
   as the theorem it states.
 
 ## Status
 
-- G1 landed: `lib/int/gcd.ledger`, twelve declarations, `12 checked, 0 refused`;
+- G1 landed: `std/int/gcd.ledger`, fifteen declarations and one `example`, `16 checked, 0 refused`;
   `Gcd_is_a_combination` stands on `arith, ring, well_ordering` and carries no `given`.
-- Found in review and fixed: the division argument was inlined twice in `Least_combination_divides`
-  and is now `A_least_remainder`, cited at each dividend; a missing separator between declarations;
-  `docs/shape.md` §4 said the restatement twice.
-- Routed, not this train: a library file cannot cite another library file, because `check` replays
-  one file, so `A_least_remainder` is a second copy of a theorem `lib/int/division.ledger` proves.
-  A file-to-file citation is the mechanism that would remove it.
-- Routed, not this train: `ast::Rule::ALL` orders `or_elim` before `AllIntro` while §2.4 lists it
+- `A_least_remainder` restates division with remainder: a library file cannot cite another library
+  file, because `check` replays one file, so the lemma is a second copy of a theorem
+  `std/int/division.ledger` proves. A file-to-file citation is the mechanism that would remove it.
+- `ast::Rule::ALL` orders `or_elim` before `AllIntro` while §2.4 lists it
   after `some_elim`, though `ALL` says it is the documentation's order.
-- `Divides`' binder was renamed `c` to `k` when `std/int/euclid.ledger` needed `Is_gcd`'s universal;
+- `Divides`' binder is `k`, which `std/int/euclid.ledger`'s `Is_gcd` universal reads;
   the two Bézout corollaries and Euclid's lemma are in `docs/inventory/euclid.md`.

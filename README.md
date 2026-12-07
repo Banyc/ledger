@@ -17,6 +17,10 @@ A small trusted base, and a large library built on top of it.
   proof shortcut.
 - **What is trusted without proof is printed**, not hidden: `ledger primitives` lists five, each a
   decision procedure or an axiom, with the sorts it reads.
+- **Two statements are attributed, not proved**: `Card_partition` and `Card_subsets` in
+  `std/set/cardinality.ledger` carry `source: lean:` and the release gate has Lean check them. No
+  `from:` name is trusted anywhere in `std/`: every other declaration is a ledger definition or a
+  ledger proof.
 - **881 declarations** in `std/` are proved from those rules: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,
   permutations, RSA.

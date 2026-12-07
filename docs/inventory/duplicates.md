@@ -5,9 +5,8 @@ file scope of the change that met it. One authority per pin
 means a second declaration of one statement is a defect even when the two agree,
 because a change to either leaves the other stale.
 
-Measured on `main` at `f2a8baf5`, the declaration sites re-read at the tip of the
-power-add move. That move leaves `Pow_add_univ*` in `std/int/valuation.ledger`
-and `Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` no longer in `rsa`.
+Measured on `main`: `Pow_add_univ*` is in `std/int/valuation.ledger` and
+`Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` is not in `rsa`.
 
 ## Duplicate authorities
 
@@ -16,14 +15,14 @@ and `Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` no longer in `rsa`.
 | `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
 | `lemma One_mul` | `std/int/factorization.ledger:189` (`a = 1 * a`), `std/int/valuation.ledger:212` (`1 * x = x`) | open |
 | `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
-| `lemma Product_zero` | `std/int/order.ledger:381` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
+| `lemma Product_zero` | `std/int/order.ledger:406` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
 
 `Nonneg` is one statement written twice identically and once with another bound
 name. Three files import whichever copy their `use` names, so a change to one
 home leaves the other two proving a different set.
 
 Merging them is blocked by a def-unfold defect, not by the merge itself.
-`std/int/order.ledger:168` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
+`std/int/order.ledger:193` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
 so an imported `Nonneg` sits inside a def body. Once `division.ledger` imports
 `induction.ledger`'s copy instead of declaring its own, `order.ledger` refuses at
 `Product_nonneg`:

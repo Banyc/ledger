@@ -26,8 +26,8 @@ Plan: `docs/plan/finite-group.md`.
 - `std/int/fermat.ledger`: 43 checked.
 - `std/int/rsa.ledger`: 23 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
-- The pins are the 4 of `docs/analysis/lean-minimality.md` §2.2: `Card_partition`,
-  `Card_subsets`, `FTA_uniqueness` and `Exponent_formula`.
+- The pins are the 2 of `docs/analysis/lean-minimality.md` §0: `Card_partition` and
+  `Card_subsets`, both in `std/set/cardinality.ledger`, and no `from:` name is left.
   `Length_nonneg_set`, `PowG_*`, `PowSeq_*`, `Pow_zero`, `Pow_succ`, `Card_append`,
   `Card_of_unique`, `Pigeonhole`, `Distinct_bound`, `Image_length`, `Image_nth`,
   `Classes_card_of`, `Gcd_exponents` and `Lcm_exponents` are ledger proofs.

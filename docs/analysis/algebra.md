@@ -33,7 +33,7 @@ file records which of its statements have a checked ledger proof, and which do n
 | classes are equal or disjoint | `Classes_disjoint_or_equal` |
 | exactly `n` classes, read as the indexed map | `Classes_are_indexed_by_range` |
 | FTA existence | `std/int/factorization.ledger`, `FTA_existence` |
-| FTA uniqueness for all signs | `Test.Seq.FTA_uniqueness` via `source: lean:Test.Seq.FTA_uniqueness`; `Perm_sign` is absolute-value multiset equality plus product |
+| FTA uniqueness for all signs | `std/int/factorization.ledger`, `FTA_uniqueness`; `Perm_sign` is absolute-value multiset equality plus product, a `def` |
 | a literal cardinality, read as `Card(S, A, n)` | `std/set/cardinality.ledger`, `Card_classes`: `Card(Seq (Set Int), Classes(n), n)` for `0 < n` |
 | classes cover the set, overlap implies equal, the quotient is a partition | `std/set/relation.ledger`, `Quotient_covers`, `Quotient_overlap`, `Quotient_is_partition` |
 | a function as a functional relation, and an index map as a bijection | `std/set/function.ledger`, `Functional_on_exists`, `Functional_on_unique`, `Class_index_bijection` |
