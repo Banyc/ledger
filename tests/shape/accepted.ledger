@@ -506,3 +506,24 @@ lemma A_narrower_arm_reads_at_the_wider_one(a : Int, xs : Seq Int, k : Int):
   prove: cond(0 < a, nth(xs, k), 1/2) = nth(xs, k)
   proof:
     2. cond(0 < a, nth(xs, k), 1/2) = nth(xs, k) by cond_pos(1)
+
+# The product sort: a pair is in the pair set exactly when each component is in its own set, and a
+# member of a pair set is the pair of two members. `z_in` reaches the constant the product's sort
+# names, `pair_set(Z, Rat)`, by the arm every sort constant takes.
+lemma Into_a_pair_set(A, B, a, b):
+  given 1: a in A
+  given 2: b in B
+  prove: pair(a, b) in pair_set(A, B)
+  proof:
+    3. pair(a, b) in pair_set(A, B) by pair_in(1, 2)
+
+lemma Out_of_a_pair_set(A, B, p):
+  given 1: p in pair_set(A, B)
+  prove: some x in A: some y in B: p = pair(x, y)
+  proof:
+    2. some x in A: some y in B: p = pair(x, y) by pair_out(1)
+
+lemma A_pair_is_in_the_product_of_the_number_sets(p : Int * Rat):
+  prove: p in pair_set(Z, Rat)
+  proof:
+    1. p in pair_set(Z, Rat) by z_in

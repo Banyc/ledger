@@ -50,6 +50,21 @@ pub(super) fn s_union_out(held: &str) -> Vec<String> {
     vec![format!("exact Set.mem_sUnion.mp {held}")]
 }
 
+/// A pair is in the pair set its two components belong to: `Set.mk_mem_prod` takes the two
+/// membership premises.
+pub(super) fn pair_in(first: &str, second: &str) -> Vec<String> {
+    vec![format!("exact Set.mk_mem_prod {first} {second}")]
+}
+
+/// A member of a pair set is the pair of its two components: `Set.mem_prod` reads the two
+/// memberships off the membership, and the pair Lean builds from the projections is the element.
+pub(super) fn pair_out(element: &str, held: &str) -> Vec<String> {
+    vec![format!(
+        "exact ⟨({element}).1, (Set.mem_prod.mp {held}).1, ({element}).2, \
+         (Set.mem_prod.mp {held}).2, rfl⟩"
+    )]
+}
+
 pub(super) fn z_in() -> Vec<String> {
     vec!["exact Set.mem_univ _".to_owned()]
 }

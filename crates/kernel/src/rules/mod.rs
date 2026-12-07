@@ -165,6 +165,8 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::UnionOut => sets::union_out(facts, statement),
         Rule::SUnionIn => sets::s_union_in(facts, statement),
         Rule::SUnionOut => sets::s_union_out(facts, statement),
+        Rule::PairIn => sets::pair_in(facts, statement),
+        Rule::PairOut => sets::pair_out(facts, statement),
         Rule::EmptyElim => sets::empty_elim(facts, statement),
         Rule::ZIn => sets::z_in(facts, statement),
         Rule::Arith => arithmetic::arith(facts, statement),

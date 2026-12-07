@@ -188,6 +188,74 @@ pub fn power_set_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     )
 }
 
+/// `a in A` and `b in B` yield `pair(a, b) in pair_set(A, B)`: a pair is in the set of pairs exactly
+/// when each component is in its own set.
+pub fn pair_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let Formula::Atom(Atom::In(pair, set)) = statement else {
+        return Err("pair_in concludes `pair(a, b) in pair_set(A, B)`".to_owned());
+    };
+    let Term::Pair(first, second) = pair else {
+        return Err(format!("pair_in needs a pair, not `{pair}`"));
+    };
+    let Term::PairSet(left, right) = set else {
+        return Err(format!("pair_in needs a pair set, not `{set}`"));
+    };
+    same(
+        facts,
+        &Formula::Atom(Atom::In(first.as_ref().clone(), left.as_ref().clone())),
+        facts.reference(0)?,
+        "the first component is in the first set",
+    )?;
+    same(
+        facts,
+        &Formula::Atom(Atom::In(second.as_ref().clone(), right.as_ref().clone())),
+        facts.reference(1)?,
+        "the second component is in the second set",
+    )
+}
+
+/// The reading of a pair set: a member is the pair of two members. It is one statement whichever
+/// direction reads it, so the two rules share the one spelling of the law.
+fn pair_holds(element: &Term, left: &Term, right: &Term) -> Formula {
+    let mut fresh = Fresh::default();
+    let first = fresh.next("a");
+    let second = fresh.next("b");
+    let pair = Term::Pair(
+        Term::Var(first.clone()).boxed(),
+        Term::Var(second.clone()).boxed(),
+    );
+    Formula::Some(Bind {
+        var: first,
+        set: left.clone(),
+        body: Formula::Some(Bind {
+            var: second,
+            set: right.clone(),
+            body: Formula::Atom(Atom::Eq(element.clone(), pair)).boxed(),
+        })
+        .boxed(),
+    })
+}
+
+/// `t in pair_set(A, B)` yields `some a in A: some b in B: t = pair(a, b)`: a member of a pair set is
+/// a pair of its two members.
+pub fn pair_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let fact = facts.reference(0)?;
+    let Formula::Atom(Atom::In(element, set)) = fact else {
+        return Err(format!(
+            "pair_out needs `t in pair_set(A, B)`, not `{fact}`"
+        ));
+    };
+    let Term::PairSet(left, right) = set else {
+        return Err(format!("pair_out needs a pair set, not `{set}`"));
+    };
+    same(
+        facts,
+        &pair_holds(element, left, right),
+        statement,
+        "the pair its two components form",
+    )
+}
+
 /// Nothing is an element of `{}`.
 pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let fact = facts.reference(0)?;
@@ -432,6 +500,121 @@ mod tests {
                 proves(rule, std::slice::from_ref(&premise), &statement).is_err(),
                 "{rule} concluded `{statement}` from `{premise}`"
             );
+        }
+    }
+
+    /// `pair_in` reads the two memberships the statement's pair names, and `pair_out` reads the two
+    /// sets the cited pair set names: the pair is one statement either direction, so a step whose
+    /// components or sets are other ones is no reading of the rule's.
+    #[test]
+    fn the_pair_rules_read_the_pair_and_the_two_sets_it_names() {
+        let a = var("a");
+        let b = var("b");
+        let pair = |left: Term, right: Term| Term::Pair(left.boxed(), right.boxed());
+        let sets = |left: Term, right: Term| Term::PairSet(left.boxed(), right.boxed());
+        let into = member(pair(a.clone(), b.clone()), sets(var("A"), var("B")));
+        assert!(
+            proves(
+                Rule::PairIn,
+                &[member(a.clone(), var("A")), member(b.clone(), var("B"))],
+                &into
+            )
+            .is_ok(),
+            "pair_in refused `pair(a, b) in pair_set(A, B)`"
+        );
+        let out = Formula::Some(Bind {
+            var: "x".to_owned(),
+            set: var("A"),
+            body: Formula::Some(Bind {
+                var: "y".to_owned(),
+                set: var("B"),
+                body: Formula::Atom(Atom::Eq(var("p"), pair(var("x"), var("y")))).boxed(),
+            })
+            .boxed(),
+        });
+        assert!(
+            proves(
+                Rule::PairOut,
+                &[member(var("p"), sets(var("A"), var("B")))],
+                &out
+            )
+            .is_ok(),
+            "pair_out refused `some x in A: some y in B: p = pair(x, y)`"
+        );
+        for (rule, premises, statement) in [
+            (
+                Rule::PairIn,
+                vec![member(a.clone(), var("A")), member(b.clone(), var("A"))],
+                into.clone(),
+            ),
+            (
+                Rule::PairIn,
+                vec![member(var("c"), var("A")), member(b.clone(), var("B"))],
+                into.clone(),
+            ),
+            (
+                Rule::PairIn,
+                vec![member(a.clone(), var("A")), member(b.clone(), var("B"))],
+                member(pair(a.clone(), b.clone()), sets(var("A"), var("C"))),
+            ),
+            (
+                Rule::PairOut,
+                vec![member(var("p"), sets(var("A"), var("C")))],
+                out.clone(),
+            ),
+            (
+                Rule::PairOut,
+                vec![member(var("q"), sets(var("A"), var("B")))],
+                out.clone(),
+            ),
+            (
+                Rule::PairOut,
+                vec![member(var("p"), sets(var("A"), var("B")))],
+                Formula::Some(Bind {
+                    var: "x".to_owned(),
+                    set: var("A"),
+                    body: Formula::Some(Bind {
+                        var: "y".to_owned(),
+                        set: var("B"),
+                        body: Formula::Atom(Atom::Eq(var("p"), pair(var("y"), var("x")))).boxed(),
+                    })
+                    .boxed(),
+                }),
+            ),
+        ] {
+            let refused = proves(rule, &premises, &statement);
+            assert!(refused.is_err(), "{rule} concluded `{statement}`");
+        }
+    }
+
+    /// `z_in` reaches a product's constant the way it reaches every other one, `pair_set(Z, Rat)`
+    /// for a term of sort `Int * Rat`, and not an arbitrary `pair_set(D, C)`: a subset is
+    /// `pair_in`'s and `pair_out`'s.
+    #[test]
+    fn z_in_reaches_a_products_constant_and_no_other_pair_set() {
+        for sort in [
+            SortName::Product(Box::new(SortName::Int), Box::new(SortName::Rat)),
+            SortName::Product(
+                Box::new(SortName::Int),
+                Box::new(SortName::Product(
+                    Box::new(SortName::Rat),
+                    Box::new(SortName::Real),
+                )),
+            ),
+        ] {
+            let constant = ast::sort::constant(&sort);
+            assert!(
+                holds(constant.clone()).is_ok(),
+                "z_in refused `a in {constant}`"
+            );
+        }
+        for (left, right) in [
+            (Term::Var("D".to_owned()), Term::Rats),
+            (Term::Ints, Term::Var("C".to_owned())),
+            (Term::Empty, Term::Rats),
+        ] {
+            let set = Term::PairSet(left.boxed(), right.boxed());
+            assert!(holds(set.clone()).is_err(), "z_in concluded `a in {set}`");
         }
     }
 

@@ -1151,6 +1151,17 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::s_union_out(&held))
             }
+            Rule::PairIn => {
+                let first = self.name(refs, 0)?;
+                let second = self.name(refs, 1)?;
+                lines_at(depth, &sets::pair_in(&first, &second))
+            }
+            Rule::PairOut => {
+                let held = self.name(refs, 0)?;
+                let membership = self.membership(refs, 0)?;
+                let element = self.membership_term(membership)?;
+                lines_at(depth, &sets::pair_out(&element, &held))
+            }
             Rule::EmptyElim => {
                 let fact = self.name(refs, 0)?;
                 let membership = self.membership(refs, 0)?;

@@ -1,0 +1,8 @@
+# `pair_out` reads the pair in the order the pair set carries it: `p` is the pair of an `A` first
+# and a `B` second, and the step names the two the other way round.
+
+lemma The_pair_keeps_the_order_of_the_two_sets(A, B, p):
+  given 1: p in pair_set(A, B)
+  prove: some y in A: some x in B: p = pair(x, y)
+  proof:
+    2. some y in A: some x in B: p = pair(x, y) by pair_out(1)

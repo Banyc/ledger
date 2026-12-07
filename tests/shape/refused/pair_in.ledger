@@ -1,0 +1,9 @@
+# `pair_in` reads the set each component's membership names: the second component of
+# `pair(a, b)` is `b`, and the membership the step cites puts `b` in `B`, not in `A`.
+
+lemma The_second_component_sits_in_the_second_set(A, B, a, b):
+  given 1: a in A
+  given 2: b in B
+  prove: pair(a, b) in pair_set(A, A)
+  proof:
+    3. pair(a, b) in pair_set(A, A) by pair_in(1, 2)
