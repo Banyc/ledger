@@ -24,7 +24,34 @@ use crate::int::valuation::Valuation;
 use crate::int::valuation::Count;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
 use crate::int::absolute::Nat_abs;
+use crate::int::absolute::Nat_abs_nonneg;
+use crate::int::absolute::Nat_abs_of_nonneg;
+use crate::int::valuation::Pow_add;
+use crate::int::valuation::Divides_Pow;
+use crate::int::gcd::Divides_trans;
+use crate::set::cardinality::Card_of_unique;
+use crate::int::valuation::Pow_succ_mul;
+use crate::int::valuation::Pow_succ_divides;
+use crate::int::valuation::Divides_cancel_left;
+use crate::int::valuation::Pow_succ_at;
+use crate::int::valuation::Pow_zero_at;
+use crate::int::valuation::Pow_nonpos_at;
+use crate::int::valuation::Pow_exp;
+use crate::int::order::Nonneg_add;
+use crate::int::order::Product_zero;
+use crate::int::ring::Mul_cong_left;
+use crate::int::ring::Mul_cong_right;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Lt_or_not;
+use crate::int::order::Lt_succ;
+use crate::int::induction::Induction;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::algebra::ring_basic::Eq_trans;
 
 # Every factor of `xs` is irreducible, and every factor is positive. `Factorable(n, xs)` says the
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
@@ -1401,3 +1428,1072 @@ lemma Exponent_formula:
         all e in Z: Valuation(p, n, e) =>
           Count(xs, p, e) && all e2 in Z: Count(xs, p, e2) => e2 = e
   source: lean:Test.Seq.Exponent_formula
+
+
+
+# An oracle reads the integers a number sort holds and refuses a sequence, so a `length`, a `product`
+# or a `nth` reaches an integer law only as a lemma's argument: each law below is stated over names,
+# and a caller substitutes the term it has. They are the arithmetic the count law's index sets need.
+lemma Add_cong_left(a : Int, b : Int, c : Int):
+  given 1: a = b
+  prove: c + a = c + b
+  proof:
+    2. c + a = c + b by ring(1)
+
+lemma Zero_add(a : Int):
+  prove: 0 + a = a
+  proof:
+    1. 0 + a = a by ring
+
+lemma Pos_plus_one(a : Int):
+  given 1: 0 < a || 0 = a
+  prove: 0 < a + 1
+  proof:
+    2. 0 < a + 1 by arith(1)
+
+lemma Lt_plus_one(a : Int, b : Int):
+  given 1: a < b
+  prove: a + 1 < 1 + b
+  proof:
+    2. a + 1 < 1 + b by ring(1)
+
+lemma Succ_cancel(a : Int, b : Int):
+  given 1: a + 1 = b + 1
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+# The index set `p` is counted at in a sequence's absolute values, and the same set one entry further
+# along: `Abs_set` is the count the pin's `Count(Map(xs), p, c)` unfolds to, and the two below add a
+# head, with and without the head's own value in it.
+def Abs_set(xs : Seq Int, p : Int) = {j in Range(length(Map(xs))): nth(Map(xs), j) = p}
+
+def Full_set(xs : Seq Int, a : Int, p : Int) = {j in Range(length(Map(cons(a, xs)))): nth(Map(cons(a, xs)), j) = p}
+
+def Shift_set(xs : Seq Int, a : Int, p : Int) = {j in Range(length(Map(cons(a, xs)))): 0 < j && nth(Map(cons(a, xs)), j) = p}
+
+# A count grows by one when an entry outside the set is consed onto the sequence: the enumeration is
+# the new entry at index zero and the old enumeration shifted, so the four conjuncts are the shift's
+# own. Nothing here reads an integer: the set is the caller's.
+lemma Card_front(x : Int, ys : Seq Int, A : Set Int, n : Int):
+  given 1: Card_of(A, ys, n)
+  given 2: !(x in A)
+  prove: Card_of({y in Z: y = x || y in A}, cons(x, ys), 1 + n)
+  proof:
+    3. length(ys) = n by Card_length(1, A = A, xs = ys, n = n)
+    4. 1 + length(ys) = 1 + n by Add_cong_left(a = length(ys), b = n, c = 1, 3)
+    5. length(cons(x, ys)) = 1 + n by hypothesis(4)
+    6. all k in Range(1 + n): nth(cons(x, ys), k) in {y in Z: y = x || y in A} by all_intro
+      7. k in Range(1 + n) by intro
+      8. k in Z && ((0 < k || 0 = k) && k < 1 + n) by comprehend_out(7)
+      9. (0 < k || 0 = k) && k < 1 + n by and_elim_r(8)
+      10. 0 < k || 0 = k by and_elim_l(9)
+      11. nth(cons(x, ys), k) in {y in Z: y = x || y in A} by or_elim(10)
+        12. 0 < k by suppose(10)
+        13. k - 1 in Range(n) by Range_pred(7, 12, n = n, k = k)
+        14. k - 1 in Range(length(ys)) by eq_subst(3, 13)
+        15. nth(cons(x, ys), k - 1 + 1) = nth(ys, k - 1) by nth_cons_succ(14)
+        16. k - 1 + 1 = k by ring
+        17. nth(cons(x, ys), k) = nth(ys, k - 1) by eq_subst(16, 15)
+        18. nth(ys, k - 1) in A by Card_in(1, 13, A = A, xs = ys, n = n, k = k - 1)
+        19. nth(cons(x, ys), k) in A by eq_subst(17, 18)
+        20. nth(cons(x, ys), k) = x || nth(cons(x, ys), k) in A by or_intro_r(19)
+        21. nth(cons(x, ys), k) in Z by z_in
+        22. nth(cons(x, ys), k) in {y in Z: y = x || y in A} by comprehend_in(21, 20)
+        end
+        23. 0 = k by suppose(10)
+        24. nth(cons(x, ys), k) = x by nth_cons_zero(23)
+        25. nth(cons(x, ys), k) = x || nth(cons(x, ys), k) in A by or_intro_l(24)
+        26. nth(cons(x, ys), k) in Z by z_in
+        27. nth(cons(x, ys), k) in {y in Z: y = x || y in A} by comprehend_in(26, 25)
+        end
+      end
+    28. all z in {y in Z: y = x || y in A}: some k in Range(1 + n): nth(cons(x, ys), k) = z by all_intro
+      29. z in {y in Z: y = x || y in A} by intro
+      30. z in Z && (z = x || z in A) by comprehend_out(29)
+      31. z = x || z in A by and_elim_r(30)
+      32. some k in Range(1 + n): nth(cons(x, ys), k) = z by or_elim(31)
+        33. z = x by suppose(31)
+        34. 0 in Range(1 + length(ys)) by Zero_in_range_succ(xs = ys)
+        35. 0 in Range(1 + n) by eq_subst(3, 34)
+        36. 0 = 0 by eq_refl
+        37. nth(cons(x, ys), 0) = x by eq_refl
+        38. z in Z by and_elim_l(30)
+        39. x = z by Eq_symm(A = Z, a = z, b = x, 38, 33)
+        40. nth(cons(x, ys), 0) = z by Eq_trans(a = nth(cons(x, ys), 0), b = x, c = z, 37, 39)
+        41. some k in Range(1 + n): nth(cons(x, ys), k) = z by some_intro(35, 40) [0]
+        end
+        42. z in A by suppose(31)
+        43. some k in Range(n): nth(ys, k) = z by Card_covers(1, 42, A = A, xs = ys, n = n, x = z)
+        44. some k in Range(1 + n): nth(cons(x, ys), k) = z by some_elim(43)
+          45. k in Range(n) && nth(ys, k) = z by witness(43)
+          46. k in Range(n) by and_elim_l(45)
+          47. nth(ys, k) = z by and_elim_r(45)
+          48. k in Range(length(ys)) by eq_subst(3, 46)
+          49. k + 1 in Range(1 + length(ys)) by Range_step(48, n = length(ys), k = k)
+          50. k + 1 in Range(1 + n) by eq_subst(3, 49)
+          51. nth(cons(x, ys), k + 1) = nth(ys, k) by nth_cons_succ(48)
+          52. nth(cons(x, ys), k + 1) = z by eq_subst(51, 47)
+          53. some k in Range(1 + n): nth(cons(x, ys), k) = z by some_intro(50, 52) [k + 1]
+          end
+        end
+      end
+    54. all k in Range(1 + n): all j in Range(1 + n): nth(cons(x, ys), k) = nth(cons(x, ys), j) => k = j by all_intro
+      55. k in Range(1 + n) by intro
+      56. all j in Range(1 + n): nth(cons(x, ys), k) = nth(cons(x, ys), j) => k = j by all_intro
+        57. j in Range(1 + n) by intro
+        58. nth(cons(x, ys), k) = nth(cons(x, ys), j) => k = j by imply_intro
+          59. nth(cons(x, ys), k) = nth(cons(x, ys), j) by suppose
+          60. j in Z && ((0 < j || 0 = j) && j < 1 + n) by comprehend_out(57)
+          61. (0 < j || 0 = j) && j < 1 + n by and_elim_r(60)
+          62. 0 < j || 0 = j by and_elim_l(61)
+          63. k in Z && ((0 < k || 0 = k) && k < 1 + n) by comprehend_out(55)
+          64. (0 < k || 0 = k) && k < 1 + n by and_elim_r(63)
+          65. 0 < k || 0 = k by and_elim_l(64)
+          66. k = j by or_elim(65)
+            67. 0 < k by suppose(65)
+            68. k - 1 in Range(n) by Range_pred(55, 67, n = n, k = k)
+            69. k - 1 in Range(length(ys)) by eq_subst(3, 68)
+            70. nth(cons(x, ys), k - 1 + 1) = nth(ys, k - 1) by nth_cons_succ(69)
+            71. k - 1 + 1 = k by ring
+            72. nth(cons(x, ys), k) = nth(ys, k - 1) by eq_subst(71, 70)
+            73. nth(ys, k - 1) in A by Card_in(1, 68, A = A, xs = ys, n = n, k = k - 1)
+            74. k = j by or_elim(62)
+              75. 0 < j by suppose(62)
+              76. j - 1 in Range(n) by Range_pred(57, 75, n = n, k = j)
+              77. j - 1 in Range(length(ys)) by eq_subst(3, 76)
+              78. nth(cons(x, ys), j - 1 + 1) = nth(ys, j - 1) by nth_cons_succ(77)
+              79. j - 1 + 1 = j by ring
+              80. nth(cons(x, ys), j) = nth(ys, j - 1) by eq_subst(79, 78)
+              81. nth(cons(x, ys), j) = nth(ys, k - 1) by eq_subst(59, 72)
+              82. nth(ys, j - 1) = nth(ys, k - 1) by eq_subst(80, 81)
+              83. j - 1 = k - 1 by Card_distinct(1, 76, 68, 82, A = A, xs = ys, n = n, k = j - 1, j = k - 1)
+              84. k = j by ring(83)
+              end
+              85. 0 = j by suppose(62)
+              86. nth(cons(x, ys), j) = x by nth_cons_zero(85)
+              87. nth(cons(x, ys), j) = nth(ys, k - 1) by eq_subst(59, 72)
+              88. x = nth(ys, k - 1) by eq_subst(86, 87)
+              89. x in A by eq_subst(88, 73)
+              90. false by not_elim(89, 2)
+              91. k = j by ex_falso(90)
+              end
+            end
+            92. 0 = k by suppose(65)
+            93. nth(cons(x, ys), k) = x by nth_cons_zero(92)
+            94. k = j by or_elim(62)
+              95. 0 < j by suppose(62)
+              96. j - 1 in Range(n) by Range_pred(57, 95, n = n, k = j)
+              97. j - 1 in Range(length(ys)) by eq_subst(3, 96)
+              98. nth(cons(x, ys), j - 1 + 1) = nth(ys, j - 1) by nth_cons_succ(97)
+              99. j - 1 + 1 = j by ring
+              100. nth(cons(x, ys), j) = nth(ys, j - 1) by eq_subst(99, 98)
+              101. x = nth(cons(x, ys), j) by eq_subst(93, 59)
+              102. x = nth(ys, j - 1) by eq_subst(100, 101)
+              103. nth(ys, j - 1) in A by Card_in(1, 96, A = A, xs = ys, n = n, k = j - 1)
+              104. x in A by eq_subst(102, 103)
+              105. false by not_elim(104, 2)
+              106. k = j by ex_falso(105)
+              end
+              107. 0 = j by suppose(62)
+              108. k = j by ring(92, 107)
+              end
+            end
+          end
+        end
+      end
+    109. (length(cons(x, ys)) = 1 + n) && (all k in Range(1 + n): nth(cons(x, ys), k) in {y in Z: y = x || y in A}) by and_intro(5, 6)
+    110. ((length(cons(x, ys)) = 1 + n) && (all k in Range(1 + n): nth(cons(x, ys), k) in {y in Z: y = x || y in A})) && (all z in {y in Z: y = x || y in A}: some k in Range(1 + n): nth(cons(x, ys), k) = z) by and_intro(109, 28)
+    111. (((length(cons(x, ys)) = 1 + n) && (all k in Range(1 + n): nth(cons(x, ys), k) in {y in Z: y = x || y in A})) && (all z in {y in Z: y = x || y in A}: some k in Range(1 + n): nth(cons(x, ys), k) = z)) && (all k in Range(1 + n): all j in Range(1 + n): nth(cons(x, ys), k) = nth(cons(x, ys), j) => k = j) by and_intro(110, 54)
+    112. Card_of({y in Z: y = x || y in A}, cons(x, ys), 1 + n) by hypothesis(111)
+
+# The tail's index set, counted at the tail's witness, is the shifted index set one entry along: the
+# enumeration is the tail's own enumeration with one added to each entry, so the four conjuncts are
+# `of_fn`'s two laws read at the shift. Nothing here reads an integer except through the laws above:
+# the shift of a counted index is the arithmetic an oracle refuses over a sequence.
+lemma Shift_core(xs : Seq Int, a : Int, w : Seq Int, p : Int, c : Int):
+  given 1: Card_of(Abs_set(xs, p), w, c)
+  prove: Card_of(Shift_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c)
+  proof:
+    2. (length(w) = c && (all k in Range(c): nth(w, k) in Abs_set(xs, p))) && (all x in Abs_set(xs, p): some k in Range(c): nth(w, k) = x) by and_elim_l(1)
+    3. length(w) = c && (all k in Range(c): nth(w, k) in Abs_set(xs, p)) by and_elim_l(2)
+    4. length(w) = c by and_elim_l(3)
+    5. all k in Range(c): nth(w, k) in Abs_set(xs, p) by and_elim_r(3)
+    6. all x in Abs_set(xs, p): some k in Range(c): nth(w, k) = x by and_elim_r(2)
+    7. all k in Range(c): all j in Range(c): nth(w, k) = nth(w, j) => k = j by and_elim_r(1)
+    8. length(w) in Nonneg by Length_nonneg(xs = w)
+    9. length(w) in Z && (0 < length(w) || 0 = length(w)) by comprehend_out(8)
+    10. 0 < length(w) || 0 = length(w) by and_elim_r(9)
+    11. length(w) in Z by and_elim_l(9)
+    12. c in Nonneg by eq_subst(4, 8)
+    13. c in Z && (0 < c || 0 = c) by comprehend_out(12)
+    14. 0 < c || 0 = c by and_elim_r(13)
+    15. length(of_fn(c, q, nth(w, q) + 1)) = c by of_fn_length(14)
+    16. all u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) in Shift_set(xs, a, p) by all_intro
+      17. u in Range(c) by intro
+      18. nth(of_fn(c, q, nth(w, q) + 1), u) = nth(w, u) + 1 by of_fn_nth(17)
+      19. u in Z && ((0 < u || 0 = u) && u < c) by comprehend_out(17)
+      20. (0 < u || 0 = u) && u < c by and_elim_r(19)
+      21. u < c by and_elim_r(20)
+      22. u < length(w) by eq_subst(4, 21)
+      23. 0 < u || 0 = u by and_elim_l(20)
+      24. u in Z by and_elim_l(19)
+      25. (0 < u || 0 = u) && u < length(w) by and_intro(23, 22)
+      26. u in Range(length(w)) by comprehend_in(24, 25)
+      27. nth(w, u) in Abs_set(xs, p) by all_elim(5, 17) [u]
+      28. nth(w, u) in Range(length(Map(xs))) && nth(Map(xs), nth(w, u)) = p by comprehend_out(27)
+      29. nth(w, u) in Range(length(Map(xs))) by and_elim_l(28)
+      30. nth(Map(xs), nth(w, u)) = p by and_elim_r(28)
+      31. nth(w, u) in Z && ((0 < nth(w, u) || 0 = nth(w, u)) && nth(w, u) < length(Map(xs))) by comprehend_out(29)
+      32. (0 < nth(w, u) || 0 = nth(w, u)) && nth(w, u) < length(Map(xs)) by and_elim_r(31)
+      33. 0 < nth(w, u) || 0 = nth(w, u) by and_elim_l(32)
+      34. nth(w, u) < length(Map(xs)) by and_elim_r(32)
+      35. 0 < nth(w, u) + 1 by Pos_plus_one(a = nth(w, u), 33)
+      36. length(Map(xs)) = length(xs) by Map_length(xs = xs)
+      37. nth(w, u) < length(xs) by eq_subst(36, 34)
+      38. nth(w, u) + 1 < 1 + length(xs) by Lt_plus_one(a = nth(w, u), b = length(xs), 37)
+      39. 0 < nth(w, u) + 1 || 0 = nth(w, u) + 1 by or_intro_l(35)
+      40. nth(w, u) + 1 in Z by z_in
+      41. (0 < nth(w, u) + 1 || 0 = nth(w, u) + 1) && nth(w, u) + 1 < length(cons(a, xs)) by and_intro(39, 38)
+      42. nth(w, u) + 1 in Range(length(cons(a, xs))) by comprehend_in(40, 41)
+      43. nth(Map(cons(a, xs)), nth(w, u) + 1) = Nat_abs(nth(cons(a, xs), nth(w, u) + 1)) by Map_nth(xs = nth([cons(a, xs)], 0), k = nth(w, u) + 1, 42)
+      44. (0 < nth(w, u) || 0 = nth(w, u)) && nth(w, u) < length(xs) by and_intro(33, 37)
+      45. nth(w, u) in Z by z_in
+      46. nth(w, u) in Range(length(xs)) by comprehend_in(45, 44)
+      47. nth(cons(a, xs), nth(w, u) + 1) = nth(xs, nth(w, u)) by Nth_succ_use(46, t = a, xs = xs, k = nth(w, u))
+      48. nth(Map(xs), nth(w, u)) = Nat_abs(nth(xs, nth(w, u))) by Map_nth(xs = xs, k = nth(w, u), 46)
+      49. Nat_abs(nth(xs, nth(w, u))) = p by eq_subst(48, 30)
+      50. Nat_abs(nth(cons(a, xs), nth(w, u) + 1)) = p by eq_subst(47, 49)
+      51. nth(Map(cons(a, xs)), nth(w, u) + 1) = p by eq_subst(43, 50)
+      52. 0 < nth(w, u) + 1 && nth(Map(cons(a, xs)), nth(w, u) + 1) = p by and_intro(35, 51)
+      53. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+      54. nth(w, u) + 1 in Range(length(Map(cons(a, xs)))) by eq_subst(53, 42)
+      55. nth(w, u) + 1 in Shift_set(xs, a, p) by comprehend_in(54, 52)
+      56. nth(of_fn(c, q, nth(w, q) + 1), u) in Shift_set(xs, a, p) by eq_subst(18, 55)
+      end
+    57. all y in Shift_set(xs, a, p): some u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) = y by all_intro
+      58. y in Shift_set(xs, a, p) by intro
+      59. y in Range(length(Map(cons(a, xs)))) && (0 < y && nth(Map(cons(a, xs)), y) = p) by comprehend_out(58)
+      60. y in Range(length(Map(cons(a, xs)))) by and_elim_l(59)
+      61. 0 < y && nth(Map(cons(a, xs)), y) = p by and_elim_r(59)
+      62. 0 < y by and_elim_l(61)
+      63. nth(Map(cons(a, xs)), y) = p by and_elim_r(61)
+      64. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+      65. y in Range(length(cons(a, xs))) by eq_subst(64, 60)
+      66. y - 1 in Range(length(xs)) by Range_pred(65, 62, n = length(xs), k = y)
+      67. length(Map(xs)) = length(xs) by Map_length(xs = xs)
+      68. y - 1 in Range(length(Map(xs))) by eq_subst(67, 66)
+      69. nth(Map(xs), y - 1) = Nat_abs(nth(xs, y - 1)) by Map_nth(xs = xs, k = y - 1, 66)
+      70. nth(Map(cons(a, xs)), y) = Nat_abs(nth(cons(a, xs), y)) by Map_nth(xs = nth([cons(a, xs)], 0), k = y, 65)
+      71. Nat_abs(nth(cons(a, xs), y)) = p by eq_subst(70, 63)
+      72. nth(cons(a, xs), y - 1 + 1) = nth(xs, y - 1) by Nth_succ_use(66, t = a, xs = xs, k = y - 1)
+      73. y - 1 + 1 = y by ring
+      74. nth(cons(a, xs), y) = nth(xs, y - 1) by eq_subst(73, 72)
+      75. Nat_abs(nth(xs, y - 1)) = p by eq_subst(74, 71)
+      76. nth(Map(xs), y - 1) = p by eq_subst(69, 75)
+      77. y - 1 in Range(length(Map(xs))) && nth(Map(xs), y - 1) = p by and_intro(68, 76)
+      78. y - 1 in Abs_set(xs, p) by comprehend_in(68, 76)
+      79. some u in Range(c): nth(w, u) = y - 1 by all_elim(6, 78) [y - 1]
+      80. some u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) = y by some_elim(79)
+        81. u in Range(c) && nth(w, u) = y - 1 by witness(79)
+        82. u in Range(c) by and_elim_l(81)
+        83. nth(w, u) = y - 1 by and_elim_r(81)
+        84. nth(of_fn(c, q, nth(w, q) + 1), u) = nth(w, u) + 1 by of_fn_nth(82)
+        85. y - 1 + 1 = y by ring
+        86. nth(w, u) + 1 = y by eq_subst(83, 85)
+        87. nth(of_fn(c, q, nth(w, q) + 1), u) = y by eq_subst(84, 86)
+        88. some u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) = y by some_intro(82, 87) [u]
+        end
+      end
+    89. all k in Range(c): all j in Range(c): nth(of_fn(c, q, nth(w, q) + 1), k) = nth(of_fn(c, q, nth(w, q) + 1), j) => k = j by all_intro
+      90. k in Range(c) by intro
+      91. all j in Range(c): nth(of_fn(c, q, nth(w, q) + 1), k) = nth(of_fn(c, q, nth(w, q) + 1), j) => k = j by all_intro
+        92. j in Range(c) by intro
+        93. nth(of_fn(c, q, nth(w, q) + 1), k) = nth(of_fn(c, q, nth(w, q) + 1), j) => k = j by imply_intro
+          94. nth(of_fn(c, q, nth(w, q) + 1), k) = nth(of_fn(c, q, nth(w, q) + 1), j) by suppose
+          95. nth(of_fn(c, q, nth(w, q) + 1), k) = nth(w, k) + 1 by of_fn_nth(90)
+          96. nth(of_fn(c, q, nth(w, q) + 1), j) = nth(w, j) + 1 by of_fn_nth(92)
+          97. nth(w, k) + 1 = nth(of_fn(c, q, nth(w, q) + 1), j) by eq_subst(95, 94)
+          98. nth(w, k) + 1 = nth(w, j) + 1 by eq_subst(96, 97)
+          99. nth(w, k) = nth(w, j) by Succ_cancel(a = nth(w, k), b = nth(w, j), 98)
+          100. all j in Range(c): nth(w, k) = nth(w, j) => k = j by all_elim(7, 90) [k]
+          101. nth(w, k) = nth(w, j) => k = j by all_elim(100, 92) [j]
+          102. k = j by modus_ponens(99, 101)
+          end
+        end
+      end
+    103. (length(of_fn(c, q, nth(w, q) + 1)) = c) && (all u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) in Shift_set(xs, a, p)) by and_intro(15, 16)
+    104. ((length(of_fn(c, q, nth(w, q) + 1)) = c) && (all u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) in Shift_set(xs, a, p))) && (all y in Shift_set(xs, a, p): some u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) = y) by and_intro(103, 57)
+    105. (((length(of_fn(c, q, nth(w, q) + 1)) = c) && (all u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) in Shift_set(xs, a, p))) && (all y in Shift_set(xs, a, p): some u in Range(c): nth(of_fn(c, q, nth(w, q) + 1), u) = y)) && (all k in Range(c): all j in Range(c): nth(of_fn(c, q, nth(w, q) + 1), k) = nth(of_fn(c, q, nth(w, q) + 1), j) => k = j) by and_intro(104, 89)
+    106. Card_of(Shift_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c) by hypothesis(105)
+
+# The head's value is not `p`: the count set is the shifted one, because index zero reads the head.
+lemma Shift_card(xs : Seq Int, a : Int, w : Seq Int, p : Int, c : Int):
+  given 1: Card_of(Abs_set(xs, p), w, c)
+  given 2: !(Nat_abs(a) = p)
+  prove: Card_of(Full_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c)
+  proof:
+    3. Card_of(Shift_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c) by Shift_core(1, xs = xs, a = a, w = w, p = p, c = c)
+    4. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+    5. nth(Map(cons(a, xs)), 0) = nth([Nat_abs(a)], 0) by Map_nth(xs = nth([cons(a, xs)], 0), k = 0, 4)
+    6. all j in Shift_set(xs, a, p): j in Full_set(xs, a, p) by all_intro
+      7. j in Shift_set(xs, a, p) by intro
+      8. j in Range(length(Map(cons(a, xs)))) && (0 < j && nth(Map(cons(a, xs)), j) = p) by comprehend_out(7)
+      9. 0 < j && nth(Map(cons(a, xs)), j) = p by and_elim_r(8)
+      10. nth(Map(cons(a, xs)), j) = p by and_elim_r(9)
+      11. j in Range(length(Map(cons(a, xs)))) by and_elim_l(8)
+      12. j in Full_set(xs, a, p) by comprehend_in(11, 10)
+      end
+    13. all j in Full_set(xs, a, p): j in Shift_set(xs, a, p) by all_intro
+      14. j in Full_set(xs, a, p) by intro
+      15. j in Range(length(Map(cons(a, xs)))) && nth(Map(cons(a, xs)), j) = p by comprehend_out(14)
+      16. nth(Map(cons(a, xs)), j) = p by and_elim_r(15)
+      17. j in Range(length(Map(cons(a, xs)))) by and_elim_l(15)
+      18. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+      19. j in Range(length(cons(a, xs))) by eq_subst(18, 17)
+      20. j in Z && ((0 < j || 0 = j) && j < length(cons(a, xs))) by comprehend_out(19)
+      21. (0 < j || 0 = j) && j < length(cons(a, xs)) by and_elim_r(20)
+      22. 0 < j || 0 = j by and_elim_l(21)
+      23. 0 < j by or_elim(22)
+        24. 0 < j by suppose(22)
+        end
+        25. 0 = j by suppose(22)
+        26. nth(Map(cons(a, xs)), 0) = p by eq_subst(25, 16)
+        27. Nat_abs(a) = p by eq_subst(5, 26)
+        28. false by not_elim(27, 2)
+        29. 0 < j by ex_falso(28)
+        end
+      30. 0 < j && nth(Map(cons(a, xs)), j) = p by and_intro(23, 16)
+      31. j in Shift_set(xs, a, p) by comprehend_in(17, 30)
+      end
+    32. Shift_set(xs, a, p) = Full_set(xs, a, p) by set_ext(6, 13)
+    33. Card_of(Full_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c) by eq_subst(32, 3)
+
+
+# The head's value is `p`: the shifted set gains index zero, and `Card_front` puts it in front.
+lemma Head_card(xs : Seq Int, a : Int, w : Seq Int, p : Int, c : Int):
+  given 1: Card_of(Abs_set(xs, p), w, c)
+  given 2: Nat_abs(a) = p
+  prove: Card_of(Full_set(xs, a, p), cons(0, of_fn(c, q, nth(w, q) + 1)), 1 + c)
+  proof:
+    3. Card_of(Shift_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c) by Shift_core(1, xs = xs, a = a, w = w, p = p, c = c)
+    4. !(0 in Shift_set(xs, a, p)) by not_intro
+      5. 0 in Shift_set(xs, a, p) by suppose
+      6. 0 in Range(length(Map(cons(a, xs)))) && (0 < 0 && nth(Map(cons(a, xs)), 0) = p) by comprehend_out(5)
+      7. 0 < 0 && nth(Map(cons(a, xs)), 0) = p by and_elim_r(6)
+      8. 0 < 0 by and_elim_l(7)
+      9. false by arith(8)
+      end
+    10. Card_of({y in Z: y = 0 || y in Shift_set(xs, a, p)}, cons(0, of_fn(c, q, nth(w, q) + 1)), 1 + c) by Card_front(x = 0, ys = of_fn(c, q, nth(w, q) + 1), A = nth([Shift_set(xs, a, p)], 0), n = c, 3, 4)
+    11. 0 in Range(length(cons(a, xs))) by Zero_in_range_cons(a = a, xs = xs)
+    12. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+    13. 0 in Range(length(Map(cons(a, xs)))) by eq_subst(12, 11)
+    14. nth(Map(cons(a, xs)), 0) = nth([Nat_abs(a)], 0) by Map_nth(xs = nth([cons(a, xs)], 0), k = 0, 11)
+    15. nth(Map(cons(a, xs)), 0) = p by eq_subst(2, 14)
+    16. all j in Full_set(xs, a, p): j in {y in Z: y = 0 || y in Shift_set(xs, a, p)} by all_intro
+      17. j in Full_set(xs, a, p) by intro
+      18. j in Range(length(Map(cons(a, xs)))) && nth(Map(cons(a, xs)), j) = p by comprehend_out(17)
+      19. nth(Map(cons(a, xs)), j) = p by and_elim_r(18)
+      20. j in Range(length(Map(cons(a, xs)))) by and_elim_l(18)
+      21. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+      22. j in Range(length(cons(a, xs))) by eq_subst(21, 20)
+      23. j in Z && ((0 < j || 0 = j) && j < length(cons(a, xs))) by comprehend_out(22)
+      24. (0 < j || 0 = j) && j < length(cons(a, xs)) by and_elim_r(23)
+      25. 0 < j || 0 = j by and_elim_l(24)
+      26. j in Z by and_elim_l(23)
+      27. j = 0 || j in Shift_set(xs, a, p) by or_elim(25)
+        28. 0 < j by suppose(25)
+        29. 0 < j && nth(Map(cons(a, xs)), j) = p by and_intro(28, 19)
+        30. j in Shift_set(xs, a, p) by comprehend_in(20, 29)
+        31. j = 0 || j in Shift_set(xs, a, p) by or_intro_r(30)
+        end
+        32. 0 = j by suppose(25)
+        33. 0 in Z by z_in
+        34. j = 0 by Eq_symm(A = Z, a = 0, b = j, 33, 32)
+        35. j = 0 || j in Shift_set(xs, a, p) by or_intro_l(34)
+        end
+      36. j in {y in Z: y = 0 || y in Shift_set(xs, a, p)} by comprehend_in(26, 27)
+      end
+    37. all y in {y in Z: y = 0 || y in Shift_set(xs, a, p)}: y in Full_set(xs, a, p) by all_intro
+      38. y in {y in Z: y = 0 || y in Shift_set(xs, a, p)} by intro
+      39. y in Z && (y = 0 || y in Shift_set(xs, a, p)) by comprehend_out(38)
+      40. y in Z by and_elim_l(39)
+      41. y = 0 || y in Shift_set(xs, a, p) by and_elim_r(39)
+      42. length(Map(cons(a, xs))) = length(cons(a, xs)) by Map_length(xs = nth([cons(a, xs)], 0))
+      43. 0 in Range(length(cons(a, xs))) by eq_subst(42, 13)
+      44. y in Full_set(xs, a, p) by or_elim(41)
+        45. y = 0 by suppose(41)
+        46. y in Range(length(cons(a, xs))) by Zero_index_mem(n = length(cons(a, xs)), y = y, 43, 45)
+        47. nth(Map(cons(a, xs)), y) = Nat_abs(nth(cons(a, xs), y)) by Map_nth(xs = nth([cons(a, xs)], 0), k = y, 46)
+        48. nth(cons(a, xs), y) = a by Nth_cons_at_zero(a = a, y = y, xs = xs, 45)
+        49. Nat_abs(nth(cons(a, xs), y)) = nth([Nat_abs(a)], 0) by Nat_abs_cong(u = nth(cons(a, xs), y), v = a, 48)
+        50. Nat_abs(nth(cons(a, xs), y)) = p by eq_subst(2, 49)
+        51. nth(Map(cons(a, xs)), y) = p by eq_subst(47, 50)
+        52. y in Range(length(Map(cons(a, xs)))) by Zero_index_mem(n = length(Map(cons(a, xs))), y = y, 13, 45)
+        53. y in Full_set(xs, a, p) by comprehend_in(52, 51)
+        end
+        54. y in Shift_set(xs, a, p) by suppose(41)
+        55. y in Range(length(Map(cons(a, xs)))) && (0 < y && nth(Map(cons(a, xs)), y) = p) by comprehend_out(54)
+        56. 0 < y && nth(Map(cons(a, xs)), y) = p by and_elim_r(55)
+        57. nth(Map(cons(a, xs)), y) = p by and_elim_r(56)
+        58. y in Range(length(Map(cons(a, xs)))) by and_elim_l(55)
+        59. y in Full_set(xs, a, p) by comprehend_in(58, 57)
+        end
+      end
+    60. Full_set(xs, a, p) = {y in Z: y = 0 || y in Shift_set(xs, a, p)} by set_ext(16, 37)
+    61. Card_of(Full_set(xs, a, p), cons(0, of_fn(c, q, nth(w, q) + 1)), 1 + c) by eq_subst(60, 10)
+
+# A power of a non-zero base is not zero: one more copy multiplies by the base, and a product is
+# zero only if one factor is.
+lemma Pow_nonzero(p : Int, k : Int):
+  given 1: !(p = 0)
+  given 2: k in Nonneg
+  prove: !(Pow(p, k) = 0)
+  proof:
+    3. Pow(p, 0) = 1 by Pow_zero_at(a = p)
+    4. !(Pow(p, 0) = 0) by not_intro
+      5. Pow(p, 0) = 0 by suppose
+      6. 1 = 0 by eq_subst(3, 5)
+      7. false by arith(6)
+      end
+    8. all n in Nonneg: !(Pow(p, n) = 0) => !(Pow(p, n + 1) = 0) by all_intro
+      9. n in Nonneg by intro
+      10. !(Pow(p, n) = 0) => !(Pow(p, n + 1) = 0) by imply_intro
+        11. !(Pow(p, n) = 0) by suppose
+        12. n in Z && (0 < n || 0 = n) by comprehend_out(9)
+        13. 0 < n || 0 = n by and_elim_r(12)
+        14. Pow(p, n + 1) = p * Pow(p, n) by Pow_succ_at(a = p, k = n, 13)
+        15. !(Pow(p, n + 1) = 0) by not_intro
+          16. Pow(p, n + 1) = 0 by suppose
+          17. p * Pow(p, n) = 0 by eq_subst(14, 16)
+          18. p = 0 || Pow(p, n) = 0 by Product_zero(a = p, b = nth([Pow(p, n)], 0), 17)
+          19. false by or_elim(18)
+            20. p = 0 by suppose(18)
+            21. false by not_elim(20, 1)
+            end
+            22. Pow(p, n) = 0 by suppose(18)
+            23. false by not_elim(22, 11)
+            end
+          end
+        end
+      end
+    24. all n in Nonneg: !(Pow(p, n) = 0) by Induction(4, 8, P = !(Pow(p, z) = 0))
+    25. !(Pow(p, k) = 0) by all_elim(24, 2) [k]
+
+# A product of two pairs regroups: the two heads together and the two tails together.
+lemma Mul_four(A : Int, B : Int, U : Int, V : Int):
+  prove: (A * U) * (B * V) = (A * B) * (U * V)
+  proof:
+    1. (A * U) * (B * V) = (A * B) * (U * V) by ring
+
+# The exact power of `p` in a product of two numbers carrying `e` and `f` copies is the power at
+# `e + f`, times the two cofactors' product: `Pow_add` states the power and the regrouping carries it.
+lemma Pow_product_regroup(p : Int, x : Int, y : Int, u : Int, v : Int, e : Int, f : Int):
+  given 1: e in Nonneg
+  given 2: f in Nonneg
+  given 3: x = Pow(p, e) * u
+  given 4: y = Pow(p, f) * v
+  prove: Pow(p, e + f) * (u * v) = x * y
+  proof:
+    5. Pow(p, e + f) = nth([Pow(p, e)], 0) * Pow(p, f) by Pow_add(a = p, k = e, j = f, 1, 2)
+    6. (Pow(p, e) * u) * (Pow(p, f) * v) = (Pow(p, e) * Pow(p, f)) * (u * v) by Mul_four(A = nth([Pow(p, e)], 0), B = nth([Pow(p, f)], 0), U = u, V = v)
+    7. Pow(p, e + f) * (u * v) = (Pow(p, e) * Pow(p, f)) * (u * v) by Mul_cong_left(a = nth([Pow(p, e + f)], 0), b = Pow(p, e) * Pow(p, f), c = u * v, 5)
+    8. Pow(p, e + f) * (u * v) = (Pow(p, e) * u) * (Pow(p, f) * v) by eq_subst(6, 7)
+    9. x * y = (Pow(p, e) * u) * y by Mul_cong_left(a = x, b = nth([Pow(p, e)], 0) * u, c = y, 3)
+    10. (Pow(p, e) * u) * y = (Pow(p, e) * u) * (Pow(p, f) * v) by Mul_cong_right(a = nth([Pow(p, e)], 0) * u, b = y, c = nth([Pow(p, f)], 0) * v, 4)
+    11. x * y = (Pow(p, e) * u) * (Pow(p, f) * v) by eq_subst(10, 9)
+    12. Pow(p, e + f) * (u * v) = x * y by eq_subst(11, 8)
+
+# The exponent of an irreducible in a product adds: the two exact powers multiply, and a taller power
+# of `p` would divide one cofactor, which is what the two negations rule out.
+lemma Valuation_mul(p : Int, x : Int, y : Int, e : Int, f : Int):
+  given 1: !(p = 0)
+  given 2: e in Nonneg
+  given 3: f in Nonneg
+  given 4: Irreducible(p)
+  given 5: Valuation(p, x, e)
+  given 6: Valuation(p, y, f)
+  prove: Valuation(p, x * y, e + f)
+  proof:
+    7. Divides(Pow(p, e), x) && !Divides(Pow(p, 1 + e), x) by hypothesis(5)
+    8. Divides(Pow(p, e), x) by and_elim_l(7)
+    9. !Divides(Pow(p, 1 + e), x) by and_elim_r(7)
+    10. Divides(Pow(p, f), y) && !Divides(Pow(p, 1 + f), y) by hypothesis(6)
+    11. Divides(Pow(p, f), y) by and_elim_l(10)
+    12. !Divides(Pow(p, 1 + f), y) by and_elim_r(10)
+    13. e in Z && (0 < e || 0 = e) by comprehend_out(2)
+    14. 0 < e || 0 = e by and_elim_r(13)
+    15. f in Z && (0 < f || 0 = f) by comprehend_out(3)
+    16. 0 < f || 0 = f by and_elim_r(15)
+    17. e + f in Nonneg by Nonneg_add(2, 3, x = e, y = f)
+    18. !(Pow(p, e + f) = 0) by Pow_nonzero(p = p, k = e + f, 1, 17)
+    19. Prime(p) by Irreducible_imp_Prime(p = p, 4)
+    20. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(19)
+    21. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(20)
+    22. Divides(Pow(p, e + f), x * y) by some_elim(8)
+      23. u in Z && x = nth([Pow(p, e)], 0) * u by witness(8)
+      24. u in Z by and_elim_l(23)
+      25. x = nth([Pow(p, e)], 0) * u by and_elim_r(23)
+      26. Divides(Pow(p, e + f), x * y) by some_elim(11)
+        27. v in Z && y = nth([Pow(p, f)], 0) * v by witness(11)
+        28. v in Z by and_elim_l(27)
+        29. y = nth([Pow(p, f)], 0) * v by and_elim_r(27)
+        30. Pow(p, e + f) * (u * v) = x * y by Pow_product_regroup(p = p, x = x, y = y, u = u, v = v, e = e, f = f, 2, 3, 25, 29)
+        31. u * v in Z by z_in
+        32. Pow(p, e + f) * (u * v) in Z by z_in
+        33. x * y = nth([Pow(p, e + f)], 0) * (u * v) by Eq_symm(A = Z, a = nth([Pow(p, e + f)], 0) * (u * v), b = x * y, 32, 30)
+        34. some k in Z: x * y = nth([Pow(p, e + f)], 0) * k by some_intro(31, 33) [u * v]
+        35. Divides(Pow(p, e + f), x * y) by hypothesis(34)
+        end
+      end
+    36. !Divides(Pow(p, 1 + (e + f)), x * y) by not_intro
+      37. Divides(Pow(p, 1 + (e + f)), x * y) by suppose
+      38. false by some_elim(37)
+        39. m in Z && x * y = Pow(p, 1 + (e + f)) * m by witness(37)
+        40. m in Z by and_elim_l(39)
+        41. x * y = Pow(p, 1 + (e + f)) * m by and_elim_r(39)
+        42. false by some_elim(8)
+        43. u in Z && x = nth([Pow(p, e)], 0) * u by witness(8)
+        44. u in Z by and_elim_l(43)
+        45. x = nth([Pow(p, e)], 0) * u by and_elim_r(43)
+        46. false by some_elim(11)
+          47. v in Z && y = nth([Pow(p, f)], 0) * v by witness(11)
+          48. v in Z by and_elim_l(47)
+          49. y = nth([Pow(p, f)], 0) * v by and_elim_r(47)
+          50. Pow(p, e + f) * (u * v) = x * y by Pow_product_regroup(p = p, x = x, y = y, u = u, v = v, e = e, f = f, 2, 3, 45, 49)
+          51. Pow(p, e + f) * (u * v) = Pow(p, 1 + (e + f)) * m by eq_subst(50, 41)
+          52. e + f in Z && (0 < e + f || 0 = e + f) by comprehend_out(17)
+          53. 0 < e + f || 0 = e + f by and_elim_r(52)
+          54. Pow(p, 1 + (e + f)) = nth([Pow(p, e + f)], 0) * p by Pow_succ_mul(p = p, e = e + f, 53)
+          55. Pow(p, e + f) * (u * v) = (Pow(p, e + f) * p) * m by eq_subst(54, 51)
+          56. Pow(p, e + f) * (p * m) = (Pow(p, e + f) * p) * m by Mul_reassociate(a = nth([Pow(p, e + f)], 0), b = p, c = m)
+          57. Pow(p, e + f) * (u * v) = nth([Pow(p, e + f)], 0) * (p * m) by eq_subst(56, 55)
+          58. u * v = p * m by Cancel(a = nth([Pow(p, e + f)], 0), b = u * v, c = p * m, 18, 57)
+          59. some k in Z: u * v = p * k by some_intro(40, 58) [m]
+        60. Divides(p, u * v) by hypothesis(59)
+          61. all c in Z: Divides(p, u * c) => Divides(p, u) || Divides(p, c) by all_elim(21, 44) [u]
+          62. Divides(p, u * v) => Divides(p, u) || Divides(p, v) by all_elim(61, 48) [v]
+          63. Divides(p, u) || Divides(p, v) by modus_ponens(60, 62)
+          64. false by or_elim(63)
+            65. Divides(p, u) by suppose(63)
+            66. Divides(Pow(p, 1 + e), Pow(p, e) * u) by Pow_succ_divides(p = p, e = e, x = u, 14, 65)
+            67. Divides(Pow(p, 1 + e), x) by eq_subst(45, 66)
+            68. false by not_elim(67, 9)
+            end
+            69. Divides(p, v) by suppose(63)
+            70. Divides(Pow(p, 1 + f), Pow(p, f) * v) by Pow_succ_divides(p = p, e = f, x = v, 16, 69)
+            71. Divides(Pow(p, 1 + f), y) by eq_subst(49, 70)
+            72. false by not_elim(71, 12)
+            end
+          end
+        end
+      end
+    end
+    73. Divides(Pow(p, e + f), x * y) && !Divides(Pow(p, 1 + (e + f)), x * y) by and_intro(22, 36)
+    74. Valuation(p, x * y, e + f) by hypothesis(73)
+
+# An index fixed at zero reads the head, and the absolute value of an equality's two sides is one:
+# the first is the guarded zero law at a symbolic index, the second the two arms of `cond`.
+lemma Nth_cons_at_zero(a : Int, y : Int, xs : Seq Int):
+  given 1: y = 0
+  prove: nth(cons(a, xs), y) = a
+  proof:
+    2. y in Z by z_in
+    3. 0 = y by Eq_symm(A = Z, a = y, b = 0, 2, 1)
+    4. nth(cons(a, xs), y) = a by nth_cons_zero(3)
+
+lemma Nat_abs_cong(u : Int, v : Int):
+  given 1: u = v
+  prove: Nat_abs(u) = Nat_abs(v)
+  proof:
+    2. u < 0 || !(u < 0) by Lt_or_not(a = u, b = 0)
+    3. Nat_abs(u) = nth([Nat_abs(v)], 0) by or_elim(2)
+      4. u < 0 by suppose(2)
+      5. v < 0 by eq_subst(1, 4)
+      6. Nat_abs(u) = 0 - u by cond_pos(4)
+      7. Nat_abs(v) = 0 - v by cond_pos(5)
+      8. 0 - u = 0 - v by ring(1)
+      9. Nat_abs(u) = 0 - v by eq_subst(6, 8)
+      10. Nat_abs(u) = nth([Nat_abs(v)], 0) by eq_subst(7, 9)
+      end
+      11. !(u < 0) by suppose(2)
+      12. !(v < 0) by ring(1, 11)
+      13. Nat_abs(u) = u by cond_neg(11)
+      14. Nat_abs(v) = v by cond_neg(12)
+      15. Nat_abs(u) = v by Eq_trans(a = nth([Nat_abs(u)], 0), b = u, c = v, 13, 1)
+      16. Nat_abs(u) = nth([Nat_abs(v)], 0) by eq_subst(14, 15)
+      end
+
+# An index equal to zero is below what index zero is below: `Range`'s two conjuncts carry across the
+# equation, so a proof reads the head through an index a hypothesis fixed at zero.
+lemma Zero_index_mem(n : Int, y : Int):
+  given 1: 0 in Range(n)
+  given 2: y = 0
+  prove: y in Range(n)
+  proof:
+    3. 0 in Z && ((0 < 0 || 0 = 0) && 0 < n) by comprehend_out(1)
+    4. (0 < 0 || 0 = 0) && 0 < n by and_elim_r(3)
+    5. 0 < n by and_elim_r(4)
+    6. y in Z by z_in
+    7. y = 0 by hypothesis(2)
+    8. 0 = y by Eq_symm(A = Z, a = y, b = 0, 6, 7)
+    9. 0 < y || 0 = y by or_intro_r(8)
+    10. y < n by ring(2, 5)
+    11. (0 < y || 0 = y) && y < n by and_intro(9, 10)
+    12. y in Range(n) by comprehend_in(6, 11)
+
+# The exponent a number has at a prime is one number: a taller exact power divides the shorter one,
+# so the shorter one divides a number its own valuation denies.
+lemma Val_unique(p : Int, n : Int, e : Int, f : Int):
+  given 1: Valuation(p, n, e)
+  given 2: Valuation(p, n, f)
+  prove: e = f
+  proof:
+    3. Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n) by hypothesis(1)
+    4. Divides(Pow(p, e), n) by and_elim_l(3)
+    5. !Divides(Pow(p, 1 + e), n) by and_elim_r(3)
+    6. Divides(Pow(p, f), n) && !Divides(Pow(p, 1 + f), n) by hypothesis(2)
+    7. Divides(Pow(p, f), n) by and_elim_l(6)
+    8. !Divides(Pow(p, 1 + f), n) by and_elim_r(6)
+    9. e < f || f < e || e = f by Lt_trichotomy(a = e, b = f)
+    10. e = f by or_elim(9)
+      11. e < f || f < e by suppose(9)
+      12. e = f by or_elim(11)
+        13. e < f by suppose(11)
+        14. e + 1 < f || e + 1 = f by Lt_succ(a = e, b = f, 13)
+        15. false by or_elim(14)
+          16. e + 1 < f by suppose(14)
+          17. 1 + e < f by ring(16)
+          18. Divides(Pow(p, 1 + e), Pow(p, f)) by Divides_Pow(p = p, j = 1 + e, m = f, 17)
+          19. Divides(Pow(p, 1 + e), n) by Divides_trans(a = nth([Pow(p, 1 + e)], 0), b = nth([Pow(p, f)], 0), c = n, 18, 7)
+          20. false by not_elim(19, 5)
+          end
+          21. e + 1 = f by suppose(14)
+          22. 1 + e = f by ring(21)
+          23. Divides(Pow(p, 1 + e), n) by eq_subst(22, 7)
+          24. false by not_elim(23, 5)
+          end
+        25. e = f by ex_falso(15)
+        end
+        26. f < e by suppose(11)
+        27. f + 1 < e || f + 1 = e by Lt_succ(a = f, b = e, 26)
+        28. false by or_elim(27)
+          29. f + 1 < e by suppose(27)
+          30. 1 + f < e by ring(29)
+          31. Divides(Pow(p, 1 + f), Pow(p, e)) by Divides_Pow(p = p, j = 1 + f, m = e, 30)
+          32. Divides(Pow(p, 1 + f), n) by Divides_trans(a = nth([Pow(p, 1 + f)], 0), b = nth([Pow(p, e)], 0), c = n, 31, 4)
+          33. false by not_elim(32, 8)
+          end
+          34. f + 1 = e by suppose(27)
+          35. 1 + f = e by ring(34)
+          36. Divides(Pow(p, 1 + f), n) by eq_subst(35, 4)
+          37. false by not_elim(36, 8)
+          end
+        38. e = f by ex_falso(28)
+        end
+      end
+      39. e = f by suppose(9)
+      40. e = f by hypothesis(39)
+      end
+
+# An enumeration of a set of integers is an enumeration of its members' singletons: the entry at an
+# index is the singleton of the entry there, so the four conjuncts are the source's own at that
+# encoding. This is what lets the pinned cardinality law be read at `Int`.
+lemma Card_of_singletons(D : Set Int, w : Seq Int, c : Int):
+  given 1: Card_of(D, w, c)
+  prove: Card_of(Singletons(D), of_fn(c, q, {y in Z: y = nth(w, q)}), c)
+  proof:
+    2. (length(w) = c && (all k in Range(c): nth(w, k) in D)) && (all x in D: some k in Range(c): nth(w, k) = x) by and_elim_l(1)
+    3. length(w) = c && (all k in Range(c): nth(w, k) in D) by and_elim_l(2)
+    4. length(w) = c by and_elim_l(3)
+    5. all k in Range(c): nth(w, k) in D by and_elim_r(3)
+    6. all x in D: some k in Range(c): nth(w, k) = x by and_elim_r(2)
+    7. all k in Range(c): all j in Range(c): nth(w, k) = nth(w, j) => k = j by and_elim_r(1)
+    8. length(w) in Nonneg by Length_nonneg(xs = w)
+    9. length(w) in Z && (0 < length(w) || 0 = length(w)) by comprehend_out(8)
+    10. c in Nonneg by eq_subst(4, 8)
+    11. c in Z && (0 < c || 0 = c) by comprehend_out(10)
+    12. 0 < c || 0 = c by and_elim_r(11)
+    13. c in Z by and_elim_l(11)
+    14. length(of_fn(c, q, {y in Z: y = nth(w, q)})) = c by of_fn_length(12)
+    15. all k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) in {C in power_set(Z): some x in D: C = {y in Z: y = x}} by all_intro
+      16. k in Range(c) by intro
+      17. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = {y in Z: y = nth(w, k)} by of_fn_nth(16)
+      18. nth(w, k) in D by all_elim(5, 16) [k]
+      19. all y in {y in Z: y = nth(w, k)}: y in Z by all_intro
+        20. y in {y in Z: y = nth(w, k)} by intro
+        21. y in Z && y = nth(w, k) by comprehend_out(20)
+        22. y in Z by and_elim_l(21)
+        end
+      23. {y in Z: y = nth(w, k)} in power_set(Z) by power_set_in(19)
+      24. {y in Z: y = nth(w, k)} = {y in Z: y = nth(w, k)} by eq_refl
+      25. some x in D: {y in Z: y = nth(w, k)} = {y in Z: y = x} by some_intro(18, 24) [nth(w, k)]
+      26. {y in Z: y = nth(w, k)} in {C in power_set(Z): some x in D: C = {y in Z: y = x}} by comprehend_in(23, 25)
+      27. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) in {C in power_set(Z): some x in D: C = {y in Z: y = x}} by eq_subst(17, 26)
+      end
+    28. all C in {C in power_set(Z): some x in D: C = {y in Z: y = x}}: some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C by all_intro
+      29. C in {C in power_set(Z): some x in D: C = {y in Z: y = x}} by intro
+      30. C in power_set(Z) && (some x in D: C = {y in Z: y = x}) by comprehend_out(29)
+      31. some x in D: C = {y in Z: y = x} by and_elim_r(30)
+      32. some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C by some_elim(31)
+        33. x in D && C = {y in Z: y = x} by witness(31)
+        34. x in D by and_elim_l(33)
+        35. C = {y in Z: y = x} by and_elim_r(33)
+        36. some k in Range(c): nth(w, k) = x by all_elim(6, 34) [x]
+        37. some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C by some_elim(36)
+          38. k in Range(c) && nth(w, k) = x by witness(36)
+          39. k in Range(c) by and_elim_l(38)
+          40. nth(w, k) = x by and_elim_r(38)
+          41. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = {y in Z: y = nth(w, k)} by of_fn_nth(39)
+          42. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = {y in Z: y = x} by eq_subst(40, 41)
+          43. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C by eq_subst(35, 42)
+          44. some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C by some_intro(39, 43) [k]
+          end
+        end
+      end
+    45. all k in Range(c): all j in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) => k = j by all_intro
+      46. k in Range(c) by intro
+      47. all j in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) => k = j by all_intro
+        48. j in Range(c) by intro
+        49. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) => k = j by imply_intro
+          50. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) by suppose
+          51. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = {y in Z: y = nth(w, k)} by of_fn_nth(46)
+          52. nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) = {y in Z: y = nth(w, j)} by of_fn_nth(48)
+          53. {y in Z: y = nth(w, k)} = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) by eq_subst(51, 50)
+          54. {y in Z: y = nth(w, k)} = {y in Z: y = nth(w, j)} by eq_subst(52, 53)
+          55. nth(w, k) in Z by z_in
+          56. nth(w, k) = nth(w, k) by eq_refl
+          57. nth(w, k) in Z && nth(w, k) = nth(w, k) by and_intro(55, 56)
+          58. nth(w, k) in {y in Z: y = nth(w, k)} by comprehend_in(55, 56)
+          59. nth(w, k) in {y in Z: y = nth(w, j)} by eq_subst(54, 58)
+          60. nth(w, k) in Z && nth(w, k) = nth(w, j) by comprehend_out(59)
+          61. nth(w, k) = nth(w, j) by and_elim_r(60)
+          62. all j in Range(c): nth(w, k) = nth(w, j) => k = j by all_elim(7, 46) [k]
+          63. nth(w, k) = nth(w, j) => k = j by all_elim(62, 48) [j]
+          64. k = j by modus_ponens(61, 63)
+          end
+        end
+      end
+    65. (length(of_fn(c, q, {y in Z: y = nth(w, q)})) = c) && (all k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) in {C in power_set(Z): some x in D: C = {y in Z: y = x}}) by and_intro(14, 15)
+    66. ((length(of_fn(c, q, {y in Z: y = nth(w, q)})) = c) && (all k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) in {C in power_set(Z): some x in D: C = {y in Z: y = x}})) && (all C in {C in power_set(Z): some x in D: C = {y in Z: y = x}}: some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C) by and_intro(65, 28)
+    67. (((length(of_fn(c, q, {y in Z: y = nth(w, q)})) = c) && (all k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) in {C in power_set(Z): some x in D: C = {y in Z: y = x}})) && (all C in {C in power_set(Z): some x in D: C = {y in Z: y = x}}: some k in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = C)) && (all k in Range(c): all j in Range(c): nth(of_fn(c, q, {y in Z: y = nth(w, q)}), k) = nth(of_fn(c, q, {y in Z: y = nth(w, q)}), j) => k = j) by and_intro(66, 45)
+    68. Card_of({C in power_set(Z): some x in D: C = {y in Z: y = x}}, of_fn(c, q, {y in Z: y = nth(w, q)}), c) by hypothesis(67)
+
+
+# The members of a set of integers, as the singleton sets they name: the encoding `Card_of_singletons`
+# carries an integer enumeration into, where the pinned uniqueness of the count reads it.
+def Singletons(A : Set Int) = {C in power_set(Z): some x in A: C = {y in Z: y = x}}
+
+# A set has one count: two enumerations of it are two enumerations of its singletons, and the pinned
+# `Card_of_unique` is that law at the sort a set of sets has.
+lemma Count_unique(A : Set Int, p : Seq Int, r : Seq Int, c : Int, d : Int):
+  given 1: Card_of(A, p, c)
+  given 2: Card_of(A, r, d)
+  prove: c = d
+  proof:
+    3. Card_of(Singletons(A), of_fn(c, q, {y in Z: y = nth(p, q)}), c) by Card_of_singletons(D = A, w = p, c = c, 1)
+    4. Card_of(Singletons(A), of_fn(d, q, {y in Z: y = nth(r, q)}), d) by Card_of_singletons(D = A, w = r, c = d, 2)
+    5. all C in Singletons(A): C in power_set(Z) by all_intro
+      6. C in Singletons(A) by intro
+      7. C in power_set(Z) && (some x in A: C = {y in Z: y = x}) by comprehend_out(6)
+      8. C in power_set(Z) by and_elim_l(7)
+      end
+    9. Singletons(A) in power_set(power_set(Z)) by power_set_in(5)
+    10. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
+    11. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singletons(A), xs, n) => Card_of(Singletons(A), ys, w) => n = w by all_elim(10, 9) [Singletons(A)]
+    12. of_fn(c, q, {y in Z: y = nth(p, q)}) in Seq (Set Int) by z_in
+    13. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singletons(A), of_fn(c, q, {y in Z: y = nth(p, q)}), n) => Card_of(Singletons(A), ys, w) => n = w by all_elim(11, 12) [of_fn(c, q, {y in Z: y = nth(p, q)})]
+    14. of_fn(d, q, {y in Z: y = nth(r, q)}) in Seq (Set Int) by z_in
+    15. all n in Z: all w in Z: Card_of(Singletons(A), of_fn(c, q, {y in Z: y = nth(p, q)}), n) => Card_of(Singletons(A), of_fn(d, q, {y in Z: y = nth(r, q)}), w) => n = w by all_elim(13, 14) [of_fn(d, q, {y in Z: y = nth(r, q)})]
+    16. c in Z by z_in
+    17. all w in Z: Card_of(Singletons(A), of_fn(c, q, {y in Z: y = nth(p, q)}), c) => Card_of(Singletons(A), of_fn(d, q, {y in Z: y = nth(r, q)}), w) => c = w by all_elim(15, 16) [c]
+    18. d in Z by z_in
+    19. Card_of(Singletons(A), of_fn(c, q, {y in Z: y = nth(p, q)}), c) => Card_of(Singletons(A), of_fn(d, q, {y in Z: y = nth(r, q)}), d) => c = d by all_elim(17, 18) [d]
+    20. Card_of(Singletons(A), of_fn(d, q, {y in Z: y = nth(r, q)}), d) => c = d by modus_ponens(3, 19)
+    21. c = d by modus_ponens(4, 20)
+
+# A divisor of a negative number divides its absolute value: the multiple is negated.
+lemma Divides_neg_right(a : Int, b : Int):
+  given 1: Divides(a, 0 - b)
+  prove: Divides(a, b)
+  proof:
+    2. some k in Z: 0 - b = a * k by hypothesis(1)
+    3. Divides(a, b) by some_elim(2)
+      4. k in Z && 0 - b = a * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. 0 - b = a * k by and_elim_r(4)
+      7. b = a * (0 - k) by ring(6)
+      8. 0 - k in Z by z_in
+      9. Divides(a, b) by some_intro(8, 7) [0 - k]
+      end
+
+# No number above one divides its own square's base: the multiple left over is one, and a unit is
+# neither factor of a product equal to one.
+lemma Not_divides_square(p : Int):
+  given 1: 1 < p
+  prove: !Divides(p * p, p)
+  proof:
+    2. !(p = 0) by not_intro
+      3. p = 0 by suppose
+      4. false by arith(1, 3)
+      end
+    5. !Divides(p * p, p) by not_intro
+      6. Divides(p * p, p) by suppose
+      7. false by some_elim(6)
+        8. k in Z && p = (p * p) * k by witness(6)
+        9. k in Z by and_elim_l(8)
+        10. p = (p * p) * k by and_elim_r(8)
+        11. p * 1 = p * (p * k) by ring(10)
+        12. p * k in Z by z_in
+        13. 1 = p * k by Cancel(a = p, b = 1, c = p * k, 2, 11)
+        14. 1 in Z by z_in
+        15. p * k = 1 by Eq_symm(A = Z, a = 1, b = p * k, 14, 13)
+        16. (p = 1 && k = 1) || (p = 0 - 1 && k = 0 - 1) by Product_one(15, a = p, b = k)
+        17. false by or_elim(16)
+          18. p = 1 && k = 1 by suppose(16)
+          19. p = 1 by and_elim_l(18)
+          20. false by arith(1, 19)
+          end
+          21. p = 0 - 1 && k = 0 - 1 by suppose(16)
+          22. p = 0 - 1 by and_elim_l(21)
+          23. false by arith(1, 22)
+          end
+        end
+      end
+
+lemma Nat_abs_neg(p : Int):
+  given 1: 0 < p
+  prove: Nat_abs(0 - p) = p
+  proof:
+    2. 0 - p < 0 by arith(1)
+    3. Nat_abs(0 - p) = 0 - (0 - p) by cond_pos(2)
+    4. 0 - (0 - p) = p by ring
+    5. Nat_abs(0 - p) = p by Eq_trans(a = nth([Nat_abs(0 - p)], 0), b = 0 - (0 - p), c = p, 3, 4)
+
+# An irreducible whose absolute value is the prime carries it once: the power at one divides it and
+# the power at two does not, because a taller power of a number above one divides no such number.
+lemma Val_head_one(a : Int, p : Int):
+  given 1: 1 < p
+  given 2: Irreducible(a)
+  given 3: Nat_abs(a) = p
+  prove: Valuation(p, a, 1)
+  proof:
+    4. 0 < p by arith(1)
+    5. Pow(p, 0) = 1 by Pow_zero_at(a = p)
+    6. 0 = 0 by eq_refl
+    7. 0 < 0 || 0 = 0 by or_intro_r(6)
+    8. Pow(p, 0 + 1) = p * Pow(p, 0) by Pow_succ_at(a = p, k = 0, 7)
+    9. 0 + 1 = 1 by ring
+    10. Pow(p, 1) = p * Pow(p, 0) by eq_subst(9, 8)
+    11. Pow(p, 1) = p * 1 by hypothesis(10)
+    12. p * 1 = p by ring
+    13. Pow(p, 1) = p by Eq_trans(a = nth([Pow(p, 1)], 0), b = p * 1, c = p, 11, 12)
+    14. a < 0 || !(a < 0) by Lt_or_not(a = a, b = 0)
+    15. a = p || a = 0 - p by or_elim(14)
+      16. a < 0 by suppose(14)
+      17. Nat_abs(a) = 0 - a by cond_pos(16)
+      18. 0 - a = p by eq_subst(17, 3)
+      19. a = 0 - p by ring(18)
+      20. a = p || a = 0 - p by or_intro_r(19)
+      end
+      21. !(a < 0) by suppose(14)
+      22. Nat_abs(a) = a by cond_neg(21)
+      23. a = p by eq_subst(22, 3)
+      24. a = p || a = 0 - p by or_intro_l(23)
+      end
+    25. Divides(p, a) by or_elim(15)
+      26. a = p by suppose(15)
+      27. a = p * 1 by ring(26)
+      28. 1 in Z by z_in
+      29. Divides(p, a) by some_intro(28, 27) [1]
+      end
+      30. a = 0 - p by suppose(15)
+      31. a = p * (0 - 1) by ring(30)
+      32. 0 - 1 in Z by z_in
+      33. Divides(p, a) by some_intro(32, 31) [0 - 1]
+      end
+    34. Divides(Pow(p, 1), a) by eq_subst(13, 25)
+    35. 0 < 1 by arith
+    36. 0 < 1 || 0 = 1 by or_intro_l(35)
+    37. !Divides(Pow(p, 1 + 1), a) by not_intro
+      38. Divides(Pow(p, 1 + 1), a) by suppose
+      39. Pow(p, 1 + 1) = p * Pow(p, 1) by Pow_succ_at(a = p, k = 1, 36)
+      40. p * Pow(p, 1) = p * p by Mul_cong_right(a = p, b = nth([Pow(p, 1)], 0), c = p, 13)
+      41. Pow(p, 1 + 1) = p * p by Eq_trans(a = nth([Pow(p, 1 + 1)], 0), b = p * Pow(p, 1), c = p * p, 39, 40)
+      42. Divides(p * p, a) by eq_subst(41, 38)
+      43. false by or_elim(15)
+        44. a = p by suppose(15)
+        45. Divides(p * p, p) by eq_subst(44, 42)
+        46. !Divides(p * p, p) by Not_divides_square(1, p = p)
+        47. false by not_elim(45, 46)
+        end
+        48. a = 0 - p by suppose(15)
+        49. Divides(p * p, 0 - p) by eq_subst(48, 42)
+        50. Divides(p * p, p) by Divides_neg_right(a = p * p, b = p, 49)
+        51. !Divides(p * p, p) by Not_divides_square(1, p = p)
+        52. false by not_elim(50, 51)
+        end
+      end
+    53. Divides(Pow(p, 1), a) && !Divides(Pow(p, 1 + 1), a) by and_intro(34, 37)
+    54. Valuation(p, a, 1) by hypothesis(53)
+
+# An irreducible whose absolute value is not the prime carries it no times: the power at zero divides
+# it, and the prime does not divide it at all.
+lemma Val_head_zero(a : Int, p : Int):
+  given 1: 1 < p
+  given 2: Irreducible(a)
+  given 3: Irreducible(p)
+  given 4: !(Nat_abs(a) = p)
+  prove: Valuation(p, a, 0)
+  proof:
+    5. 0 < p by arith(1)
+    6. Pow(p, 0) = 1 by Pow_zero_at(a = p)
+    7. a = 1 * a by One_mul(a = a)
+    8. a in Z by z_in
+    9. some k in Z: a = 1 * k by some_intro(8, 7) [a]
+    10. Divides(1, a) by hypothesis(9)
+    11. Divides(Pow(p, 0), a) by eq_subst(6, 10)
+    12. Pow(p, 0) = 1 by Pow_zero_at(a = p)
+    13. 0 = 0 by eq_refl
+    14. 0 < 0 || 0 = 0 by or_intro_r(13)
+    15. Pow(p, 0 + 1) = p * Pow(p, 0) by Pow_succ_at(a = p, k = 0, 14)
+    16. 0 + 1 = 1 by ring
+    17. Pow(p, 1) = p * Pow(p, 0) by eq_subst(16, 15)
+    18. Pow(p, 1) = p * 1 by hypothesis(17)
+    19. p * 1 = p by ring
+    20. Pow(p, 1) = p by Eq_trans(a = nth([Pow(p, 1)], 0), b = p * 1, c = p, 18, 19)
+    21. !Divides(p, a) by not_intro
+      22. Divides(p, a) by suppose
+      23. p = a || p = 0 - a by Divisor_of_irreducible(a = a, p = p, 2, 3, 22)
+      24. false by or_elim(23)
+        25. p = a by suppose(23)
+        26. p in Z by z_in
+        27. a = p by Eq_symm(A = Z, a = p, b = a, 26, 25)
+        28. Nat_abs(a) = Nat_abs(p) by Nat_abs_cong(u = a, v = p, 27)
+        29. 0 < p || 0 = p by or_intro_l(5)
+        30. Nat_abs(p) = p by Nat_abs_of_nonneg(29, v = p)
+        31. Nat_abs(a) = p by eq_subst(30, 28)
+        32. false by not_elim(31, 4)
+        end
+        33. p = 0 - a by suppose(23)
+        34. a = 0 - p by ring(33)
+        35. Nat_abs(a) = Nat_abs(0 - p) by Nat_abs_cong(u = a, v = 0 - p, 34)
+        36. Nat_abs(0 - p) = p by Nat_abs_neg(p = p, 5)
+        37. Nat_abs(a) = p by eq_subst(36, 35)
+        38. false by not_elim(37, 4)
+        end
+      end
+    39. !Divides(Pow(p, 1), a) by eq_subst(20, 21)
+    40. 1 + 0 = 1 by ring
+    41. Pow(p, 1 + 0) = Pow(p, 1) by Pow_exp(a = p, k = 1 + 0, j = 1, 40)
+    42. !Divides(Pow(p, 1 + 0), a) by eq_subst(41, 39)
+    43. Divides(Pow(p, 0), a) && !Divides(Pow(p, 1 + 0), a) by and_intro(11, 42)
+    44. Valuation(p, a, 0) by hypothesis(43)
+
+
+# The empty factorisation carries `p` no times and the exponent of `p` in one is zero.
+lemma Count_map_nil(p : Int):
+  prove: Count(Map(nil), p, 0)
+  proof:
+    1. length(Map(nil)) = 0 by Map_length(xs = nil)
+    2. all k in Range(0): nth(Map(nil), k) in Abs_set(nil, p) by all_intro
+      3. k in Range(0) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 0 by and_elim_r(5)
+      8. false by arith(6, 7)
+      9. nth(Map(nil), k) in Abs_set(nil, p) by ex_falso(8)
+      end
+    10. all x in Abs_set(nil, p): some k in Range(0): nth(Map(nil), k) = x by all_intro
+      11. x in Abs_set(nil, p) by intro
+      12. x in Range(length(Map(nil))) && nth(Map(nil), x) = p by comprehend_out(11)
+      13. x in Range(length(Map(nil))) by and_elim_l(12)
+      14. x in Range(0) by eq_subst(1, 13)
+      15. x in Z && ((0 < x || 0 = x) && x < 0) by comprehend_out(14)
+      16. (0 < x || 0 = x) && x < 0 by and_elim_r(15)
+      17. x < 0 by and_elim_r(16)
+      18. 0 < x || 0 = x by and_elim_l(16)
+      19. false by arith(18, 17)
+      20. some k in Range(0): nth(Map(nil), k) = x by ex_falso(19)
+      end
+    21. all k in Range(0): all j in Range(0): nth(Map(nil), k) = nth(Map(nil), j) => k = j by all_intro
+      22. k in Range(0) by intro
+      23. all j in Range(0): nth(Map(nil), k) = nth(Map(nil), j) => k = j by all_intro
+        24. j in Range(0) by intro
+        25. nth(Map(nil), k) = nth(Map(nil), j) => k = j by imply_intro
+          26. nth(Map(nil), k) = nth(Map(nil), j) by suppose
+          27. j in Z && ((0 < j || 0 = j) && j < 0) by comprehend_out(24)
+          28. (0 < j || 0 = j) && j < 0 by and_elim_r(27)
+          29. j < 0 by and_elim_r(28)
+          30. 0 < j || 0 = j by and_elim_l(28)
+          31. false by arith(30, 29)
+          32. k = j by ex_falso(31)
+          end
+        end
+      end
+    33. (length(Map(nil)) = 0) && (all k in Range(0): nth(Map(nil), k) in Abs_set(nil, p)) by and_intro(1, 2)
+    34. ((length(Map(nil)) = 0) && (all k in Range(0): nth(Map(nil), k) in Abs_set(nil, p))) && (all x in Abs_set(nil, p): some k in Range(0): nth(Map(nil), k) = x) by and_intro(33, 10)
+    35. (((length(Map(nil)) = 0) && (all k in Range(0): nth(Map(nil), k) in Abs_set(nil, p))) && (all x in Abs_set(nil, p): some k in Range(0): nth(Map(nil), k) = x)) && (all k in Range(0): all j in Range(0): nth(Map(nil), k) = nth(Map(nil), j) => k = j) by and_intro(34, 21)
+    36. Card_of(Abs_set(nil, p), Map(nil), 0) by hypothesis(35)
+    37. Map(nil) in Seq Int by z_in
+    38. Card(Seq Int, Abs_set(nil, p), 0) by some_intro(37, 36) [Map(nil)]
+    39. Count(Map(nil), p, 0) by hypothesis(38)
+
+lemma Valuation_one(p : Int):
+  given 1: 1 < p
+  prove: Valuation(p, 1, 0)
+  proof:
+    2. !(p = 0) by not_intro
+      3. p = 0 by suppose
+      4. false by arith(1, 3)
+      end
+    5. Pow(p, 0) = 1 by Pow_zero_at(a = p)
+    6. 1 in Z by z_in
+    7. 1 = 1 * 1 by ring
+    8. some k in Z: 1 = 1 * k by some_intro(6, 7) [1]
+    9. Divides(1, 1) by hypothesis(8)
+    10. Divides(Pow(p, 0), 1) by eq_subst(5, 9)
+    11. 0 = 0 by eq_refl
+    12. 0 < 0 || 0 = 0 by or_intro_r(11)
+    13. Pow(p, 0 + 1) = p * Pow(p, 0) by Pow_succ_at(a = p, k = 0, 12)
+    14. 0 + 1 = 1 by ring
+    15. Pow(p, 1) = p * Pow(p, 0) by eq_subst(14, 13)
+    16. Pow(p, 1) = p * 1 by hypothesis(15)
+    17. p * 1 = p by ring
+    18. Pow(p, 1) = p by Eq_trans(a = nth([Pow(p, 1)], 0), b = p * 1, c = p, 16, 17)
+    19. !Divides(p, 1) by not_intro
+      20. Divides(p, 1) by suppose
+      21. some k in Z: 1 = p * k by hypothesis(20)
+      22. false by some_elim(21)
+        23. k in Z && 1 = p * k by witness(21)
+        24. k in Z by and_elim_l(23)
+        25. 1 = p * k by and_elim_r(23)
+        26. p * k = 1 by Eq_symm(A = Z, a = 1, b = p * k, 6, 25)
+        27. (p = 1 && k = 1) || (p = 0 - 1 && k = 0 - 1) by Product_one(26, a = p, b = k)
+        28. false by or_elim(27)
+          29. p = 1 && k = 1 by suppose(27)
+          30. p = 1 by and_elim_l(29)
+          31. false by arith(1, 30)
+          end
+          32. p = 0 - 1 && k = 0 - 1 by suppose(27)
+          33. p = 0 - 1 by and_elim_l(32)
+          34. false by arith(1, 33)
+          end
+        end
+      end
+    35. !Divides(Pow(p, 1), 1) by eq_subst(18, 19)
+    36. 1 + 0 = 1 by ring
+    37. Pow(p, 1 + 0) = Pow(p, 1) by Pow_exp(a = p, k = 1 + 0, j = 1, 36)
+    38. !Divides(Pow(p, 1 + 0), 1) by eq_subst(37, 35)
+    39. Divides(Pow(p, 0), 1) && !Divides(Pow(p, 1 + 0), 1) by and_intro(10, 38)
+    40. Valuation(p, 1, 0) by hypothesis(39)
+
+lemma One_nonneg:
+  prove: 1 in Nonneg
+  proof:
+    1. 0 < 1 by arith
+    2. 0 < 1 || 0 = 1 by or_intro_l(1)
+    3. 1 in Z by z_in
+    4. 1 in Nonneg by comprehend_in(3, 2)
+
