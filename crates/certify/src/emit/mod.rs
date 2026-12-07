@@ -46,7 +46,7 @@ const PRELUDE_MODULE: &str = "Ledger.Prelude";
 
 /// The scope a conditional's `if` needs: its condition is a proposition, and the classical
 /// `Decidable` instance for one is scoped.
-const CLASSICAL: &str = "\nopen scoped Classical\n";
+const CLASSICAL: &str = "\nopen scoped Classical\n\n";
 
 /// Where a `from:` clause resolves: the Lean module the identifier names, and the constant there.
 #[derive(Clone, Debug, PartialEq, Eq)]

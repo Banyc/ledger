@@ -433,17 +433,22 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// The sort a term stands at when it sits below the position it fills: `embed` widens a
-    /// relation or an operator's operands, so the narrower one needs its coercion written. A literal
-    /// is written at the position's sort instead, and a set never embeds into a number.
+    /// The sort a term stands below, when its coercion has to be written: a literal is written at the
+    /// position's sort instead, a set never embeds into a number, and a term the elaboration recorded
+    /// no sort for keeps the text it renders itself.
     fn narrower(&mut self, term: &Term, at: &Sort) -> Result<Option<Sort>, String> {
-        if !matches!(
-            term,
-            Term::Var(_) | Term::Apply(..) | Term::Add(..) | Term::Mul(..) | Term::Sub(..)
-        ) {
-            return Ok(None);
-        }
-        let own = self.own(term)?;
+        let own = match term {
+            Term::Var(_) | Term::Apply(..) | Term::Add(..) | Term::Mul(..) | Term::Sub(..) => {
+                self.own(term)?
+            }
+            Term::Product(..) | Term::Length(..) | Term::Nth(..) | Term::Gfold(..) => {
+                match self.recorded.term(term, self.sorts) {
+                    Some(own) => own,
+                    None => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
+        };
         Ok((own != *at && own.at_most(at)).then_some(own))
     }
 

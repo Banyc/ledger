@@ -464,3 +464,11 @@ lemma The_second_arm_where_the_condition_fails(a : Int, b : Int):
   prove: cond(0 < a, a, b) = b
   proof:
     2. cond(0 < a, a, b) = b by cond_neg(1)
+
+# An arm below the sort its condition chooses is written at that sort: `nth` is an `Int` whatever
+# position it fills, and the `Rat` literal in the other arm is what the two arms embed to.
+lemma A_narrower_arm_reads_at_the_wider_one(a : Int, xs : Seq Int, k : Int):
+  given 1: 0 < a
+  prove: cond(0 < a, nth(xs, k), 1/2) = nth(xs, k)
+  proof:
+    2. cond(0 < a, nth(xs, k), 1/2) = nth(xs, k) by cond_pos(1)
