@@ -38,6 +38,23 @@ lemma Range_shift(a : Int, n : Int):
     9. (0 < a + 1 || 0 = a + 1) && a + 1 < n by and_intro(6, 7)
     10. a + 1 in Range(n) by comprehend_in(8, 9)
 
+# An index of `Range(b + n)` that is not below `b` is `b` plus an index of `Range(n)`: a range of a
+# sum splits at the first summand, which is where a concatenation's two append rules meet.
+lemma Range_split(a : Int, b : Int, n : Int):
+  given 1: a in Range(b + n)
+  given 2: !(a < b)
+  prove: a - b in Range(n)
+  proof:
+    3. a in Z && ((0 < a || 0 = a) && a < b + n) by comprehend_out(1)
+    4. (0 < a || 0 = a) && a < b + n by and_elim_r(3)
+    5. 0 < a || 0 = a by and_elim_l(4)
+    6. a < b + n by and_elim_r(4)
+    7. 0 < a - b || 0 = a - b by ring(5, 2)
+    8. a - b < n by ring(6)
+    9. a - b in Z by z_in
+    10. (0 < a - b || 0 = a - b) && a - b < n by and_intro(7, 8)
+    11. a - b in Range(n) by comprehend_in(9, 10)
+
 lemma Congruent_refl(a : Int, n : Int):
   prove: Congruent(a, a, n)
   proof:

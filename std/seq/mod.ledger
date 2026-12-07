@@ -4,6 +4,8 @@
 # zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards.
 
 use crate::int::modular::Range;
+use crate::int::modular::Range_split;
+use crate::int::order::Lt_or_not;
 
 lemma Length_nil:
   prove: length(nil) = 0
@@ -86,6 +88,13 @@ lemma Add_reassociate(a : Int, b : Int, c : Int):
   proof:
     1. a + (b + c) = (a + b) + c by ring
 
+# The right append rule's index as the sum it indexes: `b` plus what `a` is above `b` is `a`. The law
+# is at integer variables because `ring` refuses a formula that names a `Seq`.
+lemma Sub_add(a : Int, b : Int):
+  prove: b + (a - b) = a
+  proof:
+    1. b + (a - b) = a by ring
+
 lemma Length_append(xs : Seq Int, ys : Seq Int):
   prove: length(append(xs, ys)) = length(xs) + length(ys)
   proof:
@@ -109,5 +118,41 @@ lemma Length_append(xs : Seq Int, ys : Seq Int):
     10. all zs in Seq Int: length(append(zs, ys)) = length(zs) + length(ys) by seq_induction(1, 2, P = length(append(z, ys)) = length(z) + length(ys))
     11. xs in Seq Int by z_in
     12. length(append(xs, ys)) = length(xs) + length(ys) by all_elim(10, 11) [xs]
+
+# An index of a concatenation reads one side or the other, and the two branches are the two guarded
+# append rules: below the first length the left rule reads the first sequence, past it the index is
+# the first length plus one of the second. The split is the left rule's own guard.
+lemma Append_index(xs, ys, k : Int):
+  given 1: k in Range(length(xs) + length(ys))
+  prove:
+    (k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k)) ||
+    (some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j))
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < length(xs) + length(ys)) by comprehend_out(1)
+    3. k in Z by and_elim_l(2)
+    4. (0 < k || 0 = k) && k < length(xs) + length(ys) by and_elim_r(2)
+    5. 0 < k || 0 = k by and_elim_l(4)
+    6. k < length(xs) + length(ys) by and_elim_r(4)
+    7. k < length(xs) || !(k < length(xs)) by Lt_or_not(a = k, b = length(xs))
+    8. (k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k)) ||
+        (some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j)) by or_elim(7)
+      9. k < length(xs) by suppose(7)
+      10. (0 < k || 0 = k) && k < length(xs) by and_intro(5, 9)
+      11. k in Range(length(xs)) by comprehend_in(3, 10)
+      12. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(11)
+      13. k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k) by and_intro(11, 12)
+      14. (k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k)) ||
+            (some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j)) by or_intro_l(13)
+      end
+      15. !(k < length(xs)) by suppose(7)
+      16. k - length(xs) in Range(length(ys)) by Range_split(a = k, b = length(xs), n = length(ys), 1, 15)
+      17. length(xs) + (k - length(xs)) = k by Sub_add(a = k, b = length(xs))
+      18. nth(append(xs, ys), length(xs) + (k - length(xs))) = nth(ys, k - length(xs)) by nth_append_right(16)
+      19. nth(append(xs, ys), k) = nth(ys, k - length(xs)) by eq_subst(17, 18)
+      20. length(xs) + (k - length(xs)) = k && nth(append(xs, ys), k) = nth(ys, k - length(xs)) by and_intro(17, 19)
+      21. some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j) by some_intro(16, 20) [k - length(xs)]
+      22. (k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k)) ||
+            (some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j)) by or_intro_r(21)
+      end
 
 mod perm;
