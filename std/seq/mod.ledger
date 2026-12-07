@@ -86,7 +86,7 @@ lemma Sub_add(a : Int, b : Int):
 # An index of a concatenation reads one side or the other, and the two branches are the two guarded
 # append rules: below the first length the left rule reads the first sequence, past it the index is
 # the first length plus one of the second. The split is the left rule's own guard.
-lemma Append_index(xs, ys, k : Int):
+lemma Append_index(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
   given 1: k in Range(length(xs) + length(ys))
   prove:
     (k in Range(length(xs)) && nth(append(xs, ys), k) = nth(xs, k)) ||

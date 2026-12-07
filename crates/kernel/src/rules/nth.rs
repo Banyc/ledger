@@ -1,7 +1,6 @@
-//! The guarded `nth` laws — the equations the reducer does not reach at a symbolic index, each
-//! carrying the premise that makes it true — and the count of a concatenation. Without the guard the
-//! successor forces `t = nth(xs, -1)`, each append reads the other sequence, and the zero law reads a
-//! head off a `nil`.
+//! The guarded `nth` laws, each carrying the premise that makes it true, and the count of a
+//! concatenation. Without the guard the successor forces `t = nth(xs, -1)`, each append reads the
+//! other sequence, and the zero law reads a head off a `nil`.
 
 use ast::{Atom, Formula, Rule, SortName, Term};
 

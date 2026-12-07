@@ -69,7 +69,7 @@ fn the_library_tree_checks() {
         "std/real/ring.ledger: 23 checked",
         "std/seq/mod.ledger: 11 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 28 checked",
+        "std/set/cardinality.ledger: 33 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 32 checked",
         "std/set/image.ledger: 28 checked",
@@ -79,7 +79,7 @@ fn the_library_tree_checks() {
         "std/int/division.ledger: 8 checked",
         "std/int/gcd.ledger: 16 checked",
         "std/int/euclid.ledger: 7 checked",
-        "std/int/modular.ledger: 23 checked",
+        "std/int/modular.ledger: 26 checked",
         "std/int/prime.ledger: 13 checked",
         "std/int/valuation.ledger: 34 checked",
         "std/int/factorization.ledger: 64 checked",
@@ -201,8 +201,8 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `Length_nonneg_set` carries a `proof:` and no `source:` clause. The six laws that need a lemma the
-/// library does not hold keep their pin.
+/// `Length_nonneg_set` and `Card_append` carry a `proof:` and no attribution. The four laws that need
+/// a lemma the library does not hold keep their pin.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
@@ -210,9 +210,11 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     assert!(proved.contains("  proof:"), "{proved}");
     assert!(proved.contains("by seq_induction("), "{proved}");
     assert!(!proved.contains("source:"), "{proved}");
+    let appended = declaration(&text, "Card_append");
+    assert!(appended.contains("by append_length"), "{appended}");
+    assert!(!appended.contains("source:"), "{appended}");
     for pinned in [
         "Card_of_unique",
-        "Card_append",
         "Card_partition",
         "Card_subsets",
         "Pigeonhole",

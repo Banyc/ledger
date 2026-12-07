@@ -612,14 +612,15 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
 There is no `card` term, no new sort, and no axiom.
 
-The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition`,
-`Card_subsets` and `Pigeonhole`, together with `Image_length`/`Image_nth` for the image
+The counting laws are the pin's, `Card_of_unique`, `Card_partition`, `Card_subsets` and
+`Pigeonhole`, together with `Image_length`/`Image_nth` for the image
 enumeration `Card_bijection` and `Coset_order` rest on. Each is stated over `List (Set Int)`, `Set`
-and `Ledger.nth` alone: two enumerations of one set have one count, two
-disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
+and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
-none is an algebra fact; `length(append(xs, ys)) = length(xs) + length(ys)`, which the first needs,
-is the pin's over `List`. `Card_eq` reads the two counts of `Card` without naming an enumeration;
+none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
+enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every
+element sort and `Append_index` splits an index of it. `Card_eq` reads the two counts of `Card`
+without naming an enumeration;
 `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries lie in a set counted
 `n`, and `Length_nonneg_set` is `length(xs) >= 0` over `Seq (Set Int)`, proved in the file from the
 rule at that element sort. `Card_subsets` is the count of a set of subsets: a set `B`

@@ -13,12 +13,12 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. The surface
 
-The 9 pins and the file each is declared in:
+The 8 pins and the file each is declared in:
 
 | file | pins |
 | --- | --- |
 | `std/set/image.ledger` | `Image_length`, `Image_nth` |
-| `std/set/cardinality.ledger` | `Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Pigeonhole` |
+| `std/set/cardinality.ledger` | `Card_of_unique`, `Card_partition`, `Card_subsets`, `Pigeonhole` |
 | `std/int/factorization.ledger` | `FTA_uniqueness`, `Exponent_formula` |
 
 The 2 `from:` names are `Image` (`std/set/image.ledger:19`) and `Perm_sign`
@@ -90,14 +90,13 @@ primitive and no axiom the ledger trusts states, and a new axiom is not a fix.
 
 ### 2.2 The entries — one per `source: lean:` and `from: lean:` line
 
-The 9 pins:
+The 8 pins:
 
 | line | obstruction |
 | --- | --- |
 | `std/set/image.ledger:21` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
 | `std/set/image.ledger:27` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
 | `std/set/cardinality.ledger:212` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
-| `std/set/cardinality.ledger:217` `Card_append` | `seq_induction`'s predicate fixes `D` and `C` only since the hole was widened (§2.4), so what remains is the count: `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` held (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
 | `std/set/cardinality.ledger:228` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
 | `std/set/cardinality.ledger:243` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
 | `std/set/cardinality.ledger:520` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
@@ -160,9 +159,9 @@ folded one entry's iterates (`gfold`, `powers`), so none wrote an entry per inde
 something else. Its entry law is what a proof reads, and it is guarded by the same
 `i in Range(k)` the other `nth` laws carry: past the count the sequence has no entry.
 
-### 2.4 Induction gap (5) — one rule, measured
+### 2.4 Induction gap (4) — one rule, measured
 
-`Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Pigeonhole`.
+`Card_of_unique`, `Card_partition`, `Card_subsets`, `Pigeonhole`.
 
 Ledger has the structural rule, `seq_induction`, and it is generic in the element
 sort: the conclusion names `Seq T`, the step's `a` ranges over `T`'s own set
@@ -171,7 +170,7 @@ more than one free variable, and the hole is the one the enclosing scope does no
 bind (`predicate_hole`, `crates/kernel/src/subst.rs`), so `all D: all C: all xs:` is
 induced over at `xs` with `D` and `C` fixed. `Length_nonneg_set`
 (`std/set/cardinality.ledger:530`) is that rule's ledger proof at `Seq (Set Int)`,
-whose step's `a` ranges over `power_set(Z)`; the six above each need a lemma or a
+whose step's `a` ranges over `power_set(Z)`; the four above each need a lemma or a
 term §2.2 names.
 
 ### 2.5 Dogfooding gap (1) — `Perm` is a ledger definition, `Perm_sign` is not
@@ -248,13 +247,14 @@ theorems.
    which is what `FTA_uniqueness` would then be stated over; behind it lies prime
    factorisation in ledger, and `Exponent_formula` behind that. 3 pins and one
    `from:` name.
-4. **`length(append(xs, ys)) = length(xs) + length(ys)`** would take `Card_append`
-   one step further and no more: the count law is a lemma now, and the induction's
-   predicate fixes every name but the hole, so what `Card_append` still needs is
-   the entry an appended sequence reads at a variable index.
+4. **`length(append(xs, ys)) = length(xs) + length(ys)` and the append's index**
+   retired `Card_append` without either: the count law is the rule
+   `append_length`, and `Append_index` (`std/seq/mod.ledger`) splits an index of
+   `Range(length(xs) + length(ys))` at `k < length(xs)` into the two guarded append
+   laws' branches, so the union's two membership rules finish the proof.
 
-The pins stand at 9, and the remaining Lean surface is one definition layer
-(`Image`, `Perm_sign`), the five counting laws the former does not reach, and
+The pins stand at 8, and the remaining Lean surface is one definition layer
+(`Image`, `Perm_sign`), the four counting laws the former does not reach, and
 `FTA_uniqueness`.
 
 ## 5. What must stay in Lean

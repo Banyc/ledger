@@ -55,6 +55,49 @@ lemma Range_split(a : Int, b : Int, n : Int):
     10. (0 < a - b || 0 = a - b) && a - b < n by and_intro(7, 8)
     11. a - b in Range(n) by comprehend_in(9, 10)
 
+# A non-negative integer below a bound is in the range: the comprehension's own condition stated at
+# two integer terms, so a bound a proof rewrites is read as the membership equal bounds would give.
+lemma Range_in(s : Int, b : Int):
+  given 1: 0 < s || 0 = s
+  given 2: s < b
+  prove: s in Range(b)
+  proof:
+    3. s in Z by z_in
+    4. (0 < s || 0 = s) && s < b by and_intro(1, 2)
+    5. s in Range(b) by comprehend_in(3, 4)
+
+# An index of `Range(m)` is an index of `Range(m + n)` when `n` is not negative, and one of `Range(n)`
+# shifted by `m` is an index of the same range when `m` is not negative: the two ways a concatenation's
+# index set holds the indices of its parts.
+lemma Range_add_left(a : Int, m : Int, n : Int):
+  given 1: a in Range(m)
+  given 2: 0 < n || 0 = n
+  prove: a in Range(m + n)
+  proof:
+    3. a in Z && ((0 < a || 0 = a) && a < m) by comprehend_out(1)
+    4. a in Z by and_elim_l(3)
+    5. (0 < a || 0 = a) && a < m by and_elim_r(3)
+    6. 0 < a || 0 = a by and_elim_l(5)
+    7. a < m by and_elim_r(5)
+    8. a < m + n by ring(7, 2)
+    9. (0 < a || 0 = a) && a < m + n by and_intro(6, 8)
+    10. a in Range(m + n) by comprehend_in(4, 9)
+
+lemma Range_add_right(a : Int, m : Int, n : Int):
+  given 1: a in Range(n)
+  given 2: 0 < m || 0 = m
+  prove: m + a in Range(m + n)
+  proof:
+    3. a in Z && ((0 < a || 0 = a) && a < n) by comprehend_out(1)
+    4. (0 < a || 0 = a) && a < n by and_elim_r(3)
+    5. 0 < a || 0 = a by and_elim_l(4)
+    6. a < n by and_elim_r(4)
+    7. 0 < m + a || 0 = m + a by ring(5, 2)
+    8. m + a < m + n by ring(6)
+    9. m + a in Z by z_in
+    10. (0 < m + a || 0 = m + a) && m + a < m + n by and_intro(7, 8)
+    11. m + a in Range(m + n) by comprehend_in(9, 10)
+
 lemma Congruent_refl(a : Int, n : Int):
   prove: Congruent(a, a, n)
   proof:
