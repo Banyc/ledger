@@ -103,7 +103,7 @@ fn product(inner: Term) -> Term {
 }
 
 /// `length(nil)` is `0`, `length(cons(_, xs))` is `1 + length(xs)`, another list is the operator on
-/// it, and the index-reading former counts to its count. The argument is already reduced.
+/// it, and an index-reading former counts to its count. The argument is already reduced.
 fn length(inner: Term) -> Term {
     match inner {
         Term::Nil => Term::Int(0),
@@ -122,7 +122,7 @@ fn length(inner: Term) -> Term {
 
 /// `nth(nil, i)` is the element sort's default, and this pass has no sort to pick it with, so the
 /// `nth` is kept for `env::default_formula`. A `cons` at a literal nonnegative index sheds its head,
-/// and the former's entry at a literal index inside a literal count is the fold at that index.
+/// `powers` reads the fold at a literal index inside a literal count, and `of_fn` the body.
 fn nth(list: Term, index: Term) -> Term {
     match list {
         Term::Cons(head, tail) => match index {
