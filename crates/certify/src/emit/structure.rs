@@ -1131,6 +1131,22 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::power_set_out(&held))
             }
+            Rule::UnionIn => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::union_in(&held))
+            }
+            Rule::UnionOut => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::union_out(&held))
+            }
+            Rule::SUnionIn => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::s_union_in(&held))
+            }
+            Rule::SUnionOut => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &sets::s_union_out(&held))
+            }
             Rule::EmptyElim => {
                 let fact = self.name(refs, 0)?;
                 let membership = self.membership(refs, 0)?;
@@ -1909,6 +1925,7 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(b, visit);
         }
         ast::Term::Power(inner) => walk_term(inner, visit),
+        ast::Term::SUnion(inner) => walk_term(inner, visit),
         ast::Term::Cons(head, tail)
         | ast::Term::Nth(head, tail)
         | ast::Term::Append(head, tail)

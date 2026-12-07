@@ -283,6 +283,12 @@ impl<'a> Ctx<'a> {
                 let inner = self.term(inner, &element)?;
                 format!("𝒫 {inner}")
             }
+            Term::SUnion(inner) => {
+                let union = self.set_sort(&at, term)?;
+                let family = Sort::Set(Box::new(union));
+                let inner = self.term(inner, &family)?;
+                format!("(Set.sUnion {inner})")
+            }
             Term::Seq(_) => {
                 let named = ast::sort::constant_sort(term).expect("a set constant names one sort");
                 format!(

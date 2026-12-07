@@ -160,6 +160,12 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         symbol(input, ")")?;
         return Ok(Term::Power(inner.boxed()));
     }
+    if keyword(input, "s_union").is_ok() {
+        symbol(input, "(")?;
+        let inner = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::SUnion(inner.boxed()));
+    }
     if keyword(input, "nil").is_ok() {
         return Ok(Term::Nil);
     }

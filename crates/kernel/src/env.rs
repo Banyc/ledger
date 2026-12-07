@@ -474,6 +474,7 @@ impl Env {
                 Term::Inter(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
             }
             Term::Power(inner) => Term::Power(self.unfold_term(inner)?.boxed()),
+            Term::SUnion(inner) => Term::SUnion(self.unfold_term(inner)?.boxed()),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(self.unfold_bind(bind)?)),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -731,6 +732,17 @@ fn sort_of_unrecorded(
         Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
             inner, scope, env, sorts, recorded, shadow,
         )?)),
+        Term::SUnion(inner) => {
+            let family = sort_of_shadowed(inner, scope, env, sorts, recorded, shadow)?;
+            let family = sorts.find(&family);
+            let members = sorts.as_set(&family).map_err(|_| {
+                format!("s_union unions a family of sets, and `{inner}` is {family}")
+            })?;
+            sorts.as_set(&members).map_err(|_| {
+                format!("s_union unions members that are sets, and `{inner}` holds {members}")
+            })?;
+            members
+        }
         Term::Nil => {
             let sort = Sort::Seq(Box::new(sorts.fresh()));
             recorded.nil(&sort, scope, Written::No);
@@ -1054,6 +1066,7 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             default_term(right, sorts, recorded)?.boxed(),
         ),
         Term::Power(inner) => Term::Power(default_term(inner, sorts, recorded)?.boxed()),
+        Term::SUnion(inner) => Term::SUnion(default_term(inner, sorts, recorded)?.boxed()),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(default_bind(bind, sorts, recorded)?)),
         Term::Cons(head, tail) => Term::Cons(
             default_term(head, sorts, recorded)?.boxed(),

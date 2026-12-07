@@ -41,6 +41,7 @@ pub fn term(given: &Term) -> Term {
         Term::Union(left, right) => Term::Union(term(left).boxed(), term(right).boxed()),
         Term::Inter(left, right) => Term::Inter(term(left).boxed(), term(right).boxed()),
         Term::Power(inner) => Term::Power(term(inner).boxed()),
+        Term::SUnion(inner) => Term::SUnion(term(inner).boxed()),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(bind_of(bind))),
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,

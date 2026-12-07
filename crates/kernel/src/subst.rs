@@ -48,6 +48,7 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(b, free, reach);
         }
         Term::Power(inner) => collect_term(inner, free, reach),
+        Term::SUnion(inner) => collect_term(inner, free, reach),
         Term::Seq(_) | Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             collect_term(head, free, reach);
@@ -170,6 +171,12 @@ impl Fresh {
         self.used.extend(names);
     }
 
+    /// A name no written term spells, for a binder a rule builds: the separator stops `ident`, so
+    /// the name captures nothing in a term the surface wrote.
+    pub fn invented(&mut self, base: &str) -> Name {
+        self.next(base)
+    }
+
     /// A name for `base` that no seeded name collides with.
     fn next(&mut self, base: &str) -> Name {
         let mut index = 0;
@@ -243,6 +250,7 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             rename_binders(b, bound, next).boxed(),
         ),
         Term::Power(inner) => Term::Power(rename_binders(inner, bound, next).boxed()),
+        Term::SUnion(inner) => Term::SUnion(rename_binders(inner, bound, next).boxed()),
         Term::Product(inner) => Term::Product(rename_binders(inner, bound, next).boxed()),
         Term::Length(inner) => Term::Length(rename_binders(inner, bound, next).boxed()),
         Term::Cons(head, tail) => Term::Cons(
@@ -595,6 +603,7 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(b, hole, to, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(subst_term(inner, hole, to, fresh).boxed()),
+        Term::SUnion(inner) => Term::SUnion(subst_term(inner, hole, to, fresh).boxed()),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(subst_bind(bind, hole, to, fresh))),
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,
@@ -912,6 +921,9 @@ fn walk_predicate_term(
         Term::Power(inner) => {
             Term::Power(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
+        Term::SUnion(inner) => {
+            Term::SUnion(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
+        }
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)
@@ -1102,6 +1114,7 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(b, from, to, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(replace_in_term(inner, from, to, fresh).boxed()),
+        Term::SUnion(inner) => Term::SUnion(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Comprehend(bind) => {
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
@@ -1243,6 +1256,7 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(b, names);
         }
         Term::Power(inner) => mention_term(inner, names),
+        Term::SUnion(inner) => mention_term(inner, names),
         Term::Comprehend(bind) => mention_bind(bind, names),
         Term::Seq(_) | Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
@@ -1295,6 +1309,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Union(a, b)
         | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
         Term::Power(inner) => mentions_term(inner, name),
+        Term::SUnion(inner) => mentions_term(inner, name),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             mentions_term(head, name) || mentions_term(tail, name)
         }
@@ -1412,6 +1427,7 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 .collect(),
         ),
         Term::Power(inner) => Term::Power(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::SUnion(inner) => Term::SUnion(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::Add(a, b) => Term::Add(
             walk_atom_term(a, name, body, fresh).boxed(),
             walk_atom_term(b, name, body, fresh).boxed(),

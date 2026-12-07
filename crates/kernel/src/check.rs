@@ -824,6 +824,7 @@ impl Checker {
                 self.read_term(name, declared, b, scope)
             }
             Term::Power(inner) => self.read_term(name, declared, inner, scope),
+            Term::SUnion(inner) => self.read_term(name, declared, inner, scope),
             Term::Call(_, args) | Term::Apply(_, args) => {
                 for argument in args {
                     self.read_term(name, declared, argument, scope)?;
@@ -1472,6 +1473,7 @@ fn walk_term(
             walk_term(b, env, declared, bound)
         }
         Term::Power(inner) => walk_term(inner, env, declared, bound),
+        Term::SUnion(inner) => walk_term(inner, env, declared, bound),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             walk_term(head, env, declared, bound)?;
             walk_term(tail, env, declared, bound)

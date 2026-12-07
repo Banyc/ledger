@@ -343,6 +343,10 @@ pub enum Rule {
     ComprehendOut,
     PowerSetIn,
     PowerSetOut,
+    UnionIn,
+    UnionOut,
+    SUnionIn,
+    SUnionOut,
     EmptyElim,
     SeqInduction,
     NthConsSucc,
@@ -420,7 +424,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 53] = [
+    pub const ALL: [Rule; 57] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -470,6 +474,10 @@ impl Rule {
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
+        Rule::UnionIn,
+        Rule::UnionOut,
+        Rule::SUnionIn,
+        Rule::SUnionOut,
         Rule::EmptyElim,
         Rule::Suppose,
         Rule::Intro,
@@ -509,6 +517,10 @@ impl Rule {
             Rule::ComprehendOut => "comprehend_out",
             Rule::PowerSetIn => "power_set_in",
             Rule::PowerSetOut => "power_set_out",
+            Rule::UnionIn => "union_in",
+            Rule::UnionOut => "union_out",
+            Rule::SUnionIn => "s_union_in",
+            Rule::SUnionOut => "s_union_out",
             Rule::EmptyElim => "empty_elim",
             Rule::SeqInduction => "seq_induction",
             Rule::NthConsSucc => "nth_cons_succ",
@@ -604,7 +616,11 @@ impl Rule {
             | Rule::CondNeg
             | Rule::Suppose
             | Rule::Intro
-            | Rule::Witness => None,
+            | Rule::Witness
+            | Rule::UnionIn
+            | Rule::UnionOut
+            | Rule::SUnionIn
+            | Rule::SUnionOut => None,
         }
     }
 
@@ -660,7 +676,11 @@ impl Rule {
             | Rule::CondNeg
             | Rule::Suppose
             | Rule::Intro
-            | Rule::Witness => 0,
+            | Rule::Witness
+            | Rule::UnionIn
+            | Rule::UnionOut
+            | Rule::SUnionIn
+            | Rule::SUnionOut => 0,
         }
     }
 }

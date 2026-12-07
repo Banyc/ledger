@@ -142,6 +142,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
+| `s_union(a)` | a set of sets, of element sort `Set T` | `Set T`, total: the members of members of `a`, so an empty family has none and a family of one has that one |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
 | `nil` | — | `Seq ?n`, refused where no `cons` head writes the `?n` beside it and no line settles it, since a bare `[]` is a `List ?m` Lean reads the element type of off the term around it, and nothing defaults `?m` |
@@ -330,7 +331,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Fifty-three rules, and each one either reads statements or replays a nested proof.
+Fifty-seven rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -379,6 +380,10 @@ no rule was added with it.
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
+| `union_in` | `t in A \|\| t in B` | `t in (A \| B)` |
+| `union_out` | `t in (A \| B)` | `t in A \|\| t in B` |
+| `s_union_in` | `some A in S: t in A` | `t in s_union(S)` |
+| `s_union_out` | `t in s_union(S)` | `some A in S: t in A` |
 | `empty_elim` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
@@ -444,6 +449,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `comprehend_in`, `comprehend_out` | a `Comprehend` term | the binder is bound at the set's element sort, so an element of the comprehension has that sort and `F(x := t)` is `F` at it |
 | `set_ext` | two `all` facts, a binder and a set on each side | the equality's two operands have one sort, and each `all` ranges over that sort's elements |
 | `power_set_in`, `power_set_out` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
+| `union_in`, `union_out` | `A \| B`, and the element the two sides carry | the two operands unified to one element sort, so the element is of that sort in either side |
+| `s_union_in`, `s_union_out` | `s_union(S)`, and the `some` over the family it names | `S` is `Set (Set T)`, so `s_union(S)` is `Set T` and a member of a member is one `T` |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, the hole it fills, the fixed names it leaves, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort; the hole is the one free variable the enclosing scope does not bind, so a name the goal fixes is the same term at every site |
@@ -1117,7 +1124,10 @@ A comprehension is entered and left only by `comprehend_in` and `comprehend_out`
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
 `t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares. `power_set` is
 entered and left only by `power_set_in` and `power_set_out`, which read the `power_set` term one side
-writes; `z_in` reaches the power set of a set constant and no other.
+writes; `z_in` reaches the power set of a set constant and no other. `A | B` is entered and left only
+by `union_in` and `union_out`, and `s_union(S)` by `s_union_in` and `s_union_out`, which read the term
+the step writes: a member of a member is the family union's member, so the empty family holds none
+and a family of one holds that member, both by `set_ext` and neither by a case of the term.
 
 ## 9. Checks
 

@@ -127,6 +127,7 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Power(_)
+        | Term::SUnion(_)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

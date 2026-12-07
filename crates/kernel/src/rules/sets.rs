@@ -1,9 +1,97 @@
-//! The rules that read membership: entering and leaving a comprehension, the empty set, and `Z`.
+//! The rules that read membership: entering and leaving a union, a family union and a comprehension,
+//! the empty set, and `Z`.
 
-use ast::{Atom, Formula, Term};
+use ast::{Atom, Bind, Formula, Term};
 
 use super::{Facts, same};
 use crate::subst::{Fresh, substitute};
+
+/// `t in A || t in B` yields `t in (A | B)`: a union has the members either side has.
+pub fn union_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let Formula::Atom(Atom::In(element, set)) = statement else {
+        return Err("union_in concludes `t in (A | B)`".to_owned());
+    };
+    let Term::Union(left, right) = set else {
+        return Err(format!("union_in needs a union, not `{set}`"));
+    };
+    let either = Formula::Or(
+        Formula::Atom(Atom::In(element.clone(), left.as_ref().clone())).boxed(),
+        Formula::Atom(Atom::In(element.clone(), right.as_ref().clone())).boxed(),
+    );
+    same(
+        facts,
+        &either,
+        facts.reference(0)?,
+        "the element is in one of the two sets",
+    )
+}
+
+/// `t in (A | B)` yields `t in A || t in B`.
+pub fn union_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let fact = facts.reference(0)?;
+    let Formula::Atom(Atom::In(element, set)) = fact else {
+        return Err(format!("union_out needs `t in (A | B)`, not `{fact}`"));
+    };
+    let Term::Union(left, right) = set else {
+        return Err(format!("union_out needs a union, not `{set}`"));
+    };
+    let either = Formula::Or(
+        Formula::Atom(Atom::In(element.clone(), left.as_ref().clone())).boxed(),
+        Formula::Atom(Atom::In(element.clone(), right.as_ref().clone())).boxed(),
+    );
+    same(
+        facts,
+        &either,
+        statement,
+        "the element is in one of the two sets",
+    )
+}
+
+/// The reading of a family union: some member of the family holds the element. It is one statement
+/// whichever direction reads it, so the two rules share the one spelling of the law.
+fn family_holds(element: &Term, family: &Term) -> Formula {
+    let mut fresh = Fresh::default();
+    let var = fresh.invented("A");
+    Formula::Some(Bind {
+        var: var.clone(),
+        set: family.clone(),
+        body: Formula::Atom(Atom::In(element.clone(), Term::Var(var))).boxed(),
+    })
+}
+
+/// `some A in S: t in A` yields `t in s_union(S)`: the members of a family's members are the
+/// family union's members, and the empty family has none of either.
+pub fn s_union_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let Formula::Atom(Atom::In(element, set)) = statement else {
+        return Err("s_union_in concludes `t in s_union(S)`".to_owned());
+    };
+    let Term::SUnion(inner) = set else {
+        return Err(format!("s_union_in needs a family union, not `{set}`"));
+    };
+    same(
+        facts,
+        &family_holds(element, inner),
+        facts.reference(0)?,
+        "the element is in a member of the family",
+    )
+}
+
+/// `t in s_union(S)` yields `some A in S: t in A`.
+pub fn s_union_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let fact = facts.reference(0)?;
+    let Formula::Atom(Atom::In(element, set)) = fact else {
+        return Err(format!("s_union_out needs `t in s_union(S)`, not `{fact}`"));
+    };
+    let Term::SUnion(inner) = set else {
+        return Err(format!("s_union_out needs a family union, not `{set}`"));
+    };
+    same(
+        facts,
+        &family_holds(element, inner),
+        statement,
+        "the element is in a member of the family",
+    )
+}
 
 /// `t in a` and `F(t)` yield `t in {x in a: F(x)}`.
 pub fn comprehend_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
@@ -272,6 +360,78 @@ mod tests {
         ] {
             let refused = proves(Rule::PowerSetOut, &[premise], &statement);
             assert!(refused.is_err(), "power_set_out concluded `{statement}`");
+        }
+    }
+
+    /// Either side of a union is a member of it, and leaving the union names the two sides; the
+    /// reading is the term's own two operands, so a union of other sets is no reading of this one.
+    #[test]
+    fn the_union_rules_read_the_two_sets_the_term_names() {
+        let either = Formula::Or(
+            member(var("x"), var("A")).boxed(),
+            member(var("x"), var("B")).boxed(),
+        );
+        let union = member(var("x"), Term::Union(var("A").boxed(), var("B").boxed()));
+        assert!(
+            proves(Rule::UnionIn, std::slice::from_ref(&either), &union).is_ok(),
+            "union_in refused `x in (A | B)`"
+        );
+        assert!(
+            proves(Rule::UnionOut, std::slice::from_ref(&union), &either).is_ok(),
+            "union_out refused `x in A || x in B`"
+        );
+        let other = member(var("x"), Term::Union(var("A").boxed(), var("C").boxed()));
+        let membership = member(var("x"), var("A"));
+        for (rule, premise, statement) in [
+            (Rule::UnionIn, either.clone(), other.clone()),
+            (Rule::UnionIn, membership.clone(), union.clone()),
+            (Rule::UnionOut, other, either.clone()),
+            (Rule::UnionOut, membership, union.clone()),
+        ] {
+            assert!(
+                proves(rule, std::slice::from_ref(&premise), &statement).is_err(),
+                "{rule} concluded `{statement}` from `{premise}`"
+            );
+        }
+    }
+
+    /// A member of a member of a family is a member of the family union, and leaving the union names
+    /// a member that holds the element. The law is the one `some` either direction states.
+    #[test]
+    fn the_family_union_rules_read_the_family_the_term_names() {
+        let holds = |family: Term| {
+            Formula::Some(Bind {
+                var: "A".to_owned(),
+                set: family,
+                body: member(var("x"), var("A")).boxed(),
+            })
+        };
+        let family = var("S");
+        let union = member(var("x"), Term::SUnion(family.clone().boxed()));
+        assert!(
+            proves(Rule::SUnionIn, &[holds(family.clone())], &union).is_ok(),
+            "s_union_in refused `x in s_union(S)`"
+        );
+        assert!(
+            proves(
+                Rule::SUnionOut,
+                std::slice::from_ref(&union),
+                &holds(family)
+            )
+            .is_ok(),
+            "s_union_out refused `some A in S: x in A`"
+        );
+        let other = member(var("x"), Term::SUnion(var("T").boxed()));
+        for (rule, premise, statement) in [
+            (Rule::SUnionIn, holds(var("T")), union.clone()),
+            (Rule::SUnionIn, member(var("x"), var("A")), union.clone()),
+            (Rule::SUnionOut, other, holds(var("S"))),
+            (Rule::SUnionOut, member(var("x"), var("A")), holds(var("S"))),
+        ] {
+            assert!(
+                proves(rule, std::slice::from_ref(&premise), &statement).is_err(),
+                "{rule} concluded `{statement}` from `{premise}`"
+            );
         }
     }
 

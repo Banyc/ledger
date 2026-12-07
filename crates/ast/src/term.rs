@@ -115,6 +115,7 @@ pub enum Term {
     Inter(Box<Term>, Box<Term>),
     Sub(Box<Term>, Box<Term>),
     Power(Box<Term>),
+    SUnion(Box<Term>),
     Seq(Box<SortName>),
     Nil,
     Cons(Box<Term>, Box<Term>),
@@ -208,6 +209,7 @@ impl Term {
                 right.rename(name, to).boxed(),
             ),
             Term::Power(inner) => Term::Power(inner.rename(name, to).boxed()),
+            Term::SUnion(inner) => Term::SUnion(inner.rename(name, to).boxed()),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(bind.rename(name, to))),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -285,6 +287,7 @@ impl Term {
             Term::Inter(lhs, rhs) => format!("{} & {}", binary(lhs), binary(rhs)),
             Term::Sub(lhs, rhs) => format!("{} - {}", binary(lhs), binary(rhs)),
             Term::Power(inner) => format!("power_set({})", atom(inner)),
+            Term::SUnion(inner) => format!("s_union({})", atom(inner)),
             Term::Seq(sort) => format!("Seq {sort}"),
             Term::Nil => "nil".to_owned(),
             Term::Cons(head, tail) => match list(self) {
@@ -357,6 +360,7 @@ fn binary(term: &Term) -> String {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Power(_)
+        | Term::SUnion(_)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)
@@ -395,6 +399,7 @@ fn atom(term: &Term) -> String {
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Power(_)
+        | Term::SUnion(_)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

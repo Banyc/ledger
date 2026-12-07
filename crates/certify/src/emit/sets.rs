@@ -1,4 +1,5 @@
-//! The set rules: comprehension, the empty set, and `Z`.
+//! The set rules: the two set operators' membership, the family union's, comprehension, the empty set,
+//! and `Z`.
 
 use ast::Term;
 
@@ -25,6 +26,28 @@ pub(super) fn power_set_in(subset: &str) -> Vec<String> {
 /// A member of the power set is a subset: the fact `X in power_set(A)` is Lean's `X ⊆ A`.
 pub(super) fn power_set_out(held: &str) -> Vec<String> {
     vec![format!("exact (Set.mem_powerset_iff _ _).mp {held}")]
+}
+
+/// Either side of the union is a member of it: the premise names the one, and Lean's `Set.mem_union`
+/// takes the element and the two sets before the two directions.
+pub(super) fn union_in(either: &str) -> Vec<String> {
+    vec![format!("exact (Set.mem_union _ _ _).mpr {either}")]
+}
+
+/// A member of the union is in one of the two sets.
+pub(super) fn union_out(held: &str) -> Vec<String> {
+    vec![format!("exact (Set.mem_union _ _ _).mp {held}")]
+}
+
+/// A member of a member of the family is a member of the family union: `Set.mem_sUnion` takes the
+/// element and the family off the goal, so neither is given.
+pub(super) fn s_union_in(held: &str) -> Vec<String> {
+    vec![format!("exact Set.mem_sUnion.mpr {held}")]
+}
+
+/// A member of the family union is a member of a member of the family.
+pub(super) fn s_union_out(held: &str) -> Vec<String> {
+    vec![format!("exact Set.mem_sUnion.mp {held}")]
 }
 
 pub(super) fn z_in() -> Vec<String> {
