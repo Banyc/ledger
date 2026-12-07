@@ -1,6 +1,6 @@
 # Lean pin minimality
 
-`std/` reads 9 `source: lean:` theorems and 2 `from:` names from
+`std/` reads 8 `source: lean:` theorems and 2 `from:` names from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it. The conversions it
 named have since been made where it said they could: `Min`/`Max` are `def`s over
@@ -24,7 +24,7 @@ The 8 pins and the file each is declared in:
 The 2 `from:` names are `Image` (`std/set/image.ledger:19`) and `Perm_sign`
 (`std/int/factorization.ledger:1357`). Each abbreviates a definition of the pin.
 
-Two conversions carry pins below that surface, and they are the shape the rest
+Three conversions carry pins below that surface, and they are the shape the rest
 would take:
 
 - A term former and its guarded laws turn a symbol's recursion into a `def`:
@@ -37,12 +37,18 @@ would take:
   `nth_cons_succ` and `nth_cons_zero` (design §2.4) make `Nth_succ`
   (`std/seq/mod.ledger:47`) and `All_irreducible_cons`
   (`std/int/factorization.ledger:230`) ledger proofs; `nth_append_left` and
-  `nth_append_right` are the two guarded append laws the kernel carries, and no
-  `std/` proof cites them. `repeat_nonpos` with `product_equal` makes
+  `nth_append_right` are the two guarded append laws the kernel carries, and
+  `Append_index` (`std/seq/mod.ledger`) is the split that reads both.
+  `repeat_nonpos` with `product_equal` makes
   `Pow(a, k) = 1` at a count at most zero (`Pow_nonpos_at`,
   `std/int/valuation.ledger:160`).
+- An unguarded equation rule, stated once at every element sort, retires a
+  polymorphic Lean law: `append_length` states
+  `length(append(xs, ys)) = length(xs) + length(ys)`, so `Card_append`
+  (`std/set/cardinality.ledger:480`) is a ledger proof and no per-sort lemma of the
+  count is stated (§4).
 
-`Perm` is the third kind of conversion: the relation is a ledger `def` over
+`Perm` is the fourth kind of conversion: the relation is a ledger `def` over
 `Count` (`std/seq/perm.ledger`), which states four of its laws as proofs and
 retires the four a count under a constructor would need (§2.5). §2.2 gives every
 remaining line its obstruction, and §2.3 to §2.6 argue what each class needs where
@@ -65,10 +71,10 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
 | definitional: the law is the `from:` definition unfolded | 2 | no — a `symbol`'s body is not readable, and `Image`'s entry is a witness no primitive names |
-| induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 5 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the five needs a lemma or a term former §2.2 names |
+| induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 4 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the four needs a lemma or a term former §2.2 names |
 | dogfooding gap: the relation is a Lean `def` over `map Int.natAbs`, and the theorem about it is FTA uniqueness | 1 | no — `Perm_sign` needs a `map`/`natAbs` former, and `FTA_uniqueness` needs prime factorisation in ledger |
 | derived: follows from the `Perm`/FTA layer | 1 | only after that layer is a ledger proof, which it cannot be |
-| | **9** | |
+| | **8** | |
 
 ## 2. The pins, by class
 
@@ -96,10 +102,10 @@ The 8 pins:
 | --- | --- |
 | `std/set/image.ledger:21` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
 | `std/set/image.ledger:27` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
-| `std/set/cardinality.ledger:212` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
-| `std/set/cardinality.ledger:228` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
-| `std/set/cardinality.ledger:243` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
-| `std/set/cardinality.ledger:520` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
+| `std/set/cardinality.ledger:214` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
+| `std/set/cardinality.ledger:563` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
+| `std/set/cardinality.ledger:578` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
+| `std/set/cardinality.ledger:855` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
 | `std/int/factorization.ledger:1359` `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` (`Seq` has neither), and the uniqueness is prime factorisation in ledger |
 | `std/int/factorization.ledger:1376` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof |
 
@@ -169,7 +175,7 @@ constant, and the sort table is read, not repeated. An arity-one argument names
 more than one free variable, and the hole is the one the enclosing scope does not
 bind (`predicate_hole`, `crates/kernel/src/subst.rs`), so `all D: all C: all xs:` is
 induced over at `xs` with `D` and `C` fixed. `Length_nonneg_set`
-(`std/set/cardinality.ledger:530`) is that rule's ledger proof at `Seq (Set Int)`,
+(`std/set/cardinality.ledger:865`) is that rule's ledger proof at `Seq (Set Int)`,
 whose step's `a` ranges over `power_set(Z)`; the four above each need a lemma or a
 term §2.2 names.
 
@@ -217,7 +223,7 @@ leastness. The exponent a valuation is read at is not what stopped them:
 
 ## 3. The irreducible core
 
-Given today's kernel, 2 pins are irreducible and 7 are reducible:
+Given today's kernel, 2 pins are irreducible and 6 are reducible:
 
 | class | count | needs |
 | --- | --- | --- |
@@ -247,9 +253,10 @@ theorems.
    which is what `FTA_uniqueness` would then be stated over; behind it lies prime
    factorisation in ledger, and `Exponent_formula` behind that. 3 pins and one
    `from:` name.
-4. **`length(append(xs, ys)) = length(xs) + length(ys)` and the append's index**
-   retired `Card_append` without either: the count law is the rule
-   `append_length`, and `Append_index` (`std/seq/mod.ledger`) splits an index of
+4. **The count of a concatenation as a rule, and the append's index as a lemma**
+   retired `Card_append` at the cost of one rule: `append_length` states
+   `length(append(xs, ys)) = length(xs) + length(ys)` at every element sort, and
+   `Append_index` (`std/seq/mod.ledger`) splits an index of
    `Range(length(xs) + length(ys))` at `k < length(xs)` into the two guarded append
    laws' branches, so the union's two membership rules finish the proof.
 

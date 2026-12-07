@@ -10,14 +10,14 @@ divisibility, groups, rings, cardinality, permutations — is a `.ledger` file p
 
 A small trusted base, and a large library built on top of it.
 
-- **57 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
+- **58 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
   already elaborated and answers yes or no; it takes no environment, so it can be read — and doubted —
   on its own.
 - **The kernel cannot see the parser.** No rule can look at source text, so a `def` can never become a
   proof shortcut.
 - **What is trusted without proof is printed**, not hidden: `ledger primitives` lists five, each a
   decision procedure or an axiom, with the sorts it reads.
-- **786 declarations** in `std/` are proved from those rules: order and induction on the integers,
+- **794 declarations** in `std/` are proved from those rules: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,
   permutations, RSA.
 - **A second, independent checker.** `ledger certify` writes the same proof out as Lean and has Lean
@@ -46,7 +46,7 @@ $ target/debug/ledger check std/main.ledger
 std/algebra/group.ledger: ok   def   Group_on
 ...
 std/algebra/power.ledger: 86 checked, 0 refused
-# 786 checked, 0 refused
+# 794 checked, 0 refused
 
 $ target/debug/ledger rules           # the closed rule list
 $ target/debug/ledger primitives      # what is trusted, and the sorts each reads

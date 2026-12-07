@@ -1095,8 +1095,9 @@ abbrev Card_of {α : Type} [Inhabited α] (A : Set α) (xs : List α) (n : ℤ) 
     ∀ k, k ∈ Ledger.Range n → ∀ j, j ∈ Ledger.Range n →
       Ledger.nth xs k = Ledger.nth xs j → k = j)
 
-/-- `length` of an appended sequence is the sum of the two lengths. The ledger states the induction
-this needs over `Seq Int` (`seq_induction`), and a `Seq (Set Int)` law is not an instance of it. -/
+/-- `length` of an appended sequence is the sum of the two lengths. The law is polymorphic, so the
+ledger states it once as the rule `append_length`, which emits this theorem at whatever element sort a
+step names. -/
 theorem Length_append {α : Type} (xs ys : List α) :
     Ledger.length (xs ++ ys) = Ledger.length xs + Ledger.length ys := by
   induction xs with

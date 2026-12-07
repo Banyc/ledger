@@ -16,7 +16,7 @@ cannot be turned into a set-theoretic fallacy.
 The cost is two rules, one to enter the product set and one to leave it, which is the
 pair every set former in `kernel/src/rules/sets.rs` already carries: `power_set_in` and
 `power_set_out`, `union_in` and `union_out`, `s_union_in` and `s_union_out`,
-`comprehend_in` and `comprehend_out`. The count goes from fifty-seven to fifty-nine.
+`comprehend_in` and `comprehend_out`. The count goes from fifty-eight to sixty.
 
 ## Decisions
 
@@ -108,7 +108,7 @@ renaming the pair's two binders if they would capture the statement's own names 
 same capture rule `s_union_out` obeys.
 
 `docs/shape.md` §2.4 gains the two rows in the rule table and two in the shape table,
-and the sentence that counts the rules becomes fifty-nine.
+and the sentence that counts the rules becomes sixty.
 
 ## 4. The library
 
