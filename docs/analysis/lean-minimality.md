@@ -1,8 +1,11 @@
 # Lean pin minimality
 
-`std/` reads 12 `source: lean:` theorems and 4 `from:` names from
+`std/` reads 9 `source: lean:` theorems and 2 `from:` names from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
-prove itself, and what small language change would let it.
+prove itself, and what small language change would let it. The conversions it
+named have since been made where it said they could: `Min`/`Max` are `def`s over
+`cond` with their laws proved, and `Card_remove` is a ledger proof over
+`of_fn(k, x, cond(...))`.
 
 The design already says Lean supplies only the core the ledger cannot prove
 (`docs/shape.md` §2.5). The list below is measured against that rule, not against
@@ -10,17 +13,15 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. The surface
 
-The 12 pins and the file each is declared in:
+The 9 pins and the file each is declared in:
 
 | file | pins |
 | --- | --- |
 | `std/set/image.ledger` | `Image_length`, `Image_nth` |
-| `std/set/cardinality.ledger` | `Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Pigeonhole`, `Card_remove` |
+| `std/set/cardinality.ledger` | `Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Pigeonhole` |
 | `std/int/factorization.ledger` | `FTA_uniqueness`, `Exponent_formula` |
-| `std/int/valuation.ledger` | `Gcd_exponents`, `Lcm_exponents` |
 
-The 4 `from:` names are `Image` (`std/set/image.ledger:19`), `Min` and `Max`
-(`std/int/valuation.ledger:16`, `:17`) and `Perm_sign`
+The 2 `from:` names are `Image` (`std/set/image.ledger:19`) and `Perm_sign`
 (`std/int/factorization.ledger:1357`). Each abbreviates a definition of the pin.
 
 Two conversions carry pins below that surface, and they are the shape the rest
@@ -64,10 +65,10 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
 | definitional: the law is the `from:` definition unfolded | 2 | no — a `symbol`'s body is not readable, and `Image`'s entry is a witness no primitive names |
-| induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 6 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the six needs a lemma or a term former §2.2 names |
+| induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 5 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the five needs a lemma or a term former §2.2 names |
 | dogfooding gap: the relation is a Lean `def` over `map Int.natAbs`, and the theorem about it is FTA uniqueness | 1 | no — `Perm_sign` needs a `map`/`natAbs` former, and `FTA_uniqueness` needs prime factorisation in ledger |
-| derived: follows from the `Perm`/FTA layer | 3 | only after that layer is a ledger proof, which it cannot be |
-| | **12** | |
+| derived: follows from the `Perm`/FTA layer | 1 | only after that layer is a ledger proof, which it cannot be |
+| | **9** | |
 
 ## 2. The pins, by class
 
@@ -89,7 +90,7 @@ primitive and no axiom the ledger trusts states, and a new axiom is not a fix.
 
 ### 2.2 The entries — one per `source: lean:` and `from: lean:` line
 
-The 12 pins:
+The 9 pins:
 
 | line | obstruction |
 | --- | --- |
@@ -98,20 +99,15 @@ The 12 pins:
 | `std/set/cardinality.ledger:206` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
 | `std/set/cardinality.ledger:211` `Card_append` | `seq_induction`'s predicate fixes `D` and `C` only since the hole was widened (§2.4), so what remains is the count: `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` held (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
 | `std/set/cardinality.ledger:222` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
-| `std/set/cardinality.ledger:237` `Card_subsets` | needs an entry read off `power_set`'s ordering, which is no term even with `of_fn`: the members of `B` are a subset of `power_set(A)`'s `2^n`, and a subsequence of an enumeration needs a conditional entry, which no term has (§2.4) |
+| `std/set/cardinality.ledger:237` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
 | `std/set/cardinality.ledger:298` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
-| `std/set/cardinality.ledger:348` `Card_remove` | needs the entry `i < p ? nth(xs, i) : nth(xs, i + 1)`, and no term has a condition |
 | `std/int/factorization.ledger:1361` `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` (`Seq` has neither), and the uniqueness is prime factorisation in ledger |
 | `std/int/factorization.ledger:1383` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof |
-| `std/int/valuation.ledger:94` `Gcd_exponents` | needs `Min(e1, e2) < e1 || Min(e1, e2) = e1`, a law of the `symbol` and so a pin of its own; behind it `Divides(Pow(p, j), Pow(p, i))` at `j < i`, which `std/` does not state (§2.6) |
-| `std/int/valuation.ledger:102` `Lcm_exponents` | the mirror at `Max`: `Max(e1, e2) < e2 || Max(e1, e2) = e2`, and the same divisibility behind it |
 
-The 4 `from:` names:
+The 2 `from:` names:
 
 | line | obstruction |
 | --- | --- |
-| `std/int/valuation.ledger:16` `Min` | a `symbol` abbreviating `Test.Seq.imin`, with no ledger law: every lemma concluding at one costs a pin for the law it reads (§2.6) |
-| `std/int/valuation.ledger:17` `Max` | the same, abbreviating `Test.Seq.imax` |
 | `std/set/image.ledger:19` `Image` | the `symbol` whose body `Image_length` and `Image_nth` restate; its entry is a witness over `power_set(Z)`, which no term and no primitive names (§2.1) |
 | `std/int/factorization.ledger:1357` `Perm_sign` | `List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) && List.prod xs = List.prod ys`, so a ledger `def` needs a former for `map` and one for `Int.natAbs` |
 
@@ -128,6 +124,8 @@ it, and each rule with the law it states in ledger.
 | `nth_cons_zero` | `All_irreducible_cons` |
 | `product_equal` with `repeat_nonpos` | `Pow`'s value at a count at most zero |
 | `def Perm` over `Count` | `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_product` |
+| `Min` and `Max` as `def`s over `cond` | both `from:` clauses, and the two exponent corollaries, which are ledger proofs of the same statements (`Divides_Pow` at `j < m` is the divisibility behind them) |
+| `Removed(ys, n, d) = of_fn(n - 1, j, cond(j < d, nth(ys, j), nth(ys, j + 1)))` | `Card_remove`: its four conjuncts are `Removed_length`, `Removed_in`, `Removed_covers` and `Removed_distinct` |
 
 The four `Perm` laws those formers do not reach are stated nowhere, and each
 needs the index set of a `Count` under one constructor:
@@ -162,10 +160,9 @@ folded one entry's iterates (`gfold`, `powers`), so none wrote an entry per inde
 something else. Its entry law is what a proof reads, and it is guarded by the same
 `i in Range(k)` the other `nth` laws carry: past the count the sequence has no entry.
 
-### 2.4 Induction gap (6) — one rule, measured
+### 2.4 Induction gap (5) — one rule, measured
 
-`Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove`,
-`Pigeonhole`.
+`Card_of_unique`, `Card_append`, `Card_partition`, `Card_subsets`, `Pigeonhole`.
 
 Ledger has the structural rule, `seq_induction`, and it is generic in the element
 sort: the conclusion names `Seq T`, the step's `a` ranges over `T`'s own set
@@ -205,43 +202,31 @@ enumeration gap of §2.3.
 
 `Perm_sign` stays a `from:` predicate for the reason its §2.2 entry gives.
 
-### 2.6 Derived (3) — the corollaries stop at one `Min`/`Max` law
+### 2.6 Derived (1) — the corollary stops at the factorization layer
 
-`Gcd_exponents`, `Lcm_exponents` (min/max of valuations at an irreducible) and
-`Exponent_formula` (the counts are the valuations). Each is a repackaging of the
+`Exponent_formula` (the counts are the valuations) is a repackaging of the
 factorization layer, and `Perm` and `Count` being ledger definitions changes
-nothing about what they wait on: the uniqueness `FTA_uniqueness` states.
+nothing about what it waits on: the uniqueness `FTA_uniqueness` states.
 
-`Gcd_exponents` stops at its first `Min` step. `Valuation(p, a, e1)` gives
-`Divides(Pow(p, e1), a)` by `and_elim_l`, and the step after it does not close:
-`Divides(Pow(p, Min(e1, e2)), a)` needs
-`Divides(Pow(p, Min(e1, e2)), Pow(p, e1))`, which needs
-`Min(e1, e2) < e1 || Min(e1, e2) = e1`. Nothing concludes it: `Min` is a `symbol`,
-so `arith` decides nothing about it — `Min(x, y) < x || Min(x, y) = x` and
-`Min(1, 2) = 1` are both refused — and no ledger lemma mentions `Min` outside the
-two pinned statements. `Lcm_exponents` stops at the same step with the mirror law,
-`Max(e1, e2) < e2 || Max(e1, e2) = e2`. Those laws state what the symbols mean, so
-each is a `source: lean:` pin of its own: the corollaries stay pinned and no
-`Min`/`Max` law was added.
-
-The exponent a valuation is read at is not what stops them: `Pow(a, k) = 1` at
-`k <= 0` is `Pow_nonpos_at` (`std/int/valuation.ledger:67`), `repeat_nonpos` and
-`product_equal`, and the rule `product_equal` is what carries a sequence equality
-into `product`. Behind the `Min` law the route then needs
-`Divides(Pow(p, j), Pow(p, i))` at `j < i`, which `std/` does not state: that is a
-proof to write, not a term the language lacks.
+The two exponent corollaries are no longer derived pins: `Min` and `Max` are
+`def`s over `cond`, and their laws are ledger proofs of the reading, so
+`Gcd_exponents` and `Lcm_exponents` are proved from `Divides_Pow` (a power
+divides a later power of the same base) and from the gcd's and lcm's own
+leastness. The exponent a valuation is read at is not what stopped them:
+`Pow(a, k) = 1` at `k <= 0` is `Pow_nonpos_at` (`std/int/valuation.ledger`),
+`repeat_nonpos` and `product_equal`.
 
 ## 3. The irreducible core
 
-Given today's kernel, 2 pins are irreducible and 10 are reducible:
+Given today's kernel, 2 pins are irreducible and 7 are reducible:
 
 | class | count | needs |
 | --- | --- | --- |
 | definitional | 2 | `Image` needs an entry a witness names, which no primitive gives (§2.1) |
 | **irreducible now** | **2** | |
 
-The 4 `from:` definitions (`Min`, `Max`, `Image`, `Perm_sign`) are the trust anchor
-itself, not theorems; `Min` and `Max` are abbreviations with no laws at all.
+The 2 `from:` definitions (`Image`, `Perm_sign`) are the trust anchor itself, not
+theorems.
 
 ## 4. What a removal costs
 
@@ -250,12 +235,15 @@ itself, not theorems; `Min` and `Max` are abbreviations with no laws at all.
    one `from:` name for one term, one binder walk through parser, sort check,
    substitution, printer and emitter, and two rules whose emitted steps are
    `List.length_ofFn` and `List.getElem_ofFn` — the pin holds no theorem for them.
-   A conditional entry, which `Card_subsets` and `Card_remove` need, is not it:
-   the former writes one entry per index, and neither law of it filters.
-2. **A `Min`/`Max` law.** The corollaries conclude at a `symbol`, so the law they
-   read is a pin of its own: 2 pins removed, 2 added, and the divisibility lemma
-   `Divides(Pow(p, j), Pow(p, i))` at `j < i` written before either closes. It is
-   the one removal here that does not pay.
+   A conditional entry, which `Card_subsets` still needs, is not it: the former
+   writes one entry per index, and neither law of it filters. `Card_remove` reads
+   one as `cond(j < d, nth(ys, j), nth(ys, j + 1))` inside `of_fn`, and that
+   retired it.
+2. **`Min` and `Max` as `def`s over `cond`.** Two `from:` clauses for two
+   definitions, and the two laws a proof reads of each are the conditional's own
+   arms: `2` pins removed, none added. Behind them, `Divides_Pow(p, j, m)` at
+   `j < m` is a ledger proof, and it is the multiple the gcd's lesser exponent
+   divides by and the bound the lcm's greater exponent stops under.
 3. **A `map` and an `Int.natAbs` former.** They make `Perm_sign` a ledger `def`,
    which is what `FTA_uniqueness` would then be stated over; behind it lies prime
    factorisation in ledger, and `Exponent_formula` behind that. 3 pins and one
@@ -265,9 +253,9 @@ itself, not theorems; `Min` and `Max` are abbreviations with no laws at all.
    predicate fixes every name but the hole, so what `Card_append` still needs is
    the entry an appended sequence reads at a variable index.
 
-The pins stand at 12. Steps 1 and 4 take them to 9, and the remaining Lean surface
-is one definition layer (`Image`, `Min`, `Max`, `Perm_sign`), the six counting laws
-the former does not reach, and `FTA_uniqueness`.
+The pins stand at 9, and the remaining Lean surface is one definition layer
+(`Image`, `Perm_sign`), the five counting laws the former does not reach, and
+`FTA_uniqueness`.
 
 ## 5. What must stay in Lean
 
