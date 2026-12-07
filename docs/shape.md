@@ -265,8 +265,11 @@ laws, `cond_pos` and `cond_neg` of §2.4, and they are the whole of it: nothing 
 about the term, and nothing reduces it, since a condition is symbolic until a proof says otherwise. A
 condition that is itself a comparison is the ordinary case, two equal arms state the one value under
 both laws, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do. It is the term a
-removal or a minimum is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is
-`cond(i < p, nth(xs, i), nth(xs, i + 1))`, and `Min` and `Max` are definitions over it.
+removal is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is `cond(i < p, nth(xs, i),
+nth(xs, i + 1))`. A minimum is not one yet: `Min` and `Max` are `from:` symbols over
+`Test.Seq.imin` and `Test.Seq.imax` (`std/int/valuation.ledger`), whose bodies are `if a ≤ b` and
+`if b ≤ a`, and `≤` is no atom — `Int.le` is `NonNeg (b - a)` — so no conditional spells the
+condition those bodies test.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -274,9 +277,9 @@ The elaboration decides which by the sort it unified, so the surface needs no se
 `/` is a literal separator and never an operator: `x / y` is not a term, and a quotient of two
 variables is written `(1/2) * x`. A numeral is `Int` and is not a `Rat`, so `0/1 < 1/2` and
 `0 < 1/2` are two ways of writing the same rational fact: `<` embeds the `Int` into the `Rat` it is
-compared with. `+`, `-`, `*`, `=` and `<` are the places a sort widens: `1 + 1/2` is a `Rat`, because
-`Int < Rat < Real < Complex` and a term written in the narrower sort embeds into the wider one.
-`+`, `-`, `*`, `=`, `<` and a conditional's two arms are the places a sort widens.
+compared with. `+`, `-`, `*`, `=`, `<` and a conditional's two arms are the places a sort widens:
+`1 + 1/2` is a `Rat`, because `Int < Rat < Real < Complex` and a term written in the narrower sort
+embeds into the wider one.
 Membership and the set operators still unify instead, so a `Rat` never reaches a `Set`. A literal
 keeps its own spelling: the widening is in the sort the term has, not in a rewritten term.
 
