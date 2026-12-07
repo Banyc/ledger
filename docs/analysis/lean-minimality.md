@@ -40,7 +40,7 @@ would take:
   `nth_append_right` are the two guarded append laws the kernel carries, and no
   `std/` proof cites them. `repeat_nonpos` with `product_equal` makes
   `Pow(a, k) = 1` at a count at most zero (`Pow_nonpos_at`,
-  `std/int/valuation.ledger:67`).
+  `std/int/valuation.ledger:160`).
 
 `Perm` is the third kind of conversion: the relation is a ledger `def` over
 `Count` (`std/seq/perm.ledger`), which states four of its laws as proofs and
@@ -94,15 +94,15 @@ The 9 pins:
 
 | line | obstruction |
 | --- | --- |
-| `std/set/image.ledger:23` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
-| `std/set/image.ledger:32` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
-| `std/set/cardinality.ledger:206` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
-| `std/set/cardinality.ledger:211` `Card_append` | `seq_induction`'s predicate fixes `D` and `C` only since the hole was widened (§2.4), so what remains is the count: `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` held (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
-| `std/set/cardinality.ledger:222` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
-| `std/set/cardinality.ledger:237` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
-| `std/set/cardinality.ledger:298` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
-| `std/int/factorization.ledger:1361` `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` (`Seq` has neither), and the uniqueness is prime factorisation in ledger |
-| `std/int/factorization.ledger:1383` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof |
+| `std/set/image.ledger:21` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
+| `std/set/image.ledger:27` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
+| `std/set/cardinality.ledger:212` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
+| `std/set/cardinality.ledger:217` `Card_append` | `seq_induction`'s predicate fixes `D` and `C` only since the hole was widened (§2.4), so what remains is the count: `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` held (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
+| `std/set/cardinality.ledger:228` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
+| `std/set/cardinality.ledger:243` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
+| `std/set/cardinality.ledger:520` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
+| `std/int/factorization.ledger:1359` `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` (`Seq` has neither), and the uniqueness is prime factorisation in ledger |
+| `std/int/factorization.ledger:1376` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof |
 
 The 2 `from:` names:
 
@@ -170,7 +170,7 @@ constant, and the sort table is read, not repeated. An arity-one argument names
 more than one free variable, and the hole is the one the enclosing scope does not
 bind (`predicate_hole`, `crates/kernel/src/subst.rs`), so `all D: all C: all xs:` is
 induced over at `xs` with `D` and `C` fixed. `Length_nonneg_set`
-(`std/set/cardinality.ledger:308`) is that rule's ledger proof at `Seq (Set Int)`,
+(`std/set/cardinality.ledger:530`) is that rule's ledger proof at `Seq (Set Int)`,
 whose step's `a` ranges over `power_set(Z)`; the six above each need a lemma or a
 term §2.2 names.
 

@@ -5,23 +5,25 @@ file scope of the change that met it. One authority per pin
 means a second declaration of one statement is a defect even when the two agree,
 because a change to either leaves the other stale.
 
-Measured on `main` at `f2a8baf5`.
+Measured on `main` at `f2a8baf5`, the declaration sites re-read at the tip of the
+power-add move. That move leaves `Pow_add_univ*` in `std/int/valuation.ledger`
+and `Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` no longer in `rsa`.
 
 ## Duplicate authorities
 
 | declaration | sites | status |
 | --- | --- | --- |
-| `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:4` | open, blocked by a kernel defect |
-| `lemma One_mul` | `std/int/factorization.ledger:165` (`a = 1 * a`), `std/int/rsa.ledger:93` (`1 * x = x`) | open |
+| `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
+| `lemma One_mul` | `std/int/factorization.ledger:141` (`a = 1 * a`), `std/int/valuation.ledger:197` (`1 * x = x`) | open |
 | `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
-| `lemma Product_zero` | `std/int/order.ledger:256` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
+| `lemma Product_zero` | `std/int/order.ledger:381` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
 
 `Nonneg` is one statement written twice identically and once with another bound
 name. Three files import whichever copy their `use` names, so a change to one
 home leaves the other two proving a different set.
 
 Merging them is blocked by a def-unfold defect, not by the merge itself.
-`std/int/order.ledger:43` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
+`std/int/order.ledger:168` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
 so an imported `Nonneg` sits inside a def body. Once `division.ledger` imports
 `induction.ledger`'s copy instead of declaring its own, `order.ledger` refuses at
 `Product_nonneg`:
@@ -59,7 +61,8 @@ it gets. One lemma with one orientation, cited by both files, is the fix.
 
 | name | sites | reason it is safe |
 | --- | --- | --- |
-| `Pow_add_univ_zero`, `Pow_add_univ_step`, `Pow_mul_univ_zero`, `Pow_mul_univ_step` | `std/algebra/power.ledger:425,507,626,658`; `std/int/rsa.ledger:220,239,293,311` | `power`'s are over `PowG` and a group operation; `rsa`'s are over the integer `Pow`. Different statements, different sorts. |
+| `Pow_add_univ`, `Pow_add_univ_zero`, `Pow_add_univ_step` | `std/algebra/power.ledger:589,595,658`; `std/int/valuation.ledger:222,225,245` | `power`'s are over `PowG` and a group operation; `valuation`'s are over the integer `Pow`. Different statements, different sorts. |
+| `Pow_mul_univ`, `Pow_mul_univ_zero`, `Pow_mul_univ_step` | `std/algebra/power.ledger:772,777,809`; `std/int/rsa.ledger:107,110,129` | the same split: `power`'s over `PowG`, `rsa`'s over the integer `Pow`. |
 
 Files in one tree cannot cite each other's same-named lemma by accident — a
 citation resolves through `use` — so these are a readability cost, not a
