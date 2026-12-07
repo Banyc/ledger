@@ -8,9 +8,9 @@ use ast::sort::ROWS;
 /// The heading whose table has one row per sort, with the ordering in the same cell.
 const SECTION: &str = "### 2.1 Sorts";
 
-/// The §2.1 rows that are no registry row: a declared carrier, the two families and `?n`, whose facts
-/// an element sort or a declaration names.
-const DERIVED: [&str; 4] = ["G", "Set T", "Seq T", "?n"];
+/// The §2.1 rows that are no registry row: a declared carrier, the two families, the product and
+/// `?n`, whose facts an element sort or a declaration names.
+const DERIVED: [&str; 5] = ["G", "Set T", "Seq T", "T * U", "?n"];
 
 fn design() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/shape.md");

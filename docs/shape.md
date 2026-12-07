@@ -34,8 +34,8 @@ any rule reads it, and none forgets that call — `Checker::statement` is the si
 
 ### 2.1 Sorts
 
-There are four number sorts, one anonymous opaque sort, any number of declared carriers, and one
-constructor:
+There are four number sorts, one anonymous opaque sort, any number of declared carriers, and two
+constructors:
 
 | sort | denotes |
 | --- | --- |
@@ -47,14 +47,16 @@ constructor:
 | `G` | an opaque value of the declared carrier `G` |
 | `Set T` | a set whose elements have sort `T` |
 | `Seq T` | a finite sequence whose elements have sort `T` |
+| `T * U` | a pair of one `T` first and one `U` second, the sort a relation over two sorts takes |
 | `?n` | an unsolved sort, and only ever the starting sort of a parameter |
 
 The five sorts a built-in word names are one row each in `ast::sort::ROWS`: the spelling this table
 uses, the Lean type `certify` emits, the rank on the tower, whether `<` orders the sort, and the set
 constant the sort names. A reader of a spelling, a Lean type, a rank, an ordered bit or a constant
-reads them there, and `crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T` and
-`?n` are no row: an element sort or a declaration names their facts, and their set constants are the
-forms' own — `power_set(T)`, `Seq T`, and the carrier's name (`ast::sort::constant`).
+reads them there, and `crates/cli/tests/sorts.rs` pins this table to it. `G`, `Set T`, `Seq T`,
+`T * U` and `?n` are no row: an element sort or a declaration names their facts, and their set
+constants are the forms' own — `power_set(T)`, `Seq T`, `pair_set(A, B)`, and the carrier's name
+(`ast::sort::constant`).
 
 `Int`, `Rat` and `Real` are the ordered sorts and `Complex` is not: `<` embeds both its sides
 into the wider ordered sort, so `x < y` over `Complex` is no formula at all.
@@ -142,6 +144,8 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
 | `a \| b`, `a & b` | sets of one element sort | that sort |
 | `power_set(a)` | a set of element sort `T` | `Set (Set T)` |
+| `pair(a, b)` | a term of sort `T` and one of sort `U` | `T * U` |
+| `pair_set(a, b)` | two sets, of element sorts `T` and `U` | `Set (T * U)` |
 | `s_union(a)` | a set of sets, of element sort `Set T` | `Set T`, total: the members of members of `a`, so an empty family has none and a family of one has that one |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
@@ -171,7 +175,7 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `product(cons(t, xs))` | `t * product(xs)` |
 | `append(nil, ys)` | `ys` |
 | `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
-| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence |
+| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence, and the pair of the two defaults for a product |
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
 | `repeat(a, n)` | `nil`, for a literal `n` at most `0` |
@@ -331,7 +335,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Fifty-eight rules, and each one either reads statements or replays a nested proof.
+Sixty rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -385,6 +389,8 @@ no rule was added with it.
 | `union_out` | `t in (A \| B)` | `t in A \|\| t in B` |
 | `s_union_in` | `some A in S: t in A` | `t in s_union(S)` |
 | `s_union_out` | `t in s_union(S)` | `some A in S: t in A` |
+| `pair_in` | `a in A`, `b in B` | `pair(a, b) in pair_set(A, B)` |
+| `pair_out` | `t in pair_set(A, B)` | `some a in A: some b in B: t = pair(a, b)` |
 | `empty_elim` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
@@ -445,13 +451,14 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 
 | rule | shape it reads | the sort-level fact it may rely on |
 | --- | --- | --- |
-| `z_in` | a set constant, or a `power_set` chain over one | the constant names the whole of its sort's universe, so every term of that sort is in it; a power set of a universe is a universe |
+| `z_in` | a set constant, a `power_set` chain over one, or a `pair_set` of two | the constant names the whole of its sort's universe, so every term of that sort is in it; a power set of a universe is a universe, and so is the product of two |
 | `empty_elim` | the literal `{}` | `{}` is empty at every element sort `well_sorted` gave it |
 | `comprehend_in`, `comprehend_out` | a `Comprehend` term | the binder is bound at the set's element sort, so an element of the comprehension has that sort and `F(x := t)` is `F` at it |
 | `set_ext` | two `all` facts, a binder and a set on each side | the equality's two operands have one sort, and each `all` ranges over that sort's elements |
 | `power_set_in`, `power_set_out` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
 | `union_in`, `union_out` | `A \| B`, and the element the two sides carry | the two operands unified to one element sort, so the element is of that sort in either side |
 | `s_union_in`, `s_union_out` | `s_union(S)`, and the `some` over the family it names | `S` is `Set (Set T)`, so `s_union(S)` is `Set T` and a member of a member is one `T` |
+| `pair_in`, `pair_out` | `pair(a, b)`, `pair_set(A, B)`, and the `some` over the two sets it names | `A` is `Set S` and `B` is `Set T`, so `pair_set(A, B)` is `Set (S * T)`, and a member of it is a pair of one `S` first and one `T` second in that order |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, the hole it fills, the fixed names it leaves, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort; the hole is the one free variable the enclosing scope does not bind, so a name the goal fixes is the same term at every site |
@@ -528,7 +535,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 58.
+declaration kind and not a rule, so the rule count stays 60.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies

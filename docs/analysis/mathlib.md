@@ -105,7 +105,7 @@ systems can be compared at all.
   ledger can state, import the rest, compose propositionally. That is attribution, not equivalence,
   and the audit line is the measure.
 - The number worth counting is the fraction of declarations whose statement is a ledger formula and
-  whose proof stays inside the 58 rules and 5 primitives. `ledger gen --lean` counts naming skips; a
+  whose proof stays inside the 60 rules and 5 primitives. `ledger gen --lean` counts naming skips; a
   statement classifier would count this one.
 
 Same expressiveness: no. Same end theorem with the rest attributed: yes, and that is the claim the
