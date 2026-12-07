@@ -6,10 +6,20 @@
 #
 # `Min` and `Max` are the integer least and greatest, so the gcd and lcm corollaries state the
 # exponent of the result as the least and greatest of the two exponents.
+use crate::algebra::power::Nonneg_explicit;
+use crate::algebra::power::Nonneg_self;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::algebra::ring_basic::Eq_trans;
 use crate::int::gcd::Divides;
+use crate::int::gcd::Divides_trans;
 use crate::int::gcd::Is_gcd;
-use crate::int::prime::Irreducible;
+use crate::int::induction::Induction;
+use crate::int::induction::Nonneg;
 use crate::int::modular::Range;
+use crate::int::order::Nonneg_add;
+use crate::int::prime::Irreducible;
+use crate::int::ring::Mul_cong_left;
+use crate::int::ring::Mul_cong_right;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 
@@ -70,6 +80,126 @@ lemma Pow_nonpos_at(a : Int, k : Int):
   proof:
     2. repeat(a, k) = nil by repeat_nonpos(1)
     3. Pow(a, k) = 1 by product_equal(2)
+
+lemma Nonneg_literal(x : Int):
+  given 1: x in {m0 in Z: (0 < m0 || 0 = m0)}
+  prove: x in Nonneg
+  proof:
+    2. x in Z && (0 < x || 0 = x) by comprehend_out(1)
+    3. x in Z by and_elim_l(2)
+    4. 0 < x || 0 = x by and_elim_r(2)
+    5. x in Nonneg by comprehend_in(3, 4)
+
+# Products of terms, at variables only, so the rules may fire on applications' results.
+lemma Mul_rotate(x : Int, y : Int, z : Int):
+  prove: x * (y * z) = y * (x * z)
+  proof:
+    1. x * (y * z) = y * (x * z) by ring
+
+lemma Mul_1(x : Int):
+  prove: x * 1 = x
+  proof:
+    1. x * 1 = x by ring
+
+lemma One_mul(x : Int):
+  prove: 1 * x = x
+  proof:
+    1. 1 * x = x by ring
+
+# A function of one variable takes equal arguments to equal values.
+lemma Pow_exp(a : Int, k : Int, j : Int):
+  given 1: k = j
+  prove: Pow(a, k) = Pow(a, j)
+  proof:
+    2. all z in Z: Pow(a, z) = Pow(a, k) => Pow(a, z) = Pow(a, j) by all_intro
+      3. z in Z by intro
+      4. Pow(a, z) = Pow(a, k) => Pow(a, z) = Pow(a, j) by imply_intro
+        5. Pow(a, z) = Pow(a, k) by suppose
+        6. Pow(a, z) = Pow(a, j) by eq_subst(1, 5)
+        end
+      end
+    7. k in Z by z_in
+    8. Pow(a, k) = Pow(a, k) => Pow(a, k) = Pow(a, j) by all_elim(2, 7) [k]
+    9. Pow(a, k) = Pow(a, k) by eq_refl
+    10. Pow(a, k) = Pow(a, j) by modus_ponens(9, 8)
+
+# One more copy on the exponent multiplies by one more copy of the base, so copies added on the
+# exponent are multiplied on the base. `j` is the count the induction runs over, and `k` rides along
+# as the exponent it adds to; the step's two factors are `a * (Pow(a, k) * Pow(a, n))` reordered.
+def Pow_add_univ(tt : Int) =
+  all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + tt) = Pow(a, k) * Pow(a, tt)
+
+lemma Pow_add_univ_zero:
+  prove: Pow_add_univ(0)
+  proof:
+    1. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by all_intro
+      2. a in Z by intro
+      3. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by all_intro
+        4. k in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+        5. Pow(a, 0) = 1 by Pow_zero_at(a = a)
+        6. k + 0 = k by ring
+        7. Pow(a, k + 0) = Pow(a, k) by Pow_exp(6, a = a, k = k + 0, j = k)
+        8. Pow(a, k) * Pow(a, 0) = Pow(a, k) * 1 by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([Pow(a, 0)], 0), c = 1, 5)
+        9. Pow(a, k) * 1 = Pow(a, k) by Mul_1(x = nth([Pow(a, k)], 0))
+        10. Pow(a, k) * Pow(a, 0) = Pow(a, k) by Eq_trans(a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k) * 1], 0), c = nth([Pow(a, k)], 0), 8, 9)
+        11. nth([Pow(a, k) * Pow(a, 0)], 0) in Z by z_in
+        12. Pow(a, k) = Pow(a, k) * Pow(a, 0) by Eq_symm(A = Z, a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k)], 0), 11, 10)
+        13. Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by Eq_trans(a = nth([Pow(a, k + 0)], 0), b = nth([Pow(a, k)], 0), c = nth([Pow(a, k) * Pow(a, 0)], 0), 7, 12)
+        end
+      end
+    14. Pow_add_univ(0) by hypothesis(1)
+
+lemma Pow_add_univ_step:
+  prove: all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_add_univ(n) => Pow_add_univ(n + 1) by imply_intro
+        4. Pow_add_univ(n) by suppose
+        5. Pow_add_univ(n + 1) by all_intro
+          6. a in Z by intro
+          7. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by all_intro
+            8. k in {m0 in Z: (0 < m0 || 0 = m0)} by intro
+            9. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + n) = Pow(a, k) * Pow(a, n) by hypothesis(4)
+            10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + n) = Pow(a, k) * Pow(a, n) by all_elim(9, 6) [a]
+            11. Pow(a, k + n) = Pow(a, k) * Pow(a, n) by all_elim(10, 8) [k]
+            12. k in Nonneg by Nonneg_literal(x = k, 8)
+            13. k + n in Nonneg by Nonneg_add(12, 2, x = k, y = n)
+            14. 0 < k + n || 0 = k + n by Nonneg_self(k = k + n, 13)
+            15. 0 < k || 0 = k by Nonneg_self(k = k, 12)
+            16. 0 < n || 0 = n by Nonneg_self(k = n, 2)
+            17. k + (n + 1) = (k + n) + 1 by ring
+            18. Pow(a, k + (n + 1)) = Pow(a, (k + n) + 1) by Pow_exp(17, a = a, k = k + (n + 1), j = (k + n) + 1)
+            19. Pow(a, (k + n) + 1) = a * Pow(a, k + n) by Pow_succ_at(a = a, k = k + n, 14)
+            20. a * Pow(a, k + n) = a * (Pow(a, k) * Pow(a, n)) by Mul_cong_right(a = a, b = nth([Pow(a, k + n)], 0), c = nth([Pow(a, k) * Pow(a, n)], 0), 11)
+            21. a * (Pow(a, k) * Pow(a, n)) = Pow(a, k) * (a * Pow(a, n)) by Mul_rotate(x = a, y = nth([Pow(a, k)], 0), z = nth([Pow(a, n)], 0))
+            22. Pow(a, n + 1) = a * Pow(a, n) by Pow_succ_at(a = a, k = n, 16)
+            23. nth([Pow(a, n + 1)], 0) in Z by z_in
+            24. a * Pow(a, n) = Pow(a, n + 1) by Eq_symm(A = Z, a = nth([Pow(a, n + 1)], 0), b = nth([a * Pow(a, n)], 0), 23, 22)
+            25. Pow(a, k) * (a * Pow(a, n)) = Pow(a, k) * Pow(a, n + 1) by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([a * Pow(a, n)], 0), c = nth([Pow(a, n + 1)], 0), 24)
+            26. Pow(a, k + (n + 1)) = a * Pow(a, k + n) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, (k + n) + 1)], 0), c = nth([a * Pow(a, k + n)], 0), 18, 19)
+            27. Pow(a, k + (n + 1)) = a * (Pow(a, k) * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * Pow(a, k + n)], 0), c = nth([a * (Pow(a, k) * Pow(a, n))], 0), 26, 20)
+            28. Pow(a, k + (n + 1)) = Pow(a, k) * (a * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * (Pow(a, k) * Pow(a, n))], 0), c = nth([Pow(a, k) * (a * Pow(a, n))], 0), 27, 21)
+            29. Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, k) * (a * Pow(a, n))], 0), c = nth([Pow(a, k) * Pow(a, n + 1)], 0), 28, 25)
+            end
+          end
+        end
+      end
+
+lemma Pow_add(a : Int, k : Int, j : Int):
+  given 1: k in Nonneg
+  given 2: j in Nonneg
+  prove: Pow(a, k + j) = Pow(a, k) * Pow(a, j)
+  proof:
+    3. k in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = k, 1)
+    4. Pow_add_univ(0) by Pow_add_univ_zero()
+    5. all n in Nonneg: Pow_add_univ(n) => Pow_add_univ(n + 1) by Pow_add_univ_step()
+    6. all n in Nonneg: Pow_add_univ(n) by Induction(4, 5, P = Pow_add_univ(n))
+    7. Pow_add_univ(j) by all_elim(6, 2) [j]
+    8. all a in Z: all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by hypothesis(7)
+    9. a in Z by z_in
+    10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(8, 9) [a]
+    11. Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(10, 3) [k]
 
 def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
 
