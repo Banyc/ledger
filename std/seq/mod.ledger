@@ -119,4 +119,13 @@ lemma Append_index(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
             (some j in Range(length(ys)): length(xs) + j = k && nth(append(xs, ys), k) = nth(ys, j)) by or_intro_r(21)
       end
 
+# No two indices of a sequence read the same entry: the entries repeat exactly where two distinct
+# indices match, so the predicate is the two indices and `nth`, and names no count. A count fixes an
+# element sort at its own `all p in Z`, and a set-valued sequence has no `p` to quantify over there,
+# while this statement is one formula at every sort. `Card_of`'s fourth conjunct is this law, so a
+# counted set's enumeration is distinct, and `Distinct_bound` in `std/set/cardinality.ledger` is the
+# bound a pigeonhole reads it by.
+def Distinct(xs) =
+  all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
+
 mod perm;
