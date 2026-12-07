@@ -14,7 +14,7 @@ and `Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` no longer in `rsa`.
 | declaration | sites | status |
 | --- | --- | --- |
 | `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
-| `lemma One_mul` | `std/int/factorization.ledger:189` (`a = 1 * a`), `std/int/valuation.ledger:197` (`1 * x = x`) | open |
+| `lemma One_mul` | `std/int/factorization.ledger:189` (`a = 1 * a`), `std/int/valuation.ledger:212` (`1 * x = x`) | open |
 | `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
 | `lemma Product_zero` | `std/int/order.ledger:381` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
 
@@ -61,7 +61,7 @@ it gets. One lemma with one orientation, cited by both files, is the fix.
 
 | name | sites | reason it is safe |
 | --- | --- | --- |
-| `Pow_add_univ`, `Pow_add_univ_zero`, `Pow_add_univ_step` | `std/algebra/power.ledger:589,595,658`; `std/int/valuation.ledger:222,225,245` | `power`'s are over `PowG` and a group operation; `valuation`'s are over the integer `Pow`. Different statements, different sorts. |
+| `Pow_add_univ`, `Pow_add_univ_zero`, `Pow_add_univ_step` | `std/algebra/power.ledger:589,595,658`; `std/int/valuation.ledger:237,240,260` | `power`'s are over `PowG` and a group operation; `valuation`'s are over the integer `Pow`. Different statements, different sorts. |
 | `Pow_mul_univ`, `Pow_mul_univ_zero`, `Pow_mul_univ_step` | `std/algebra/power.ledger:772,777,809`; `std/int/rsa.ledger:107,110,129` | the same split: `power`'s over `PowG`, `rsa`'s over the integer `Pow`. |
 
 Files in one tree cannot cite each other's same-named lemma by accident — a

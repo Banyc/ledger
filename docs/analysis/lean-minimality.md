@@ -20,9 +20,7 @@ The 2 pins and the file each is declared in:
 
 | file | pins |
 | --- | --- |
-| `std/set/cardinality.ledger:607` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
-| `std/set/cardinality.ledger:622` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
-| `std/set/cardinality.ledger` | `Card_partition`, `Card_subsets` |
+| `std/set/cardinality.ledger` | `Card_partition`, `Card_subsets`, each with the obstruction §2.2 states |
 
 No `from:` name is left. `Perm_sign` was the last, and it is a `def` over `Perm`, `Map` and
 `product` now, so the release set holds two counting pins and no trusted definition. `Image` was
@@ -46,7 +44,7 @@ would take:
   `Append_index` (`std/seq/mod.ledger`) is the split that reads both.
   `repeat_nonpos` with `product_equal` makes
   `Pow(a, k) = 1` at a count at most zero (`Pow_nonpos_at`,
-  `std/int/valuation.ledger:160`).
+  `std/int/valuation.ledger:175`).
 - An unguarded equation rule, stated once at every element sort, retires a
   polymorphic Lean law: `append_length` states
   `length(append(xs, ys)) = length(xs) + length(ys)`, so `Card_append`

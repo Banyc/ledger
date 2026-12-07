@@ -318,9 +318,8 @@ A `predicate` is a relation the file does not define. `predicate Short : Complex
 one argument and `predicate Rh` one of none, every sort an argument because an application is a
 statement and never a term, so `Rh` alone is a statement. A predicate may name `Any` among its sorts:
 `predicate Opaque : Any` is the relation a term of the opaque sort may satisfy. An application sorts
-**exactly** against the signature, as a symbol's does, and prints as a statement. It may name `Seq T`
-too, so `predicate Perm_sign : Seq Int -> Seq Int` is the signed-factorisation statement
-`Perm_sign(xs, ys)`.
+**exactly** against the signature, as a symbol's does, and prints as a statement. Its sorts may name
+`Seq T` too, so one application relates two sequences.
 
 An `axiom` is a declaration whose statement the tree takes as true: `axiom Name : <formula>` has no
 `proof:` and no `source:`, so the `<formula>` is well-sorted and nothing is replayed. It carries no
@@ -595,14 +594,12 @@ set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
 | `Test.Seq.Nth_cons_succ` | the `nth` successor law at any element sort, guarded by `Range(length(xs))` |
 | `Test.Seq.Nth_append_left` | `nth` of an append at an index inside the first sequence |
 | `Test.Seq.Nth_append_right` | `nth` of an append at the first length plus an index of the second |
-| `Test.Seq.Perm_sign` | the signed factorisation: absolute values permute, products agree |
-| `Test.Seq.FTA_uniqueness` | irreducible sequences with one product have one absolute multiset |
 
-`Perm_sign` is the pin's definition of the signed relation and `FTA_uniqueness` is its theorem about
-it, stated over `List.Perm` alone; the other three are proved in the pin over `Ledger.nth`, and `Perm`
-is the ledger definition `std/seq/perm.ledger` writes over `Count`. The four permutation laws a count
-under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_product` — are
-stated nowhere: `docs/analysis/lean-minimality.md` §2.2 names the term each one needs. An import
+The three are proved in the pin over `Ledger.nth`. `Perm_sign` is not attribution: it is a `def`
+over `Perm` — the ledger definition `std/seq/perm.ledger` writes over `Count` — `Map` and `product`,
+and `FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.2). The four
+permutation laws a count under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`,
+`Perm_product` — are stated nowhere: `docs/analysis/lean-minimality.md` §2.2 names the term each one needs. An import
 emits `theorem Name: <statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the
 theorem's own type, and the audit counts it as `imported`, never as an axiom. `std/` declares no
 `axiom`.
