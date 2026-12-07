@@ -50,6 +50,7 @@ use crate::int::order::Lt_trichotomy;
 use crate::int::order::Lt_or_not;
 use crate::int::order::Lt_succ;
 use crate::int::induction::Induction;
+use crate::algebra::ring_basic::Eq_or_not;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
 
@@ -2497,3 +2498,88 @@ lemma One_nonneg:
     3. 1 in Z by z_in
     4. 1 in Nonneg by comprehend_in(3, 2)
 
+
+# A count of the absolute values is a count of the sequence one entry longer: the two laws the shift
+# machinery states put a head's own value in front, or shift the old count, and a `Count` is that
+# `Card_of` read through the `some` its definition writes.
+lemma Count_map_cons_zero(xs : Seq Int, a : Int, p : Int, c : Int):
+  given 1: Count(Map(xs), p, c)
+  given 2: !(Nat_abs(a) = p)
+  prove: Count(Map(cons(a, xs)), p, c)
+  proof:
+    3. some w in Seq Int: Card_of(Abs_set(xs, p), w, c) by hypothesis(1)
+    4. Count(Map(cons(a, xs)), p, c) by some_elim(3)
+      5. w in Seq Int && Card_of(Abs_set(xs, p), w, c) by witness(3)
+      6. w in Seq Int by and_elim_l(5)
+      7. Card_of(Abs_set(xs, p), w, c) by and_elim_r(5)
+      8. Card_of(Full_set(xs, a, p), of_fn(c, q, nth(w, q) + 1), c) by Shift_card(7, xs = xs, a = a, w = w, p = p, c = c, 2)
+      9. of_fn(c, q, nth(w, q) + 1) in Seq Int by z_in
+      10. Card_of(Abs_set(cons(a, xs), p), of_fn(c, q, nth(w, q) + 1), c) by hypothesis(8)
+      11. some ys in Seq Int: Card_of(Abs_set(cons(a, xs), p), ys, c) by some_intro(9, 10) [of_fn(c, q, nth(w, q) + 1)]
+      12. Count(Map(cons(a, xs)), p, c) by hypothesis(11)
+      end
+
+lemma Count_map_cons_one(xs : Seq Int, a : Int, p : Int, c : Int):
+  given 1: Count(Map(xs), p, c)
+  given 2: Nat_abs(a) = p
+  prove: Count(Map(cons(a, xs)), p, 1 + c)
+  proof:
+    3. some w in Seq Int: Card_of(Abs_set(xs, p), w, c) by hypothesis(1)
+    4. Count(Map(cons(a, xs)), p, 1 + c) by some_elim(3)
+      5. w in Seq Int && Card_of(Abs_set(xs, p), w, c) by witness(3)
+      6. w in Seq Int by and_elim_l(5)
+      7. Card_of(Abs_set(xs, p), w, c) by and_elim_r(5)
+      8. Card_of(Full_set(xs, a, p), cons(0, of_fn(c, q, nth(w, q) + 1)), 1 + c) by Head_card(7, xs = xs, a = a, w = w, p = p, c = c, 2)
+      9. cons(0, of_fn(c, q, nth(w, q) + 1)) in Seq Int by z_in
+      10. Card_of(Abs_set(cons(a, xs), p), cons(0, of_fn(c, q, nth(w, q) + 1)), 1 + c) by hypothesis(8)
+      11. some ys in Seq Int: Card_of(Abs_set(cons(a, xs), p), ys, 1 + c) by some_intro(9, 10) [cons(0, of_fn(c, q, nth(w, q) + 1))]
+      12. Count(Map(cons(a, xs)), p, 1 + c) by hypothesis(11)
+      end
+
+# Every sequence carries every value some number of times: the count of the empty sequence is zero,
+# and a head either is the value or is not, in which case the old count stands.
+lemma Count_map_exists(xs : Seq Int, p : Int):
+  prove: some c in Z: c in Nonneg && Count(Map(xs), p, c)
+  proof:
+    1. 0 in Z by z_in
+    2. 0 = 0 by eq_refl
+    3. 0 < 0 || 0 = 0 by or_intro_r(2)
+    4. 0 in Nonneg by comprehend_in(1, 3)
+    5. Count(Map(nil), p, 0) by Count_map_nil(p = p)
+    6. 0 in Nonneg && Count(Map(nil), p, 0) by and_intro(4, 5)
+    7. some c in Z: c in Nonneg && Count(Map(nil), p, c) by some_intro(1, 6) [0]
+    8. all a in Z: all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by all_intro
+      9. a in Z by intro
+      10. all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by all_intro
+        11. xs in Seq Int by intro
+        12. (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by imply_intro
+          13. some c in Z: c in Nonneg && Count(Map(xs), p, c) by suppose
+          14. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_elim(13)
+            15. c in Z && (c in Nonneg && Count(Map(xs), p, c)) by witness(13)
+            16. c in Z by and_elim_l(15)
+            17. c in Nonneg && Count(Map(xs), p, c) by and_elim_r(15)
+            18. c in Nonneg by and_elim_l(17)
+            19. Count(Map(xs), p, c) by and_elim_r(17)
+            20. 1 in Nonneg by One_nonneg()
+            21. Nat_abs(a) = p || !(Nat_abs(a) = p) by Eq_or_not(zero = p, x = nth([Nat_abs(a)], 0))
+            22. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by or_elim(21)
+              23. Nat_abs(a) = p by suppose(21)
+              24. 1 + c in Z by z_in
+              25. 1 + c in Nonneg by Nonneg_add(20, 18, x = 1, y = c)
+              26. Count(Map(cons(a, xs)), p, 1 + c) by Count_map_cons_one(19, 23, xs = xs, a = a, p = p, c = c)
+              27. 1 + c in Nonneg && Count(Map(cons(a, xs)), p, 1 + c) by and_intro(25, 26)
+              28. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_intro(24, 27) [1 + c]
+              end
+              29. !(Nat_abs(a) = p) by suppose(21)
+              30. Count(Map(cons(a, xs)), p, c) by Count_map_cons_zero(19, 29, xs = xs, a = a, p = p, c = c)
+              31. c in Nonneg && Count(Map(cons(a, xs)), p, c) by and_intro(18, 30)
+              32. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_intro(16, 31) [c]
+              end
+            end
+          end
+        end
+      end
+    33. (some c in Z: c in Nonneg && Count(Map(nil), p, c)) && (all a in Z: all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c))) by and_intro(7, 8)
+    34. all xs in Seq Int: some c in Z: c in Nonneg && Count(Map(xs), p, c) by seq_induction(7, 8, P = some c in Z: c in Nonneg && Count(Map(z), p, c))
+    35. xs in Seq Int by z_in
+    36. some c in Z: c in Nonneg && Count(Map(xs), p, c) by all_elim(34, 35) [xs]
