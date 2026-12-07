@@ -57,6 +57,7 @@ use crate::int::order::Lt_trichotomy;
 use crate::int::order::Lt_or_not;
 use crate::int::order::Lt_succ;
 use crate::int::induction::Induction;
+use crate::algebra::power::Nonneg_zero;
 use crate::algebra::ring_basic::Eq_or_not;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
@@ -2734,14 +2735,6 @@ lemma Count_map_cons_one(xs : Seq Int, a : Int, p : Int, c : Int):
       12. Count(Map(cons(a, xs)), p, 1 + c) by hypothesis(11)
       end
 
-lemma Zero_nonneg:
-  prove: 0 in Nonneg
-  proof:
-    1. 0 in Z by z_in
-    2. 0 = 0 by eq_refl
-    3. 0 < 0 || 0 = 0 by or_intro_r(2)
-    4. 0 in Nonneg by comprehend_in(1, 3)
-
 # A sequence carries a value: some non-negative count of it is a count of the value in its absolute
 # values. The `some` is the definition's own, named so a statement can imply it.
 def Has_count(xs : Seq Int, p : Int) = some e in Z: (0 < e || 0 = e) && Count(Map(xs), p, e)
@@ -2936,7 +2929,7 @@ lemma Count_map_val(xs : Seq Int, p : Int, c : Int):
                     46. false by ring(45)
                     end
                   47. 1 in Nonneg by One_nonneg()
-                  48. 0 in Nonneg by Zero_nonneg()
+                  48. 0 in Nonneg by Nonneg_zero()
                   49. Nat_abs(a) = p || !(Nat_abs(a) = p) by Eq_or_not(zero = p, x = nth([Nat_abs(a)], 0))
                   50. Valuation(p, product(cons(a, xs)), f) by or_elim(49)
                     51. Nat_abs(a) = p by suppose(49)
