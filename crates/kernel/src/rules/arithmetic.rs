@@ -101,6 +101,7 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Comprehend(_)
         | Term::Seq(_)
         | Term::Nil
@@ -144,6 +145,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Comprehend(_)
         | Term::Seq(_)
         | Term::Nil
@@ -227,6 +229,7 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Comprehend(_)
         | Term::Seq(_)
         | Term::Nil
@@ -270,6 +273,7 @@ fn has_unit(term: &Term) -> bool {
         Term::Power(inner) => has_unit(inner),
         Term::SUnion(inner) => has_unit(inner),
         Term::PairSet(left, right) => has_unit(left) || has_unit(right),
+        Term::Pair(left, right) => has_unit(left) || has_unit(right),
         Term::Comprehend(bind) => has_unit(&bind.set) || writes_imaginary(&bind.body),
         Term::Var(_)
         | Term::Int(_)

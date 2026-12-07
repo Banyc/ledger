@@ -117,6 +117,7 @@ pub enum Term {
     Power(Box<Term>),
     SUnion(Box<Term>),
     PairSet(Box<Term>, Box<Term>),
+    Pair(Box<Term>, Box<Term>),
     Seq(Box<SortName>),
     Nil,
     Cons(Box<Term>, Box<Term>),
@@ -215,6 +216,10 @@ impl Term {
                 left.rename(name, to).boxed(),
                 right.rename(name, to).boxed(),
             ),
+            Term::Pair(left, right) => Term::Pair(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(bind.rename(name, to))),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -296,6 +301,7 @@ impl Term {
             Term::PairSet(left, right) => {
                 format!("pair_set({}, {})", left.text(), right.text())
             }
+            Term::Pair(left, right) => format!("pair({}, {})", left.text(), right.text()),
             Term::Seq(sort) => format!("Seq {sort}"),
             Term::Nil => "nil".to_owned(),
             Term::Cons(head, tail) => match list(self) {
@@ -370,6 +376,7 @@ fn binary(term: &Term) -> String {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)
@@ -410,6 +417,7 @@ fn atom(term: &Term) -> String {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

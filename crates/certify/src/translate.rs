@@ -292,6 +292,17 @@ impl<'a> Ctx<'a> {
                     self.term(right, &Sort::Set(Box::new(second)))?
                 )
             }
+            Term::Pair(first, second) => {
+                let found = self.sorts.find(&at);
+                let Sort::Product(left, right) = found else {
+                    return Err(format!("`{term}` is at {found}, and not a product"));
+                };
+                format!(
+                    "(Prod.mk {} {})",
+                    self.term(first, &left)?,
+                    self.term(second, &right)?
+                )
+            }
             Term::SUnion(inner) => {
                 let union = self.set_sort(&at, term)?;
                 let family = Sort::Set(Box::new(union));
@@ -443,7 +454,9 @@ impl<'a> Ctx<'a> {
     fn argument(&mut self, argument: &Term, at: &Sort) -> Result<String, String> {
         let rendered = self.term(argument, at)?;
         Ok(match argument {
-            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) => format!(" ({rendered})"),
+            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) | Term::Pair(..) => {
+                format!(" ({rendered})")
+            }
             _ => format!(" {rendered}"),
         })
     }

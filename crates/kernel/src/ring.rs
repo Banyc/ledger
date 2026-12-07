@@ -162,6 +162,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Power(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
+        | Term::Pair(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

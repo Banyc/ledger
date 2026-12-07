@@ -1,7 +1,27 @@
-# `A * B` is one sort, so a parameter may be declared at a product and `=` holds over it. The
-# element of a product is a pair, `pair(a, b)`, and `pair_set(A, B)` is the set of them.
+# `A * B` is one sort, so a parameter may be declared at a product and `=` holds over it. The element
+# of a product is a pair, `pair(a, b)`, and `pair_set(A, B)` is the set of them.
 
 lemma The_product_is_one_sort(p : Int * Rat):
   prove: p = p
   proof:
     1. p = p by eq_refl
+
+lemma A_pair_is_of_the_sort_of_its_components:
+  prove: pair(1, 1/1) = pair(1, 1/1)
+  proof:
+    1. pair(1, 1/1) = pair(1, 1/1) by eq_refl
+
+lemma A_pair_nests:
+  prove: pair(pair(1, 2), 3) = pair(pair(1, 2), 3)
+  proof:
+    1. pair(pair(1, 2), 3) = pair(pair(1, 2), 3) by eq_refl
+
+lemma Every_pair_of_the_pair_set_is_itself:
+  prove: all p in pair_set(Z, Rat): p = p
+  proof:
+    1. all p in pair_set(Z, Rat): p = p by all_intro
+      2. p in pair_set(Z, Rat) by intro
+      3. p = p by eq_refl
+      end
+
+def Integers_times_rationals = pair_set(Z, Rat)

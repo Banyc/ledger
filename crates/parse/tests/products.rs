@@ -93,3 +93,14 @@ lemma Same(p : Int * Rat):
     assert!(printed.contains("Seq (Int * (Rat * Real))"), "{printed}");
     assert!(printed.contains("Set (Int * Rat)"), "{printed}");
 }
+
+/// The two terms a product sort carries: `pair(a, b)` is its element and `pair_set(A, B)` the set of
+/// them, and each prints a form that parses back.
+#[test]
+fn the_pair_formers_print_forms_that_parse_back() {
+    let printed = round(
+        "symbol s : Int * Rat -> Int * Rat\n\ndef One = pair(1, 1/1)\n\ndef Both = pair_set(Z, Rat)\n\ndef Nested = pair(pair(1, 2), 3)\n",
+    );
+    assert!(printed.contains("pair(1, 1/1)"), "{printed}");
+    assert!(printed.contains("pair_set(Z, Rat)"), "{printed}");
+}

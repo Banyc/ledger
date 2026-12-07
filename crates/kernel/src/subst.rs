@@ -53,6 +53,10 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(left, free, reach);
             collect_term(right, free, reach);
         }
+        Term::Pair(left, right) => {
+            collect_term(left, free, reach);
+            collect_term(right, free, reach);
+        }
         Term::Seq(_) | Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             collect_term(head, free, reach);
@@ -250,6 +254,10 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
         Term::Power(inner) => Term::Power(rename_binders(inner, bound, next).boxed()),
         Term::SUnion(inner) => Term::SUnion(rename_binders(inner, bound, next).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
+            rename_binders(left, bound, next).boxed(),
+            rename_binders(right, bound, next).boxed(),
+        ),
+        Term::Pair(left, right) => Term::Pair(
             rename_binders(left, bound, next).boxed(),
             rename_binders(right, bound, next).boxed(),
         ),
@@ -610,6 +618,10 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(left, hole, to, fresh).boxed(),
             subst_term(right, hole, to, fresh).boxed(),
         ),
+        Term::Pair(left, right) => Term::Pair(
+            subst_term(left, hole, to, fresh).boxed(),
+            subst_term(right, hole, to, fresh).boxed(),
+        ),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(subst_bind(bind, hole, to, fresh))),
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,
@@ -934,6 +946,10 @@ fn walk_predicate_term(
             walk_predicate_term(left, name, written, hole, body, fresh)?.boxed(),
             walk_predicate_term(right, name, written, hole, body, fresh)?.boxed(),
         ),
+        Term::Pair(left, right) => Term::Pair(
+            walk_predicate_term(left, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(right, name, written, hole, body, fresh)?.boxed(),
+        ),
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)
@@ -1129,6 +1145,10 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(left, from, to, fresh).boxed(),
             replace_in_term(right, from, to, fresh).boxed(),
         ),
+        Term::Pair(left, right) => Term::Pair(
+            replace_in_term(left, from, to, fresh).boxed(),
+            replace_in_term(right, from, to, fresh).boxed(),
+        ),
         Term::Comprehend(bind) => {
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
@@ -1275,6 +1295,10 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(left, names);
             mention_term(right, names);
         }
+        Term::Pair(left, right) => {
+            mention_term(left, names);
+            mention_term(right, names);
+        }
         Term::Comprehend(bind) => mention_bind(bind, names),
         Term::Seq(_) | Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
@@ -1329,6 +1353,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         Term::Power(inner) => mentions_term(inner, name),
         Term::SUnion(inner) => mentions_term(inner, name),
         Term::PairSet(left, right) => mentions_term(left, name) || mentions_term(right, name),
+        Term::Pair(left, right) => mentions_term(left, name) || mentions_term(right, name),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             mentions_term(head, name) || mentions_term(tail, name)
         }
@@ -1448,6 +1473,10 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
         Term::Power(inner) => Term::Power(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::SUnion(inner) => Term::SUnion(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
+            walk_atom_term(left, name, body, fresh).boxed(),
+            walk_atom_term(right, name, body, fresh).boxed(),
+        ),
+        Term::Pair(left, right) => Term::Pair(
             walk_atom_term(left, name, body, fresh).boxed(),
             walk_atom_term(right, name, body, fresh).boxed(),
         ),

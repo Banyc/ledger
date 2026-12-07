@@ -36,6 +36,7 @@ impl Scalar for i64 {
             | Term::Power(_)
             | Term::SUnion(_)
             | Term::PairSet(..)
+            | Term::Pair(..)
             | Term::Comprehend(_)
             | Term::Seq(_)
             | Term::Nil

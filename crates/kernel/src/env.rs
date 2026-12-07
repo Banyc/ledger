@@ -482,6 +482,10 @@ impl Env {
                 self.unfold_term(left)?.boxed(),
                 self.unfold_term(right)?.boxed(),
             ),
+            Term::Pair(left, right) => Term::Pair(
+                self.unfold_term(left)?.boxed(),
+                self.unfold_term(right)?.boxed(),
+            ),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(self.unfold_bind(bind)?)),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -739,12 +743,21 @@ fn sort_of_unrecorded(
         Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
             inner, scope, env, sorts, recorded, shadow,
         )?)),
-        Term::PairSet(left, right) => {
+        Term::Pair(left, right) => {
             let left = sort_of_shadowed(left, scope, env, sorts, recorded, shadow)?;
-            let left = sorts.as_set(&left)?;
             let right = sort_of_shadowed(right, scope, env, sorts, recorded, shadow)?;
-            let right = sorts.as_set(&right)?;
-            Sort::Set(Box::new(Sort::Product(Box::new(left), Box::new(right))))
+            Sort::Product(Box::new(sorts.find(&left)), Box::new(sorts.find(&right)))
+        }
+        Term::PairSet(left, right) => {
+            let held = sort_of_shadowed(left, scope, env, sorts, recorded, shadow)?;
+            let first = sorts.as_set(&held).map_err(|_| {
+                format!("pair_set takes a set of first components, and `{left}` is {held}")
+            })?;
+            let held = sort_of_shadowed(right, scope, env, sorts, recorded, shadow)?;
+            let second = sorts.as_set(&held).map_err(|_| {
+                format!("pair_set takes a set of second components, and `{right}` is {held}")
+            })?;
+            Sort::Set(Box::new(Sort::Product(Box::new(first), Box::new(second))))
         }
         Term::SUnion(inner) => {
             let family = sort_of_shadowed(inner, scope, env, sorts, recorded, shadow)?;

@@ -285,6 +285,10 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(left, named);
             collect_term(right, named);
         }
+        Term::Pair(left, right) => {
+            collect_term(left, named);
+            collect_term(right, named);
+        }
         Term::SUnion(inner) => collect_term(inner, named),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             collect_term(head, named);

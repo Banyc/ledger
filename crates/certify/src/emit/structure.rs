@@ -1934,6 +1934,10 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(left, visit);
             walk_term(right, visit);
         }
+        ast::Term::Pair(left, right) => {
+            walk_term(left, visit);
+            walk_term(right, visit);
+        }
         ast::Term::Cons(head, tail)
         | ast::Term::Nth(head, tail)
         | ast::Term::Append(head, tail)

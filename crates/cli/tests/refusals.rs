@@ -274,6 +274,10 @@ fn each_refusal_names_its_reason() {
             "occurs",
             "?1 occurs in Set<?1>, and no binding makes a sort its own part",
         ),
+        (
+            "pair_set_of_a_number",
+            "pair_set takes a set of second components, and `1` is Int",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

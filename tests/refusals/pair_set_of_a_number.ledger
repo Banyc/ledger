@@ -1,0 +1,7 @@
+# `pair_set(A, B)` takes two sets, one of first components and one of second: an integer is no set,
+# so the term is refused and the operand it read is named.
+
+lemma A_pair_set_of_numbers(p : Int * Int):
+  prove: p = p
+  proof:
+    1. p in pair_set(Z, 1) by eq_refl

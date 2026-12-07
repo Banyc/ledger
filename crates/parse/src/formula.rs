@@ -166,6 +166,14 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         symbol(input, ")")?;
         return Ok(Term::SUnion(inner.boxed()));
     }
+    if keyword(input, "pair_set").is_ok() {
+        let (first, second) = pair(input)?;
+        return Ok(Term::PairSet(first.boxed(), second.boxed()));
+    }
+    if keyword(input, "pair").is_ok() {
+        let (first, second) = pair(input)?;
+        return Ok(Term::Pair(first.boxed(), second.boxed()));
+    }
     if keyword(input, "nil").is_ok() {
         return Ok(Term::Nil);
     }
