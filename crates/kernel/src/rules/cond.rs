@@ -45,14 +45,14 @@ pub fn cond_pos(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premise = facts.reference(0)?;
     same(
         facts,
-        premise,
         read.condition,
+        premise,
         "the condition the conclusion writes",
     )?;
     same_term(
         facts,
-        read.arm,
         read.first,
+        read.arm,
         "the first arm the condition holds at",
     )
 }
@@ -68,14 +68,14 @@ pub fn cond_neg(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     };
     same(
         facts,
-        inner,
         read.condition,
+        inner,
         "the condition the conclusion writes",
     )?;
     same_term(
         facts,
-        read.arm,
         read.second,
+        read.arm,
         "the second arm the condition fails at",
     )
 }
