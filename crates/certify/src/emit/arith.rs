@@ -49,15 +49,15 @@ fn splits(goal: &Formula, at: Option<Sort>, cited: &[Cited]) -> bool {
 }
 
 /// `ring`: `ring` proves a polynomial identity, and `nlinarith` a polynomial constraint; a goal at
-/// `ℂ` is neither's, and takes the two coordinates `rat_arith` splits it into. An identity is the
-/// goal an equality states with no cited fact to feed it, and every step that reads one is a constraint.
+/// `ℂ` takes the two coordinates `rat_arith` splits it into. An identity is the goal an equality states
+/// with no cited fact, and `ring` reads `↑(a + b)` and `↑a + ↑b` as atoms, so the casts are pushed first.
 pub(super) fn ring(
     goal: &Formula,
     at: Option<Sort>,
     cited: &[Cited],
 ) -> Result<Vec<String>, String> {
     if cited.is_empty() && matches!(goal, Formula::Atom(Atom::Eq(..))) {
-        return Ok(vec!["ring".to_owned()]);
+        return Ok(vec![normalise_goal(), "ring".to_owned()]);
     }
     if splits(goal, at, cited) {
         return coordinates("ring", goal, cited);
