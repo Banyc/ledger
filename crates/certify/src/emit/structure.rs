@@ -1930,6 +1930,10 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         }
         ast::Term::Power(inner) => walk_term(inner, visit),
         ast::Term::SUnion(inner) => walk_term(inner, visit),
+        ast::Term::PairSet(left, right) => {
+            walk_term(left, visit);
+            walk_term(right, visit);
+        }
         ast::Term::Cons(head, tail)
         | ast::Term::Nth(head, tail)
         | ast::Term::Append(head, tail)

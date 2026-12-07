@@ -43,6 +43,9 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         SortName::Any => Sort::Any,
         SortName::Seq(inner) => Sort::Seq(Box::new(sort_of_name(inner))),
         SortName::Set(inner) => Sort::Set(Box::new(sort_of_name(inner))),
+        SortName::Product(left, right) => {
+            Sort::Product(Box::new(sort_of_name(left)), Box::new(sort_of_name(right)))
+        }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     }
 }
@@ -475,6 +478,10 @@ impl Env {
             }
             Term::Power(inner) => Term::Power(self.unfold_term(inner)?.boxed()),
             Term::SUnion(inner) => Term::SUnion(self.unfold_term(inner)?.boxed()),
+            Term::PairSet(left, right) => Term::PairSet(
+                self.unfold_term(left)?.boxed(),
+                self.unfold_term(right)?.boxed(),
+            ),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(self.unfold_bind(bind)?)),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -732,6 +739,13 @@ fn sort_of_unrecorded(
         Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
             inner, scope, env, sorts, recorded, shadow,
         )?)),
+        Term::PairSet(left, right) => {
+            let left = sort_of_shadowed(left, scope, env, sorts, recorded, shadow)?;
+            let left = sorts.as_set(&left)?;
+            let right = sort_of_shadowed(right, scope, env, sorts, recorded, shadow)?;
+            let right = sorts.as_set(&right)?;
+            Sort::Set(Box::new(Sort::Product(Box::new(left), Box::new(right))))
+        }
         Term::SUnion(inner) => {
             let family = sort_of_shadowed(inner, scope, env, sorts, recorded, shadow)?;
             let family = sorts.find(&family);

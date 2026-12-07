@@ -68,13 +68,16 @@ pub const ROWS: [Row; 5] = [
     },
 ];
 
-/// The set constant a sort names: the universe a quantifier over it ranges over. A named sort's is
-/// its row's; a sort built from an argument has no row, so its form derives it — `power_set(T)` for
-/// `Set T`, the sequence itself for `Seq T`, the carrier's own name for a declared carrier.
+/// The set constant a sort names: the universe a quantifier over it ranges over. A named sort's is its
+/// row's; a sort built from arguments has no row, so its form derives it — `power_set(T)` for `Set T`,
+/// the sequence itself for `Seq T`, `pair_set(A, B)` for `A * B`, and a carrier's own name.
 pub fn constant(sort: &SortName) -> Term {
     match sort {
         SortName::Set(inner) => Term::Power(Box::new(constant(inner))),
         SortName::Seq(inner) => Term::Seq(inner.clone()),
+        SortName::Product(left, right) => {
+            Term::PairSet(Box::new(constant(left)), Box::new(constant(right)))
+        }
         SortName::Opaque(name) => Term::Opaque(name.clone()),
         named => row(named).expect("a named sort is one row").constant,
     }
@@ -90,6 +93,10 @@ pub fn constant_sort(term: &Term) -> Option<SortName> {
             Term::Seq(inner) => Some(SortName::Seq(inner.clone())),
             Term::Opaque(name) => Some(SortName::Opaque(name.clone())),
             Term::Power(inner) => Some(SortName::Set(Box::new(constant_sort(inner)?))),
+            Term::PairSet(left, right) => Some(SortName::Product(
+                Box::new(constant_sort(left)?),
+                Box::new(constant_sort(right)?),
+            )),
             _ => None,
         },
     }
@@ -112,12 +119,16 @@ mod tests {
     use super::{ROWS, Row, constant, constant_sort, named, row};
     use crate::{SortName, Term};
 
-    /// The sorts the registry holds: the five one row each, and the three a form builds from an
-    /// argument.
+    /// The sorts the registry holds: the five one row each, and the four a form builds from an
+    /// argument or from two.
     fn sorts() -> Vec<SortName> {
         let mut sorts: Vec<SortName> = ROWS.iter().map(|row| row.sort.clone()).collect();
         sorts.push(SortName::Set(Box::new(SortName::Int)));
         sorts.push(SortName::Seq(Box::new(SortName::Int)));
+        sorts.push(SortName::Product(
+            Box::new(SortName::Int),
+            Box::new(SortName::Rat),
+        ));
         sorts.push(SortName::Opaque("Group".to_owned()));
         sorts
     }
@@ -152,7 +163,8 @@ mod tests {
     }
 
     /// The three sorts a form builds take the constant the form derives, and nothing else: the power
-    /// set of the argument's constant, the sequence of its own, the carrier's name.
+    /// set of the argument's constant, the sequence of its own, the pair set of two, the carrier's
+    /// name.
     #[test]
     fn a_family_constant_is_built_from_its_argument() {
         let int = Box::new(constant(&SortName::Int));
@@ -163,6 +175,13 @@ mod tests {
         assert_eq!(
             constant(&SortName::Seq(Box::new(SortName::Int))),
             Term::Seq(Box::new(SortName::Int))
+        );
+        assert_eq!(
+            constant(&SortName::Product(
+                Box::new(SortName::Int),
+                Box::new(SortName::Rat)
+            )),
+            Term::PairSet(Box::new(Term::Ints), Box::new(Term::Rats))
         );
         assert_eq!(
             constant(&SortName::Opaque("Group".to_owned())),
@@ -187,10 +206,10 @@ mod tests {
             SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
                 Some(row(sort).expect("a sort a built-in word names is one row"))
             }
-            SortName::Set(_) | SortName::Seq(_) | SortName::Opaque(_) => {
+            SortName::Set(_) | SortName::Seq(_) | SortName::Product(..) | SortName::Opaque(_) => {
                 assert!(
                     row(sort).is_none(),
-                    "{sort} is a family, a carrier or a variable"
+                    "{sort} is a family, a product or a carrier"
                 );
                 None
             }

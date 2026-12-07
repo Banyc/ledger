@@ -91,7 +91,7 @@ impl Display for Ratio {
     }
 }
 
-/// A term: a number, a variable, a set, an application, or a conditional over a formula.
+/// A term: a number, a variable, a set, a pair set, an application, or a conditional over a formula.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
@@ -116,6 +116,7 @@ pub enum Term {
     Sub(Box<Term>, Box<Term>),
     Power(Box<Term>),
     SUnion(Box<Term>),
+    PairSet(Box<Term>, Box<Term>),
     Seq(Box<SortName>),
     Nil,
     Cons(Box<Term>, Box<Term>),
@@ -210,6 +211,10 @@ impl Term {
             ),
             Term::Power(inner) => Term::Power(inner.rename(name, to).boxed()),
             Term::SUnion(inner) => Term::SUnion(inner.rename(name, to).boxed()),
+            Term::PairSet(left, right) => Term::PairSet(
+                left.rename(name, to).boxed(),
+                right.rename(name, to).boxed(),
+            ),
             Term::Comprehend(bind) => Term::Comprehend(Box::new(bind.rename(name, to))),
             Term::Seq(sort) => Term::Seq(sort.clone()),
             Term::Nil => Term::Nil,
@@ -288,6 +293,9 @@ impl Term {
             Term::Sub(lhs, rhs) => format!("{} - {}", binary(lhs), binary(rhs)),
             Term::Power(inner) => format!("power_set({})", atom(inner)),
             Term::SUnion(inner) => format!("s_union({})", atom(inner)),
+            Term::PairSet(left, right) => {
+                format!("pair_set({}, {})", left.text(), right.text())
+            }
             Term::Seq(sort) => format!("Seq {sort}"),
             Term::Nil => "nil".to_owned(),
             Term::Cons(head, tail) => match list(self) {
@@ -361,6 +369,7 @@ fn binary(term: &Term) -> String {
         | Term::Empty
         | Term::Power(_)
         | Term::SUnion(_)
+        | Term::PairSet(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)
@@ -400,6 +409,7 @@ fn atom(term: &Term) -> String {
         | Term::Comprehend(_)
         | Term::Power(_)
         | Term::SUnion(_)
+        | Term::PairSet(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

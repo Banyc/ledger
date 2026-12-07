@@ -138,17 +138,31 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
     })
 }
 
+/// A sort: a name, a family applied to one element sort, or a product of two sorts. `*` nests to the
+/// right, and a family's argument is one atom, so `Seq Int * Rat` is the product of `Seq Int` and
+/// `Rat` and `Seq (Int * Rat)` is the sequence of pairs.
 pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
+    let left = sort_atom(input)?;
+    if symbol(input, "*").is_err() {
+        return Ok(left);
+    }
+    Ok(SortName::Product(
+        Box::new(left),
+        Box::new(sort_name(input)?),
+    ))
+}
+
+fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
     if symbol(input, "(").is_ok() {
         let inner = sort_name(input)?;
         symbol(input, ")")?;
         return Ok(inner);
     }
     if keyword(input, "Seq").is_ok() {
-        return Ok(SortName::Seq(Box::new(sort_name(input)?)));
+        return Ok(SortName::Seq(Box::new(sort_atom(input)?)));
     }
     if keyword(input, "Set").is_ok() {
-        return Ok(SortName::Set(Box::new(sort_name(input)?)));
+        return Ok(SortName::Set(Box::new(sort_atom(input)?)));
     }
     for row in ast::sort::ROWS.iter() {
         if keyword(input, row.name).is_ok() {

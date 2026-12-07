@@ -270,6 +270,10 @@ fn each_refusal_names_its_reason() {
             "nth_at_an_uninhabited_sort",
             "reads an element of Any, and Lean has no `Inhabited Any` instance",
         ),
+        (
+            "occurs",
+            "?1 occurs in Set<?1>, and no binding makes a sort its own part",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

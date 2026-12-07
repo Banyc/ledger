@@ -283,6 +283,15 @@ impl<'a> Ctx<'a> {
                 let inner = self.term(inner, &element)?;
                 format!("𝒫 {inner}")
             }
+            Term::PairSet(left, right) => {
+                let first = self.element_of(left)?;
+                let second = self.element_of(right)?;
+                format!(
+                    "({} ×ˢ {})",
+                    self.term(left, &Sort::Set(Box::new(first)))?,
+                    self.term(right, &Sort::Set(Box::new(second)))?
+                )
+            }
             Term::SUnion(inner) => {
                 let union = self.set_sort(&at, term)?;
                 let family = Sort::Set(Box::new(union));
@@ -434,7 +443,7 @@ impl<'a> Ctx<'a> {
     fn argument(&mut self, argument: &Term, at: &Sort) -> Result<String, String> {
         let rendered = self.term(argument, at)?;
         Ok(match argument {
-            Term::Apply(..) | Term::Power(_) => format!(" ({rendered})"),
+            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) => format!(" ({rendered})"),
             _ => format!(" {rendered}"),
         })
     }
@@ -475,6 +484,11 @@ impl<'a> Ctx<'a> {
             Sort::Opaque(name) => self.spell(&name),
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
             Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
+            Sort::Product(left, right) => format!(
+                "{} × {}",
+                self.sort_argument(&left)?,
+                self.sort_argument(&right)?
+            ),
             Sort::Var(index) => {
                 self.collected.types.insert(index);
                 format!("α{index}")
@@ -487,7 +501,7 @@ impl<'a> Ctx<'a> {
     fn sort_argument(&mut self, sort: &Sort) -> Result<String, String> {
         let text = self.sort(sort)?;
         Ok(match self.sorts.find(sort) {
-            Sort::Set(_) | Sort::Seq(_) => format!("({text})"),
+            Sort::Set(_) | Sort::Seq(_) | Sort::Product(..) => format!("({text})"),
             _ => text,
         })
     }
@@ -695,6 +709,9 @@ fn sort_name(name: &SortName) -> Result<Sort, String> {
         SortName::Any => Sort::Any,
         SortName::Seq(inner) => Sort::Seq(Box::new(sort_name(inner)?)),
         SortName::Set(inner) => Sort::Set(Box::new(sort_name(inner)?)),
+        SortName::Product(left, right) => {
+            Sort::Product(Box::new(sort_name(left)?), Box::new(sort_name(right)?))
+        }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
     })
 }

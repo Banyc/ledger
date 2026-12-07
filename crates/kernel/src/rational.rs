@@ -56,6 +56,7 @@ impl Scalar for Rational {
             | Term::Inter(..)
             | Term::Power(_)
             | Term::SUnion(_)
+            | Term::PairSet(..)
             | Term::Comprehend(_)
             | Term::Seq(_)
             | Term::Nil

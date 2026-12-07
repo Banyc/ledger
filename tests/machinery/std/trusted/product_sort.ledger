@@ -1,0 +1,7 @@
+# `A * B` is one sort, so a parameter may be declared at a product and `=` holds over it. The
+# element of a product is a pair, `pair(a, b)`, and `pair_set(A, B)` is the set of them.
+
+lemma The_product_is_one_sort(p : Int * Rat):
+  prove: p = p
+  proof:
+    1. p = p by eq_refl

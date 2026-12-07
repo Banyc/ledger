@@ -161,6 +161,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Inter(..)
         | Term::Power(_)
         | Term::SUnion(_)
+        | Term::PairSet(..)
         | Term::Seq(_)
         | Term::Nil
         | Term::Cons(..)

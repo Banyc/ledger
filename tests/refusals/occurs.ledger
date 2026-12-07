@@ -1,0 +1,7 @@
+# A parameter with no declared sort is an unsolved `?n`, and `p in p` asks it to be a set of itself:
+# `?n` against `Set ?n` is a cycle, so the occurs check refuses the use instead of binding it.
+
+lemma Self_membership(p):
+  prove: p in p
+  proof:
+    1. p in p by eq_refl

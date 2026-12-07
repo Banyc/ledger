@@ -31,9 +31,9 @@ impl Decl {
     }
 }
 
-/// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque
-/// sort, which the kind check treats like any other, and `Opaque` a declared one. `Seq` and `Set`
-/// are the sequence and set families of one element sort, and both nest.
+/// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque sort,
+/// which the kind check treats like any other, and `Opaque` a declared one. `Seq`, `Set` and
+/// `Product` are the constructors of one, two and two sorts, and each nests.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SortName {
     Int,
@@ -43,6 +43,7 @@ pub enum SortName {
     Any,
     Seq(Box<SortName>),
     Set(Box<SortName>),
+    Product(Box<SortName>, Box<SortName>),
     Opaque(Name),
 }
 
@@ -53,10 +54,20 @@ impl Display for SortName {
                 let row = crate::sort::row(self).expect("a named sort is one row");
                 f.pad(row.name)
             }
-            SortName::Seq(inner) => write!(f, "Seq {inner}"),
-            SortName::Set(inner) => write!(f, "Set {inner}"),
+            SortName::Seq(inner) => write!(f, "Seq {}", nested(inner)),
+            SortName::Set(inner) => write!(f, "Set {}", nested(inner)),
+            SortName::Product(left, right) => write!(f, "{} * {}", nested(left), nested(right)),
             SortName::Opaque(name) => f.pad(name),
         }
+    }
+}
+
+/// A sort written inside a larger one: a product is in parentheses wherever a constructor's argument
+/// or a product's own operand holds it, so the printed form parses back to the tree it came from.
+fn nested(sort: &SortName) -> String {
+    match sort {
+        SortName::Product(..) => format!("({sort})"),
+        other => other.to_string(),
     }
 }
 

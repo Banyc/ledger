@@ -5,8 +5,8 @@ use ast::Name;
 use ast::SortName;
 use ast::sort::{self, Row};
 
-/// A sort. There is no sort of sorts: `Set` and `Seq` nest, and nothing quantifies over the stack.
-/// `Rat` is exact, `Complex` is not ordered, `Real` is opaque, `Opaque` is a declarable carrier.
+/// A sort. There is no sort of sorts: `Set`, `Seq` and `Product` nest, and nothing quantifies over
+/// the stack. `Rat` is exact, `Real` is opaque, `Opaque` is a carrier, and `Product` is `A * B`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
@@ -17,6 +17,7 @@ pub enum Sort {
     Opaque(Name),
     Set(Box<Sort>),
     Seq(Box<Sort>),
+    Product(Box<Sort>, Box<Sort>),
     /// An unsolved sort, the only value a parameter's sort can start as.
     Var(u32),
 }
@@ -31,7 +32,9 @@ impl Sort {
             Sort::Real => SortName::Real,
             Sort::Complex => SortName::Complex,
             Sort::Any => SortName::Any,
-            Sort::Set(_) | Sort::Seq(_) | Sort::Opaque(_) | Sort::Var(_) => return None,
+            Sort::Set(_) | Sort::Seq(_) | Sort::Product(..) | Sort::Opaque(_) | Sort::Var(_) => {
+                return None;
+            }
         };
         sort::row(&name)
     }
@@ -48,6 +51,7 @@ impl Sort {
         match self {
             Sort::Real => true,
             Sort::Set(inner) | Sort::Seq(inner) => inner.has_real(),
+            Sort::Product(left, right) => left.has_real() || right.has_real(),
             Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Opaque(_) | Sort::Var(_) => {
                 false
             }
@@ -73,6 +77,7 @@ impl Sort {
     pub fn inhabited(&self) -> bool {
         match self {
             Sort::Set(_) | Sort::Seq(_) => true,
+            Sort::Product(left, right) => left.inhabited() && right.inhabited(),
             other => other.row().is_some_and(|row| row.inhabited),
         }
     }
@@ -113,6 +118,9 @@ impl Display for Sort {
             Sort::Opaque(name) => write!(f, "{name}"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Seq(inner) => write!(f, "Seq<{inner}>"),
+            Sort::Product(left, right) => {
+                write!(f, "{} * {}", product_operand(left), product_operand(right))
+            }
             Sort::Var(index) => write!(f, "?{index}"),
         }
     }
@@ -172,12 +180,15 @@ impl Sorts {
         }
     }
 
-    /// A sort with every variable inside it resolved: `find` resolves the top one, and a `Set` or a
-    /// `Seq` may hold a variable a later use pinned.
+    /// A sort with every variable inside it resolved: `find` resolves the top one, and a `Set`, a
+    /// `Seq` or a `Product` may hold a variable a later use pinned.
     pub fn settle(&mut self, sort: &Sort) -> Sort {
         match self.find(sort) {
             Sort::Set(inner) => Sort::Set(Box::new(self.settle(&inner))),
             Sort::Seq(inner) => Sort::Seq(Box::new(self.settle(&inner))),
+            Sort::Product(left, right) => {
+                Sort::Product(Box::new(self.settle(&left)), Box::new(self.settle(&right)))
+            }
             other => other,
         }
     }
@@ -216,6 +227,9 @@ impl Sorts {
         match (left, right) {
             (Sort::Var(_), _) | (_, Sort::Var(_)) => true,
             (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.compatible(&a, &b),
+            (Sort::Product(a, b), Sort::Product(c, d)) => {
+                self.compatible(&a, &c) && self.compatible(&b, &d)
+            }
             (a, b) => a == b,
         }
     }
@@ -225,14 +239,28 @@ impl Sorts {
         let right = self.find(right);
         match (left, right) {
             (Sort::Var(a), Sort::Var(b)) if a == b => Ok(()),
-            (Sort::Var(index), other) | (other, Sort::Var(index)) => {
-                *self.slot(index as usize) = Some(other);
-                Ok(())
-            }
+            (Sort::Var(index), other) | (other, Sort::Var(index)) => self.bind(index, &other),
             (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.unify(&a, &b),
+            (Sort::Product(a, b), Sort::Product(c, d)) => {
+                self.unify(&a, &c)?;
+                self.unify(&b, &d)
+            }
             (a, b) if a == b => Ok(()),
             (a, b) => Err(format!("{a} is not {b}")),
         }
+    }
+
+    /// Bind a variable, refusing one that reaches itself through a constructor: `find` and `Display`
+    /// do not survive `?n = Set ?n`, so the occurs check is the refusal and not a stack overflow.
+    fn bind(&mut self, index: u32, to: &Sort) -> Result<(), String> {
+        let variable = Sort::Var(index);
+        if occurs(self, &variable, to) {
+            return Err(format!(
+                "{variable} occurs in {to}, and no binding makes a sort its own part"
+            ));
+        }
+        *self.slot(index as usize) = Some(to.clone());
+        Ok(())
     }
 
     /// The sort of a number operator: the wider of its operands, with the narrower embedded. A
@@ -267,6 +295,27 @@ impl Sorts {
                 Ok(())
             }
         }
+    }
+}
+
+/// Whether `variable` is reachable from `sort` through the constructors, which is what makes a binding
+/// a cycle: `?n` in `?n`, in `Set ?n` or in `?n * Int`.
+fn occurs(sorts: &mut Sorts, variable: &Sort, sort: &Sort) -> bool {
+    match sorts.find(sort) {
+        Sort::Set(inner) | Sort::Seq(inner) => occurs(sorts, variable, &inner),
+        Sort::Product(left, right) => {
+            occurs(sorts, variable, &left) || occurs(sorts, variable, &right)
+        }
+        found => found == *variable,
+    }
+}
+
+/// A product sort's operand, in parentheses where it is itself a product: `*` nests to the right, so
+/// a printed operand in parentheses reads back as the tree it was printed from.
+fn product_operand(sort: &Sort) -> String {
+    match sort {
+        Sort::Product(..) => format!("({sort})"),
+        other => other.to_string(),
     }
 }
 
@@ -418,6 +467,77 @@ mod tests {
     fn an_opaque_sort_is_not_a_set() {
         let mut sorts = Sorts::default();
         assert!(sorts.as_set(&opaque("Group")).is_err());
+    }
+
+    /// A variable that reaches itself through a constructor is refused rather than bound: `find`
+    /// and `Display` do not survive the cycle, so `unify` refuses `?n` against `Set ?n` and against
+    /// `?n * Int` with a message.
+    #[test]
+    fn a_variable_that_reaches_itself_is_refused() {
+        /// A constructor with one hole, and where the hole sits.
+        type Cycle = fn(Sort) -> Sort;
+        let cycles: [(&str, Cycle); 3] = [
+            ("Set", |inner| Sort::Set(Box::new(inner))),
+            ("the first operand", |inner| {
+                Sort::Product(Box::new(inner), Box::new(Sort::Int))
+            }),
+            ("the second operand", |inner| {
+                Sort::Product(Box::new(Sort::Rat), Box::new(inner))
+            }),
+        ];
+        for (position, build) in cycles {
+            let mut sorts = Sorts::default();
+            let variable = sorts.fresh();
+            let cyclic = build(variable.clone());
+            let refused = sorts
+                .unify(&variable, &cyclic)
+                .expect_err("the occurs check refused the cycle");
+            assert!(
+                refused.contains(&format!("{variable} occurs in {cyclic}")),
+                "{position}: {refused}"
+            );
+            assert_eq!(
+                sorts.find(&variable),
+                variable,
+                "{position}: the variable was bound to its own part"
+            );
+        }
+    }
+
+    /// `A * B` is one sort: it unifies its two components in order, nests to the right, is inhabited
+    /// when both components are, holds `Real` on either side, and is not a number.
+    #[test]
+    fn a_product_sort_unifies_its_two_components() {
+        let mut sorts = Sorts::default();
+        let pair = || Sort::Product(Box::new(Sort::Int), Box::new(Sort::Rat));
+        assert!(sorts.unify(&pair(), &pair()).is_ok());
+        assert!(
+            sorts
+                .unify(
+                    &pair(),
+                    &Sort::Product(Box::new(Sort::Rat), Box::new(Sort::Int))
+                )
+                .is_err()
+        );
+        assert!(sorts.numeric(&pair(), false).is_err());
+        assert!(!pair().has_real());
+        assert!(
+            Sort::Product(Box::new(Sort::Int), Box::new(Sort::Real)).has_real(),
+            "a product holds `Real` on either side"
+        );
+        assert!(pair().inhabited());
+        assert!(
+            !Sort::Product(Box::new(Sort::Int), Box::new(Sort::Any)).inhabited(),
+            "a product is inhabited when both components are"
+        );
+        assert_eq!(
+            Sort::Product(Box::new(pair()), Box::new(Sort::Int)).to_string(),
+            "(Int * Rat) * Int"
+        );
+        assert_eq!(
+            Sort::Product(Box::new(Sort::Int), Box::new(pair())).to_string(),
+            "Int * (Int * Rat)"
+        );
     }
 
     /// `Seq` unifies structurally, nests with `Set`, and sits off the tower: it is not a number.
