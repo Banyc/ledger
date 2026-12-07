@@ -1,14 +1,14 @@
 # Lean pin minimality
 
-`std/` reads 4 `source: lean:` theorems and 1 `from:` name from
+`std/` reads 2 `source: lean:` theorems and no `from:` name from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it. The conversions it
 named have since been made where it said they could: `Min`/`Max` are `def`s over
 `cond` with their laws proved, `Card_remove` is a ledger proof over
 `of_fn(k, x, cond(...))`, `Card_of_unique` and `Pigeonhole` are ledger proofs over
-`Distinct` and the bound it states (§2.4), and `Perm_sign`'s two ingredients are
-`def`s — but its `from:` clause stays until the two pins it carries are retired,
-and §2.2 gives the gate's reason.
+`Distinct` and the bound it states (§2.4), `Perm_sign` is a `def` over `Perm`,
+`Map` and `product` with its `from:` clause gone, and `FTA_uniqueness` and
+`Exponent_formula` are ledger proofs (§2.2).
 
 The design already says Lean supplies only the core the ledger cannot prove
 (`docs/shape.md` §2.5). The list below is measured against that rule, not against
@@ -16,21 +16,18 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. The surface
 
-The 4 pins and the file each is declared in:
+The 2 pins and the file each is declared in:
 
 | file | pins |
 | --- | --- |
 | `std/set/cardinality.ledger:607` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
 | `std/set/cardinality.ledger:622` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
-| `std/int/factorization.ledger:1406` `FTA_uniqueness` | the count law's machinery is now in the file and proved: `Card_front` grows a count by one under a head outside the set, `Shift_core`/`Shift_card`/`Head_card` move a count across a head (the shift enumeration is `of_fn(c, k, nth(w, k) + 1)`, and the arithmetic an oracle refuses over a sequence is `Pos_plus_one`, `Lt_plus_one`, `Succ_cancel`, `Zero_index_mem`, over names), `Count_unique` is one count per set through `Card_of_singletons` (an integer enumeration encoded as its members' singletons) and `Card_of_unique`, itself a ledger proof since the distinctness work, `Val_unique` is one exponent per valuation, and `Val_head_one`/`Val_head_zero` give a head's own exponent. Of the two laws the count law needs, only the enumeration is missing: the induction that chains them — one head at a time, `Valuation_mul` for the exponent — states the three-deep implication in a form the parser refuses (`all a in Z: all xs in Seq Int: (...) => (...)`, which stops the declaration and reports `a declaration was expected` at its first step). The conclusion's other half needs a second piece: `Perm_sign` compares the counts of every `p`, and the law names only the prime ones, so `p <= 1` and composite `p` must be `false` from `Count(Map(xs), p, c)`, which reads `Nat_abs` of an irreducible being irreducible and at least two — neither law is in the library. The law is stated over `Map` because the literal `Count(xs, p, e)` form is false: `[2, 2, -2]` at `p = 2` has two entries equal to `2` while `Valuation(2, 0 - 8, 2)` fails, `Pow(2, 3)` dividing `0 - 8` |
-| `std/int/factorization.ledger:1423` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof, and the count law states the absolute values' count: a positive-factor sequence has `Count(Map(xs), p, e)` iff `Count(xs, p, e)`, which is the transfer the formula's `Count(xs, p, e)` reads, and it needs `All_positive(xs)` from `FTA_existence`'s witness |
 | `std/set/cardinality.ledger` | `Card_partition`, `Card_subsets` |
-| `std/int/factorization.ledger` | `FTA_uniqueness`, `Exponent_formula` |
 
-The one `from:` name is `Perm_sign` (`std/int/factorization.ledger:1404`), which abbreviates a
-definition of its pin. `Image` was the second: it is a `def` over `of_fn` and `s_union` now, so
-`Image_length` is a ledger proof and `Image_nth` one that states the single-valuedness it reads
-(§2.1).
+No `from:` name is left. `Perm_sign` was the last, and it is a `def` over `Perm`, `Map` and
+`product` now, so the release set holds two counting pins and no trusted definition. `Image` was
+another: it is a `def` over `of_fn` and `s_union`, so `Image_length` is a ledger proof and
+`Image_nth` one that states the single-valuedness it reads (§2.1).
 
 Three conversions carry pins below that surface, and they are the shape the rest
 would take:
@@ -80,9 +77,9 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 | --- | --- | --- |
 | definitional: the law is the `from:` definition unfolded | 0 | `Image`'s two are ledger proofs over `of_fn` and `s_union` (§2.1) |
 | induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 2 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the two needs a lemma or a term former §2.2 names |
-| dogfooding gap: the relation is a Lean `def` over `map Int.natAbs`, and the theorem about it is FTA uniqueness | 1 | no — `Nat_abs` and `Map` write the relation as a `def`, and the pin waits on the `Count` law §2.2 names |
-| derived: follows from the `Perm`/FTA layer | 1 | only after that layer is a ledger proof, which it cannot be |
-| | **4** | |
+| dogfooding gap: the relation is a Lean `def` over `map Int.natAbs`, and the theorem about it is FTA uniqueness | 0 | yes — `Perm_sign` is a `def` over `Perm`, `Map` and `product`, and `FTA_uniqueness` is a ledger proof (§2.2) |
+| derived: follows from the `Perm`/FTA layer | 0 | yes — `Exponent_formula` is a ledger proof over the count law and the positive witness `Existence_positive` returns (§2.2) |
+| | **2** | |
 
 ## 2. The pins, by class
 
@@ -106,19 +103,26 @@ the choice the ledger does not carry went.
 
 ### 2.2 The entries — one per remaining `source: lean:` and `from: lean:` line
 
-The 4 pins:
+The 2 pins:
 
 | line | obstruction |
 | --- | --- |
 | `std/set/cardinality.ledger:607` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
 | `std/set/cardinality.ledger:622` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
-| `std/int/factorization.ledger:1406` `FTA_uniqueness` | the count law's machinery is now in the file and proved: `Card_front` grows a count by one under a head outside the set, `Shift_core`/`Shift_card`/`Head_card` move a count across a head (the shift enumeration is `of_fn(c, k, nth(w, k) + 1)`, and the arithmetic an oracle refuses over a sequence is `Pos_plus_one`, `Lt_plus_one`, `Succ_cancel`, `Zero_index_mem`, over names), `Count_unique` is one count per set through `Card_of_singletons` (an integer enumeration encoded as its members' singletons) and `Card_of_unique`, itself a ledger proof since the distinctness work, `Val_unique` is one exponent per valuation, and `Val_head_one`/`Val_head_zero` give a head's own exponent. Of the two laws the count law needs, only the enumeration is missing: the induction that chains them — one head at a time, `Valuation_mul` for the exponent — states the three-deep implication in a form the parser refuses (`all a in Z: all xs in Seq Int: (...) => (...)`, which stops the declaration and reports `a declaration was expected` at its first step). The conclusion's other half needs a second piece: `Perm_sign` compares the counts of every `p`, and the law names only the prime ones, so `p <= 1` and composite `p` must be `false` from `Count(Map(xs), p, c)`, which reads `Nat_abs` of an irreducible being irreducible and at least two — neither law is in the library. The law is stated over `Map` because the literal `Count(xs, p, e)` form is false: `[2, 2, -2]` at `p = 2` has two entries equal to `2` while `Valuation(2, 0 - 8, 2)` fails, `Pow(2, 3)` dividing `0 - 8` |
-| `std/int/factorization.ledger:1423` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof, and the count law states the absolute values' count: a positive-factor sequence has `Count(Map(xs), p, e)` iff `Count(xs, p, e)`, which is the transfer the formula's `Count(xs, p, e)` reads, and it needs `All_positive(xs)` from `FTA_existence`'s witness |
-The one `from:` name:
+No `from:` line is left. `Perm_sign` was the last, and the citation is the reason the other two
+retired first: a `from:` predicate cannot be proved about, so `FTA_uniqueness` could not be a ledger
+proof while `Perm_sign` was opaque. The reverse order then works: with `Perm_sign` a `def`
+(`Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`) the two theorems are ledger proofs, so the
+statement the gate would compare is written by this tree rather than attributed to `Test.Seq`, and
+`ledger certify std/main.ledger` accepts the emitted set.
 
-| line | obstruction |
+The three entries this train retired, and the step that closed each:
+
+| line | closed by |
 | --- | --- |
-| `std/int/factorization.ledger:1404` `Perm_sign` | `Nat_abs` (`std/int/absolute.ledger:279`) and `Map` state the definition, and the gate refuses the swap while the two pins stand: with `Perm_sign` a `def` the release set reports `std/int/factorization.ledger:1379: Type mismatch` for `FTA_uniqueness`, because the emitted statement expands to `Perm` and `List.ofFn` where `Test.Seq.Perm_sign` has `List.Perm` and `xs.map Int.natAbs`, and `Int.natAbs` is `Nat`-valued where `Nat_abs` is `Int`, so the two are not defeq. The `from:` clause goes with the two `source: lean:` lines it carries, not before them |
+| `Perm_sign` | `def Perm_sign(xs : Seq Int, ys : Seq Int) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`: `Perm` (`std/seq/perm.ledger`) and `Map` are definitions, so the relation is written, and the `from:` clause and the `predicate` it carried are gone |
+| `FTA_uniqueness` | the count law of §2.2's old row is two implications, `Count_map_val` (a count at a positive irreducible is the exponent of `p` in the product, by induction with `Valuation_mul`) and its converse read through `Count_map_exists` and `Val_unique`; `Count_map_not_prime` gives count `0` off the positive irreducibles, which is `Nat_abs_irreducible` and `Nat_abs_irreducible_gt_one` in `std/int/absolute.ledger`; `Count_map_transfer` carries a count between two factorisations of one product, and `Perm(Map(xs), Map(ys))` is that law at every `p` |
+| `Exponent_formula` | `Existence_positive` now carries `All_positive(xs)`, so the witness's own entries are positive; `Abs_set_positive` (`All_positive` makes the absolute values' index set the sequence's own) is the transfer the formula's `Count(xs, p, e)` reads, and `Val_unique` fixes the exponent |
 
 What the converted entries became: each former with the guarded rules that read
 it, and each rule with the law it states in ledger.
@@ -136,7 +140,7 @@ it, and each rule with the law it states in ledger.
 | `def Perm` over `Count` | `Perm_cons`, `Perm_split`, `Perm_preserves`, `Perm_product` |
 | `Min` and `Max` as `def`s over `cond` | both `from:` clauses, and the two exponent corollaries, which are ledger proofs of the same statements (`Divides_Pow` at `j < m` is the divisibility behind them) |
 | `Removed(ys, n, d) = of_fn(n - 1, j, cond(j < d, nth(ys, j), nth(ys, j + 1)))` | `Card_remove`: its four conjuncts are `Removed_length`, `Removed_in`, `Removed_covers` and `Removed_distinct` |
-| `Nat_abs(v) = cond(v < 0, 0 - v, v)` with `Nat_abs_nonneg`, `Nat_abs_of_nonneg`, `Nat_abs_idem`, and `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` with `Map_length`, `Map_nth` | the definition side of `Perm_sign`, which stays a `from:` predicate until its two pins are proofs (§2.2) |
+| `Nat_abs(v) = cond(v < 0, 0 - v, v)` with `Nat_abs_nonneg`, `Nat_abs_of_nonneg`, `Nat_abs_idem`, and `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` with `Map_length`, `Map_nth` | the definition of `Perm_sign`, whose `from:` clause is gone (§2.2) |
 
 The four `Perm` laws those formers do not reach are stated nowhere, and each
 needs the index set of a `Count` under one constructor:
@@ -196,7 +200,7 @@ is the induction: a step drops the head's entry from the enumeration by
 `Pigeonhole` is that bound against `length(ys) = n + 1`, and `Card_of_unique` is it
 both ways, since `Card_of`'s fourth conjunct makes each enumeration distinct.
 
-### 2.5 Dogfooding gap (1) — `Perm` is a ledger definition, `Perm_sign` is not
+### 2.5 Dogfooding gap (0) — `Perm` and `Perm_sign` are ledger definitions
 
 `std/seq/perm.ledger` defines `Perm` over the count `std/int/valuation.ledger`
 carries, so no pin rests on a Lean relation:
@@ -222,16 +226,18 @@ the sum of its counts over the values it reads, and two sequences with one count
 every value have one length. That sum is not a term this language has; it is the
 enumeration gap of §2.3.
 
-`Perm_sign` stays a `from:` predicate although `Nat_abs` and `Map` write it,
-because the gate compares the emitted statement with `Test.Seq.Perm_sign`'s own
-type and the two are not defeq (§2.2). Its own statement, once a `def` replaces
-the clause, is `Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`.
+`Perm_sign` is a `def` too: `Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`
+(`std/int/factorization.ledger`). Its `from:` clause went with the two theorems
+that cited it, and the reason is in §2.2 — the citation had to wait for them, not
+the clause for a term.
 
-### 2.6 Derived (1) — the corollary stops at the factorization layer
+### 2.6 Derived (0) — the corollary is a ledger proof
 
-`Exponent_formula` (the counts are the valuations) is a repackaging of the
-factorization layer, and `Perm` and `Count` being ledger definitions changes
-nothing about what it waits on: the uniqueness `FTA_uniqueness` states.
+`Exponent_formula` (the counts are the valuations) was a repackaging of the
+factorization layer, and what it waited on was the uniqueness `FTA_uniqueness`
+states. Both are ledger proofs now: the witness `Existence_positive` returns
+carries `All_positive`, so the absolute values are the entries themselves and the
+count law reads the formula's `Count(xs, p, e)` directly (§2.2).
 
 The two exponent corollaries are no longer derived pins: `Min` and `Max` are
 `def`s over `cond`, and their laws are ledger proofs of the reading, so
@@ -243,14 +249,14 @@ leastness. The exponent a valuation is read at is not what stopped them:
 
 ## 3. The irreducible core
 
-Given today's kernel, no pin is definitional and 4 remain:
+Given today's kernel, no pin is definitional and 2 remain:
 
 | class | count | needs |
 | --- | --- | --- |
 | definitional | 0 | `Image` is a `def` over `of_fn` and `s_union` (§2.1) |
 | **irreducible now** | **0** | |
 
-The one `from:` definition (`Perm_sign`) is the trust anchor itself, not a theorem.
+No definition is trusted: every `from:` clause is gone.
 
 ## 4. What a removal costs
 
@@ -268,13 +274,11 @@ The one `from:` definition (`Perm_sign`) is the trust anchor itself, not a theor
    arms: `2` pins removed, none added. Behind them, `Divides_Pow(p, j, m)` at
    `j < m` is a ledger proof, and it is the multiple the gcd's lesser exponent
    divides by and the bound the lcm's greater exponent stops under.
-3. **A `map` and an `Int.natAbs` term.** Half landed: `Nat_abs` with three laws
-   and `Map` with its length and its entry, both `def`s, no term former. The
-   `from:` clause stays, for a reason the gate measures: with `Perm_sign` a `def`
-   the release set reports `std/int/factorization.ledger:1379: Type mismatch`,
-   since `List.Perm` and `xs.map Int.natAbs` are not `Perm` and `List.ofFn`, and
-   `Int.natAbs` is `Nat`-valued. The two pins are what keep the clause there, and
-   what they wait on is the `Count` law §2.2 names.
+3. **A `map` and an `Int.natAbs` term.** Landed: `Nat_abs` with its laws and `Map`
+   with its length and its entry are `def`s, and the release set accepts both
+   without a term former. `Perm_sign` names them, `FTA_uniqueness` is the count
+   law at every `p`, and `Nat_abs_irreducible`/`Nat_abs_irreducible_gt_one` are
+   what make the values off the positive irreducibles count zero.
 4. **The count of a concatenation as a rule, and the append's index as a lemma**
    retired `Card_append` at the cost of one rule: `append_length` states
    `length(append(xs, ys)) = length(xs) + length(ys)` at every element sort, and
@@ -282,9 +286,8 @@ The one `from:` definition (`Perm_sign`) is the trust anchor itself, not a theor
    `Range(length(xs) + length(ys))` at `k < length(xs)` into the two guarded append
    laws' branches, so the union's two membership rules finish the proof.
 
-The pins stand at 4, and the remaining Lean surface is one definition layer
-(`Perm_sign`), the two counting laws the former does not reach, and
-`FTA_uniqueness`.
+The pins stand at 2, and the remaining Lean surface is one statement each:
+`Card_partition` and `Card_subsets`.
 
 ## 5. What must stay in Lean
 
@@ -296,6 +299,6 @@ The pins stand at 4, and the remaining Lean surface is one definition layer
   guarded laws the kernel
   carries. A count law under a constructor is not one of them: it is a term
   former, and the four `Perm` laws of §2.2 wait on that former.
-- Anything the language has no term for: a `map` over `Int.natAbs`, without which
-  `Perm_sign` is a Lean `def`. A retired pin of this kind needs the term former first; a Lean theorem
-  is the marker that the term is missing, not a substitute for it.
+- Anything the language has no term for. `Map` over `Nat_abs` is one this tree writes as a
+  `def` now; the sum of a sequence's counts over the values it reads is still one, which is why
+  `Perm` carries no `length` conjunct (§2.5).
