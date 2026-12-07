@@ -208,3 +208,43 @@ beside D4; D6 needs D3 and D5; D7 is last.
   `X_domain`, `X_kids`, `X_shift`, `X_arity`, `X_ok`, `X(A…)` before the constructors and the lemmas,
   and `schedule::build` must take the expansion as one block rather than interleaving it with the
   file's own declarations.
+
+## Measured: D1 fails
+
+D1 was run before D2–D7, and it failed. The ten `def`s of §1 are statable — `Prefix`, `Domain`,
+`Kids`, `Shift`, `Arity`, `Ok`, `Tree`, `Tree_leaf`, `Tree_node`, `Tree_rank` check over `Z`, with
+two surface corrections: `k <= length(q)` is written `0 < k && k < length(q) + 1`, and at `A = Z`
+the payload reads `Seq Int`. The generated families are not: `X_c_in`, `X_inj`, `X_disjoint`,
+`X_rank_c`, `X_cases` and `X_induction` all read `Domain`, `Kids` and `Shift`, and every one of those
+reads needs a pair's components back out of `pair(address, label)`. No rule gives them. The missing
+law is
+
+```
+lemma Pair_fst(a : Int, b : Int, c : Int, d : Int):
+  given 1: pair(a, b) = pair(c, d)
+  prove: a = c
+```
+
+`pair_in` needs both components before the pair exists, and `pair_out` turns a *membership* into
+`some a in A: some b in B: t = pair(a, b)` — a witness no step identifies with the components in
+hand. `eq_subst` cannot help: a statement naming `pair(q, l)` on one side of an equality reduces the
+other occurrence before there is an occurrence to rewrite. Fourteen rules were cited against the
+step; every one refuses. `cons` has the same gap, so re-encoding the label to avoid `pair` does not
+fix it. The plan's decision "no projection terms" and its claim that "`pair(q, l) = pair(q, l')`
+gives `l = l'` by `pair_out`" are what D1 measured false.
+
+Three further defects, found by the same run:
+
+- `Ok`'s first conjunct ends `&& g = 0`, which forces every well-formed tree's root to the nullary
+  constructor, so `Tree_node(l, x, r) in Tree` is false and `X_c_in` contradicts `X_ok`.
+- `Tree_rank` as §1 defines it is not cumulative: a node's children have ranks `m₁, m₂` with
+  `1 + m₁ + m₂ = n + 1`, so the induction's `Q(n)` cannot reach `P(l)` at `m₁`. The rank must be a
+  sum over the subtree, not a count of the code set alone.
+- A file at `tests/data/tree.ledger` resolves no `use` lines, so it cannot cite `Card`, `Card_of` or
+  `Induction`; the fixture needs a crate root and a `mod` tree, as `crates/cli/tests/generic.rs`
+  already installs one.
+
+The mechanism therefore needs either a pair-component rule — which the plan refuses, and which would
+add a rule — or an encoding whose labels are relational, the shape `std/algebra/finite.ledger` uses
+for an operation (`Is_op(O, g, d, c)` witnesses rather than a constructor equality). D2–D7 are not
+built on this sketch.
