@@ -1409,12 +1409,6 @@ lemma Map_nth(xs : Seq Int, k : Int):
 
 # `Perm_sign` relates two signed factorisations: the absolute values permute, and the products are
 # equal. `[2, -3]` and `[-2, 3]` are related, and both factor `-6`.
-predicate Perm_sign : Seq Int -> Seq Int from: lean:Test.Seq.Perm_sign
-
-lemma FTA_uniqueness:
-  prove: all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys)
-  source: lean:Test.Seq.FTA_uniqueness
-
 # The finite-support exponent formula: for `1 < n` a factorable sequence exists whose count of each
 # positive irreducible `p` is the exponent `Valuation(p, n, e)` reads, and that count is unique.
 #
@@ -2620,6 +2614,23 @@ lemma Count_map_unique(xs : Seq Int, p : Int, c : Int, d : Int):
         end
       end
 
+# Two equal numbers are one count: the enumeration's length and its index bound carry the equation,
+# and every index below one bound is below the other.
+lemma Count_map_cong(xs : Seq Int, p : Int, c : Int, d : Int):
+  given 1: c = d
+  given 2: Count(Map(xs), p, d)
+  prove: Count(Map(xs), p, c)
+  proof:
+    3. some w in Seq Int: Card_of(Abs_set(xs, p), w, d) by hypothesis(2)
+    4. Count(Map(xs), p, c) by some_elim(3)
+      5. w in Seq Int && Card_of(Abs_set(xs, p), w, d) by witness(3)
+      6. w in Seq Int by and_elim_l(5)
+      7. Card_of(Abs_set(xs, p), w, d) by and_elim_r(5)
+      8. Card_of(Abs_set(xs, p), w, c) by eq_subst(1, 7)
+      9. some ys in Seq Int: Card_of(Abs_set(xs, p), ys, c) by some_intro(6, 8) [w]
+      10. Count(Map(xs), p, c) by hypothesis(9)
+      end
+
 # A value below two or a composite value is in none of a factorisation's absolute values: every entry
 # is an irreducible's absolute value, and such a value is an irreducible above one.
 lemma Count_map_not_prime(xs : Seq Int, p : Int):
@@ -2763,3 +2774,85 @@ lemma Count_map_val(xs : Seq Int, p : Int, c : Int):
     75. c in Z by z_in
     76. Count(Map(xs), p, c) => Valuation(p, product(xs), c) by all_elim(74, 75) [c]
     77. Valuation(p, product(xs), c) by modus_ponens(4, 76)
+
+# A count crosses from one factorisation to another with the same product: a value above one counts
+# its exponent in the product, which the equality of the products carries, and any other value counts
+# nothing in either.
+lemma Count_map_transfer(xs : Seq Int, ys : Seq Int, p : Int, c : Int):
+  given 1: All_irreducible(xs)
+  given 2: All_irreducible(ys)
+  given 3: product(xs) = product(ys)
+  given 4: Count(Map(xs), p, c)
+  prove: Count(Map(ys), p, c)
+  proof:
+    5. (1 < p && Irreducible(p)) || !(1 < p && Irreducible(p)) by Excluded_middle(P = 1 < z && Irreducible(z), x = p)
+    6. Count(Map(ys), p, c) by or_elim(5)
+      7. 1 < p && Irreducible(p) by suppose(5)
+      8. 1 < p by and_elim_l(7)
+      9. Irreducible(p) by and_elim_r(7)
+      10. Has_count(ys, p) by Count_map_exists(xs = ys, p = p)
+      11. Count(Map(ys), p, c) by some_elim(10)
+        12. d in Z && (d in Nonneg && Count(Map(ys), p, d)) by witness(10)
+        13. d in Z by and_elim_l(12)
+        14. d in Nonneg && Count(Map(ys), p, d) by and_elim_r(12)
+        15. d in Nonneg by and_elim_l(14)
+        16. Count(Map(ys), p, d) by and_elim_r(14)
+        17. Valuation(p, product(ys), d) by Count_map_val(2, 8, 9, 16, xs = ys, p = p, c = d)
+        18. Valuation(p, product(xs), c) by Count_map_val(1, 8, 9, 4, xs = xs, p = p, c = c)
+        19. Valuation(p, product(ys), c) by eq_subst(3, 18)
+        20. d = c by Val_unique(p = p, n = product(ys), e = d, f = c, 17, 19)
+        21. Count(Map(ys), p, c) by eq_subst(20, 16)
+        end
+      end
+      22. !(1 < p && Irreducible(p)) by suppose(5)
+      23. Count(Map(xs), p, 0) by Count_map_not_prime(1, 22, xs = xs, p = p)
+      24. c = 0 by Count_map_unique(4, 23, xs = xs, p = p, c = c, d = 0)
+      25. Count(Map(ys), p, 0) by Count_map_not_prime(2, 22, xs = ys, p = p)
+      26. Count(Map(ys), p, c) by Count_map_cong(24, 25, xs = ys, p = p, c = c, d = 0)
+      end
+
+# A signed factorisation is its absolute values' multiset and its product: two irreducible sequences
+# with one product read every value equally often, which is `Perm` at their absolute values.
+def Perm_sign(xs : Seq Int, ys : Seq Int) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)
+
+lemma FTA_uniqueness:
+  prove: all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys)
+  proof:
+    1. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys) by all_intro
+      2. xs in Seq Int by intro
+      3. all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys) by all_intro
+        4. ys in Seq Int by intro
+        5. All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) => Perm_sign(xs, ys) by imply_intro
+          6. All_irreducible(xs) && All_irreducible(ys) && product(xs) = product(ys) by suppose
+          7. All_irreducible(xs) && All_irreducible(ys) by and_elim_l(6)
+          8. All_irreducible(xs) by and_elim_l(7)
+          9. All_irreducible(ys) by and_elim_r(7)
+          10. product(xs) = product(ys) by and_elim_r(6)
+          11. Same_multiplicity(Map(xs), Map(ys)) by all_intro
+            12. p in Z by intro
+            13. all c in Z: Count(Map(xs), p, c) => Count(Map(ys), p, c) by all_intro
+              14. c in Z by intro
+              15. Count(Map(xs), p, c) => Count(Map(ys), p, c) by imply_intro
+                16. Count(Map(xs), p, c) by suppose
+                17. Count(Map(ys), p, c) by Count_map_transfer(8, 9, 10, 16, xs = xs, ys = ys, p = p, c = c)
+                end
+              end
+            end
+          18. Same_multiplicity(Map(ys), Map(xs)) by all_intro
+            19. p in Z by intro
+            20. all c in Z: Count(Map(ys), p, c) => Count(Map(xs), p, c) by all_intro
+              21. c in Z by intro
+              22. Count(Map(ys), p, c) => Count(Map(xs), p, c) by imply_intro
+                23. Count(Map(ys), p, c) by suppose
+                24. product(xs) in Z by z_in
+                25. product(ys) = product(xs) by Eq_symm(A = Z, a = product(xs), b = product(ys), 24, 10)
+                26. Count(Map(xs), p, c) by Count_map_transfer(9, 8, 25, 23, xs = ys, ys = xs, p = p, c = c)
+                end
+              end
+            end
+          27. Perm(Map(xs), Map(ys)) by and_intro(11, 18)
+          28. Perm(Map(xs), Map(ys)) && product(xs) = product(ys) by and_intro(27, 10)
+          29. Perm_sign(xs, ys) by hypothesis(28)
+          end
+        end
+      end
