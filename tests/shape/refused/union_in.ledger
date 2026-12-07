@@ -1,0 +1,8 @@
+# `union_in` reads the disjunction the union's two operands carry. `a` is in `A` and says nothing
+# about `A | B`, since a union holds what either side holds and not only `A`'s members.
+
+lemma One_side_is_no_disjunction(A, B, a):
+  given 1: a in A
+  prove: a in (A | B)
+  proof:
+    2. a in (A | B) by union_in(1)

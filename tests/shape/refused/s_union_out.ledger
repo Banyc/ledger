@@ -1,0 +1,8 @@
+# `s_union_out` reads a membership in the family union. A member of the family is not one, so the
+# `some` it concludes names a member holding the element the premise never placed anywhere.
+
+lemma A_family_member_is_no_family_union(S, A, a):
+  given 1: A in S
+  prove: some B in S: a in B
+  proof:
+    2. some B in S: a in B by s_union_out(1)

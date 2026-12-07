@@ -1,0 +1,8 @@
+# `union_out` reads a membership in a union and nothing else. `a` is in `A`, which is one side of
+# `A | B` and not the union, so the disjunction's second side is not read from it.
+
+lemma A_membership_is_no_union(A, B, a):
+  given 1: a in A
+  prove: a in A || a in B
+  proof:
+    2. a in A || a in B by union_out(1)

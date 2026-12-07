@@ -1,0 +1,8 @@
+# `s_union_in` reads a `some` over the family, the member and the element inside it. A member of the
+# family is not that `some`: nothing states the element is in the member.
+
+lemma A_family_member_holds_no_element(S, A, a):
+  given 1: A in S
+  prove: a in s_union(S)
+  proof:
+    2. a in s_union(S) by s_union_in(1)

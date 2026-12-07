@@ -57,6 +57,35 @@ lemma A_member_of_the_power_set_is_a_subset(A, B):
   proof:
     2. all x in A: x in B by power_set_out(1)
 
+# The two set operators: a union holds what either side holds and leaves it naming the side, and a
+# family union holds its members' members and leaves it naming the member that holds the element.
+lemma Either_side_is_in_the_union(A, B, a):
+  given 1: a in A
+  prove: a in (A | B)
+  proof:
+    2. a in A || a in B by or_intro_l(1)
+    3. a in (A | B) by union_in(2)
+
+lemma The_union_names_a_side(A, B, a):
+  given 1: a in (A | B)
+  prove: a in A || a in B
+  proof:
+    2. a in A || a in B by union_out(1)
+
+lemma A_member_of_a_member_is_in_the_family_union(S : Set (Set Int), A : Set Int, a : Int):
+  given 1: A in S
+  given 2: a in A
+  prove: a in s_union(S)
+  proof:
+    3. some B in S: a in B by some_intro(1, 2) [A]
+    4. a in s_union(S) by s_union_in(3)
+
+lemma The_family_union_names_a_member(S : Set (Set Int), a : Int):
+  given 1: a in s_union(S)
+  prove: some A in S: a in A
+  proof:
+    2. some A in S: a in A by s_union_out(1)
+
 lemma Instantiate(A, a):
   given 1: all x in A: x = x
   given 2: a in A
