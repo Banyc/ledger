@@ -7,6 +7,9 @@ use crate::int::order::Product_neg_neg;
 use crate::int::order::Product_nonneg;
 use crate::int::order::Product_one;
 use crate::int::order::Product_pos;
+use crate::int::prime::Divisor_swap;
+use crate::int::prime::Irreducible;
+use crate::int::prime::Zero_not_irreducible;
 use crate::logic::excluded_middle::Excluded_middle;
 
 # A `def` is a macro: a use substitutes the body and elaborates it at the use's sort, so `Abs`
@@ -325,4 +328,150 @@ lemma Nat_abs_idem(v : Int):
       9. !(v < 0) by suppose(1)
       10. Nat_abs(v) = v by cond_neg(9)
       11. Nat_abs(Nat_abs(v)) = Nat_abs(v) by eq_subst(10, 10)
+      end
+# The value `Nat_abs` does not read is the negation of the one it does: an equation names one arm,
+# and the other is its negation.
+lemma Neg_of_neg(r : Int, u : Int):
+  given 1: r = 0 - u
+  prove: u = 0 - r
+  proof:
+    2. u = 0 - r by ring(1)
+
+# Negating twice is the identity: the two arms of `Nat_abs` are each other's negation.
+lemma Neg_neg(r : Int):
+  prove: 0 - (0 - r) = r
+  proof:
+    1. 0 - (0 - r) = r by ring
+
+# An irreducible's absolute value is irreducible: `Nat_abs` reads `a` or `0 - a`, and the two
+# carry one divisor set each, so the units and the two non-unit divisors are the same four.
+lemma Nat_abs_irreducible(a : Int):
+  given 1: Irreducible(a)
+  prove: Irreducible(Nat_abs(a))
+  proof:
+    2. !(a = 1) && !(a = 0 - 1) && (all d in Z: Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a) by hypothesis(1)
+    3. !(a = 1) && !(a = 0 - 1) by and_elim_l(2)
+    4. !(a = 1) by and_elim_l(3)
+    5. !(a = 0 - 1) by and_elim_r(3)
+    6. all d in Z: Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a by and_elim_r(2)
+    7. a < 0 || !(a < 0) by Lt_or_not(a = a, b = 0)
+    8. 0 < Nat_abs(a) || 0 = Nat_abs(a) by Nat_abs_nonneg(v = a)
+    9. !(Nat_abs(a) = 1) by or_elim(7)
+      10. a < 0 by suppose(7)
+      11. Nat_abs(a) = 0 - a by cond_pos(10)
+      12. !(Nat_abs(a) = 1) by not_intro
+        13. Nat_abs(a) = 1 by suppose
+        14. 0 - a = 1 by eq_subst(11, 13)
+        15. a = 0 - 1 by ring(14)
+        16. false by not_elim(15, 5)
+        end
+      end
+      17. !(a < 0) by suppose(7)
+      18. Nat_abs(a) = a by cond_neg(17)
+      19. !(Nat_abs(a) = 1) by not_intro
+        20. Nat_abs(a) = 1 by suppose
+        21. a = 1 by eq_subst(18, 20)
+        22. false by not_elim(21, 4)
+        end
+      end
+    23. !(Nat_abs(a) = 0 - 1) by not_intro
+      24. Nat_abs(a) = 0 - 1 by suppose
+      25. false by or_elim(8)
+        26. 0 < Nat_abs(a) by suppose(8)
+        27. 0 < 0 - 1 by eq_subst(24, 26)
+        28. false by ring(27)
+        end
+        29. 0 = Nat_abs(a) by suppose(8)
+        30. 0 = 0 - 1 by eq_subst(24, 29)
+        31. false by ring(30)
+        end
+      end
+    32. all d in Z: Divides(d, Nat_abs(a)) => d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by all_intro
+      33. d in Z by intro
+      34. Divides(d, Nat_abs(a)) => d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by imply_intro
+        35. Divides(d, Nat_abs(a)) by suppose
+        36. d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by or_elim(7)
+          37. a < 0 by suppose(7)
+          38. Nat_abs(a) = 0 - a by cond_pos(37)
+          39. Divides(d, 0 - a) by eq_subst(38, 35)
+          40. Divides(d, a) by some_elim(39)
+            41. k in Z && 0 - a = d * k by witness(39)
+            42. k in Z by and_elim_l(41)
+            43. 0 - a = d * k by and_elim_r(41)
+            44. a = d * (0 - k) by ring(43)
+            45. 0 - k in Z by z_in
+            46. some m in Z: a = d * m by some_intro(45, 44) [0 - k]
+            47. Divides(d, a) by hypothesis(46)
+            end
+          48. Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a by all_elim(6, 33) [d]
+          49. d = 1 || d = 0 - 1 || d = a || d = 0 - a by modus_ponens(40, 48)
+          50. a = 0 - Nat_abs(a) by Neg_of_neg(38, r = nth([Nat_abs(a)], 0), u = a)
+          51. d = 1 || d = 0 - 1 || d = 0 - Nat_abs(a) || d = 0 - (0 - Nat_abs(a)) by eq_subst(50, 49)
+          52. 0 - (0 - Nat_abs(a)) = Nat_abs(a) by Neg_neg(r = nth([Nat_abs(a)], 0))
+          53. d = 1 || d = 0 - 1 || d = 0 - Nat_abs(a) || d = Nat_abs(a) by eq_subst(52, 51)
+          54. d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by Divisor_swap(53, d = d, n = nth([Nat_abs(a)], 0))
+          end
+          55. !(a < 0) by suppose(7)
+          56. Nat_abs(a) = a by cond_neg(55)
+          57. Divides(d, a) by eq_subst(56, 35)
+          58. Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a by all_elim(6, 33) [d]
+          59. d = 1 || d = 0 - 1 || d = a || d = 0 - a by modus_ponens(57, 58)
+          60. d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by eq_subst(56, 59)
+          end
+        end
+      end
+    61. !(Nat_abs(a) = 1) && !(Nat_abs(a) = 0 - 1) by and_intro(9, 23)
+    62. !(Nat_abs(a) = 1) && !(Nat_abs(a) = 0 - 1) && (all d in Z: Divides(d, Nat_abs(a)) => d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a)) by and_intro(61, 32)
+    63. Irreducible(Nat_abs(a)) by hypothesis(62)
+
+# An irreducible's absolute value is at least two: zero and the unit are the two values it cannot be,
+# and `Nat_abs` reads the sign off its argument, so the bound is the argument's own.
+lemma Nat_abs_irreducible_gt_one(a : Int):
+  given 1: Irreducible(a)
+  prove: 1 < Nat_abs(a)
+  proof:
+    2. !(a = 1) && !(a = 0 - 1) && (all d in Z: Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a) by hypothesis(1)
+    3. !(a = 1) && !(a = 0 - 1) by and_elim_l(2)
+    4. !(a = 1) by and_elim_l(3)
+    5. !(a = 0 - 1) by and_elim_r(3)
+    6. !(0 = a) by not_intro
+      7. 0 = a by suppose
+      8. Irreducible(0) by eq_subst(7, 1)
+      9. !Irreducible(0) by Zero_not_irreducible()
+      10. false by not_elim(8, 9)
+      end
+    11. a < 0 || !(a < 0) by Lt_or_not(a = a, b = 0)
+    12. 1 < Nat_abs(a) by or_elim(11)
+      13. a < 0 by suppose(11)
+      14. Nat_abs(a) = 0 - a by cond_pos(13)
+      15. a < 0 - 1 || a = 0 - 1 by arith(13)
+      16. 1 < 0 - a by or_elim(15)
+        17. a < 0 - 1 by suppose(15)
+        18. 1 < 0 - a by arith(17)
+        end
+        19. a = 0 - 1 by suppose(15)
+        20. false by not_elim(19, 5)
+        21. 1 < 0 - a by ex_falso(20)
+        end
+      22. 1 < Nat_abs(a) by eq_subst(14, 16)
+      end
+      23. !(a < 0) by suppose(11)
+      24. Nat_abs(a) = a by cond_neg(23)
+      25. 0 = a || 0 < a by ring(23)
+      26. 0 < a by or_elim(25)
+        27. 0 = a by suppose(25)
+        28. false by not_elim(27, 6)
+        29. 0 < a by ex_falso(28)
+        end
+        30. 0 < a by suppose(25)
+        end
+      31. 1 < a || a = 1 by arith(26)
+      32. 1 < a by or_elim(31)
+        33. 1 < a by suppose(31)
+        end
+        34. a = 1 by suppose(31)
+        35. false by not_elim(34, 4)
+        36. 1 < a by ex_falso(35)
+        end
+      37. 1 < Nat_abs(a) by eq_subst(24, 32)
       end
