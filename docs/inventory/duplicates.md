@@ -14,7 +14,7 @@ and `Pow_mul_univ*` in `std/int/rsa.ledger`, and `One_mul` no longer in `rsa`.
 | declaration | sites | status |
 | --- | --- | --- |
 | `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
-| `lemma One_mul` | `std/int/factorization.ledger:141` (`a = 1 * a`), `std/int/valuation.ledger:197` (`1 * x = x`) | open |
+| `lemma One_mul` | `std/int/factorization.ledger:189` (`a = 1 * a`), `std/int/valuation.ledger:197` (`1 * x = x`) | open |
 | `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
 | `lemma Product_zero` | `std/int/order.ledger:381` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
 
