@@ -162,9 +162,9 @@ identity law on `A` but does not assert that the chosen `one` is itself in `A`.
 - **Function rings** `R^X`, and linear-transformation rings: no first-class
   function sort; a pointwise product is not a finitely written triple relation
   over an arbitrary `X`.
-- **The Cartesian product ring** `R x S`: no product sort. A two-element
-  sequence encoding is expressible in principle, but the construction is not
-  parameterized here.
+- **The Cartesian product ring** `R x S`: no product sort yet;
+  `docs/plan/product-sort.md` adds one, and the construction is not parameterized
+  here.
 - **The converse "integral domain => field"**: false in general (for example
   `Z`); only the finite case would hold, and that needs a cardinality argument
   not present for a generic `Ring_on`.

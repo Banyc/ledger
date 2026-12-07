@@ -172,5 +172,5 @@ Lean-backed theorem over the same constants.
 - A literal infinite product term; only finite-support formulas are stated.
 - A primitive `card`; cardinality is `Card(S, A, n)` over the sequences `S`
   names.
-- Mixed-sort ordered pairs; those need a sum sort and are not required for the
-  four statements.
+- Mixed-sort ordered pairs: `Pair(A, a, b)` keeps both components in `A`, and
+  `docs/plan/product-sort.md` is the construct that carries a relation across two sorts.
