@@ -613,9 +613,9 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 There is no `card` term, no new sort, and no axiom.
 
 The counting laws are the pin's, `Card_of_unique`, `Card_partition`, `Card_subsets` and
-`Pigeonhole`, together with `Image_length`/`Image_nth` for the image
-enumeration `Card_bijection` and `Coset_order` rest on. Each is stated over `List (Set Int)`, `Set`
-and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
+`Pigeonhole`; `Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
+union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each is stated
+over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
 enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every

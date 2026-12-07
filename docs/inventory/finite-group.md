@@ -21,15 +21,16 @@ Plan: `docs/plan/finite-group.md`.
 - `std/algebra/coset.ledger`: 32 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
 - `std/algebra/power.ledger`: 86 checked.
-- `std/set/image.ledger`: 28 checked.
-- `std/set/cardinality.ledger`: 22 checked.
+- `std/set/image.ledger`: 29 checked.
+- `std/set/cardinality.ledger`: 33 checked.
 - `std/int/fermat.ledger`: 43 checked.
-- `std/int/rsa.ledger`: 33 checked.
+- `std/int/rsa.ledger`: 23 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
-- The pins are the 13 of `docs/analysis/lean-minimality.md` §2.2: `Image_length`,
-  `Image_nth`, `Classes_card_of`, the five `Card_*` laws, `Pigeonhole`,
-  `FTA_uniqueness`, `Exponent_formula`, `Gcd_exponents` and `Lcm_exponents`.
-  `Length_nonneg_set`, `PowG_*`, `PowSeq_*`, `Pow_zero` and `Pow_succ` are ledger proofs.
+- The pins are the 6 of `docs/analysis/lean-minimality.md` §2.2: `Card_of_unique`,
+  `Card_partition`, `Card_subsets`, `Pigeonhole`, `FTA_uniqueness` and `Exponent_formula`.
+  `Length_nonneg_set`, `PowG_*`, `PowSeq_*`, `Pow_zero`, `Pow_succ`, `Card_append`,
+  `Image_length`, `Image_nth`, `Classes_card_of`, `Gcd_exponents` and `Lcm_exponents` are ledger
+  proofs.
 
 ## What the files state
 

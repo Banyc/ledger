@@ -1,6 +1,6 @@
 # Lean pin minimality
 
-`std/` reads 8 `source: lean:` theorems and 2 `from:` names from
+`std/` reads 6 `source: lean:` theorems and 1 `from:` name from
 `crates/certify/lean/Test/Seq.lean`. This audit asks which of them ledger could
 prove itself, and what small language change would let it. The conversions it
 named have since been made where it said they could: `Min`/`Max` are `def`s over
@@ -13,16 +13,17 @@ The design already says Lean supplies only the core the ledger cannot prove
 
 ## 0. The surface
 
-The 8 pins and the file each is declared in:
+The 6 pins and the file each is declared in:
 
 | file | pins |
 | --- | --- |
-| `std/set/image.ledger` | `Image_length`, `Image_nth` |
 | `std/set/cardinality.ledger` | `Card_of_unique`, `Card_partition`, `Card_subsets`, `Pigeonhole` |
 | `std/int/factorization.ledger` | `FTA_uniqueness`, `Exponent_formula` |
 
-The 2 `from:` names are `Image` (`std/set/image.ledger:19`) and `Perm_sign`
-(`std/int/factorization.ledger:1357`). Each abbreviates a definition of the pin.
+The one `from:` name is `Perm_sign` (`std/int/factorization.ledger:1357`), which abbreviates a
+definition of its pin. `Image` was the second: it is a `def` over `of_fn` and `s_union` now, so
+`Image_length` is a ledger proof and `Image_nth` one that states the single-valuedness it reads
+(§2.1).
 
 Three conversions carry pins below that surface, and they are the shape the rest
 would take:
@@ -31,8 +32,8 @@ would take:
   `repeat(a, k)` for `Pow` (`std/int/valuation.ledger`), `gfold(A, O, e, xs)` for
   `PowG`, `powers(A, O, e, g, k)` for `PowSeq` (`std/algebra/power.ledger`) and
   `of_fn(k, x, t)` for `Class_seq` (`std/set/cardinality.ledger`).
-  The laws those formers make provable are ledger proofs, and the four `from:`
-  clauses they replace are gone (§2.2).
+  The laws those formers make provable are ledger proofs, and the `from:` clauses they replace are
+  gone (§2.2), as is `Image`'s, which is a `def` over `of_fn` and `s_union`.
 - A guarded kernel rule turns a guarded Lean law into a ledger proof:
   `nth_cons_succ` and `nth_cons_zero` (design §2.4) make `Nth_succ`
   (`std/seq/mod.ledger:47`) and `All_irreducible_cons`
@@ -70,51 +71,50 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
-| definitional: the law is the `from:` definition unfolded | 2 | no — a `symbol`'s body is not readable, and `Image`'s entry is a witness no primitive names |
+| definitional: the law is the `from:` definition unfolded | 0 | `Image`'s two are ledger proofs over `of_fn` and `s_union` (§2.1) |
 | induction gap: the statement needs a lemma or a term the language lacks, not only the induction | 4 | partly — the rule is generic, but its predicate may name no enclosing variable, and each of the four needs a lemma or a term former §2.2 names |
 | dogfooding gap: the relation is a Lean `def` over `map Int.natAbs`, and the theorem about it is FTA uniqueness | 1 | no — `Perm_sign` needs a `map`/`natAbs` former, and `FTA_uniqueness` needs prime factorisation in ledger |
 | derived: follows from the `Perm`/FTA layer | 1 | only after that layer is a ledger proof, which it cannot be |
-| | **8** | |
+| | **6** | |
 
 ## 2. The pins, by class
 
-### 2.1 Definitional (2) — irreducible while the name is a `symbol`
+### 2.1 Definitional (0) — the image retired by a family union
 
-`Image_length` and `Image_nth` (`std/set/image.ledger`) state the recursion
-clause of their own `from:` definition. They are not mathematical facts ledger is
-missing; they are the only way a proof may read a `symbol`'s body, so the fix is
-a term former (or a readable definition) for the image, and no proof.
+`Image_length` and `Image_nth` (`std/set/image.ledger`) stated the recursion clause of their own
+`from:` definition, and neither is a pin now. `Image` is an `of_fn` whose entry at `j` is
+`s_union({v in power_set(Z): [nth(xs, j), v] in R})`: the union of the second components `R` pairs
+with `nth(xs, j)`, and an empty family's union is `{}` by `set_ext`, so no case is written for an
+index `R` does not pair. `Image_length` is `of_fn_length` against `Length_nonneg_set`.
 
-The four formers §0 names did exactly that for `Pow`, `PowG`, `PowSeq` and
-`Class_seq`: a `def` over a former carries its recursion in its guarded rules, and
-the rules are what a proof reads. `Image` is the one the fourth former does not
-reach: its entry is the `y` with `[nth(xs, i), y] in R`, an element of
-`power_set(Z)`, and the only choice the kernel carries is `well_ordering`
-(`crates/kernel/src/rules/order.rs:20`), which concludes inside `Z` at a value
-`0 < v || 0 = v`. Naming that `y` needs a description over a set of sets, which no
-primitive and no axiom the ledger trusts states, and a new axiom is not a fix.
+`Image_nth` reads the two `s_union` laws and `set_ext`: on a single-valued `R` the family is a
+singleton, so its union is the member the statement names. It therefore carries
+`Pairs_right(power_set(Z), power_set(Z), R)` as a premise, which the Lean statement at
+`crates/certify/lean/Test/Seq.lean:1044` does not: Lean's `image` (line 1030) is `Classical.choose`
+over the same family, so Lean names one member where a union takes the whole family. The two agree
+wherever `R` is single-valued, which every caller is: `Card_bijection` reads it through
+`Bijection_pairs_single`. So `Image_length` states the character-for-character proposition of its
+Lean theorem, and `Image_nth` states a strictly weaker one — the single-valuedness premise is where
+the choice the ledger does not carry went.
 
 ### 2.2 The entries — one per `source: lean:` and `from: lean:` line
 
-The 8 pins:
+The 6 pins:
 
 | line | obstruction |
 | --- | --- |
-| `std/set/image.ledger:21` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
-| `std/set/image.ledger:27` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
-| `std/set/cardinality.ledger:214` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
+| `std/set/cardinality.ledger:214` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:387`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
 | `std/set/cardinality.ledger:563` `Card_partition` | a function out of a `forall ... some ...` hypothesis: the conclusion is `some ys in Seq (Set Int): Card_of(P, ys, m * q)` and its witness is the concatenation of the `q` block enumerations, but each block's is `some ys: Card_of(nth(xs, k), ys, m)` under `all k in Range(q)`, and `some_elim` binds one witness at one occurrence, its name barred from the block's conclusion. No term concatenates either: `append` is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and `gfold` folds the sequence's own entries, which are the blocks and not their enumerations |
 | `std/set/cardinality.ledger:578` `Card_subsets` | needs an entry read off `power_set`'s ordering: the members of `B` are a subset of `power_set(A)`'s `2^n`, and its enumeration is a subsequence of that one, so the count is the number of members and the length is not the index bound `of_fn` writes (a `cond` entry chooses a member and does not drop an index, which is how `Card_remove` reads one) |
 | `std/set/cardinality.ledger:855` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
 | `std/int/factorization.ledger:1359` `FTA_uniqueness` | `Perm_sign` is a Lean `def` over `map Int.natAbs` (`Seq` has neither), and the uniqueness is prime factorisation in ledger |
 | `std/int/factorization.ledger:1376` `Exponent_formula` | needs `FTA_uniqueness` as a ledger proof |
 
-The 2 `from:` names:
+The one `from:` name:
 
 | line | obstruction |
 | --- | --- |
-| `std/set/image.ledger:19` `Image` | the `symbol` whose body `Image_length` and `Image_nth` restate; its entry is a witness over `power_set(Z)`, which no term and no primitive names (§2.1) |
-| `std/int/factorization.ledger:1357` `Perm_sign` | `List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) && List.prod xs = List.prod ys`, so a ledger `def` needs a former for `map` and one for `Int.natAbs` |
+| `std/int/factorization.ledger:1357` `Perm_sign` | `List.Perm (xs.map Int.natAbs) (ys.map Int.natAbs) && List.prod xs = List.prod ys`, so a ledger `def` needs a former for `map` and one for `Int.natAbs` | |
 
 What the converted entries became: each former with the guarded rules that read
 it, and each rule with the law it states in ledger.
@@ -125,6 +125,7 @@ it, and each rule with the law it states in ledger.
 | `gfold(A, O, e, xs)` with `gfold_cons`, `gfold_equal` | `PowG_zero`, `PowG_nonpos`, `PowG_succ_eq`, `PowG_exp`, `PowG_succ_mem_op`, and `PowG`'s `from:` clause |
 | `powers(A, O, e, g, k)` with `powers_length`, `powers_nth` | `PowSeq_length`, `PowSeq_nth`, and `PowSeq`'s `from:` clause |
 | `of_fn(k, x, t)` with `of_fn_length`, `of_fn_nth` | `Classes_card_of` and `Class_seq`'s `from:` clause |
+| `s_union(S)` with `s_union_in`, `s_union_out`, read with `set_ext` | `Image_length`, `Image_nth`, and `Image`'s `from:` clause |
 | `nth_cons_succ` | `Nth_succ` |
 | `nth_cons_zero` | `All_irreducible_cons` |
 | `product_equal` with `repeat_nonpos` | `Pow`'s value at a count at most zero |
@@ -157,7 +158,8 @@ one — `of_fn(k, x, t)`, whose body names the index in an arbitrary term. That 
 is now the kernel's (`crates/kernel/src/rules/of_fn.rs`, `docs/shape.md` §2.2):
 `Class_seq(n)` is `of_fn(n, j, Class(j, n))`, and `of_fn_length` and `of_fn_nth` are
 the two rules that read it, so `Classes_card_of` is a ledger proof and
-`|Z/nZ| = n` is stated without a pin.
+`|Z/nZ| = n` is stated without a pin. `Image` is the second reader of the same former, its entry at
+`j` being the union of the second components `R` pairs with `nth(xs, j)` (§2.1).
 
 The former is the term the language lacked because its body is the one place a term
 names an index: every earlier convenience either repeated one entry (`repeat`) or
@@ -223,15 +225,14 @@ leastness. The exponent a valuation is read at is not what stopped them:
 
 ## 3. The irreducible core
 
-Given today's kernel, 2 pins are irreducible and 6 are reducible:
+Given today's kernel, no pin is definitional and 6 remain:
 
 | class | count | needs |
 | --- | --- | --- |
-| definitional | 2 | `Image` needs an entry a witness names, which no primitive gives (§2.1) |
-| **irreducible now** | **2** | |
+| definitional | 0 | `Image` is a `def` over `of_fn` and `s_union` (§2.1) |
+| **irreducible now** | **0** | |
 
-The 2 `from:` definitions (`Image`, `Perm_sign`) are the trust anchor itself, not
-theorems.
+The one `from:` definition (`Perm_sign`) is the trust anchor itself, not a theorem.
 
 ## 4. What a removal costs
 
@@ -260,8 +261,8 @@ theorems.
    `Range(length(xs) + length(ys))` at `k < length(xs)` into the two guarded append
    laws' branches, so the union's two membership rules finish the proof.
 
-The pins stand at 8, and the remaining Lean surface is one definition layer
-(`Image`, `Perm_sign`), the four counting laws the former does not reach, and
+The pins stand at 6, and the remaining Lean surface is one definition layer
+(`Perm_sign`), the four counting laws the former does not reach, and
 `FTA_uniqueness`.
 
 ## 5. What must stay in Lean
@@ -274,7 +275,6 @@ The pins stand at 8, and the remaining Lean surface is one definition layer
   guarded laws the kernel
   carries. A count law under a constructor is not one of them: it is a term
   former, and the four `Perm` laws of §2.2 wait on that former.
-- Anything the language has no term for: an image of an enumeration, whose entry is a
-  witness no primitive names. Each retired pin of this kind needs the term
-  former first; a Lean theorem is the marker that the term is missing, not a
-  substitute for it.
+- Anything the language has no term for: a `map` over `Int.natAbs`, without which
+  `Perm_sign` is a Lean `def`. A retired pin of this kind needs the term former first; a Lean theorem
+  is the marker that the term is missing, not a substitute for it.
