@@ -278,8 +278,8 @@ The one `from:` definition (`Perm_sign`) is the trust anchor itself, not a theor
    `Range(length(xs) + length(ys))` at `k < length(xs)` into the two guarded append
    laws' branches, so the union's two membership rules finish the proof.
 
-The pins stand at 6, and the remaining Lean surface is one definition layer
-(`Perm_sign`), the four counting laws the former does not reach, and
+The pins stand at 4, and the remaining Lean surface is one definition layer
+(`Perm_sign`), the two counting laws the former does not reach, and
 `FTA_uniqueness`.
 
 ## 5. What must stay in Lean
