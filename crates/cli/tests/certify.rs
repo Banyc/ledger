@@ -1440,9 +1440,9 @@ fn image_tree(name: &str, extra: &str) -> PathBuf {
     main
 }
 
-/// The uses and the two-premise `Image_nth_at` citation a caller of the pair law writes.
+/// The uses and the three-premise `Image_nth_at` citation a caller of the pair law writes.
 const IMAGE_CITATION: &str = "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
-     use crate::set::image::Image_nth_at;\n\n";
+     use crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n";
 
 /// The image pair law cites the totality it needs: without it Lean refuses the emitted `exact`
 /// against the theorem's arity, so the false shape is the shape the citation does not have. `check`
@@ -1466,8 +1466,8 @@ fn the_image_pair_law_without_the_totality_premise_is_refused() {
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
-/// The positive side under the pin: a caller that cites the pair law with both premises certifies,
-/// so the totality premise the law carries is the one Lean accepts.
+/// The positive side under the pin: a caller that cites the pair law with every premise it needs
+/// certifies, so the totality and the single-valuedness the law carries are the two Lean accepts.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_image_pair_law_certifies_with_the_totality_premise() {
@@ -1477,9 +1477,10 @@ fn the_image_pair_law_certifies_with_the_totality_premise() {
             "{IMAGE_CITATION}lemma Image_pair_at(R, xs, k):\n  \
              given 1: k in Range(length(xs))\n  \
              given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R\n  \
+             given 3: Pairs_right(power_set(Z), power_set(Z), R)\n  \
              prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
              proof:\n    \
-             3. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2)\n"
+             4. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2, 3)\n"
         ),
     );
     let (code, text) = run(&["certify", &main.display().to_string()]);

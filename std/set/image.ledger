@@ -1,8 +1,9 @@
 # The image of a sequence under a relation, and the cardinality it carries across a bijection.
 #
 # A relation here is a set of two-element sequences `[d, c]`, so `R` is `Set (Seq (Set Int))` and a
-# pair is `[d, c]`. `Image` reads the second component of the pair `R` holds at each element, and `{}`
-# where it holds none, so the symbol is total.
+# pair is `[d, c]`. `Image` reads the second component of the pair `R` holds at each element: entry `j`
+# is the family of second components `R` pairs with `nth(xs, j)`, and the entry is that family's union.
+# Where `R` pairs nothing the family is empty and its union is `{}`, so the image is total.
 #
 # `Bijection_pairs` is `Bijection_on` with `[d, c]` in place of `Pair(A, d, c)`: the domain is `D`,
 # the codomain is `C`, and no carrier set holding both a set and a sequence is needed. `Card_bijection`
@@ -15,21 +16,100 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Length_nonneg_set;
 
-symbol Image : Set (Seq (Set Int)) -> Seq (Set Int) -> Seq (Set Int) from: lean:Test.Seq.image
+# One entry per index `j` below `length(xs)`: the union of the second components `R` pairs with
+# `nth(xs, j)`. Lean's is `Classical.choose` over the same family, so the two agree wherever `R` is
+# single-valued and differ elsewhere; `Image_nth` states the single-valuedness it reads.
+def Image(R : Set Seq Set Int, xs : Seq Set Int) =
+  of_fn(length(xs), j, s_union({v in power_set(Z): [nth(xs, j), v] in R}))
 
 lemma Image_length:
   prove: all R in power_set(Seq (Set Int)): all xs in Seq (Set Int): length(Image(R, xs)) = length(xs)
-  source: lean:Test.Seq.Image_length
+  proof:
+    1. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by all_intro
+      2. R in power_set(Seq (Set Int)) by intro
+      3. all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by all_intro
+        4. xs in Seq (Set Int) by intro
+        5. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
+        6. 0 < length(xs) || 0 = length(xs) by all_elim(5, 4) [xs]
+        7. length(Image(R, xs)) = length(xs) by of_fn_length(6)
+        end
+      end
 
 # The pair law carries the totality it needs: at an index `R` pairs, `Image` reads the pair's second
-# component. Where `R` pairs nothing the value is `{}`, and no pair states it.
+# component. Where `R` pairs nothing the value is `{}`, and no pair states it. Single-valuedness is a
+# premise because `Image` is a union over the pairs at one index: without it that union meets a value
+# no pair names, which is the case Lean's `Classical.choose` cannot reach.
 lemma Image_nth:
   prove: all R in power_set(Seq (Set Int)): all xs in Seq (Set Int):
     all k in Range(length(xs)):
       (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+      Pairs_right(power_set(Z), power_set(Z), R) =>
       (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y)
-  source: lean:Test.Seq.Image_nth
+  proof:
+    1. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int):
+        all k in Range(length(xs)):
+          (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+          Pairs_right(power_set(Z), power_set(Z), R) =>
+          (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_intro
+      2. R in power_set(Seq (Set Int)) by intro
+      3. all xs in Seq (Set Int):
+          all k in Range(length(xs)):
+            (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+            Pairs_right(power_set(Z), power_set(Z), R) =>
+            (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_intro
+        4. xs in Seq (Set Int) by intro
+        5. all k in Range(length(xs)):
+            (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+            Pairs_right(power_set(Z), power_set(Z), R) =>
+            (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_intro
+          6. k in Range(length(xs)) by intro
+          7. (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+              Pairs_right(power_set(Z), power_set(Z), R) =>
+              (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by imply_intro
+            8. all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R by suppose
+            9. Pairs_right(power_set(Z), power_set(Z), R) =>
+                (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by imply_intro
+              10. Pairs_right(power_set(Z), power_set(Z), R) by suppose
+              11. some y in power_set(Z): [nth(xs, k), y] in R by all_elim(8, 6) [k]
+              12. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by some_elim(11)
+                13. y in power_set(Z) && [nth(xs, k), y] in R by witness(11)
+                14. [nth(xs, k), y] in R by and_elim_r(13)
+                15. y in power_set(Z) by and_elim_l(13)
+                16. nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R}) by of_fn_nth(6)
+                17. all x in s_union({v in power_set(Z): [nth(xs, k), v] in R}): x in y by all_intro
+                  18. x in s_union({v in power_set(Z): [nth(xs, k), v] in R}) by intro
+                  19. some A in {v in power_set(Z): [nth(xs, k), v] in R}: x in A by s_union_out(18)
+                  20. x in y by some_elim(19)
+                    21. A in {v in power_set(Z): [nth(xs, k), v] in R} && x in A by witness(19)
+                    22. A in {v in power_set(Z): [nth(xs, k), v] in R} by and_elim_l(21)
+                    23. x in A by and_elim_r(21)
+                    24. A in power_set(Z) && [nth(xs, k), A] in R by comprehend_out(22)
+                    25. [nth(xs, k), A] in R by and_elim_r(24)
+                    26. A in power_set(Z) by and_elim_l(24)
+                    27. [nth(xs, k), A] in R && [nth(xs, k), y] in R by and_intro(25, 14)
+                    28. nth(xs, k) in power_set(Z) by z_in
+                    29. A = y by Pairs_right_at(D = power_set(Z), C = power_set(Z), R = R, d = nth(xs, k), c1 = A, c2 = y, 10, 28, 26, 15, 27)
+                    30. x in y by eq_subst(29, 23)
+                    end
+                  end
+                31. all x in y: x in s_union({v in power_set(Z): [nth(xs, k), v] in R}) by all_intro
+                  32. x in y by intro
+                  33. y in {v in power_set(Z): [nth(xs, k), v] in R} by comprehend_in(15, 14)
+                  34. some A in {v in power_set(Z): [nth(xs, k), v] in R}: x in A by some_intro(33, 32) [y]
+                  35. x in s_union({v in power_set(Z): [nth(xs, k), v] in R}) by s_union_in(34)
+                  end
+                36. s_union({v in power_set(Z): [nth(xs, k), v] in R}) = y by set_ext(17, 31)
+                37. nth(Image(R, xs), k) = y by eq_subst(16, 36)
+                38. [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by and_intro(14, 37)
+                39. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by some_intro(15, 38) [y]
+                end
+              end
+            end
+          end
+        end
+      end
 
 lemma Image_length_at(R : Set Seq Set Int, xs : Seq Set Int):
   prove: length(Image(R, xs)) = length(xs)
@@ -43,24 +123,31 @@ lemma Image_length_at(R : Set Seq Set Int, xs : Seq Set Int):
 lemma Image_nth_at(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
   given 1: k in Range(length(xs))
   given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R
+  given 3: Pairs_right(power_set(Z), power_set(Z), R)
   prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y
   proof:
-    3. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int):
+    4. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int):
       all k in Range(length(xs)):
         (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+        Pairs_right(power_set(Z), power_set(Z), R) =>
         (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by Image_nth()
-    4. R in power_set(Seq (Set Int)) by z_in
-    5. all xs in Seq (Set Int):
+    5. R in power_set(Seq (Set Int)) by z_in
+    6. all xs in Seq (Set Int):
       all k in Range(length(xs)):
         (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
-        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(3, 4) [R]
-    6. xs in Seq (Set Int) by z_in
-    7. all k in Range(length(xs)):
+        Pairs_right(power_set(Z), power_set(Z), R) =>
+        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(4, 5) [R]
+    7. xs in Seq (Set Int) by z_in
+    8. all k in Range(length(xs)):
         (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
-        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(5, 6) [xs]
-    8. (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
-        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(7, 1) [k]
-    9. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by modus_ponens(2, 8)
+        Pairs_right(power_set(Z), power_set(Z), R) =>
+        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(6, 7) [xs]
+    9. (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
+        Pairs_right(power_set(Z), power_set(Z), R) =>
+        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by all_elim(8, 1) [k]
+    10. Pairs_right(power_set(Z), power_set(Z), R) =>
+        (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by modus_ponens(2, 9)
+    11. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by modus_ponens(3, 10)
 
 # At an index that pairs, the image value is itself the pair's second component, so the pair the
 # transport reads has no existential to eliminate.
@@ -68,15 +155,16 @@ lemma Image_nth_at(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
 lemma Image_nth_image(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
   given 1: k in Range(length(xs))
   given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R
+  given 3: Pairs_right(power_set(Z), power_set(Z), R)
   prove: [nth(xs, k), nth(Image(R, xs), k)] in R
   proof:
-    3. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2)
-    4. [nth(xs, k), nth(Image(R, xs), k)] in R by some_elim(3)
-      5. y in power_set(Z) && ([nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by witness(3)
-      6. [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by and_elim_r(5)
-      7. [nth(xs, k), y] in R by and_elim_l(6)
-      8. nth(Image(R, xs), k) = y by and_elim_r(6)
-      9. [nth(xs, k), nth(Image(R, xs), k)] in R by eq_subst(8, 7)
+    4. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2, 3)
+    5. [nth(xs, k), nth(Image(R, xs), k)] in R by some_elim(4)
+      6. y in power_set(Z) && ([nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by witness(4)
+      7. [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by and_elim_r(6)
+      8. [nth(xs, k), y] in R by and_elim_l(7)
+      9. nth(Image(R, xs), k) = y by and_elim_r(7)
+      10. [nth(xs, k), nth(Image(R, xs), k)] in R by eq_subst(9, 8)
       end
 
 # A relation of two-element sequences pairs each member of `D` with one member of `C` and back. The
@@ -263,6 +351,39 @@ lemma Bijection_total_on(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, 
         end
       end
 
+# The pair law reads single-valuedness inside the carriers `D` and `C`; `Image` reads it at the
+# universe, since the family a union ranges over is a subset of `power_set(Z)`. `Pairs_in` supplies
+# the membership the restricted law needs, so the two together are the unrestricted one.
+lemma Bijection_pairs_single(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int):
+  given 1: Bijection_pairs(D, C, R)
+  prove: Pairs_right(power_set(Z), power_set(Z), R)
+  proof:
+    2. Pairs_in(D, C, R) by Bijection_pairs_in(1)
+    3. Pairs_right(D, C, R) by Bijection_pairs_right(1)
+    4. all d in power_set(Z): all c1 in power_set(Z): all c2 in power_set(Z): [d, c1] in R && [d, c2] in R => c1 = c2 by all_intro
+      5. d in power_set(Z) by intro
+      6. all c1 in power_set(Z): all c2 in power_set(Z): [d, c1] in R && [d, c2] in R => c1 = c2 by all_intro
+        7. c1 in power_set(Z) by intro
+        8. all c2 in power_set(Z): [d, c1] in R && [d, c2] in R => c1 = c2 by all_intro
+          9. c2 in power_set(Z) by intro
+          10. [d, c1] in R && [d, c2] in R => c1 = c2 by imply_intro
+            11. [d, c1] in R && [d, c2] in R by suppose
+            12. [d, c1] in R by and_elim_l(11)
+            13. [d, c2] in R by and_elim_r(11)
+            14. all c in power_set(Z): [d, c] in R => d in D && c in C by all_elim(2, 5) [d]
+            15. [d, c1] in R => d in D && c1 in C by all_elim(14, 7) [c1]
+            16. d in D && c1 in C by modus_ponens(15, 12)
+            17. [d, c2] in R => d in D && c2 in C by all_elim(14, 9) [c2]
+            18. d in D && c2 in C by modus_ponens(17, 13)
+            19. d in D by and_elim_l(16)
+            20. c1 in C by and_elim_r(16)
+            21. c2 in C by and_elim_r(18)
+            22. c1 = c2 by Pairs_right_at(D = D, C = C, R = R, d = d, c1 = c1, c2 = c2, 3, 19, 20, 21, 11)
+            end
+          end
+        end
+      end
+
 lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : Int):
   given 1: Bijection_pairs(D, C, R)
   given 2: Card(Seq (Set Int), D, n)
@@ -275,66 +396,67 @@ lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : 
       7. Card_of(D, xs, n) by and_elim_r(5)
       8. length(xs) = n by Card_length(A = D, 7)
       9. length(Image(R, xs)) = length(xs) by Image_length_at()
-      10. length(Image(R, xs)) = n by eq_subst(8, 9)
+      10. length(Image(R, xs)) = n by eq_subst(9, 8)
       11. all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R by Bijection_total_on(n = n, 1, 7)
-      12. all k in Range(n): nth(Image(R, xs), k) in C by all_intro
-        13. k in Range(n) by intro
-        14. k in Range(length(xs)) by eq_subst(8, 13)
-        15. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(14, 11)
-        16. nth(xs, k) in D by Card_in(A = D, k = k, 7, 13)
-        17. nth(xs, k) in power_set(Z) by z_in
-        18. nth(Image(R, xs), k) in power_set(Z) by z_in
-        19. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 17, 18, 15)
+      12. Pairs_right(power_set(Z), power_set(Z), R) by Bijection_pairs_single(D = D, C = C, R = R, 1)
+      13. all k in Range(n): nth(Image(R, xs), k) in C by all_intro
+        14. k in Range(n) by intro
+        15. k in Range(length(xs)) by eq_subst(8, 14)
+        16. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(15, 11, 12)
+        17. nth(xs, k) in D by Card_in(A = D, k = k, 7, 14)
+        18. nth(xs, k) in power_set(Z) by z_in
+        19. nth(Image(R, xs), k) in power_set(Z) by z_in
+        20. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 18, 19, 16)
         end
-      20. all x in C: some k in Range(n): nth(Image(R, xs), k) = x by all_intro
-        21. x in C by intro
-        22. some d in D: [d, x] in R by Bijection_preimage(c = x, 1, 21)
-        23. some k in Range(n): nth(Image(R, xs), k) = x by some_elim(22)
-          24. d in D && [d, x] in R by witness(22)
-          25. d in D by and_elim_l(24)
-          26. [d, x] in R by and_elim_r(24)
-          27. some k in Range(n): nth(xs, k) = d by Card_covers(A = D, x = d, 7, 25)
-          28. some k in Range(n): nth(Image(R, xs), k) = x by some_elim(27)
-            29. k in Range(n) && nth(xs, k) = d by witness(27)
-            30. k in Range(n) by and_elim_l(29)
-            31. nth(xs, k) = d by and_elim_r(29)
-            32. k in Range(length(xs)) by eq_subst(8, 30)
-            33. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(32, 11)
-            34. [d, nth(Image(R, xs), k)] in R by eq_subst(31, 33)
-            35. d in power_set(Z) by z_in
-            36. nth(Image(R, xs), k) in power_set(Z) by z_in
-            37. nth(Image(R, xs), k) in C by Bijection_value_in(d = d, y = nth(Image(R, xs), k), 1, 35, 36, 34)
-            38. [d, nth(Image(R, xs), k)] in R && [d, x] in R by and_intro(34, 26)
-            39. nth(Image(R, xs), k) = x by Bijection_value_unique(d = d, c1 = nth(Image(R, xs), k), c2 = x, 1, 25, 37, 21, 38)
-            40. some k in Range(n): nth(Image(R, xs), k) = x by some_intro(30, 39) [k]
+      21. all x in C: some k in Range(n): nth(Image(R, xs), k) = x by all_intro
+        22. x in C by intro
+        23. some d in D: [d, x] in R by Bijection_preimage(c = x, 1, 22)
+        24. some k in Range(n): nth(Image(R, xs), k) = x by some_elim(23)
+          25. d in D && [d, x] in R by witness(23)
+          26. d in D by and_elim_l(25)
+          27. [d, x] in R by and_elim_r(25)
+          28. some k in Range(n): nth(xs, k) = d by Card_covers(A = D, x = d, 7, 26)
+          29. some k in Range(n): nth(Image(R, xs), k) = x by some_elim(28)
+            30. k in Range(n) && nth(xs, k) = d by witness(28)
+            31. k in Range(n) by and_elim_l(30)
+            32. nth(xs, k) = d by and_elim_r(30)
+            33. k in Range(length(xs)) by eq_subst(8, 31)
+            34. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(33, 11, 12)
+            35. [d, nth(Image(R, xs), k)] in R by eq_subst(32, 34)
+            36. d in power_set(Z) by z_in
+            37. nth(Image(R, xs), k) in power_set(Z) by z_in
+            38. nth(Image(R, xs), k) in C by Bijection_value_in(d = d, y = nth(Image(R, xs), k), 1, 36, 37, 35)
+            39. [d, nth(Image(R, xs), k)] in R && [d, x] in R by and_intro(35, 27)
+            40. nth(Image(R, xs), k) = x by Bijection_value_unique(d = d, c1 = nth(Image(R, xs), k), c2 = x, 1, 26, 38, 22, 39)
+            41. some k in Range(n): nth(Image(R, xs), k) = x by some_intro(31, 40) [k]
             end
           end
         end
-      41. all k in Range(n): all j in Range(n): nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by all_intro
-        42. k in Range(n) by intro
-        43. all j in Range(n): nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by all_intro
-          44. j in Range(n) by intro
-          45. nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by imply_intro
-            46. nth(Image(R, xs), k) = nth(Image(R, xs), j) by suppose
-            47. k in Range(length(xs)) by eq_subst(8, 42)
-            48. j in Range(length(xs)) by eq_subst(8, 44)
-            49. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(47, 11)
-            50. [nth(xs, j), nth(Image(R, xs), j)] in R by Image_nth_image(k = j, 48, 11)
-            51. [nth(xs, j), nth(Image(R, xs), k)] in R by eq_subst(46, 50)
-            52. nth(xs, k) in D by Card_in(A = D, k = k, 7, 42)
-            53. nth(xs, j) in D by Card_in(A = D, k = j, 7, 44)
-            54. nth(xs, k) in power_set(Z) by z_in
-            55. nth(Image(R, xs), k) in power_set(Z) by z_in
-            56. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 54, 55, 49)
-            57. [nth(xs, k), nth(Image(R, xs), k)] in R && [nth(xs, j), nth(Image(R, xs), k)] in R by and_intro(49, 51)
-            58. nth(xs, k) = nth(xs, j) by Bijection_arg_unique(d1 = nth(xs, k), d2 = nth(xs, j), c = nth(Image(R, xs), k), 1, 52, 53, 56, 57)
-            59. k = j by Card_distinct(A = D, xs = xs, n = n, k = k, j = j, 7, 42, 44, 58)
+      42. all k in Range(n): all j in Range(n): nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by all_intro
+        43. k in Range(n) by intro
+        44. all j in Range(n): nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by all_intro
+          45. j in Range(n) by intro
+          46. nth(Image(R, xs), k) = nth(Image(R, xs), j) => k = j by imply_intro
+            47. nth(Image(R, xs), k) = nth(Image(R, xs), j) by suppose
+            48. k in Range(length(xs)) by eq_subst(8, 43)
+            49. j in Range(length(xs)) by eq_subst(8, 45)
+            50. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(48, 11, 12)
+            51. [nth(xs, j), nth(Image(R, xs), j)] in R by Image_nth_image(k = j, 49, 11, 12)
+            52. [nth(xs, j), nth(Image(R, xs), k)] in R by eq_subst(47, 51)
+            53. nth(xs, k) in D by Card_in(A = D, k = k, 7, 43)
+            54. nth(xs, j) in D by Card_in(A = D, k = j, 7, 45)
+            55. nth(xs, k) in power_set(Z) by z_in
+            56. nth(Image(R, xs), k) in power_set(Z) by z_in
+            57. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 55, 56, 50)
+            58. [nth(xs, k), nth(Image(R, xs), k)] in R && [nth(xs, j), nth(Image(R, xs), k)] in R by and_intro(50, 52)
+            59. nth(xs, k) = nth(xs, j) by Bijection_arg_unique(d1 = nth(xs, k), d2 = nth(xs, j), c = nth(Image(R, xs), k), 1, 53, 54, 57, 58)
+            60. k = j by Card_distinct(A = D, xs = xs, n = n, k = k, j = j, 7, 43, 45, 59)
             end
           end
         end
-      60. length(Image(R, xs)) = n && (all k in Range(n): nth(Image(R, xs), k) in C) by and_intro(10, 12)
-      61. (length(Image(R, xs)) = n && (all k in Range(n): nth(Image(R, xs), k) in C)) && (all x in C: some k in Range(n): nth(Image(R, xs), k) = x) by and_intro(60, 20)
-      62. Card_of(C, Image(R, xs), n) by and_intro(61, 41)
-      63. Image(R, xs) in Seq (Set Int) by z_in
-      64. Card(Seq (Set Int), C, n) by some_intro(63, 62) [Image(R, xs)]
+      61. length(Image(R, xs)) = n && (all k in Range(n): nth(Image(R, xs), k) in C) by and_intro(10, 13)
+      62. (length(Image(R, xs)) = n && (all k in Range(n): nth(Image(R, xs), k) in C)) && (all x in C: some k in Range(n): nth(Image(R, xs), k) = x) by and_intro(61, 21)
+      63. Card_of(C, Image(R, xs), n) by and_intro(62, 42)
+      64. Image(R, xs) in Seq (Set Int) by z_in
+      65. Card(Seq (Set Int), C, n) by some_intro(64, 63) [Image(R, xs)]
       end

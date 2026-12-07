@@ -72,7 +72,7 @@ fn the_library_tree_checks() {
         "std/set/cardinality.ledger: 33 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 32 checked",
-        "std/set/image.ledger: 28 checked",
+        "std/set/image.ledger: 29 checked",
         "std/set/mod.ledger: 0 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
@@ -292,14 +292,15 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// The image pair law cites its totality premise: without it the citation is refused before Lean
-/// runs, because the pair `Image_nth` names exists only where `R` pairs the element.
+/// The image pair law cites its totality and single-valuedness premises: without them the citation
+/// is refused before Lean runs, since the pair exists only where `R` pairs the element and the union
+/// `Image` reads is that pair's second component only where `R` is single-valued.
 #[test]
 fn the_image_pair_law_needs_the_totality_premise() {
     let main = library_copy(
         "image",
         "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
-         use crate::set::image::Image_nth_at;\n\n\
+         use crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n\
          lemma Image_nth_without_the_totality(R, xs, k):\n  \
          given 1: k in Range(length(xs))\n  \
          prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
@@ -309,7 +310,7 @@ fn the_image_pair_law_needs_the_totality_premise() {
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 1, "{text}");
     assert!(
-        text.contains("Image_nth_at needs 2 premises, and 1 were cited"),
+        text.contains("Image_nth_at needs 3 premises, and 1 were cited"),
         "{text}"
     );
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
