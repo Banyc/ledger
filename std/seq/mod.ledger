@@ -74,8 +74,8 @@ lemma Nth_zero_guarded(t : Int, xs : Seq Int, k : Int):
 
 # The count of a concatenation is the sum of the counts, and the induction is over `xs` with `ys` a
 # parameter of this lemma: the argument fixes `ys`, so the base case, the step and the goal all read
-# the same `ys`. `Zero_add` and `Add_reassociate` are the two integer summand laws the proof reads,
-# stated over integers so a citation reaches them at `length`, whose own sort is not an integer's.
+# the same `ys`. `Zero_add` and `Add_reassociate` state the two summand laws at integer variables,
+# since `ring` reads the sort of every name its formula mentions and refuses a `Seq` one.
 lemma Zero_add(a : Int):
   prove: a = 0 + a
   proof:
