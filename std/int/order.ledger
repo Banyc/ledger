@@ -165,6 +165,31 @@ lemma Nonneg_pred(a : Int, b : Int):
       end
 
 
+# One plus a non-negative integer is positive: `Nonneg` states the weaker disjunction, and a length
+# law states nothing stronger, so a `Range` whose bound is `1 + length(xs)` reads the strict end here.
+lemma Nonneg_one_lt(x : Int):
+  given 1: x in Nonneg
+  prove: 0 < 1 + x
+  proof:
+    2. x in Z && (0 < x || 0 = x) by comprehend_out(1)
+    3. 0 < x || 0 = x by and_elim_r(2)
+    4. 0 < 1 + x by or_elim(3)
+      5. 0 < x by suppose(3)
+      6. 0 < 1 + x by arith(5)
+      end
+      7. 0 = x by suppose(3)
+      8. 0 < 1 + x by arith(7)
+      end
+
+# The predecessor of a successor: an equation whose right side is `1 + d` read as one at `d`, which
+# is what a step reads of the count `n + 1` it removes an entry from.
+lemma Sub_one(l : Int, d : Int):
+  given 1: l = 1 + d
+  prove: l - 1 = d
+  proof:
+    2. l - 1 = d by ring(1)
+
+
 def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 
 # `Nonneg` is `{v in Z: ...}`, so this statement is about `Z`.
@@ -421,3 +446,38 @@ lemma Product_zero(a : Int, b : Int):
         end
       end
     31. a = 0 || b = 0 by classical(2)
+# Two integers each below one more than the other are equal: their difference is above `-1` and below
+# `1`, and `Nonneg_one_least` is what closes the gap between them, since `ring` decides over the
+# rationals, where both bounds hold at every value between. The counting laws hand over their two
+# counts as bounds of this shape.
+lemma Lt_add_one_eq(a : Int, b : Int):
+  given 1: a < b + 1
+  given 2: b < a + 1
+  prove: a = b
+  proof:
+    3. 0 < b - a + 1 by ring(1)
+    4. 0 < 1 - (b - a) by ring(2)
+    5. b - a in Z by z_in
+    6. 0 = 0 by eq_refl
+    7. 0 < 0 || 0 = 0 by or_intro_r(6)
+    8. 0 < (b - a + 1) - 1 || 0 = (b - a + 1) - 1 by Nonneg_pred(a = 0, b = b - a + 1, 7, 3)
+    9. (b - a + 1) - 1 = b - a by ring
+    10. 0 < b - a || 0 = b - a by eq_subst(9, 8)
+    11. b - a in Nonneg by comprehend_in(5, 10)
+    12. 0 = b - a || 1 < b - a || 1 = b - a by Nonneg_one_least(k = b - a, 11)
+    13. a = b by or_elim(12)
+      14. 0 = b - a || 1 < b - a by suppose(12)
+      15. a = b by or_elim(14)
+        16. 0 = b - a by suppose(14)
+        17. a = b by ring(16)
+        end
+        18. 1 < b - a by suppose(14)
+        19. false by ring(4, 18)
+        20. a = b by ex_falso(19)
+        end
+      end
+      21. 1 = b - a by suppose(12)
+      22. 0 < 1 - 1 by eq_subst(21, 4)
+      23. false by arith(22)
+      24. a = b by ex_falso(23)
+      end
