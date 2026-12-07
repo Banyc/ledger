@@ -714,8 +714,9 @@ divisor law is imported for either congruence, and no statement of the theorem i
 `r - 1`; `Prime_coprime` and the Bezout `Divides_product` turn the two prime
 divisibilities into `p * q | a^(d*e) - a`; `Pow_mul` and `Congruent_pow_at`
 transport `b ≡ a^e` through the `d`-th power; `n = p*q` and transitivity give
-`Congruent(a, Pow(b,d), n)`. `Pow_add`, `Pow_mul`, `Pow_one` and `Pow_exp` are
-proved in the file from `Pow_zero`/`Pow_succ`; no RSA or CRT statement is imported.
+`Congruent(a, Pow(b,d), n)`. `Pow_mul` and `Pow_one` are proved in the file and
+`Pow_add` and `Pow_exp` in `std/int/valuation.ledger`, each from `Pow_zero`/`Pow_succ`;
+no RSA or CRT statement is imported.
 
 #### Sequence induction
 
