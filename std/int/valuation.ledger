@@ -20,6 +20,7 @@ use crate::int::order::Nonneg_add;
 use crate::int::prime::Irreducible;
 use crate::int::ring::Mul_cong_left;
 use crate::int::ring::Mul_cong_right;
+use crate::logic::excluded_middle::Excluded_middle;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 
@@ -200,6 +201,45 @@ lemma Pow_add(a : Int, k : Int, j : Int):
     9. a in Z by z_in
     10. all k in {m0 in Z: (0 < m0 || 0 = m0)}: Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(8, 9) [a]
     11. Pow(a, k + j) = Pow(a, k) * Pow(a, j) by all_elim(10, 3) [k]
+
+# A power divides a later power of the same base: the exponent difference is the multiple on the
+# exponent, so the multiple on the base is `Pow(p, m - j)`. A non-positive `j` is no copy at all,
+# which is why the split is on `0 < j` and not on the difference: at `j` at most zero the power is
+# `1` and divides everything.
+lemma Divides_Pow(p : Int, j : Int, m : Int):
+  given 1: j < m
+  prove: Divides(Pow(p, j), Pow(p, m))
+  proof:
+    2. 0 < j || !(0 < j) by Excluded_middle(P = 0 < j, x = j)
+    3. Divides(Pow(p, j), Pow(p, m)) by or_elim(2)
+      4. 0 < j by suppose(2)
+      5. 0 < j || 0 = j by or_intro_l(4)
+      6. j in Z by z_in
+      7. j in {m0 in Z: (0 < m0 || 0 = m0)} by comprehend_in(6, 5)
+      8. j in Nonneg by Nonneg_literal(x = j, 7)
+      9. 0 < m - j by ring(1, 4)
+      10. 0 < m - j || 0 = m - j by or_intro_l(9)
+      11. m - j in Z by z_in
+      12. m - j in {m0 in Z: (0 < m0 || 0 = m0)} by comprehend_in(11, 10)
+      13. m - j in Nonneg by Nonneg_literal(x = m - j, 12)
+      14. Pow(p, j + (m - j)) = Pow(p, j) * Pow(p, m - j) by Pow_add(a = p, k = j, j = m - j, 8, 13)
+      15. m = j + (m - j) by ring
+      16. Pow(p, m) = Pow(p, j + (m - j)) by Pow_exp(15, a = p, k = m, j = j + (m - j))
+      17. Pow(p, m) = Pow(p, j) * Pow(p, m - j) by Eq_trans(a = nth([Pow(p, m)], 0), b = nth([Pow(p, j + (m - j))], 0), c = nth([Pow(p, j) * Pow(p, m - j)], 0), 16, 14)
+      18. Pow(p, m - j) in Z by z_in
+      19. Divides(Pow(p, j), Pow(p, m)) by some_intro(18, 17) [Pow(p, m - j)]
+      end
+      20. !(0 < j) by suppose(2)
+      21. Pow(p, j) = 1 by Pow_nonpos_at(a = p, k = j, 20)
+      22. 1 * Pow(p, m) = Pow(p, m) by One_mul(x = nth([Pow(p, m)], 0))
+      23. nth([1 * Pow(p, m)], 0) in Z by z_in
+      24. Pow(p, m) = 1 * Pow(p, m) by Eq_symm(A = Z, a = nth([1 * Pow(p, m)], 0), b = nth([Pow(p, m)], 0), 23, 22)
+      25. nth([Pow(p, j)], 0) in Z by z_in
+      26. 1 = Pow(p, j) by Eq_symm(A = Z, a = nth([Pow(p, j)], 0), b = 1, 25, 21)
+      27. Pow(p, m) = Pow(p, j) * Pow(p, m) by eq_subst(26, 24)
+      28. Pow(p, m) in Z by z_in
+      29. Divides(Pow(p, j), Pow(p, m)) by some_intro(28, 27) [Pow(p, m)]
+      end
 
 def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
 
