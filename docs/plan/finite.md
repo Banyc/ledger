@@ -135,7 +135,7 @@ theorem FTA_uniqueness:
 `Perm_sign` is the absolute-value multiset equality together with one product, a
 `def` in `std/int/factorization.ledger`:
 `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)`. The pin
-declares a theorem of that name (`Test/Seq.lean:313`) and the tree proves the statement
+declares it as a `def` (`Test/Seq.lean:235`), and the tree proves the statement
 itself: `Count_map_val` reads a count at a positive irreducible as the exponent of `p`
 in the product, `Count_map_transfer` carries a count between two factorisations of one
 product, and `Count_map_not_prime` gives count `0` off the positive irreducibles.
