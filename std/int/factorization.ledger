@@ -18,9 +18,12 @@ use crate::seq::perm::Perm_symm;
 use crate::seq::perm::Perm_trans;
 use crate::seq::perm::Perm_eq;
 use crate::seq::Nth_succ;
+use crate::seq::Product_cons;
+use crate::seq::Product_nil;
 use crate::seq::Nth_zero_guarded;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Valuation;
+use crate::int::valuation::Valuation_cong;
 use crate::int::valuation::Count;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
@@ -29,12 +32,16 @@ use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_distinct;
 use crate::int::absolute::Nat_abs;
+use crate::int::absolute::Nat_abs_irreducible;
+use crate::int::absolute::Nat_abs_irreducible_gt_one;
 use crate::int::absolute::Nat_abs_nonneg;
 use crate::int::absolute::Nat_abs_of_nonneg;
 use crate::int::valuation::Pow_add;
 use crate::int::valuation::Divides_Pow;
 use crate::int::gcd::Divides_trans;
+use crate::set::cardinality::Card_of_nothing;
 use crate::set::cardinality::Card_of_unique;
+use crate::set::cardinality::Nothing;
 use crate::int::valuation::Pow_succ_mul;
 use crate::int::valuation::Pow_succ_divides;
 use crate::int::valuation::Divides_cancel_left;
@@ -2536,50 +2543,223 @@ lemma Count_map_cons_one(xs : Seq Int, a : Int, p : Int, c : Int):
       12. Count(Map(cons(a, xs)), p, 1 + c) by hypothesis(11)
       end
 
-# Every sequence carries every value some number of times: the count of the empty sequence is zero,
-# and a head either is the value or is not, in which case the old count stands.
-lemma Count_map_exists(xs : Seq Int, p : Int):
-  prove: some c in Z: c in Nonneg && Count(Map(xs), p, c)
+lemma Zero_nonneg:
+  prove: 0 in Nonneg
   proof:
     1. 0 in Z by z_in
     2. 0 = 0 by eq_refl
     3. 0 < 0 || 0 = 0 by or_intro_r(2)
     4. 0 in Nonneg by comprehend_in(1, 3)
-    5. Count(Map(nil), p, 0) by Count_map_nil(p = p)
-    6. 0 in Nonneg && Count(Map(nil), p, 0) by and_intro(4, 5)
-    7. some c in Z: c in Nonneg && Count(Map(nil), p, c) by some_intro(1, 6) [0]
-    8. all a in Z: all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by all_intro
-      9. a in Z by intro
-      10. all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by all_intro
-        11. xs in Seq Int by intro
-        12. (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c)) by imply_intro
-          13. some c in Z: c in Nonneg && Count(Map(xs), p, c) by suppose
-          14. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_elim(13)
-            15. c in Z && (c in Nonneg && Count(Map(xs), p, c)) by witness(13)
-            16. c in Z by and_elim_l(15)
-            17. c in Nonneg && Count(Map(xs), p, c) by and_elim_r(15)
-            18. c in Nonneg by and_elim_l(17)
-            19. Count(Map(xs), p, c) by and_elim_r(17)
-            20. 1 in Nonneg by One_nonneg()
-            21. Nat_abs(a) = p || !(Nat_abs(a) = p) by Eq_or_not(zero = p, x = nth([Nat_abs(a)], 0))
-            22. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by or_elim(21)
-              23. Nat_abs(a) = p by suppose(21)
-              24. 1 + c in Z by z_in
-              25. 1 + c in Nonneg by Nonneg_add(20, 18, x = 1, y = c)
-              26. Count(Map(cons(a, xs)), p, 1 + c) by Count_map_cons_one(19, 23, xs = xs, a = a, p = p, c = c)
-              27. 1 + c in Nonneg && Count(Map(cons(a, xs)), p, 1 + c) by and_intro(25, 26)
-              28. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_intro(24, 27) [1 + c]
+
+# A sequence carries a value: some non-negative count of it is a count of the value in its absolute
+# values. The `some` is the definition's own, named so a statement can imply it.
+def Has_count(xs : Seq Int, p : Int) = some e in Z: e in Nonneg && Count(Map(xs), p, e)
+
+# Every sequence carries every value some number of times: the count of the empty sequence is zero,
+# and a head either is the value or is not, in which case the old count stands.
+lemma Count_map_exists(xs : Seq Int, p : Int):
+  prove: Has_count(xs, p)
+  proof:
+    1. 0 in Z by z_in
+    2. 0 in Nonneg by Zero_nonneg()
+    3. Count(Map(nil), p, 0) by Count_map_nil(p = p)
+    4. 0 in Nonneg && Count(Map(nil), p, 0) by and_intro(2, 3)
+    5. Has_count(nil, p) by some_intro(1, 4) [0]
+    6. all a in Z: all xs in Seq Int: Has_count(xs, p) => Has_count(cons(a, xs), p) by all_intro
+      7. a in Z by intro
+      8. all xs in Seq Int: Has_count(xs, p) => Has_count(cons(a, xs), p) by all_intro
+        9. xs in Seq Int by intro
+        10. Has_count(xs, p) => Has_count(cons(a, xs), p) by imply_intro
+          11. Has_count(xs, p) by suppose
+          12. Has_count(cons(a, xs), p) by some_elim(11)
+            13. e in Z && (e in Nonneg && Count(Map(xs), p, e)) by witness(11)
+            14. e in Z by and_elim_l(13)
+            15. e in Nonneg && Count(Map(xs), p, e) by and_elim_r(13)
+            16. e in Nonneg by and_elim_l(15)
+            17. Count(Map(xs), p, e) by and_elim_r(15)
+            18. 1 in Nonneg by One_nonneg()
+            19. Nat_abs(a) = p || !(Nat_abs(a) = p) by Eq_or_not(zero = p, x = nth([Nat_abs(a)], 0))
+            20. Has_count(cons(a, xs), p) by or_elim(19)
+              21. Nat_abs(a) = p by suppose(19)
+              22. 1 + e in Z by z_in
+              23. 1 + e in Nonneg by Nonneg_add(18, 16, x = 1, y = e)
+              24. Count(Map(cons(a, xs)), p, 1 + e) by Count_map_cons_one(17, 21, xs = xs, a = a, p = p, c = e)
+              25. 1 + e in Nonneg && Count(Map(cons(a, xs)), p, 1 + e) by and_intro(23, 24)
+              26. Has_count(cons(a, xs), p) by some_intro(22, 25) [1 + e]
               end
-              29. !(Nat_abs(a) = p) by suppose(21)
-              30. Count(Map(cons(a, xs)), p, c) by Count_map_cons_zero(19, 29, xs = xs, a = a, p = p, c = c)
-              31. c in Nonneg && Count(Map(cons(a, xs)), p, c) by and_intro(18, 30)
-              32. some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c) by some_intro(16, 31) [c]
+              27. !(Nat_abs(a) = p) by suppose(19)
+              28. Count(Map(cons(a, xs)), p, e) by Count_map_cons_zero(17, 27, xs = xs, a = a, p = p, c = e)
+              29. e in Nonneg && Count(Map(cons(a, xs)), p, e) by and_intro(16, 28)
+              30. Has_count(cons(a, xs), p) by some_intro(14, 29) [e]
               end
             end
           end
         end
       end
-    33. (some c in Z: c in Nonneg && Count(Map(nil), p, c)) && (all a in Z: all xs in Seq Int: (some c in Z: c in Nonneg && Count(Map(xs), p, c)) => (some c in Z: c in Nonneg && Count(Map(cons(a, xs)), p, c))) by and_intro(7, 8)
-    34. all xs in Seq Int: some c in Z: c in Nonneg && Count(Map(xs), p, c) by seq_induction(7, 8, P = some c in Z: c in Nonneg && Count(Map(z), p, c))
-    35. xs in Seq Int by z_in
-    36. some c in Z: c in Nonneg && Count(Map(xs), p, c) by all_elim(34, 35) [xs]
+    31. (Has_count(nil, p)) && (all a in Z: all xs in Seq Int: Has_count(xs, p) => Has_count(cons(a, xs), p)) by and_intro(5, 6)
+    32. all xs in Seq Int: Has_count(xs, p) by seq_induction(5, 6, P = some e in Z: e in Nonneg && Count(Map(z), p, e))
+    33. xs in Seq Int by z_in
+    34. Has_count(xs, p) by all_elim(32, 33) [xs]
+
+# The count of a value in a sequence's absolute values is one number: two counts of the same value
+# are two enumerations of one index set.
+lemma Count_map_unique(xs : Seq Int, p : Int, c : Int, d : Int):
+  given 1: Count(Map(xs), p, c)
+  given 2: Count(Map(xs), p, d)
+  prove: c = d
+  proof:
+    3. c = d by some_elim(1)
+      4. w in Seq Int && Card_of(Abs_set(xs, p), w, c) by witness(1)
+      5. w in Seq Int by and_elim_l(4)
+      6. Card_of(Abs_set(xs, p), w, c) by and_elim_r(4)
+      7. c = d by some_elim(2)
+        8. v in Seq Int && Card_of(Abs_set(xs, p), v, d) by witness(2)
+        9. v in Seq Int by and_elim_l(8)
+        10. Card_of(Abs_set(xs, p), v, d) by and_elim_r(8)
+        11. c = d by Count_unique(A = nth([Abs_set(xs, p)], 0), p = w, r = v, c = c, d = d, 6, 10)
+        end
+      end
+
+# A value below two or a composite value is in none of a factorisation's absolute values: every entry
+# is an irreducible's absolute value, and such a value is an irreducible above one.
+lemma Count_map_not_prime(xs : Seq Int, p : Int):
+  given 1: All_irreducible(xs)
+  given 2: !(1 < p && Irreducible(p))
+  prove: Count(Map(xs), p, 0)
+  proof:
+    3. all j in Range(length(Map(xs))): !(nth(Map(xs), j) = p) by all_intro
+      4. j in Range(length(Map(xs))) by intro
+      5. !(nth(Map(xs), j) = p) by not_intro
+        6. nth(Map(xs), j) = p by suppose
+        7. length(Map(xs)) = length(xs) by Map_length(xs = xs)
+        8. j in Range(length(xs)) by eq_subst(7, 4)
+        9. nth(Map(xs), j) = Nat_abs(nth(xs, j)) by Map_nth(xs = xs, k = j, 8)
+        10. Nat_abs(nth(xs, j)) = p by eq_subst(9, 6)
+        11. Irreducible(nth(xs, j)) by All_irreducible_nth(1, 8, xs = xs, m = j)
+        12. Irreducible(Nat_abs(nth(xs, j))) by Nat_abs_irreducible(11, a = nth(xs, j))
+        13. 1 < Nat_abs(nth(xs, j)) by Nat_abs_irreducible_gt_one(11, a = nth(xs, j))
+        14. 1 < p by eq_subst(10, 13)
+        15. Irreducible(p) by eq_subst(10, 12)
+        16. 1 < p && Irreducible(p) by and_intro(14, 15)
+        17. false by not_elim(16, 2)
+        end
+      end
+    18. all x in Abs_set(xs, p): x in Nothing by all_intro
+      19. x in Abs_set(xs, p) by intro
+      20. x in Range(length(Map(xs))) && nth(Map(xs), x) = p by comprehend_out(19)
+      21. nth(Map(xs), x) = p by and_elim_r(20)
+      22. x in Range(length(Map(xs))) by and_elim_l(20)
+      23. !(nth(Map(xs), x) = p) by all_elim(3, 22) [x]
+      24. false by not_elim(21, 23)
+      25. x in Z by z_in
+      26. x in Nothing by comprehend_in(25, 24)
+      end
+    27. all x in Nothing: x in Abs_set(xs, p) by all_intro
+      28. x in Nothing by intro
+      29. x in Z && false by comprehend_out(28)
+      30. false by and_elim_r(29)
+      31. x in Abs_set(xs, p) by ex_falso(30)
+      end
+    32. Abs_set(xs, p) = Nothing by set_ext(18, 27)
+    33. Card_of(Nothing, nil, 0) by Card_of_nothing()
+    34. Card_of(Abs_set(xs, p), nil, 0) by eq_subst(32, 33)
+    35. nil in Seq Int by z_in
+    36. some ys in Seq Int: Card_of(Abs_set(xs, p), ys, 0) by some_intro(35, 34) [nil]
+    37. Count(Map(xs), p, 0) by hypothesis(36)
+
+# The count of a positive irreducible in a factorisation's absolute values is its exponent in the
+# product: a head is the value or is not, and `Valuation_mul` adds one exponent or zero, so the count
+# composes the way the product does.
+lemma Count_map_val(xs : Seq Int, p : Int, c : Int):
+  given 1: All_irreducible(xs)
+  given 2: 1 < p
+  given 3: Irreducible(p)
+  given 4: Count(Map(xs), p, c)
+  prove: Valuation(p, product(xs), c)
+  proof:
+    5. All_irreducible(nil) => all f in Z: Count(Map(nil), p, f) => Valuation(p, product(nil), f) by imply_intro
+      6. All_irreducible(nil) by suppose
+      7. all f in Z: Count(Map(nil), p, f) => Valuation(p, product(nil), f) by all_intro
+        8. f in Z by intro
+        9. Count(Map(nil), p, f) => Valuation(p, product(nil), f) by imply_intro
+          10. Count(Map(nil), p, f) by suppose
+          11. Count(Map(nil), p, 0) by Count_map_nil(p = p)
+          12. f = 0 by Count_map_unique(10, 11, xs = nil, p = p, c = f, d = 0)
+          13. Valuation(p, 1, 0) by Valuation_one(2, p = p)
+          14. product(nil) = 1 by Product_nil()
+          15. Valuation(p, product(nil), 0) by eq_subst(14, 13)
+          16. 0 = f by ring(12)
+          17. Valuation(p, product(nil), f) by Valuation_cong(16, 15, p = p, n = product(nil), e = 0, f = f)
+          end
+        end
+      end
+    18. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f)) => (All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f)) by all_intro
+      19. a in Z by intro
+      20. all xs in Seq Int: (All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f)) => (All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f)) by all_intro
+        21. xs in Seq Int by intro
+        22. (All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f)) => (All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f)) by imply_intro
+          23. All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by suppose
+          24. All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f) by imply_intro
+            25. All_irreducible(cons(a, xs)) by suppose
+            26. all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f) by all_intro
+              27. f in Z by intro
+              28. Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f) by imply_intro
+                29. Count(Map(cons(a, xs)), p, f) by suppose
+                30. All_irreducible(xs) by All_irreducible_tail_use(25, a = a, xs = xs)
+                31. Irreducible(a) by Head_irreducible(25, a = a, xs = xs)
+                32. all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by modus_ponens(30, 23)
+                33. Has_count(xs, p) by Count_map_exists(xs = xs, p = p)
+                34. Valuation(p, product(cons(a, xs)), f) by some_elim(33)
+                  35. e in Z && (e in Nonneg && Count(Map(xs), p, e)) by witness(33)
+                  36. e in Z by and_elim_l(35)
+                  37. e in Nonneg && Count(Map(xs), p, e) by and_elim_r(35)
+                  38. e in Nonneg by and_elim_l(37)
+                  39. Count(Map(xs), p, e) by and_elim_r(37)
+                  40. Count(Map(xs), p, e) => Valuation(p, product(xs), e) by all_elim(32, 36) [e]
+                  41. Valuation(p, product(xs), e) by modus_ponens(39, 40)
+                  42. !(p = 0) by not_intro
+                    43. p = 0 by suppose
+                    44. 1 < 0 by eq_subst(43, 2)
+                    45. false by ring(44)
+                    end
+                  46. 1 in Nonneg by One_nonneg()
+                  47. 0 in Nonneg by Zero_nonneg()
+                  48. Nat_abs(a) = p || !(Nat_abs(a) = p) by Eq_or_not(zero = p, x = nth([Nat_abs(a)], 0))
+                  49. Valuation(p, product(cons(a, xs)), f) by or_elim(48)
+                    50. Nat_abs(a) = p by suppose(48)
+                    51. Count(Map(cons(a, xs)), p, 1 + e) by Count_map_cons_one(39, 50, xs = xs, a = a, p = p, c = e)
+                    52. f = 1 + e by Count_map_unique(29, 51, xs = cons(a, xs), p = p, c = f, d = 1 + e)
+                    53. Valuation(p, a, 1) by Val_head_one(2, 31, 50, a = a, p = p)
+                    54. Valuation(p, a * product(xs), 1 + e) by Valuation_mul(p = p, x = a, y = product(xs), e = 1, f = e, 42, 46, 38, 3, 53, 41)
+                    55. product(cons(a, xs)) = a * product(xs) by Product_cons(x = a, xs = xs)
+                    56. Valuation(p, product(cons(a, xs)), 1 + e) by eq_subst(55, 54)
+                    57. 1 + e = f by ring(52)
+                    58. Valuation(p, product(cons(a, xs)), f) by Valuation_cong(57, 56, p = p, n = product(cons(a, xs)), e = 1 + e, f = f)
+                    end
+                    59. !(Nat_abs(a) = p) by suppose(48)
+                    60. Count(Map(cons(a, xs)), p, e) by Count_map_cons_zero(39, 59, xs = xs, a = a, p = p, c = e)
+                    61. f = e by Count_map_unique(29, 60, xs = cons(a, xs), p = p, c = f, d = e)
+                    62. Valuation(p, a, 0) by Val_head_zero(2, 31, 3, 59, a = a, p = p)
+                    63. Valuation(p, a * product(xs), 0 + e) by Valuation_mul(p = p, x = a, y = product(xs), e = 0, f = e, 42, 47, 38, 3, 62, 41)
+                    64. 0 + e = e by Zero_add(a = e)
+                    65. Valuation(p, a * product(xs), e) by eq_subst(64, 63)
+                    66. product(cons(a, xs)) = a * product(xs) by Product_cons(x = a, xs = xs)
+                    67. Valuation(p, product(cons(a, xs)), e) by eq_subst(66, 65)
+                    68. e = f by ring(61)
+                    69. Valuation(p, product(cons(a, xs)), f) by Valuation_cong(68, 67, p = p, n = product(cons(a, xs)), e = e, f = f)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    70. (All_irreducible(nil) => all f in Z: Count(Map(nil), p, f) => Valuation(p, product(nil), f)) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f)) => (All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f))) by and_intro(5, 18)
+    71. all xs in Seq Int: All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by seq_induction(5, 18, P = All_irreducible(z) => all f in Z: Count(Map(z), p, f) => Valuation(p, product(z), f))
+    72. xs in Seq Int by z_in
+    73. All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by all_elim(71, 72) [xs]
+    74. all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by modus_ponens(1, 73)
+    75. c in Z by z_in
+    76. Count(Map(xs), p, c) => Valuation(p, product(xs), c) by all_elim(74, 75) [c]
+    77. Valuation(p, product(xs), c) by modus_ponens(4, 76)

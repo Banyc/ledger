@@ -137,6 +137,21 @@ lemma Pow_succ:
 
 def Valuation(p : Int, n : Int, e : Int) = Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n)
 
+# The exponent is the only place the definition reads the count, so two equal counts are one
+# valuation: the two conjuncts carry the equation into the exponent each names.
+lemma Valuation_cong(p : Int, n : Int, e : Int, f : Int):
+  given 1: e = f
+  given 2: Valuation(p, n, e)
+  prove: Valuation(p, n, f)
+  proof:
+    3. Divides(Pow(p, e), n) && !Divides(Pow(p, 1 + e), n) by hypothesis(2)
+    4. Divides(Pow(p, e), n) by and_elim_l(3)
+    5. !Divides(Pow(p, 1 + e), n) by and_elim_r(3)
+    6. Divides(Pow(p, f), n) by eq_subst(1, 4)
+    7. !Divides(Pow(p, 1 + f), n) by eq_subst(1, 5)
+    8. Divides(Pow(p, f), n) && !Divides(Pow(p, 1 + f), n) by and_intro(6, 7)
+    9. Valuation(p, n, f) by hypothesis(8)
+
 lemma Pow_zero_at(a : Int):
   prove: Pow(a, 0) = 1
   proof:
