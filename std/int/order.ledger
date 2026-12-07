@@ -40,6 +40,24 @@ lemma Nonneg_add(x : Int, y : Int):
       end
     27. x + y in Nonneg by comprehend_in(9, 10)
 
+# A strict inequality is decided, so a proof splits on it: `a < b` has two names, and `Excluded_middle`
+# binds a predicate of exactly one free variable, so the two-name comparison is stated here the way
+# `Eq_or_not` states the two-name equality.
+lemma Lt_or_not(a : Int, b : Int):
+  prove: a < b || !(a < b)
+  proof:
+    1. !!(a < b || !(a < b)) by not_intro
+      2. !(a < b || !(a < b)) by suppose
+      3. !(a < b) by not_intro
+        4. a < b by suppose
+        5. a < b || !(a < b) by or_intro_l(4)
+        6. false by not_elim(5, 2)
+        end
+      7. a < b || !(a < b) by or_intro_r(3)
+      8. false by not_elim(7, 2)
+      end
+    9. a < b || !(a < b) by classical(1)
+
 def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 
 # `Nonneg` is `{v in Z: ...}`, so this statement is about `Z`.

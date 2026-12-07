@@ -11,21 +11,103 @@ use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
 use crate::int::gcd::Divides;
+use crate::int::gcd::Divides_mul;
+use crate::int::gcd::Divides_refl;
 use crate::int::gcd::Divides_trans;
 use crate::int::gcd::Is_gcd;
 use crate::int::induction::Induction;
 use crate::int::induction::Nonneg;
 use crate::int::modular::Range;
+use crate::int::order::Lt_or_not;
 use crate::int::order::Nonneg_add;
 use crate::int::prime::Irreducible;
+use crate::int::prime::Irreducible_imp_Prime;
+use crate::int::prime::Prime;
+use crate::int::ring::Cancel;
 use crate::int::ring::Mul_cong_left;
 use crate::int::ring::Mul_cong_right;
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 
-symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
-symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
+# The least and the greatest of two integers. `Int` has no `≤`, so each condition is written with the
+# two atoms the order does have: `b < a || b = a` is what `arith` and `ring` read, and `cond` keeps
+# the comparison that decides the value. The laws below are the whole of what a proof reads of them.
+def Min(a : Int, b : Int) = cond(b < a, b, a)
+def Max(a : Int, b : Int) = cond(b < a, a, b)
+
+# `Min` is at most the left one, and is the left one wherever the splitting arm is taken; the right
+# arm holds the symmetric laws, and `Min_either` is the dichotomy the exponent corollaries read to
+# name which of the two exponents the value is.
+lemma Min_left(a : Int, b : Int):
+  prove: Min(a, b) < a || Min(a, b) = a
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. Min(a, b) < a || Min(a, b) = a by or_elim(1)
+      3. b < a by suppose(1)
+      4. Min(a, b) = b by cond_pos(3)
+      5. nth([Min(a, b)], 0) in Z by z_in
+      6. b = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0), b = b, 5, 4)
+      7. Min(a, b) < a by eq_subst(6, 3)
+      8. Min(a, b) < a || Min(a, b) = a by or_intro_l(7)
+      end
+      9. !(b < a) by suppose(1)
+      10. Min(a, b) = a by cond_neg(9)
+      11. Min(a, b) < a || Min(a, b) = a by or_intro_r(10)
+      end
+
+lemma Min_right(a : Int, b : Int):
+  prove: Min(a, b) < b || Min(a, b) = b
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. Min(a, b) < b || Min(a, b) = b by or_elim(1)
+      3. b < a by suppose(1)
+      4. Min(a, b) = b by cond_pos(3)
+      5. Min(a, b) < b || Min(a, b) = b by or_intro_r(4)
+      end
+      6. !(b < a) by suppose(1)
+      7. Min(a, b) = a by cond_neg(6)
+      8. a < b || a = b by ring(6)
+      9. Min(a, b) < b || Min(a, b) = b by or_elim(8)
+        10. a < b by suppose(8)
+        11. nth([Min(a, b)], 0) in Z by z_in
+        12. a = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0), b = a, 11, 7)
+        13. Min(a, b) < b by eq_subst(12, 10)
+        14. Min(a, b) < b || Min(a, b) = b by or_intro_l(13)
+        end
+        15. a = b by suppose(8)
+        16. Min(a, b) = b by Eq_trans(a = nth([Min(a, b)], 0), b = a, c = b, 7, 15)
+        17. Min(a, b) < b || Min(a, b) = b by or_intro_r(16)
+        end
+      end
+
+lemma Min_either(a : Int, b : Int):
+  prove: Min(a, b) = a || Min(a, b) = b
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. Min(a, b) = a || Min(a, b) = b by or_elim(1)
+      3. b < a by suppose(1)
+      4. Min(a, b) = b by cond_pos(3)
+      5. Min(a, b) = a || Min(a, b) = b by or_intro_r(4)
+      end
+      6. !(b < a) by suppose(1)
+      7. Min(a, b) = a by cond_neg(6)
+      8. Min(a, b) = a || Min(a, b) = b by or_intro_l(7)
+      end
+
+lemma Max_either(a : Int, b : Int):
+  prove: Max(a, b) = a || Max(a, b) = b
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. Max(a, b) = a || Max(a, b) = b by or_elim(1)
+      3. b < a by suppose(1)
+      4. Max(a, b) = a by cond_pos(3)
+      5. Max(a, b) = a || Max(a, b) = b by or_intro_l(4)
+      end
+      6. !(b < a) by suppose(1)
+      7. Max(a, b) = b by cond_neg(6)
+      8. Max(a, b) = a || Max(a, b) = b by or_intro_r(7)
+      end
 
 # `Pow` is the product of `k` copies of `a`, so it is defined at every integer exponent: no copies
 # are `1`, and one more copy multiplies by `a` at a non-negative exponent.
@@ -101,6 +183,16 @@ lemma Mul_1(x : Int):
   prove: x * 1 = x
   proof:
     1. x * 1 = x by ring
+
+lemma Mul_swap(x : Int, y : Int):
+  prove: x * y = y * x
+  proof:
+    1. x * y = y * x by ring
+
+lemma Mul_group(x : Int, y : Int, z : Int):
+  prove: (x * y) * z = x * (y * z)
+  proof:
+    1. (x * y) * z = x * (y * z) by ring
 
 lemma One_mul(x : Int):
   prove: 1 * x = x
@@ -241,32 +333,447 @@ lemma Divides_Pow(p : Int, j : Int, m : Int):
       29. Divides(Pow(p, j), Pow(p, m)) by some_intro(28, 27) [Pow(p, m)]
       end
 
+# One more copy on the exponent, read the other way: `Pow(p, 1 + e)` is `Pow(p, e)` times one more
+# `p` once the exponent is non-negative.
+lemma Pow_succ_mul(p : Int, e : Int):
+  given 1: 0 < e || 0 = e
+  prove: Pow(p, 1 + e) = Pow(p, e) * p
+  proof:
+    2. Pow(p, e + 1) = p * Pow(p, e) by Pow_succ_at(a = p, k = e, 1)
+    3. 1 + e = e + 1 by ring
+    4. Pow(p, 1 + e) = Pow(p, e + 1) by Pow_exp(3, a = p, k = 1 + e, j = e + 1)
+    5. p * Pow(p, e) = Pow(p, e) * p by Mul_swap(x = p, y = nth([Pow(p, e)], 0))
+    6. Pow(p, 1 + e) = p * Pow(p, e) by Eq_trans(a = nth([Pow(p, 1 + e)], 0), b = nth([Pow(p, e + 1)], 0), c = nth([p * Pow(p, e)], 0), 4, 2)
+    7. Pow(p, 1 + e) = Pow(p, e) * p by Eq_trans(a = nth([Pow(p, 1 + e)], 0), b = nth([p * Pow(p, e)], 0), c = nth([Pow(p, e) * p], 0), 6, 5)
+
+# A divisor of the base divides one more power of it by that divisor's own multiple: the multiple
+# rides along on the same power.
+lemma Pow_succ_divides(p : Int, e : Int, x : Int):
+  given 1: 0 < e || 0 = e
+  given 2: Divides(p, x)
+  prove: Divides(Pow(p, 1 + e), Pow(p, e) * x)
+  proof:
+    3. Divides(Pow(p, 1 + e), Pow(p, e) * x) by some_elim(2)
+      4. u in Z && x = p * u by witness(2)
+      5. u in Z by and_elim_l(4)
+      6. x = p * u by and_elim_r(4)
+      7. Pow(p, e) * x = Pow(p, e) * (p * u) by Mul_cong_right(a = nth([Pow(p, e)], 0), b = x, c = p * u, 6)
+      8. nth([(Pow(p, e) * p) * u], 0) in Z by z_in
+      9. (Pow(p, e) * p) * u = Pow(p, e) * (p * u) by Mul_group(x = nth([Pow(p, e)], 0), y = p, z = u)
+      10. Pow(p, e) * (p * u) = (Pow(p, e) * p) * u by Eq_symm(A = Z, a = nth([(Pow(p, e) * p) * u], 0), b = nth([Pow(p, e) * (p * u)], 0), 8, 9)
+      11. nth([Pow(p, 1 + e)], 0) in Z by z_in
+      12. Pow(p, 1 + e) = Pow(p, e) * p by Pow_succ_mul(p = p, e = e, 1)
+      13. Pow(p, e) * p = Pow(p, 1 + e) by Eq_symm(A = Z, a = nth([Pow(p, 1 + e)], 0), b = nth([Pow(p, e) * p], 0), 11, 12)
+      14. Pow(p, e) * (p * u) = Pow(p, 1 + e) * u by eq_subst(13, 10)
+      15. Pow(p, e) * x = Pow(p, 1 + e) * u by Eq_trans(a = nth([Pow(p, e) * x], 0), b = nth([Pow(p, e) * (p * u)], 0), c = nth([Pow(p, 1 + e) * u], 0), 7, 14)
+      16. Divides(Pow(p, 1 + e), Pow(p, e) * x) by some_intro(5, 15) [u]
+      end
+
+# A non-zero divisor keeps a divisibility: the multiple that cancels is the same on both sides.
+lemma Divides_cancel_left(c : Int, x : Int, y : Int):
+  given 1: !(c = 0)
+  given 2: Divides(c * x, c * y)
+  prove: Divides(x, y)
+  proof:
+    3. Divides(x, y) by some_elim(2)
+      4. k in Z && c * y = (c * x) * k by witness(2)
+      5. k in Z by and_elim_l(4)
+      6. c * y = (c * x) * k by and_elim_r(4)
+      7. c * y = c * (x * k) by ring(6)
+      8. y = x * k by Cancel(a = c, b = y, c = x * k, 1, 7)
+      9. x * k in Z by z_in
+      10. Divides(x, y) by some_intro(5, 8) [k]
+      end
+
+# A power of a base that divides a number above one is not zero: a zero multiple would make that
+# number zero.
+lemma Pow_ne_zero(p : Int, e : Int, n : Int):
+  given 1: 1 < n
+  given 2: Divides(Pow(p, e), n)
+  prove: !(Pow(p, e) = 0)
+  proof:
+    3. !(Pow(p, e) = 0) by not_intro
+      4. Pow(p, e) = 0 by suppose
+      5. false by some_elim(2)
+        6. k in Z && n = Pow(p, e) * k by witness(2)
+        7. n = Pow(p, e) * k by and_elim_r(6)
+        8. n = 0 * k by eq_subst(4, 7)
+        9. 0 * k = 0 by ring
+        10. n = 0 by Eq_trans(a = n, b = 0 * k, c = 0, 8, 9)
+        11. 1 < 0 by eq_subst(10, 1)
+        12. false by arith(11)
+        end
+      end
+
+# The exponent of a prime in a least common multiple of two numbers with exact exponents `e` and `f`
+# is at most the greater of them: a taller power dividing the lcm divides the product `n * t` below it,
+# and the coprime `p` graded out of that product would divide one of the two numbers the exponents
+# were read from. `f < e || f = e` is the order the greater exponent needs, and `s` and `t` are the
+# cofactors of the two exact powers.
+lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : Int, t : Int):
+  given 1: 1 < n
+  given 2: 1 < p
+  given 3: Irreducible(p)
+  given 4: Divides(Pow(p, e), n)
+  given 5: !Divides(Pow(p, 1 + e), n)
+  given 6: Divides(Pow(p, f), y)
+  given 7: !Divides(Pow(p, 1 + f), y)
+  given 8: f < e || f = e
+  given 9: n = Pow(p, e) * s
+  given 10: y = Pow(p, f) * t
+  given 11: all c in Z: Divides(n, c) && Divides(y, c) => Divides(m, c)
+  given 12: Divides(Pow(p, 1 + e), m)
+  prove: false
+  proof:
+    13. !!(0 < 1 + e) by not_intro
+      14. !(0 < 1 + e) by suppose
+      15. Pow(p, 1 + e) = 1 by Pow_nonpos_at(a = p, k = 1 + e, 14)
+      16. !Divides(1, n) by eq_subst(15, 5)
+      17. 1 * n = n by One_mul(x = n)
+      18. nth([1 * n], 0) in Z by z_in
+      19. n = 1 * n by Eq_symm(A = Z, a = nth([1 * n], 0), b = n, 18, 17)
+      20. n in Z by z_in
+      21. Divides(1, n) by some_intro(20, 19) [n]
+      22. false by not_elim(21, 16)
+      end
+    23. 0 < 1 + e by classical(13)
+    24. !!(0 < 1 + f) by not_intro
+      25. !(0 < 1 + f) by suppose
+      26. Pow(p, 1 + f) = 1 by Pow_nonpos_at(a = p, k = 1 + f, 25)
+      27. !Divides(1, y) by eq_subst(26, 7)
+      28. 1 * y = y by One_mul(x = y)
+      29. nth([1 * y], 0) in Z by z_in
+      30. y = 1 * y by Eq_symm(A = Z, a = nth([1 * y], 0), b = y, 29, 28)
+      31. y in Z by z_in
+      32. Divides(1, y) by some_intro(31, 30) [y]
+      33. false by not_elim(32, 27)
+      end
+    34. 0 < 1 + f by classical(24)
+    35. 0 < e || 0 = e by arith(23)
+    36. 0 < f || 0 = f by arith(34)
+    37. Divides(Pow(p, f), n) by or_elim(8)
+      38. f < e by suppose(8)
+      39. Divides(Pow(p, f), Pow(p, e)) by Divides_Pow(p = p, j = f, m = e, 38)
+      40. Divides(Pow(p, f), n) by Divides_trans(a = nth([Pow(p, f)], 0), b = nth([Pow(p, e)], 0), c = n, 39, 4)
+      end
+      41. f = e by suppose(8)
+      42. f in Z by z_in
+      43. e = f by Eq_symm(A = Z, a = f, b = e, 42, 41)
+      44. Divides(Pow(p, f), n) by eq_subst(43, 4)
+      end
+    45. t in Z by z_in
+    46. s in Z by z_in
+    47. Divides(t, t) by Divides_refl(a = t)
+    48. Divides(Pow(p, f) * t, n * t) by Divides_mul(a = nth([Pow(p, f)], 0), b = n, c = t, d = t, 37, 47)
+    49. Divides(y, n * t) by eq_subst(10, 48)
+    50. n * t = n * t by eq_refl
+    51. Divides(n, n * t) by some_intro(45, 50) [t]
+    52. Divides(n, n * t) && Divides(y, n * t) by and_intro(51, 49)
+    53. n * t in Z by z_in
+    54. Divides(n, n * t) && Divides(y, n * t) => Divides(m, n * t) by all_elim(11, 53) [n * t]
+    55. Divides(m, n * t) by modus_ponens(52, 54)
+    56. Divides(Pow(p, 1 + e), n * t) by Divides_trans(a = nth([Pow(p, 1 + e)], 0), b = m, c = n * t, 12, 55)
+    57. n in Z by z_in
+    58. Pow(p, e) * s = n by Eq_symm(A = Z, a = n, b = nth([Pow(p, e) * s], 0), 57, 9)
+    59. (Pow(p, e) * s) * t = Pow(p, e) * (s * t) by Mul_group(x = nth([Pow(p, e)], 0), y = s, z = t)
+    60. n * t = Pow(p, e) * (s * t) by eq_subst(58, 59)
+    61. Divides(Pow(p, 1 + e), Pow(p, e) * (s * t)) by eq_subst(60, 56)
+    62. Pow(p, 1 + e) = Pow(p, e) * p by Pow_succ_mul(p = p, e = e, 35)
+    63. Divides(Pow(p, e) * p, Pow(p, e) * (s * t)) by eq_subst(62, 61)
+    64. !(Pow(p, e) = 0) by Pow_ne_zero(p = p, e = e, n = n, 1, 4)
+    65. Divides(p, s * t) by Divides_cancel_left(c = nth([Pow(p, e)], 0), x = p, y = s * t, 64, 63)
+    66. Prime(p) by Irreducible_imp_Prime(p = p, 3)
+    67. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(66)
+    68. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(67)
+    69. s in Z by z_in
+    70. all c in Z: Divides(p, s * c) => Divides(p, s) || Divides(p, c) by all_elim(68, 69) [s]
+    71. Divides(p, s * t) => Divides(p, s) || Divides(p, t) by all_elim(70, 45) [t]
+    72. Divides(p, s) || Divides(p, t) by modus_ponens(65, 71)
+    73. false by or_elim(72)
+      74. Divides(p, s) by suppose(72)
+      75. Divides(Pow(p, 1 + e), Pow(p, e) * s) by Pow_succ_divides(p = p, e = e, x = s, 35, 74)
+      76. Divides(Pow(p, 1 + e), n) by eq_subst(58, 75)
+      77. false by not_elim(5, 76)
+      end
+      78. Divides(p, t) by suppose(72)
+      79. Divides(Pow(p, 1 + f), Pow(p, f) * t) by Pow_succ_divides(p = p, e = f, x = t, 36, 78)
+      80. Divides(Pow(p, 1 + f), y) by eq_subst(10, 79)
+      81. false by not_elim(7, 80)
+      end
+
 def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
 
 def Is_lcm(a : Int, b : Int, m : Int) =
   Divides(a, m) && Divides(b, m) &&
   (all c in Z: Divides(a, c) && Divides(b, c) => Divides(m, c))
 
-# The least and the greatest of two exponents. `Is_gcd` already exists; `Is_lcm` above is the same
+# The least and the greatest of two exponents. `Is_gcd` already exists; `Is_lcm` below is the same
 # shape with the divisibility reversed, so both corollaries are the main formula's min and max.
 #
-# Both are attributed, and neither is a ledger proof as the tree stands. Each concludes at a symbol,
-# so the law it needs — that `Min(e1, e2)` is one of `e1`, `e2` and is at most both — states what the
-# symbol means, and a symbol states its signature and nothing else: that law is a pin of its own.
-# The exponent a valuation is read at is not what stops them: `Pow(a, k) = 1` at `k <= 0` is
-# `Pow_nonpos_at` below.
+# The exponent of `p` in the gcd is the lesser of the two: a power of `p` divides the gcd as soon as it
+# divides both inputs, which `Is_gcd`'s third conjunct states, and the lesser power divides each of
+# the two by `Divides_Pow`. The exponent is exact because the gcd divides each input: a taller power
+# of `p` dividing the gcd would divide the input whose own exponent it exceeds.
 lemma Gcd_exponents:
   prove: all a in Z: all b in Z: 1 < a && 1 < b =>
     all d in Z: Is_gcd(a, b, d) =>
       all p in Z: 1 < p && Irreducible(p) =>
         all e1 in Z: all e2 in Z:
           Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2))
-  source: lean:Test.Seq.Gcd_exponents
+  proof:
+    1. all a in Z: all b in Z: 1 < a && 1 < b =>
+    all d in Z: Is_gcd(a, b, d) =>
+      all p in Z: 1 < p && Irreducible(p) =>
+        all e1 in Z: all e2 in Z:
+          Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+      2. a in Z by intro
+      3. all b in Z: 1 < a && 1 < b =>
+      all d in Z: Is_gcd(a, b, d) =>
+        all p in Z: 1 < p && Irreducible(p) =>
+          all e1 in Z: all e2 in Z:
+            Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+        4. b in Z by intro
+        5. 1 < a && 1 < b =>
+        all d in Z: Is_gcd(a, b, d) =>
+          all p in Z: 1 < p && Irreducible(p) =>
+            all e1 in Z: all e2 in Z:
+              Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by imply_intro
+          6. 1 < a && 1 < b by suppose
+          7. all d in Z: Is_gcd(a, b, d) =>
+          all p in Z: 1 < p && Irreducible(p) =>
+            all e1 in Z: all e2 in Z:
+              Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+            8. d in Z by intro
+            9. Is_gcd(a, b, d) =>
+            all p in Z: 1 < p && Irreducible(p) =>
+              all e1 in Z: all e2 in Z:
+                Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by imply_intro
+              10. Is_gcd(a, b, d) by suppose
+              11. all p in Z: 1 < p && Irreducible(p) =>
+              all e1 in Z: all e2 in Z:
+                Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+                12. p in Z by intro
+                13. 1 < p && Irreducible(p) =>
+                all e1 in Z: all e2 in Z:
+                  Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by imply_intro
+                  14. 1 < p && Irreducible(p) by suppose
+                  15. all e1 in Z: all e2 in Z:
+                  Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+                    16. e1 in Z by intro
+                    17. all e2 in Z: Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by all_intro
+                      18. e2 in Z by intro
+                      19. Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, d, Min(e1, e2)) by imply_intro
+                        20. Valuation(p, a, e1) && Valuation(p, b, e2) by suppose
+                        21. Valuation(p, a, e1) by and_elim_l(20)
+                        22. Valuation(p, b, e2) by and_elim_r(20)
+                        23. Divides(Pow(p, e1), a) && !Divides(Pow(p, 1 + e1), a) by hypothesis(21)
+                        24. Divides(Pow(p, e1), a) by and_elim_l(23)
+                        25. !Divides(Pow(p, 1 + e1), a) by and_elim_r(23)
+                        26. Divides(Pow(p, e2), b) && !Divides(Pow(p, 1 + e2), b) by hypothesis(22)
+                        27. Divides(Pow(p, e2), b) by and_elim_l(26)
+                        28. !Divides(Pow(p, 1 + e2), b) by and_elim_r(26)
+                        29. Divides(d, a) && Divides(d, b) && (all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d)) by hypothesis(10)
+                        30. Divides(d, a) && Divides(d, b) by and_elim_l(29)
+                        31. Divides(d, a) by and_elim_l(30)
+                        32. Divides(d, b) by and_elim_r(30)
+                        33. all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d) by and_elim_r(29)
+                        34. Min(e1, e2) < e1 || Min(e1, e2) = e1 by Min_left(a = e1, b = e2)
+                        35. Divides(Pow(p, Min(e1, e2)), a) by or_elim(34)
+                          36. Min(e1, e2) < e1 by suppose(34)
+                          37. Divides(Pow(p, Min(e1, e2)), Pow(p, e1)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0), m = e1, 36)
+                          38. Divides(Pow(p, Min(e1, e2)), a) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0), b = nth([Pow(p, e1)], 0), c = a, 37, 24)
+                          end
+                          39. Min(e1, e2) = e1 by suppose(34)
+                          40. nth([Min(e1, e2)], 0) in Z by z_in
+                          41. e1 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0), b = e1, 40, 39)
+                          42. Divides(Pow(p, Min(e1, e2)), a) by eq_subst(41, 24)
+                          end
+                        43. Min(e1, e2) < e2 || Min(e1, e2) = e2 by Min_right(a = e1, b = e2)
+                        44. Divides(Pow(p, Min(e1, e2)), b) by or_elim(43)
+                          45. Min(e1, e2) < e2 by suppose(43)
+                          46. Divides(Pow(p, Min(e1, e2)), Pow(p, e2)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0), m = e2, 45)
+                          47. Divides(Pow(p, Min(e1, e2)), b) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0), b = nth([Pow(p, e2)], 0), c = b, 46, 27)
+                          end
+                          48. Min(e1, e2) = e2 by suppose(43)
+                          49. nth([Min(e1, e2)], 0) in Z by z_in
+                          50. e2 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0), b = e2, 49, 48)
+                          51. Divides(Pow(p, Min(e1, e2)), b) by eq_subst(50, 27)
+                          end
+                        52. Divides(Pow(p, Min(e1, e2)), a) && Divides(Pow(p, Min(e1, e2)), b) by and_intro(35, 44)
+                        53. Pow(p, Min(e1, e2)) in Z by z_in
+                        54. Divides(Pow(p, Min(e1, e2)), a) && Divides(Pow(p, Min(e1, e2)), b) => Divides(Pow(p, Min(e1, e2)), d) by all_elim(33, 53) [Pow(p, Min(e1, e2))]
+                        55. Divides(Pow(p, Min(e1, e2)), d) by modus_ponens(52, 54)
+                        56. Min(e1, e2) = e1 || Min(e1, e2) = e2 by Min_either(a = e1, b = e2)
+                        57. !Divides(Pow(p, 1 + Min(e1, e2)), d) by or_elim(56)
+                          58. Min(e1, e2) = e1 by suppose(56)
+                          59. !Divides(Pow(p, 1 + Min(e1, e2)), d) by not_intro
+                            60. Divides(Pow(p, 1 + Min(e1, e2)), d) by suppose
+                            61. Divides(Pow(p, 1 + e1), d) by eq_subst(58, 60)
+                            62. Divides(Pow(p, 1 + e1), a) by Divides_trans(a = nth([Pow(p, 1 + e1)], 0), b = d, c = a, 61, 31)
+                            63. false by not_elim(25, 62)
+                            end
+                          end
+                          64. Min(e1, e2) = e2 by suppose(56)
+                          65. !Divides(Pow(p, 1 + Min(e1, e2)), d) by not_intro
+                            66. Divides(Pow(p, 1 + Min(e1, e2)), d) by suppose
+                            67. Divides(Pow(p, 1 + e2), d) by eq_subst(64, 66)
+                            68. Divides(Pow(p, 1 + e2), b) by Divides_trans(a = nth([Pow(p, 1 + e2)], 0), b = d, c = b, 67, 32)
+                            69. false by not_elim(28, 68)
+                            end
+                          end
+                        70. Divides(Pow(p, Min(e1, e2)), d) && !Divides(Pow(p, 1 + Min(e1, e2)), d) by and_intro(55, 57)
+                        71. Valuation(p, d, Min(e1, e2)) by hypothesis(70)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
 
+# The exponent of `p` in the lcm is the greater of the two: each input divides the lcm by `Is_lcm`'s
+# first two conjuncts, so each power divides it, and the greater one is one of them. The exponent is
+# exact by `Pow_lcm_upper`: the lcm divides every common multiple, and the common multiple the two
+# cofactors build has the greater power as the whole of its `p`-grading.
 lemma Lcm_exponents:
   prove: all a in Z: all b in Z: 1 < a && 1 < b =>
     all m in Z: Is_lcm(a, b, m) =>
       all p in Z: 1 < p && Irreducible(p) =>
         all e1 in Z: all e2 in Z:
           Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2))
-  source: lean:Test.Seq.Lcm_exponents
+  proof:
+    1. all a in Z: all b in Z: 1 < a && 1 < b =>
+      all m in Z: Is_lcm(a, b, m) =>
+        all p in Z: 1 < p && Irreducible(p) =>
+          all e1 in Z: all e2 in Z:
+            Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+      2. a in Z by intro
+      3. all b in Z: 1 < a && 1 < b =>
+        all m in Z: Is_lcm(a, b, m) =>
+          all p in Z: 1 < p && Irreducible(p) =>
+            all e1 in Z: all e2 in Z:
+              Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+        4. b in Z by intro
+        5. 1 < a && 1 < b =>
+          all m in Z: Is_lcm(a, b, m) =>
+            all p in Z: 1 < p && Irreducible(p) =>
+              all e1 in Z: all e2 in Z:
+                Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by imply_intro
+          6. 1 < a && 1 < b by suppose
+          7. 1 < a by and_elim_l(6)
+          8. 1 < b by and_elim_r(6)
+          9. all m in Z: Is_lcm(a, b, m) =>
+            all p in Z: 1 < p && Irreducible(p) =>
+              all e1 in Z: all e2 in Z:
+                Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+            10. m in Z by intro
+            11. Is_lcm(a, b, m) =>
+              all p in Z: 1 < p && Irreducible(p) =>
+                all e1 in Z: all e2 in Z:
+                  Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by imply_intro
+              12. Is_lcm(a, b, m) by suppose
+              13. all p in Z: 1 < p && Irreducible(p) =>
+                all e1 in Z: all e2 in Z:
+                  Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+                14. p in Z by intro
+                15. 1 < p && Irreducible(p) =>
+                  all e1 in Z: all e2 in Z:
+                    Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by imply_intro
+                  16. 1 < p && Irreducible(p) by suppose
+                  17. 1 < p by and_elim_l(16)
+                  18. Irreducible(p) by and_elim_r(16)
+                  19. all e1 in Z: all e2 in Z:
+                    Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+                    20. e1 in Z by intro
+                    21. all e2 in Z: Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by all_intro
+                      22. e2 in Z by intro
+                      23. Valuation(p, a, e1) && Valuation(p, b, e2) => Valuation(p, m, Max(e1, e2)) by imply_intro
+                        24. Valuation(p, a, e1) && Valuation(p, b, e2) by suppose
+                        25. Valuation(p, a, e1) by and_elim_l(24)
+                        26. Valuation(p, b, e2) by and_elim_r(24)
+                        27. Divides(Pow(p, e1), a) && !Divides(Pow(p, 1 + e1), a) by hypothesis(25)
+                        28. Divides(Pow(p, e1), a) by and_elim_l(27)
+                        29. !Divides(Pow(p, 1 + e1), a) by and_elim_r(27)
+                        30. Divides(Pow(p, e2), b) && !Divides(Pow(p, 1 + e2), b) by hypothesis(26)
+                        31. Divides(Pow(p, e2), b) by and_elim_l(30)
+                        32. !Divides(Pow(p, 1 + e2), b) by and_elim_r(30)
+                        33. Divides(a, m) && Divides(b, m) && (all c in Z: Divides(a, c) && Divides(b, c) => Divides(m, c)) by hypothesis(12)
+                        34. Divides(a, m) && Divides(b, m) by and_elim_l(33)
+                        35. Divides(a, m) by and_elim_l(34)
+                        36. Divides(b, m) by and_elim_r(34)
+                        37. all c in Z: Divides(a, c) && Divides(b, c) => Divides(m, c) by and_elim_r(33)
+                        38. Max(e1, e2) = e1 || Max(e1, e2) = e2 by Max_either(a = e1, b = e2)
+                        39. Divides(Pow(p, Max(e1, e2)), m) by or_elim(38)
+                          40. Max(e1, e2) = e1 by suppose(38)
+                          41. Divides(Pow(p, e1), m) by Divides_trans(a = nth([Pow(p, e1)], 0), b = a, c = m, 28, 35)
+                          42. Divides(Pow(p, Max(e1, e2)), m) by eq_subst(40, 41)
+                          end
+                          43. Max(e1, e2) = e2 by suppose(38)
+                          44. Divides(Pow(p, e2), m) by Divides_trans(a = nth([Pow(p, e2)], 0), b = b, c = m, 31, 36)
+                          45. Divides(Pow(p, Max(e1, e2)), m) by eq_subst(43, 44)
+                          end
+                        46. all c in Z: Divides(b, c) && Divides(a, c) => Divides(m, c) by all_intro
+                          47. c in Z by intro
+                          48. Divides(b, c) && Divides(a, c) => Divides(m, c) by imply_intro
+                            49. Divides(b, c) && Divides(a, c) by suppose
+                            50. Divides(b, c) by and_elim_l(49)
+                            51. Divides(a, c) by and_elim_r(49)
+                            52. Divides(a, c) && Divides(b, c) by and_intro(51, 50)
+                            53. Divides(a, c) && Divides(b, c) => Divides(m, c) by all_elim(37, 47) [c]
+                            54. Divides(m, c) by modus_ponens(52, 53)
+                            end
+                          end
+                        55. !Divides(Pow(p, 1 + Max(e1, e2)), m) by not_intro
+                          56. Divides(Pow(p, 1 + Max(e1, e2)), m) by suppose
+                          57. some s in Z: a = Pow(p, e1) * s by some_elim(28)
+                            58. k in Z && a = Pow(p, e1) * k by witness(28)
+                            59. k in Z by and_elim_l(58)
+                            60. a = Pow(p, e1) * k by and_elim_r(58)
+                            61. some s in Z: a = Pow(p, e1) * s by some_intro(59, 60) [k]
+                            end
+                          62. false by some_elim(57)
+                            63. s in Z && a = Pow(p, e1) * s by witness(57)
+                            64. s in Z by and_elim_l(63)
+                            65. a = Pow(p, e1) * s by and_elim_r(63)
+                            66. some t in Z: b = Pow(p, e2) * t by some_elim(31)
+                              67. k in Z && b = Pow(p, e2) * k by witness(31)
+                              68. k in Z by and_elim_l(67)
+                              69. b = Pow(p, e2) * k by and_elim_r(67)
+                              70. some t in Z: b = Pow(p, e2) * t by some_intro(68, 69) [k]
+                              end
+                            71. false by some_elim(66)
+                              72. t in Z && b = Pow(p, e2) * t by witness(66)
+                              73. t in Z by and_elim_l(72)
+                              74. b = Pow(p, e2) * t by and_elim_r(72)
+                              75. e2 < e1 || !(e2 < e1) by Lt_or_not(a = e2, b = e1)
+                              76. false by or_elim(75)
+                                77. e2 < e1 by suppose(75)
+                                78. e2 < e1 || e2 = e1 by or_intro_l(77)
+                                79. Max(e1, e2) = e1 by cond_pos(77)
+                                80. Divides(Pow(p, 1 + e1), m) by eq_subst(79, 56)
+                                81. false by Pow_lcm_upper(p = p, n = a, m = m, e = e1, y = b, f = e2, s = s, t = t, 7, 17, 18, 28, 29, 31, 32, 78, 65, 74, 37, 80)
+                                end
+                                82. !(e2 < e1) by suppose(75)
+                                83. e1 < e2 || e1 = e2 by ring(82)
+                                84. Max(e1, e2) = e2 by cond_neg(82)
+                                85. Divides(Pow(p, 1 + e2), m) by eq_subst(84, 56)
+                                86. false by Pow_lcm_upper(p = p, n = b, m = m, e = e2, y = a, f = e1, s = t, t = s, 8, 17, 18, 31, 32, 28, 29, 83, 74, 65, 46, 85)
+                                end
+                              end
+                            end
+                          end
+                        87. Divides(Pow(p, Max(e1, e2)), m) && !Divides(Pow(p, 1 + Max(e1, e2)), m) by and_intro(39, 55)
+                        88. Valuation(p, m, Max(e1, e2)) by hypothesis(87)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end

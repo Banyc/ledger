@@ -4,8 +4,36 @@ def Divides(a : Int, b : Int) = some k in Z: b = a * k
 def Combinations(a : Int, b : Int) = {k in Z: 0 < k && some m in Z: some n in Z: k = m * a + n * b}
 def Is_gcd(a : Int, b : Int, d : Int) = Divides(d, a) && Divides(d, b) && (all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d))
 
-# `Divides` is stated here, so the law that composes two witnesses is here too: a divisor of a divisor
-# of `c` divides `c`, the witnesses multiplied.
+# `Divides` is stated here, so the laws that compose it are here too: a divisor of a divisor of `c`
+# divides `c`, a number divides itself with `1` as the multiple, and two divisibilities multiply.
+lemma Divides_refl(a : Int):
+  prove: Divides(a, a)
+  proof:
+    1. a = a * 1 by ring
+    2. 1 in Z by z_in
+    3. Divides(a, a) by some_intro(2, 1) [1]
+
+lemma Divides_mul(a : Int, b : Int, c : Int, d : Int):
+  given 1: Divides(a, b)
+  given 2: Divides(c, d)
+  prove: Divides(a * c, b * d)
+  proof:
+    3. Divides(a * c, b * d) by some_elim(1)
+      4. k in Z && b = a * k by witness(1)
+      5. k in Z by and_elim_l(4)
+      6. b = a * k by and_elim_r(4)
+      7. Divides(a * c, b * d) by some_elim(2)
+        8. l in Z && d = c * l by witness(2)
+        9. l in Z by and_elim_l(8)
+        10. d = c * l by and_elim_r(8)
+        11. (a * k) * (c * l) = (a * c) * (k * l) by ring
+        12. b * (c * l) = (a * c) * (k * l) by eq_subst(6, 11)
+        13. b * d = (a * c) * (k * l) by eq_subst(10, 12)
+        14. k * l in Z by z_in
+        15. Divides(a * c, b * d) by some_intro(14, 13) [k * l]
+        end
+      end
+
 lemma Divides_trans(a : Int, b : Int, c : Int):
   given 1: Divides(a, b)
   given 2: Divides(b, c)

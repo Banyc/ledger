@@ -266,10 +266,10 @@ about the term, and nothing reduces it, since a condition is symbolic until a pr
 condition that is itself a comparison is the ordinary case, two equal arms state the one value under
 both laws, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do. It is the term a
 removal is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is `cond(i < p, nth(xs, i),
-nth(xs, i + 1))`. A minimum is not one yet: `Min` and `Max` are `from:` symbols over
-`Test.Seq.imin` and `Test.Seq.imax` (`std/int/valuation.ledger`), whose bodies are `if a ≤ b` and
-`if b ≤ a`, and `≤` is no atom — `Int.le` is `NonNeg (b - a)` — so no conditional spells the
-condition those bodies test.
+nth(xs, i + 1))`. A minimum is one: `Int` has no `≤`, so its condition is the disjunction the order
+has — `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)` in
+`std/int/valuation.ledger` — and the laws a proof reads of them are the two arms `cond_pos` and
+`cond_neg` state.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -625,8 +625,8 @@ partition and `Coset_order` as the block size.
 
 #### Exponents
 
-`std/int/valuation.ledger` declares the two symbols the exponent formulas read, each backed by the
-pin: `symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin`, and `Max` from `Test.Seq.imax`. It
+`std/int/valuation.ledger` defines the two comparisons the exponent formulas read, each an `if` of
+its own: `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)`. It
 defines `Pow(a, k) = product(repeat(a, k))`: `k` copies of `a`, multiplied. `Pow` is total at every
 integer exponent — `repeat(a, k)` is `nil` at a count at most zero, and `product(nil)` is `1` — so
 `Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a sequence's
@@ -635,10 +635,11 @@ recursion: `Pow(a, 0) = 1` reduces, and `Pow(a, k + 1) = a * Pow(a, k)` is the g
 `product_repeat_succ` at a non-negative `k`. Both are stated over integers and integer arithmetic
 alone, and neither names a group. `Pow_nonpos_at` states the same value at a count at most zero:
 `repeat_nonpos` gives the empty sequence and `product_equal` carries its equation into the product.
-The pin's `imin` and `imax` are definitions, so no ledger `axiom`
-is added; `Exponent_formula` in `std/int/factorization.ledger` is the
-finite-support reading of `n = 2^v2 * 3^v3 * ...`, with `Gcd_exponents` and `Lcm_exponents` the
-`Min`/`Max` corollaries.
+`Gcd_exponents` and `Lcm_exponents` are ledger proofs of the `Min`/`Max` corollaries: the gcd's
+exponent is the lesser of the two, so the lesser power divides each input's power and `Divides_Pow`
+names the multiple, and the lcm's is the greater, bounded above because the lcm divides every common
+multiple. `Exponent_formula` in `std/int/factorization.ledger` is the finite-support reading of
+`n = 2^v2 * 3^v3 * ...`, and it stays pinned.
 
 #### Group powers
 
