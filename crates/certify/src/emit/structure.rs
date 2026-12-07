@@ -29,6 +29,10 @@ fn remint(sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>, sort: &Sort) -> S
             .clone(),
         Sort::Set(inner) => Sort::Set(Box::new(remint(sorts, minted, inner))),
         Sort::Seq(inner) => Sort::Seq(Box::new(remint(sorts, minted, inner))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(remint(sorts, minted, left)),
+            Box::new(remint(sorts, minted, right)),
+        ),
         other => other.clone(),
     }
 }
@@ -1999,5 +2003,28 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         | ast::Term::Empty
         | ast::Term::Seq(_)
         | ast::Term::Nil => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use kernel::sort::{Sort, Sorts};
+
+    use super::remint;
+
+    /// A product's two operands are reminted as a `Set`'s or a `Seq`'s is: a variable the declaring
+    /// file left free is that file's index, and the citing file's table is not it.
+    #[test]
+    fn a_reminted_product_remints_its_two_operands() {
+        let mut sorts = Sorts::default();
+        let mut minted = BTreeMap::new();
+        let declaring = Sort::Product(Box::new(Sort::Var(3)), Box::new(Sort::Int));
+        let Sort::Product(left, right) = remint(&mut sorts, &mut minted, &declaring) else {
+            panic!("a product is a product");
+        };
+        assert_ne!(*left, Sort::Var(3), "the operand is the declaring file's");
+        assert_eq!(*right, Sort::Int, "a named operand is no variable");
     }
 }
