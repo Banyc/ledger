@@ -728,7 +728,8 @@ impl Walk<'_> {
     }
 
     /// A predicate argument as the lambda over its hole, at the sorts the declaration fixed for its
-    /// arguments. A `None` argument is one the declaration never applied, so its sort is fresh.
+    /// arguments. The hole is the kernel's answer for the body as written; a `None` argument is one
+    /// the declaration never applied, so its sort is fresh.
     fn predicate_text(
         &mut self,
         number: u32,
@@ -736,7 +737,6 @@ impl Walk<'_> {
         arguments: &[Option<Sort>],
         body: &Formula,
     ) -> Result<String, String> {
-        let body = &self.env.normalize(body)?;
         let mut scope = self
             .scopes
             .get(&number)
@@ -756,6 +756,7 @@ impl Walk<'_> {
             }
             None => None,
         };
+        let body = &self.env.normalize(body)?;
         let mut recorded = Recorded::default();
         translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
