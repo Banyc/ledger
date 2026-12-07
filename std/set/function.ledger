@@ -8,8 +8,8 @@
 # The class map of `std/int/modular.ledger` is mixed-sort: its domain is `Int` and its codomain is
 # `Set Int`, and no carrier set holds both, so the map is stated as an injection-and-surjection
 # predicate over the existing `Class` and `Classes` rather than forced into a `Graph`. The product
-# sort holds it: a pair of the two is an element of `pair_set(Z, power_set(Z))`, of sort
-# `Set (Int * Set Int)`, and `Mixed` below is that relation.
+# sort carries the pair: a pair of the two is an element of `pair_set(Z, power_set(Z))`, of sort
+# `Set (Int * Set Int)`, and `Mixed` below states that membership.
 
 use crate::int::gcd::Divides;
 use crate::int::modular::Class;
