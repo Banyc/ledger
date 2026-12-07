@@ -41,7 +41,7 @@ would take:
 - A guarded kernel rule turns a guarded Lean law into a ledger proof:
   `nth_cons_succ` and `nth_cons_zero` (design §2.4) make `Nth_succ`
   (`std/seq/mod.ledger:51`) and `All_irreducible_cons`
-  (`std/int/factorization.ledger:231`) ledger proofs; `nth_append_left` and
+  (`std/int/factorization.ledger:278`) ledger proofs; `nth_append_left` and
   `nth_append_right` are the two guarded append laws the kernel carries, and
   `Append_index` (`std/seq/mod.ledger`) is the split that reads both.
   `repeat_nonpos` with `product_equal` makes
