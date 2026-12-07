@@ -1,0 +1,210 @@
+# Datatypes as code sets: one elaboration, no new rule
+
+`docs/plan/structural.md` gives a file a carrier and imported laws, so a group's first-order
+consequences are statable. It does not give it a datatype: a `symbol` is trusted and never unfolded,
+so `cons` carries no injectivity, no disjointness and no induction, and a file that assumes them in
+`axiom`s is unchecked — a `nil = cons(a, xs)` among them proves everything. Four things are missing:
+the axioms are unchecked, there is no recursor, nothing checks positivity, and there is no
+polymorphism.
+
+Each repair offered so far crosses the line this tool draws. A kernel datatype costs one rule per
+datatype — `Seq` costs twenty, `seq_induction` through `cond_neg` — and a positivity check beside
+them. A declared parametric datatype costs a sort-of-sorts, since the sort language would need an
+environment of formers and every rule would become parametric in the signature.
+
+The mechanism below gets all four and adds no rule, no sort variant, no axiom, and no row in
+`ast::sort::ROWS`. A datatype is a **set of codes** — a comprehension over `power_set(Seq Int *
+(Int * Seq A))`, a set the ambient axioms already construct — with its constructors as total `def`s
+and its laws as generated lemmas. `Seq` needs a rule because it is a least fixed point; a code set
+needs none because it is a definition.
+
+The consequence worth the blast radius is that **induction is proved, not declared**.
+`Tree_induction` is a lemma generated from the declaration and replayed by the kernel through
+`std/int/induction.ledger`'s `Induction` over a rank the same declaration defines. A negative or
+non-well-founded declaration has no rank that decreases, so its induction lemma does not check:
+positivity becomes a proof obligation rather than a guard, and a `data` declaration adds nothing to
+the trusted base.
+
+The generator is **untrusted**. A wrong proof is a refusal, not a false acceptance, exactly as a
+wrong Lean term is (`docs/plan/lcf.md`). A wrong statement is the hazard, and the constructor laws
+carry it: injectivity, disjointness, rank decomposition and no-junk are each generated, and a weak
+induction principle cannot prove no-junk.
+
+## Decisions
+
+- `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` declares a **set former**, not a sort: `Tree` is
+  a `def` with a set parameter, `Tree(Z)` is a term of sort `Set (Seq Int * (Int * Seq Z))`, and
+  `all t in Tree(Z)` is the set-bounded quantifier the language already has. No `SortName` variant,
+  no `Sort` variant, no arm in `well_sorted`, and no change to `Sorts`.
+- One payload sort per datatype, carried as `Seq A`: a payload-free constructor writes `nil`, a
+  constructor with three fields of `A` writes a three-element sequence. Mixed-sort payloads need a
+  sum sort, which `docs/plan/product-sort.md` puts out of scope; that is the one shape this
+  declaration refuses.
+- The code set's finiteness is a conjunct of well-formedness, in `Card`'s shape: a `some` over a
+  sequence that enumerates the domain. That conjunct is what makes the rank total and `Induction`
+  applicable, and it introduces no `card` term, keeping `docs/plan/expressiveness.md`'s decision.
+- The rank is a **relation** in `Card`'s and `Count`'s style, not a term. `Tree_rank(A, t, n)` is the
+  finiteness witness's count, and the generated induction reads it through `some` elimination, as
+  `std/set/cardinality.ledger` reads `Card`.
+- `Decl::Data` joins the wire format, so the printer round-trips it and `tests/parse/roundtrip.rs`
+  covers it. The replay never sees it: `kernel::data::expand` turns one `Decl::Data` into the
+  `Vec<Decl>` of §2 and `schedule::build` splices that block in before ordering, so `check` and
+  `certify` read defs and lemmas only.
+- The expansion refuses a generated name the file already spells, by the invented-name rule a `def`
+  and a citation already obey (`base?index`), and refuses a declaration whose recursion does not
+  decrease — which it discovers by failing to prove the induction lemma, not by a guard.
+- `certify` emits the expansion as it stands, so Lean's kernel checks the same statements the replay
+  checks and the two backends agree by construction. A `from: lean:Tree` clause writes the Lean
+  `inductive` beside it, so a file may cite the type's own lemmas, and an encoding that disagrees
+  with the named type is refused by Lean at the gate.
+
+## 1. The encoding
+
+For `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, with `S` abbreviating `Seq Int * (Int * Seq A)`
+and every binder written over the set constant of its sort:
+
+```
+def Prefix(q, k) = of_fn(k, λi. nth(q, i))
+def Domain(t) = {q in Seq Int: some l in pair_set(Z, Seq A): pair(q, l) in t}
+def Kids(t, q) = {q' in Seq Int: q' in Domain(t) && length(q') = length(q) + 1
+                                && Prefix(q', length(q)) = q}
+def Shift(t, j) = {u in pair_set(Seq Int, pair_set(Z, Seq A)):
+                     some q in Domain(t): some l in pair_set(Z, Seq A):
+                       u = pair(cons(j, q), l) && pair(q, l) in t}
+def Arity(g) = cond(g = 0, 0, 2)
+def Ok(A, t) =
+  (some g in Z: some s in Seq A: pair(nil, pair(g, s)) in t && g = 0) &&
+  all q in Domain(t): all k in Z: 0 < k && k <= length(q) => Prefix(q, k) in Domain(t) &&
+  all q in Domain(t): some g in Z: some s in Seq A:
+    pair(q, pair(g, s)) in t && Card(Seq (Seq Int), Kids(t, q), Arity(g)) &&
+  some n in Z: some xs in Seq (Seq Int): Card_of(Domain(t), xs, n)
+def Tree(A) = {t in power_set(pair_set(Seq Int, pair_set(Z, Seq A))): Ok(A, t)}
+def Tree_leaf(A) = {u in pair_set(Seq Int, pair_set(Z, Seq A)): u = pair(nil, pair(0, nil))}
+def Tree_node(A, l, x, r) = {u in pair_set(Seq Int, pair_set(Z, Seq A)):
+                              u = pair(nil, pair(1, cons(x, nil))) || u in Shift(l, 0)
+                              || u in Shift(r, 1)}
+def Tree_rank(A, t, n) = some xs in Seq (Seq Int): Card_of(Domain(t), xs, n)
+```
+
+Every term named is landed: `of_fn` with `of_fn_length`/`of_fn_nth`, `nth` and `cons` at `Seq Int`,
+`pair`/`pair_set` with `pair_in`/`pair_out`, `cond` with `cond_pos`/`cond_neg`, comprehension with
+`comprehend_in`/`comprehend_out`, `power_set`, and `Card`/`Card_of` from
+`std/set/cardinality.ledger`. A label is unique per address for free, because `t` is a set and
+`pair(q, l) = pair(q, l')` gives `l = l'` by `pair_out`; the encoding is therefore canonical, and `=`
+on two trees is `=` on their values. This sketch fixes the shapes; D1 fixes the exact text, because
+the hand-written file is the falsification test.
+
+## 2. The expansion
+
+For `data X(A₁…Aₙ) = c₁(…) | … | cₘ(…)` the expansion emits one block, in this order:
+
+| generated | what it is |
+| --- | --- |
+| `def Prefix`, `def X_domain`, `def X_kids`, `def X_shift`, `def X_arity` | the encoding's internals, `X_`-prefixed so no datatype's names collide |
+| `def X_ok`, `def X_rank` | well-formedness and the rank relation |
+| `def X(A…)` | the code set, a comprehension over `power_set` at the label sort |
+| `def X_c₁` … `def X_cₘ` | each constructor, total: on arbitrary arguments it returns a code set, well-formed or not |
+| `lemma X_c_in` (one per constructor) | `X_c(…) in X(A…)` from the recursive arguments' memberships |
+| `lemma X_inj` | per constructor, `X_c(a…) = X_c(b…) => a… = b…` on the payloads |
+| `lemma X_disjoint` | `!(X_cᵢ(…) = X_cⱼ(…))` for `i ≠ j` |
+| `lemma X_rank_c` | `X_rank(X_c(…), n)` from the recursive arguments' ranks and the sum |
+| `lemma X_cases` | `t in X(A…) => t = X_c₁(…) \|\| … \|\| t = X_cₘ(…)` — no junk |
+| `lemma X_induction(P/1)` | the principle, proved |
+
+`Decl::Data` carries the name, the set parameters, and the constructors with their fields — `Recur`
+for a recursive argument and `Payload(i)` for parameter `i` — plus an optional `from`. `Display`
+writes the surface line back.
+
+## 3. The induction lemma
+
+```
+lemma Tree_induction(A, P/1):
+  given 1: P(Tree_leaf(A))
+  given 2: all l in Tree(A): all x in A: all r in Tree(A):
+             P(l) => P(r) => P(Tree_node(A, l, x, r))
+  prove: all t in Tree(A): P(t)
+```
+
+The generated proof is `Induction` at `Q(n) = all t in Tree(A): Tree_rank(A, t, n) => P(t)`, its base
+discharged because no code set has rank zero but the leaf, and its step by `X_rank_c` and the
+children's memberships. Nothing in that shape is new to the kernel: `Induction` takes a predicate
+parameter, and a citation supplies one — `std/int/induction.ledger` is the precedent.
+
+## 4. certify
+
+The expansion is emitted as it stands — the code set, the constructors, and every generated lemma —
+so Lean's kernel checks the same statements the replay does, through the `Set`/`×`/`List` emissions
+the emitter already writes. A `from: lean:Tree` clause writes the `inductive Tree (α : Type)` the
+file names, and `X_inj`, `X_disjoint` and `X_cases` are then checkable against Lean's own
+constructors, so an encoding that disagrees with the named type is refused at the gate.
+
+## Stages
+
+| id | item | expected files | cluster |
+| --- | --- | --- | --- |
+| D1 | the encoding written by hand for one datatype | `tests/data/tree.ledger` new, `crates/cli/tests/data.rs` new | falsification |
+| D2 | `Decl::Data`, the surface production, the printer, the ordering | `crates/ast/src/decl.rs`, `crates/parse/src/{decl,lexeme}.rs`, `crates/parse/tests/roundtrip.rs`, `crates/kernel/src/schedule.rs`, `crates/cli/src/{output,renumber}.rs` | surface |
+| D3 | the expansion: the code set, the constructors, the generated lemmas | `crates/kernel/src/data.rs` new, `crates/kernel/src/lib.rs`, `crates/kernel/src/schedule.rs` | kernel |
+| D4 | refusals: two payload sorts, a recursion that does not decrease, a generated name the file spells | `crates/kernel/src/data.rs`, `tests/refusals/data_*.ledger` new, `crates/cli/tests/refusals.rs` | kernel |
+| D5 | the emit: the expansion, plus the `from:` `inductive` | `crates/certify/src/emit/structure.rs`, `crates/certify/src/translate.rs`, `crates/certify/tests/data.rs` new | certify |
+| D6 | the library: `Nat` and `Tree` as the worked datatypes | `std/data/{mod,nat,tree}.ledger` new, `std/main.ledger`, `crates/cli/tests/tree.rs` | library |
+| D7 | the design records the declaration, the encoding, the generated laws and the audit line | `docs/shape.md` §2.1, §2.5, §10 | docs |
+
+D1 is first and alone. It is the falsification test: if the generated shapes cannot be written by
+hand for one datatype over `Z` with the sixty rules, the mechanism is wrong and D2–D7 are not built. D2 and D3 are serial on `schedule.rs`; D4 follows D3; D5 is disjoint from D3 after D2 and runs
+beside D4; D6 needs D3 and D5; D7 is last.
+
+## Acceptance
+
+- D1: `tests/data/tree.ledger` checks and certifies by hand — the code set, `Tree_leaf`, `Tree_node`
+  and every generated shape for `Tree(Z)`, with no `axiom` and no rule beyond the sixty.
+- D2: the declaration parses, prints identically and round-trips; a file that spells `Tree_ok` is
+  refused, and so is a use of `Tree` before its declaration.
+- D3: the same file with the declaration and no hand-written definitions checks, and each generated
+  lemma states what D1's hand-written lemma states — the expansion and the hand proof differ only in
+  how they are written.
+- D3: `--audit` on the tree file names the rules the generated lemmas read and prints no `unbacked`
+  line; `opaque` plus one `axiom` prints one, so the two are distinguishable in the output.
+- D4: each refusal prints its message and names the declaration; `data X(A, B) = c(A, B)` is refused
+  for two payload sorts, and so is a declaration whose recursion does not decrease, by the induction
+  lemma failing to check.
+- D5: `certify` of the tree file passes under the pin, and a `from: lean:` file cites `Tree.rec` and
+  certifies.
+- D6: `std/data/tree.ledger` is reached from `std/main.ledger`; `check` green.
+- Gates: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo nextest run --test-threads 50`, `ax comments .`, `ax gate`, and `certify: run` — the change
+  touches `std/` and the emitter, and `std/data/*.lean` must be built before
+  `the_release_gate_certifies_std_main`.
+
+## Out of scope
+
+- Retiring `Seq` and its twenty rules. The encoding subsumes them in principle; the migration would
+  re-prove twenty rules' worth of laws in `std/`, and nothing asks for it.
+- A sum sort `A + B`, and with it mixed-sort payloads (`docs/plan/product-sort.md`).
+- Mutual recursion: two declarations that cite each other, which would need the ordering to admit a
+  cycle.
+- Infinitary and coinductive types: a datatype with no rank into `Z>=0` has no induction, and
+  `Induction` is the one principle the encoding rests on.
+- A recursor term — a function space with lambdas. Computation stays a relation plus the two proved
+  facts, as `docs/plan/expressiveness.md` §3 has it.
+- `∀ α` over sorts, `funext`, typeclasses, and a declared parametric sort former. A declared set
+  former needs none of them.
+
+## Risks
+
+- **Canonicity.** `=` on two code sets must be the datatype's equality. Addresses make it canonical
+  and `X_inj` is the lemma that says so; if `X_inj` does not check, the encoding is wrong and D1 finds
+  it before any Rust exists.
+- **A generated statement that is too weak.** The generator is untrusted for proofs and authoritative
+  for statements, so a weak `X_induction` would be accepted. `X_cases` and `X_inj` are the guards: a
+  principle too weak to prove no-junk cannot be the one that is emitted.
+- **The finiteness conjunct is expensive.** Every induction instance re-derives the rank through
+  `Card_of`, whose four conjuncts `std/set/cardinality.ledger` already carries. The price is
+  wall-clock in the gate, not trust; the time a `Tree` lemma takes is a measurement D1 reports.
+- **The emitter's `Seq`/`×`/`Set` translation** carries the label sort `Seq Int * (Int * Seq A)`; an
+  arm that drops a sort makes Lean refuse the file rather than `check`, which is the direction the
+  gate already tolerates.
+- **Expansion order.** A generated def names another generated def, so `expand` emits `Prefix`,
+  `X_domain`, `X_kids`, `X_shift`, `X_arity`, `X_ok`, `X(A…)` before the constructors and the lemmas,
+  and `schedule::build` must take the expansion as one block rather than interleaving it with the
+  file's own declarations.

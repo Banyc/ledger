@@ -99,6 +99,9 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   Those need the type theory; they stay Lean's.
 - Proving a structural law in ledger. The law is imported; the plan proves its consequences.
 - `structure`/`class` sugar; a later item over S2.
+- Constructors on a carrier. A datatype is `docs/plan/datatype.md`'s subject: the type is a set of
+  codes and its laws are proved, so a carrier stays one unanalysed sort and a `symbol` stays
+  unfolded.
 - First-class functions or function spaces. A function is a `symbol` of a fixed signature.
 
 ## Risks
