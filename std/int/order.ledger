@@ -1,3 +1,4 @@
+use crate::algebra::ring_basic::Eq_symm;
 use crate::int::gcd::Divides;
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::int::induction::Induction;
@@ -57,6 +58,112 @@ lemma Lt_or_not(a : Int, b : Int):
       8. false by not_elim(7, 2)
       end
     9. a < b || !(a < b) by classical(1)
+
+# The three cases of two integers, so a proof may take `m < k`, `k < m` or `m = k` as one block each:
+# a disjunction of two strict inequalities is no shape either oracle reads, so the third case is
+# stated apart and the two-order split is the one `Lt_or_not` gives.
+lemma Lt_trichotomy(a : Int, b : Int):
+  prove: a < b || b < a || a = b
+  proof:
+    1. a < b || !(a < b) by Lt_or_not(a = a, b = b)
+    2. a < b || b < a || a = b by or_elim(1)
+      3. a < b by suppose(1)
+      4. a < b || b < a by or_intro_l(3)
+      5. a < b || b < a || a = b by or_intro_l(4)
+      end
+      6. !(a < b) by suppose(1)
+      7. b < a || b = a by ring(6)
+      8. a < b || b < a || a = b by or_elim(7)
+        9. b < a by suppose(7)
+        10. a < b || b < a by or_intro_r(9)
+        11. a < b || b < a || a = b by or_intro_l(10)
+        end
+        12. b = a by suppose(7)
+        13. b in Z by z_in
+        14. a = b by Eq_symm(A = Z, a = b, b = a, 13, 12)
+        15. a < b || b < a || a = b by or_intro_r(14)
+        end
+      end
+
+# One is the least positive integer: every non-negative `k` is zero or at least one. The induction's
+# predicate is that disjunction, so the step's two arms are `1 = n + 1` at `n = 0` and `1 < n + 1`
+# under `1 < n` or `1 = n`.
+lemma Nonneg_one_least(k : Int):
+  given 1: k in Nonneg
+  prove: 0 = k || 1 < k || 1 = k
+  proof:
+    2. 0 = 0 by eq_refl
+    3. 0 = 0 || 1 < 0 by or_intro_l(2)
+    4. 0 = 0 || 1 < 0 || 1 = 0 by or_intro_l(3)
+    5. all n in Nonneg: (0 = n || 1 < n || 1 = n) => (0 = n + 1 || 1 < n + 1 || 1 = n + 1) by all_intro
+      6. n in Nonneg by intro
+      7. (0 = n || 1 < n || 1 = n) => (0 = n + 1 || 1 < n + 1 || 1 = n + 1) by imply_intro
+        8. 0 = n || 1 < n || 1 = n by suppose
+        9. 0 = n + 1 || 1 < n + 1 || 1 = n + 1 by or_elim(8)
+          10. 0 = n || 1 < n by suppose(8)
+          11. 0 = n + 1 || 1 < n + 1 || 1 = n + 1 by or_elim(10)
+            12. 0 = n by suppose(10)
+            13. 1 = n + 1 by ring(12)
+            14. 0 = n + 1 || 1 < n + 1 || 1 = n + 1 by or_intro_r(13)
+            end
+            15. 1 < n by suppose(10)
+            16. 1 < n + 1 by ring(15)
+            17. 0 = n + 1 || 1 < n + 1 by or_intro_r(16)
+            18. 0 = n + 1 || 1 < n + 1 || 1 = n + 1 by or_intro_l(17)
+            end
+          end
+          19. 1 = n by suppose(8)
+          20. 1 < n + 1 by ring(19)
+          21. 0 = n + 1 || 1 < n + 1 by or_intro_r(20)
+          22. 0 = n + 1 || 1 < n + 1 || 1 = n + 1 by or_intro_l(21)
+          end
+        end
+
+      end
+    23. all n in Nonneg: 0 = n || 1 < n || 1 = n by Induction(4, 5, P = 0 = n || 1 < n || 1 = n)
+    24. 0 = k || 1 < k || 1 = k by all_elim(23, 1) [k]
+
+# The successor of the smaller of two distinct integers is at most the larger: `b - a` is a
+# non-negative integer, so it is zero or at least one, and it is positive here.
+lemma Lt_succ(a : Int, b : Int):
+  given 1: a < b
+  prove: a + 1 < b || a + 1 = b
+  proof:
+    2. 0 < b - a by ring(1)
+    3. 0 < b - a || 0 = b - a by or_intro_l(2)
+    4. b - a in Z by z_in
+    5. b - a in Nonneg by comprehend_in(4, 3)
+    6. 0 = b - a || 1 < b - a || 1 = b - a by Nonneg_one_least(k = b - a, 5)
+    7. a + 1 < b || a + 1 = b by or_elim(6)
+      8. 0 = b - a || 1 < b - a by suppose(6)
+      9. a + 1 < b || a + 1 = b by or_elim(8)
+        10. 0 = b - a by suppose(8)
+        11. false by ring(2, 10)
+        12. a + 1 < b || a + 1 = b by ex_falso(11)
+        end
+        13. 1 < b - a by suppose(8)
+        14. a + 1 < b || a + 1 = b by ring(13)
+        end
+      end
+      15. 1 = b - a by suppose(6)
+      16. a + 1 < b || a + 1 = b by ring(15)
+      end
+# The predecessor of the larger of two integers is still non-negative when the smaller one is: the
+# smaller one's successor is at most the larger, and that successor is positive.
+lemma Nonneg_pred(a : Int, b : Int):
+  given 1: 0 < a || 0 = a
+  given 2: a < b
+  prove: 0 < b - 1 || 0 = b - 1
+  proof:
+    3. a + 1 < b || a + 1 = b by Lt_succ(a = a, b = b, 2)
+    4. 0 < b - 1 || 0 = b - 1 by or_elim(3)
+      5. a + 1 < b by suppose(3)
+      6. 0 < b - 1 || 0 = b - 1 by ring(1, 5)
+      end
+      7. a + 1 = b by suppose(3)
+      8. 0 < b - 1 || 0 = b - 1 by ring(1, 7)
+      end
+
 
 def All_products(n : Int) = all y in Nonneg: n * y in Nonneg
 

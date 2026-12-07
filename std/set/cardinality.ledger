@@ -12,6 +12,12 @@ use crate::int::modular::Class_has_range_rep;
 use crate::int::modular::Congruent_class_eq;
 use crate::int::modular::Range;
 use crate::int::modular::Range_classes_distinct;
+use crate::int::modular::Range_shift;
+use crate::int::modular::Range_weaken;
+use crate::int::order::Lt_or_not;
+use crate::int::order::Lt_succ;
+use crate::int::order::Nonneg_pred;
+use crate::int::order::Lt_trichotomy;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 
@@ -245,6 +251,222 @@ lemma Card_subsets:
 # naming an enumeration: `Card_of_unique` is the law, and the two `some` eliminations are its binders.
 # The first count's witness is renamed to `v` by a `some` pair, because both counts bind the name `xs`
 # and one `some_elim` per block cannot bind it twice.
+# Removing one entry of an enumeration. `Removed(ys, n, k)` reads `ys` at every index below `n`
+# except `k`: entry `j` is the entry at `j` while `j` is below the dropped index and the entry at
+# `j + 1` from there on. The conditional is `cond`, so the entry is written once and the two laws of
+# the conditional are the only reading a proof needs.
+def Removed(ys : Seq (Set Int), n : Int, k : Int) =
+  of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))
+
+lemma Removed_length(ys : Seq (Set Int), n : Int, d : Int):
+  given 1: 0 < n
+  prove: length(Removed(ys, n, d)) = n - 1
+  proof:
+    2. 0 < n - 1 || 0 = n - 1 by arith(1)
+    3. length(Removed(ys, n, d)) = n - 1 by of_fn_length(2)
+
+lemma Removed_in(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int):
+  given 1: Card_of(D, ys, n)
+  given 2: d in Range(n)
+  given 3: j in Range(n - 1)
+  prove: nth(Removed(ys, n, d), j) in D
+  proof:
+    4. j in Range(n) by Range_weaken(a = j, n = n, 3)
+    5. j + 1 in Range(n) by Range_shift(a = j, n = n, 3)
+    6. nth(ys, j) in D by Card_in(A = D, xs = ys, n = n, k = j, 1, 4)
+    7. nth(ys, j + 1) in D by Card_in(A = D, xs = ys, n = n, k = j + 1, 1, 5)
+    8. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(3)
+    9. j < d || !(j < d) by Lt_or_not(a = j, b = d)
+    10. nth(Removed(ys, n, d), j) in D by or_elim(9)
+      11. j < d by suppose(9)
+      12. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(11)
+      13. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(12, 8)
+      14. nth(Removed(ys, n, d), j) in D by eq_subst(13, 6)
+      end
+      15. !(j < d) by suppose(9)
+      16. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(15)
+      17. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(16, 8)
+      18. nth(Removed(ys, n, d), j) in D by eq_subst(17, 7)
+      end
+
+lemma Removed_ne(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int, xx : Set Int):
+  given 1: Card_of(D, ys, n)
+  given 2: d in Range(n)
+  given 3: nth(ys, d) = xx
+  given 4: j in Range(n - 1)
+  prove: !(nth(Removed(ys, n, d), j) = xx)
+  proof:
+    5. j in Range(n) by Range_weaken(a = j, n = n, 4)
+    6. j + 1 in Range(n) by Range_shift(a = j, n = n, 4)
+    7. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(4)
+    8. j < d || !(j < d) by Lt_or_not(a = j, b = d)
+    9. !(nth(Removed(ys, n, d), j) = xx) by not_intro
+      10. nth(Removed(ys, n, d), j) = xx by suppose
+      11. false by or_elim(8)
+        12. j < d by suppose(8)
+        13. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(12)
+        14. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(13, 7)
+        15. nth(ys, j) = xx by eq_subst(14, 10)
+        16. nth(ys, j) = nth(ys, d) by eq_subst(3, 15)
+        17. j = d by Card_distinct(A = D, xs = ys, n = n, k = j, j = d, 1, 5, 2, 16)
+        18. false by ring(12, 17)
+        end
+        19. !(j < d) by suppose(8)
+        20. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(19)
+        21. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(20, 7)
+        22. nth(ys, j + 1) = xx by eq_subst(21, 10)
+        23. nth(ys, j + 1) = nth(ys, d) by eq_subst(3, 22)
+        24. j + 1 = d by Card_distinct(A = D, xs = ys, n = n, k = j + 1, j = d, 1, 6, 2, 23)
+        25. false by ring(19, 24)
+        end
+      end
+
+lemma Removed_covers(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, xx : Set Int, x : Set Int):
+  given 1: Card_of(D, ys, n)
+  given 2: d in Range(n)
+  given 3: nth(ys, d) = xx
+  given 4: x in D
+  given 5: !(x = xx)
+  prove: some j in Range(n - 1): nth(Removed(ys, n, d), j) = x
+  proof:
+    6. some k in Range(n): nth(ys, k) = x by Card_covers(A = D, xs = ys, n = n, x = x, 1, 4)
+    7. some q in Range(n): nth(ys, q) = x by some_elim(6)
+      8. k in Range(n) && nth(ys, k) = x by witness(6)
+      9. k in Range(n) by and_elim_l(8)
+      10. nth(ys, k) = x by and_elim_r(8)
+      11. some q in Range(n): nth(ys, q) = x by some_intro(9, 10) [k]
+      end
+    12. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by some_elim(7)
+      13. q in Range(n) && nth(ys, q) = x by witness(7)
+      14. q in Range(n) by and_elim_l(13)
+      15. nth(ys, q) = x by and_elim_r(13)
+      16. q in Z && ((0 < q || 0 = q) && q < n) by comprehend_out(14)
+      17. q in Z by and_elim_l(16)
+      18. (0 < q || 0 = q) && q < n by and_elim_r(16)
+      19. 0 < q || 0 = q by and_elim_l(18)
+      20. q < n by and_elim_r(18)
+      21. d in Z && ((0 < d || 0 = d) && d < n) by comprehend_out(2)
+      22. (0 < d || 0 = d) && d < n by and_elim_r(21)
+      23. 0 < d || 0 = d by and_elim_l(22)
+      24. d < n by and_elim_r(22)
+      25. q < d || d < q || q = d by Lt_trichotomy(a = q, b = d)
+      26. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by or_elim(25)
+        27. q < d || d < q by suppose(25)
+        28. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by or_elim(27)
+          29. q < d by suppose(27)
+          30. q + 1 < d || q + 1 = d by Lt_succ(a = q, b = d, 29)
+          31. q + 1 < n by or_elim(30)
+            32. q + 1 < d by suppose(30)
+            33. q + 1 < n by ring(32, 24)
+            end
+            34. q + 1 = d by suppose(30)
+            35. q + 1 < n by ring(34, 24)
+            end
+          36. q < n - 1 by ring(31)
+          37. (0 < q || 0 = q) && q < n - 1 by and_intro(19, 36)
+          38. q in Range(n - 1) by comprehend_in(17, 37)
+          39. nth(Removed(ys, n, d), q) = cond(q < d, nth(ys, q), nth(ys, q + 1)) by of_fn_nth(38)
+          40. cond(q < d, nth(ys, q), nth(ys, q + 1)) = nth(ys, q) by cond_pos(29)
+          41. nth(Removed(ys, n, d), q) = nth(ys, q) by eq_subst(40, 39)
+          42. nth(Removed(ys, n, d), q) = x by eq_subst(15, 41)
+          43. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by some_intro(38, 42) [q]
+          end
+          44. d < q by suppose(27)
+          45. 0 < q - 1 || 0 = q - 1 by Nonneg_pred(a = d, b = q, 23, 44)
+          46. q - 1 < n - 1 by ring(20)
+          47. (0 < q - 1 || 0 = q - 1) && q - 1 < n - 1 by and_intro(45, 46)
+          48. q - 1 in Z by z_in
+          49. q - 1 in Range(n - 1) by comprehend_in(48, 47)
+          50. nth(Removed(ys, n, d), q - 1) = cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) by of_fn_nth(49)
+          51. d + 1 < q || d + 1 = q by Lt_succ(a = d, b = q, 44)
+          52. !(q - 1 < d) by or_elim(51)
+            53. d + 1 < q by suppose(51)
+            54. !(q - 1 < d) by ring(53)
+            end
+            55. d + 1 = q by suppose(51)
+            56. !(q - 1 < d) by ring(55)
+            end
+          57. cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) = nth(ys, (q - 1) + 1) by cond_neg(52)
+          58. (q - 1) + 1 = q by ring
+          59. nth(Removed(ys, n, d), q - 1) = cond(q - 1 < d, nth(ys, q - 1), nth(ys, q)) by eq_subst(58, 50)
+          60. cond(q - 1 < d, nth(ys, q - 1), nth(ys, q)) = nth(ys, q) by eq_subst(58, 57)
+          61. nth(Removed(ys, n, d), q - 1) = nth(ys, q) by eq_subst(60, 59)
+          62. nth(Removed(ys, n, d), q - 1) = x by eq_subst(15, 61)
+          63. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by some_intro(49, 62) [q - 1]
+          end
+        end
+        64. q = d by suppose(25)
+        65. nth(ys, d) = x by eq_subst(64, 15)
+        66. x = xx by eq_subst(65, 3)
+        67. false by not_elim(5, 66)
+        68. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by ex_falso(67)
+        end
+      end
+
+
+
+lemma Removed_distinct(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int, l : Int):
+  given 1: Card_of(D, ys, n)
+  given 2: d in Range(n)
+  given 3: j in Range(n - 1)
+  given 4: l in Range(n - 1)
+  given 5: nth(Removed(ys, n, d), j) = nth(Removed(ys, n, d), l)
+  prove: j = l
+  proof:
+    6. j in Range(n) by Range_weaken(a = j, n = n, 3)
+    7. j + 1 in Range(n) by Range_shift(a = j, n = n, 3)
+    8. l in Range(n) by Range_weaken(a = l, n = n, 4)
+    9. l + 1 in Range(n) by Range_shift(a = l, n = n, 4)
+    10. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(3)
+    11. nth(Removed(ys, n, d), l) = cond(l < d, nth(ys, l), nth(ys, l + 1)) by of_fn_nth(4)
+    12. j < d || !(j < d) by Lt_or_not(a = j, b = d)
+    13. j = l by or_elim(12)
+      14. j < d by suppose(12)
+      15. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(14)
+      16. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(15, 10)
+      17. l < d || !(l < d) by Lt_or_not(a = l, b = d)
+      18. j = l by or_elim(17)
+        19. l < d by suppose(17)
+        20. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(19)
+        21. nth(Removed(ys, n, d), l) = nth(ys, l) by eq_subst(20, 11)
+        22. nth(ys, j) = nth(Removed(ys, n, d), l) by eq_subst(16, 5)
+        23. nth(ys, j) = nth(ys, l) by eq_subst(21, 22)
+        24. j = l by Card_distinct(A = D, xs = ys, n = n, k = j, j = l, 1, 6, 8, 23)
+        end
+        25. !(l < d) by suppose(17)
+        26. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(25)
+        27. nth(Removed(ys, n, d), l) = nth(ys, l + 1) by eq_subst(26, 11)
+        28. nth(ys, j) = nth(Removed(ys, n, d), l) by eq_subst(16, 5)
+        29. nth(ys, j) = nth(ys, l + 1) by eq_subst(27, 28)
+        30. j = l + 1 by Card_distinct(A = D, xs = ys, n = n, k = j, j = l + 1, 1, 6, 9, 29)
+        31. false by ring(14, 25, 30)
+        32. j = l by ex_falso(31)
+        end
+      end
+      33. !(j < d) by suppose(12)
+      34. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(33)
+      35. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(34, 10)
+      36. l < d || !(l < d) by Lt_or_not(a = l, b = d)
+      37. j = l by or_elim(36)
+        38. l < d by suppose(36)
+        39. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(38)
+        40. nth(Removed(ys, n, d), l) = nth(ys, l) by eq_subst(39, 11)
+        41. nth(ys, j + 1) = nth(Removed(ys, n, d), l) by eq_subst(35, 5)
+        42. nth(ys, j + 1) = nth(ys, l) by eq_subst(40, 41)
+        43. j + 1 = l by Card_distinct(A = D, xs = ys, n = n, k = j + 1, j = l, 1, 7, 8, 42)
+        44. false by ring(33, 38, 43)
+        45. j = l by ex_falso(44)
+        end
+        46. !(l < d) by suppose(36)
+        47. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(46)
+        48. nth(Removed(ys, n, d), l) = nth(ys, l + 1) by eq_subst(47, 11)
+        49. nth(ys, j + 1) = nth(Removed(ys, n, d), l) by eq_subst(35, 5)
+        50. nth(ys, j + 1) = nth(ys, l + 1) by eq_subst(48, 49)
+        51. j + 1 = l + 1 by Card_distinct(A = D, xs = ys, n = n, k = j + 1, j = l + 1, 1, 7, 9, 50)
+        52. j = l by ring(51)
+        end
+      end
+
 lemma Card_eq:
   prove: all D in power_set(power_set(Z)): all n in Z: all w in Z:
     Card(Seq (Set Int), D, n) => Card(Seq (Set Int), D, w) => n = w
@@ -345,11 +567,86 @@ lemma Length_nonneg_set:
 # reads at an index, names that entry by its own parameter, and keeps `List` construction and `nth`
 # alone: it names no set, operation or group. The enumeration it hands back is bound as `xs`, the
 # binder `Card` uses, so a caller reads the result as a `Card`.
+# Dropping an enumerated entry drops the count by one: `Removed` is the enumeration with the entry at
+# `k` skipped, and the four conjuncts of `Card_of` are the four lemmas above. The statement is
+# unchanged from the pin it replaces.
 lemma Card_remove:
   prove: all D in power_set(power_set(Z)): all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z):
     Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
     some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1)
-  source: lean:Test.Seq.Card_remove
+  proof:
+    1. all D in power_set(power_set(Z)): all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z):
+      Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+      some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_intro
+      2. D in power_set(power_set(Z)) by intro
+      3. all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z):
+        Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+        some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_intro
+        4. ys in Seq (Set Int) by intro
+        5. all n in Z: all k in Z: all xx in power_set(Z):
+          Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+          some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_intro
+          6. n in Z by intro
+          7. all k in Z: all xx in power_set(Z):
+            Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+            some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_intro
+            8. k in Z by intro
+            9. all xx in power_set(Z):
+              Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+              some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_intro
+              10. xx in power_set(Z) by intro
+              11. Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx =>
+                some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by imply_intro
+                12. Card_of(D, ys, n) by suppose
+                13. k in Range(n) => nth(ys, k) = xx =>
+                  some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by imply_intro
+                  14. k in Range(n) by suppose
+                  15. nth(ys, k) = xx =>
+                    some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by imply_intro
+                    16. nth(ys, k) = xx by suppose
+                    17. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(14)
+                    18. (0 < k || 0 = k) && k < n by and_elim_r(17)
+                    19. 0 < k || 0 = k by and_elim_l(18)
+                    20. k < n by and_elim_r(18)
+                    21. 0 < n by ring(19, 20)
+                    22. Removed(ys, n, k) in Seq (Set Int) by z_in
+                    23. length(Removed(ys, n, k)) = n - 1 by Removed_length(ys = ys, n = n, d = k, 21)
+                    24. all j in Range(n - 1): nth(Removed(ys, n, k), j) in {C in D: !(C = xx)} by all_intro
+                      25. j in Range(n - 1) by intro
+                      26. nth(Removed(ys, n, k), j) in D by Removed_in(D = D, ys = ys, n = n, d = k, j = j, 12, 14, 25)
+                      27. !(nth(Removed(ys, n, k), j) = xx) by Removed_ne(D = D, ys = ys, n = n, d = k, j = j, xx = xx, 12, 14, 16, 25)
+                      28. nth(Removed(ys, n, k), j) in {C in D: !(C = xx)} by comprehend_in(26, 27)
+                      end
+                    29. all x in {C in D: !(C = xx)}: some j in Range(n - 1): nth(Removed(ys, n, k), j) = x by all_intro
+                      30. x in {C in D: !(C = xx)} by intro
+                      31. x in D && !(x = xx) by comprehend_out(30)
+                      32. x in D by and_elim_l(31)
+                      33. !(x = xx) by and_elim_r(31)
+                      34. some j in Range(n - 1): nth(Removed(ys, n, k), j) = x by Removed_covers(D = D, ys = ys, n = n, d = k, xx = xx, x = x, 12, 14, 16, 32, 33)
+                      end
+                    35. all j in Range(n - 1): all l in Range(n - 1): nth(Removed(ys, n, k), j) = nth(Removed(ys, n, k), l) => j = l by all_intro
+                      36. j in Range(n - 1) by intro
+                      37. all l in Range(n - 1): nth(Removed(ys, n, k), j) = nth(Removed(ys, n, k), l) => j = l by all_intro
+                        38. l in Range(n - 1) by intro
+                        39. nth(Removed(ys, n, k), j) = nth(Removed(ys, n, k), l) => j = l by imply_intro
+                          40. nth(Removed(ys, n, k), j) = nth(Removed(ys, n, k), l) by suppose
+                          41. j = l by Removed_distinct(D = D, ys = ys, n = n, d = k, j = j, l = l, 12, 14, 36, 38, 40)
+                          end
+                        end
+                      end
+                    42. length(Removed(ys, n, k)) = n - 1 && (all j in Range(n - 1): nth(Removed(ys, n, k), j) in {C in D: !(C = xx)}) by and_intro(23, 24)
+                    43. (length(Removed(ys, n, k)) = n - 1 && (all j in Range(n - 1): nth(Removed(ys, n, k), j) in {C in D: !(C = xx)})) && (all x in {C in D: !(C = xx)}: some j in Range(n - 1): nth(Removed(ys, n, k), j) = x) by and_intro(42, 29)
+                    44. ((length(Removed(ys, n, k)) = n - 1 && (all j in Range(n - 1): nth(Removed(ys, n, k), j) in {C in D: !(C = xx)})) && (all x in {C in D: !(C = xx)}: some j in Range(n - 1): nth(Removed(ys, n, k), j) = x)) && (all j in Range(n - 1): all l in Range(n - 1): nth(Removed(ys, n, k), j) = nth(Removed(ys, n, k), l) => j = l) by and_intro(43, 35)
+                    45. some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by some_intro(22, 44) [Removed(ys, n, k)]
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
 
 lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : Set Int):
   given 1: Card_of(D, ys, n)

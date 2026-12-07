@@ -9,6 +9,35 @@ def Class(a : Int, n : Int) = {b in Z: Congruent(a, b, n)}
 
 def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
 
+# An index below `n - 1` is below `n`, and the one after it is still below `n`: the two steps a skip
+# takes when it reads a sequence's entries past the index it drops.
+lemma Range_weaken(a : Int, n : Int):
+  given 1: a in Range(n - 1)
+  prove: a in Range(n)
+  proof:
+    2. a in Z && ((0 < a || 0 = a) && a < n - 1) by comprehend_out(1)
+    3. a in Z by and_elim_l(2)
+    4. (0 < a || 0 = a) && a < n - 1 by and_elim_r(2)
+    5. 0 < a || 0 = a by and_elim_l(4)
+    6. a < n - 1 by and_elim_r(4)
+    7. a < n by ring(6)
+    8. (0 < a || 0 = a) && a < n by and_intro(5, 7)
+    9. a in Range(n) by comprehend_in(3, 8)
+
+lemma Range_shift(a : Int, n : Int):
+  given 1: a in Range(n - 1)
+  prove: a + 1 in Range(n)
+  proof:
+    2. a in Z && ((0 < a || 0 = a) && a < n - 1) by comprehend_out(1)
+    3. (0 < a || 0 = a) && a < n - 1 by and_elim_r(2)
+    4. 0 < a || 0 = a by and_elim_l(3)
+    5. a < n - 1 by and_elim_r(3)
+    6. 0 < a + 1 || 0 = a + 1 by ring(4)
+    7. a + 1 < n by ring(5)
+    8. a + 1 in Z by z_in
+    9. (0 < a + 1 || 0 = a + 1) && a + 1 < n by and_intro(6, 7)
+    10. a + 1 in Range(n) by comprehend_in(8, 9)
+
 lemma Congruent_refl(a : Int, n : Int):
   prove: Congruent(a, a, n)
   proof:

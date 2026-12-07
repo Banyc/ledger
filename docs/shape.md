@@ -605,7 +605,7 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 There is no `card` term, no new sort, and no axiom.
 
 The counting laws are the pin's, `Card_of_unique`, `Card_append`, `Card_partition`,
-`Card_subsets` and `Card_remove`, together with `Image_length`/`Image_nth` for the image
+`Card_subsets` and `Pigeonhole`, together with `Image_length`/`Image_nth` for the image
 enumeration `Card_bijection` and `Coset_order` rest on. Each is stated over `List (Set Int)`, `Set`
 and `Ledger.nth` alone: two enumerations of one set have one count, two
 disjoint enumerated sets enumerate by the concatenation of their enumerations, and a set of `q`
@@ -616,8 +616,12 @@ is the pin's over `List`. `Card_eq` reads the two counts of `Card` without namin
 `n`, and `Length_nonneg_set` is `length(xs) >= 0` over `Seq (Set Int)`, proved in the file from the
 rule at that element sort. `Card_subsets` is the count of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
-enumerates it from `B`'s own finite set. `Card_remove` drops one entry: an enumeration of `D` read
-at an index that reads `x` enumerates `D` without `x` at that index skipped, and its count is `n - 1`.
+enumerates it from `B`'s own finite set. `Card_remove` drops one entry, and it is a ledger proof:
+`Removed(ys, n, k) = of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))` reads `ys` at every
+index below `n` except `k`, and the four conjuncts of `Card_of` are the four lemmas `Removed_length`,
+`Removed_in`, `Removed_covers` and `Removed_distinct`. The three-way split its bijection needs is
+`Lt_trichotomy`, and the two integrality steps are `Lt_succ` and `Nonneg_pred`, because a
+two-variable difference is `ring`'s over the rationals and `arith` reads one variable at a time.
 None names a group, a subgroup, a coset, an operation, an identity, a divisor or an order: each is
 `List` recursion over `Ledger.nth`, and they are the structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
 `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets` as the
