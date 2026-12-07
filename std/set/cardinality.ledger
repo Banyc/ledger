@@ -4,6 +4,7 @@
 # is a sequence of is the caller's, because a ledger definition is one sort: `Card(Seq Int, A, n)` for
 # a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets.
 
+use crate::algebra::ring_basic::Eq_symm;
 use crate::int::gcd::Divides;
 use crate::int::modular::Congruent;
 use crate::int::modular::Class;
@@ -17,13 +18,17 @@ use crate::int::modular::Range_add_right;
 use crate::int::modular::Range_classes_distinct;
 use crate::int::modular::Range_shift;
 use crate::int::modular::Range_weaken;
+use crate::int::order::Lt_add_one_eq;
 use crate::int::order::Lt_or_not;
 use crate::int::order::Lt_succ;
 use crate::int::order::Nonneg_pred;
 use crate::int::order::Lt_trichotomy;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
+use crate::int::order::Nonneg_one_lt;
+use crate::int::order::Sub_one;
 use crate::seq::Append_index;
+use crate::seq::Distinct;
 
 def Card_of(A, xs, n : Int) =
   length(xs) = n &&
@@ -204,17 +209,56 @@ lemma Card_classes(n : Int):
     6. Class_seq(n) in Seq (Set Int) by z_in
     7. some xs in Seq (Set Int): Card_of(Classes(n), xs, n) by some_intro(6, 5) [Class_seq(n)]
 
-# Counting the pieces counts the whole. Two enumerations of one set have one length, and a set carved
-# into `q` disjoint blocks of `m` members each has `m * q` members: the first compares two enumerations
-# index by index, and the second counts the blocks, so each is the pin's theorem of the same name,
-# stated and proved there over `List`, `Set` and `Ledger.nth`. A concatenation is the case the library
-# proves: `Append_index` splits its index and `append_length` counts it, so no pin, no group and no
-# operation enters the three statements.
+# Counting the pieces counts the whole. Two enumerations of one set have one length: each is a
+# repeat-free listing of the set, so `Distinct_bound` bounds one by the other's count both ways and the
+# two counts agree. A set carved into `q` disjoint blocks of `m` members each has `m * q` members, and
+# that one is still the pin: it counts the blocks, where the pin's theorem of the same name over
+# `List`, `Set` and `Ledger.nth` counts an index. A concatenation is the case the library proves:
+# `Append_index` splits its index and `append_length` counts it, so no pin, no group and no operation
+# enters the statements.
 
 lemma Card_of_unique:
   prove: all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int):
     all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w
-  source: lean:Test.Seq.Card_of_unique
+  proof:
+    1. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_intro
+      2. D in power_set(power_set(Z)) by intro
+      3. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_intro
+        4. xs in Seq (Set Int) by intro
+        5. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_intro
+          6. ys in Seq (Set Int) by intro
+          7. all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_intro
+            8. n in Z by intro
+            9. all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by all_intro
+              10. w in Z by intro
+              11. Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by imply_intro
+                12. Card_of(D, xs, n) by suppose
+                13. Card_of(D, ys, w) => n = w by imply_intro
+                  14. Card_of(D, ys, w) by suppose
+                  15. length(xs) = n by Card_length(A = D, xs = xs, n = n, 12)
+                  16. length(ys) = w by Card_length(A = D, xs = ys, n = w, 14)
+                  17. Distinct(xs) by Distinct_of_Card_of(D = D, xs = xs, n = n, 12)
+                  18. all k in Range(length(xs)): nth(xs, k) in D by all_intro
+                    19. k in Range(length(xs)) by intro
+                    20. nth(xs, k) in D by Card_in_length(D = D, xs = xs, n = n, k = k, 12, 19)
+                    end
+                  21. length(xs) < w + 1 by Distinct_bound(D = D, ws = xs, ys = ys, n = w, 17, 18, 14)
+                  22. n < w + 1 by eq_subst(15, 21)
+                  23. Distinct(ys) by Distinct_of_Card_of(D = D, xs = ys, n = w, 14)
+                  24. all k in Range(length(ys)): nth(ys, k) in D by all_intro
+                    25. k in Range(length(ys)) by intro
+                    26. nth(ys, k) in D by Card_in_length(D = D, xs = ys, n = w, k = k, 14, 25)
+                    end
+                  27. length(ys) < n + 1 by Distinct_bound(D = D, ws = ys, ys = xs, n = n, 23, 24, 12)
+                  28. w < n + 1 by eq_subst(16, 27)
+                  29. n = w by Lt_add_one_eq(a = n, b = w, 22, 28)
+                end
+              end
+            end
+          end
+        end
+      end
+    end
 
 # An index of a concatenation picks its entry by one of the two append rules; the range the two
 # rules guard is the two parts' own ranges, so a caller reads an index of the sum as an index of the
@@ -858,7 +902,75 @@ lemma Pigeonhole:
     all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 =>
     (all k in Range(n + 1): nth(ys, k) in A) =>
     some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0)
-  source: lean:Test.Seq.Pigeonhole
+  proof:
+    1. all A in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_intro
+      2. A in power_set(power_set(Z)) by intro
+      3. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_intro
+        4. xs in Seq (Set Int) by intro
+        5. all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_intro
+          6. ys in Seq (Set Int) by intro
+          7. all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_intro
+            8. n in Z by intro
+            9. Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by imply_intro
+              10. Card_of(A, xs, n) by suppose
+              11. length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by imply_intro
+                12. length(ys) = n + 1 by suppose
+                13. (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by imply_intro
+                  14. all k in Range(n + 1): nth(ys, k) in A by suppose
+                  15. !!(some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0)) by not_intro
+                    16. !(some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0)) by suppose
+                    17. all k in Range(length(ys)): all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+                      18. k in Range(length(ys)) by intro
+                      19. all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+                        20. j in Range(length(ys)) by intro
+                        21. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+                          22. nth(ys, k) = nth(ys, j) by suppose
+                          23. k in Range(n + 1) by eq_subst(12, 18)
+                          24. j in Range(n + 1) by eq_subst(12, 20)
+                          25. k < j || j < k || k = j by Lt_trichotomy(a = k, b = j)
+                          26. k = j by or_elim(25)
+                            27. k < j || j < k by suppose(25)
+                            28. k = j by or_elim(27)
+                              29. k < j by suppose(27)
+                              30. k < j && nth(ys, k) = nth(ys, j) by and_intro(29, 22)
+                              31. some y0 in Range(n + 1): k < y0 && nth(ys, k) = nth(ys, y0) by some_intro(24, 30) [j]
+                              32. some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by some_intro(23, 31) [k]
+                              33. false by not_elim(32, 16)
+                              34. k = j by ex_falso(33)
+                              end
+                              35. j < k by suppose(27)
+                              36. nth(ys, k) in power_set(Z) by z_in
+                              37. nth(ys, j) = nth(ys, k) by Eq_symm(A = power_set(Z), a = nth(ys, k), b = nth(ys, j), 36, 22)
+                              38. j < k && nth(ys, j) = nth(ys, k) by and_intro(35, 37)
+                              39. some y0 in Range(n + 1): j < y0 && nth(ys, j) = nth(ys, y0) by some_intro(23, 38) [k]
+                              40. some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by some_intro(24, 39) [j]
+                              41. false by not_elim(40, 16)
+                              42. k = j by ex_falso(41)
+                              end
+                            end
+                            43. k = j by suppose(25)
+                            end
+                          end
+                        end
+                      end
+                    44. Distinct(ys) by hypothesis(17)
+                    45. all k in Range(length(ys)): nth(ys, k) in A by all_intro
+                      46. k in Range(length(ys)) by intro
+                      47. k in Range(n + 1) by eq_subst(12, 46)
+                      48. nth(ys, k) in A by all_elim(14, 47) [k]
+                      end
+                    49. length(ys) < n + 1 by Distinct_bound(D = A, ws = ys, ys = xs, n = n, 44, 45, 10)
+                    50. n + 1 < n + 1 by eq_subst(12, 49)
+                    51. false by arith(50)
+                    end
+                  52. some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by classical(15)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
 
 # A sequence of sets has a non-negative length. `length` reduces on `nil` and `cons`, so the law is
 # `List` recursion over `Seq (Set Int)`, whose element sort is what the induction's step ranges over.
@@ -1003,3 +1115,272 @@ lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : S
     15. k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(1, 14)
     16. nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(2, 15)
     17. some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(3, 16)
+
+
+# The laws a count reads of `Distinct`: the head a `cons` writes, the tail it leaves, and the
+# enumeration `Card_of` already counts distinct. Each is at the sets-and-sequences sort the counting
+# lemmas are at, because `nth` is the only term a repeat is written with at that sort.
+lemma Length_in_Nonneg(ws : Seq (Set Int)):
+  prove: length(ws) in Nonneg
+  proof:
+    1. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
+    2. ws in Seq (Set Int) by z_in
+    3. 0 < length(ws) || 0 = length(ws) by all_elim(1, 2) [ws]
+    4. length(ws) in Z by z_in
+    5. length(ws) in Nonneg by comprehend_in(4, 3)
+
+lemma Range_cons_zero(xx : Set Int, ws : Seq (Set Int)):
+  prove: 0 in Range(length(cons(xx, ws)))
+  proof:
+    1. length(ws) in Nonneg by Length_in_Nonneg(ws = ws)
+    2. 0 < 1 + length(ws) by Nonneg_one_lt(x = length(ws), 1)
+    3. 0 < length(cons(xx, ws)) by hypothesis(2)
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Range(length(cons(xx, ws))) by Range_in(s = 0, b = length(cons(xx, ws)), 5, 3)
+
+lemma Range_cons_succ(xx : Set Int, ws : Seq (Set Int), k : Int):
+  given 1: k in Range(length(ws))
+  prove: k + 1 in Range(length(cons(xx, ws)))
+  proof:
+    2. 0 < 1 by arith
+    3. 0 < 1 || 0 = 1 by or_intro_l(2)
+    4. 1 + k in Range(1 + length(ws)) by Range_add_right(a = k, m = 1, n = length(ws), 1, 3)
+    5. 1 + k = k + 1 by ring
+    6. k + 1 in Range(length(cons(xx, ws))) by eq_subst(5, 4)
+
+lemma Card_pos(D : Set Set Int, ys : Seq (Set Int), n : Int):
+  given 1: Card_of(D, ys, n)
+  prove: 0 < n + 1
+  proof:
+    2. length(ys) = n by Card_length(A = D, xs = ys, n = n, 1)
+    3. length(ys) in Nonneg by Length_in_Nonneg(ws = ys)
+    4. length(ys) in Z && (0 < length(ys) || 0 = length(ys)) by comprehend_out(3)
+    5. 0 < length(ys) || 0 = length(ys) by and_elim_r(4)
+    6. 0 < n || 0 = n by eq_subst(2, 5)
+    7. 0 < n + 1 by or_elim(6)
+      8. 0 < n by suppose(6)
+      9. 0 < n + 1 by arith(8)
+      end
+      10. 0 = n by suppose(6)
+      11. 0 < n + 1 by arith(10)
+      end
+
+lemma Distinct_cons_head(xx : Set Int, xs : Seq (Set Int)):
+  given 1: Distinct(cons(xx, xs))
+  prove: all k in Range(length(xs)): !(nth(xs, k) = xx)
+  proof:
+    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
+    3. all k in Range(length(xs)): !(nth(xs, k) = xx) by all_intro
+      4. k in Range(length(xs)) by intro
+      5. !(nth(xs, k) = xx) by not_intro
+        6. nth(xs, k) = xx by suppose
+        7. k in Z && ((0 < k || 0 = k) && k < length(xs)) by comprehend_out(4)
+        8. (0 < k || 0 = k) && k < length(xs) by and_elim_r(7)
+        9. 0 < k || 0 = k by and_elim_l(8)
+        10. k + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = k, 4)
+        11. 0 in Range(length(cons(xx, xs))) by Range_cons_zero(xx = xx, ws = xs)
+        12. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(4)
+        13. nth(cons(xx, xs), k + 1) = xx by eq_subst(12, 6)
+        14. nth(cons(xx, xs), 0) = xx by eq_refl
+        15. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) by eq_subst(14, 13)
+        16. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j) => k + 1 = j by all_elim(2, 10) [k + 1]
+        17. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) => k + 1 = 0 by all_elim(16, 11) [0]
+        18. k + 1 = 0 by modus_ponens(15, 17)
+        19. false by arith(9, 18)
+        end
+      end
+
+lemma Distinct_cons_tail(xx : Set Int, xs : Seq (Set Int)):
+  given 1: Distinct(cons(xx, xs))
+  prove: Distinct(xs)
+  proof:
+    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
+    3. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+      4. k in Range(length(xs)) by intro
+      5. all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+        6. j in Range(length(xs)) by intro
+        7. nth(xs, k) = nth(xs, j) => k = j by imply_intro
+          8. nth(xs, k) = nth(xs, j) by suppose
+          9. k + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = k, 4)
+          10. j + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = j, 6)
+          11. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(4)
+          12. nth(cons(xx, xs), j + 1) = nth(xs, j) by nth_cons_succ(6)
+          13. nth(cons(xx, xs), k + 1) = nth(xs, j) by eq_subst(8, 11)
+          14. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) by eq_subst(12, 13)
+          15. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j) => k + 1 = j by all_elim(2, 9) [k + 1]
+          16. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) => k + 1 = j + 1 by all_elim(15, 10) [j + 1]
+          17. k + 1 = j + 1 by modus_ponens(14, 16)
+          18. k = j by ring(17)
+          end
+        end
+      end
+    19. Distinct(xs) by hypothesis(3)
+
+lemma Distinct_of_Card_of(D : Set Set Int, xs : Seq (Set Int), n : Int):
+  given 1: Card_of(D, xs, n)
+  prove: Distinct(xs)
+  proof:
+    2. length(xs) = n by Card_length(A = D, xs = xs, n = n, 1)
+    3. length(xs) = n && (all k in Range(n): nth(xs, k) in D) && (all x in D: some k in Range(n): nth(xs, k) = x) && (all k in Range(n): all j in Range(n): nth(xs, k) = nth(xs, j) => k = j) by hypothesis(1)
+    4. all k in Range(n): all j in Range(n): nth(xs, k) = nth(xs, j) => k = j by and_elim_r(3)
+    5. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+      6. k in Range(length(xs)) by intro
+      7. k in Range(n) by eq_subst(2, 6)
+      8. all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+        9. j in Range(length(xs)) by intro
+        10. j in Range(n) by eq_subst(2, 9)
+        11. nth(xs, k) = nth(xs, j) => k = j by imply_intro
+          12. nth(xs, k) = nth(xs, j) by suppose
+          13. all j in Range(n): nth(xs, k) = nth(xs, j) => k = j by all_elim(4, 7) [k]
+          14. nth(xs, k) = nth(xs, j) => k = j by all_elim(13, 10) [j]
+          15. k = j by modus_ponens(12, 14)
+          end
+        end
+      end
+    16. Distinct(xs) by hypothesis(5)
+
+lemma Card_in_length(D : Set Set Int, xs : Seq (Set Int), n : Int, k : Int):
+  given 1: Card_of(D, xs, n)
+  given 2: k in Range(length(xs))
+  prove: nth(xs, k) in D
+  proof:
+    3. length(xs) = n by Card_length(A = D, xs = xs, n = n, 1)
+    4. k in Range(n) by eq_subst(3, 2)
+    5. nth(xs, k) in D by Card_in(A = D, xs = xs, n = n, k = k, 1, 4)
+
+# The bound: a repeat-free sequence whose entries lie in a counted set is shorter than one more than
+# the count. Each step drops the head's entry from the enumeration, which is `Card_remove_at`'s one
+# fewer count, and reads itself at the tail, so the set, the enumeration and the length are bound
+# inside the predicate: `arith` decides a constraint on integers and not on a term naming a `Seq`, so
+# the length a step compares is a variable the `Range` beside it is written at.
+lemma Distinct_bound(D : Set Set Int, ws : Seq (Set Int), ys : Seq (Set Int), n : Int):
+  given 1: Distinct(ws)
+  given 2: all k in Range(length(ws)): nth(ws, k) in D
+  given 3: Card_of(D, ys, n)
+  prove: length(ws) < n + 1
+  proof:
+    4. all u in Z: u = length(nil) => Distinct(nil) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(nil, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by all_intro
+      5. u in Z by intro
+      6. u = length(nil) => Distinct(nil) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(nil, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by imply_intro
+        7. u = length(nil) by suppose
+        8. Distinct(nil) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(nil, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by imply_intro
+          9. Distinct(nil) by suppose
+          10. all E in power_set(power_set(Z)): (all k in Range(u): nth(nil, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+            11. E in power_set(power_set(Z)) by intro
+            12. (all k in Range(u): nth(nil, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by imply_intro
+              13. all k in Range(u): nth(nil, k) in E by suppose
+              14. all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+                15. zs in Seq (Set Int) by intro
+                16. all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+                  17. m in Z by intro
+                  18. Card_of(E, zs, m) => u < m + 1 by imply_intro
+                    19. Card_of(E, zs, m) by suppose
+                    20. 0 < m + 1 by Card_pos(D = E, ys = zs, n = m, 19)
+                    21. u = 0 by hypothesis(7)
+                    22. u < m + 1 by eq_subst(21, 20)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    23. all xx in power_set(Z): all xq in Seq (Set Int): (all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) => (all u in Z: u = length(cons(xx, xq)) => Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) by all_intro
+      24. xx in power_set(Z) by intro
+      25. all xq in Seq (Set Int): (all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) => (all u in Z: u = length(cons(xx, xq)) => Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) by all_intro
+        26. xq in Seq (Set Int) by intro
+        27. (all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) => (all u in Z: u = length(cons(xx, xq)) => Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1)) by imply_intro
+          28. all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by suppose
+          29. all u in Z: u = length(cons(xx, xq)) => Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by all_intro
+            30. u in Z by intro
+            31. u = length(cons(xx, xq)) => Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by imply_intro
+              32. u = length(cons(xx, xq)) by suppose
+              33. Distinct(cons(xx, xq)) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by imply_intro
+                34. Distinct(cons(xx, xq)) by suppose
+                35. all E in power_set(power_set(Z)): (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+                  36. E in power_set(power_set(Z)) by intro
+                  37. (all k in Range(u): nth(cons(xx, xq), k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by imply_intro
+                    38. all k in Range(u): nth(cons(xx, xq), k) in E by suppose
+                    39. all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+                      40. zs in Seq (Set Int) by intro
+                      41. all m in Z: Card_of(E, zs, m) => u < m + 1 by all_intro
+                        42. m in Z by intro
+                        43. Card_of(E, zs, m) => u < m + 1 by imply_intro
+                          44. Card_of(E, zs, m) by suppose
+                          45. length(xq) in Nonneg by Length_in_Nonneg(ws = xq)
+                          46. 0 < 1 + length(xq) by Nonneg_one_lt(x = length(xq), 45)
+                          47. 0 < u by eq_subst(32, 46)
+                          48. 0 = 0 by eq_refl
+                          49. 0 < 0 || 0 = 0 by or_intro_r(48)
+                          50. 0 in Range(u) by Range_in(s = 0, b = u, 49, 47)
+                          51. nth(cons(xx, xq), 0) in E by all_elim(38, 50) [0]
+                          52. nth(cons(xx, xq), 0) = xx by eq_refl
+                          53. xx in E by eq_subst(52, 51)
+                          54. Distinct(xq) by Distinct_cons_tail(xx = xx, xs = xq, 34)
+                          55. u - 1 = length(xq) by Sub_one(l = u, d = length(xq), 32)
+                          56. all k in Range(length(xq)): !(nth(xq, k) = xx) by Distinct_cons_head(xx = xx, xs = xq, 34)
+                          57. all k in Range(u - 1): nth(xq, k) in {C in E: !(C = xx)} by all_intro
+                            58. k in Range(u - 1) by intro
+                            59. k in Range(length(xq)) by eq_subst(55, 58)
+                            60. k + 1 in Range(length(cons(xx, xq))) by Range_cons_succ(xx = xx, ws = xq, k = k, 59)
+                            61. k + 1 in Range(u) by eq_subst(32, 60)
+                            62. nth(cons(xx, xq), k + 1) in E by all_elim(38, 61) [k + 1]
+                            63. nth(cons(xx, xq), k + 1) = nth(xq, k) by nth_cons_succ(59)
+                            64. nth(xq, k) in E by eq_subst(63, 62)
+                            65. !(nth(xq, k) = xx) by all_elim(56, 59) [k]
+                            66. nth(xq, k) in {C in E: !(C = xx)} by comprehend_in(64, 65)
+                            end
+                          67. {C in E: !(C = xx)} in power_set(power_set(Z)) by z_in
+                          68. some k in Range(m): nth(zs, k) = xx by Card_covers(A = E, xs = zs, n = m, x = xx, 44, 53)
+                          69. u < m + 1 by some_elim(68)
+                            70. k in Range(m) && nth(zs, k) = xx by witness(68)
+                            71. k in Range(m) by and_elim_l(70)
+                            72. nth(zs, k) = xx by and_elim_r(70)
+                            73. some xs in Seq (Set Int): Card_of({C in E: !(C = xx)}, xs, m - 1) by Card_remove_at(D = E, ys = zs, n = m, k = k, xx = xx, 44, 71, 72)
+                            74. u < m + 1 by some_elim(73)
+                              75. xs in Seq (Set Int) && Card_of({C in E: !(C = xx)}, xs, m - 1) by witness(73)
+                              76. xs in Seq (Set Int) by and_elim_l(75)
+                              77. Card_of({C in E: !(C = xx)}, xs, m - 1) by and_elim_r(75)
+                              78. all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by hypothesis(28)
+                              79. u - 1 in Z by z_in
+                              80. u - 1 = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u - 1): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => (u - 1) < m + 1) by all_elim(78, 79) [u - 1]
+                              81. Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u - 1): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => (u - 1) < m + 1) by modus_ponens(55, 80)
+                              82. all E in power_set(power_set(Z)): (all k in Range(u - 1): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => (u - 1) < m + 1 by modus_ponens(54, 81)
+                              83. (all k in Range(u - 1): nth(xq, k) in {C in E: !(C = xx)}) => all zs in Seq (Set Int): all m in Z: Card_of({C in E: !(C = xx)}, zs, m) => (u - 1) < m + 1 by all_elim(82, 67) [{C in E: !(C = xx)}]
+                              84. all zs in Seq (Set Int): all m in Z: Card_of({C in E: !(C = xx)}, zs, m) => (u - 1) < m + 1 by modus_ponens(57, 83)
+                              85. all m in Z: Card_of({C in E: !(C = xx)}, xs, m) => (u - 1) < m + 1 by all_elim(84, 76) [xs]
+                              86. m - 1 in Z by z_in
+                              87. Card_of({C in E: !(C = xx)}, xs, m - 1) => (u - 1) < (m - 1) + 1 by all_elim(85, 86) [m - 1]
+                              88. (u - 1) < (m - 1) + 1 by modus_ponens(77, 87)
+                              89. u < m + 1 by ring(88)
+                              end
+                            end
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    90. all xq in Seq (Set Int): all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by seq_induction(4, 23, P = all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1))
+    91. ws in Seq (Set Int) by z_in
+    92. all u in Z: u = length(ws) => Distinct(ws) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by all_elim(90, 91) [ws]
+    93. length(ws) in Z by z_in
+    94. length(ws) = length(ws) => Distinct(ws) => (all E in power_set(power_set(Z)): (all k in Range(length(ws)): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => length(ws) < m + 1) by all_elim(92, 93) [length(ws)]
+    95. length(ws) = length(ws) by eq_refl
+    96. Distinct(ws) => (all E in power_set(power_set(Z)): (all k in Range(length(ws)): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => length(ws) < m + 1) by modus_ponens(95, 94)
+    97. all E in power_set(power_set(Z)): (all k in Range(length(ws)): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => length(ws) < m + 1 by modus_ponens(1, 96)
+    98. D in power_set(power_set(Z)) by z_in
+    99. (all k in Range(length(ws)): nth(ws, k) in D) => all zs in Seq (Set Int): all m in Z: Card_of(D, zs, m) => length(ws) < m + 1 by all_elim(97, 98) [D]
+    100. all zs in Seq (Set Int): all m in Z: Card_of(D, zs, m) => length(ws) < m + 1 by modus_ponens(2, 99)
+    101. ys in Seq (Set Int) by z_in
+    102. all m in Z: Card_of(D, ys, m) => length(ws) < m + 1 by all_elim(100, 101) [ys]
+    103. n in Z by z_in
+    104. Card_of(D, ys, n) => length(ws) < n + 1 by all_elim(102, 103) [n]
+    105. length(ws) < n + 1 by modus_ponens(3, 104)
