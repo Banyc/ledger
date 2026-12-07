@@ -96,7 +96,7 @@ The 12 pins:
 | `std/set/image.ledger:23` `Image_length` | `Image` is a `symbol`, so the length of `image(...)` is stated and not derived; an image former, or a `def` over one, is what retires it (§2.1) |
 | `std/set/image.ledger:32` `Image_nth` | the same at the entry: no term reads `Image`'s body, and the entry is a witness no primitive names (§2.1) |
 | `std/set/cardinality.ledger:206` `Card_of_unique` | needs `n <= w` from an injection `Range(n) -> Range(w)`: a relation is a term and the library counts along one (`Card_bijection`, `std/set/image.ledger:266`), so the gap is the bound itself — no `std/` lemma relates two `Range` sizes, and the bound over an enumerated set is `Pigeonhole`, itself pinned |
-| `std/set/cardinality.ledger:211` `Card_append` | `seq_induction`'s predicate may name no enclosing variable — `predicate_hole` at arity one refuses a `P` with two free variables — so `all D: all C: all xs:` cannot be induced over; and `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` holds (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
+| `std/set/cardinality.ledger:211` `Card_append` | `seq_induction`'s predicate fixes `D` and `C` only since the hole was widened (§2.4), so what remains is the count: `length(append(xs, ys)) = length(xs) + length(ys)` is no lemma `std/` held (`std/seq/mod.ledger` states `Length_nil` and `Length_cons`) |
 | `std/set/cardinality.ledger:222` `Card_partition` | the same hole, and the blocks' enumeration of §2.3 |
 | `std/set/cardinality.ledger:237` `Card_subsets` | needs an entry read off `power_set`'s ordering, which is no term even with `of_fn`: the members of `B` are a subset of `power_set(A)`'s `2^n`, and a subsequence of an enumeration needs a conditional entry, which no term has (§2.4) |
 | `std/set/cardinality.ledger:298` `Pigeonhole` | needs "repeat-free" as a statement, and no ledger declaration is a distinctness predicate; the bound it would give is its own conclusion |
@@ -169,13 +169,13 @@ something else. Its entry law is what a proof reads, and it is guarded by the sa
 
 Ledger has the structural rule, `seq_induction`, and it is generic in the element
 sort: the conclusion names `Seq T`, the step's `a` ranges over `T`'s own set
-constant, and the sort table is read, not repeated. What it does not give is a
-predicate over more than one name: `predicate_hole` (`crates/kernel/src/subst.rs`)
-takes the predicate's arity as one, so `all D: all C: all xs:` is refused before
-the induction starts. `Length_nonneg_set` (`std/set/cardinality.ledger:308`) is
-that rule's ledger proof at `Seq (Set Int)`, whose step's `a` ranges over
-`power_set(Z)`; the six above each need a lemma or a term §2.2 names, and two of
-them need the hole widened as well.
+constant, and the sort table is read, not repeated. An arity-one argument names
+more than one free variable, and the hole is the one the enclosing scope does not
+bind (`predicate_hole`, `crates/kernel/src/subst.rs`), so `all D: all C: all xs:` is
+induced over at `xs` with `D` and `C` fixed. `Length_nonneg_set`
+(`std/set/cardinality.ledger:308`) is that rule's ledger proof at `Seq (Set Int)`,
+whose step's `a` ranges over `power_set(Z)`; the six above each need a lemma or a
+term §2.2 names.
 
 ### 2.5 Dogfooding gap (1) — `Perm` is a ledger definition, `Perm_sign` is not
 
@@ -261,8 +261,9 @@ itself, not theorems; `Min` and `Max` are abbreviations with no laws at all.
    factorisation in ledger, and `Exponent_formula` behind that. 3 pins and one
    `from:` name.
 4. **`length(append(xs, ys)) = length(xs) + length(ys)`** would take `Card_append`
-   one step further and no more: the induction's predicate still names two
-   parameters, so the hole in §2.4 is the wall.
+   one step further and no more: the count law is a lemma now, and the induction's
+   predicate fixes every name but the hole, so what `Card_append` still needs is
+   the entry an appended sequence reads at a variable index.
 
 The pins stand at 12. Steps 1 and 4 take them to 9, and the remaining Lean surface
 is one definition layer (`Image`, `Min`, `Max`, `Perm_sign`), the six counting laws

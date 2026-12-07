@@ -33,3 +33,22 @@ lemma A_sequence_is_in_its_own_set:
   prove: cons(1, nil) in Seq Int
   proof:
     1. cons(1, nil) in Seq Int by z_in
+
+# A schema argument may name a variable the enclosing lemma binds: `ys` is fixed at the base case, the
+# step and the goal, and the induction is over `xs` alone. Without that, an induction is stated only
+# where every name but the hole is bound inside the argument.
+lemma A_fixed_name_survives_the_induction(ys : Seq Int):
+  prove: all xs in Seq Int: append(xs, ys) = append(xs, ys)
+  proof:
+    1. append(nil, ys) = append(nil, ys) by eq_refl
+    2. all a in Z: all xs in Seq Int: (append(xs, ys) = append(xs, ys)) => (append(cons(a, xs), ys) = append(cons(a, xs), ys)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: (append(xs, ys) = append(xs, ys)) => (append(cons(a, xs), ys) = append(cons(a, xs), ys)) by all_intro
+        5. xs in Seq Int by intro
+        6. (append(xs, ys) = append(xs, ys)) => (append(cons(a, xs), ys) = append(cons(a, xs), ys)) by imply_intro
+          7. append(xs, ys) = append(xs, ys) by suppose
+          8. append(cons(a, xs), ys) = append(cons(a, xs), ys) by eq_refl
+          end
+        end
+      end
+    9. all xs in Seq Int: append(xs, ys) = append(xs, ys) by seq_induction(1, 2, P = append(xs, ys) = append(xs, ys))

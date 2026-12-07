@@ -241,7 +241,16 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "induction_predicate",
-            "the argument for P must have exactly one free variable, not 0",
+            "the argument for P must have one free variable, and this one is a statement",
+        ),
+        (
+            "induction_two_holes",
+            "the argument for P must have one free variable the scope does not bind, and this one \
+             has 2: `u`, `v`",
+        ),
+        (
+            "induction_fixed_name_is_the_applied",
+            "the argument for P fixes `n`, and `n` names it",
         ),
         (
             "stray_argument",

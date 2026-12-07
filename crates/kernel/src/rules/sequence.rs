@@ -5,11 +5,12 @@ use ast::{Formula, Term};
 use super::sets::is_set_constant;
 use super::{Facts, same};
 use crate::sort::Sort;
-use crate::subst::{Fresh, predicate_hole, substitute};
+use crate::subst::{Hole, at_site, predicate_hole};
 
-/// `P(t)`, the argument's statement with its one free variable replaced.
-fn instance(body: &Formula, hole: &str, to: &Term) -> Formula {
-    substitute(body, hole, to, &mut Fresh::default())
+/// `P(t)`, the argument's statement at one site: its hole read as `to`, its fixed names as they
+/// stand.
+fn instance(body: &Formula, hole: &Hole, to: &Term) -> Result<Formula, String> {
+    at_site("P", body, hole, to)
 }
 
 /// The refusal for a conclusion that is not `all xs in Seq T: P(xs)`.
@@ -37,13 +38,15 @@ fn element_of(facts: &Facts<'_>, set: &Term) -> Result<Option<Sort>, String> {
 /// constant and `a` over its set constant, which `nil` and `cons` generate in full.
 pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let body = facts.predicate("P")?.clone();
-    let hole = predicate_hole("P", 1, &body)?.ok_or_else(|| {
-        "the argument for P must have one free variable, and this one is a statement".to_owned()
+    let hole = predicate_hole("P", 1, &body, &facts.bound())?.ok_or_else(|| {
+        "the argument for P must have one free variable the scope does not bind, and this one is a \
+         statement"
+            .to_owned()
     })?;
     let nil = facts.reference(0)?.clone();
     same(
         facts,
-        &instance(&body, &hole, &Term::Nil),
+        &instance(&body, &hole, &Term::Nil)?,
         &nil,
         "the `nil` premise",
     )?;
@@ -104,21 +107,21 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     let xs = Term::Var(tail.var.clone());
     same(
         facts,
-        &instance(&body, &hole, &xs),
+        &instance(&body, &hole, &xs)?,
         &assumed.clone(),
         "the step's hypothesis",
     )?;
     let extended = Term::Cons(a.boxed(), xs.boxed());
     same(
         facts,
-        &instance(&body, &hole, &extended),
+        &instance(&body, &hole, &extended)?,
         &built.clone(),
         "the step's conclusion",
     )?;
     let done_var = Term::Var(done.var.clone());
     same(
         facts,
-        &instance(&body, &hole, &done_var),
+        &instance(&body, &hole, &done_var)?,
         &done.body,
         "the conclusion",
     )

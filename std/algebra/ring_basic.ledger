@@ -5,8 +5,10 @@
 # one)` and not `one in A`: with the identity allowed outside the carrier the field proof fails on a
 # model whose products of carrier elements are all zero.
 #
-# `Eq_or_not` is the excluded middle at one equality: `x = zero` has two names, so it is not an
-# instance of `Excluded_middle`, whose predicate argument takes exactly one free variable.
+# `Eq_or_not` is the excluded middle at one equality: `x = zero` names two variables and this
+# lemma binds both, so neither is the hole an arity-one argument leaves, and the case split is
+# written out. A citation whose argument names a name the declaration binds needs the other one to
+# be the hole, so it states one variable.
 use crate::algebra::group::Is_op;
 use crate::algebra::group::Op_total;
 use crate::algebra::group::Op_assoc;

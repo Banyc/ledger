@@ -446,7 +446,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `power_set_in`, `power_set_out` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
-| `seq_induction` | `P`, its one free variable, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort |
+| `seq_induction` | `P`, the hole it fills, the fixed names it leaves, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort; the hole is the one free variable the enclosing scope does not bind, so a name the goal fixes is the same term at every site |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | `nth_cons_zero` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
 | `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
@@ -745,10 +745,18 @@ the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard; the ze
 
 Two parameter kinds. `Param::Value` is a set or integer the caller supplies as a term.
 `Param::Predicate{name, arity}` is a formula the caller supplies. Arity one means the argument has
-exactly one free variable, and that variable is the hole the applied term fills — this is what makes
-induction statable at all, `P` being a meta-level parameter. Arity zero means the argument is the
-statement itself, taken whole, with the target's binders renamed if they would capture one of its
-names — this is what makes the propositional rules statable: `Modus_tollens(P/0, Q/0)` is the form
+one free variable the enclosing scope does not bind, and that variable is the hole the applied term
+fills — this is what makes induction statable at all, `P` being a meta-level parameter. An argument
+that names one such variable and another the scope binds is about the first: `all D: all C: all xs:`
+fixes `D` and `C`, and the induction over `xs` asks for `P = ... D ... C ... xs ...`. An argument
+whose every free variable the scope binds has no such choice to leave, and the sole variable it
+names is its hole; only one variable can be, so two are refused. The hole is one decision for the
+whole argument, taken once from the scope, and every site of the argument reads it as the term
+applied there and every other name as itself — so a fixed name is the same term in the base case,
+the step and the goal, and a site whose term names a fixed name is refused, since one statement
+cannot hold two variables of one name. Arity zero means the argument is the statement itself, taken
+whole, with the target's binders renamed if they would capture one of its names — this is what makes
+the propositional rules statable: `Modus_tollens(P/0, Q/0)` is the form
 `P => Q, !Q ⊢ !P`, cited as `Modus_tollens(P = E(0), Q = S(0))`.
 
 Order is free: a use site may come before the declaration it uses, so a file reads from the claim a

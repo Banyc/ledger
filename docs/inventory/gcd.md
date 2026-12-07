@@ -47,7 +47,8 @@ primitive list do not move.
 - `def Is_gcd(a, b, d) = Divides(d, a) && Divides(d, b) && (all c in Z: Divides(c, a) && Divides(c, b) => Divides(c, d))`.
 - `lemma Combinations_are_nonnegative(a, b)`: `all v in Combinations(a, b): 0 < v || 0 = v`, by
   `all_intro` and two `comprehend_out`s. Written inline rather than as a `P/1` helper: the body
-  carries `a` and `b`, and an arity-one argument takes exactly one free variable.
+  carries `a` and `b`, this lemma binds both, and the hole an arity-one argument leaves is a name
+  the declaration does not bind.
 - `lemma Combinations_have_a_least(a, b)`, `given 1: some k in Z: k in Combinations(a, b)`: eliminate
   the given for an element, then `well_ordering(element, Combinations_are_nonnegative) [Combinations(a, b)]`.
 - `lemma A_remainder_is_a_combination(a, b, d, m, n, q, r)`, `given 1: d = m * a + n * b`,

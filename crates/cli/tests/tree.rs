@@ -243,8 +243,8 @@ fn the_library_declares_no_axiom() {
 }
 
 /// The excluded middle is cited where it was expanded: `expanded` counts the case splits still
-/// written out, a disjunction closed by `classical`. The two-name split is the one the lemma cannot
-/// state, since a one-argument parameter takes exactly one free variable.
+/// written out, a disjunction closed by `classical`. The two-name split is written out because both
+/// its names are the lemma's own, and a hole is a name the declaration does not bind.
 #[test]
 fn a_case_split_cites_the_excluded_middle() {
     for (name, expanded, cited) in [("int/division.ledger", 0, 2), ("int/gcd.ledger", 1, 3)] {

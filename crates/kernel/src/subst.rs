@@ -400,7 +400,11 @@ pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) ->
 /// What one parameter is replaced by: a term for a value parameter, a body for a predicate one.
 pub enum Instantiation {
     Value(Term),
-    Predicate { arity: usize, body: Formula },
+    Predicate {
+        arity: usize,
+        hole: Option<Hole>,
+        body: Formula,
+    },
 }
 
 impl Instantiation {
@@ -411,6 +415,31 @@ impl Instantiation {
             Instantiation::Predicate { body, .. } => fresh.seed(formula_names(body)),
         }
     }
+}
+
+/// An arity-one argument's hole, and the names it leaves to the scope that encloses every one of its
+/// occurrences. Every site of the argument reads the hole as the term applied there and every fixed
+/// name as itself, so the fixed names are the same term in the base case, the step and the goal.
+#[derive(Clone)]
+pub struct Hole {
+    pub hole: Name,
+    pub fixed: BTreeSet<Name>,
+}
+
+/// The argument's statement at one site of a schema: its hole read as `to`, its fixed names as they
+/// stand, so a fixed name is the same term in the base case, the step and the goal. The term may
+/// name none of them: one statement cannot distinguish two variables of one name.
+pub fn at_site(written: &str, body: &Formula, hole: &Hole, to: &Term) -> Result<Formula, String> {
+    let named = term_names(to);
+    let taken: Vec<&Name> = hole.fixed.intersection(&named).collect();
+    if !taken.is_empty() {
+        let taken: Vec<&str> = taken.iter().map(|name| name.as_str()).collect();
+        return Err(format!(
+            "the argument for {written} fixes `{}`, and `{to}` names it",
+            taken.join("`, `")
+        ));
+    }
+    Ok(substitute(body, &hole.hole, to, &mut Fresh::default()))
 }
 
 /// The variable a renamed predicate formal is applied to, so that the walker which applies a
@@ -430,9 +459,13 @@ fn rename_formal(
     };
     let applied = Formula::Atom(Atom::Call(to.clone(), vec![Term::Var(APPLIED.to_owned())]));
     let bare = Formula::Atom(Atom::Call(to.clone(), Vec::new()));
+    let hole = Hole {
+        hole: APPLIED.to_owned(),
+        fixed: BTreeSet::new(),
+    };
     match arity {
-        0 => substitute_predicate(formula, formal, formal, 0, &bare, fresh),
-        arity => substitute_predicate(formula, formal, formal, *arity, &applied, fresh),
+        0 => substitute_predicate(formula, formal, formal, None, &bare, fresh),
+        _ => substitute_predicate(formula, formal, formal, Some(&hole), &applied, fresh),
     }
 }
 
@@ -486,9 +519,10 @@ pub fn instantiate(
         |body, written, fresh_name, argument, fresh| match argument {
             Instantiation::Value(term) => Ok(substitute(body, fresh_name, term, fresh)),
             Instantiation::Predicate {
-                arity,
+                hole,
                 body: applied,
-            } => substitute_predicate(body, fresh_name, written, *arity, applied, fresh),
+                ..
+            } => substitute_predicate(body, fresh_name, written, hole.as_ref(), applied, fresh),
         },
     )
 }
@@ -705,26 +739,31 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
 }
 
 /// Replace every application of the predicate parameter `name` by `body`: arity one substitutes the
-/// argument for the body's one free variable, arity zero renames the target's binders that would
-/// capture one of the body's names.
+/// site's argument for the body's hole, arity zero renames the target's binders that would capture
+/// one of the body's names.
 fn substitute_predicate(
     formula: &Formula,
     name: &str,
     written: &str,
-    arity: usize,
+    hole: Option<&Hole>,
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
-    match predicate_hole(written, arity, body)? {
-        Some(_) => Ok(walk_predicate(formula, name, body, fresh)),
+    match hole {
+        Some(hole) => walk_predicate(formula, name, written, hole, body, fresh),
         None => Ok(replace_atom(formula, name, body, fresh)),
     }
 }
 
-/// The one free variable an argument binds at this arity, or why it binds none: arity zero takes a
-/// closed statement, arity one exactly one free variable, and no other arity is instantiable. The
-/// checker and the Lean emitter ask this one question, so its answer is spelled once.
-pub fn predicate_hole(written: &str, arity: usize, body: &Formula) -> Result<Option<Name>, String> {
+/// The hole an argument at this arity fills and the names it leaves fixed: arity zero takes a closed
+/// statement, arity one the single free variable the scope does not bind — or the only one there is,
+/// when the scope binds them all — and no other arity is instantiable.
+pub fn predicate_hole(
+    written: &str,
+    arity: usize,
+    body: &Formula,
+    bound: &BTreeSet<Name>,
+) -> Result<Option<Hole>, String> {
     let free = free_vars(body);
     match arity {
         0 if !free.is_empty() => Err(format!(
@@ -732,11 +771,35 @@ pub fn predicate_hole(written: &str, arity: usize, body: &Formula) -> Result<Opt
             free.len()
         )),
         0 => Ok(None),
-        1 if free.len() != 1 => Err(format!(
-            "the argument for {written} must have exactly one free variable, not {}",
-            free.len()
-        )),
-        1 => Ok(free.into_iter().next()),
+        1 => {
+            let outside: Vec<&Name> = free.difference(bound).collect();
+            let candidates = if outside.is_empty() {
+                free.iter().collect::<Vec<&Name>>()
+            } else {
+                outside
+            };
+            match candidates.as_slice() {
+                [] => Err(format!(
+                    "the argument for {written} must have one free variable, and this one is a \
+                     statement"
+                )),
+                [hole] => {
+                    let hole = (*hole).clone();
+                    let mut fixed = free;
+                    fixed.remove(&hole);
+                    Ok(Some(Hole { hole, fixed }))
+                }
+                _ => {
+                    let names: Vec<&str> = candidates.iter().map(|name| name.as_str()).collect();
+                    Err(format!(
+                        "the argument for {written} must have one free variable the scope does \
+                         not bind, and this one has {}: `{}`",
+                        candidates.len(),
+                        names.join("`, `")
+                    ))
+                }
+            }
+        }
         other => Err(format!(
             "only a zero- or one-argument predicate can be instantiated, not {other}"
         )),
@@ -758,83 +821,97 @@ pub fn mentions(formula: &Formula, name: &str) -> bool {
     }
 }
 
-fn walk_predicate(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -> Formula {
-    match formula {
+fn walk_predicate(
+    formula: &Formula,
+    name: &str,
+    written: &str,
+    hole: &Hole,
+    body: &Formula,
+    fresh: &mut Fresh,
+) -> Result<Formula, String> {
+    Ok(match formula {
         Formula::Atom(Atom::Call(called, args)) if called == name && args.len() == 1 => {
-            let hole = free_vars(body)
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| "x".to_owned());
-            substitute(body, &hole, &args[0], fresh)
+            at_site(written, body, hole, &args[0])?
         }
         Formula::Atom(_) => formula.clone(),
-        Formula::Not(inner) => Formula::Not(walk_predicate(inner, name, body, fresh).boxed()),
+        Formula::Not(inner) => {
+            Formula::Not(walk_predicate(inner, name, written, hole, body, fresh)?.boxed())
+        }
         Formula::And(a, b) => Formula::And(
-            walk_predicate(a, name, body, fresh).boxed(),
-            walk_predicate(b, name, body, fresh).boxed(),
+            walk_predicate(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Formula::Or(a, b) => Formula::Or(
-            walk_predicate(a, name, body, fresh).boxed(),
-            walk_predicate(b, name, body, fresh).boxed(),
+            walk_predicate(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Formula::Imply(a, b) => Formula::Imply(
-            walk_predicate(a, name, body, fresh).boxed(),
-            walk_predicate(b, name, body, fresh).boxed(),
+            walk_predicate(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Formula::All(bind) => Formula::All(Bind {
             var: bind.var.clone(),
-            set: walk_predicate_term(&bind.set, name, body, fresh),
-            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+            set: walk_predicate_term(&bind.set, name, written, hole, body, fresh)?,
+            body: walk_predicate(&bind.body, name, written, hole, body, fresh)?.boxed(),
         }),
         Formula::Some(bind) => Formula::Some(Bind {
             var: bind.var.clone(),
-            set: walk_predicate_term(&bind.set, name, body, fresh),
-            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+            set: walk_predicate_term(&bind.set, name, written, hole, body, fresh)?,
+            body: walk_predicate(&bind.body, name, written, hole, body, fresh)?.boxed(),
         }),
-    }
+    })
 }
 
 /// A term with every application of the predicate parameter rewritten.
-fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) -> Term {
-    match term {
+fn walk_predicate_term(
+    term: &Term,
+    name: &str,
+    written: &str,
+    hole: &Hole,
+    body: &Formula,
+    fresh: &mut Fresh,
+) -> Result<Term, String> {
+    Ok(match term {
         Term::Comprehend(bind) => Term::Comprehend(Box::new(Bind {
             var: bind.var.clone(),
-            set: walk_predicate_term(&bind.set, name, body, fresh),
-            body: walk_predicate(&bind.body, name, body, fresh).boxed(),
+            set: walk_predicate_term(&bind.set, name, written, hole, body, fresh)?,
+            body: walk_predicate(&bind.body, name, written, hole, body, fresh)?.boxed(),
         })),
         Term::Call(called, args) => Term::Call(
             called.clone(),
             args.iter()
-                .map(|arg| walk_predicate_term(arg, name, body, fresh))
-                .collect(),
+                .map(|arg| walk_predicate_term(arg, name, written, hole, body, fresh))
+                .collect::<Result<Vec<Term>, String>>()?,
         ),
         Term::Apply(called, args) => Term::Apply(
             called.clone(),
             args.iter()
-                .map(|arg| walk_predicate_term(arg, name, body, fresh))
-                .collect(),
+                .map(|arg| walk_predicate_term(arg, name, written, hole, body, fresh))
+                .collect::<Result<Vec<Term>, String>>()?,
         ),
         Term::Add(a, b) => Term::Add(
-            walk_predicate_term(a, name, body, fresh).boxed(),
-            walk_predicate_term(b, name, body, fresh).boxed(),
+            walk_predicate_term(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Sub(a, b) => Term::Sub(
-            walk_predicate_term(a, name, body, fresh).boxed(),
-            walk_predicate_term(b, name, body, fresh).boxed(),
+            walk_predicate_term(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Mul(a, b) => Term::Mul(
-            walk_predicate_term(a, name, body, fresh).boxed(),
-            walk_predicate_term(b, name, body, fresh).boxed(),
+            walk_predicate_term(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Union(a, b) => Term::Union(
-            walk_predicate_term(a, name, body, fresh).boxed(),
-            walk_predicate_term(b, name, body, fresh).boxed(),
+            walk_predicate_term(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(b, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Inter(a, b) => Term::Inter(
-            walk_predicate_term(a, name, body, fresh).boxed(),
-            walk_predicate_term(b, name, body, fresh).boxed(),
+            walk_predicate_term(a, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(b, name, written, hole, body, fresh)?.boxed(),
         ),
-        Term::Power(inner) => Term::Power(walk_predicate_term(inner, name, body, fresh).boxed()),
+        Term::Power(inner) => {
+            Term::Power(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
+        }
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)
@@ -849,8 +926,8 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
         | Term::Opaque(_)
         | Term::Empty => term.clone(),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
-            let head = walk_predicate_term(head, name, body, fresh);
-            let tail = walk_predicate_term(tail, name, body, fresh);
+            let head = walk_predicate_term(head, name, written, hole, body, fresh)?;
+            let tail = walk_predicate_term(tail, name, written, hole, body, fresh)?;
             match term {
                 Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
                 Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
@@ -858,39 +935,41 @@ fn walk_predicate_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fres
             }
         }
         Term::Repeat(head, count) => Term::Repeat(
-            walk_predicate_term(head, name, body, fresh).boxed(),
-            walk_predicate_term(count, name, body, fresh).boxed(),
+            walk_predicate_term(head, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(count, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
-            walk_predicate_term(carrier, name, body, fresh).boxed(),
-            walk_predicate_term(op, name, body, fresh).boxed(),
-            walk_predicate_term(identity, name, body, fresh).boxed(),
-            walk_predicate_term(sequence, name, body, fresh).boxed(),
+            walk_predicate_term(carrier, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(op, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(identity, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(sequence, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::Powers(carrier, op, identity, head, count) => Term::Powers(
-            walk_predicate_term(carrier, name, body, fresh).boxed(),
-            walk_predicate_term(op, name, body, fresh).boxed(),
-            walk_predicate_term(identity, name, body, fresh).boxed(),
-            walk_predicate_term(head, name, body, fresh).boxed(),
-            walk_predicate_term(count, name, body, fresh).boxed(),
+            walk_predicate_term(carrier, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(op, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(identity, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(head, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(count, name, written, hole, body, fresh)?.boxed(),
         ),
         Term::OfFn(count, index) => Term::OfFn(
-            walk_predicate_term(count, name, body, fresh).boxed(),
+            walk_predicate_term(count, name, written, hole, body, fresh)?.boxed(),
             Box::new(TBind {
                 var: index.var.clone(),
-                body: walk_predicate_term(&index.body, name, body, fresh).boxed(),
+                body: walk_predicate_term(&index.body, name, written, hole, body, fresh)?.boxed(),
             }),
         ),
         Term::Product(inner) => {
-            Term::Product(walk_predicate_term(inner, name, body, fresh).boxed())
+            Term::Product(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
-        Term::Length(inner) => Term::Length(walk_predicate_term(inner, name, body, fresh).boxed()),
+        Term::Length(inner) => {
+            Term::Length(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
+        }
         Term::Cond(condition, first, second) => Term::Cond(
-            walk_predicate(condition, name, body, fresh).boxed(),
-            walk_predicate_term(first, name, body, fresh).boxed(),
-            walk_predicate_term(second, name, body, fresh).boxed(),
+            walk_predicate(condition, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(first, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(second, name, written, hole, body, fresh)?.boxed(),
         ),
-    }
+    })
 }
 
 /// Replace every occurrence of the term `from` by `to`, renaming bound variables that would

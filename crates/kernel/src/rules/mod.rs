@@ -16,7 +16,9 @@ mod sequence;
 mod sets;
 mod structure;
 
-use ast::{Argument, Formula, Rule, Term, Value};
+use ast::{Argument, Formula, Name, Rule, Term, Value};
+
+use std::collections::BTreeSet;
 
 use crate::env::{Quiet, elaborate_open};
 use crate::sort::{Scope, Sort, Sorts};
@@ -96,6 +98,12 @@ impl Facts<'_> {
         let mut sorts = self.sorts.clone();
         let found = crate::env::sort_of(term, self.scope, self.env, &mut sorts, &mut Quiet)?;
         Ok(sorts.settle(&found))
+    }
+
+    /// The names the enclosing scope binds, so a schema argument can tell its hole, which the
+    /// induction variable occupies, from a name the enclosing context fixes.
+    pub fn bound(&self) -> BTreeSet<Name> {
+        self.scope.names()
     }
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.

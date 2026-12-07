@@ -1,6 +1,5 @@
-# `seq_induction`'s `P` is the predicate the two premises instantiate, so it takes one free
-# variable: a closed statement has no instance at `nil`, and a statement with two free variables
-# has no single one.
+# `seq_induction`'s `P` is the predicate the two premises instantiate, so it leaves one variable
+# free for the induction to fill: a closed statement has no instance at `nil`.
 
 lemma A_predicate_with_no_hole:
   given 1: 0 < 1

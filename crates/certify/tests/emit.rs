@@ -352,7 +352,8 @@ fn a_citation_the_writer_cannot_apply_is_refused() {
             "two-holes",
             PREDICATE,
             "Base(P = (a = b))",
-            "the argument for P must have exactly one free variable, not 2",
+            "the argument for P must have one free variable the scope does not bind, and this one \
+             has 2: `a`, `b`",
         ),
         (
             "two-arguments",

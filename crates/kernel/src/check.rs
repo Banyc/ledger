@@ -15,7 +15,7 @@ use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Nils, Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate};
+use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate, predicate_hole};
 
 pub use crate::schedule::Kind;
 
@@ -1266,10 +1266,13 @@ impl Checker {
                     values.push((name.as_str(), Instantiation::Value(term)));
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
+                    let hole = predicate_hole(name, *arity, &body, &frame.scope.names())
+                        .map_err(refused)?;
                     values.push((
                         name.as_str(),
                         Instantiation::Predicate {
                             arity: *arity,
+                            hole,
                             body,
                         },
                     ));

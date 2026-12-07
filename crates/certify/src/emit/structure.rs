@@ -742,7 +742,7 @@ impl Walk<'_> {
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let hole = match predicate_hole(name, arguments.len(), body)? {
+        let hole = match predicate_hole(name, arguments.len(), body, &scope.names())? {
             Some(hole) => {
                 let element = match arguments.first().and_then(Option::as_ref) {
                     Some(sort) => match self.sorts.find(sort) {
@@ -751,8 +751,8 @@ impl Walk<'_> {
                     },
                     None => self.sorts.fresh(),
                 };
-                scope.bind(hole.clone(), element);
-                Some(hole)
+                scope.bind(hole.hole.clone(), element);
+                Some(hole.hole)
             }
             None => None,
         };
