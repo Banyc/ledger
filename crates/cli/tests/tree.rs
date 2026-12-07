@@ -67,9 +67,9 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 11 checked",
+        "std/seq/mod.ledger: 12 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 33 checked",
+        "std/set/cardinality.ledger: 42 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
         "std/set/image.ledger: 29 checked",
@@ -83,7 +83,7 @@ fn the_library_tree_checks() {
         "std/int/prime.ledger: 13 checked",
         "std/int/valuation.ledger: 34 checked",
         "std/int/factorization.ledger: 67 checked",
-        "std/int/order.ledger: 17 checked",
+        "std/int/order.ledger: 20 checked",
         "std/int/ring.ledger: 22 checked",
         "std/int/absolute.ledger: 15 checked",
         "std/int/divisibility.ledger: 4 checked",
@@ -202,8 +202,8 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `Length_nonneg_set` and `Card_append` carry a `proof:` and no attribution. The four laws that need
-/// a lemma the library does not hold keep their pin.
+/// `Length_nonneg_set`, `Card_append` and `Distinct_bound` carry a `proof:` and no attribution, and
+/// `Card_of_unique` and `Pigeonhole` with them; `Card_partition` and `Card_subsets` keep their pin.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
@@ -214,12 +214,12 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     let appended = declaration(&text, "Card_append");
     assert!(appended.contains("by append_length"), "{appended}");
     assert!(!appended.contains("source:"), "{appended}");
-    for pinned in [
-        "Card_of_unique",
-        "Card_partition",
-        "Card_subsets",
-        "Pigeonhole",
-    ] {
+    for counted in ["Card_of_unique", "Pigeonhole"] {
+        let held = declaration(&text, counted);
+        assert!(held.contains("  proof:"), "{counted} is proved: {held}");
+        assert!(!held.contains("source:"), "{counted} is proved: {held}");
+    }
+    for pinned in ["Card_partition", "Card_subsets"] {
         let held = declaration(&text, pinned);
         assert!(
             held.contains("  source: lean:Test.Seq."),

@@ -619,8 +619,8 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
 There is no `card` term, no new sort, and no axiom.
 
-The counting laws are the pin's, `Card_of_unique`, `Card_partition`, `Card_subsets` and
-`Pigeonhole`; `Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
+Two of the counting laws are the pin's, `Card_partition` and `Card_subsets`;
+`Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
 union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each is stated
 over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
@@ -628,9 +628,13 @@ none is an algebra fact; two disjoint enumerated sets do enumerate by the concat
 enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every
 element sort and `Append_index` splits an index of it. `Card_eq` reads the two counts of `Card`
 without naming an enumeration;
-`Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries lie in a set counted
-`n`, and `Length_nonneg_set` is `length(xs) >= 0` over `Seq (Set Int)`, proved in the file from the
-rule at that element sort. `Card_subsets` is the count of a set of subsets: a set `B`
+`Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
+at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
+its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
+lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
+conjunct makes each enumeration distinct. `Length_nonneg_set` is `length(xs) >= 0` over
+`Seq (Set Int)`, proved in the file from the rule at that element sort. `Card_subsets` is the count
+of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
 enumerates it from `B`'s own finite set. `Card_remove` drops one entry, and it is a ledger proof:
 `Removed(ys, n, k) = of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))` reads `ys` at every
