@@ -1,5 +1,6 @@
 use crate::int::division::Nonneg;
 use crate::int::gcd::Divides;
+use crate::int::order::Lt_or_not;
 use crate::int::order::Nonzero_sign;
 use crate::int::order::Product_neg;
 use crate::int::order::Product_neg_neg;
@@ -270,4 +271,58 @@ lemma Divisor_le_abs(a : Int, b : Int):
           83. Abs_le(b, a) by some_intro(78, 82) [0 - b]
           end
         end
+      end
+
+# The absolute value as a term. `Abs` above relates a number to either of the two values it may take;
+# a term is what a definition elsewhere writes an entry from, and `cond` keeps the comparison that
+# decides which of the two it is. The three laws below are the whole of what a proof reads of it.
+def Nat_abs(v : Int) = cond(v < 0, 0 - v, v)
+
+lemma Nat_abs_nonneg(v : Int):
+  prove: 0 < Nat_abs(v) || 0 = Nat_abs(v)
+  proof:
+    1. v < 0 || !(v < 0) by Lt_or_not(a = v, b = 0)
+    2. 0 < Nat_abs(v) || 0 = Nat_abs(v) by or_elim(1)
+      3. v < 0 by suppose(1)
+      4. Nat_abs(v) = 0 - v by cond_pos(3)
+      5. 0 < 0 - v by arith(3)
+      6. 0 < Nat_abs(v) by eq_subst(4, 5)
+      7. 0 < Nat_abs(v) || 0 = Nat_abs(v) by or_intro_l(6)
+      end
+      8. !(v < 0) by suppose(1)
+      9. Nat_abs(v) = v by cond_neg(8)
+      10. 0 < v || 0 = v by ring(8)
+      11. 0 < Nat_abs(v) || 0 = Nat_abs(v) by or_elim(10)
+        12. 0 < v by suppose(10)
+        13. 0 < Nat_abs(v) by eq_subst(9, 12)
+        14. 0 < Nat_abs(v) || 0 = Nat_abs(v) by or_intro_l(13)
+        end
+        15. 0 = v by suppose(10)
+        16. 0 = Nat_abs(v) by eq_subst(9, 15)
+        17. 0 < Nat_abs(v) || 0 = Nat_abs(v) by or_intro_r(16)
+        end
+      end
+
+lemma Nat_abs_of_nonneg(v : Int):
+  given 1: 0 < v || 0 = v
+  prove: Nat_abs(v) = v
+  proof:
+    2. !(v < 0) by arith(1)
+    3. Nat_abs(v) = v by cond_neg(2)
+
+lemma Nat_abs_idem(v : Int):
+  prove: Nat_abs(Nat_abs(v)) = Nat_abs(v)
+  proof:
+    1. v < 0 || !(v < 0) by Lt_or_not(a = v, b = 0)
+    2. Nat_abs(Nat_abs(v)) = Nat_abs(v) by or_elim(1)
+      3. v < 0 by suppose(1)
+      4. Nat_abs(v) = 0 - v by cond_pos(3)
+      5. 0 < 0 - v by arith(3)
+      6. 0 < 0 - v || 0 = 0 - v by or_intro_l(5)
+      7. Nat_abs(0 - v) = 0 - v by Nat_abs_of_nonneg(6, v = 0 - v)
+      8. Nat_abs(Nat_abs(v)) = Nat_abs(v) by eq_subst(4, 7)
+      end
+      9. !(v < 0) by suppose(1)
+      10. Nat_abs(v) = v by cond_neg(9)
+      11. Nat_abs(Nat_abs(v)) = Nat_abs(v) by eq_subst(10, 10)
       end

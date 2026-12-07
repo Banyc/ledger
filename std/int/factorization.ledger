@@ -24,6 +24,7 @@ use crate::int::valuation::Valuation;
 use crate::int::valuation::Count;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
+use crate::int::absolute::Nat_abs;
 
 # Every factor of `xs` is irreducible, and every factor is positive. `Factorable(n, xs)` says the
 # product is `n` and each factor is irreducible; the sign lives in the factors, so `Factorable(-6,
@@ -1351,6 +1352,25 @@ lemma Perm_eq_use(xs : Seq Int, ys : Seq Int):
     5. ys in Seq Int by z_in
     6. xs = ys => Perm(xs, ys) by all_elim(4, 5) [ys]
     7. Perm(xs, ys) by modus_ponens(1, 6)
+
+# A factorisation read by absolute value. `of_fn` writes one entry per index of `xs`, so the entry
+# at `j` is `Nat_abs(nth(xs, j))` and the two laws are the former's own, guarded by the count it
+# writes: below `length(xs)` the entry is the body at that index.
+def Map(xs : Seq Int) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))
+
+lemma Map_length(xs : Seq Int):
+  prove: length(Map(xs)) = length(xs)
+  proof:
+    1. length(xs) in Nonneg by Length_nonneg(xs = xs)
+    2. length(xs) in Z && (0 < length(xs) || 0 = length(xs)) by comprehend_out(1)
+    3. 0 < length(xs) || 0 = length(xs) by and_elim_r(2)
+    4. length(Map(xs)) = length(xs) by of_fn_length(3)
+
+lemma Map_nth(xs : Seq Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(Map(xs), k) = Nat_abs(nth(xs, k))
+  proof:
+    2. nth(Map(xs), k) = Nat_abs(nth(xs, k)) by of_fn_nth(1)
 
 # `Perm_sign` relates two signed factorisations: the absolute values permute, and the products are
 # equal. `[2, -3]` and `[-2, 3]` are related, and both factor `-6`.
