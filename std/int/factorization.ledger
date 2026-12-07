@@ -162,6 +162,20 @@ lemma All_irreducible_nil:
       end
     9. All_irreducible(nil) by hypothesis(1)
 
+lemma All_positive_nil:
+  prove: All_positive(nil)
+  proof:
+    1. all j in Range(0): 0 < nth(nil, j) by all_intro
+      2. j in Range(0) by intro
+      3. j in Z && ((0 < j || 0 = j) && j < 0) by comprehend_out(2)
+      4. (0 < j || 0 = j) && j < 0 by and_elim_r(3)
+      5. 0 < j || 0 = j by and_elim_l(4)
+      6. j < 0 by and_elim_r(4)
+      7. false by arith(5, 6)
+      8. 0 < nth(nil, j) by ex_falso(7)
+      end
+    9. All_positive(nil) by hypothesis(1)
+
 lemma Succ_positive(p : Int):
   given 1: 0 < p
   prove: 0 < 1 + p
@@ -528,6 +542,92 @@ lemma All_irreducible_append:
     36. (all ys in Seq Int: All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)))) by and_intro(1, 7)
     37. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by seq_induction(1, 7, P = all ys in Seq Int: All_irreducible(z) && All_irreducible(ys) => All_irreducible(append(z, ys)))
 
+lemma All_positive_cons:
+  prove:
+    all a in Z: all xs in Seq Int: 0 < a && All_positive(xs) =>
+      All_positive(cons(a, xs))
+  proof:
+    1. all a in Z: all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by all_intro
+      2. a in Z by intro
+      3. all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by all_intro
+        4. xs in Seq Int by intro
+        5. 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by imply_intro
+          6. 0 < a && All_positive(xs) by suppose
+          7. 0 < a by and_elim_l(6)
+          8. All_positive(xs) by and_elim_r(6)
+          9. all j in Range(length(cons(a, xs))): 0 < nth(cons(a, xs), j) by all_intro
+            10. j in Range(1 + length(xs)) by intro
+            11. j in Z && ((0 < j || 0 = j) && j < 1 + length(xs)) by comprehend_out(10)
+            12. (0 < j || 0 = j) && j < 1 + length(xs) by and_elim_r(11)
+            13. 0 < j || 0 = j by and_elim_l(12)
+            14. j < 1 + length(xs) by and_elim_r(12)
+            15. 0 < nth(cons(a, xs), j) by or_elim(13)
+              16. 0 < j by suppose(13)
+              17. j - 1 in Range(length(xs)) by Range_pred(10, 16, n = length(xs), k = j)
+              18. 0 < nth(xs, j - 1) by All_positive_nth(8, 17, xs = xs, m = j - 1)
+              19. j - 1 + 1 = j by ring
+              20. nth(cons(a, xs), j - 1 + 1) = nth(xs, j - 1) by Nth_succ_use(17, t = a, xs = xs, k = j - 1)
+              21. nth(cons(a, xs), j) = nth(xs, j - 1) by eq_subst(19, 20)
+              22. 0 < nth(cons(a, xs), j) by eq_subst(21, 18)
+              end
+              23. 0 = j by suppose(13)
+              24. nth(cons(a, xs), j) = a by Nth_zero_guarded(23, t = a, xs = xs, k = j)
+              25. 0 < nth(cons(a, xs), j) by eq_subst(24, 7)
+              end
+            end
+          26. All_positive(cons(a, xs)) by hypothesis(9)
+          end
+        end
+      end
+
+lemma All_positive_append:
+  prove: all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))
+  proof:
+    1. all ys in Seq Int: All_positive(nil) && All_positive(ys) => All_positive(append(nil, ys)) by all_intro
+      2. ys in Seq Int by intro
+      3. All_positive(nil) && All_positive(ys) => All_positive(append(nil, ys)) by imply_intro
+        4. All_positive(nil) && All_positive(ys) by suppose
+        5. All_positive(ys) by and_elim_r(4)
+        6. All_positive(append(nil, ys)) by hypothesis(5)
+        end
+      end
+    7. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by all_intro
+      8. a in Z by intro
+      9. all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by all_intro
+        10. xs in Seq Int by intro
+        11. (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by imply_intro
+          12. all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by suppose
+          13. all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys)) by all_intro
+            14. ys in Seq Int by intro
+            15. All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys)) by imply_intro
+              16. All_positive(cons(a, xs)) && All_positive(ys) by suppose
+              17. All_positive(cons(a, xs)) by and_elim_l(16)
+              18. All_positive(ys) by and_elim_r(16)
+              19. 0 < a by Head_positive(17, a = a, xs = xs)
+              20. all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by All_positive_tail()
+              21. all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs) by all_elim(20, 8) [a]
+              22. All_positive(cons(a, xs)) => All_positive(xs) by all_elim(21, 10) [xs]
+              23. All_positive(xs) by modus_ponens(17, 22)
+              24. All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by all_elim(12, 14) [ys]
+              25. All_positive(xs) && All_positive(ys) by and_intro(23, 18)
+              26. All_positive(append(xs, ys)) by modus_ponens(25, 24)
+              27. 0 < a && All_positive(append(xs, ys)) by and_intro(19, 26)
+              28. all a in Z: all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by All_positive_cons()
+              29. all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by all_elim(28, 8) [a]
+              30. append(xs, ys) in Seq Int by z_in
+              31. 0 < a && All_positive(append(xs, ys)) => All_positive(cons(a, append(xs, ys))) by all_elim(29, 30) [append(xs, ys)]
+              32. All_positive(cons(a, append(xs, ys))) by modus_ponens(27, 31)
+              33. All_positive(append(cons(a, xs), ys)) by hypothesis(32)
+              end
+            end
+          end
+        end
+      34. all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by hypothesis(9)
+      end
+    35. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by hypothesis(7)
+    36. (all ys in Seq Int: All_positive(nil) && All_positive(ys) => All_positive(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys)))) by and_intro(1, 7)
+    37. all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by seq_induction(1, 7, P = all ys in Seq Int: All_positive(z) && All_positive(ys) => All_positive(append(z, ys)))
+
 lemma All_positive_tail:
   prove: all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs)
   proof:
@@ -759,6 +859,19 @@ lemma All_irreducible_append_use(xs : Seq Int, ys : Seq Int):
     8. All_irreducible(xs) && All_irreducible(ys) by and_intro(1, 2)
     9. All_irreducible(append(xs, ys)) by modus_ponens(8, 7)
 
+lemma All_positive_append_use(xs : Seq Int, ys : Seq Int):
+  given 1: All_positive(xs)
+  given 2: All_positive(ys)
+  prove: All_positive(append(xs, ys))
+  proof:
+    3. all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by All_positive_append()
+    4. xs in Seq Int by z_in
+    5. all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by all_elim(3, 4) [xs]
+    6. ys in Seq Int by z_in
+    7. All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by all_elim(5, 6) [ys]
+    8. All_positive(xs) && All_positive(ys) by and_intro(1, 2)
+    9. All_positive(append(xs, ys)) by modus_ponens(8, 7)
+
 lemma Product_of_irreducibles_use(xs : Seq Int):
   given 1: All_positive(xs) && All_irreducible(xs)
   prove: (product(xs) = 1 && xs = nil) || 1 < product(xs)
@@ -778,6 +891,17 @@ lemma All_irreducible_cons_use(a : Int, xs : Seq Int):
     5. xs in Seq Int by z_in
     6. Irreducible(a) && All_irreducible(xs) => All_irreducible(cons(a, xs)) by all_elim(4, 5) [xs]
     7. All_irreducible(cons(a, xs)) by modus_ponens(1, 6)
+
+lemma All_positive_cons_use(a : Int, xs : Seq Int):
+  given 1: 0 < a && All_positive(xs)
+  prove: All_positive(cons(a, xs))
+  proof:
+    2. all a in Z: all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by All_positive_cons()
+    3. a in Z by z_in
+    4. all xs in Seq Int: 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by all_elim(2, 3) [a]
+    5. xs in Seq Int by z_in
+    6. 0 < a && All_positive(xs) => All_positive(cons(a, xs)) by all_elim(4, 5) [xs]
+    7. All_positive(cons(a, xs)) by modus_ponens(1, 6)
 
 lemma All_irreducible_tail_use(a : Int, xs : Seq Int):
   given 1: All_irreducible(cons(a, xs))
@@ -1132,67 +1256,78 @@ lemma Some_factorable(ys : Seq Int, n : Int):
 
 lemma Existence_positive(n : Int):
   given 1: 1 < n
-  prove: some xs in Seq Int: Factorable(n, xs)
+  prove: some xs in Seq Int: Factorable(n, xs) && All_positive(xs)
   proof:
-    2. all n in Nonneg: (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs)) by all_intro
+    2. all n in Nonneg: (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs) && All_positive(xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs) && All_positive(xs)) by all_intro
       3. n in Nonneg by intro
-      4. (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs)) by imply_intro
-        5. all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs)) by suppose
-        6. 1 < n => some xs in Seq Int: Factorable(n, xs) by imply_intro
+      4. (all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs) && All_positive(xs))) => (1 < n => some xs in Seq Int: Factorable(n, xs) && All_positive(xs)) by imply_intro
+        5. all t in Nonneg: t < n => (1 < t => some xs in Seq Int: Factorable(t, xs) && All_positive(xs)) by suppose
+        6. 1 < n => some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by imply_intro
           7. 1 < n by suppose
           8. Irreducible(n) || !Irreducible(n) by Excluded_middle(P = Irreducible(x), x = n)
-          9. some xs in Seq Int: Factorable(n, xs) by or_elim(8)
+          9. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by or_elim(8)
             10. Irreducible(n) by suppose(8)
             11. Factorable(n, cons(n, nil)) by Factorable_single(10, p = n)
             12. cons(n, nil) in Seq Int by z_in
-            13. some xs in Seq Int: Factorable(n, xs) by Some_factorable(12, 11, ys = cons(n, nil), n = n)
+            13. All_positive(nil) by All_positive_nil()
+            14. 0 < n by arith(7)
+            15. 0 < n && All_positive(nil) by and_intro(14, 13)
+            16. All_positive(cons(n, nil)) by All_positive_cons_use(15, a = n, xs = nil)
+            17. Factorable(n, cons(n, nil)) && All_positive(cons(n, nil)) by and_intro(11, 16)
+            18. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_intro(12, 17) [cons(n, nil)]
             end
-            14. !Irreducible(n) by suppose(8)
-            15. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by Not_irreducible_divisor_pos(7, 14, n = n)
-            16. some xs in Seq Int: Factorable(n, xs) by some_elim(15)
-              17. d in Z && (Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))) by witness(15)
-              18. d in Z by and_elim_l(17)
-              19. Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by and_elim_r(17)
-              20. Divides(d, n) by and_elim_l(19)
-              21. !(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n) by and_elim_r(19)
-              22. some e in Z: some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by Positive_divisor(7, 20, 21, m = n, d = d)
-              23. some xs in Seq Int: Factorable(n, xs) by some_elim(22)
-                24. e in Z && some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by witness(22)
-                25. e in Z by and_elim_l(24)
-                26. some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(24)
-                27. some xs in Seq Int: Factorable(n, xs) by some_elim(26)
-                  28. q in Z && (1 < e && e < n && 1 < q && q < n && n = e * q) by witness(26)
-                  29. q in Z by and_elim_l(28)
-                  30. 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(28)
-                  31. n = e * q by and_elim_r(30)
-                  32. (1 < e && e < n) && 1 < q && q < n by and_elim_l(30)
-                  33. q < n by and_elim_r(32)
-                  34. (1 < e && e < n) && 1 < q by and_elim_l(32)
-                  35. 1 < q by and_elim_r(34)
-                  36. 1 < e && e < n by and_elim_l(34)
-                  37. e < n by and_elim_r(36)
-                  38. 1 < e by and_elim_l(36)
-                  39. 0 < e || 0 = e by arith(38)
-                  40. e in Nonneg by comprehend_in(25, 39)
-                  41. e < n => (1 < e => some xs in Seq Int: Factorable(e, xs)) by all_elim(5, 40) [e]
-                  42. 1 < e => some xs in Seq Int: Factorable(e, xs) by modus_ponens(37, 41)
-                  43. some xs in Seq Int: Factorable(e, xs) by modus_ponens(38, 42)
-                  44. 0 < q || 0 = q by arith(35)
-                  45. q in Nonneg by comprehend_in(29, 44)
-                  46. q < n => (1 < q => some xs in Seq Int: Factorable(q, xs)) by all_elim(5, 45) [q]
-                  47. 1 < q => some xs in Seq Int: Factorable(q, xs) by modus_ponens(33, 46)
-                  48. some xs in Seq Int: Factorable(q, xs) by modus_ponens(35, 47)
-                  49. some xs in Seq Int: Factorable(n, xs) by some_elim(43)
-                    50. xs0 in Seq Int && Factorable(e, xs0) by witness(43)
-                    51. Factorable(e, xs0) by and_elim_r(50)
-                    52. some xs in Seq Int: Factorable(n, xs) by some_elim(48)
-                      53. ys0 in Seq Int && Factorable(q, ys0) by witness(48)
-                      54. Factorable(q, ys0) by and_elim_r(53)
-                      55. Factorable(e * q, append(xs0, ys0)) by Factorable_mul(51, 54, xs = xs0, ys = ys0, a = e, b = q)
-                      56. e * q = n by ring(31)
-                      57. Factorable(n, append(xs0, ys0)) by eq_subst(56, 55)
-                      58. append(xs0, ys0) in Seq Int by z_in
-                      59. some xs in Seq Int: Factorable(n, xs) by Some_factorable(58, 57, ys = append(xs0, ys0), n = n)
+            19. !Irreducible(n) by suppose(8)
+            20. some d in Z: Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by Not_irreducible_divisor_pos(7, 19, n = n)
+            21. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_elim(20)
+              22. d in Z && (Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n))) by witness(20)
+              23. d in Z by and_elim_l(22)
+              24. Divides(d, n) && (!(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n)) by and_elim_r(22)
+              25. Divides(d, n) by and_elim_l(24)
+              26. !(d = 1) && !(d = 0 - 1) && !(d = n) && !(d = 0 - n) by and_elim_r(24)
+              27. some e in Z: some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by Positive_divisor(7, 25, 26, m = n, d = d)
+              28. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_elim(27)
+                29. e in Z && some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by witness(27)
+                30. e in Z by and_elim_l(29)
+                31. some q in Z: 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(29)
+                32. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_elim(31)
+                  33. q in Z && (1 < e && e < n && 1 < q && q < n && n = e * q) by witness(31)
+                  34. q in Z by and_elim_l(33)
+                  35. 1 < e && e < n && 1 < q && q < n && n = e * q by and_elim_r(33)
+                  36. n = e * q by and_elim_r(35)
+                  37. (1 < e && e < n) && 1 < q && q < n by and_elim_l(35)
+                  38. q < n by and_elim_r(37)
+                  39. (1 < e && e < n) && 1 < q by and_elim_l(37)
+                  40. 1 < q by and_elim_r(39)
+                  41. 1 < e && e < n by and_elim_l(39)
+                  42. e < n by and_elim_r(41)
+                  43. 1 < e by and_elim_l(41)
+                  44. 0 < e || 0 = e by arith(43)
+                  45. e in Nonneg by comprehend_in(30, 44)
+                  46. e < n => (1 < e => some xs in Seq Int: Factorable(e, xs) && All_positive(xs)) by all_elim(5, 45) [e]
+                  47. 1 < e => some xs in Seq Int: Factorable(e, xs) && All_positive(xs) by modus_ponens(42, 46)
+                  48. some xs in Seq Int: Factorable(e, xs) && All_positive(xs) by modus_ponens(43, 47)
+                  49. 0 < q || 0 = q by arith(40)
+                  50. q in Nonneg by comprehend_in(34, 49)
+                  51. q < n => (1 < q => some xs in Seq Int: Factorable(q, xs) && All_positive(xs)) by all_elim(5, 50) [q]
+                  52. 1 < q => some xs in Seq Int: Factorable(q, xs) && All_positive(xs) by modus_ponens(38, 51)
+                  53. some xs in Seq Int: Factorable(q, xs) && All_positive(xs) by modus_ponens(40, 52)
+                  54. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_elim(48)
+                    55. xs0 in Seq Int && (Factorable(e, xs0) && All_positive(xs0)) by witness(48)
+                    56. Factorable(e, xs0) && All_positive(xs0) by and_elim_r(55)
+                    57. Factorable(e, xs0) by and_elim_l(56)
+                    58. All_positive(xs0) by and_elim_r(56)
+                    59. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_elim(53)
+                      60. ys0 in Seq Int && (Factorable(q, ys0) && All_positive(ys0)) by witness(53)
+                      61. Factorable(q, ys0) && All_positive(ys0) by and_elim_r(60)
+                      62. Factorable(q, ys0) by and_elim_l(61)
+                      63. All_positive(ys0) by and_elim_r(61)
+                      64. Factorable(e * q, append(xs0, ys0)) by Factorable_mul(57, 62, xs = xs0, ys = ys0, a = e, b = q)
+                      65. e * q = n by ring(36)
+                      66. Factorable(n, append(xs0, ys0)) by eq_subst(65, 64)
+                      67. All_positive(append(xs0, ys0)) by All_positive_append_use(58, 63, xs = xs0, ys = ys0)
+                      68. Factorable(n, append(xs0, ys0)) && All_positive(append(xs0, ys0)) by and_intro(66, 67)
+                      69. append(xs0, ys0) in Seq Int by z_in
+                      70. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by some_intro(69, 68) [append(xs0, ys0)]
                       end
                     end
                   end
@@ -1202,12 +1337,12 @@ lemma Existence_positive(n : Int):
           end
         end
       end
-    60. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(n, xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(x, xs))
-    61. n in Z by z_in
-    62. 0 < n || 0 = n by arith(1)
-    63. n in Nonneg by comprehend_in(61, 62)
-    64. 1 < n => some xs in Seq Int: Factorable(n, xs) by all_elim(60, 63) [n]
-    65. some xs in Seq Int: Factorable(n, xs) by modus_ponens(1, 64)
+    71. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(n, xs) && All_positive(xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(x, xs) && All_positive(xs))
+    72. n in Z by z_in
+    73. 0 < n || 0 = n by arith(1)
+    74. n in Nonneg by comprehend_in(72, 73)
+    75. 1 < n => some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by all_elim(71, 74) [n]
+    76. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by modus_ponens(1, 75)
 
 lemma Existence_negative(n : Int):
   given 1: 1 < n
@@ -1294,18 +1429,19 @@ lemma Existence_negative(n : Int):
                     75. e < n => (1 < e => some xs in Seq Int: Factorable(0 - e, xs)) by all_elim(5, 74) [e]
                     76. 1 < e => some xs in Seq Int: Factorable(0 - e, xs) by modus_ponens(71, 75)
                     77. some xs in Seq Int: Factorable(0 - e, xs) by modus_ponens(72, 76)
-                    78. some xs in Seq Int: Factorable(q, xs) by Existence_positive(69, n = q)
+                    78. some xs in Seq Int: Factorable(q, xs) && All_positive(xs) by Existence_positive(69, n = q)
                     79. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(77)
                       80. xs0 in Seq Int && Factorable(0 - e, xs0) by witness(77)
                       81. Factorable(0 - e, xs0) by and_elim_r(80)
                       82. some xs in Seq Int: Factorable(0 - n, xs) by some_elim(78)
-                        83. ys0 in Seq Int && Factorable(q, ys0) by witness(78)
-                        84. Factorable(q, ys0) by and_elim_r(83)
-                        85. Factorable((0 - e) * q, append(xs0, ys0)) by Factorable_mul(81, 84, xs = xs0, ys = ys0, a = 0 - e, b = q)
-                        86. (0 - e) * q = 0 - n by ring(65)
-                        87. Factorable(0 - n, append(xs0, ys0)) by eq_subst(86, 85)
-                        88. append(xs0, ys0) in Seq Int by z_in
-                        89. some xs in Seq Int: Factorable(0 - n, xs) by Some_factorable(88, 87, ys = append(xs0, ys0), n = 0 - n)
+                        83. ys0 in Seq Int && (Factorable(q, ys0) && All_positive(ys0)) by witness(78)
+                        84. Factorable(q, ys0) && All_positive(ys0) by and_elim_r(83)
+                        85. Factorable(q, ys0) by and_elim_l(84)
+                        86. Factorable((0 - e) * q, append(xs0, ys0)) by Factorable_mul(81, 85, xs = xs0, ys = ys0, a = 0 - e, b = q)
+                        87. (0 - e) * q = 0 - n by ring(65)
+                        88. Factorable(0 - n, append(xs0, ys0)) by eq_subst(87, 86)
+                        89. append(xs0, ys0) in Seq Int by z_in
+                        90. some xs in Seq Int: Factorable(0 - n, xs) by Some_factorable(89, 88, ys = append(xs0, ys0), n = 0 - n)
                         end
                       end
                     end
@@ -1316,12 +1452,12 @@ lemma Existence_negative(n : Int):
           end
         end
       end
-    90. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(0 - n, xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(0 - x, xs))
-    91. n in Z by z_in
-    92. 0 < n || 0 = n by arith(1)
-    93. n in Nonneg by comprehend_in(91, 92)
-    94. 1 < n => some xs in Seq Int: Factorable(0 - n, xs) by all_elim(90, 93) [n]
-    95. some xs in Seq Int: Factorable(0 - n, xs) by modus_ponens(1, 94)
+    91. all n in Nonneg: (1 < n => some xs in Seq Int: Factorable(0 - n, xs)) by Strong_induction(2, P = 1 < x => some xs in Seq Int: Factorable(0 - x, xs))
+    92. n in Z by z_in
+    93. 0 < n || 0 = n by arith(1)
+    94. n in Nonneg by comprehend_in(92, 93)
+    95. 1 < n => some xs in Seq Int: Factorable(0 - n, xs) by all_elim(91, 94) [n]
+    96. some xs in Seq Int: Factorable(0 - n, xs) by modus_ponens(1, 95)
 
 lemma FTA_existence:
   prove: all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs)
@@ -1332,17 +1468,24 @@ lemma FTA_existence:
         4. 1 < n || n < 0 - 1 by suppose
         5. some xs in Seq Int: Factorable(n, xs) by or_elim(4)
           6. 1 < n by suppose(4)
-          7. some xs in Seq Int: Factorable(n, xs) by Existence_positive(6, n = n)
+          7. some xs in Seq Int: Factorable(n, xs) && All_positive(xs) by Existence_positive(6, n = n)
+          8. some xs in Seq Int: Factorable(n, xs) by some_elim(7)
+            9. w in Seq Int && (Factorable(n, w) && All_positive(w)) by witness(7)
+            10. w in Seq Int by and_elim_l(9)
+            11. Factorable(n, w) && All_positive(w) by and_elim_r(9)
+            12. Factorable(n, w) by and_elim_l(11)
+            13. some xs in Seq Int: Factorable(n, xs) by Some_factorable(10, 12, ys = w, n = n)
+            end
           end
-          8. n < 0 - 1 by suppose(4)
-          9. 1 < 0 - n by ring(8)
-          10. some xs in Seq Int: Factorable(0 - (0 - n), xs) by Existence_negative(9, n = 0 - n)
-          11. 0 - (0 - n) = n by ring
-          12. some xs in Seq Int: Factorable(n, xs) by eq_subst(11, 10)
+          14. n < 0 - 1 by suppose(4)
+          15. 1 < 0 - n by ring(14)
+          16. some xs in Seq Int: Factorable(0 - (0 - n), xs) by Existence_negative(15, n = 0 - n)
+          17. 0 - (0 - n) = n by ring
+          18. some xs in Seq Int: Factorable(n, xs) by eq_subst(17, 16)
           end
         end
       end
-    13. all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by hypothesis(1)
+    19. all n in Z: (1 < n || n < 0 - 1) => some xs in Seq Int: Factorable(n, xs) by hypothesis(1)
 
 lemma Perm_refl_use(xs : Seq Int):
   prove: Perm(xs, xs)
