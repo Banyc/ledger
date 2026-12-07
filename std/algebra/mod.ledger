@@ -6,3 +6,4 @@ mod ring_examples;
 mod finite;
 mod cyclic;
 mod power;
+mod hom;

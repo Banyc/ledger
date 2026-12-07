@@ -6,9 +6,10 @@
 # instances, and `Bijection_on` reads the same statement in both directions at one carrier.
 #
 # The class map of `std/int/modular.ledger` is mixed-sort: its domain is `Int` and its codomain is
-# `Set Int`, and no carrier set holds both, so it is stated as an injection-and-surjection predicate
-# over the existing `Class` and `Classes` rather than forced into a `Graph`. A mixed-sort pair would
-# need a sum sort, and the language has none.
+# `Set Int`, and no carrier set holds both, so the map is stated as an injection-and-surjection
+# predicate over the existing `Class` and `Classes` rather than forced into a `Graph`. The product
+# sort holds it: a pair of the two is an element of `pair_set(Z, power_set(Z))`, of sort
+# `Set (Int * Set Int)`, and `Mixed` below is that relation.
 
 use crate::int::gcd::Divides;
 use crate::int::modular::Class;
@@ -474,3 +475,21 @@ lemma Class_index_bijection(n : Int):
     23. all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j by and_elim_r(22)
     24. (all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n)) by and_intro(2, 7)
     25. ((all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n))) && (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j) by and_intro(24, 23)
+
+# The class map as a relation the product sort carries: an integer and a set of integers are of two
+# sorts, so their pair is an element of `pair_set(Z, power_set(Z))`. `Pair(A, a, b)` and everything
+# below it take one set for both ends, so no carrier set states this relation; the product sort does.
+
+def Mixed(n, C) = pair(n, C) in pair_set(Z, power_set(Z))
+
+lemma The_class_map_is_mixed_sorted(a : Int, n : Int):
+  prove: Mixed(a, Class(a, n))
+  proof:
+    1. all x in Class(a, n): x in Z by all_intro
+      2. x in Class(a, n) by intro
+      3. x in Z && Congruent(a, x, n) by comprehend_out(2)
+      4. x in Z by and_elim_l(3)
+      end
+    5. Class(a, n) in power_set(Z) by power_set_in(1)
+    6. a in Z by z_in
+    7. pair(a, Class(a, n)) in pair_set(Z, power_set(Z)) by pair_in(6, 5)

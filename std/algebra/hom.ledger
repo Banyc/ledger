@@ -1,0 +1,85 @@
+# The ring homomorphism `Z -> Rat` that sends `n` to `n/1`, as what this language makes it: a
+# relation over the product sort. `Pair(A, a, b)` needs both components in one set `A`, and an integer
+# and a rational are of two sorts, so the graph is a subset of `pair_set(Z, Rat)` and a member of it
+# is `pair(a, b)`. The image of a sum is the sum of the images, and `eq_subst` carries the one
+# equation into the pair.
+
+def Embed = {p in pair_set(Z, Rat): some m in Z: p = pair(m, (1/1) * m)}
+
+lemma Embed_in_the_product:
+  prove: Embed in power_set(pair_set(Z, Rat))
+  proof:
+    1. all p in Embed: p in pair_set(Z, Rat) by all_intro
+      2. p in Embed by intro
+      3. p in pair_set(Z, Rat) && (some m in Z: p = pair(m, (1/1) * m)) by comprehend_out(2)
+      4. p in pair_set(Z, Rat) by and_elim_l(3)
+      end
+    5. Embed in power_set(pair_set(Z, Rat)) by power_set_in(1)
+
+lemma Embed_holds_a_pair:
+  prove: all p in Embed: some m in Z: p = pair(m, (1/1) * m)
+  proof:
+    1. all p in Embed: some m in Z: p = pair(m, (1/1) * m) by all_intro
+      2. p in Embed by intro
+      3. p in pair_set(Z, Rat) && (some m in Z: p = pair(m, (1/1) * m)) by comprehend_out(2)
+      4. some m in Z: p = pair(m, (1/1) * m) by and_elim_r(3)
+      end
+
+lemma Integer_is_embedded(n : Int):
+  given 1: n in Z
+  prove: pair(n, (1/1) * n) in Embed
+  proof:
+    2. (1/1) * n in Rat by z_in
+    3. pair(n, (1/1) * n) in pair_set(Z, Rat) by pair_in(1, 2)
+    4. pair(n, (1/1) * n) = pair(n, (1/1) * n) by eq_refl
+    5. some m in Z: pair(n, (1/1) * n) = pair(m, (1/1) * m) by some_intro(1, 4) [n]
+    6. pair(n, (1/1) * n) in Embed by comprehend_in(3, 5)
+
+# The image of a sum is the sum of the images: the rational `n/1` of `a + b` is `a/1 + b/1`, and the
+# pair the graph holds at `a + b` is the pair whose second component is that sum.
+
+lemma Image_of_a_sum(a : Int, b : Int):
+  given 1: a in Z
+  given 2: b in Z
+  prove: pair(a + b, (1/1) * a + (1/1) * b) in Embed
+  proof:
+    3. a + b in Z by z_in
+    4. pair(a + b, (1/1) * (a + b)) in Embed by Integer_is_embedded(n = a + b, 3)
+    5. (1/1) * (a + b) = (1/1) * a + (1/1) * b by ring
+    6. pair(a + b, (1/1) * a + (1/1) * b) in Embed by eq_subst(5, 4)
+
+lemma Image_of_a_product(a : Int, b : Int):
+  given 1: a in Z
+  given 2: b in Z
+  prove: pair(a * b, (1/1) * a * ((1/1) * b)) in Embed
+  proof:
+    3. a * b in Z by z_in
+    4. pair(a * b, (1/1) * (a * b)) in Embed by Integer_is_embedded(n = a * b, 3)
+    5. (1/1) * (a * b) = (1/1) * a * ((1/1) * b) by ring
+    6. pair(a * b, (1/1) * a * ((1/1) * b)) in Embed by eq_subst(5, 4)
+
+lemma Image_of_zero:
+  prove: pair(0, 0/1) in Embed
+  proof:
+    1. 0 in Z by z_in
+    2. pair(0, (1/1) * 0) in Embed by Integer_is_embedded(n = 0, 1)
+    3. (1/1) * 0 = 0/1 by ring
+    4. pair(0, 0/1) in Embed by eq_subst(3, 2)
+
+lemma Image_of_one:
+  prove: pair(1, 1/1) in Embed
+  proof:
+    1. 1 in Z by z_in
+    2. pair(1, (1/1) * 1) in Embed by Integer_is_embedded(n = 1, 1)
+    3. (1/1) * 1 = 1/1 by ring
+    4. pair(1, 1/1) in Embed by eq_subst(3, 2)
+
+lemma Image_of_a_difference(a : Int, b : Int):
+  given 1: a in Z
+  given 2: b in Z
+  prove: pair(a - b, (1/1) * a - (1/1) * b) in Embed
+  proof:
+    3. a - b in Z by z_in
+    4. pair(a - b, (1/1) * (a - b)) in Embed by Integer_is_embedded(n = a - b, 3)
+    5. (1/1) * (a - b) = (1/1) * a - (1/1) * b by ring
+    6. pair(a - b, (1/1) * a - (1/1) * b) in Embed by eq_subst(5, 4)
