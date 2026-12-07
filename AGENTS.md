@@ -29,3 +29,9 @@
   emitter (`crates/certify/src/`). Say which in the report: `certify: run` or `certify: skipped`.
 - `docs/shape.md` is the design; `std/*.ledger` is the derived library. A convenience that could be
   a lemma is a lemma, not Rust.
+- **Do not ask; decide.** The user's standing instruction: choose the best option the tree allows,
+  carry it through, and state what was chosen and why in the report. A question that the code can
+  answer is not asked.
+- **Prefer the general mechanism to the special case.** Every construct added here generalizes one
+  already in the language. A rule that needs a case for one term, a second spelling of a sort, or an
+  exception in the emitter is a defect of the construct, not of the caller.

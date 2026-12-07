@@ -720,6 +720,12 @@ dependency order, which a file never shows: it refuses a declaration that reache
 one (`C depends on a declaration that refers to itself`). Recursion is therefore refused rather than
 analysed, and a citation cannot launder a proof that was never accepted.
 
+Every construct here is the general case of one already in the language: `of_fn` writes an entry
+per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. The
+edge cases belong to the construct's own definition — an empty count, an empty family — and never
+to a branch in a consumer: a rule that carries a case for one term, a second spelling of a sort,
+or an exception in the emitter is a defect of the construct, and the fix is the general form.
+
 ## 4. The library
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
