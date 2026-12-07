@@ -171,14 +171,8 @@ impl Fresh {
         self.used.extend(names);
     }
 
-    /// A name no written term spells, for a binder a rule builds: the separator stops `ident`, so
-    /// the name captures nothing in a term the surface wrote.
-    pub fn invented(&mut self, base: &str) -> Name {
-        self.next(base)
-    }
-
     /// A name for `base` that no seeded name collides with.
-    fn next(&mut self, base: &str) -> Name {
+    pub(crate) fn next(&mut self, base: &str) -> Name {
         let mut index = 0;
         loop {
             let candidate = format!("{base}{SEPARATOR}{index}");

@@ -51,7 +51,7 @@ pub fn union_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
 /// whichever direction reads it, so the two rules share the one spelling of the law.
 fn family_holds(element: &Term, family: &Term) -> Formula {
     let mut fresh = Fresh::default();
-    let var = fresh.invented("A");
+    let var = fresh.next("A");
     Formula::Some(Bind {
         var: var.clone(),
         set: family.clone(),
