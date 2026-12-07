@@ -353,6 +353,7 @@ pub enum Rule {
     NthConsZero,
     NthAppendLeft,
     NthAppendRight,
+    AppendLength,
     RepeatSucc,
     RepeatLength,
     RepeatNth,
@@ -424,7 +425,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 57] = [
+    pub const ALL: [Rule; 58] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -457,6 +458,7 @@ impl Rule {
         Rule::NthConsZero,
         Rule::NthAppendLeft,
         Rule::NthAppendRight,
+        Rule::AppendLength,
         Rule::RepeatSucc,
         Rule::RepeatLength,
         Rule::RepeatNth,
@@ -527,6 +529,7 @@ impl Rule {
             Rule::NthConsZero => "nth_cons_zero",
             Rule::NthAppendLeft => "nth_append_left",
             Rule::NthAppendRight => "nth_append_right",
+            Rule::AppendLength => "append_length",
             Rule::RepeatSucc => "repeat_succ",
             Rule::RepeatLength => "repeat_length",
             Rule::RepeatNth => "repeat_nth",
@@ -600,6 +603,7 @@ impl Rule {
             | Rule::NthConsZero
             | Rule::NthAppendLeft
             | Rule::NthAppendRight
+            | Rule::AppendLength
             | Rule::RepeatSucc
             | Rule::RepeatLength
             | Rule::RepeatNth
@@ -660,6 +664,7 @@ impl Rule {
             | Rule::NthConsZero
             | Rule::NthAppendLeft
             | Rule::NthAppendRight
+            | Rule::AppendLength
             | Rule::RepeatSucc
             | Rule::RepeatLength
             | Rule::RepeatNth

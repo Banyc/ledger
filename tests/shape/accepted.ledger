@@ -202,6 +202,11 @@ lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):
   proof:
     2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)
 
+lemma The_count_of_a_concatenation(xs : Seq (Set Int), ys : Seq (Set Int)):
+  prove: length(append(xs, ys)) = length(xs) + length(ys)
+  proof:
+    1. length(append(xs, ys)) = length(xs) + length(ys) by append_length
+
 # The zero law reads the guard's direction: the index the premise fixes at zero is the literal the
 # reducer reads a `cons`'s head at, so the equation is that reduction stated at a symbolic index.
 lemma The_zero_index_is_the_head(t : Int, xs : Seq Int, k : Int):

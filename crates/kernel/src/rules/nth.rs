@@ -1,6 +1,7 @@
-//! The four guarded `nth` laws: the equations the reducer does not reach at a symbolic index, each
-//! carrying the premise that makes it true. Without the guard the successor forces `t = nth(xs, -1)`,
-//! each append reads the other sequence, and the zero law reads a head off a `nil`.
+//! The guarded `nth` laws — the equations the reducer does not reach at a symbolic index, each
+//! carrying the premise that makes it true — and the count of a concatenation. Without the guard the
+//! successor forces `t = nth(xs, -1)`, each append reads the other sequence, and the zero law reads a
+//! head off a `nil`.
 
 use ast::{Atom, Formula, Rule, SortName, Term};
 
@@ -216,4 +217,30 @@ pub fn nth_append_left(facts: &Facts<'_>, statement: &Formula) -> Result<(), Str
 pub fn nth_append_right(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let shape = "nth(append(xs, ys), length(xs) + k) = nth(ys, k)";
     guard(facts, Rule::NthAppendRight, shape, statement)
+}
+
+/// `length(append(xs, ys)) = length(xs) + length(ys)`: the count of a concatenation is the sum of the
+/// counts, at every element sort. `seq_induction` induces at the one sort its conclusion names, and a
+/// `Seq T` law is no instance of a `Seq U` one, so the law is the kernel's and not a lemma per sort.
+pub fn append_length(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let shape = "length(append(xs, ys)) = length(xs) + length(ys)";
+    let refused =
+        || format!("append_length concludes `{shape}`, and this line concludes `{statement}`");
+    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+        return Err(refused());
+    };
+    let Term::Length(appended) = left else {
+        return Err(refused());
+    };
+    let Term::Append(first, second) = appended.as_ref() else {
+        return Err(refused());
+    };
+    let sum = Term::Add(
+        Term::Length(first.clone()).boxed(),
+        Term::Length(second.clone()).boxed(),
+    );
+    if *right != sum {
+        return Err(refused());
+    }
+    Ok(())
 }

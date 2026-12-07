@@ -1,7 +1,9 @@
 # The sequence operations reduce on `nil` and on `cons` at a literal index, so each law below is an
 # identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
 # the successor law holds only inside the range and the zero law only at an index the guard fixes at
-# zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards.
+# zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards. The count of a
+# concatenation is the rule `append_length` rather than a lemma: `seq_induction` induces at the one sort
+# its conclusion names, so a per-sort lemma would be a second authority for one law.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_split;
@@ -74,50 +76,12 @@ lemma Nth_zero_guarded(t : Int, xs : Seq Int, k : Int):
   proof:
     2. nth(cons(t, xs), k) = t by nth_cons_zero(1)
 
-# The count of a concatenation is the sum of the counts, and the induction is over `xs` with `ys` a
-# parameter of this lemma: the argument fixes `ys`, so the base case, the step and the goal all read
-# the same `ys`. `Zero_add` and `Add_reassociate` state the two summand laws at integer variables,
-# since `ring` reads the sort of every name its formula mentions and refuses a `Seq` one.
-lemma Zero_add(a : Int):
-  prove: a = 0 + a
-  proof:
-    1. a = 0 + a by ring
-
-lemma Add_reassociate(a : Int, b : Int, c : Int):
-  prove: a + (b + c) = (a + b) + c
-  proof:
-    1. a + (b + c) = (a + b) + c by ring
-
 # The right append rule's index as the sum it indexes: `b` plus what `a` is above `b` is `a`. The law
 # is at integer variables because `ring` refuses a formula that names a `Seq`.
 lemma Sub_add(a : Int, b : Int):
   prove: b + (a - b) = a
   proof:
     1. b + (a - b) = a by ring
-
-lemma Length_append(xs : Seq Int, ys : Seq Int):
-  prove: length(append(xs, ys)) = length(xs) + length(ys)
-  proof:
-    1. length(append(nil, ys)) = length(nil) + length(ys) by Zero_add(a = length(ys))
-    2. all a in Z: all xs in Seq Int:
-         length(append(xs, ys)) = length(xs) + length(ys) =>
-         length(append(cons(a, xs), ys)) = length(cons(a, xs)) + length(ys) by all_intro
-      3. a in Z by intro
-      4. all xs in Seq Int:
-           length(append(xs, ys)) = length(xs) + length(ys) =>
-           length(append(cons(a, xs), ys)) = length(cons(a, xs)) + length(ys) by all_intro
-        5. xs in Seq Int by intro
-        6. length(append(xs, ys)) = length(xs) + length(ys) =>
-             length(append(cons(a, xs), ys)) = length(cons(a, xs)) + length(ys) by imply_intro
-          7. length(append(xs, ys)) = length(xs) + length(ys) by suppose
-          8. 1 + (length(xs) + length(ys)) = (1 + length(xs)) + length(ys) by Add_reassociate(a = 1, b = length(xs), c = length(ys))
-          9. length(append(cons(a, xs), ys)) = length(cons(a, xs)) + length(ys) by eq_subst(7, 8)
-          end
-        end
-      end
-    10. all zs in Seq Int: length(append(zs, ys)) = length(zs) + length(ys) by seq_induction(1, 2, P = length(append(z, ys)) = length(z) + length(ys))
-    11. xs in Seq Int by z_in
-    12. length(append(xs, ys)) = length(xs) + length(ys) by all_elim(10, 11) [xs]
 
 # An index of a concatenation reads one side or the other, and the two branches are the two guarded
 # append rules: below the first length the left rule reads the first sequence, past it the index is

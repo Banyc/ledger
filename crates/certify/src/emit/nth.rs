@@ -23,3 +23,9 @@ pub(super) fn nth_append_right(first: &str, second: &str, index: &str, guard: &s
         "exact Test.Seq.Nth_append_right {first} {second} {index} {guard}"
     )]
 }
+
+/// The concatenation's count is the pin's induction, at the element sort the goal is read at: the
+/// pin's `Length_append` is polymorphic, so the two sequences are the goal's and no sort is named.
+pub(super) fn append_length() -> Vec<String> {
+    vec!["exact Test.Seq.Length_append _ _".to_owned()]
+}

@@ -1,0 +1,7 @@
+# `append_length` reads one equation exactly. The sum other way round is another equation, and the
+# rule states the one it concludes.
+
+lemma The_sum_the_other_way(xs : Seq Int, ys : Seq Int):
+  prove: length(append(xs, ys)) = length(ys) + length(xs)
+  proof:
+    1. length(append(xs, ys)) = length(ys) + length(xs) by append_length

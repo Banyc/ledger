@@ -176,6 +176,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::NthConsZero => nth::nth_cons_zero(facts, statement),
         Rule::NthAppendLeft => nth::nth_append_left(facts, statement),
         Rule::NthAppendRight => nth::nth_append_right(facts, statement),
+        Rule::AppendLength => nth::append_length(facts, statement),
         Rule::RepeatSucc => repeat::repeat_succ(facts, statement),
         Rule::RepeatLength => repeat::repeat_length(facts, statement),
         Rule::RepeatNth => repeat::repeat_nth(facts, statement),

@@ -363,6 +363,7 @@ no rule was added with it.
 | `nth_cons_zero` | `0 = k` | `nth(cons(t, xs), k) = t` |
 | `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
 | `nth_append_right` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
+| `append_length` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
 | `repeat_succ` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
 | `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
 | `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
@@ -527,7 +528,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 57.
+declaration kind and not a rule, so the rule count stays 58.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies

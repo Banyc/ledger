@@ -977,6 +977,7 @@ impl Walk<'_> {
                     &nth::nth_append_right(&first, &second, &index, &held),
                 )
             }
+            Rule::AppendLength => lines_at(depth, &nth::append_length()),
             Rule::RepeatSucc => {
                 let (head, count) = self.repeated(number, Rule::RepeatSucc)?;
                 let head = self.cited_term(number, &head)?;
