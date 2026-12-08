@@ -56,8 +56,11 @@ def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
 def Arity_of(q, g, n) = [q, g, n] in Arity
 
 # The root is present at address 1 and level 1; every other address has its parent; one label per
-# address; a leaf carries no payload; the level is the address's level; a child's level doubles its
-# parent's; a node's address set holds as many kids as its tag says; and the address set is finite.
+# address and level; a leaf carries no payload; the level is the address's level; a child's level
+# doubles its parent's; a node's address set holds as many kids as its tag says; and the address set
+# is finite. Canonicity per address follows: the root's level is 1, conjunct 6 doubles it down every
+# parent chain, and conjunct 2 gives every address above 1 its parent, so no address holds two
+# levels.
 def Ok(t) =
   1 in Domain(t) && Level(t, 1, 1) &&
   (all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1) &&

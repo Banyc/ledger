@@ -65,9 +65,9 @@ fn the_tree_encoding_checks() {
     );
 }
 
-/// The same tree certifies: Lean's kernel takes the code set, the two constructor halves, the leaf's
-/// nine conjuncts and the two laws a node and a leaf are told apart by. Measured: 270 s, the library
-/// a copy of `std` brings.
+/// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
+/// nine conjuncts, its address readback and the law that a leaf and a node are apart. Measured:
+/// 270 s, the library a copy of `std` brings.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_tree_encoding_certifies() {

@@ -229,8 +229,9 @@ lemma Pair_fst(a : Int, b : Int, c : Int, d : Int):
 `some a in A: some b in B: t = pair(a, b)` — a witness no step identifies with the components in
 hand. `eq_subst` cannot help: a statement naming `pair(q, l)` on one side of an equality reduces the
 other occurrence before there is an occurrence to rewrite. Fourteen rules were cited against the
-step; every one refuses. `cons` has the same gap, so re-encoding the label to avoid `pair` does not
-fix it. The plan's decision "no projection terms" and its claim that "`pair(q, l) = pair(q, l')`
+step; every one refuses. `cons` has the same gap while a label is read by inverting a constructor
+step, and no such inversion is needed: the next section reads the label by a `nth` condition instead.
+The plan's decision "no projection terms" and its claim that "`pair(q, l) = pair(q, l')`
 gives `l = l'` by `pair_out`" are what D1 measured false.
 
 Three further defects, found by the same run:
@@ -244,7 +245,50 @@ Three further defects, found by the same run:
   `Induction`; the fixture needs a crate root and a `mod` tree, as `crates/cli/tests/generic.rs`
   already installs one.
 
-The mechanism therefore needs either a pair-component rule — which the plan refuses, and which would
-add a rule — or an encoding whose labels are relational, the shape `std/algebra/finite.ledger` uses
-for an operation (`Is_op(O, g, d, c)` witnesses rather than a constructor equality). D2–D7 are not
-built on this sketch.
+## Measured: the relational label
+
+`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 44 declarations,
+`check`ed and certified under the pin, installed by `crates/cli/tests/data.rs` as `std/tree.ledger`
+beside a copy of `std` with a `mod tree;` line in the root. A record is four `Int`s
+`[address, level, tag, payload]` and a label is the membership `[q, lv, g, y] in t`, read by
+`Label(t, q, lv, g, y)`. Each field is a `nth` equation at a literal index, so `comprehend_out` on a
+spine already in hand yields the field as an equation: `Leaf_read` reads a leaf's four fields and no
+projection rule is cited.
+
+Four defects the sketch carried, and one re-encoding:
+
+- The label is `[address, level, tag, payload]`, four `Int`s, so a record is one `Seq Int` and no sum
+  sort is needed; the payload at `A = Z` is an `Int`. This replaces §1's `pair(address, label)`.
+- `Ok`'s root conjunct no longer ends `&& g = 0`; a leaf's payload is zeroed by
+  `Label(...) && g = 0 => y = 0`, so a node's root is well formed.
+- The rank counts the whole address set, so a node's rank is `1 + m₁ + m₂`.
+- The fixture has a crate root: `crates/cli/tests/data.rs` copies `std`, installs the file, and
+  appends the `mod` line, so `Card`, `Card_of` and the `use` lines resolve.
+- The level is carried, not derived from the address — the one defect the two measurements above did
+  not reach. `Shift(t, k)` moves a label to `q + k*lv` and doubles its level, so `2*(q + lv)` is the
+  shift of `2*q` at level `2*lv` and a node's two slots are `k = 1` and `k = 2`. Without a level
+  field a shift re-roots a subtree one level deep: a node at `2*a` has children at `4*a` and
+  `4*a + 1`, its parent's sibling at `2*a + 1` has them at `4*a + 2` and `4*a + 3`, and
+  `Tree_node(l, x, r)` gives a node one kid where it declares two.
+
+Proved there: a record's four fields read back, both halves of each constructor, the arity relation's
+two rows, every `Ok` conjunct of the leaf, `Tree_leaf in Tree`, the leaf's rank, `Leaf_node_apart`,
+and `Node_kids_in` — a child's kid is a kid of the node a level down. Measured in a scratch copy of
+the fixture: the left child of `Tree_node(Tree_leaf, 0, Tree_leaf)` is at address 2 and a kid of the
+root, address 4 is no kid, a leaf code with payload 5 is no label, and a shifted label's address
+reads back off `Shift`'s own comprehension.
+
+What still blocks the generated families:
+
+- A `def` application with arguments is no citation argument. `parse::decl::argument` tries the
+  formula grammar first, so `t = Tree_node(l, x, r)` parses as a formula for a value parameter and
+  the step is refused with `t has the wrong kind`; a nullary `def` whose body is a comprehension
+  works. `X_c_in` and `X_rank_c` must therefore inline the readback, as `Node_kids_in` does, or be
+  stated over such an alias.
+- `X_cases` needs the address set characterized by `set_ext`: every label of a node is its root or a
+  shifted label of a child. Every rule is landed; the proof is unbuilt.
+- `X_rank_c` needs `Card` over a node's three disjoint address blocks. `Card_append` is landed; the
+  decomposition is unbuilt.
+- `X_induction` rests on both: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) => P(t)` needs
+  `X_cases` to reach a node's children and `X_rank_c` to shrink the rank.
+- `X_inj` is untouched, and `Leaf_node_apart` is the one `X_disjoint` instance proved.
