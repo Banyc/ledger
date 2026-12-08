@@ -251,6 +251,41 @@ fn an_empty_set_in_a_citation_argument_is_the_position_s_and_not_a_type_of_its_o
 }
 
 #[test]
+fn a_block_destructs_a_copy_so_the_fact_a_step_below_cites_stays_in_scope() {
+    let scratch = Scratch::new("kept");
+    let file = scratch.write(
+        "kept.ledger",
+        concat!(
+            "lemma Through(A : Set Int):\n",
+            "  given 1: 0 in A || 0 in A\n",
+            "  prove: 0 in A || 0 in A\n",
+            "  proof:\n",
+            "    2. 0 in A || 0 in A by hypothesis(1)\n",
+            "    3. 0 in A || 0 in A by or_elim(2)\n",
+            "      4. 0 in A by suppose(2)\n",
+            "      5. 0 in A || 0 in A by hypothesis(2)\n",
+            "      end\n",
+            "      6. 0 in A by suppose(2)\n",
+            "      7. 0 in A || 0 in A by or_intro_r(6)\n",
+            "      end\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("kept.lean"));
+    let destruct = text
+        .lines()
+        .find(|line| line.contains("rcases "))
+        .expect("the `or_elim` destructs its fact");
+    // `rcases` clears the hypothesis it reads, and step 5 cites that fact below it: the name has to be
+    // one the destruct does not take.
+    assert!(
+        !destruct.contains("rcases h2 "),
+        "the block destructs the fact step 5 cites, so its name leaves scope: {destruct}"
+    );
+}
+
+#[test]
 fn a_nth_at_an_uninhabited_element_sort_is_refused() {
     let scratch = Scratch::new("nth-uninhabited");
     let file = scratch.write(
