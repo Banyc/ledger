@@ -22,9 +22,8 @@
 # every depth.
 #
 # The arity is a relation, not a term: `Arity(q, g, n)` is `[q, g, n] in Arity`, a set of triples,
-# read by membership. `cond` orients its two laws one way only and a `def`'s application cannot be a
-# citation argument, so `Card(Seq Int, Kids(t, q), n)` takes `n` as a bound variable the relation
-# supplies.
+# read by membership, and `Card(Seq Int, Kids(t, q), n)` takes `n` as a bound variable the relation
+# supplies, since `cond` orients its two laws one way only.
 #
 # Proved here: the readback of a record's four fields, the two halves of each constructor, the arity
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
@@ -707,8 +706,7 @@ lemma Leaf_node_apart(l, x, r):
 
 # A child's kid is a kid of the node: the shift moves the child address to `2*(q + lv)` and its own
 # kids to `p + 2*lv`, so the node's kid set is the child's kid set moved a level down. The node's
-# code set is a `def` application, which no citation takes as an argument, so the address readback
-# its membership gives is inlined here rather than cited from `Domain_in`.
+# code set is a `def` application, and a citation argument takes the term it unfolds to.
 lemma Node_kids_in(l, x, r, q, lv, p):
   given 1: Level(l, q, lv)
   given 2: p in Kids(l, q)
@@ -726,26 +724,19 @@ lemma Node_kids_in(l, x, r, q, lv, p):
         12. y in Z && Label(l, p, 2*lv, g, y) by witness(10)
         13. Label(l, p, 2*lv, g, y) by and_elim_r(12)
         14. [p + 2*lv, 2*(2*lv), g, y] in Tree_node(l, x, r) by Node_left(l = l, x = x, r = r, q = p, lv = 2*lv, g = g, y = y, 13)
-        15. g in Z by and_elim_l(9)
-        16. y in Z by and_elim_l(12)
-        17. some w in Z: [p + 2*lv, 2*(2*lv), g, w] in Tree_node(l, x, r) by some_intro(16, 14) [y]
-        18. some v in Z: some w in Z: [p + 2*lv, 2*(2*lv), v, w] in Tree_node(l, x, r) by some_intro(15, 17) [g]
-        19. Level(Tree_node(l, x, r), p + 2*lv, 2*(2*lv)) by hypothesis(18)
-        20. 2*(2*lv) in Z by z_in
-        21. some m in Z: Level(Tree_node(l, x, r), p + 2*lv, m) by some_intro(20, 19) [2*(2*lv)]
-        22. p + 2*lv in Z by z_in
-        23. p + 2*lv in Domain(Tree_node(l, x, r)) by comprehend_in(22, 21)
+        15. Label(Tree_node(l, x, r), p + 2*lv, 2*(2*lv), g, y) by hypothesis(14)
+        16. p + 2*lv in Domain(Tree_node(l, x, r)) by Domain_in(t = Tree_node(l, x, r), q = p + 2*lv, lv = 2*(2*lv), g = g, y = y, 15)
         end
       end
-    24. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_elim(6)
-      25. p = 2*q by suppose(6)
-      26. p + 2*lv = 2*(q + lv) by ring(25)
-      27. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_l(26)
+    17. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_elim(6)
+      18. p = 2*q by suppose(6)
+      19. p + 2*lv = 2*(q + lv) by ring(18)
+      20. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_l(19)
       end
-      28. p = 2*q + 1 by suppose(6)
-      29. p + 2*lv = 2*(q + lv) + 1 by ring(28)
-      30. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_r(29)
+      21. p = 2*q + 1 by suppose(6)
+      22. p + 2*lv = 2*(q + lv) + 1 by ring(21)
+      23. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_r(22)
       end
-    31. p + 2*lv in Z by z_in
-    32. p + 2*lv in Domain(Tree_node(l, x, r)) && (p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1) by and_intro(8, 24)
-    33. p + 2*lv in Kids(Tree_node(l, x, r), q + lv) by comprehend_in(31, 32)
+    24. p + 2*lv in Z by z_in
+    25. p + 2*lv in Domain(Tree_node(l, x, r)) && (p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1) by and_intro(8, 17)
+    26. p + 2*lv in Kids(Tree_node(l, x, r), q + lv) by comprehend_in(24, 25)

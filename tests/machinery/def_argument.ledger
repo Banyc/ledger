@@ -1,0 +1,87 @@
+# A `def`'s application is a term wherever the surface writes a value, a citation's argument
+# included: the name settles the reading, so `t = Node({}, x, {})` is the term the same spelling is
+# at a term position — unfolded, sort-checked and reduced once, by `Env::unfold`. A name that denotes
+# no term keeps the statement reading the parser gave it, and a name is one declaration, so no name
+# reads both ways.
+
+def Root(x) = [1, 1, 1, x]
+
+def Node(l, x, r) = {u in Seq Int: u = Root(x) || u in l || u in r}
+
+def Node_id(x) = Node({}, x, {})
+
+def Kids(q) = {p in Z: p = 2*q || p = 2*q + 1}
+
+def Payload(t) = {x in Z: some u in t: nth(u, 3) = x}
+
+lemma Holds_a_member(A, u):
+  given 1: u in A
+  prove: u in A
+  proof:
+    2. u in A by hypothesis(1)
+
+lemma Same_set(A : Set (Seq Int), u):
+  given 1: u in A
+  prove: u in A
+  proof:
+    2. u in A by hypothesis(1)
+
+lemma Same_sequence(s : Seq Int):
+  prove: s = s
+  proof:
+    1. s = s by eq_refl
+
+lemma The_root_is_a_member(x):
+  prove: Root(x) in Node({}, x, {})
+  proof:
+    1. Root(x) = Root(x) by eq_refl
+    2. Root(x) = Root(x) || Root(x) in {} by or_intro_l(1)
+    3. (Root(x) = Root(x) || Root(x) in {}) || Root(x) in {} by or_intro_l(2)
+    4. Root(x) in Seq Int by z_in
+    5. Root(x) in Node({}, x, {}) by comprehend_in(4, 3)
+
+# The argument is a `def` over a set, at a parameter declared `Set (Seq Int)`, and it carries the
+# fact the step above states: one set, two spellings.
+lemma The_root_is_a_member_by_argument(x):
+  prove: Root(x) in Node({}, x, {})
+  proof:
+    1. Root(x) in Node({}, x, {}) by The_root_is_a_member()
+    2. Root(x) in Node({}, x, {}) by Holds_a_member(A = Node({}, x, {}), u = Root(x), 1)
+    3. Root(x) in Node({}, x, {}) by Same_set(A = Node({}, x, {}), u = Root(x), 1)
+
+# The argument is a `def` over a sequence.
+lemma The_root_reads_at_its_own_sort(x):
+  prove: Root(x) = Root(x)
+  proof:
+    1. Root(x) = Root(x) by Same_sequence(s = Root(x))
+
+# The argument's own argument is a `def` application: `Node_id(x)` unfolds to `Node({}, x, {})`, the
+# term the step's flattened spelling denotes.
+lemma A_nested_application_is_the_flat_term(x, u):
+  given 1: u in Node_id(x)
+  prove: u in Node({}, x, {})
+  proof:
+    2. u in Node({}, x, {}) by Holds_a_member(A = Node_id(x), u = u, 1)
+
+# A `def` over a set of integers, cited where the step writes the comprehension it unfolds to.
+lemma A_kid_is_an_address(p, q):
+  given 1: p = 2*q
+  prove: p in Kids(q)
+  proof:
+    2. p = 2*q || p = 2*q + 1 by or_intro_l(1)
+    3. p in Z by z_in
+    4. p in Kids(q) by comprehend_in(3, 2)
+
+lemma A_kid_is_an_address_by_argument(p, q):
+  given 1: p in Kids(q)
+  prove: p in Kids(q)
+  proof:
+    2. p in Kids(q) by Holds_a_member(A = Kids(q), u = p, 1)
+
+# `Payload`'s body binds `x` and `u`, and the caller binds both: the unfolding renames the body's
+# binders, so the argument is the term the step's own spelling is, and no caller name is captured.
+lemma Payload_reads_through_the_argument(t, x, u):
+  given 1: x in Payload(t)
+  prove: x in Payload(t)
+  proof:
+    2. x in Payload(t) by Holds_a_member(A = Payload(t), u = x, 1)

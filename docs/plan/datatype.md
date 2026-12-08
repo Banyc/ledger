@@ -280,11 +280,6 @@ reads back off `Shift`'s own comprehension.
 
 What still blocks the generated families:
 
-- A `def` application with arguments is no citation argument. `parse::decl::argument` tries the
-  formula grammar first, so `t = Tree_node(l, x, r)` parses as a formula for a value parameter and
-  the step is refused with `t has the wrong kind`; a nullary `def` whose body is a comprehension
-  works. `X_c_in` and `X_rank_c` must therefore inline the readback, as `Node_kids_in` does, or be
-  stated over such an alias.
 - `X_cases` needs the address set characterized by `set_ext`: every label of a node is its root or a
   shifted label of a child. Every rule is landed; the proof is unbuilt.
 - `X_rank_c` needs `Card` over a node's three disjoint address blocks. `Card_append` is landed; the

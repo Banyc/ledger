@@ -1,0 +1,13 @@
+def Kids(q) = {p in Z: p = 2*q || p = 2*q + 1}
+
+lemma Reads_an_integer(n : Int):
+  given 1: n = n
+  prove: n = n
+  proof:
+    2. n = n by hypothesis(1)
+
+lemma A_set_is_no_integer(q):
+  given 1: some p in Kids(q): p = 2*q
+  prove: some p in Kids(q): p = 2*q
+  proof:
+    2. some p in Kids(q): p = 2*q by Reads_an_integer(n = Kids(q), 1)

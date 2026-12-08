@@ -655,7 +655,9 @@ impl Walk<'_> {
                 continue;
             };
             if let Elaborated::Value(wanted) = elaborated {
-                let value = self.env.normalize_term(&value_term(&argument.value)?)?;
+                let value = self
+                    .env
+                    .normalize_term(&value_term(self.env, &argument.value)?)?;
                 self.positioned(number, wanted, &value)?;
             }
         }
@@ -759,7 +761,9 @@ impl Walk<'_> {
         value: &Value,
     ) -> Result<String, String> {
         match elaborated {
-            Elaborated::Value(wanted) => self.value_text(number, wanted, &value_term(value)?),
+            Elaborated::Value(wanted) => {
+                self.value_text(number, wanted, &value_term(self.env, value)?)
+            }
             Elaborated::Predicate(arguments) => {
                 let Value::Formula(body) = value else {
                     return Err(format!(
@@ -1869,18 +1873,11 @@ fn opening(proof: &Proof) -> Result<&Step, String> {
         .ok_or_else(|| "the nested proof has no steps".to_owned())
 }
 
-/// A value parameter's argument as a term: the parser reads a bare name as a statement, and the
-/// replay reads it back as the term the parameter takes.
-fn value_term(value: &Value) -> Result<Term, String> {
-    match value {
-        Value::Term(term) => Ok(term.clone()),
-        Value::Formula(Formula::Atom(Atom::Call(name, args))) if args.is_empty() => {
-            Ok(Term::Var(name.clone()))
-        }
-        Value::Formula(formula) => Err(format!(
-            "a value parameter takes a term, and `{formula}` is a statement"
-        )),
-    }
+/// A value parameter's argument as a term: the one reading `Env` settles for a value, refused when
+/// the argument's name makes it a statement.
+fn value_term(env: &Env, value: &Value) -> Result<Term, String> {
+    env.value_as_term(value)
+        .ok_or_else(|| format!("a value parameter takes a term, and `{value}` is a statement"))
 }
 
 fn membership_name(refs: &[Ref], index: usize) -> String {

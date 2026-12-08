@@ -931,7 +931,7 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 
 ```text
 file          := decl*
-decl          := "def" name params? "=" formula
+decl          := "def" name params? "=" (formula | term)
                | "lemma" name params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
                | "example" params? ":" premise* "prove" ":" formula
@@ -983,7 +983,9 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
 
 `call` is one production for two readings, and the name settles it: `zeta(w)` in term position is a
 symbol's application (§2.2) and `P(w)` on a line is a statement — a parameter, an unfolded `def`, or
-a `predicate` (§2.3).
+a `predicate` (§2.3). An argument keeps the reading its name has: a `def` over a term is that term,
+so `t = F(a)` is the `F(a)` a term position writes, and a `def` over a statement is no argument for a
+set.
 
 A lemma's tail is one of the two clauses, never both and never neither. The `source` is one token,
 `<system>:<identifier>`: the system a name, then a colon, then a non-empty identifier that holds no

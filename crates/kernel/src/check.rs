@@ -185,7 +185,8 @@ pub fn define(
         }
     }
     bind_params(&mut scope, &def.params, sorts);
-    match &def.body {
+    let body = env.read_as_declared(&def.body);
+    match &body {
         Body::Formula(body) => {
             let body = env.normalize_shallow(body)?;
             well_sorted(&body, &scope, env, sorts, recorded)?;
@@ -1247,12 +1248,12 @@ impl Checker {
                     param.name()
                 )));
             }
-            let value = match (&argument.value, param) {
-                (
-                    ast::Value::Formula(Formula::Atom(Atom::Call(bare, args))),
-                    ast::Param::Value { .. },
-                ) if args.is_empty() => ast::Value::Term(Term::Var(bare.clone())),
-                (value, _) => value.clone(),
+            let value = match param {
+                ast::Param::Value { .. } => match self.env.value_as_term(&argument.value) {
+                    Some(term) => ast::Value::Term(term),
+                    None => argument.value.clone(),
+                },
+                ast::Param::Predicate { .. } => argument.value.clone(),
             };
             match (param, value) {
                 (ast::Param::Value { name, sort }, ast::Value::Term(term)) => {

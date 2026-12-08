@@ -1,0 +1,15 @@
+def Positive(n) = 0 < n
+
+lemma Reads_a_set(A):
+  given 1: A = A
+  prove: A = A
+  proof:
+    2. A = A by hypothesis(1)
+
+# `Positive`'s body is a statement, so its application keeps the statement reading at an argument
+# too: the reading a `def` gets is its body's, and no set parameter takes a statement.
+lemma A_statement_is_no_set(a):
+  given 1: Positive(a)
+  prove: Positive(a)
+  proof:
+    2. Positive(a) by Reads_a_set(A = Positive(a), 1)

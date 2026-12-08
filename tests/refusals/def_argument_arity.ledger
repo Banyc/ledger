@@ -1,0 +1,13 @@
+def Pair(p, q) = {u in Seq Int: nth(u, 0) = p && nth(u, 1) = q}
+
+lemma Holds_a_member(A, u):
+  given 1: u in A
+  prove: u in A
+  proof:
+    2. u in A by hypothesis(1)
+
+lemma A_def_is_not_applied_partway(p, q):
+  given 1: p in Pair(p)
+  prove: p in Pair(p)
+  proof:
+    2. p in Pair(p) by Holds_a_member(A = Pair(p), u = p, 1)

@@ -87,6 +87,16 @@ fn each_refusal_names_its_reason() {
         ),
         ("negation_overflow", "arith does not decide"),
         (
+            "ambiguous_name",
+            "Draw is already a name, so it cannot be defined again",
+        ),
+        ("def_argument_arity", "def Pair takes 2 arguments, not 1"),
+        (
+            "def_argument_sort",
+            "Reads_an_integer's parameter n is declared Int, and the argument is Set<Int>",
+        ),
+        ("def_argument_statement", "A has the wrong kind"),
+        (
             "two_argument_predicate",
             "only a zero- or one-argument predicate can be instantiated, not 2",
         ),

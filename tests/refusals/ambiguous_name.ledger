@@ -1,0 +1,10 @@
+# One name is one declaration, so no name is a `symbol` and a `def` at once: the reading an
+# application has is the declaration's, and a second one is refused rather than read either way.
+symbol Draw : Int -> Int
+
+def Draw(x) = {y in Z: y = x}
+
+lemma Draws(a):
+  prove: a = a
+  proof:
+    1. a = a by eq_refl

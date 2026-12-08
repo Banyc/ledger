@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
     Atom, Bind, Body, Def, FBind, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol,
-    TBind, Term,
+    TBind, Term, Value,
 };
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
@@ -210,9 +210,44 @@ impl Env {
         self.symbols.contains_key(name)
     }
 
+    /// Whether an application of this name is a term: a `symbol`'s is its own, and a `def`'s is the
+    /// kind its body has. A name is one declaration, so no name is a term and a statement at once.
+    pub fn applies_to_a_term(&self, name: &str) -> bool {
+        self.is_symbol(name)
+            || matches!(self.def(name), Some(def) if matches!(def.body, Body::Term(_)))
+    }
+
+    /// The term a value is, when a name settles the reading: a bare name is one, and an application's
+    /// is its declaration's, so `t = Node(l, x, r)` and the `Node(l, x, r)` of a term position are
+    /// one term. `None` is the statement the parser read, which a value parameter refuses.
+    pub fn value_as_term(&self, value: &Value) -> Option<Term> {
+        match value {
+            Value::Term(term) => Some(term.clone()),
+            Value::Formula(Formula::Atom(Atom::Call(name, args))) if args.is_empty() => {
+                Some(Term::Var(name.clone()))
+            }
+            Value::Formula(Formula::Atom(Atom::Call(name, args))) => self
+                .applies_to_a_term(name)
+                .then(|| Term::Call(name.clone(), args.clone())),
+            Value::Formula(_) => None,
+        }
+    }
+
+    /// The body the name's application spells, read as the declaration it names: the parser reads a
+    /// body formula-first, so an application of a name that denotes a term is re-read as that term.
+    pub fn read_as_declared(&self, body: &Body) -> Body {
+        let Body::Formula(Formula::Atom(Atom::Call(name, args))) = body else {
+            return body.clone();
+        };
+        if !self.applies_to_a_term(name) {
+            return body.clone();
+        }
+        Body::Term(Term::Call(name.clone(), args.clone()))
+    }
+
     /// A definition's body with every earlier definition unfolded.
     fn resolve_body(&self, def: &Def) -> Result<Body, String> {
-        Ok(match &def.body {
+        Ok(match &self.read_as_declared(&def.body) {
             Body::Formula(body) => {
                 if crate::subst::mentions(body, &def.name) {
                     return Err(format!("def {} mentions itself", def.name));
