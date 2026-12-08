@@ -16,14 +16,20 @@
 # `4*a` and `4*a + 1`; its parent's sibling at `2*a + 1` has children at `4*a + 2` and `4*a + 3`, so
 # the two children of `2*a` land at `4*a` and `4*a + 2` and `Tree_node(l, x, r)` has one kid at a
 # node that declares two. The level field closes it: the address is `level + index` with
-# `0 <= index < level`, so re-rooting `l` under slot `j` moves the address to `q + (1+j)*level` and
-# doubles the level, and `2*(q + level) = 2*q + 2*level` is exactly the shift of `2*q` at level
-# `2*level`. The two subtrees therefore stay consistent at every depth.
+# `0 <= index < level`, so `Shift(t, k)` moves a label's address to `q + k*level` and doubles the
+# level, and `2*(q + level) = 2*q + 2*level` is exactly the shift of `2*q` at level `2*level`, so
+# `k = 1` and `k = 2` are the two slots of a node's parent. The subtrees therefore stay consistent at
+# every depth.
 #
 # The arity is a relation, not a term: `Arity(q, g, n)` is `[q, g, n] in Arity`, a set of triples,
 # read by membership. `cond` orients its two laws one way only and a `def`'s application cannot be a
 # citation argument, so `Card(Seq Int, Kids(t, q), n)` takes `n` as a bound variable the relation
 # supplies.
+#
+# Proved here: the readback of a record's four fields, the two halves of each constructor, the arity
+# relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
+# rank, that the leaf and a node are apart, and that a node's kid set holds a child's kid a level
+# down.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
@@ -695,3 +701,48 @@ lemma Leaf_node_apart(l, x, r):
     6. (1 = 1 && 1 = 1) && 1 = 0 by and_elim_l(5)
     7. 1 = 0 by and_elim_r(6)
     8. false by arith(7)
+
+# A child's kid is a kid of the node: the shift moves the child address to `2*(q + lv)` and its own
+# kids to `p + 2*lv`, so the node's kid set is the child's kid set moved a level down. The node's
+# code set is a `def` application, which no citation takes as an argument, so the address readback
+# its membership gives is inlined here rather than cited from `Domain_in`.
+lemma Node_kids_in(l, x, r, q, lv, p):
+  given 1: Level(l, q, lv)
+  given 2: p in Kids(l, q)
+  given 3: Level(l, p, 2*lv)
+  prove: p + 2*lv in Kids(Tree_node(l, x, r), q + lv)
+  proof:
+    4. p in Z && (p in Domain(l) && (p = 2*q || p = 2*q + 1)) by comprehend_out(2)
+    5. p in Domain(l) && (p = 2*q || p = 2*q + 1) by and_elim_r(4)
+    6. p = 2*q || p = 2*q + 1 by and_elim_r(5)
+    7. some g in Z: some y in Z: Label(l, p, 2*lv, g, y) by hypothesis(3)
+    8. p + 2*lv in Domain(Tree_node(l, x, r)) by some_elim(7)
+      9. g in Z && (some y in Z: Label(l, p, 2*lv, g, y)) by witness(7)
+      10. some y in Z: Label(l, p, 2*lv, g, y) by and_elim_r(9)
+      11. p + 2*lv in Domain(Tree_node(l, x, r)) by some_elim(10)
+        12. y in Z && Label(l, p, 2*lv, g, y) by witness(10)
+        13. Label(l, p, 2*lv, g, y) by and_elim_r(12)
+        14. [p + 2*lv, 2*(2*lv), g, y] in Tree_node(l, x, r) by Node_left(l = l, x = x, r = r, q = p, lv = 2*lv, g = g, y = y, 13)
+        15. g in Z by and_elim_l(9)
+        16. y in Z by and_elim_l(12)
+        17. some w in Z: [p + 2*lv, 2*(2*lv), g, w] in Tree_node(l, x, r) by some_intro(16, 14) [y]
+        18. some v in Z: some w in Z: [p + 2*lv, 2*(2*lv), v, w] in Tree_node(l, x, r) by some_intro(15, 17) [g]
+        19. Level(Tree_node(l, x, r), p + 2*lv, 2*(2*lv)) by hypothesis(18)
+        20. 2*(2*lv) in Z by z_in
+        21. some m in Z: Level(Tree_node(l, x, r), p + 2*lv, m) by some_intro(20, 19) [2*(2*lv)]
+        22. p + 2*lv in Z by z_in
+        23. p + 2*lv in Domain(Tree_node(l, x, r)) by comprehend_in(22, 21)
+        end
+      end
+    24. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_elim(6)
+      25. p = 2*q by suppose(6)
+      26. p + 2*lv = 2*(q + lv) by ring(25)
+      27. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_l(26)
+      end
+      28. p = 2*q + 1 by suppose(6)
+      29. p + 2*lv = 2*(q + lv) + 1 by ring(28)
+      30. p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1 by or_intro_r(29)
+      end
+    31. p + 2*lv in Z by z_in
+    32. p + 2*lv in Domain(Tree_node(l, x, r)) && (p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1) by and_intro(8, 24)
+    33. p + 2*lv in Kids(Tree_node(l, x, r), q + lv) by comprehend_in(31, 32)

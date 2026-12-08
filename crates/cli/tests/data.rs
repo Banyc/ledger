@@ -60,7 +60,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 43 checked, 0 refused")),
+        text.contains(&format!("{file}: 44 checked, 0 refused")),
         "{text}"
     );
 }
