@@ -34,8 +34,30 @@
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
 # beside such a record: it satisfies the other eight conjuncts (`Junk_eight`) and the ninth refuses
 # it (`Junk_not_ok`, `Junk_refused`), which is the conjunct the earlier refutations of `X_cases`,
-# `X_inj` and `X_induction` measured missing. `Junk` is neither the leaf nor any node, and the two
-# are now laws the file aims at rather than counterexamples it exhibits.
+# `X_inj` and `X_induction` measured missing. `Junk` is neither the leaf nor any node.
+#
+# The length conjunct alone does not reach the three laws. Each stops at a step no rule carries:
+#
+# - `Tree_cases` stops at a member's spine. `u in t` with `length(u) = 4` names `u`'s fields only
+#   through `Label`, which is membership of the literal spine `[q, lv, g, y]`; to move `u`'s own
+#   `nth` fields into that spine needs `Spine_read`: `length(xs) = 4 =>
+#   xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]`. `seq_induction` states it only over a
+#   predicate carrying all five lengths: at `P(xs) = (length(xs) = 4 => …)` the step assumes the
+#   fixpoint's length and the hypothesis is about `cons`'s tail at length three, which `P` does not
+#   state, so the induction is vacuous there.
+# - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
+#   fields, so a proof needs `Unshift(t, k) = {u in Seq Int: length(u) = 4 && some q in Z: some lv in
+#   Z: some g in Z: some y in Z: Label(t, q + k*lv, 2*lv, g, y) && nth(u, 0) = q && nth(u, 1) = lv &&
+#   nth(u, 2) = g && nth(u, 3) = y}`, and `Unshift(t, k) in Tree` re-proves `Ok`'s nine conjuncts for
+#   the half.
+# - `Tree_induction` stops at both and at `Tree_rank_c`. The node's address set splits into the root,
+#   `Shift(l, 1)` and `Shift(r, 2)`, and the sum needs `Card_append` at the `Int` element sort. The
+#   library states it at the `Set Int` sort only, and so does every law it reads
+#   (`std/set/cardinality.ledger:290`, `:340`, `:374`, `:431`, `:461`), so an address block of
+#   `Set Int` cannot instantiate it; the sort-generic form is statable the way `Card_of` is, whose
+#   unannotated parameters pin a sort per use, but each body re-proves because its citations are the
+#   monomorphic ones.
+#
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
