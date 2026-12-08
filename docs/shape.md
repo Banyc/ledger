@@ -642,12 +642,11 @@ over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
 enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every
-element sort and `Append_index` splits an index of it. `Card_append` is `Card_append_at`, whose `D`,
-`C` and two sequences take the sort their first use pins, so the law reads at every element sort; it
-carries the two counts' non-negativity, because a length is non-negative only at a sort a formula
-names (§ below), and `Card_append` is the `Set Int` reading of it, where `Length_nonneg_set` is the
-premise. `Card_eq` reads the two counts of `Card`
-without naming an enumeration;
+element sort and `Append_index` splits an index of it. `Card_append_at` is that count at every
+element sort: its `D`, `C` and two sequences take the sort their first use pins, and it carries the
+two counts' non-negativity, because a length is non-negative only at a sort a formula names
+(§ below); `Card_append` is its `Set Int` reading, where `Length_nonneg_set` is the premise.
+`Card_eq` reads the two counts of `Card` without naming an enumeration;
 `Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries

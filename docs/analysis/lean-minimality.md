@@ -126,7 +126,7 @@ principle; §3 records it as not taken.
 | a subsequence, and a power set from an enumeration | `filter(xs, y, F)` with `filter_in`, `filter_out`, `filter_distinct`; `Sub(xs, j)` over `Bit`, with `Sub_covers` and `Sub_distinct` | `Card_subsets` is a ledger proof: the filtered power set enumeration is `B`'s (§2.1), and `Removed` is a filter written as `cond` without one |
 | `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
 | the count law | `Count_map_val` with `Count_map_transfer` | `FTA_uniqueness` and `Exponent_formula` are ledger proofs: a count at a positive irreducible is the exponent, its converse is `Count_map_exists` and `Val_unique`, and `Count_map_not_prime` makes a value off the irreducibles count `0` |
-| a count over an append | `append_length`, `Append_index` | `Card_append_at` is a ledger proof at every element sort, with the two counts' non-negativity as premises a length can supply only at a sort a formula names; `Card_append` is its `Set Int` reading, and no per-sort lemma of the count is stated |
+| a count over an append | `append_length`, `Append_index` | `Card_append_at` is a ledger proof at every element sort, with the two counts' non-negativity as premises a length can supply only at a sort a formula names; `Card_append` is its `Set Int` reading, and the count has one proof, which every element sort reads |
 | a guarded sequence law | `nth_cons_succ`, `nth_cons_zero` | `Nth_succ` and `All_irreducible_cons` are ledger proofs, and `Perm` is a `def` over `Count` |
 
 ## 3. What a removal costs
