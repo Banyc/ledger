@@ -110,9 +110,12 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) | Term::OfFn(..) | Term::Cond(..) => {
-            None
-        }
+        Term::Repeat(..)
+        | Term::Gfold(..)
+        | Term::Powers(..)
+        | Term::OfFn(..)
+        | Term::Filter(..)
+        | Term::Cond(..) => None,
     }
 }
 
@@ -154,9 +157,12 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) | Term::OfFn(..) | Term::Cond(..) => {
-            None
-        }
+        Term::Repeat(..)
+        | Term::Gfold(..)
+        | Term::Powers(..)
+        | Term::OfFn(..)
+        | Term::Filter(..)
+        | Term::Cond(..) => None,
     }
 }
 
@@ -238,9 +244,12 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) | Term::OfFn(..) | Term::Cond(..) => {
-            None
-        }
+        Term::Repeat(..)
+        | Term::Gfold(..)
+        | Term::Powers(..)
+        | Term::OfFn(..)
+        | Term::Filter(..)
+        | Term::Cond(..) => None,
     }
 }
 
@@ -292,8 +301,11 @@ fn has_unit(term: &Term) -> bool {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => false,
-        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) | Term::OfFn(..) | Term::Cond(..) => {
-            false
-        }
+        Term::Repeat(..)
+        | Term::Gfold(..)
+        | Term::Powers(..)
+        | Term::OfFn(..)
+        | Term::Filter(..)
+        | Term::Cond(..) => false,
     }
 }

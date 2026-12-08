@@ -70,6 +70,7 @@ impl Scalar for Rational {
             | Term::Gfold(..)
             | Term::Powers(..)
             | Term::OfFn(..)
+            | Term::Filter(..)
             | Term::Cond(..) => None,
         }
     }

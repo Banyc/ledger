@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, Formula, Name, TBind, Term};
+use ast::{Atom, Bind, FBind, Formula, Name, TBind, Term};
 
 /// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
 /// the names a relation's own sort is the sort of do not, since a body is a statement whose own
@@ -84,6 +84,15 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             let mut inner = BTreeSet::new();
             collect_term(&index.body, &mut inner, reach);
             free.extend(inner.into_iter().filter(|name| *name != index.var));
+        }
+        Term::Filter(sequence, entry) => {
+            collect_term(sequence, free, reach);
+            if let Reach::Everywhere = reach {
+                let mut inner = BTreeSet::new();
+                collect(&entry.body, &mut inner);
+                inner.remove(&entry.var);
+                free.extend(inner);
+            }
         }
         Term::Cond(condition, first, second) => {
             collect(condition, free);
@@ -306,6 +315,21 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
                 }
             }
             Term::OfFn(count, Box::new(TBind { var: fresh, body }))
+        }
+        Term::Filter(sequence, entry) => {
+            let sequence = rename_binders(sequence, bound, next).boxed();
+            let fresh = canonical_name(next);
+            let held = bound.insert(entry.var.clone(), fresh.clone());
+            let body = rename_atom_in_formula(&entry.body, bound, next).boxed();
+            match held {
+                Some(previous) => {
+                    bound.insert(entry.var.clone(), previous);
+                }
+                None => {
+                    bound.remove(&entry.var);
+                }
+            }
+            Term::Filter(sequence, Box::new(FBind { var: fresh, body }))
         }
         Term::Cond(condition, first, second) => Term::Cond(
             rename_atom_in_formula(condition, bound, next).boxed(),
@@ -663,6 +687,13 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
                 Box::new(subst_index(index, hole, to, fresh, subst_term)),
             )
         }
+        Term::Filter(sequence, entry) => {
+            let walked = subst_term(sequence, hole, to, fresh);
+            Term::Filter(
+                walked.boxed(),
+                Box::new(subst_entry(entry, hole, to, fresh)),
+            )
+        }
         Term::Cond(condition, first, second) => Term::Cond(
             subst_formula(condition, hole, to, fresh).boxed(),
             subst_term(first, hole, to, fresh).boxed(),
@@ -694,6 +725,26 @@ fn subst_index(
     TBind {
         var,
         body: walk(&body, hole, to, fresh).boxed(),
+    }
+}
+
+/// The entry binder of a `filter`, rebuilt under the two rules a binder owes: a bound variable is
+/// no occurrence of a substituted name, and a term substituted under the binder would be captured by
+/// a variable it holds, so that variable is renamed first.
+fn subst_entry(entry: &FBind, hole: &str, to: &Term, fresh: &mut Fresh) -> FBind {
+    if entry.var == hole {
+        return entry.clone();
+    }
+    let mut var = entry.var.clone();
+    let mut body = entry.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    FBind {
+        var,
+        body: subst_formula(&body, hole, to, fresh).boxed(),
     }
 }
 
@@ -996,6 +1047,13 @@ fn walk_predicate_term(
                 body: walk_predicate_term(&index.body, name, written, hole, body, fresh)?.boxed(),
             }),
         ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            walk_predicate_term(sequence, name, written, hole, body, fresh)?.boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: walk_predicate(&entry.body, name, written, hole, body, fresh)?.boxed(),
+            }),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
@@ -1102,6 +1160,20 @@ fn replace_in_bind(bind: &Bind, from: &Term, to: &Term, fresh: &mut Fresh) -> Bi
     }
 }
 
+fn replace_in_entry(entry: &FBind, from: &Term, to: &Term, fresh: &mut Fresh) -> FBind {
+    let mut var = entry.var.clone();
+    let mut body = entry.body.clone();
+    if term_vars(to).contains(&var) {
+        let renamed = fresh.next(&var);
+        body = body.rename(&var, &renamed).boxed();
+        var = renamed;
+    }
+    FBind {
+        var,
+        body: walk_replace(&body, from, to, fresh).boxed(),
+    }
+}
+
 fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Term {
     if term == from {
         return to.clone();
@@ -1183,6 +1255,13 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             let counted = replace_in_term(count, from, to, fresh);
             let index = replace_in_index(index, from, to, fresh);
             Term::OfFn(counted.boxed(), Box::new(index))
+        }
+        Term::Filter(sequence, entry) => {
+            let walked = replace_in_term(sequence, from, to, fresh);
+            Term::Filter(
+                walked.boxed(),
+                Box::new(replace_in_entry(entry, from, to, fresh)),
+            )
         }
         Term::Cond(condition, first, second) => Term::Cond(
             walk_replace(condition, from, to, fresh).boxed(),
@@ -1326,6 +1405,10 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(count, names);
             mention_term(&index.body, names);
         }
+        Term::Filter(sequence, entry) => {
+            mention_term(sequence, names);
+            mention(&entry.body, names);
+        }
         Term::Cond(condition, first, second) => {
             mention(condition, names);
             mention_term(first, names);
@@ -1372,6 +1455,9 @@ fn mentions_term(term: &Term, name: &str) -> bool {
                 || mentions_term(count, name)
         }
         Term::OfFn(count, index) => mentions_term(count, name) || mentions_term(&index.body, name),
+        Term::Filter(sequence, entry) => {
+            mentions_term(sequence, name) || mentions(&entry.body, name)
+        }
         Term::Cond(condition, first, second) => {
             mentions(condition, name) || mentions_term(first, name) || mentions_term(second, name)
         }
@@ -1443,6 +1529,23 @@ fn walk_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -
 
 fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) -> Term {
     match term {
+        Term::Filter(sequence, entry) => {
+            let mut var = entry.var.clone();
+            let mut inner = entry.body.clone();
+            let sequence = walk_atom_term(sequence, name, body, fresh);
+            if free_vars(body).contains(&var) {
+                let renamed = fresh.next(&var);
+                inner = inner.rename(&var, &renamed).boxed();
+                var = renamed;
+            }
+            Term::Filter(
+                sequence.boxed(),
+                Box::new(FBind {
+                    var,
+                    body: walk_atom(&inner, name, body, fresh).boxed(),
+                }),
+            )
+        }
         Term::Comprehend(bind) => {
             let mut var = bind.var.clone();
             let mut inner = bind.body.clone();

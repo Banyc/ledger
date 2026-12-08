@@ -2,7 +2,7 @@
 //! `append` over `nil`, `cons` and a literal index, `repeat` at a count at most zero, `powers` and
 //! `of_fn` with their length and their entry at a literal index.
 
-use ast::{Atom, Bind, Formula, TBind, Term};
+use ast::{Atom, Bind, FBind, Formula, TBind, Term};
 
 /// The statement with every sequence operation reduced.
 pub fn formula(given: &Formula) -> Formula {
@@ -68,6 +68,13 @@ pub fn term(given: &Term) -> Term {
             &TBind {
                 var: index.var.clone(),
                 body: term(&index.body).boxed(),
+            },
+        ),
+        Term::Filter(sequence, entry) => filtered(
+            term(sequence),
+            &FBind {
+                var: entry.var.clone(),
+                body: formula(&entry.body).boxed(),
             },
         ),
         Term::Cond(condition, first, second) => Term::Cond(
@@ -223,6 +230,16 @@ fn of_fn(count: Term, index: &TBind) -> Term {
     match count {
         Term::Int(n) if n <= 0 => Term::Nil,
         count => Term::OfFn(count.boxed(), Box::new(index.clone())),
+    }
+}
+
+/// `filter(nil, y, P)` is `nil`, and no other sequence reduces: whether an entry is kept is a
+/// question about a formula, which this pass cannot decide, so a `cons` spine is the guarded laws'
+/// and not the reducer's.
+fn filtered(sequence: Term, entry: &FBind) -> Term {
+    match sequence {
+        Term::Nil => Term::Nil,
+        sequence => Term::Filter(sequence.boxed(), Box::new(entry.clone())),
     }
 }
 

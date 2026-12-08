@@ -379,6 +379,9 @@ pub enum Rule {
     PowersNth,
     OfFnLength,
     OfFnNth,
+    FilterIn,
+    FilterOut,
+    FilterDistinct,
     CondPos,
     CondNeg,
     Suppose,
@@ -438,7 +441,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 60] = [
+    pub const ALL: [Rule; 63] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -484,6 +487,9 @@ impl Rule {
         Rule::PowersNth,
         Rule::OfFnLength,
         Rule::OfFnNth,
+        Rule::FilterIn,
+        Rule::FilterOut,
+        Rule::FilterDistinct,
         Rule::CondPos,
         Rule::CondNeg,
         Rule::ComprehendOut,
@@ -559,6 +565,9 @@ impl Rule {
             Rule::PowersNth => "powers_nth",
             Rule::OfFnLength => "of_fn_length",
             Rule::OfFnNth => "of_fn_nth",
+            Rule::FilterIn => "filter_in",
+            Rule::FilterOut => "filter_out",
+            Rule::FilterDistinct => "filter_distinct",
             Rule::CondPos => "cond_pos",
             Rule::CondNeg => "cond_neg",
             Rule::Suppose => "suppose",
@@ -633,6 +642,9 @@ impl Rule {
             | Rule::PowersNth
             | Rule::OfFnLength
             | Rule::OfFnNth
+            | Rule::FilterIn
+            | Rule::FilterOut
+            | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
             | Rule::Suppose
@@ -696,6 +708,9 @@ impl Rule {
             | Rule::PowersNth
             | Rule::OfFnLength
             | Rule::OfFnNth
+            | Rule::FilterIn
+            | Rule::FilterOut
+            | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
             | Rule::Suppose

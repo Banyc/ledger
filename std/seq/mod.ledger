@@ -128,4 +128,28 @@ lemma Append_index(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
 def Distinct(xs) =
   all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
 
+# The filter former's three laws, at the sort a cardinality reads: `filter(xs, y, y in s)` keeps the
+# entries of `xs` that `s` holds, in `xs`'s own order. A former's reading is a rule and not a
+# definition, so each law below is one rule: `filter_in` carries an accepted entry into the filter,
+# `filter_out` carries an entry of the filter back to an index the sequence reads, and
+# `filter_distinct` carries the distinctness of a sequence to its filter. The two membership laws are
+# one biconditional at the former, so a caller reads either direction from the one statement.
+lemma Filter_in(s : Set (Set Int), xs : Seq (Set Int), t : Set Int):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in s
+  prove: some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t
+  proof:
+    2. some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t by filter_in(1)
+
+lemma Filter_out(s : Set (Set Int), xs : Seq (Set Int), t : Set Int):
+  given 1: some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in s
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && t in s by filter_out(1)
+
+lemma Filter_distinct(s : Set (Set Int), xs : Seq (Set Int)):
+  given 1: Distinct(xs)
+  prove: Distinct(filter(xs, y, y in s))
+  proof:
+    2. Distinct(filter(xs, y, y in s)) by filter_distinct(1)
+
 mod perm;

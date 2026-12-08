@@ -1,4 +1,4 @@
-use ast::{Atom, Bind, Formula, Ratio, TBind, Term};
+use ast::{Atom, Bind, FBind, Formula, Ratio, TBind, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
@@ -235,6 +235,22 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         return Ok(Term::OfFn(
             count.boxed(),
             Box::new(TBind {
+                var,
+                body: body.boxed(),
+            }),
+        ));
+    }
+    if keyword(input, "filter").is_ok() {
+        symbol(input, "(")?;
+        let sequence = term(input)?;
+        symbol(input, ",")?;
+        let var = ident(input)?;
+        symbol(input, ",")?;
+        let body = formula(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Filter(
+            sequence.boxed(),
+            Box::new(FBind {
                 var,
                 body: body.boxed(),
             }),

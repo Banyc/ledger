@@ -163,6 +163,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
+| `filter(xs, y, F)` | `xs : Seq T`, and a formula `F` well sorted under the entry `y : T` | `Seq T`, total: `nil` at `nil`, and otherwise the entries of `xs` `F` accepts, in `xs`'s order |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: `a` where `c` holds and `b` where it does not, which is the whole of its reading |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -189,6 +190,8 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `of_fn(n, x, t)` | `nil`, for a literal `n` at most `0` |
 | `length(of_fn(n, x, t))` | `n`, for a literal `n` at least `0` |
 | `nth(of_fn(n, x, t), i)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
+| `filter(nil, y, F)` | `nil` |
+| `length(filter(nil, y, F))` | `0` |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
@@ -383,6 +386,9 @@ no rule was added with it.
 | `powers_nth` | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
 | `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
+| `filter_in` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` |
+| `filter_out` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` |
+| `filter_distinct` | `Distinct(xs)` | `Distinct(filter(xs, y, F))` |
 | `cond_pos` | `c` | `cond(c, a, b) = a` |
 | `cond_neg` | `!c` | `cond(c, a, b) = b` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
@@ -478,6 +484,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `powers_nth` | the count `k` the sequence opens, the index `i`, and the premise as the elaborated `Range(k)` | the entries below the count are the folds at the indices below it, so an index inside the count reads the fold at that index; past it the sequence has no entry, so the negation of the guard is a read no law gives. The literal index and count are the reduction's, and the law is the same equation at a symbolic pair |
 | `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
+| `filter_in`, `filter_out` | the filter `filter(xs, y, F)`, the sequence `xs` it reads, the entry `t` read at the index, and the premise as an elaborated `some` under the range of the sequence it reads | an entry sits at an index of a filter exactly where `xs` reads it at an index and `F` accepts it, so the two rules are the one biconditional at the former; the guard is `Range(length(xs))` and `Range(length(filter(xs, y, F)))`, so an index of another bound is no index of either. Without the acceptance conjunct the filter would keep every entry, and without the index the entry would sit nowhere |
+| `filter_distinct` | the two distinctness statements, read off the two ranges their own `all` binders write | a subsequence reads no entry twice: the distinctness is stated over the sequence the range counts, so the filter's own range is its own length and no other |
 | `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
 | `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
@@ -538,7 +546,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 60.
+declaration kind and not a rule, so the rule count stays 63.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -795,7 +803,9 @@ one (`C depends on a declaration that refers to itself`). Recursion is therefore
 analysed, and a citation cannot launder a proof that was never accepted.
 
 Every construct here is the general case of one already in the language: `of_fn` writes an entry
-per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. The
+per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. `filter`
+reads its entries by the formula the caller writes and drops the rest, so an empty selection is `nil`:
+the edge case is the former's own reduction and the two membership laws, not a branch in a consumer. The
 edge cases belong to the construct's own definition — an empty count, an empty family — and never
 to a branch in a consumer: a rule that carries a case for one term, a second spelling of a sort,
 or an exception in the emitter is a defect of the construct, and the fix is the general form.

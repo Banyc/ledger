@@ -5,6 +5,7 @@ mod arithmetic;
 mod cond;
 mod connectives;
 mod equality;
+mod filter;
 mod fold;
 mod nth;
 mod of_fn;
@@ -191,6 +192,9 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::PowersNth => powers::powers_nth(facts, statement),
         Rule::OfFnLength => of_fn::of_fn_length(facts, statement),
         Rule::OfFnNth => of_fn::of_fn_nth(facts, statement),
+        Rule::FilterIn => filter::filter_in(facts, statement),
+        Rule::FilterOut => filter::filter_out(facts, statement),
+        Rule::FilterDistinct => filter::filter_distinct(facts, statement),
         Rule::CondPos => cond::cond_pos(facts, statement),
         Rule::CondNeg => cond::cond_neg(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {

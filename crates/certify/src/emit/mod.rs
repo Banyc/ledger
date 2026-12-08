@@ -29,9 +29,9 @@ use crate::{Failure, Report, Request};
 
 use structure::Signatures;
 
-/// The prelude every emitted file imports: Mathlib, where `Set`, `ℂ`, `𝒫` and the tactics came from,
-/// and the pin's `Test.Seq`, which holds the one `Any` for the tree, `Ledger.length`, `Ledger.nth`
-/// and the sequence laws. A copy of `Any` per file would be a second type.
+/// The prelude every emitted file imports: the pin holds `Any`, `Ledger.length` and `Ledger.nth`, and
+/// the filter former follows with the reading its three rules state. A copy of `Any` per file would be
+/// a second type.
 const PRELUDE: &str = "\
 /-
   The prelude every emitted file imports. The definitions and the sequence laws stand in the pin,
@@ -39,6 +39,117 @@ const PRELUDE: &str = "\
 -/
 import Mathlib
 import Test.Seq
+
+namespace Ledger
+
+/-- The entries of a list its predicate accepts, in the order the list reads them. -/
+def filter (xs : List α) (p : α → Prop) [DecidablePred p] : List α :=
+  xs.filter (fun x => decide (p x))
+
+/-- A range bound is non-negative. -/
+theorem range_nonneg {n j : Int} (h : j ∈ Range n) : 0 ≤ j := by
+  simp only [Range, Set.mem_ofPred_eq, Set.mem_univ, true_and] at h
+  omega
+
+/-- A range bound is below its bound. -/
+theorem range_lt {n j : Int} (h : j ∈ Range n) : (j : Int) < n := by
+  simp only [Range, Set.mem_ofPred_eq, Set.mem_univ, true_and] at h
+  exact h.2
+
+/-- An index in a range is below the list's length. -/
+theorem lt_length_of_range {α : Type} (xs : List α) {k : Int} (h : k ∈ Range (length xs)) :
+    k.toNat < xs.length := by
+  have hnonneg := range_nonneg h
+  have hlt := range_lt h
+  rw [length_eq, Int.ofNat_eq_natCast] at hlt
+  have hk : (k.toNat : Int) = k := Int.toNat_of_nonneg hnonneg
+  rw [← hk] at hlt
+  exact_mod_cast hlt
+
+/-- A `Nat` index below the length is a range index. -/
+theorem ofNat_mem_range {α : Type} (xs : List α) {k : Nat} (h : k < xs.length) :
+    (Int.ofNat k) ∈ Range (length xs) := by
+  simp only [Range, Set.mem_ofPred_eq, Set.mem_univ, true_and, Int.ofNat_eq_natCast]
+  constructor
+  · omega
+  · rw [length_eq, Int.ofNat_eq_natCast]
+    exact_mod_cast h
+
+/-- `nth` at a `Nat` index inside the list is the list's element there. -/
+theorem nth_ofNat_eq_get {α : Type} [Inhabited α] (xs : List α) (k : Nat) (h : k < xs.length) :
+    nth xs (Int.ofNat k) = xs.get ⟨k, h⟩ := by
+  induction xs generalizing k with
+  | nil => simp at h
+  | cons a xs ih =>
+    cases k with
+    | zero => rfl
+    | succ k =>
+      show nth xs (Int.ofNat k) = (a :: xs).get ⟨k + 1, h⟩
+      rw [ih k (by simpa using h)]
+      rfl
+
+/-- `nth` at an index in the range is the list's element there. -/
+theorem nth_eq_get {α : Type} [Inhabited α] (xs : List α) {k : Int}
+    (h : k ∈ Range (length xs)) : nth xs k = xs.get ⟨k.toNat, lt_length_of_range xs h⟩ := by
+  conv_lhs => rw [← Int.toNat_of_nonneg (range_nonneg h)]
+  exact nth_ofNat_eq_get xs k.toNat (lt_length_of_range xs h)
+
+/-- An index in the range reads an element of the list. -/
+theorem nth_mem {α : Type} [Inhabited α] {xs : List α} {k : Int}
+    (h : k ∈ Range (length xs)) : nth xs k ∈ xs := by
+  rw [nth_eq_get xs h]
+  exact List.get_mem xs ⟨k.toNat, lt_length_of_range xs h⟩
+
+/-- A member of a list is read at an index in its range. -/
+theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h : t ∈ xs) :
+    ∃ k, k ∈ Range (length xs) ∧ nth xs k = t := by
+  obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp h
+  refine ⟨Int.ofNat i, ofNat_mem_range xs hi, ?_⟩
+  rw [nth_ofNat_eq_get xs i hi]
+  exact hget
+
+/-- An entry sits at an index of a filtered list exactly where the list reads it at an index and its
+predicate accepts it. -/
+theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
+    {t : α} :
+    (∃ k, k ∈ Range (length (filter xs p)) ∧ nth (filter xs p) k = t) ↔
+      (∃ j, j ∈ Range (length xs) ∧ nth xs j = t ∧ p t) := by
+  constructor
+  · rintro ⟨k, hk, hread⟩
+    have hmem : t ∈ filter xs p := hread ▸ nth_mem hk
+    obtain ⟨hmem', hdec⟩ := List.mem_filter.mp hmem
+    obtain ⟨j, hj, hreadj⟩ := exists_nth_of_mem hmem'
+    exact ⟨j, hj, hreadj, of_decide_eq_true hdec⟩
+  · rintro ⟨j, hj, hread, hp⟩
+    have hmemxs : t ∈ xs := hread ▸ nth_mem hj
+    have hmem : t ∈ filter xs p := List.mem_filter.mpr ⟨hmemxs, decide_eq_true hp⟩
+    exact exists_nth_of_mem hmem
+
+/-- A list that reads no entry twice reads no entry of its filter twice. -/
+theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
+    (h : ∀ k, k ∈ Range (length xs) → ∀ j, j ∈ Range (length xs) → nth xs k = nth xs j → k = j) :
+    ∀ k, k ∈ Range (length (filter xs p)) → ∀ j, j ∈ Range (length (filter xs p)) →
+      nth (filter xs p) k = nth (filter xs p) j → k = j := by
+  have hnd : xs.Nodup := by
+    rw [List.nodup_iff_injective_getElem]
+    intro i j hij
+    have hi : (Int.ofNat (i : Nat)) ∈ Range (length xs) := ofNat_mem_range xs i.2
+    have hj : (Int.ofNat (j : Nat)) ∈ Range (length xs) := ofNat_mem_range xs j.2
+    have hread : nth xs (Int.ofNat (i : Nat)) = nth xs (Int.ofNat (j : Nat)) := by
+      rw [nth_ofNat_eq_get xs i.1 i.2, nth_ofNat_eq_get xs j.1 j.2]
+      exact hij
+    exact Fin.ext (Int.ofNat.inj (h _ hi _ hj hread))
+  have hndf : (filter xs p).Nodup := List.Sublist.nodup List.filter_sublist hnd
+  intro k hk j hj heq
+  have hkt : k.toNat < (filter xs p).length := lt_length_of_range (filter xs p) hk
+  have hjt : j.toNat < (filter xs p).length := lt_length_of_range (filter xs p) hj
+  have hget : (filter xs p).get ⟨k.toNat, hkt⟩ = (filter xs p).get ⟨j.toNat, hjt⟩ := by
+    rw [← nth_eq_get (filter xs p) hk, ← nth_eq_get (filter xs p) hj]
+    exact heq
+  have hinj : k.toNat = j.toNat := (hndf.getElem_inj_iff (hi := hkt) (hj := hjt)).mp hget
+  rw [← Int.toNat_of_nonneg (range_nonneg hk), ← Int.toNat_of_nonneg (range_nonneg hj), hinj]
+
+end Ledger
 ";
 
 /// The module name of the emitted prelude.

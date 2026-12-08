@@ -1117,6 +1117,18 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &of_fn::of_fn_nth(&element, &index, &count, &held))
             }
+            Rule::FilterIn | Rule::FilterOut => {
+                let held = self.name(refs, 0)?;
+                let direction = if rule == Rule::FilterIn { "mpr" } else { "mp" };
+                lines_at(
+                    depth,
+                    &[format!("exact Ledger.filter_iff.{direction} {held}")],
+                )
+            }
+            Rule::FilterDistinct => {
+                let held = self.name(refs, 0)?;
+                lines_at(depth, &[format!("exact Ledger.distinct_filter {held}")])
+            }
             Rule::CondPos | Rule::CondNeg => {
                 self.conditional(number)?;
                 let held = self.name(refs, 0)?;
@@ -1975,6 +1987,10 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         ast::Term::OfFn(count, index) => {
             walk_term(count, visit);
             walk_term(&index.body, visit);
+        }
+        ast::Term::Filter(sequence, entry) => {
+            walk_term(sequence, visit);
+            walk_terms(&entry.body, visit);
         }
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {

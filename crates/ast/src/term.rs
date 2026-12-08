@@ -91,7 +91,7 @@ impl Display for Ratio {
     }
 }
 
-/// A term: a number, a variable, a set, a pair set, an application, or a conditional over a formula.
+/// A term: a literal, a variable, a set, an operation, or a conditional over a formula.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
@@ -129,6 +129,7 @@ pub enum Term {
     Gfold(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     Powers(Box<Term>, Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     OfFn(Box<Term>, Box<TBind>),
+    Filter(Box<Term>, Box<FBind>),
     /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
     Cond(Box<Formula>, Box<Term>, Box<Term>),
 }
@@ -139,6 +140,33 @@ pub enum Term {
 pub struct TBind {
     pub var: Name,
     pub body: Box<Term>,
+}
+
+/// A formula body over the entry `var`: the entries of a sequence a `filter` keeps. The second term
+/// binder, so every walk that renames one name to another, or substitutes a term for a free one,
+/// binds here as a comprehension's binder does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FBind {
+    pub var: Name,
+    pub body: Box<Formula>,
+}
+
+impl FBind {
+    /// The body with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
+    /// `to` itself, as a comprehension's binder does.
+    pub(crate) fn rename(&self, name: &str, to: &Name) -> FBind {
+        if self.var == name || self.var == *to {
+            FBind {
+                var: self.var.clone(),
+                body: self.body.clone(),
+            }
+        } else {
+            FBind {
+                var: self.var.clone(),
+                body: self.body.rename(name, to).boxed(),
+            }
+        }
+    }
 }
 
 impl TBind {
@@ -257,6 +285,10 @@ impl Term {
                 count.rename(name, to).boxed(),
                 Box::new(index.rename(name, to)),
             ),
+            Term::Filter(sequence, entry) => Term::Filter(
+                sequence.rename(name, to).boxed(),
+                Box::new(entry.rename(name, to)),
+            ),
             Term::Cond(condition, first, second) => Term::Cond(
                 condition.rename(name, to).boxed(),
                 first.rename(name, to).boxed(),
@@ -337,6 +369,9 @@ impl Term {
                 index.var,
                 index.body.text()
             ),
+            Term::Filter(sequence, entry) => {
+                format!("filter({}, {}, {})", sequence.text(), entry.var, entry.body)
+            }
             Term::Cond(condition, first, second) => {
                 format!("cond({}, {}, {})", condition, first.text(), second.text())
             }
@@ -388,6 +423,7 @@ fn binary(term: &Term) -> String {
         | Term::Gfold(..)
         | Term::Powers(..)
         | Term::OfFn(..)
+        | Term::Filter(..)
         | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
@@ -429,6 +465,7 @@ fn atom(term: &Term) -> String {
         | Term::Gfold(..)
         | Term::Powers(..)
         | Term::OfFn(..)
+        | Term::Filter(..)
         | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Def, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol, TBind,
-    Term,
+    Atom, Bind, Body, Def, FBind, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol,
+    TBind, Term,
 };
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
@@ -527,6 +527,13 @@ impl Env {
                     body: self.unfold_term(&index.body)?.boxed(),
                 }),
             ),
+            Term::Filter(sequence, entry) => Term::Filter(
+                self.unfold_term(sequence)?.boxed(),
+                Box::new(FBind {
+                    var: entry.var.clone(),
+                    body: self.normalize_with(&entry.body, false)?.boxed(),
+                }),
+            ),
             Term::Cond(condition, first, second) => Term::Cond(
                 Box::new(self.normalize_with(condition, false)?),
                 self.unfold_term(first)?.boxed(),
@@ -922,6 +929,14 @@ fn sort_of_unrecorded(
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
             Sort::Set(Box::new(element))
         }
+        Term::Filter(sequence, entry) => {
+            let element = sequence_element_shadowed(sequence, scope, env, sorts, recorded, shadow)?;
+            let mut inner = scope.clone();
+            inner.bind(entry.var.clone(), element.clone());
+            let deeper = beneath(shadow, &entry.var);
+            well_sorted_shadowed(&entry.body, &inner, env, sorts, recorded, &deeper)?;
+            Sort::Seq(Box::new(element))
+        }
         Term::Cond(condition, first, second) => {
             well_sorted_shadowed(condition, scope, env, sorts, recorded, shadow)?;
             let first = sort_of_shadowed(first, scope, env, sorts, recorded, shadow)?;
@@ -1139,6 +1154,13 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             Box::new(TBind {
                 var: index.var.clone(),
                 body: default_term(&index.body, sorts, recorded)?.boxed(),
+            }),
+        ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            default_term(sequence, sorts, recorded)?.boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: default_formula(&entry.body, sorts, recorded)?.boxed(),
             }),
         ),
         Term::Cond(condition, first, second) => Term::Cond(

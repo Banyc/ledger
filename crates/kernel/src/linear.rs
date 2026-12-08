@@ -137,9 +137,12 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Length(_)
         | Term::Nth(..)
         | Term::Append(..) => None,
-        Term::Repeat(..) | Term::Gfold(..) | Term::Powers(..) | Term::OfFn(..) | Term::Cond(..) => {
-            None
-        }
+        Term::Repeat(..)
+        | Term::Gfold(..)
+        | Term::Powers(..)
+        | Term::OfFn(..)
+        | Term::Filter(..)
+        | Term::Cond(..) => None,
     }
 }
 

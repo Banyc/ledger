@@ -16,8 +16,8 @@ prover could do.
 | --- | --- |
 | `std/set/cardinality.ledger` | `Card_partition`, `Card_subsets` |
 
-`ledger rules` lists 60, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 881 declarations with 0 refused.
+`ledger rules` lists 63, `ledger primitives` lists 5, and
+`ledger check std/main.ledger` checks 884 declarations with 0 refused.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a

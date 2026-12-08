@@ -423,6 +423,15 @@ impl<'a> Ctx<'a> {
                 self.indices.pop();
                 format!("(List.ofFn (fun {lean} : Fin ({held}).toNat => {}))", body?)
             }
+            Term::Filter(sequence, entry) => {
+                let found = self.sorts.find(&at);
+                let Sort::Seq(_) = found else {
+                    return Err(format!("`filter` is at {found}, and not a sequence"));
+                };
+                let sequence = self.term(sequence, &at)?;
+                let body = self.beneath(&entry.var, |ctx| ctx.formula(&entry.body))?;
+                format!("(Ledger.filter {sequence} (fun {} => {body}))", entry.var)
+            }
             Term::Comprehend(bind) => {
                 let set = self.term(&bind.set, &at)?;
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;

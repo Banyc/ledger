@@ -67,7 +67,7 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 12 checked",
+        "std/seq/mod.ledger: 15 checked",
         "std/seq/perm.ledger: 6 checked",
         "std/set/cardinality.ledger: 42 checked",
         "std/set/relation.ledger: 46 checked",

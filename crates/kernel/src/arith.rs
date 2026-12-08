@@ -49,6 +49,7 @@ impl Scalar for i64 {
             | Term::Gfold(..)
             | Term::Powers(..)
             | Term::OfFn(..)
+            | Term::Filter(..)
             | Term::Cond(..) => None,
         }
     }

@@ -886,6 +886,14 @@ impl Checker {
                 inner.bind(index.var.clone(), Sort::Int);
                 self.read_term(name, declared, &index.body, &inner)
             }
+            Term::Filter(sequence, entry) => {
+                self.read_term(name, declared, sequence, scope)?;
+                let sort = sort_of(sequence, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let element = self.sorts.as_seq(&sort)?;
+                let mut inner = scope.clone();
+                inner.bind(entry.var.clone(), self.sorts.find(&element));
+                self.read_formula(name, declared, &entry.body, &inner)
+            }
             Term::Cond(condition, first, second) => {
                 self.read_formula(name, declared, condition, scope)?;
                 self.read_term(name, declared, first, scope)?;
@@ -1519,6 +1527,17 @@ fn walk_term(
             }
             bound.claim(&index.var, binding, declared)?;
             let held = walk_term(&index.body, env, declared, bound);
+            bound.0.pop();
+            held
+        }
+        Term::Filter(sequence, entry) => {
+            walk_term(sequence, env, declared, bound)?;
+            let binding = format!("the entry of filter({sequence})");
+            if let Some(reason) = block::claimed(env, &entry.var) {
+                return Err(reason);
+            }
+            bound.claim(&entry.var, binding, declared)?;
+            let held = walk_shadowing(&entry.body, env, declared, bound);
             bound.0.pop();
             held
         }
