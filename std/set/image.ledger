@@ -16,7 +16,7 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
-use crate::set::cardinality::Length_nonneg_set;
+use crate::seq::Length_nonneg_set;
 
 # One entry per index `j` below `length(xs)`: the union of the second components `R` pairs with
 # `nth(xs, j)`. Lean's is `Classical.choose` over the same family, so the two agree wherever `R` is
