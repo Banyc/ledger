@@ -724,9 +724,7 @@ reading the generated subgroup's closure, `Cyclic_in_powers` reads its leastness
 
 `Group_pow_order` closes the layer: `Left_cosets_card` reads `Card_subsets` at the carrier's
 enumeration to count the left cosets of `Powers`, `Powers_lagrange` reads `Lagrange` at that
-subgroup, and the quotient `n = d * q` with `PowG_mul` gives `PowG(A, O, e, g, n) = e`. The subgroup
-and the block set are named by a `some` of their own value before `Lagrange` cites them, because a
-symbol application is a term and not a value parameter.
+subgroup, and the quotient `n = d * q` with `PowG_mul` gives `PowG(A, O, e, g, n) = e`.
 
 #### Fermat's little theorem
 

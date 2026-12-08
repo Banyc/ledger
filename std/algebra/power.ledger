@@ -1608,9 +1608,7 @@ lemma Powers_closed(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set I
         end
       end
 
-# The complement power of a positive exponent is the factor a member's inverse reads. A symbol
-# application is not a value parameter, so the power is named by a `some` of its own value and the
-# cancellation cites that name.
+# The complement power of a positive exponent is the factor a member's inverse reads.
 lemma Powers_cancel_left_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, j : Int, x : Set Int, b : Set Int):
   given 1: Group_on(A, O, e)
   given 2: g in A

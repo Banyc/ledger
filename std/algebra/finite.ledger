@@ -301,8 +301,7 @@ lemma Coset_pairs_bijection(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H
     12. Bijection_pairs(H, Coset(A, O, H, g), Coset_pairs(A, O, H, g)) by and_intro(11, 8)
 
 # The size of one left coset, counted in the carrier's own sequence sort. `Card_bijection` carries
-# `Card` from `H` to `gH` along `Coset_pairs`; the two carriers are the quantified `C` and `R`, so the
-# call cites variables rather than the coset terms a value parameter cannot carry.
+# `Card` from `H` to `gH` along `Coset_pairs`, at the two carriers the step quantifies, `C` and `R`.
 lemma Coset_order_all(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set Int, g : Set Int, m : Int):
   given 1: Group_on(A, O, e)
   given 2: Subgroup_on(A, O, e, H)
@@ -410,8 +409,7 @@ lemma Left_cosets_cover_on(A, O, e, H):
 
 # `Left_cosets` enumerated by `xs` names its blocks at indices: the block at an index is a member of
 # `Left_cosets`, every member is read at an index, and two indices that read one block are one index.
-# Each is a conjunct of `Card_of` read out, so no citation has to pass `Left_cosets(A, O, H)` as a
-# value parameter, which a citation cannot name.
+# Each is a conjunct of `Card_of` read out.
 lemma Block_member(A, O, H, xs, q : Int, k : Int):
   given 1: Card_of(Left_cosets(A, O, H), xs, q)
   given 2: k in Range(q)
