@@ -2,12 +2,25 @@ use crate::int::division::Division;
 use crate::int::division::Division_unique;
 use crate::int::gcd::Divides;
 use crate::int::prime::Divides_or_not;
+use crate::int::order::Nonneg;
 
 def Congruent(a : Int, b : Int, n : Int) = Divides(n, b - a)
 
 def Class(a : Int, n : Int) = {b in Z: Congruent(a, b, n)}
 
 def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
+
+# A member of a range is a non-negative exponent. Both the integer and the algebraic file read it, so
+# it sits next to `Range` and neither keeps a copy.
+lemma Range_nonneg(k : Int, d : Int):
+  given 1: k in Range(d)
+  prove: k in Nonneg
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < d) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < d by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+    5. k in Z by and_elim_l(2)
+    6. k in Nonneg by comprehend_in(5, 4)
 
 # An index below `n - 1` is below `n`, and the one after it is still below `n`: the two steps a skip
 # takes when it reads a sequence's entries past the index it drops.

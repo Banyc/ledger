@@ -36,6 +36,7 @@ use crate::int::division::Division;
 use crate::int::division::Division_quotient_nonneg;
 use crate::int::division::No_small_multiple;
 use crate::int::modular::Range;
+use crate::int::modular::Range_nonneg;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
@@ -1325,17 +1326,6 @@ lemma Order_exists(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set In
       16. d < d + 1 by ring
       17. some m in Z: Order_of_element(A, O, e, g, m) by Order_le_apply(A = A, O = O, e = e, g = g, d = d, t = d, 15, 8, 16, 9)
       end
-
-# A member of a range is a non-negative exponent.
-lemma Range_nonneg(k : Int, d : Int):
-  given 1: k in Range(d)
-  prove: k in Nonneg
-  proof:
-    2. k in Z && ((0 < k || 0 = k) && k < d) by comprehend_out(1)
-    3. (0 < k || 0 = k) && k < d by and_elim_r(2)
-    4. 0 < k || 0 = k by and_elim_l(3)
-    5. k in Z by and_elim_l(2)
-    6. k in Nonneg by comprehend_in(5, 4)
 
 # Zero is a non-negative exponent.
 lemma Nonneg_zero:
