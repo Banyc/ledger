@@ -62,9 +62,8 @@ file records which of its statements have a checked ledger proof, and which do n
   and the Euclidean step, irreducibility, primality, `Abs_exists` and `Divides`.
 - Trichotomy is not one of those: `Nonzero_sign`'s statement holds at every ordered sort, and its
   *proof* is what reads `Int`, through `arith`.
-- `Mul_cong_left` and `Mul_cong_right` are `Int`-only: `eq_subst` replaces every occurrence of the
-  equal term, so it cannot build `a * c = b * c` from `a = b`, and the proof quantifies over `Z` to
-  reach a variable of its own. `std/rational/ring.ledger`'s pair is that proof at `Rat`,
+- `Mul_cong_left` and `Mul_cong_right` are `Int`-only: the proof reads `Int`, quantifying over `Z`
+  and instantiating at `a`, and `std/rational/ring.ledger`'s pair is that proof at `Rat`,
   `std/real/ring.ledger`'s the third at `Real` and `std/complex/ring.ledger`'s the fourth at
   `Complex`; all four pairs are `docs/inventory/duplicates.md`'s.
 - `Cancel`, `Rat_cancel`, `Real_cancel` and `Complex_cancel` are not copies: each is

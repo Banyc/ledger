@@ -38,12 +38,12 @@ cites the def's expansion, so one set is written two ways. The fix is in
 declarations collapse to one.
 
 `Mul_cong_left`, `Rat_mul_cong_left`, `Real_mul_cong_left` and `Complex_mul_cong_left` are one proof
-of one statement with the carrier replaced, and the eight declarations are four copies of it:
-`eq_subst` replaces every occurrence of the equal term, so the proof needs a quantifier over the
-carrier's set constant to reach a variable of its own, and `Z`, `Rat`, `Real` and `Complex` are four
-such constants. A citation of the `Int` pair at `Rat`, at `Real` or at `Complex` would be a proof that
-`certify` refuses, so no copy is removable by an instantiation: the fix is a single-occurrence
-replacement in `crates/kernel`, then one pair at each carrier's own proof.
+of one statement with the carrier replaced, and the eight declarations are four copies of it: the
+proof quantifies over the carrier's set constant — `Z`, `Rat`, `Real` and `Complex` — and
+instantiates at `a`. A citation of the `Int` pair at `Rat`, at `Real` or at `Complex` would be a proof
+that `certify` refuses, so no copy is removable by an instantiation. The single-occurrence
+replacement in `crates/kernel` landed, so a pair is `eq_refl` at `a * c = a * c` and one `eq_subst`
+step, and the quantifier is what the rule no longer needs.
 
 `Product_zero`, `Rat_zero_product`, `Real_zero_product` and `Complex_zero_product` state one fact
 four ways — `a * b = 0`, `Is_op(Rat_mul, x, y, 0/1)`, `Is_op(Real_mul, x, y, q - q)` and

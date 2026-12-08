@@ -306,10 +306,10 @@ gives `q = q' && (lv = lv' && (g = g' && y = y'))`, four layers of the rule.
 The other half of the spine law is missing, and it is not `cons_inj`'s:
 
 - `length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]` needs
-  `nth(xs, i) = a` from `xs = cons(a, ys)`. The reducer keeps `nth` at a variable sequence and no
-  rule concludes an equation about one, so the only fact that could carry the rewrite is the goal
-  itself; `eq_subst` on a proved `nth(cons(a, ys), 0) = a` reads back `a = a`, and the step is
-  refused. A sequence therefore reads back through `nth` only where it is already a spine.
+  `nth(xs, i) = a` from `xs = cons(a, ys)`. The reducer keeps `nth` at a variable sequence, and
+  `eq_subst` reads `nth(xs, 0) = a` off the proved `nth(cons(a, ys), 0) = a`; a symbolic index is
+  still stuck, since `nth(cons(a, ys), i)` reduces nothing. A sequence therefore reads back through
+  `nth` only where it is already a spine or at a literal index.
 - `X_cases` is where that law would be used, and it is blocked before it: the address set needs
   `set_ext` over the whole node (the parent chain), and the node's rank `1 + m₁ + m₂` needs `Card`
   over three disjoint address blocks. `Card_append_at` is generic in the element sort, so a node's

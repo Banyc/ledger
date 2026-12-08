@@ -233,12 +233,13 @@ term is that `List` recursion.
 
 `product` folds an integer sequence, so it is a function of its sequence and names no count: the law
 `product_equal` of §2.4 carries `xs = ys` to `product(xs) = product(ys)`. It is a rule and not a
-rewrite, because `eq_subst` replaces every occurrence of the equal term — the subject
-`product(xs) = product(xs)` becomes `product(ys) = product(ys)` — and never the one-sided
-replacement the conclusion states. `gfold_equal` is not the same authority: it reads a `gfold` at a
-named carrier, which `product` is not. The two laws are all `product` reads, and neither implies the
-other. Both state their equation in the order the cited equality gives it, so the reverse equation is
-`Eq_symm` of the step and not the step: the emitted proof is one `congrArg` at the cited fact.
+rewrite, because the fold reads no count and the reducer has no equation at a variable sequence;
+`eq_subst` reaches the conclusion only from the conclusion's own instance
+`product(xs) = product(xs)`, which is `eq_refl`'s. `gfold_equal` is not the same authority: it reads
+a `gfold` at a named carrier, which `product` is not. The two laws are all `product` reads, and
+neither implies the other. Both state their equation in the order the cited equality gives it, so the
+reverse equation is `Eq_symm` of the step and not the step: the emitted proof is one `congrArg` at the
+cited fact.
 
 `gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
 the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
@@ -406,7 +407,7 @@ no rule was added with it.
 | `pair_out` | `t in pair_set(A, B)` | `some a in A: some b in B: t = pair(a, b)` |
 | `empty_elim` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
-| `eq_subst` | `a = b`, `F` | `F` with every `a` replaced by `b` (or `b` by `a`) |
+| `eq_subst` | `a = b`, `F` | `F` with the equal term replaced: every `a` by `b` or `b` by `a`, or one occurrence of it where the rest already agree |
 | `classical` | `!!P` | `P` |
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
@@ -807,9 +808,9 @@ it inverts an `=` and not a membership: `pair_out` and `comprehend_out` turn a m
 `some`, which is a witness no step identifies with a component in hand. `certify` emits it as
 `Eq.mp (List.cons.injEq _ _ _ _)`, so Lean's own constructor law is what is checked and the
 ledger states nothing Lean does not. What it does not give is the other direction of the spine law:
-`nth(xs, i)` at a variable sequence is kept by the reducer and no rule concludes an equation about
-one, so a sequence cannot be read back field-wise from `length(xs) = n` — the equation of two spines
-is the half of that law this kernel has.
+`nth(xs, i)` at a variable sequence is kept by the reducer, and a symbolic index reads no entry, so a
+sequence cannot be read back field-wise from `length(xs) = n` — the equation of two spines is the
+half of that law this kernel has, and a literal index reads one entry at a time.
 
 ## 3. Deriving
 
