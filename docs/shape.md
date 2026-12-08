@@ -633,12 +633,11 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
 There is no `card` term, no new sort, and no axiom.
 
-One of the counting laws is the pin's, `Card_partition`; `Card_subsets` was, and is now a ledger
-proof (`std/set/subsets.ledger`, `std/set/cardinality.ledger`) over a subset enumeration the tree
-writes:
+Both counting laws are ledger proofs; `Card_subsets` reads a subset enumeration the tree writes
+(`std/set/subsets.ledger`, `std/set/cardinality.ledger`):
 `Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
-union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each is stated
-over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
+union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each statement
+names `Card_of`, `Set` and `nth` alone: two enumerations of one set have one count, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
 enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every
@@ -658,6 +657,15 @@ and `Distinct` laws a count reads below it. A length is non-negative only at a s
 because `seq_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
 non-negativity is a premise of every law stated at an unpinned sort: `Append_covers_at` and
 `Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `Length_nonneg_set`.
+`Card_partition` is a ledger proof of the same statement, and it needs no former out of a bounded
+`forall ... some`: `Blocks_count` induces on the family's enumeration with the count at `m *` its
+length, eliminates one block's `Card` witness at the index that block occupies, and prepends it to
+the tail's count with `Card_append_at` — so the witness the conclusion needs is assembled one block
+at a time, and the family's finiteness is the enumeration's own induction. The induction carries the
+block sequence's length non-negativity besides the count, for the reason the `Set Int` laws carry
+it: index `0` of a `cons` is in `Range(length(cons(a, ws)))` only where that length is not
+negative, and `seq_induction` concludes over one element sort, so `Length_nonneg_set` says nothing at
+`Seq (Set (Set Int))` (`docs/analysis/lean-minimality.md` §2.2).
 `Card_subsets` is the count
 of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and it is

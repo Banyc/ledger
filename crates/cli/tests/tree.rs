@@ -69,7 +69,7 @@ fn the_library_tree_checks() {
         "std/real/ring.ledger: 23 checked",
         "std/seq/mod.ledger: 21 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 40 checked",
+        "std/set/cardinality.ledger: 49 checked",
         "std/set/subsets.ledger: 38 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
@@ -209,8 +209,8 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `Length_nonneg_set`, `Card_append_at`, `Distinct_bound` and `Card_subsets` carry a `proof:` and no
-/// attribution, and `Card_of_unique` and `Pigeonhole` with them; `Card_partition` keeps its pin.
+/// `Length_nonneg_set`, `Card_append_at`, `Distinct_bound`, `Card_subsets`, `Card_partition`,
+/// `Card_of_unique` and `Pigeonhole` carry a `proof:` and no attribution, so `std/` cites no theorem.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     let sequence = std::fs::read_to_string(library("seq/mod.ledger")).expect("a library file");
@@ -227,15 +227,20 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
         at_set_int.contains("by Card_append_at("),
         "`Card_append` reads the generic law: {at_set_int}"
     );
-    for counted in ["Card_of_unique", "Pigeonhole", "Card_subsets"] {
+    for counted in [
+        "Card_of_unique",
+        "Pigeonhole",
+        "Card_subsets",
+        "Card_partition",
+    ] {
         let held = declaration(&text, counted);
         assert!(held.contains("  proof:"), "{counted} is proved: {held}");
         assert!(!held.contains("source:"), "{counted} is proved: {held}");
     }
-    let pinned = declaration(&text, "Card_partition");
+    let partitioned = declaration(&text, "Card_partition");
     assert!(
-        pinned.contains("  source: lean:Test.Seq."),
-        "Card_partition is still the pin's: {pinned}"
+        partitioned.contains("by Blocks_count("),
+        "`Card_partition` reads the blocks' own count: {partitioned}"
     );
 }
 

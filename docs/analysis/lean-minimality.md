@@ -1,10 +1,9 @@
 # Lean pin minimality
 
-`std/` holds 1 `source: lean:` law and no `from:` name from
-`crates/certify/lean/Test/Seq.lean`. It is a counting law in
-`std/set/cardinality.ledger`; every other declaration is a ledger definition or a
-ledger proof, and no definition is trusted. The audit asks of each pin whether the tree
-can prove it, and what blocks it where it cannot.
+`std/` holds no `source: lean:` law and no `from:` name from
+`crates/certify/lean/Test/Seq.lean`: every declaration is a ledger definition or a ledger
+proof, and no definition is trusted. The audit asked of each pin whether the tree could
+prove it; §2 records how each one closed.
 
 The design says Lean supplies only the core the ledger cannot prove (`docs/shape.md`
 §2.5), so the list below is measured against that rule, not against what a theorem
@@ -14,10 +13,10 @@ prover could do.
 
 | file | pins |
 | --- | --- |
-| `std/set/cardinality.ledger` | `Card_partition` |
+| — | none |
 
 `ledger rules` lists 64, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 940 declarations with 0 refused.
+`ledger check std/main.ledger` checks 951 declarations with 0 refused.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a
@@ -34,19 +33,18 @@ kernel), and `well_ordering`. One scalar and one constraint operator are shared 
 sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it to the design's
 §2.5 table.
 
-## 1. Why a pin exists
+## 1. Why a pin existed
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
-| a witness for block enumerations each inside a `forall ... some ...` | 1 | no — `some_elim` gives one witness at one occurrence, and no term names the witness of a `some` under a bound variable (§2.1) |
-| | **1** | |
+| a witness for block enumerations each inside a `forall ... some ...` | 0 | yes — the induction reads one index per step, so no witness is selected from under the quantifier (§2.2) |
 
-No pin is definitional: `Image` is a `def` over `of_fn` and `s_union`. None is a
+No pin was definitional: `Image` is a `def` over `of_fn` and `s_union`. None was a
 dogfooding or a derived gap: `Perm_sign` is a `def` over `Perm`, `Map` and
 `product`, so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. §2.3 names
 the former or rule that holds each of those classes.
 
-## 2. The pins, measured
+## 2. The pins, closed
 
 ### 2.1 What retired `Card_subsets`
 
@@ -85,7 +83,7 @@ instead of filtering the enumeration.
 
 ### 2.2 `Card_partition`
 
-`std/set/cardinality.ledger:631` states
+`std/set/cardinality.ledger:1066` states
 
 ```
 all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
@@ -100,19 +98,25 @@ all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
 
 `Card_of(Blocks, xs, q)` enumerates the `q` blocks, and the conclusion counts `P` at
 `m * q`, so its witness is the concatenation of the `q` block enumerations. Each block's
-enumeration is a `some ys` inside `all k in Range(q)`, so a witness needs a function out
-of a `forall ... some ...`, and `some_elim` gives one witness at one occurrence whose
-name is barred from the block's conclusion. No term concatenates them either: `append`
-is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entry, and
-`gfold` folds the sequence's own entries, which are the blocks and not their
-enumerations.
+enumeration is a `some ys` inside `all k in Range(q)`, which reads as a function out of a
+`forall ... some ...` — but a witness needs one block at a time, and the enumeration is
+finite. `Blocks_count` induces on `xs` at `Seq (Set (Set Int))` with the count at
+`m * length(z)`: `Card_partition` reads `length(xs) = q` for `q` first, so the hypotheses
+are the range's own `length` and the induction names `m` alone.
 
-The filter former retires neither obstruction: it reads one sequence, and this pin needs one sequence
-per block. The concatenation itself is a term — `gfold(Seq (Set Int), Append_op, nil, of_fn(q, k, y_k))`
-for an operation `Append_op` over `Seq (Set Int)` — so what is missing is not the fold but `y_k`: the
-block's enumeration is the witness of `some ys` inside `all k in Range(q)`, and no term reads a
-witness out of that. The one trade that would close it is a former that selects one, which is a choice
-principle; §3 records it as not taken.
+The step's `some_elim` is the head block's `Card` witness read at index `0`, a `some`
+reached at a concrete index and not under a quantifier, and the tail's is the induction's
+hypothesis at `Tail_union(ws, Q)`, the members the tail's blocks cover; `Card_append_at`
+concatenates the head's enumeration with it, and `Q = a | Tail_union(ws, Q)` follows from
+the cover. No witness is selected per index, so no former out of the bounded
+`forall ... some` is read, and `gfold` is not needed either: `append` composes two
+enumerations at a step, which is the induction.
+
+The induction carries one conjunct besides the count: the block sequence's length is not
+negative. Index `0` of a `cons` is in `Range(length(cons(a, ws)))` only there, and
+`seq_induction` concludes over the sort's own constant, so `std/seq`'s
+`Length_nonneg_set` — proved at `Seq (Set Int)` — is a second sort's law and says nothing
+here.
 
 ### 2.3 What holds each retired class
 
@@ -127,25 +131,28 @@ principle; §3 records it as not taken.
 | `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
 | the count law | `Count_map_val` with `Count_map_transfer` | `FTA_uniqueness` and `Exponent_formula` are ledger proofs: a count at a positive irreducible is the exponent, its converse is `Count_map_exists` and `Val_unique`, and `Count_map_not_prime` makes a value off the irreducibles count `0` |
 | a count over an append | `append_length`, `Append_index` | `Card_append_at` is a ledger proof at every element sort, with the two counts' non-negativity as premises a length can supply only at a sort a formula names; `Card_append` is its `Set Int` reading, and the count has one proof, which every element sort reads |
+| a witness under a bound index | `seq_induction` at the block sort, with `Card_append_at` and `Blocks_split` | `Card_partition` is a ledger proof: `Blocks_count` eliminates one block's `Card` witness at a concrete index and prepends it to the tail's count, so no former selects a witness from under `all k in Range(q)` (§2.2) |
 | a guarded sequence law | `nth_cons_succ`, `nth_cons_zero` | `Nth_succ` and `All_irreducible_cons` are ledger proofs, and `Perm` is a `def` over `Count` |
 
 ## 3. What a removal costs
 
-1. **A function former out of a bounded `forall ... some`.** One term reaching the
-   blocks' own enumerations, or a rule that carries a witness out of `all k in Range(q):
-   some ys: ...` under a name the conclusion may read. It would retire `Card_partition`,
-   and it is the shape a count law under a constructor also needs.
+1. **A function former out of a bounded `forall ... some`.** One term reaching a
+   family's own enumerations, or a rule that carries a witness out of `all k in
+   Range(q): some ys: ...` under a name the conclusion may read. No statement in the tree
+   needs it: a family is finite and enumerated, so a proof reads one index per step
+   (§2.2), and the shape a count law under a constructor needs is the count's own
+   induction, not a witness.
 2. **A filter or subset former.** Landed: `filter(xs, y, F)` with `filter_in`, `filter_out`
    and `filter_distinct`, so the length of a filtered sequence is the number of members and
    not an index bound, and the subset enumeration `Sub_enum` with `Sub_covers` and
    `Sub_distinct`, so a set of subsets is counted by `B`'s own membership (§2.1). `Perm`'s
    missing `length` conjunct still names a sum the tree has no law for.
 
-Neither remaining term is a convenience a lemma could replace: a lemma states a law over
-terms the language has, and no term names the witness of a `some` under a bound variable.
-A former out of `all k in Range(q): some ys: F(k, ys)` is a choice principle — it selects a
-witness per `k` from a statement that only says one exists — so `Card_partition` keeps its
-pin and this trade is recorded rather than closed.
+Neither term is a convenience a lemma could replace: a lemma states a law over terms the
+language has, and no term names the witness of a `some` under a bound variable. A former out
+of `all k in Range(q): some ys: F(k, ys)` would be a choice principle — it selects a witness
+per `k` from a statement that only says one exists. `Card_partition` did not need one, so
+neither term is traded for a pin: both are recorded as unbuilt, and `std/` cites no theorem.
 
 ## 4. What must stay in Lean
 
@@ -156,5 +163,6 @@ pin and this trade is recorded rather than closed.
   its own merits, not a convenience. The successor, the zero, the two append, the five
   `repeat`, the two `powers` and the two `of_fn` laws are the guarded laws the kernel
   carries.
-- A statement whose terms the language has no former for: the two of §2. The pins stand
-  at 2, and the remaining Lean surface is one statement each.
+- A statement whose terms the language has no former for. `std/` has none: the two of §2
+  are ledger proofs, so the pins stand at 0 and the Lean surface is the kernel's own
+  laws, listed above.

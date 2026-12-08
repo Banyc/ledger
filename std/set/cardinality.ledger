@@ -13,6 +13,7 @@ use crate::int::modular::Class_has_range_rep;
 use crate::int::modular::Congruent_class_eq;
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
+use crate::int::modular::Range_split;
 use crate::int::modular::Range_add_left;
 use crate::int::modular::Range_add_right;
 use crate::int::modular::Range_classes_distinct;
@@ -33,6 +34,7 @@ use crate::seq::Append_index;
 use crate::seq::Distinct;
 use crate::seq::Distinct_cons_head;
 use crate::seq::Distinct_cons_tail;
+use crate::seq::Length_cons;
 use crate::seq::Length_in_Nonneg;
 use crate::seq::Length_nonneg_set;
 use crate::seq::Range_cons_zero;
@@ -667,6 +669,377 @@ lemma Card_append:
           end
         end
       end
+# A finite family of blocks covers `Q` when each block is counted at `m`, no two blocks share a
+# member, each block lies inside `Q`, and every member of `Q` is one block's. The range is the
+# sequence's own length, so the statement names the sequence and not the count `Card_of` hands it:
+# `Card_partition` reads `length(xs) = q` for the count and induces on `z` from there on.
+def Blocks_cover(z : Seq (Set (Set Int)), Q : Set (Set Int), m : Int) =
+  (all k in Range(length(z)): Card(Seq (Set Int), nth(z, k), m)) &&
+  (all k in Range(length(z)): all j in Range(length(z)): k = j || (all u in nth(z, k): !(u in nth(z, j)))) &&
+  (all k in Range(length(z)): all x in nth(z, k): x in Q) &&
+  (all x in Q: some k in Range(length(z)): x in nth(z, k))
+
+# The members the blocks of `ws` cover, kept to `Q`: the union the induction hands the tail while its
+# head is set aside.
+def Tail_union(ws : Seq (Set (Set Int)), Q : Set (Set Int)) =
+  {x in Q: some j in Range(length(ws)): x in nth(ws, j)}
+
+# The range's two cons laws are written in `std/seq` at the `Set Int` element sort, and `seq_induction`
+# concludes over the sort's own constant, so a block sequence's index `0` and index `k + 1` are this
+# sort's own reading: `Length_cons` gives the length, `Range_add_right` the successor, and index `0`
+# reads the tail's length non-negative, which is the one premise it takes.
+lemma Range_cons_zero_block(xx : Set (Set Int), ws : Seq (Set (Set Int))):
+  given 1: length(ws) in Nonneg
+  prove: 0 in Range(length(cons(xx, ws)))
+  proof:
+    2. 0 < 1 + length(ws) by Nonneg_one_lt(x = length(ws), 1)
+    3. length(cons(xx, ws)) = 1 + length(ws) by Length_cons(x = xx, xs = ws)
+    4. 0 < length(cons(xx, ws)) by eq_subst(3, 2)
+    5. 0 = 0 by eq_refl
+    6. 0 < 0 || 0 = 0 by or_intro_r(5)
+    7. 0 in Range(length(cons(xx, ws))) by Range_in(s = 0, b = length(cons(xx, ws)), 6, 4)
+
+lemma Range_cons_succ_block(xx : Set (Set Int), ws : Seq (Set (Set Int)), k : Int):
+  given 1: k in Range(length(ws))
+  prove: k + 1 in Range(length(cons(xx, ws)))
+  proof:
+    2. 0 < 1 by arith
+    3. 0 < 1 || 0 = 1 by or_intro_l(2)
+    4. 1 + k in Range(1 + length(ws)) by Range_add_right(a = k, m = 1, n = length(ws), 1, 3)
+    5. 1 + k = k + 1 by ring
+    6. k + 1 in Range(1 + length(ws)) by eq_subst(5, 4)
+    7. length(cons(xx, ws)) = 1 + length(ws) by Length_cons(x = xx, xs = ws)
+    8. k + 1 in Range(length(cons(xx, ws))) by eq_subst(7, 6)
+
+# The count one concatenation adds: `m` plus the tail's `m * d` is `m * (1 + d)`. The law is at
+# integer variables because `ring` refuses a formula that names a `Seq`, so a caller writes `length`
+# as `d` and rewrites it back.
+lemma Mul_one_add(m : Int, d : Int):
+  prove: m + m * d = m * (1 + d)
+  proof:
+    1. m + m * d = m * (1 + d) by ring
+
+# An entry a block sequence reads is the head's or one the tail reads: index `0` is the head's, and an
+# index above `0` is one more than an index of the tail, which is the tail's own range and `nth`'s
+# successor law. No count is in the statement, so the split is the sequence's.
+lemma Blocks_split(xx : Set (Set Int), ws : Seq (Set (Set Int)), p : Int, x : Set Int):
+  given 1: p in Range(length(cons(xx, ws)))
+  given 2: x in nth(cons(xx, ws), p)
+  prove: x in xx || (some j in Range(length(ws)): x in nth(ws, j))
+  proof:
+    3. p in Z && ((0 < p || 0 = p) && p < length(cons(xx, ws))) by comprehend_out(1)
+    4. (0 < p || 0 = p) && p < length(cons(xx, ws)) by and_elim_r(3)
+    5. 0 < p || 0 = p by and_elim_l(4)
+    6. p < length(cons(xx, ws)) by and_elim_r(4)
+    7. x in xx || (some j in Range(length(ws)): x in nth(ws, j)) by or_elim(5)
+      8. 0 < p by suppose(5)
+      9. length(cons(xx, ws)) = 1 + length(ws) by Length_cons(x = xx, xs = ws)
+      10. p < 1 + length(ws) by eq_subst(9, 6)
+      11. p in Range(1 + length(ws)) by Range_in(s = p, b = 1 + length(ws), 5, 10)
+      12. !(p < 1) by arith(8)
+      13. p - 1 in Range(length(ws)) by Range_split(a = p, b = 1, n = length(ws), 11, 12)
+      14. nth(cons(xx, ws), (p - 1) + 1) = nth(ws, p - 1) by nth_cons_succ(13)
+      15. (p - 1) + 1 = p by ring
+      16. nth(cons(xx, ws), p) = nth(ws, p - 1) by eq_subst(15, 14)
+      17. x in nth(ws, p - 1) by eq_subst(16, 2)
+      18. some j in Range(length(ws)): x in nth(ws, j) by some_intro(13, 17) [p - 1]
+      19. x in xx || (some j in Range(length(ws)): x in nth(ws, j)) by or_intro_r(18)
+      end
+      20. 0 = p by suppose(5)
+      21. nth(cons(xx, ws), p) = xx by nth_cons_zero(20)
+      22. x in xx by eq_subst(21, 2)
+      23. x in xx || (some j in Range(length(ws)): x in nth(ws, j)) by or_intro_l(22)
+      end
+
+# A count of zero opens no index: `Card_of` reads the range at a count, and a `nil` enumeration's count
+# is zero however many blocks the family would have added to it.
+lemma Range_zero(x : Int, k : Int):
+  given 1: x = 0
+  given 2: k in Range(x)
+  prove: false
+  proof:
+    3. k in Z && ((0 < k || 0 = k) && k < x) by comprehend_out(2)
+    4. (0 < k || 0 = k) && k < x by and_elim_r(3)
+    5. 0 < k || 0 = k by and_elim_l(4)
+    6. k < x by and_elim_r(4)
+    7. k < 0 by eq_subst(1, 6)
+    8. false by arith(5, 7)
+
+# A set with no member is counted at zero: the empty sequence is its one enumeration, and `m * 0` is
+# the count the induction's base states. The range is written `m * 0` and not `0`, because `Card_of`
+# reads the range at the count a caller names.
+lemma Card_nil(Q : Set (Set Int), m : Int):
+  given 1: all x in Q: false
+  prove: Card(Seq (Set Int), Q, m * 0)
+  proof:
+    2. m * 0 = 0 by ring
+    3. all k in Range(m * 0): nth(nil, k) in Q by all_intro
+      4. k in Range(m * 0) by intro
+      5. false by Range_zero(x = m * 0, k = k, 2, 4)
+      6. nth(nil, k) in Q by ex_falso(5)
+      end
+    7. all x in Q: some k in Range(m * 0): nth(nil, k) = x by all_intro
+      8. x in Q by intro
+      9. false by all_elim(1, 8) [x]
+      10. some k in Range(m * 0): nth(nil, k) = x by ex_falso(9)
+      end
+    11. all k in Range(m * 0): all j in Range(m * 0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      12. k in Range(m * 0) by intro
+      13. false by Range_zero(x = m * 0, k = k, 2, 12)
+      14. all j in Range(m * 0): nth(nil, k) = nth(nil, j) => k = j by ex_falso(13)
+      end
+    15. 0 = m * 0 by ring
+    16. length(nil) = m * 0 && (all k in Range(m * 0): nth(nil, k) in Q) by and_intro(15, 3)
+    17. (length(nil) = m * 0 && (all k in Range(m * 0): nth(nil, k) in Q)) && (all x in Q: some k in Range(m * 0): nth(nil, k) = x) by and_intro(16, 7)
+    18. ((length(nil) = m * 0 && (all k in Range(m * 0): nth(nil, k) in Q)) && (all x in Q: some k in Range(m * 0): nth(nil, k) = x)) && (all k in Range(m * 0): all j in Range(m * 0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(17, 11)
+    19. Card_of(Q, nil, m * 0) by hypothesis(18)
+    20. nil in Seq (Set Int) by z_in
+    21. Card(Seq (Set Int), Q, m * 0) by some_intro(20, 19) [nil]
+
+# The blocks' own count: a block sequence whose blocks are counted at `m`, pairwise disjoint, inside
+# `Q` and covering it is `Q`'s count at `m *` its length. The induction is on the sequence and each step
+# reads one block's witness at one index, so no witness is chosen per index: the step's `some_elim` is
+# the head's own count, and the tail's is the hypothesis at the tail's union.
+#
+# The step reads index `0` of a `cons`, which is in the range only where the tail's length is not
+# negative, so the conclusion carries that non-negativity as well: `seq_induction` fixes the element
+# sort and no law in `std/seq` states a length non-negative at this one.
+lemma Blocks_count(m : Int):
+  prove: all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)):
+    Blocks_cover(z, Q, m) =>
+    ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z)))
+  proof:
+    1. all Q in power_set(power_set(Z)): Blocks_cover(nil, Q, m) => ((0 < length(nil) || 0 = length(nil)) && Card(Seq (Set Int), Q, m * length(nil))) by all_intro
+      2. Q in power_set(power_set(Z)) by intro
+      3. Blocks_cover(nil, Q, m) => ((0 < length(nil) || 0 = length(nil)) && Card(Seq (Set Int), Q, m * length(nil))) by imply_intro
+        4. Blocks_cover(nil, Q, m) by suppose
+        5. (all k in Range(length(nil)): Card(Seq (Set Int), nth(nil, k), m)) &&
+           (all k in Range(length(nil)): all j in Range(length(nil)): k = j || (all u in nth(nil, k): !(u in nth(nil, j)))) &&
+           (all k in Range(length(nil)): all x in nth(nil, k): x in Q) &&
+           (all x in Q: some k in Range(length(nil)): x in nth(nil, k)) by hypothesis(4)
+        6. all x in Q: some k in Range(length(nil)): x in nth(nil, k) by and_elim_r(5)
+        7. all x in Q: false by all_intro
+          8. x in Q by intro
+          9. some k in Range(length(nil)): x in nth(nil, k) by all_elim(6, 8) [x]
+          10. false by some_elim(9)
+            11. k in Range(length(nil)) && x in nth(nil, k) by witness(9)
+            12. k in Range(0) by and_elim_l(11)
+            13. 0 = 0 by eq_refl
+            14. false by Range_zero(x = 0, k = k, 13, 12)
+            end
+          end
+        15. Card(Seq (Set Int), Q, m * 0) by Card_nil(Q = Q, m = m, 7)
+        16. 0 = 0 by eq_refl
+        17. 0 < 0 || 0 = 0 by or_intro_r(16)
+        18. 0 < length(nil) || 0 = length(nil) by hypothesis(17)
+        19. (0 < length(nil) || 0 = length(nil)) && Card(Seq (Set Int), Q, m * length(nil)) by and_intro(18, 15)
+        end
+      end
+    20. all a in power_set(power_set(Z)): all ws in Seq (Set (Set Int)): (all Q in power_set(power_set(Z)): Blocks_cover(ws, Q, m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Q, m * length(ws)))) => (all Q in power_set(power_set(Z)): Blocks_cover(cons(a, ws), Q, m) => ((0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))))) by all_intro
+      21. a in power_set(power_set(Z)) by intro
+      22. all ws in Seq (Set (Set Int)): (all Q in power_set(power_set(Z)): Blocks_cover(ws, Q, m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Q, m * length(ws)))) => (all Q in power_set(power_set(Z)): Blocks_cover(cons(a, ws), Q, m) => ((0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))))) by all_intro
+        23. ws in Seq (Set (Set Int)) by intro
+        24. (all Q in power_set(power_set(Z)): Blocks_cover(ws, Q, m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Q, m * length(ws)))) => (all Q in power_set(power_set(Z)): Blocks_cover(cons(a, ws), Q, m) => ((0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))))) by imply_intro
+          25. all Q in power_set(power_set(Z)): Blocks_cover(ws, Q, m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Q, m * length(ws))) by suppose
+          26. all Q in power_set(power_set(Z)): Blocks_cover(cons(a, ws), Q, m) => ((0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws)))) by all_intro
+            27. Q in power_set(power_set(Z)) by intro
+            28. Blocks_cover(cons(a, ws), Q, m) => ((0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws)))) by imply_intro
+              29. Blocks_cover(cons(a, ws), Q, m) by suppose
+              30. (all k in Range(length(cons(a, ws))): Card(Seq (Set Int), nth(cons(a, ws), k), m)) &&
+                  (all k in Range(length(cons(a, ws))): all j in Range(length(cons(a, ws))): k = j || (all u in nth(cons(a, ws), k): !(u in nth(cons(a, ws), j)))) &&
+                  (all k in Range(length(cons(a, ws))): all x in nth(cons(a, ws), k): x in Q) &&
+                  (all x in Q: some k in Range(length(cons(a, ws))): x in nth(cons(a, ws), k)) by hypothesis(29)
+              31. all x in Q: some k in Range(length(cons(a, ws))): x in nth(cons(a, ws), k) by and_elim_r(30)
+              32. ((all k in Range(length(cons(a, ws))): Card(Seq (Set Int), nth(cons(a, ws), k), m)) && (all k in Range(length(cons(a, ws))): all j in Range(length(cons(a, ws))): k = j || (all u in nth(cons(a, ws), k): !(u in nth(cons(a, ws), j))))) && (all k in Range(length(cons(a, ws))): all x in nth(cons(a, ws), k): x in Q) by and_elim_l(30)
+              33. all k in Range(length(cons(a, ws))): all x in nth(cons(a, ws), k): x in Q by and_elim_r(32)
+              34. (all k in Range(length(cons(a, ws))): Card(Seq (Set Int), nth(cons(a, ws), k), m)) && (all k in Range(length(cons(a, ws))): all j in Range(length(cons(a, ws))): k = j || (all u in nth(cons(a, ws), k): !(u in nth(cons(a, ws), j)))) by and_elim_l(32)
+              35. all k in Range(length(cons(a, ws))): Card(Seq (Set Int), nth(cons(a, ws), k), m) by and_elim_l(34)
+              36. all k in Range(length(cons(a, ws))): all j in Range(length(cons(a, ws))): k = j || (all u in nth(cons(a, ws), k): !(u in nth(cons(a, ws), j))) by and_elim_r(34)
+              37. all x in Tail_union(ws, Q): x in power_set(Z) by all_intro
+                38. x in Tail_union(ws, Q) by intro
+                39. x in Q && (some j in Range(length(ws)): x in nth(ws, j)) by comprehend_out(38)
+                40. x in Q by and_elim_l(39)
+                41. all x in Q: x in power_set(Z) by power_set_out(27)
+                42. x in power_set(Z) by all_elim(41, 40) [x]
+                end
+              43. Tail_union(ws, Q) in power_set(power_set(Z)) by power_set_in(37)
+              44. all k in Range(length(ws)): Card(Seq (Set Int), nth(ws, k), m) by all_intro
+                45. k in Range(length(ws)) by intro
+                46. k + 1 in Range(length(cons(a, ws))) by Range_cons_succ_block(xx = a, ws = ws, k = k, 45)
+                47. Card(Seq (Set Int), nth(cons(a, ws), k + 1), m) by all_elim(35, 46) [k + 1]
+                48. nth(cons(a, ws), k + 1) = nth(ws, k) by nth_cons_succ(45)
+                49. Card(Seq (Set Int), nth(ws, k), m) by eq_subst(48, 47)
+                end
+              50. all k in Range(length(ws)): all j in Range(length(ws)): k = j || (all u in nth(ws, k): !(u in nth(ws, j))) by all_intro
+                51. k in Range(length(ws)) by intro
+                52. all j in Range(length(ws)): k = j || (all u in nth(ws, k): !(u in nth(ws, j))) by all_intro
+                  53. j in Range(length(ws)) by intro
+                  54. k + 1 in Range(length(cons(a, ws))) by Range_cons_succ_block(xx = a, ws = ws, k = k, 51)
+                  55. j + 1 in Range(length(cons(a, ws))) by Range_cons_succ_block(xx = a, ws = ws, k = j, 53)
+                  56. all j in Range(length(cons(a, ws))): k + 1 = j || (all u in nth(cons(a, ws), k + 1): !(u in nth(cons(a, ws), j))) by all_elim(36, 54) [k + 1]
+                  57. k + 1 = j + 1 || (all u in nth(cons(a, ws), k + 1): !(u in nth(cons(a, ws), j + 1))) by all_elim(56, 55) [j + 1]
+                  58. k = j || (all u in nth(ws, k): !(u in nth(ws, j))) by or_elim(57)
+                    59. k + 1 = j + 1 by suppose(57)
+                    60. k = j by ring(59)
+                    61. k = j || (all u in nth(ws, k): !(u in nth(ws, j))) by or_intro_l(60)
+                    end
+                    62. all u in nth(cons(a, ws), k + 1): !(u in nth(cons(a, ws), j + 1)) by suppose(57)
+                    63. nth(cons(a, ws), k + 1) = nth(ws, k) by nth_cons_succ(51)
+                    64. nth(cons(a, ws), j + 1) = nth(ws, j) by nth_cons_succ(53)
+                    65. all u in nth(ws, k): !(u in nth(cons(a, ws), j + 1)) by eq_subst(63, 62)
+                    66. all u in nth(ws, k): !(u in nth(ws, j)) by eq_subst(64, 65)
+                    67. k = j || (all u in nth(ws, k): !(u in nth(ws, j))) by or_intro_r(66)
+                    end
+                  end
+                end
+              68. all k in Range(length(ws)): all x in nth(ws, k): x in Tail_union(ws, Q) by all_intro
+                69. k in Range(length(ws)) by intro
+                70. all x in nth(ws, k): x in Tail_union(ws, Q) by all_intro
+                  71. x in nth(ws, k) by intro
+                  72. k + 1 in Range(length(cons(a, ws))) by Range_cons_succ_block(xx = a, ws = ws, k = k, 69)
+                  73. all x in nth(cons(a, ws), k + 1): x in Q by all_elim(33, 72) [k + 1]
+                  74. nth(cons(a, ws), k + 1) = nth(ws, k) by nth_cons_succ(69)
+                  75. all x in nth(ws, k): x in Q by eq_subst(74, 73)
+                  76. x in Q by all_elim(75, 71) [x]
+                  77. some j in Range(length(ws)): x in nth(ws, j) by some_intro(69, 71) [k]
+                  78. x in Tail_union(ws, Q) by comprehend_in(76, 77)
+                  end
+                end
+              79. all x in Tail_union(ws, Q): some k in Range(length(ws)): x in nth(ws, k) by all_intro
+                80. x in Tail_union(ws, Q) by intro
+                81. x in Q && (some j in Range(length(ws)): x in nth(ws, j)) by comprehend_out(80)
+                82. some k in Range(length(ws)): x in nth(ws, k) by and_elim_r(81)
+                end
+              83. (all k in Range(length(ws)): Card(Seq (Set Int), nth(ws, k), m)) && (all k in Range(length(ws)): all j in Range(length(ws)): k = j || (all u in nth(ws, k): !(u in nth(ws, j)))) by and_intro(44, 50)
+              84. ((all k in Range(length(ws)): Card(Seq (Set Int), nth(ws, k), m)) && (all k in Range(length(ws)): all j in Range(length(ws)): k = j || (all u in nth(ws, k): !(u in nth(ws, j))))) && (all k in Range(length(ws)): all x in nth(ws, k): x in Tail_union(ws, Q)) by and_intro(83, 68)
+              85. ((all k in Range(length(ws)): Card(Seq (Set Int), nth(ws, k), m)) && (all k in Range(length(ws)): all j in Range(length(ws)): k = j || (all u in nth(ws, k): !(u in nth(ws, j)))) && (all k in Range(length(ws)): all x in nth(ws, k): x in Tail_union(ws, Q))) && (all x in Tail_union(ws, Q): some k in Range(length(ws)): x in nth(ws, k)) by and_intro(84, 79)
+              86. Blocks_cover(ws, Tail_union(ws, Q), m) by hypothesis(85)
+              87. all Q in power_set(power_set(Z)): Blocks_cover(ws, Q, m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Q, m * length(ws))) by hypothesis(25)
+              88. Blocks_cover(ws, Tail_union(ws, Q), m) => ((0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Tail_union(ws, Q), m * length(ws))) by all_elim(87, 43) [Tail_union(ws, Q)]
+              89. (0 < length(ws) || 0 = length(ws)) && Card(Seq (Set Int), Tail_union(ws, Q), m * length(ws)) by modus_ponens(86, 88)
+              90. 0 < length(ws) || 0 = length(ws) by and_elim_l(89)
+              91. Card(Seq (Set Int), Tail_union(ws, Q), m * length(ws)) by and_elim_r(89)
+              92. length(ws) in Z by z_in
+              93. length(ws) in Nonneg by comprehend_in(92, 90)
+              94. 0 in Range(length(cons(a, ws))) by Range_cons_zero_block(xx = a, ws = ws, 93)
+              95. Card(Seq (Set Int), a, m) by all_elim(35, 94) [0]
+              96. some xs in Seq (Set Int): Card_of(a, xs, m) by hypothesis(95)
+              97. some ya in Seq (Set Int): Card_of(a, ya, m) by some_elim(96)
+                98. xs in Seq (Set Int) && Card_of(a, xs, m) by witness(96)
+                99. xs in Seq (Set Int) by and_elim_l(98)
+                100. Card_of(a, xs, m) by and_elim_r(98)
+                101. some ya in Seq (Set Int): Card_of(a, ya, m) by some_intro(99, 100) [xs]
+                end
+              102. (0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))) by some_elim(97)
+                103. ya in Seq (Set Int) && Card_of(a, ya, m) by witness(97)
+                104. ya in Seq (Set Int) by and_elim_l(103)
+                105. Card_of(a, ya, m) by and_elim_r(103)
+                106. some xs in Seq (Set Int): Card_of(Tail_union(ws, Q), xs, m * length(ws)) by hypothesis(91)
+                107. (0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))) by some_elim(106)
+                  108. xs in Seq (Set Int) && Card_of(Tail_union(ws, Q), xs, m * length(ws)) by witness(106)
+                  109. xs in Seq (Set Int) by and_elim_l(108)
+                  110. Card_of(Tail_union(ws, Q), xs, m * length(ws)) by and_elim_r(108)
+                  111. all x in a: !(x in Tail_union(ws, Q)) by all_intro
+                    112. x in a by intro
+                    113. !(x in Tail_union(ws, Q)) by not_intro
+                      114. x in Tail_union(ws, Q) by suppose
+                      115. x in Q && (some j in Range(length(ws)): x in nth(ws, j)) by comprehend_out(114)
+                      116. some j in Range(length(ws)): x in nth(ws, j) by and_elim_r(115)
+                      117. false by some_elim(116)
+                        118. j in Range(length(ws)) && x in nth(ws, j) by witness(116)
+                        119. j in Range(length(ws)) by and_elim_l(118)
+                        120. x in nth(ws, j) by and_elim_r(118)
+                        121. j + 1 in Range(length(cons(a, ws))) by Range_cons_succ_block(xx = a, ws = ws, k = j, 119)
+                        122. all j in Range(length(cons(a, ws))): 0 = j || (all u in nth(cons(a, ws), 0): !(u in nth(cons(a, ws), j))) by all_elim(36, 94) [0]
+                        123. 0 = j + 1 || (all u in nth(cons(a, ws), 0): !(u in nth(cons(a, ws), j + 1))) by all_elim(122, 121) [j + 1]
+                        124. j in Z && ((0 < j || 0 = j) && j < length(ws)) by comprehend_out(119)
+                        125. (0 < j || 0 = j) && j < length(ws) by and_elim_r(124)
+                        126. 0 < j || 0 = j by and_elim_l(125)
+                        127. 0 < j + 1 by arith(126)
+                        128. all u in nth(cons(a, ws), 0): !(u in nth(cons(a, ws), j + 1)) by or_elim(123)
+                          129. 0 = j + 1 by suppose(123)
+                          130. false by arith(127, 129)
+                          131. all u in nth(cons(a, ws), 0): !(u in nth(cons(a, ws), j + 1)) by ex_falso(130)
+                          end
+                          132. all u in nth(cons(a, ws), 0): !(u in nth(cons(a, ws), j + 1)) by suppose(123)
+                          end
+                        133. all u in a: !(u in nth(cons(a, ws), j + 1)) by hypothesis(128)
+                        134. nth(cons(a, ws), j + 1) = nth(ws, j) by nth_cons_succ(119)
+                        135. all u in a: !(u in nth(ws, j)) by eq_subst(134, 133)
+                        136. !(x in nth(ws, j)) by all_elim(135, 112) [x]
+                        137. false by not_elim(120, 136)
+                        end
+                      end
+                    end
+                  138. length(ya) = m by Card_length(A = a, xs = ya, n = m, 105)
+                  139. length(ya) in Nonneg by Length_in_Nonneg(ws = ya)
+                  140. length(ya) in Z && (0 < length(ya) || 0 = length(ya)) by comprehend_out(139)
+                  141. 0 < length(ya) || 0 = length(ya) by and_elim_r(140)
+                  142. 0 < m || 0 = m by eq_subst(138, 141)
+                  143. length(xs) = m * length(ws) by Card_length(A = Tail_union(ws, Q), xs = xs, n = m * length(ws), 110)
+                  144. length(xs) in Nonneg by Length_in_Nonneg(ws = xs)
+                  145. length(xs) in Z && (0 < length(xs) || 0 = length(xs)) by comprehend_out(144)
+                  146. 0 < length(xs) || 0 = length(xs) by and_elim_r(145)
+                  147. 0 < m * length(ws) || 0 = m * length(ws) by eq_subst(143, 146)
+                  148. Card_of(a | Tail_union(ws, Q), append(ya, xs), m + m * length(ws)) by Card_append_at(D = a, C = Tail_union(ws, Q), xs = ya, ys = xs, m = m, k = m * length(ws), 105, 110, 111, 142, 147)
+                  149. all x in a | Tail_union(ws, Q): x in Q by all_intro
+                    150. x in a | Tail_union(ws, Q) by intro
+                    151. x in a || x in Tail_union(ws, Q) by union_out(150)
+                    152. x in Q by or_elim(151)
+                      153. x in a by suppose(151)
+                      154. all x in a: x in Q by all_elim(33, 94) [0]
+                      155. x in Q by all_elim(154, 153) [x]
+                      end
+                      156. x in Tail_union(ws, Q) by suppose(151)
+                      157. x in Q && (some j in Range(length(ws)): x in nth(ws, j)) by comprehend_out(156)
+                      158. x in Q by and_elim_l(157)
+                      end
+                    end
+                  159. all x in Q: x in a | Tail_union(ws, Q) by all_intro
+                    160. x in Q by intro
+                    161. some k in Range(length(cons(a, ws))): x in nth(cons(a, ws), k) by all_elim(31, 160) [x]
+                    162. x in a | Tail_union(ws, Q) by some_elim(161)
+                      163. k in Range(length(cons(a, ws))) && x in nth(cons(a, ws), k) by witness(161)
+                      164. k in Range(length(cons(a, ws))) by and_elim_l(163)
+                      165. x in nth(cons(a, ws), k) by and_elim_r(163)
+                      166. x in a || (some j in Range(length(ws)): x in nth(ws, j)) by Blocks_split(xx = a, ws = ws, p = k, x = x, 164, 165)
+                      167. x in a | Tail_union(ws, Q) by or_elim(166)
+                        168. x in a by suppose(166)
+                        169. x in a || x in Tail_union(ws, Q) by or_intro_l(168)
+                        170. x in a | Tail_union(ws, Q) by union_in(169)
+                        end
+                        171. some j in Range(length(ws)): x in nth(ws, j) by suppose(166)
+                        172. x in Tail_union(ws, Q) by some_elim(171)
+                          173. j in Range(length(ws)) && x in nth(ws, j) by witness(171)
+                          174. x in Q && (some j in Range(length(ws)): x in nth(ws, j)) by and_intro(160, 171)
+                          175. x in Tail_union(ws, Q) by comprehend_in(160, 171)
+                          end
+                        176. x in a || x in Tail_union(ws, Q) by or_intro_r(172)
+                        177. x in a | Tail_union(ws, Q) by union_in(176)
+                        end
+                      end
+                    end
+                  178. a | Tail_union(ws, Q) = Q by set_ext(149, 159)
+                  179. Card_of(Q, append(ya, xs), m + m * length(ws)) by eq_subst(178, 148)
+                  180. m + m * length(ws) = m * (1 + length(ws)) by Mul_one_add(m = m, d = length(ws))
+                  181. length(cons(a, ws)) = 1 + length(ws) by Length_cons(x = a, xs = ws)
+                  182. m + m * length(ws) = m * length(cons(a, ws)) by eq_subst(181, 180)
+                  183. Card_of(Q, append(ya, xs), m * length(cons(a, ws))) by eq_subst(182, 179)
+                  184. append(ya, xs) in Seq (Set Int) by z_in
+                  185. Card(Seq (Set Int), Q, m * length(cons(a, ws))) by some_intro(184, 183) [append(ya, xs)]
+                  186. 0 < 1 + length(ws) by Nonneg_one_lt(x = length(ws), 93)
+                  187. 0 < 1 + length(ws) || 0 = 1 + length(ws) by or_intro_l(186)
+                  188. 0 < length(cons(a, ws)) || 0 = length(cons(a, ws)) by eq_subst(181, 187)
+                  189. (0 < length(cons(a, ws)) || 0 = length(cons(a, ws))) && Card(Seq (Set Int), Q, m * length(cons(a, ws))) by and_intro(188, 185)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    190. all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))) by seq_induction(1, 20, P = all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))))
+
 # disjoint and cover `P`; the conclusion is `P`'s own count, `Card` reading the enumeration `Card_of`
 # presents. The carrier is named `P` and not `A` so that a citation may substitute
 # `Left_cosets(A, O, H)` for `Blocks` without renaming a later binder.
@@ -679,7 +1052,54 @@ lemma Card_partition:
     (all k in Range(q): all x in nth(xs, k): x in P) =>
     (all x in P: some k in Range(q): x in nth(xs, k)) =>
     Card(Seq (Set Int), P, m * q)
-  source: lean:Test.Seq.Card_partition
+  proof:
+    1. all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)): all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_intro
+      2. Blocks in power_set(power_set(power_set(Z))) by intro
+      3. all xs in Seq (Set (Set Int)): all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_intro
+        4. xs in Seq (Set (Set Int)) by intro
+        5. all P in power_set(power_set(Z)): all q in Z: all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_intro
+          6. P in power_set(power_set(Z)) by intro
+          7. all q in Z: all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_intro
+            8. q in Z by intro
+            9. all m in Z: Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by all_intro
+              10. m in Z by intro
+              11. Card_of(Blocks, xs, q) => (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by imply_intro
+                12. Card_of(Blocks, xs, q) by suppose
+                13. (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) => (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by imply_intro
+                  14. all k in Range(q): Card(Seq (Set Int), nth(xs, k), m) by suppose
+                  15. (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) => (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by imply_intro
+                    16. all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by suppose
+                    17. (all k in Range(q): all x in nth(xs, k): x in P) => (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by imply_intro
+                      18. all k in Range(q): all x in nth(xs, k): x in P by suppose
+                      19. (all x in P: some k in Range(q): x in nth(xs, k)) => Card(Seq (Set Int), P, m * q) by imply_intro
+                        20. all x in P: some k in Range(q): x in nth(xs, k) by suppose
+                        21. length(xs) = q by Card_length(A = Blocks, xs = xs, n = q, 12)
+                        22. all k in Range(length(xs)): Card(Seq (Set Int), nth(xs, k), m) by eq_subst(21, 14)
+                        23. all k in Range(length(xs)): all j in Range(length(xs)): k = j || (all u in nth(xs, k): !(u in nth(xs, j))) by eq_subst(21, 16)
+                        24. all k in Range(length(xs)): all x in nth(xs, k): x in P by eq_subst(21, 18)
+                        25. all x in P: some k in Range(length(xs)): x in nth(xs, k) by eq_subst(21, 20)
+                        26. (all k in Range(length(xs)): Card(Seq (Set Int), nth(xs, k), m)) && (all k in Range(length(xs)): all j in Range(length(xs)): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) by and_intro(22, 23)
+                        27. ((all k in Range(length(xs)): Card(Seq (Set Int), nth(xs, k), m)) && (all k in Range(length(xs)): all j in Range(length(xs)): k = j || (all u in nth(xs, k): !(u in nth(xs, j))))) && (all k in Range(length(xs)): all x in nth(xs, k): x in P) by and_intro(26, 24)
+                        28. (((all k in Range(length(xs)): Card(Seq (Set Int), nth(xs, k), m)) && (all k in Range(length(xs)): all j in Range(length(xs)): k = j || (all u in nth(xs, k): !(u in nth(xs, j))))) && (all k in Range(length(xs)): all x in nth(xs, k): x in P)) && (all x in P: some k in Range(length(xs)): x in nth(xs, k)) by and_intro(27, 25)
+                        29. Blocks_cover(xs, P, m) by hypothesis(28)
+                        30. all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))) by Blocks_count(m = m)
+                        31. all Q in power_set(power_set(Z)): Blocks_cover(xs, Q, m) => ((0 < length(xs) || 0 = length(xs)) && Card(Seq (Set Int), Q, m * length(xs))) by all_elim(30, 4) [xs]
+                        32. Blocks_cover(xs, P, m) => ((0 < length(xs) || 0 = length(xs)) && Card(Seq (Set Int), P, m * length(xs))) by all_elim(31, 6) [P]
+                        33. (0 < length(xs) || 0 = length(xs)) && Card(Seq (Set Int), P, m * length(xs)) by modus_ponens(29, 32)
+                        34. Card(Seq (Set Int), P, m * length(xs)) by and_elim_r(33)
+                        35. some ys in Seq (Set Int): Card_of(P, ys, m * length(xs)) by hypothesis(34)
+                        36. some ys in Seq (Set Int): Card_of(P, ys, m * q) by eq_subst(21, 35)
+                        37. Card(Seq (Set Int), P, m * q) by hypothesis(36)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
 
 
 # A set of subsets of a counted set is counted. `A` is enumerated, and `B`'s members lie inside `A`,
