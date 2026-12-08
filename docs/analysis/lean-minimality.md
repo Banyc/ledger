@@ -38,8 +38,8 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
-| an enumeration of a set whose entries are read off the index and another enumeration | 1 | no — the entry needs a membership test the language has no former for (§2.1) |
-| a witness for block enumerations each inside a `forall ... some ...` | 1 | no — `some_elim` gives one witness at one occurrence (§2.2) |
+| a subsequence of an enumeration, and an enumeration of a power set from one enumeration | 1 | the subsequence former landed (`filter`, §2.1); no — the power set's own enumeration needs the bit-vector facts the tree lacks (§2.1) |
+| a witness for block enumerations each inside a `forall ... some ...` | 1 | no — `some_elim` gives one witness at one occurrence, and no term names the witness of a `some` under a bound variable (§2.2) |
 | | **2** | |
 
 No pin is definitional: `Image` is a `def` over `of_fn` and `s_union`. None is a
@@ -60,13 +60,22 @@ all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
   some q in Z: Card(Seq (Set (Set Int)), B, q)
 ```
 
-`Card(Seq (Set (Set Int)), B, q)` needs an enumeration of a set of subsets, and each
-entry of it is determined by which of `A`'s entries the subset holds: the entry at `j`
-is the member of `B` that holds exactly the entries of `A` the index `j` selects. The
-language has no former that writes it. `of_fn(k, x, t)` writes every index of a count,
-so a `cond` entry chooses a member and does not drop an index; `repeat(a, k)` writes
-one entry; `gfold` and `powers` fold one element's iterates. An entry read off an index
-and a membership test is a function or filter former, and neither is in the surface.
+`Card(Seq (Set (Set Int)), B, q)` needs an enumeration of a set of subsets, each entry
+determined by which of `A`'s entries the subset holds. Two of the three terms landed: the filter
+former `filter(xs, y, F)` keeps the entries a formula accepts, with its three rules `filter_in`,
+`filter_out` and `filter_distinct` (`std/seq/mod.ledger`, `Filter_in`, `Filter_out`,
+`Filter_distinct`); and the power set's own enumeration is a term over formers the language already
+has, `of_fn(Pow(2, n), j, {x in A: some k in Range(n): nth(xs, k) = x && Bit(j, k)})`, where `Bit`
+is a `def` over `Divides` and `Pow`.
+
+What blocks the pin is the proof of that term's four `Card_of` conjuncts, and the three facts it
+reads are not in the tree: `0 < Pow(2, n)` at `n in Nonneg` (`Pow_zero`, `Pow_succ` and
+`Pow_nonpos_at` are, and the induction is not); the index of a subset,
+`gfold(Z, Int_add, 0, of_fn(n, k, cond(nth(xs, k) in C, Pow(2, k), 0)))`, which is a term, with no
+law that evaluates a `gfold` over an `of_fn` at a symbolic count — `gfold_cons` steps one `cons` at
+a time and `of_fn` writes no `cons` spine a proof can read; and the binary uniqueness a distinctness
+two entries need, `j < Pow(2, n)` and equal bits below `n` implying `j = j'`, where
+`Range_classes_distinct` fixes residues modulo `n` and not the bits of an index below `2^n`.
 
 `Card_remove` is the one place a `cond` entry carries a proof: `Removed(ys, n, k)`
 drops the entry at `k` by writing `nth(ys, j + 1)` from `k` on, which shifts the index
@@ -96,6 +105,13 @@ is binary, `of_fn(k, x, t)` writes one body per index, `repeat` repeats one entr
 `gfold` folds the sequence's own entries, which are the blocks and not their
 enumerations.
 
+The filter former retires neither obstruction: it reads one sequence, and this pin needs one sequence
+per block. The concatenation itself is a term — `gfold(Seq (Set Int), Append_op, nil, of_fn(q, k, y_k))`
+for an operation `Append_op` over `Seq (Set Int)` — so what is missing is not the fold but `y_k`: the
+block's enumeration is the witness of `some ys` inside `all k in Range(q)`, and no term reads a
+witness out of that. The one trade that would close it is a former that selects one, which is a choice
+principle; §3 records it as not taken.
+
 ### 2.3 What holds each retired class
 
 | class | former or rule | what the tree holds |
@@ -116,15 +132,16 @@ enumerations.
    blocks' own enumerations, or a rule that carries a witness out of `all k in Range(q):
    some ys: ...` under a name the conclusion may read. It would retire `Card_partition`,
    and it is the shape a count law under a constructor also needs.
-2. **A filter or subset former.** One term whose entry at `j` is a member of a set by a
-   membership test over another enumeration, so the length is the number of members and
-   not an index bound. It would retire `Card_subsets`, and it is the term `Perm`'s
-   missing `length` conjunct also names: the length of a sequence is the sum of its
-   counts over the values it reads, and that sum is not a term.
+2. **A filter or subset former.** Landed: `filter(xs, y, F)` with `filter_in`, `filter_out`
+   and `filter_distinct`, so the length of a filtered sequence is the number of members and
+   not an index bound. `Perm`'s missing `length` conjunct still names a sum the tree has no
+   law for, and `Card_subsets` still needs the power set's enumeration (§2.1).
 
-Both are one kernel term with its guarded laws, and neither is a convenience a lemma
-could replace: a lemma states a law over terms the language has, and no term names the
-enumeration either pin concludes.
+Neither remaining term is a convenience a lemma could replace: a lemma states a law over
+terms the language has, and no term names the witness of a `some` under a bound variable.
+A former out of `all k in Range(q): some ys: F(k, ys)` is a choice principle — it selects a
+witness per `k` from a statement that only says one exists — so `Card_partition` keeps its
+pin and this trade is recorded rather than closed.
 
 ## 4. What must stay in Lean
 
