@@ -155,7 +155,7 @@ pub fn check(report: &Report, lean_root: Option<&Path>) -> Result<(), Failure> {
             })?;
             stats.compiled += 1;
         }
-        oleans.link(&entry.name, &entry.olean)?;
+        oleans.place(&entry.name, &entry.olean)?;
     }
     Ok(())
 }
@@ -175,9 +175,9 @@ struct Oleans {
 const RUN: &str = ".run-";
 
 impl Oleans {
-    /// A run's directory inside the cache, so a link and the olean it names are on one filesystem, and a
-    /// lock beside it the kernel releases when the process dies, so a run a kill ended can be told from a
-    /// live one and removed.
+    /// A run's directory inside the cache, so the olean a compile writes and the entry it is renamed
+    /// into are on one filesystem, and a lock beside it the kernel releases when the process dies, so a
+    /// run a kill ended can be told from a live one and removed.
     fn new(cache: &Path) -> Result<Oleans, Failure> {
         std::fs::create_dir_all(cache)
             .map_err(|error| Failure::Unreadable(format!("{}: {error}", cache.display())))?;
@@ -222,15 +222,18 @@ impl Oleans {
         self.directory.join(format!("{key}.olean"))
     }
 
-    /// Link one module's olean where the run's imports read it.
-    fn link(&self, name: &str, olean: &Path) -> Result<(), Failure> {
-        let link = cache::olean(&self.directory, name);
-        if let Some(parent) = link.parent() {
+    /// Put one module's olean where the run's imports read it: a copy, not a hard link, because `link(2)`
+    /// of a path another run renames over answers `ENOENT` (btrfs and tmpfs here), and only a rename
+    /// installs an olean, so the copy reads one whole entry whenever it lands.
+    fn place(&self, name: &str, olean: &Path) -> Result<(), Failure> {
+        let placed = cache::olean(&self.directory, name);
+        if let Some(parent) = placed.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|error| Failure::Unreadable(format!("{}: {error}", parent.display())))?;
         }
-        std::fs::hard_link(olean, &link)
-            .map_err(|error| Failure::Unreadable(format!("{}: {error}", link.display())))
+        std::fs::copy(olean, &placed)
+            .map(|_| ())
+            .map_err(|error| Failure::Unreadable(format!("{}: {error}", placed.display())))
     }
 }
 
