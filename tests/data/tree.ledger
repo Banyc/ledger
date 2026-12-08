@@ -27,8 +27,14 @@
 #
 # Proved here: the readback of a record's four fields, the two halves of each constructor, the arity
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
-# rank, that the leaf and a node are apart, and that a node's kid set holds a child's kid a level
-# down.
+# rank, that the leaf and a node are apart in both orders, that a node's kid set holds a child's kid
+# a level down, and that a well-formed tree writes one label per address and level.
+#
+# Refuted here: `X_cases` as §2 states it. `Ok` reads a tree through `Label` and `Domain` alone, and
+# a label is a four-field spine, so a member of another length is a record `Ok` never sees: `Junk` is
+# the leaf beside one, `Junk in Tree`, and `Junk` is neither the leaf nor any node. The no-junk law
+# is therefore false of the code set, and so is constructor injectivity, which would read a child
+# back off a set that does not determine it.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
@@ -767,3 +773,688 @@ lemma Tree_disjoint(l, x, r):
       6. false by Tree_node_leaf_apart(l = l, x = x, r = r, 5)
       end
     7. !(Tree_leaf = Tree_node(l, x, r)) && !(Tree_node(l, x, r) = Tree_leaf) by and_intro(1, 4)
+
+# `Seq Int` spines are distinguished by their length, so a five-field record is no four-field label:
+# that is what makes a record invisible to `Ok`, which reads a tree only through `Label` and `Domain`.
+lemma Spine_four(q, lv, g, y):
+  prove: length([q, lv, g, y]) = 4
+  proof:
+    1. length([q, lv, g, y]) = 4 by arith
+
+lemma Spine_five(q, lv, g, y, z):
+  prove: length([q, lv, g, y, z]) = 5
+  proof:
+    1. length([q, lv, g, y, z]) = 5 by arith
+
+# A well-formed set is read through `Label` and `Domain` alone, and a label is a four-field spine, so
+# a record of another length changes nothing. `Extra` is the set of such records; `Junk` is the leaf
+# beside them.
+def Extra = {u in Seq Int: length(u) = 5}
+
+def Junk = Tree_leaf | Extra
+
+lemma Junk_holds_extra:
+  prove: [9, 9, 9, 9, 9] in Junk
+  proof:
+    1. length([9, 9, 9, 9, 9]) = 5 by Spine_five(q = 9, lv = 9, g = 9, y = 9, z = 9)
+    2. [9, 9, 9, 9, 9] in Seq Int by z_in
+    3. [9, 9, 9, 9, 9] in Extra by comprehend_in(2, 1)
+    4. [9, 9, 9, 9, 9] in Tree_leaf || [9, 9, 9, 9, 9] in Extra by or_intro_r(3)
+    5. [9, 9, 9, 9, 9] in Junk by union_in(4)
+
+lemma Junk_label_out(q, lv, g, y):
+  given 1: Label(Tree_leaf, q, lv, g, y)
+  prove: Label(Junk, q, lv, g, y)
+  proof:
+    2. [q, lv, g, y] in Tree_leaf || [q, lv, g, y] in Extra by or_intro_l(1)
+    3. [q, lv, g, y] in Junk by union_in(2)
+
+lemma Junk_label_in(q, lv, g, y):
+  given 1: Label(Junk, q, lv, g, y)
+  prove: Label(Tree_leaf, q, lv, g, y)
+  proof:
+    2. [q, lv, g, y] in Tree_leaf || [q, lv, g, y] in Extra by union_out(1)
+    3. Label(Tree_leaf, q, lv, g, y) by or_elim(2)
+      4. [q, lv, g, y] in Tree_leaf by suppose(2)
+      5. [q, lv, g, y] in Tree_leaf by hypothesis(4)
+      end
+      6. [q, lv, g, y] in Extra by suppose(2)
+      7. [q, lv, g, y] in Seq Int && length([q, lv, g, y]) = 5 by comprehend_out(6)
+      8. length([q, lv, g, y]) = 5 by and_elim_r(7)
+      9. length([q, lv, g, y]) = 4 by Spine_four(q = q, lv = lv, g = g, y = y)
+      10. false by arith(8, 9)
+      11. [q, lv, g, y] in Tree_leaf by ex_falso(10)
+      end
+
+lemma Junk_domain_in(q):
+  given 1: q in Domain(Junk)
+  prove: q in Domain(Tree_leaf)
+  proof:
+    2. q in Z && (some lv in Z: Level(Junk, q, lv)) by comprehend_out(1)
+    3. some lv in Z: Level(Junk, q, lv) by and_elim_r(2)
+    4. q in Domain(Tree_leaf) by some_elim(3)
+      5. lv in Z && Level(Junk, q, lv) by witness(3)
+      6. Level(Junk, q, lv) by and_elim_r(5)
+      7. q in Domain(Tree_leaf) by some_elim(6)
+        8. g in Z && (some y in Z: Label(Junk, q, lv, g, y)) by witness(6)
+        9. some y in Z: Label(Junk, q, lv, g, y) by and_elim_r(8)
+        10. q in Domain(Tree_leaf) by some_elim(9)
+          11. y in Z && Label(Junk, q, lv, g, y) by witness(9)
+          12. Label(Junk, q, lv, g, y) by and_elim_r(11)
+          13. Label(Tree_leaf, q, lv, g, y) by Junk_label_in(q = q, lv = lv, g = g, y = y, 12)
+          14. q in Domain(Tree_leaf) by Domain_in(t = Tree_leaf, q = q, lv = lv, g = g, y = y, 13)
+          end
+        end
+      end
+
+lemma Junk_domain_out(q):
+  given 1: q in Domain(Tree_leaf)
+  prove: q in Domain(Junk)
+  proof:
+    2. q in Z && (some lv in Z: Level(Tree_leaf, q, lv)) by comprehend_out(1)
+    3. some lv in Z: Level(Tree_leaf, q, lv) by and_elim_r(2)
+    4. q in Domain(Junk) by some_elim(3)
+      5. lv in Z && Level(Tree_leaf, q, lv) by witness(3)
+      6. Level(Tree_leaf, q, lv) by and_elim_r(5)
+      7. q in Domain(Junk) by some_elim(6)
+        8. g in Z && (some y in Z: Label(Tree_leaf, q, lv, g, y)) by witness(6)
+        9. some y in Z: Label(Tree_leaf, q, lv, g, y) by and_elim_r(8)
+        10. q in Domain(Junk) by some_elim(9)
+          11. y in Z && Label(Tree_leaf, q, lv, g, y) by witness(9)
+          12. Label(Tree_leaf, q, lv, g, y) by and_elim_r(11)
+          13. Label(Junk, q, lv, g, y) by Junk_label_out(q = q, lv = lv, g = g, y = y, 12)
+          14. q in Domain(Junk) by Domain_in(t = Junk, q = q, lv = lv, g = g, y = y, 13)
+          end
+        end
+      end
+
+lemma Junk_domain:
+  prove: Domain(Junk) = Domain(Tree_leaf)
+  proof:
+    1. all q in Domain(Junk): q in Domain(Tree_leaf) by all_intro
+      2. q in Domain(Junk) by intro
+      3. q in Domain(Tree_leaf) by Junk_domain_in(q = q, 2)
+      end
+    4. all q in Domain(Tree_leaf): q in Domain(Junk) by all_intro
+      5. q in Domain(Tree_leaf) by intro
+      6. q in Domain(Junk) by Junk_domain_out(q = q, 5)
+      end
+    7. Domain(Junk) = Domain(Tree_leaf) by set_ext(1, 4)
+
+# The kid set is read off `Domain`, so two sets with one address set have one kid set.
+lemma Kids_cong(t, s, q):
+  given 1: Domain(t) = Domain(s)
+  prove: Kids(t, q) = Kids(s, q)
+  proof:
+    2. all p in Kids(t, q): p in Kids(s, q) by all_intro
+      3. p in Kids(t, q) by intro
+      4. p in Z && (p in Domain(t) && (p = 2*q || p = 2*q + 1)) by comprehend_out(3)
+      5. p in Z by and_elim_l(4)
+      6. p in Domain(t) && (p = 2*q || p = 2*q + 1) by and_elim_r(4)
+      7. p in Domain(t) by and_elim_l(6)
+      8. p = 2*q || p = 2*q + 1 by and_elim_r(6)
+      9. p in Domain(s) by eq_subst(1, 7)
+      10. p in Domain(s) && (p = 2*q || p = 2*q + 1) by and_intro(9, 8)
+      11. p in Kids(s, q) by comprehend_in(5, 10)
+      end
+    12. all p in Kids(s, q): p in Kids(t, q) by all_intro
+      13. p in Kids(s, q) by intro
+      14. p in Z && (p in Domain(s) && (p = 2*q || p = 2*q + 1)) by comprehend_out(13)
+      15. p in Z by and_elim_l(14)
+      16. p in Domain(s) && (p = 2*q || p = 2*q + 1) by and_elim_r(14)
+      17. p in Domain(s) by and_elim_l(16)
+      18. p = 2*q || p = 2*q + 1 by and_elim_r(16)
+      19. p in Domain(t) by eq_subst(1, 17)
+      20. p in Domain(t) && (p = 2*q || p = 2*q + 1) by and_intro(19, 18)
+      21. p in Kids(t, q) by comprehend_in(15, 20)
+      end
+    22. Kids(t, q) = Kids(s, q) by set_ext(2, 12)
+
+lemma Junk_root:
+  prove: 1 in Domain(Junk) && Level(Junk, 1, 1)
+  proof:
+    1. 1 in Domain(Tree_leaf) by Leaf_root_domain()
+    2. Domain(Junk) = Domain(Tree_leaf) by Junk_domain()
+    3. 1 in Domain(Junk) by eq_subst(2, 1)
+    4. [1, 1, 0, 0] in Tree_leaf by Leaf_root()
+    5. Label(Tree_leaf, 1, 1, 0, 0) by hypothesis(4)
+    6. Label(Junk, 1, 1, 0, 0) by Junk_label_out(q = 1, lv = 1, g = 0, y = 0, 5)
+    7. 0 in Z by z_in
+    8. some y in Z: Label(Junk, 1, 1, 0, y) by some_intro(7, 6) [0]
+    9. some g in Z: some y in Z: Label(Junk, 1, 1, g, y) by some_intro(7, 8) [0]
+    10. Level(Junk, 1, 1) by hypothesis(9)
+    11. 1 in Domain(Junk) && Level(Junk, 1, 1) by and_intro(3, 10)
+
+lemma Junk_unique:
+  prove: all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+    Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z
+  proof:
+    1. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+      2. q in Z by intro
+      3. all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+          6. g in Z by intro
+          7. all h in Z: all y in Z: all z in Z:
+               Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+            8. h in Z by intro
+            9. all y in Z: all z in Z:
+                 Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+              10. y in Z by intro
+              11. all z in Z:
+                    Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by all_intro
+                12. z in Z by intro
+                13. Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by imply_intro
+                  14. Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) by suppose
+                  15. Label(Junk, q, lv, g, y) by and_elim_l(14)
+                  16. Label(Junk, q, lv, h, z) by and_elim_r(14)
+                  17. Label(Tree_leaf, q, lv, g, y) by Junk_label_in(q = q, lv = lv, g = g, y = y, 15)
+                  18. Label(Tree_leaf, q, lv, h, z) by Junk_label_in(q = q, lv = lv, g = h, y = z, 16)
+                  19. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(q = q, lv = lv, g = g, y = y, 17)
+                  20. q = 1 && lv = 1 && h = 0 && z = 0 by Leaf_fields(q = q, lv = lv, g = h, y = z, 18)
+                  21. (q = 1 && lv = 1) && g = 0 by and_elim_l(19)
+                  22. g = 0 by and_elim_r(21)
+                  23. ((q = 1 && lv = 1) && g = 0) && y = 0 by hypothesis(19)
+                  24. y = 0 by and_elim_r(23)
+                  25. (q = 1 && lv = 1) && h = 0 by and_elim_l(20)
+                  26. h = 0 by and_elim_r(25)
+                  27. ((q = 1 && lv = 1) && h = 0) && z = 0 by hypothesis(20)
+                  28. z = 0 by and_elim_r(27)
+                  29. g = h by ring(22, 26)
+                  30. y = z by ring(24, 28)
+                  31. g = h && y = z by and_intro(29, 30)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Junk_address(q):
+  given 1: q in Domain(Junk)
+  prove: q = 1
+  proof:
+    2. q in Domain(Tree_leaf) by Junk_domain_in(q = q, 1)
+    3. q = 1 by Leaf_domain(q = q, 2)
+
+lemma Junk_level(q, lv):
+  given 1: Level(Junk, q, lv)
+  prove: q = 1 && lv = 1
+  proof:
+    2. q = 1 && lv = 1 by some_elim(1)
+      3. g in Z && (some y in Z: Label(Junk, q, lv, g, y)) by witness(1)
+      4. some y in Z: Label(Junk, q, lv, g, y) by and_elim_r(3)
+      5. q = 1 && lv = 1 by some_elim(4)
+        6. y in Z && Label(Junk, q, lv, g, y) by witness(4)
+        7. Label(Junk, q, lv, g, y) by and_elim_r(6)
+        8. Label(Tree_leaf, q, lv, g, y) by Junk_label_in(q = q, lv = lv, g = g, y = y, 7)
+        9. g in Z by and_elim_l(3)
+        10. y in Z by and_elim_l(6)
+        11. some y in Z: Label(Tree_leaf, q, lv, g, y) by some_intro(10, 8) [y]
+        12. some g in Z: some y in Z: Label(Tree_leaf, q, lv, g, y) by some_intro(9, 11) [g]
+        13. Level(Tree_leaf, q, lv) by hypothesis(12)
+        14. q = 1 && lv = 1 by Leaf_level_fields(q = q, lv = lv, 13)
+        end
+      end
+
+lemma Junk_parents:
+  prove: all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1
+  proof:
+    1. all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1 by all_intro
+      2. q in Domain(Junk) by intro
+      3. 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1 by imply_intro
+        4. 1 < q by suppose
+        5. q = 1 by Junk_address(q = q, 2)
+        6. false by arith(4, 5)
+        7. some p in Domain(Junk): q = 2*p || q = 2*p + 1 by ex_falso(6)
+        end
+      end
+
+lemma Junk_range:
+  prove: all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv
+  proof:
+    1. all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv by all_intro
+      2. q in Domain(Junk) by intro
+      3. all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv by all_intro
+        4. lv in Z by intro
+        5. Level(Junk, q, lv) => lv < q + 1 && q < 2*lv by imply_intro
+          6. Level(Junk, q, lv) by suppose
+          7. q = 1 && lv = 1 by Junk_level(q = q, lv = lv, 6)
+          8. q = 1 by and_elim_l(7)
+          9. lv = 1 by and_elim_r(7)
+          10. lv < q + 1 by ring(8, 9)
+          11. q < 2*lv by ring(8, 9)
+          12. lv < q + 1 && q < 2*lv by and_intro(10, 11)
+          end
+        end
+      end
+
+lemma Junk_payload:
+  prove: all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+    Label(Junk, q, lv, g, y) && g = 0 => y = 0
+  proof:
+    1. all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+         Label(Junk, q, lv, g, y) && g = 0 => y = 0 by all_intro
+      2. q in Domain(Junk) by intro
+      3. all lv in Z: all g in Z: all y in Z: Label(Junk, q, lv, g, y) && g = 0 => y = 0 by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all y in Z: Label(Junk, q, lv, g, y) && g = 0 => y = 0 by all_intro
+          6. g in Z by intro
+          7. all y in Z: Label(Junk, q, lv, g, y) && g = 0 => y = 0 by all_intro
+            8. y in Z by intro
+            9. Label(Junk, q, lv, g, y) && g = 0 => y = 0 by imply_intro
+              10. Label(Junk, q, lv, g, y) && g = 0 by suppose
+              11. Label(Junk, q, lv, g, y) by and_elim_l(10)
+              12. Label(Tree_leaf, q, lv, g, y) by Junk_label_in(q = q, lv = lv, g = g, y = y, 11)
+              13. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(q = q, lv = lv, g = g, y = y, 12)
+              14. ((q = 1 && lv = 1) && g = 0) && y = 0 by hypothesis(13)
+              15. y = 0 by and_elim_r(14)
+              end
+            end
+          end
+        end
+      end
+
+lemma Junk_consistent:
+  prove: all p in Domain(Junk): all lv in Z: Level(Junk, p, lv) =>
+    all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+      (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+  proof:
+    1. all p in Domain(Junk): all lv in Z: Level(Junk, p, lv) =>
+         all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+      2. p in Domain(Junk) by intro
+      3. all lv in Z: Level(Junk, p, lv) =>
+           all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+        4. lv in Z by intro
+        5. Level(Junk, p, lv) =>
+             all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+          6. Level(Junk, p, lv) by suppose
+          7. all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+            8. q in Domain(Junk) by intro
+            9. all lv2 in Z: Level(Junk, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+              10. lv2 in Z by intro
+              11. Level(Junk, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                12. Level(Junk, q, lv2) by suppose
+                13. (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                  14. q = 2*p || q = 2*p + 1 by suppose
+                  15. p = 1 && lv = 1 by Junk_level(q = p, lv = lv, 6)
+                  16. q = 1 && lv2 = 1 by Junk_level(q = q, lv = lv2, 12)
+                  17. p = 1 by and_elim_l(15)
+                  18. q = 1 by and_elim_l(16)
+                  19. lv2 = 2*lv by or_elim(14)
+                    20. q = 2*p by suppose(14)
+                    21. 1 = 2 by ring(18, 17, 20)
+                    22. false by arith(21)
+                    23. lv2 = 2*lv by ex_falso(22)
+                    end
+                    24. q = 2*p + 1 by suppose(14)
+                    25. 1 = 3 by ring(18, 17, 24)
+                    26. false by arith(25)
+                    27. lv2 = 2*lv by ex_falso(26)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Junk_arity:
+  prove: all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+    Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n)
+  proof:
+    1. all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+         Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by all_intro
+      2. q in Domain(Junk) by intro
+      3. all lv in Z: all g in Z: all y in Z:
+           Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all y in Z:
+             Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by all_intro
+          6. g in Z by intro
+          7. all y in Z:
+               Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by all_intro
+            8. y in Z by intro
+            9. Label(Junk, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by imply_intro
+              10. Label(Junk, q, lv, g, y) by suppose
+              11. q = 1 by Junk_address(q = q, 2)
+              12. Label(Tree_leaf, q, lv, g, y) by Junk_label_in(q = q, lv = lv, g = g, y = y, 10)
+              13. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(q = q, lv = lv, g = g, y = y, 12)
+              14. (q = 1 && lv = 1) && g = 0 by and_elim_l(13)
+              15. g = 0 by and_elim_r(14)
+              16. Arity_of(q, g, 0) by Arity_leaf(g = g, 15)
+              17. Card(Seq Int, Kids(Tree_leaf, q), 0) by Leaf_kids_card(q = q, 11)
+              18. Domain(Junk) = Domain(Tree_leaf) by Junk_domain()
+              19. Kids(Junk, q) = Kids(Tree_leaf, q) by Kids_cong(t = Junk, s = Tree_leaf, q = q, 18)
+              20. Card(Seq Int, Kids(Junk, q), 0) by eq_subst(19, 17)
+              21. Arity_of(q, g, 0) && Card(Seq Int, Kids(Junk, q), 0) by and_intro(16, 20)
+              22. 0 in Z by z_in
+              23. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by some_intro(22, 21) [0]
+              end
+            end
+          end
+        end
+      end
+
+lemma Junk_finite:
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(Junk), xs, n)
+  proof:
+    1. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n) by Leaf_finite()
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(Junk), xs, n) by some_elim(1)
+      3. n in Z && (some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n)) by witness(1)
+      4. some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n) by and_elim_r(3)
+      5. some n in Z: some xs in Seq Int: Card_of(Domain(Junk), xs, n) by some_elim(4)
+        6. xs in Seq Int && Card_of(Domain(Tree_leaf), xs, n) by witness(4)
+        7. Card_of(Domain(Tree_leaf), xs, n) by and_elim_r(6)
+        8. xs in Seq Int by and_elim_l(6)
+        9. Domain(Junk) = Domain(Tree_leaf) by Junk_domain()
+        10. Card_of(Domain(Junk), xs, n) by eq_subst(9, 7)
+        11. some xs in Seq Int: Card_of(Domain(Junk), xs, n) by some_intro(8, 10) [xs]
+        12. n in Z by and_elim_l(3)
+        13. some n in Z: some xs in Seq Int: Card_of(Domain(Junk), xs, n) by some_intro(12, 11) [n]
+        end
+      end
+
+lemma Junk_ok:
+  prove: Ok(Junk)
+  proof:
+    1. 1 in Domain(Junk) && Level(Junk, 1, 1) by Junk_root()
+    2. all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1 by Junk_parents()
+    3. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z by Junk_unique()
+    4. all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv by Junk_range()
+    5. all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+         Label(Junk, q, lv, g, y) && g = 0 => y = 0 by Junk_payload()
+    6. all p in Domain(Junk): all lv in Z: Level(Junk, p, lv) =>
+         all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Junk_consistent()
+    7. all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+         Label(Junk, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n) by Junk_arity()
+    8. some n in Z: some xs in Seq Int: Card_of(Domain(Junk), xs, n) by Junk_finite()
+    9. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+         (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) by and_intro(1, 2)
+    10. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+          (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z) by and_intro(9, 3)
+    11. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+          (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv) by and_intro(10, 4)
+    12. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+          (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+             Label(Junk, q, lv, g, y) && g = 0 => y = 0) by and_intro(11, 5)
+    13. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+          (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+             Label(Junk, q, lv, g, y) && g = 0 => y = 0) &&
+          (all p in Domain(Junk): all lv in Z: Level(Junk, p, lv) =>
+             all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) by and_intro(12, 6)
+    14. 1 in Domain(Junk) && Level(Junk, 1, 1) &&
+          (all q in Domain(Junk): 1 < q => some p in Domain(Junk): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Junk, q, lv, g, y) && Label(Junk, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Junk): all lv in Z: Level(Junk, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+             Label(Junk, q, lv, g, y) && g = 0 => y = 0) &&
+          (all p in Domain(Junk): all lv in Z: Level(Junk, p, lv) =>
+             all q in Domain(Junk): all lv2 in Z: Level(Junk, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) &&
+          (all q in Domain(Junk): all lv in Z: all g in Z: all y in Z:
+             Label(Junk, q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Junk, q), n)) by and_intro(13, 7)
+    15. Ok(Junk) by and_intro(14, 8)
+
+lemma Junk_pow:
+  prove: Junk in power_set(Seq Int)
+  proof:
+    1. all u in Junk: u in Seq Int by all_intro
+      2. u in Junk by intro
+      3. u in Tree_leaf || u in Extra by union_out(2)
+      4. u in Seq Int by or_elim(3)
+        5. u in Tree_leaf by suppose(3)
+        6. u in Seq Int && (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 && nth(u, 3) = 0) by comprehend_out(5)
+        7. u in Seq Int by and_elim_l(6)
+        end
+        8. u in Extra by suppose(3)
+        9. u in Seq Int && length(u) = 5 by comprehend_out(8)
+        10. u in Seq Int by and_elim_l(9)
+        end
+      end
+    11. Junk in power_set(Seq Int) by power_set_in(1)
+
+lemma Junk_mem:
+  prove: Junk in Tree
+  proof:
+    1. Junk in power_set(Seq Int) by Junk_pow()
+    2. Ok(Junk) by Junk_ok()
+    3. Junk in Tree by comprehend_in(1, 2)
+
+# A shifted label's level field is twice its source's, so it is even, and the junk record's is `9`.
+lemma Shift_odd_apart(t, k, u):
+  given 1: u in Shift(t, k)
+  given 2: nth(u, 1) = 9
+  prove: false
+  proof:
+    3. u in Seq Int && (some q in Z: some lv in Z: some g in Z: some y in Z:
+         Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+         nth(u, 2) = g && nth(u, 3) = y) by comprehend_out(1)
+    4. some q in Z: some lv in Z: some g in Z: some y in Z:
+         Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+         nth(u, 2) = g && nth(u, 3) = y by and_elim_r(3)
+    5. false by some_elim(4)
+      6. q in Z && (some lv in Z: some g in Z: some y in Z:
+           Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+           nth(u, 2) = g && nth(u, 3) = y) by witness(4)
+      7. some lv in Z: some g in Z: some y in Z:
+           Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+           nth(u, 2) = g && nth(u, 3) = y by and_elim_r(6)
+      8. false by some_elim(7)
+        9. lv in Z && (some g in Z: some y in Z:
+             Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+             nth(u, 2) = g && nth(u, 3) = y) by witness(7)
+        10. some g in Z: some y in Z:
+              Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+              nth(u, 2) = g && nth(u, 3) = y by and_elim_r(9)
+        11. false by some_elim(10)
+          12. g in Z && (some y in Z:
+                Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                nth(u, 2) = g && nth(u, 3) = y) by witness(10)
+          13. some y in Z:
+                Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                nth(u, 2) = g && nth(u, 3) = y by and_elim_r(12)
+          14. false by some_elim(13)
+            15. y in Z && (Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                  nth(u, 2) = g && nth(u, 3) = y) by witness(13)
+            16. Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                  nth(u, 2) = g && nth(u, 3) = y by and_elim_r(15)
+            17. (Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv) && nth(u, 1) = 2*lv &&
+                  nth(u, 2) = g && nth(u, 3) = y by hypothesis(16)
+            18. ((Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv) && nth(u, 1) = 2*lv) &&
+                  nth(u, 2) = g && nth(u, 3) = y by hypothesis(16)
+            19. ((Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv) && nth(u, 1) = 2*lv) &&
+                  nth(u, 2) = g by and_elim_l(17)
+            20. ((Label(t, q, lv, g, y) && nth(u, 0) = q + k*lv) && nth(u, 1) = 2*lv) by and_elim_l(19)
+            21. nth(u, 1) = 2*lv by and_elim_r(20)
+            22. 9 = 2*lv by eq_subst(2, 21)
+            23. false by arith(22)
+            end
+          end
+        end
+      end
+
+lemma Junk_not_leaf:
+  prove: !(Junk = Tree_leaf)
+  proof:
+    1. !(Junk = Tree_leaf) by not_intro
+      2. Junk = Tree_leaf by suppose
+      3. [9, 9, 9, 9, 9] in Junk by Junk_holds_extra()
+      4. [9, 9, 9, 9, 9] in Tree_leaf by eq_subst(2, 3)
+      5. [9, 9, 9, 9, 9] in Seq Int && (nth([9, 9, 9, 9, 9], 0) = 1 &&
+           nth([9, 9, 9, 9, 9], 1) = 1 && nth([9, 9, 9, 9, 9], 2) = 0 &&
+           nth([9, 9, 9, 9, 9], 3) = 0) by comprehend_out(4)
+      6. (nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 &&
+           nth([9, 9, 9, 9, 9], 2) = 0) && nth([9, 9, 9, 9, 9], 3) = 0 by and_elim_r(5)
+      7. nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 &&
+           nth([9, 9, 9, 9, 9], 2) = 0 by and_elim_l(6)
+      8. (nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1) by and_elim_l(7)
+      9. nth([9, 9, 9, 9, 9], 0) = 1 by and_elim_l(8)
+      10. false by arith(9)
+      end
+
+lemma Junk_not_node(l, x, r):
+  prove: !(Junk = Tree_node(l, x, r))
+  proof:
+    1. !(Junk = Tree_node(l, x, r)) by not_intro
+      2. Junk = Tree_node(l, x, r) by suppose
+      3. [9, 9, 9, 9, 9] in Junk by Junk_holds_extra()
+      4. [9, 9, 9, 9, 9] in Tree_node(l, x, r) by eq_subst(2, 3)
+      5. [9, 9, 9, 9, 9] in Seq Int && ((nth([9, 9, 9, 9, 9], 0) = 1 &&
+           nth([9, 9, 9, 9, 9], 1) = 1 && nth([9, 9, 9, 9, 9], 2) = 1 &&
+           nth([9, 9, 9, 9, 9], 3) = x) || [9, 9, 9, 9, 9] in Shift(l, 1) ||
+           [9, 9, 9, 9, 9] in Shift(r, 2)) by comprehend_out(4)
+      6. (nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 &&
+           nth([9, 9, 9, 9, 9], 2) = 1 && nth([9, 9, 9, 9, 9], 3) = x) ||
+           [9, 9, 9, 9, 9] in Shift(l, 1) || [9, 9, 9, 9, 9] in Shift(r, 2) by and_elim_r(5)
+      7. false by or_elim(6)
+        8. (nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 &&
+             nth([9, 9, 9, 9, 9], 2) = 1 && nth([9, 9, 9, 9, 9], 3) = x) ||
+             [9, 9, 9, 9, 9] in Shift(l, 1) by suppose(6)
+        9. false by or_elim(8)
+          10. nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 &&
+                nth([9, 9, 9, 9, 9], 2) = 1 && nth([9, 9, 9, 9, 9], 3) = x by suppose(8)
+          11. (nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1) &&
+                nth([9, 9, 9, 9, 9], 2) = 1 by and_elim_l(10)
+          12. nth([9, 9, 9, 9, 9], 0) = 1 && nth([9, 9, 9, 9, 9], 1) = 1 by and_elim_l(11)
+          13. nth([9, 9, 9, 9, 9], 0) = 1 by and_elim_l(12)
+          14. false by arith(13)
+          end
+         15. [9, 9, 9, 9, 9] in Shift(l, 1) by suppose(8)
+        16. nth([9, 9, 9, 9, 9], 1) = 9 by eq_refl
+        17. false by Shift_odd_apart(t = l, k = 1, u = [9, 9, 9, 9, 9], 15, 16)
+        end
+      end
+      18. [9, 9, 9, 9, 9] in Shift(r, 2) by suppose(6)
+      19. nth([9, 9, 9, 9, 9], 1) = 9 by eq_refl
+      20. false by Shift_odd_apart(t = r, k = 2, u = [9, 9, 9, 9, 9], 18, 19)
+      end
+      end
+
+lemma Tree_cases_refuted:
+  prove: !(all t in Tree: t = Tree_leaf ||
+    some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r))
+  proof:
+    1. !(all t in Tree: t = Tree_leaf ||
+         some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r)) by not_intro
+      2. all t in Tree: t = Tree_leaf ||
+           some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by suppose
+      3. Junk in Tree by Junk_mem()
+      4. Junk = Tree_leaf ||
+           some l in Tree: some x in Z: some r in Tree: Junk = Tree_node(l, x, r) by all_elim(2, 3) [Junk]
+      5. false by or_elim(4)
+        6. Junk = Tree_leaf by suppose(4)
+        7. !(Junk = Tree_leaf) by Junk_not_leaf()
+        8. false by not_elim(7, 6)
+        end
+        9. some l in Tree: some x in Z: some r in Tree: Junk = Tree_node(l, x, r) by suppose(4)
+        10. false by some_elim(9)
+          11. l in Tree && (some x in Z: some r in Tree: Junk = Tree_node(l, x, r)) by witness(9)
+          12. some x in Z: some r in Tree: Junk = Tree_node(l, x, r) by and_elim_r(11)
+          13. false by some_elim(12)
+            14. x in Z && (some r in Tree: Junk = Tree_node(l, x, r)) by witness(12)
+            15. some r in Tree: Junk = Tree_node(l, x, r) by and_elim_r(14)
+            16. false by some_elim(15)
+              17. r in Tree && Junk = Tree_node(l, x, r) by witness(15)
+              18. Junk = Tree_node(l, x, r) by and_elim_r(17)
+              19. !(Junk = Tree_node(l, x, r)) by Junk_not_node(l = l, x = x, r = r)
+              20. false by not_elim(19, 18)
+              end
+            end
+          end
+        end
+      end
+
+# A well-formed tree writes one label per address and level: `Ok`'s third conjunct, named as the
+# instance a proof reads rather than as the whole body.
+lemma Ok_unique(t, q, lv, g, h, y, z):
+  given 1: Ok(t)
+  given 2: q in Z
+  given 3: lv in Z
+  given 4: g in Z
+  given 5: h in Z
+  given 6: y in Z
+  given 7: z in Z
+  given 8: Label(t, q, lv, g, y)
+  given 9: Label(t, q, lv, h, z)
+  prove: g = h && y = z
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let P1 = A && B && C && D && E && F && G
+    let P2 = A && B && C && D && E && F
+    let P3 = A && B && C && D && E
+    let P4 = A && B && C && D
+    let P5 = A && B && C
+    let P6 = A && B
+    let C2 = all g in Z: all h in Z: all y in Z: all z in Z:
+               Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let C3 = all h in Z: all y in Z: all z in Z:
+               Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let C4 = all y in Z: all z in Z:
+               Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let C5 = all z in Z: Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let C6 = Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    10. H by and_elim_r(1)
+    11. P1 by and_elim_l(1)
+    12. G by and_elim_r(11)
+    13. P2 by and_elim_l(11)
+    14. F by and_elim_r(13)
+    15. P3 by and_elim_l(13)
+    16. E by and_elim_r(15)
+    17. P4 by and_elim_l(15)
+    18. D by and_elim_r(17)
+    19. P5 by and_elim_l(17)
+    20. C by and_elim_r(19)
+    21. P6 by and_elim_l(19)
+    22. B by and_elim_r(21)
+    23. A by and_elim_l(21)
+    24. all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+          Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z by all_elim(20, 2) [q]
+    25. C2 by all_elim(24, 3) [lv]
+    26. C3 by all_elim(25, 4) [g]
+    27. C4 by all_elim(26, 5) [h]
+    28. C5 by all_elim(27, 6) [y]
+    29. C6 by all_elim(28, 7) [z]
+    30. Label(t, q, lv, g, y) && Label(t, q, lv, h, z) by and_intro(8, 9)
+    31. g = h && y = z by modus_ponens(30, 29)
