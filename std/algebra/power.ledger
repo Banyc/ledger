@@ -28,15 +28,18 @@ use crate::algebra::coset::Subgroup_e_in;
 use crate::int::induction::Nonneg;
 use crate::int::induction::Induction;
 use crate::int::order::Nonneg_add;
+use crate::int::order::Nonneg_explicit;
+use crate::int::order::Nonneg_self;
 use crate::int::order::Product_nonneg;
 use crate::int::order::Product_neg;
 use crate::int::division::Division;
+use crate::int::division::Division_quotient_nonneg;
 use crate::int::division::No_small_multiple;
 use crate::int::modular::Range;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
-use crate::set::cardinality::Length_nonneg_set;
+use crate::seq::Length_nonneg_set;
 use crate::set::cardinality::Pigeonhole;
 use crate::algebra::finite::Finite_group_on;
 use crate::algebra::cyclic::Cyclic_generated;
@@ -332,13 +335,6 @@ lemma Nonneg_succ(k : Int):
       end
     13. k + 1 in Nonneg by comprehend_in(5, 6)
 
-# A non-negative index is non-negative after one more.
-lemma Nonneg_self(k : Int):
-  given 1: k in Nonneg
-  prove: 0 < k || 0 = k
-  proof:
-    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
-    3. 0 < k || 0 = k by and_elim_r(2)
 # The step's value is a product inside the carrier: the fold's triple at the `cons` lies in `O` and
 # the value in `A`. `gfold_cons` states it, and `repeat_succ` names the `cons` the count writes.
 lemma PowG_succ_mem_op:
@@ -481,18 +477,6 @@ def Order_of_element(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set 
   (all k in Z: 0 < k => k < m => !(PowG(A, O, e, g, k) = e))
 
 
-lemma Nonneg_explicit(k : Int):
-  given 1: k in Nonneg
-  prove: k in {m0 in Z: (0 < m0 || 0 = m0)}
-  proof:
-    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
-    3. k in Z by and_elim_l(2)
-    4. 0 < k || 0 = k by and_elim_r(2)
-    5. k in {m0 in Z: (0 < m0 || 0 = m0)} by comprehend_in(3, 4)
-
-# The membership law is proved by `Induction` over the exponent, so the carrier and the group are
-# bound inside the induction predicate: `Induction` instantiates a one-variable proposition, and a
-# free carrier would be a second variable.
 def Pow_in_univ(n : Int) =
   all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
   all e in power_set(Z): all g in power_set(Z):
@@ -1418,44 +1402,6 @@ lemma PowG_one(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int):
     22. Is_op(O, e, g, g) => PowG(A, O, e, g, 1) = g by modus_ponens(13, 21)
     23. PowG(A, O, e, g, 1) = g by modus_ponens(14, 22)
 
-# The quotient of a non-negative dividend by a positive divisor is non-negative: a negative quotient
-# puts the product between `-b` and `0`, where no non-zero multiple of `b` lies.
-lemma Division_quotient_nonneg(a : Int, b : Int, q : Int, r : Int):
-  given 1: 0 < b
-  given 2: a = b * q + r
-  given 3: 0 < r || 0 = r
-  given 4: r < b
-  given 5: a in Nonneg
-  prove: q in Nonneg
-  proof:
-    6. a in Z && (0 < a || 0 = a) by comprehend_out(5)
-    7. 0 < a || 0 = a by and_elim_r(6)
-    8. 0 - b < b * q by ring(1, 2, 3, 4, 7)
-    9. 0 < q || !(0 < q) by Excluded_middle(P = 0 < q, x = q)
-    10. q in Nonneg by or_elim(9)
-      11. 0 < q by suppose(9)
-      12. 0 < q || 0 = q by or_intro_l(11)
-      13. q in Z by z_in
-      14. q in Nonneg by comprehend_in(13, 12)
-      end
-      15. !(0 < q) by suppose(9)
-      16. q < 0 || q = 0 by arith(15)
-      17. q in Nonneg by or_elim(16)
-        18. q < 0 by suppose(16)
-        19. b * q < 0 by Product_neg(1, 18, a = b, b = q)
-        20. b * q < b by ring(19, 1)
-        21. b * q = b * q by eq_refl
-        22. q = 0 by No_small_multiple(1, 21, 8, 20, b = b, c = q, d = b * q)
-        23. false by ring(18, 22)
-        24. q in Nonneg by ex_falso(23)
-        end
-        25. q = 0 by suppose(16)
-        26. 0 = q by ring(25)
-        27. q in Z by z_in
-        28. 0 < q || 0 = q by or_intro_r(26)
-        29. q in Nonneg by comprehend_in(27, 28)
-        end
-      end
 
 # An exponent split as `d * q + r` reads the remainder when `d` copies are the identity.
 lemma PowG_add_mult(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int, q : Int, r : Int):

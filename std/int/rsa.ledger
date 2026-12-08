@@ -8,8 +8,6 @@
 # The two equality laws, `Eq_symm` and `Eq_trans`, are `std/algebra/ring_basic.ledger`'s, and the
 # two product congruence laws, `Mul_cong_left` and `Mul_cong_right`, are `std/int/ring.ledger`'s;
 # every other law this file uses is proved here or cited from the file that states it.
-use crate::algebra::power::Nonneg_explicit;
-use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
 use crate::int::euclid::Euclid;
@@ -28,6 +26,8 @@ use crate::int::modular::Congruent_refl;
 use crate::int::modular::Congruent_symm;
 use crate::int::modular::Congruent_trans;
 use crate::int::order::Nonneg_add;
+use crate::int::order::Nonneg_explicit;
+use crate::int::order::Nonneg_self;
 use crate::int::order::Product_neg;
 use crate::int::order::Product_nonneg;
 use crate::int::order::Product_pos;

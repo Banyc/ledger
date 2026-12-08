@@ -24,7 +24,7 @@ use crate::algebra::power::PowG;
 use crate::algebra::power::PowG_succ_at;
 use crate::algebra::power::PowG_step_eq;
 use crate::algebra::power::PowG_zero_at;
-use crate::algebra::power::Nonneg_self;
+use crate::int::order::Nonneg_self;
 use crate::algebra::power::Nonneg_succ;
 use crate::algebra::ring_basic::Eq_trans;
 use crate::int::divisibility::Divides_combination;

@@ -1,4 +1,5 @@
 use crate::logic::excluded_middle::Excluded_middle;
+use crate::int::order::Product_neg;
 
 def Nonneg = {n in Z: 0 < n || 0 = n}
 
@@ -197,3 +198,42 @@ proof:
   6. 7 = 2 * 3 + 1 && 1 < 2 && (0 < 1 || 0 = 1) by and_intro(5, 2)
 
 # Edge case: b = 0 fails 0 < b; b < 0 is Division_negative.
+
+# The quotient of a non-negative dividend by a positive divisor is non-negative: a negative quotient
+# puts the product between `-b` and `0`, where no non-zero multiple of `b` lies.
+lemma Division_quotient_nonneg(a : Int, b : Int, q : Int, r : Int):
+  given 1: 0 < b
+  given 2: a = b * q + r
+  given 3: 0 < r || 0 = r
+  given 4: r < b
+  given 5: a in Nonneg
+  prove: q in Nonneg
+  proof:
+    6. a in Z && (0 < a || 0 = a) by comprehend_out(5)
+    7. 0 < a || 0 = a by and_elim_r(6)
+    8. 0 - b < b * q by ring(1, 2, 3, 4, 7)
+    9. 0 < q || !(0 < q) by Excluded_middle(P = 0 < q, x = q)
+    10. q in Nonneg by or_elim(9)
+      11. 0 < q by suppose(9)
+      12. 0 < q || 0 = q by or_intro_l(11)
+      13. q in Z by z_in
+      14. q in Nonneg by comprehend_in(13, 12)
+      end
+      15. !(0 < q) by suppose(9)
+      16. q < 0 || q = 0 by arith(15)
+      17. q in Nonneg by or_elim(16)
+        18. q < 0 by suppose(16)
+        19. b * q < 0 by Product_neg(1, 18, a = b, b = q)
+        20. b * q < b by ring(19, 1)
+        21. b * q = b * q by eq_refl
+        22. q = 0 by No_small_multiple(1, 21, 8, 20, b = b, c = q, d = b * q)
+        23. false by ring(18, 22)
+        24. q in Nonneg by ex_falso(23)
+        end
+        25. q = 0 by suppose(16)
+        26. 0 = q by ring(25)
+        27. q in Z by z_in
+        28. 0 < q || 0 = q by or_intro_r(26)
+        29. q in Nonneg by comprehend_in(27, 28)
+        end
+      end

@@ -6,8 +6,6 @@
 #
 # `Min` and `Max` are the integer least and greatest, so the gcd and lcm corollaries state the
 # exponent of the result as the least and greatest of the two exponents.
-use crate::algebra::power::Nonneg_explicit;
-use crate::algebra::power::Nonneg_self;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
 use crate::int::gcd::Divides;
@@ -20,6 +18,8 @@ use crate::int::induction::Nonneg;
 use crate::int::modular::Range;
 use crate::int::order::Lt_or_not;
 use crate::int::order::Nonneg_add;
+use crate::int::order::Nonneg_explicit;
+use crate::int::order::Nonneg_self;
 use crate::int::prime::Irreducible;
 use crate::int::prime::Irreducible_imp_Prime;
 use crate::int::prime::Prime;

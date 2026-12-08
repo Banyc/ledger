@@ -4,6 +4,26 @@ use crate::logic::excluded_middle::Excluded_middle;
 use crate::int::induction::Induction;
 def Nonneg = {v in Z: 0 < v || 0 = v}
 
+# A non-negative value is non-negative: the membership's one reading is the disjunction, which a
+# caller that writes `0 < k || 0 = k` cites rather than unfolds `Nonneg` itself.
+lemma Nonneg_self(k : Int):
+  given 1: k in Nonneg
+  prove: 0 < k || 0 = k
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. 0 < k || 0 = k by and_elim_r(2)
+
+# The same membership at the comprehension a caller writes out: `Nonneg`'s own set is the one the
+# statement names, so a `Nonneg` membership and its explicit form are one statement.
+lemma Nonneg_explicit(k : Int):
+  given 1: k in Nonneg
+  prove: k in {m0 in Z: (0 < m0 || 0 = m0)}
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. k in Z by and_elim_l(2)
+    4. 0 < k || 0 = k by and_elim_r(2)
+    5. k in {m0 in Z: (0 < m0 || 0 = m0)} by comprehend_in(3, 4)
+
 lemma Nonneg_add(x : Int, y : Int):
   given 1: x in Nonneg
   given 2: y in Nonneg
