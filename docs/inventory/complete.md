@@ -1,17 +1,17 @@
 # Inventory: complete the chain, and count what it assumes
 
-`tests/notes/analysis/riemann.ledger` composes the five steps of the 2026 proof into
-`Riemann_hypothesis`, and `lib/zeta.ledger` states what a zero-free region would rest
-on. Both are honest and both are unfinished in the same way: a lemma that restates on
-only `given` premises audits as reading **no primitive**, so the one number a reader
-looks at says "assumes nothing" about a file that assumes all of analysis.
+`std/zeta/mod.ledger` composes the five steps of the 2026 proof into
+`No_zero_with_real_part_above_one`, and states what a zero-free region would rest on. It is honest
+and it is unfinished: a lemma that restates on only `given` premises audits as reading **no
+primitive**, so the one number a reader looks at says "assumes nothing" about a file that assumes
+all of analysis.
 
 ## Decisions
 
 - The audit counts a lemma's premises as well as its primitives: a lemma with `given` steps reports them by their statement, and a lemma with neither says `nothing`.
 - The count is the audit's whole job. A lemma that reads no primitive but rests on `given` premises must never print `none` again.
-- The chain moves from a note to the library: `lib/riemann.ledger` carries the composition, and `tests/notes/analysis/riemann.ledger` cites it rather than restating it.
-- `Riemann_hypothesis` is a lemma whose conclusion is conditional on its givens, and no file, comment, or document may write it as an unconditional proof of the Riemann hypothesis.
+- The chain is a library lemma: `std/zeta/mod.ledger` carries the composition.
+- `No_zero_with_real_part_above_one` is a lemma whose conclusion is conditional on its givens, and no file, comment, or document may write it as an unconditional proof of the Riemann hypothesis.
 - The analytic givens stay givens. Turning the Euler product into an axiom primitive would move the same trust into the registry and make the audit look cleaner while the system got no stronger; it is refused.
 
 ## Items
@@ -35,7 +35,7 @@ looks at says "assumes nothing" about a file that assumes all of analysis.
 
 ## Status
 
-- V1, V2, V3 landed: the audit counts premises and citation chains, `assumptions/riemann.ledger` is the composition, the note keeps only its two factorizations.
+- V1, V2, V3 landed: the audit counts premises and citation chains, and `std/zeta/mod.ledger` is the composition.
 - Found in review and fixed: a lemma whose trust arrives through a citation printed `nothing`; three live instances, `Half_between`, `Induction`, and one nobody reported. `Subset_id` prints `nothing` still, and now it is true: rules alone.
 - Not propagated by design: a citing proof supplies the premises itself, so `Induction` reports `arith, well_ordering` and no given.
-- Open: `zeta` as a term needs a function symbol, a `Real` sort and a limit, three new primitives with three claims. Everything upstream of that is in place.
+- Open: `zeta` as a term needs a function symbol in `std/` and a limit, each a new primitive with its own claim. Everything upstream of that is in place.

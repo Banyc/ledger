@@ -12,17 +12,17 @@ Measured on `main`: `Pow_add_univ*` is in `std/int/valuation.ledger` and
 
 | declaration | sites | status |
 | --- | --- | --- |
-| `def Nonneg` | `std/int/division.ledger:3`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
+| `def Nonneg` | `std/int/division.ledger:4`, `std/int/induction.ledger:1`, `std/int/order.ledger:5` | open, blocked by a kernel defect |
 | `lemma One_mul` | `std/int/factorization.ledger:189` (`a = 1 * a`), `std/int/valuation.ledger:212` (`1 * x = x`) | open |
-| `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` pair the same with `Real` |
-| `lemma Product_zero` | `std/int/order.ledger:406` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
+| `lemma Mul_cong_left`, `Mul_cong_right` | `std/int/ring.ledger:38,54`; `std/rational/ring.ledger:31,47`; `std/real/ring.ledger:32,48`; `std/complex/ring.ledger:35,51` | open: the `Rat` pair is the `Int` proof with `Z` replaced by `Rat`, and the `Real` and `Complex` pairs the same with `Real` and `Complex` |
+| `lemma Product_zero` | `std/int/order.ledger:426` (`a * b = 0`), `std/rational/ring.ledger:480` (`Is_op(Rat_mul, x, y, 0/1)`), `std/real/ring.ledger:481` (`Is_op(Real_mul, x, y, q - q)`), `std/complex/ring.ledger:495` (`Is_op(Complex_mul, x, y, 0/1 i)`) | open: one fact in four spellings, so none cites another |
 
 `Nonneg` is one statement written twice identically and once with another bound
 name. Three files import whichever copy their `use` names, so a change to one
 home leaves the other two proving a different set.
 
 Merging them is blocked by a def-unfold defect, not by the merge itself.
-`std/int/order.ledger:193` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
+`std/int/order.ledger:213` writes `def All_products(n) = all y in Nonneg: n * y in Nonneg`,
 so an imported `Nonneg` sits inside a def body. Once `division.ledger` imports
 `induction.ledger`'s copy instead of declaring its own, `order.ledger` refuses at
 `Product_nonneg`:
@@ -60,8 +60,8 @@ it gets. One lemma with one orientation, cited by both files, is the fix.
 
 | name | sites | reason it is safe |
 | --- | --- | --- |
-| `Pow_add_univ`, `Pow_add_univ_zero`, `Pow_add_univ_step` | `std/algebra/power.ledger:589,595,658`; `std/int/valuation.ledger:237,240,260` | `power`'s are over `PowG` and a group operation; `valuation`'s are over the integer `Pow`. Different statements, different sorts. |
-| `Pow_mul_univ`, `Pow_mul_univ_zero`, `Pow_mul_univ_step` | `std/algebra/power.ledger:772,777,809`; `std/int/rsa.ledger:107,110,129` | the same split: `power`'s over `PowG`, `rsa`'s over the integer `Pow`. |
+| `Pow_add_univ`, `Pow_add_univ_zero`, `Pow_add_univ_step` | `std/algebra/power.ledger:574,580,643`; `std/int/valuation.ledger:237,240,260` | `power`'s are over `PowG` and a group operation; `valuation`'s are over the integer `Pow`. Different statements, different sorts. |
+| `Pow_mul_univ`, `Pow_mul_univ_zero`, `Pow_mul_univ_step` | `std/algebra/power.ledger:757,762,794`; `std/int/rsa.ledger:107,110,129` | the same split: `power`'s over `PowG`, `rsa`'s over the integer `Pow`. |
 
 Files in one tree cannot cite each other's same-named lemma by accident — a
 citation resolves through `use` — so these are a readability cost, not a

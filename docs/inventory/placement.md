@@ -1,9 +1,9 @@
 # Inventory: where a primitive lives, at Mathlib scale
 
 The criterion, decided: a primitive the checker **executes** stays in the kernel enum;
-a fact it only **records** becomes a declaration in a module tree. `arith`, `rat_arith`
-and `well_ordering` are executed. Mathlib's stubs and the Lean development's 6,192
-declarations are cited, so they are data in `assumptions/`, never code.
+a fact it only **records** becomes a declaration in a module tree. `arith`, `rat_arith`,
+`ring` and `nlinarith` are executed, and `well_ordering` is taken as true. Mathlib's stubs and
+the Lean development's 6,192 declarations are cited, so they are data in `assumptions/`, never code.
 
 ## Decisions
 
@@ -11,7 +11,7 @@ declarations are cited, so they are data in `assumptions/`, never code.
 - The tree names the system: `assumptions/mathlib/` for Mathlib stubs, `assumptions/lean/` for the development. `develop/` is renamed; a reader must be able to tell which system a fact came from without opening it.
 - The generator emits the `mod` wiring and is checked structurally: `ledger structure assumptions/main.ledger` must refuse a generated file that no `mod` reaches.
 - The audit aggregates by the system of a `source:`, and lists names only on request: `imported: 412 (mathlib 391, lean 21)`, full list under `--audit=full`. An unreadable audit is how it starts lying.
-- The kernel enum does not grow. Three executed primitives is the claim §10 makes, and it stays one sentence.
+- The kernel enum does not grow. Four decided primitives and one axiom are the claim §10 makes, and it stays one sentence.
 
 ## Items
 

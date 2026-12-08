@@ -1,6 +1,6 @@
 # Inventory: division with remainder, and the `ring` primitive
 
-`lib/int/division.ledger` proves division with remainder for an arbitrary divisor, with the
+`std/int/division.ledger` proves division with remainder for an arbitrary divisor, with the
 remainder's bound and with uniqueness, in both directions of the divisor's sign. The divisor is a
 variable, so the proof needs a fourth primitive: `arith` reads one integer and refuses a product of
 two variables.
@@ -26,7 +26,7 @@ two variables.
 - `arith` and `rat_arith` keep their one-variable rule, so
   `tests/refusals/two_variables.ledger` and `tests/refusals/product_of_variables.ledger` keep their
   messages and a second primitive is added rather than widening one.
-- The library moves under `lib/int/`; `lib/int/induction.ledger` is the existing file, moved with
+- The library sits under `std/int/`; `std/int/induction.ledger` is the existing file, moved with
   every statement unchanged.
 - `check` replays one file, so a library file carries its own `def`s and none of the four files is
   written with `use`, as today.
@@ -71,9 +71,9 @@ pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool
 
 ## D4, the proof
 
-`lib/int/division.ledger` holds, in this order:
+`std/int/division.ledger` holds, in this order:
 
-- `def Nonneg = {n in Z: 0 < n || 0 = n}`, as `lib/int/induction.ledger` writes it.
+- `def Nonneg = {n in Z: 0 < n || 0 = n}`, as `std/int/induction.ledger` writes it.
 - No helper lemma for the excluded middle or for `Nonneg`'s inclusion: a `P/0` argument must be a
   statement with no free variable and `0 < a` has one, and a `P/1` argument takes exactly one free
   variable while `some c in Z: a = b * c + n` carries two, so both are written inline where they
@@ -127,7 +127,7 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
 - D3 landed: `Rule::Ring` and `Primitive::Ring`, the dispatch,
   §2.4, §2.5, §8, §9 and §10, the four-oracle counts in `docs/plan/lcf.md`, `Ceiling 2` revised,
   `tests/machinery/polynomial.ledger` and `tests/refusals/assumptions/ring_on_a_symbol.ledger`.
-- D4 landed: `lib/int/division.ledger`, six declarations, `6 checked, 0 refused`; `Division` stands
+- D4 landed: `std/int/division.ledger`, `9 checked, 0 refused`; `Division` stands
   on `arith, ring, well_ordering` and `Division_unique` on `arith, ring`.
 - Found in review and fixed: `ax comments` was over budget on the new enum and module docs;
   `docs/plan/lcf.md`'s trust-ledger row and its three-oracle counts; `docs/shape.md`'s "Neither

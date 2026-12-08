@@ -11,12 +11,12 @@ prover could do.
 
 ## 0. The surface
 
-| file | pins |
-| --- | --- |
-| — | none |
+No file under `std/` carries a `source: lean:` pin and no term there cites a
+`from: lean:` name: 0 pins, 0 `from:`.
 
 `ledger rules` lists 64, `ledger primitives` lists 5, and
 `ledger check std/main.ledger` checks 951 declarations with 0 refused.
+`ledger report std/main.ledger` prints `809 proved, 0 attributed`.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a
@@ -35,20 +35,22 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 
 ## 1. Why a pin existed
 
-| reason | pins | could ledger prove it now? |
-| --- | --- | --- |
-| a witness for block enumerations each inside a `forall ... some ...` | 0 | yes — the induction reads one index per step, so no witness is selected from under the quantifier (§2.2) |
+A pin stood for a witness the tree could not name: a block enumeration each inside a
+`forall ... some ...`, which no term reaches and which the count's own induction answers
+one index at a time (§2.2). The reason is retired, and so is the pin count.
 
 No pin was definitional: `Image` is a `def` over `of_fn` and `s_union`. None was a
 dogfooding or a derived gap: `Perm_sign` is a `def` over `Perm`, `Map` and
 `product`, so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. §2.3 names
 the former or rule that holds each of those classes.
 
-## 2. The pins, closed
+## 2. The last two, closed
+
+No pin stands: the last two closed as ledger proofs, so `std/` attributes nothing.
 
 ### 2.1 What retired `Card_subsets`
 
-`std/set/cardinality.ledger:648` stated
+`std/set/cardinality.ledger:1110` states
 
 ```
 all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
@@ -57,7 +59,7 @@ all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
   some q in Z: Card(Seq (Set (Set Int)), B, q)
 ```
 
-It is now a ledger proof, and the statement is the pin's byte for byte. `std/set/subsets.ledger`
+It is now a ledger proof, and the statement is the one the pin carried, byte for byte. `std/set/subsets.ledger`
 writes the terms the count reads: `Sub(xs, j)` is the subset of the set `xs` reads that keeps the
 entry at every index whose bit is set, `Bit` is the block predicate over `Pow(2, k)` that
 `std/int/binary.ledger` proves the halving of, and `Sub_enum(xs) = of_fn(Pow(2, length(xs)), j, Sub(xs, j))`
@@ -74,8 +76,8 @@ count variable. The three facts §2 measured as missing are all in the tree now:
 comprehension over the enumeration, and the binary uniqueness is `Sub_distinct`'s `Bit_digit` and
 `Head_digit` over `Division`.
 
-The pin proved the same statement from `B.Finite.toFinset.val.toList`, an enumeration the excluded
-middle picks; the ledger proof writes one.
+The Lean statement it replaced was proved from `B.Finite.toFinset.val.toList`, an enumeration the
+excluded middle picks; the ledger proof writes one.
 
 `Card_remove` is the one place a `cond` entry carries a proof: `Removed(ys, n, k)`
 drops the entry at `k` by writing `nth(ys, j + 1)` from `k` on, which shifts the index
@@ -83,7 +85,7 @@ instead of filtering the enumeration.
 
 ### 2.2 `Card_partition`
 
-`std/set/cardinality.ledger:1066` states
+`std/set/cardinality.ledger:1046` states
 
 ```
 all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
@@ -156,13 +158,13 @@ neither term is traded for a pin: both are recorded as unbuilt, and `std/` cites
 
 ## 4. What must stay in Lean
 
-- The opaque carrier `Any`, and the pin module's `Ledger.length`, `Ledger.nth` and the
-  set-bounded `∀`.
-- A guarded law whose guard the kernel cannot express without a new reduction rule.
-  Retiring it means extending the reducer, and that is a soundness change reviewed on
-  its own merits, not a convenience. The successor, the zero, the two append, the five
-  `repeat`, the two `powers` and the two `of_fn` laws are the guarded laws the kernel
-  carries.
-- A statement whose terms the language has no former for. `std/` has none: the two of §2
-  are ledger proofs, so the pins stand at 0 and the Lean surface is the kernel's own
-  laws, listed above.
+- The definitions, and no statement: `Any`, `Ledger.length`, `Ledger.nth`, `Ledger.Range`,
+  `Ledger.length_eq`, `Ledger.gfold` and `Ledger.powSeq`, in
+  `crates/certify/lean/Ledger.lean`, module `Ledger`, the one library the lakefile builds.
+- A guarded law needs no pin: the kernel's rule states it, and the emitted file proves it from
+  Lean's own `List` and `Int` library under the range premise the step carries. The emitted
+  prelude reads the two guard forms with `Ledger.nonneg_of_guard` and
+  `Ledger.toNat_eq_zero_of_not_pos`, so retiring a guarded law means extending the reducer, and
+  that is a soundness change reviewed on its own merits, not a convenience.
+- A statement whose terms the language has no former for. `std/` has none: the last two
+  closed as ledger proofs (§2), so the Lean surface is the seven names above.

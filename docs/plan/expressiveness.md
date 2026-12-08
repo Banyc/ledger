@@ -6,10 +6,10 @@ landed. Every stage landed, and the tree records:
 - `Pow`, `Min` and `Max` are ledger `def`s (`std/int/valuation.ledger`) rather than
   `from: lean:` symbols, and `Gcd_exponents` and `Lcm_exponents` are ledger proofs over
   them.
-- `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are the only
-  `source: lean:` laws left, and no `from:` name is left in `std/`
+- `std/` carries no `source: lean:` law and no `from:` name:
+  `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are ledger proofs
   (`docs/analysis/lean-minimality.md`).
-- The tree holds 60 rules, 5 primitives and 881 declarations, and a relation across two
+- The tree holds 64 rules, 5 primitives and 951 declarations, and a relation across two
   sorts is the product sort of `docs/plan/product-sort.md`.
 
 Four statements in the algebra note were outside the surface when this plan was written: a literal
@@ -114,8 +114,8 @@ for the four statements and is out of scope here.
 The literal infinite product `2^v2 · 3^v3 · …` is not added. The finite-support
 form is equivalent and is what the note's formulas mean.
 
-Planned as three Lean-backed terms, and the tree writes them as `def`s with their laws
-proved (`std/int/valuation.ledger`):
+Planned as three Lean-backed terms from a pin module named `Test.Seq`, and the tree writes them as
+`def`s with their laws proved (`std/int/valuation.ledger`):
 
 ```
 symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow

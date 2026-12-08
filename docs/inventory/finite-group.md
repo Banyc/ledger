@@ -6,8 +6,8 @@ Plan: `docs/plan/finite-group.md`.
 | --- | --- | --- | --- |
 | G0 | sort-polymorphic algebra hierarchy and coset/cyclic layer | `std/algebra/{group,ring,finite,coset,cyclic}.ledger`, `crates/cli/tests/tree.rs` | done |
 | G0c | certificate emitter: unresolved `nil` bare, solved `nil` annotated | `crates/certify/src/translate.rs` | done |
-| G1 | structural sequence image and `Card_bijection` | `std/set/image.ledger`, `crates/certify/lean/Test/Seq.lean`, `docs/shape.md` | done |
-| G2 | `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove` | `std/set/cardinality.ledger`, `crates/certify/lean/Test/Seq.lean` | done |
+| G1 | structural sequence image and `Card_bijection` | `std/set/image.ledger`, `crates/certify/lean/Ledger.lean`, `docs/shape.md` | done |
+| G2 | `Card_append`, `Card_partition`, `Card_subsets`, `Card_remove` | `std/set/cardinality.ledger`, `crates/certify/lean/Ledger.lean` | done |
 | G3 | element order, cyclic subgroup order, `Lagrange`, `Group_pow_order` | `std/algebra/{finite,power,cyclic}.ledger` | done |
 | G4 | residue class group, `Fermat_unit`, `Fermat` | `std/int/{fermat,residue,valuation,modular}.ledger` | done |
 | G5 | `RSA` over `Congruent`/`Pow` | `std/int/rsa.ledger`, `std/int/mod.ledger` | done |
@@ -20,14 +20,14 @@ Plan: `docs/plan/finite-group.md`.
 - `std/algebra/finite.ledger`: 31 checked.
 - `std/algebra/coset.ledger`: 32 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
-- `std/algebra/power.ledger`: 86 checked.
+- `std/algebra/power.ledger`: 82 checked.
 - `std/set/image.ledger`: 29 checked.
-- `std/set/cardinality.ledger`: 42 checked.
+- `std/set/cardinality.ledger`: 49 checked.
 - `std/int/fermat.ledger`: 43 checked.
 - `std/int/rsa.ledger`: 23 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.
-- The pins are the 2 of `docs/analysis/lean-minimality.md` §0: `Card_partition` and
-  `Card_subsets`, both in `std/set/cardinality.ledger`, and no `from:` name is left.
+- The pin is 0 (`docs/analysis/lean-minimality.md` §0): `Card_partition` and
+  `Card_subsets` are ledger proofs in `std/set/cardinality.ledger`, and no `from:` name is left.
   `Length_nonneg_set`, `PowG_*`, `PowSeq_*`, `Pow_zero`, `Pow_succ`, `Card_append`,
   `Card_of_unique`, `Pigeonhole`, `Distinct_bound`, `Image_length`, `Image_nth`,
   `Classes_card_of`, `Gcd_exponents` and `Lcm_exponents` are ledger proofs.

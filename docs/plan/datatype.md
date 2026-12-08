@@ -1,5 +1,10 @@
 # Datatypes as code sets: one elaboration, no new rule
 
+This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 78
+`check`ed declarations, `Record_inj` proved, and the generated families blocked on spine reading and
+the sort-generic count (`Measured: the spine rule`). `Decl::Data`, the kernel expansion and the emit
+are the shape below.
+
 `docs/plan/structural.md` gives a file a carrier and imported laws, so a group's first-order
 consequences are statable. It does not give it a datatype: a `symbol` is trusted and never unfolded,
 so `cons` carries no injectivity, no disjointness and no induction, and a file that assumes them in
@@ -247,7 +252,7 @@ Three further defects, found by the same run:
 
 ## Measured: the relational label
 
-`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 76 declarations,
+`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 78 declarations,
 `check`ed and certified under the pin, installed by `crates/cli/tests/data.rs` as `std/tree.ledger`
 beside a copy of `std` with a `mod tree;` line in the root. A record is four `Int`s
 `[address, level, tag, payload]` and a label is the membership `[q, lv, g, y] in t`, read by
@@ -293,8 +298,8 @@ What still blocks the generated families:
 
 `X_inj` needs no datatype: two `cons` spines are equal exactly when their heads and their tails are,
 which is one rule, `cons_inj`, reading `cons(a, xs) = cons(b, ys)` as `a = b && xs = ys`. It is
-kernel rule 64 — [`docs/shape.md`](../shape.md) §2.4 — and `certify` emits it as
-`Eq.mp (List.cons.injEq _ _ _ _)`, the pin's own constructor law, so the replay and Lean check one
+kernel rule 29 — [`docs/shape.md`](../shape.md) §2.4 — and `certify` emits it as
+`Eq.mp (List.cons.injEq _ _ _ _)`, Lean's own constructor law, so the replay and Lean check one
 statement. The fixture's `Record_inj` is `X_inj` at the label sort: `[q, lv, g, y] = [q', lv', g', y']`
 gives `q = q' && (lv = lv' && (g = g' && y = y'))`, four layers of the rule.
 

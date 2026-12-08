@@ -55,7 +55,7 @@ In decreasing order of dependence:
 - Every structural addition must pass the shape-rule gate in `docs/shape.md` §2.4:
   a positive and a negative `certify` test, and a Lean translation for the negative
   witness where the rule reads shape.
-- A new inference rule is a real inference, not a convenience. `Rule::ALL` holds 60;
+- A new inference rule is a real inference, not a convenience. `Rule::ALL` holds 64;
   any addition updates `Rule::ALL`, `docs/shape.md`, `tree.rs`, and the
   rule-count assertions in one change.
 - `Card` remains the only counting authority. A new primitive may transport a
@@ -191,7 +191,7 @@ Route:
 
 | area | files |
 | --- | --- |
-| structural primitive | `crates/ast`, `crates/parse`, `crates/kernel/src/rules`, `crates/certify/src/emit`, `crates/certify/lean/Test/Seq.lean`, `docs/shape.md` |
+| structural primitive | `crates/ast`, `crates/parse`, `crates/kernel/src/rules`, `crates/certify/src/emit`, `crates/certify/lean/Ledger.lean`, `docs/shape.md` |
 | cardinality | `std/set/cardinality.ledger`, `std/set/function.ledger` |
 | finite groups | `std/algebra/finite.ledger`, `std/algebra/coset.ledger`, `std/algebra/cyclic.ledger` |
 | residues/FLT | `std/int/residue.ledger`, `std/int/fermat.ledger`, `std/int/modular.ledger` |

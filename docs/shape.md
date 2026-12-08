@@ -228,7 +228,7 @@ reduction, because the step is false at `k = -1`: there `repeat(a, 0)` is `nil`,
 unconditional equation would make it `cons(a, nil)`. The same guard bounds the length law
 `repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`; the law
 `repeat_nonpos` states the reduction at a literal count at a symbolic one, which is what makes
-a non-positive count read `nil`. `repeat` is `List.replicate k.toNat a` in the pin, and the emitted
+a non-positive count read `nil`. `repeat` is `List.replicate k.toNat a`, and the emitted
 term is that `List` recursion.
 
 `product` folds an integer sequence, so it is a function of its sequence and names no count: the law
@@ -614,6 +614,8 @@ step carries is the guard that proof is applied under.
 | `repeat_succ`, `repeat_nonpos` | `List.replicate`'s successor and its zero case |
 | `repeat_length`, `repeat_nth` | `List.length_replicate` and `List.getElem_replicate` |
 | `product_repeat_succ` | `List.prod`'s `cons` step |
+| `product_equal` | `congrArg List.prod` at the cited equality of sequences |
+| `of_fn_length`, `of_fn_nth` | `List.length_ofFn` and `List.getElem_ofFn` under the range premise |
 | `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
 | `powers_length`, `powers_nth` | `List.length_ofFn` and `List.getElem_ofFn` |
 
@@ -803,7 +805,7 @@ is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ
 their heads and their tails, one layer at a time. It is the one rule that inverts a constructor, and
 it inverts an `=` and not a membership: `pair_out` and `comprehend_out` turn a membership into a
 `some`, which is a witness no step identifies with a component in hand. `certify` emits it as
-`Eq.mp (List.cons.injEq _ _ _ _)`, so the pin's own constructor law is what is checked and the
+`Eq.mp (List.cons.injEq _ _ _ _)`, so Lean's own constructor law is what is checked and the
 ledger states nothing Lean does not. What it does not give is the other direction of the spine law:
 `nth(xs, i)` at a variable sequence is kept by the reducer and no rule concludes an equation about
 one, so a sequence cannot be read back field-wise from `length(xs) = n` — the equation of two spines

@@ -7,7 +7,7 @@ Plan: `docs/plan/expressiveness.md`.
 | E1 | generic `nth` defaults and `Card(S,A,n)` | `crates/kernel/src/{env,reduce}.rs`, `std/set/cardinality.ledger`, `std/main.ledger`, `crates/cli/tests/tree.rs` | done |
 | E2 | pairs, relations, equivalence, quotient, the two `power_set` rules | `crates/ast/src/decl.rs`, `crates/kernel/src/rules/mod.rs`, `crates/kernel/src/rules/sets.rs`, `crates/certify/src/emit/mod.rs`, `crates/certify/src/emit/sets.rs`, `crates/certify/src/emit/structure.rs`, `std/set/relation.ledger`, `std/set/mod.ledger`, `crates/cli/tests/tree.rs`, `docs/shape.md` | |
 | E3 | functional relations and bijections | `std/set/function.ledger`, `std/set/mod.ledger`, `crates/cli/tests/tree.rs` | done |
-| E4 | `Pow`, valuations, exponent formulas | `crates/certify/lean/Test/Seq.lean`, `std/int/valuation.ledger`, `std/int/factorization.ledger`, `std/int/mod.ledger`, `docs/plan/expressiveness.md`, `crates/cli/tests/tree.rs` | done |
+| E4 | `Pow`, valuations, exponent formulas | `crates/certify/lean/Ledger.lean`, `std/int/valuation.ledger`, `std/int/factorization.ledger`, `std/int/mod.ledger`, `docs/plan/expressiveness.md`, `crates/cli/tests/tree.rs` | done |
 | E5 | docs and release gate | `docs/shape.md`, `docs/analysis/algebra.md` | done |
 | E6 | shape-rule soundness gate | `crates/kernel/src/subst.rs`, `crates/cli/tests/certify.rs`, `tests/shape/**`, `docs/shape.md` | done |
 

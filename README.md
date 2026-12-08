@@ -10,18 +10,18 @@ divisibility, groups, rings, cardinality, permutations — is a `.ledger` file p
 
 A small trusted base, and a large library built on top of it.
 
-- **63 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
+- **64 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
   already elaborated and answers yes or no; it takes no environment, so it can be read — and doubted —
   on its own.
 - **The kernel cannot see the parser.** No rule can look at source text, so a `def` can never become a
   proof shortcut.
 - **What is trusted without proof is printed**, not hidden: `ledger primitives` lists five, each a
   decision procedure or an axiom, with the sorts it reads.
-- **Two statements are attributed, not proved**: `Card_partition` and `Card_subsets` in
-  `std/set/cardinality.ledger` carry `source: lean:` and the release gate has Lean check them. No
-  `from:` name is trusted anywhere in `std/`: every other declaration is a ledger definition or a
-  ledger proof.
-- **884 declarations** in `std/` are proved from those rules: order and induction on the integers,
+- **Nothing is attributed**: `std/` carries no `source: lean:` clause and cites no `from:` name, so
+  every declaration there is a ledger definition or a ledger proof. The Lean pin is definitions only —
+  `Any`, `length`, `nth`, `Range`, `length_eq`, `gfold`, `powSeq` — and a guarded rule proves its own
+  step in the emitted file.
+- **951 declarations, 809 proved, 0 attributed** in `std/`: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,
   permutations, RSA.
 - **A second, independent checker.** `ledger certify` writes the same proof out as Lean and has Lean
@@ -49,8 +49,8 @@ $ cargo build -p cli
 $ target/debug/ledger check std/main.ledger
 std/algebra/group.ledger: ok   def   Group_on
 ...
-std/algebra/power.ledger: 86 checked, 0 refused
-# 884 checked, 0 refused
+std/algebra/power.ledger: 82 checked, 0 refused
+# 951 checked, 0 refused
 
 $ target/debug/ledger rules           # the closed rule list
 $ target/debug/ledger primitives      # what is trusted, and the sorts each reads

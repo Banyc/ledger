@@ -17,7 +17,7 @@ declared. This train adds them and rewrites the zeta file over terms.
   Its application is a term, sort-checked against the signature, and substituted like
   any other term.
 - Symbols are trusted to denote a function of their signature, so they belong to the
-  trusted base. They may be declared only in a file under `assumptions/`.
+  trusted base.
 - `ledger primitives [files...]` prints the built-in enum, and with files it also
   prints every symbol those files declare.
 - No `axiom` declaration form. A fact imported from the literature stays a `given`
@@ -35,10 +35,10 @@ declared. This train adds them and rewrites the zeta file over terms.
 
 ## The import, in full
 
-- A **import** is a `lemma` with a `source:` line and no `proof:` block, and it may be declared only in a file under `assumptions/`.
+- A **import** is a `lemma` with a `source:` line and no `proof:` block.
 - The source is `<system>:<identifier>` and nothing else: no free prose, so the citation is greppable and falsifiable.
 - An import is a primitive of kind `imported`, listed by `ledger primitives <files>` and named by `--audit` in every lemma whose citation chain reaches it.
-- What the kernel checks is the *shape*: the source parses, the file is under `assumptions/`, the formula is well sorted, and the audit names it. What it does not check is fidelity — that the formula is verbatim the cited declaration's statement. That is the author's claim and it is the one thing in this design a reader must verify outside the tree.
+- What the kernel checks is the *shape*: the source parses, the formula is well sorted, and the audit names it. What it does not check is fidelity — that the formula is verbatim the cited declaration's statement. That is the author's claim and it is the one thing in this design a reader must verify outside the tree.
 - An import is not an axiom and is not called one: an axiom is a claim ledger makes on its own authority, an import is a claim it attributes. The two are different kinds and the audit prints them differently.
 
 ## Queue
@@ -52,27 +52,27 @@ declared. This train adds them and rewrites the zeta file over terms.
   provable content only after real analysis exists, and real analysis is not this train.
 - Any oracle over `Real`. The one-variable rule stays where it is, over `Int` and `Rat`.
 
-## Open from earlier trains
+## Sorts a primitive reads
 
-- `§2.5`'s "sorts it reads" column and `Primitive::sorts()` are unpinned.
+- `§2.5`'s "sorts it reads" column and `Primitive::sorts()` are one list, pinned by
+  `crates/cli/tests/sorts_it_reads.rs`.
 
 ## W10, found while scoping W3
 
 - An import must `prove:` a formula. The five steps of the outline are not formulas of this
   language: there is no infinite product, no `Re s > 1` on a term, no analytic vocabulary.
-- So a closed `Riemann_hypothesis` needs an **uninterpreted predicate**: `predicate Short : Complex`
-  is a formula-forming symbol, declared under `assumptions/`, kind `symbol`.
+- So a closed statement needs an **uninterpreted predicate**: `predicate Short : Complex`
+  is a formula-forming symbol, kind `symbol`.
 - An uninterpreted predicate is how a theorem with no vocabulary here is stated at all, and the
   import is what attributes its proof. Without it the composition stays parametric, which is honest
   but is not what "closed, with an audit line naming the imports" means.
 - Files are checked alone: a symbol or import is visible only in the file that declares it, so the
-  closed derivation and its imports are one file, under `assumptions/`.
-- Consequence for W3: `assumptions/riemann.ledger` holds the imports and the composition and is the
-  single authority for it; `lib/riemann.ledger` does not survive as a second copy.
+  closed derivation and its imports are one file.
+- Consequence for W3: `std/zeta/mod.ledger` holds the composition and is the single authority for it.
 
 ## Status
 
-- W1-W11 landed: the `Real` sort, the four-sort tower on `+ - * = <`, function symbols, uninterpreted predicates, the import primitive, the closed `assumptions/riemann.ledger`, `lib/riemann.ledger` deleted.
-- Found in review and fixed, each with a fixture: `rat_arith` decided a constraint over a real hidden under a complex sum (`x + i = 1/1 + i` with `x in Real`); `well_ordering` ordered the positive reals, proving a least element that does not exist; deleting all ten predicates left the suite green; `lib/riemann.ledger` was still named by the design after its deletion; the header of the closed file said "no primitive" when ten `imported` ones are on its line.
+- W1-W11 landed: the `Real` sort, the four-sort tower on `+ - * = <`, function symbols, uninterpreted predicates, the import primitive, and the composition at `std/zeta/mod.ledger`.
+- Found in review and fixed, each with a fixture: `rat_arith` decided a constraint over a real hidden under a complex sum (`x + i = 1/1 + i` with `x in Real`); `well_ordering` ordered the positive reals, proving a least element that does not exist; deleting the predicates left the suite green; `lib/riemann.ledger` was still named by the design after its deletion.
 - Open, W12: the sort gate is a hand-written list of three rules rather than a reading of `Rule::primitive()`, so a new rule with a primitive would be ungated; and `Atom::Call` accepts an undeclared name as a statement, which is why the deleted predicates were silent.
 - W12 landed: the sort gate is one path derived from `Rule::primitive()`, called from the single dispatch point, so a rule reading a nested proof is gated too; an application in no table is refused; a parameter name is claimed and cannot repeat, and its two new refusals are pinned.
