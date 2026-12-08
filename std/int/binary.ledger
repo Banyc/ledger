@@ -1,0 +1,306 @@
+# The digits of an index below `Pow(2, n)`: the predicate a power set's enumeration reads an index
+# by, and the arithmetic that halves it. `Bit(j, k)` holds where `j` lies in the odd block of width
+# `Pow(2, k)`, which is the bit `k` of `j`; the block is written with one multiplication and a sum, so
+# no quotient or remainder is a term of the language. The two laws a halving reads are `Bit_zero`
+# (bit zero is the index's parity) and `Bit_shift` (bit `k + 1` of `2 * q + r` is bit `k` of `q`).
+#
+# No oracle reads a term containing `Pow`: the power is a product of a repeat, and both solvers read
+# only sums, differences and products of variables. Every arithmetic law here is therefore stated at
+# variables and cited at the term, and the one reshape an index needs is `Mul_two_left`, which moves
+# a factor two out of a product.
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_zero_at;
+use crate::int::valuation::Pow_succ_at;
+use crate::int::valuation::Mul_group;
+use crate::int::induction::Induction;
+use crate::int::induction::Nonneg;
+use crate::int::order::Lt_succ;
+use crate::int::order::Nonneg_one_least;
+use crate::int::order::Product_one;
+use crate::algebra::ring_basic::Eq_symm;
+
+# A positive value's double is positive: the step a doubling of a power reads, stated at a variable
+# because no oracle reads a term containing `Pow`.
+lemma Double_pos(x : Int):
+  given 1: 0 < x
+  prove: 0 < 2 * x
+  proof:
+    2. 0 < 2 * x by ring(1)
+
+# `Pow(2, n)` is positive at a non-negative exponent: no copies is `1`, and one more copy multiplies a
+# positive value by `2`. The power set's enumeration is `of_fn(Pow(2, n), ...)`, whose length law is
+# guarded by exactly this positivity.
+lemma Pow_two_pos:
+  prove: all n in Nonneg: 0 < Pow(2, n)
+  proof:
+    1. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+    2. 0 < 1 by arith
+    3. 0 < Pow(2, 0) by eq_subst(1, 2)
+    4. all n in Nonneg: 0 < Pow(2, n) => 0 < Pow(2, n + 1) by all_intro
+      5. n in Nonneg by intro
+      6. 0 < Pow(2, n) => 0 < Pow(2, n + 1) by imply_intro
+        7. 0 < Pow(2, n) by suppose
+        8. n in Z && (0 < n || 0 = n) by comprehend_out(5)
+        9. 0 < n || 0 = n by and_elim_r(8)
+        10. Pow(2, n + 1) = 2 * Pow(2, n) by Pow_succ_at(a = 2, k = n, 9)
+        11. 0 < 2 by arith
+        12. 0 < 2 * Pow(2, n) by Double_pos(7, x = nth([Pow(2, n)], 0))
+        13. 0 < Pow(2, n + 1) by eq_subst(10, 12)
+        end
+      end
+    14. all n in Nonneg: 0 < Pow(2, n) by Induction(3, 4, P = 0 < Pow(2, z))
+
+lemma Pow_two_pos_at(n : Int):
+  given 1: n in Nonneg
+  prove: 0 < Pow(2, n)
+  proof:
+    2. all n in Nonneg: 0 < Pow(2, n) by Pow_two_pos()
+    3. 0 < Pow(2, n) by all_elim(2, 1) [n]
+
+# The successor exponent is one doubling, which is the width of a block one bit taller.
+lemma Pow_two_succ_at(k : Int):
+  given 1: k in Nonneg
+  prove: Pow(2, k + 1) = 2 * Pow(2, k)
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. 0 < k || 0 = k by and_elim_r(2)
+    4. Pow(2, k + 1) = 2 * Pow(2, k) by Pow_succ_at(a = 2, k = k, 3)
+
+# A factor two moves out of a product: `(2 * D) * e` is `2 * (D * e)`. Substituting the doubling
+# `Pow(2, k + 1) = 2 * Pow(2, k)` into a digit's weight leaves this one reshape.
+lemma Mul_two_left(D : Int, e : Int):
+  prove: (2 * D) * e = 2 * (D * e)
+  proof:
+    1. (2 * D) * e = 2 * (D * e) by Mul_group(x = 2, y = D, z = e)
+
+# The lower end of a digit's block halves: from `2 * u < 2 * q + r + 1` at a digit `r` of zero or one,
+# `u` is at most `q`, which is `u < q + 1`. The digit is read at each of its two values, because `r`
+# below two is integrality and `ring` reads the rationals.
+lemma Twice_low(u : Int, q : Int, r : Int):
+  given 1: 2 * u < 2 * q + r + 1
+  given 2: r = 1 || r = 0
+  prove: u < q + 1
+  proof:
+    3. u < q + 1 by or_elim(2)
+      4. r = 1 by suppose(2)
+      5. 2 * u < 2 * (q + 1) by ring(1, 4)
+      6. u < q + 1 by ring(5)
+      end
+      7. r = 0 by suppose(2)
+      8. 2 * u < 2 * (q + 1) by ring(1, 7)
+      9. u < q + 1 by ring(8)
+      end
+
+# The upper end halves the same way: `2 * q + r < 2 * B` at a digit of zero or one is `q < B`, since
+# the digit only adds a non-negative.
+lemma Twice_high(q : Int, B : Int, r : Int):
+  given 1: 2 * q + r < 2 * B
+  given 2: r = 1 || r = 0
+  prove: q < B
+  proof:
+    3. q < B by or_elim(2)
+      4. r = 1 by suppose(2)
+      5. 2 * q < 2 * B by ring(1, 4)
+      6. q < B by ring(5)
+      end
+      7. r = 0 by suppose(2)
+      8. 2 * q < 2 * B by ring(1, 7)
+      9. q < B by ring(8)
+      end
+
+# The lower end widens: `u < q + 1` at a digit of zero or one is `2 * u < 2 * q + r + 1`.
+lemma Twice_low_in(u : Int, q : Int, r : Int):
+  given 1: u < q + 1
+  given 2: r = 1 || r = 0
+  prove: 2 * u < 2 * q + r + 1
+  proof:
+    3. u + 1 < q + 1 || u + 1 = q + 1 by Lt_succ(1, a = u, b = q + 1)
+    4. 2 * u < 2 * q + r + 1 by or_elim(2)
+      5. r = 1 by suppose(2)
+      6. 2 * u < 2 * q + r + 1 by or_elim(3)
+        7. u + 1 < q + 1 by suppose(3)
+        8. 2 * u < 2 * q + 2 by ring(7)
+        9. 2 * u < 2 * q + r + 1 by ring(8, 5)
+        end
+        10. u + 1 = q + 1 by suppose(3)
+        11. u = q by ring(10)
+        12. 2 * u < 2 * q + r + 1 by ring(11, 5)
+        end
+      end
+      13. r = 0 by suppose(2)
+      14. 2 * u < 2 * q + r + 1 by or_elim(3)
+        15. u + 1 < q + 1 by suppose(3)
+        16. 2 * u < 2 * q + 1 by ring(15)
+        17. 2 * u < 2 * q + r + 1 by ring(16, 13)
+        end
+        18. u + 1 = q + 1 by suppose(3)
+        19. u = q by ring(18)
+        20. 2 * u < 2 * q + r + 1 by ring(19, 13)
+        end
+      end
+
+# The upper end widens only over the integers: `q < B` is `2 * q + r < 2 * B` at a digit of zero or
+# one because `q + 1` is at most `B`, which is `Lt_succ`'s successor and not `ring`'s reading of the
+# rationals.
+lemma Twice_high_in(q : Int, B : Int, r : Int):
+  given 1: q < B
+  given 2: r = 1 || r = 0
+  prove: 2 * q + r < 2 * B
+  proof:
+    3. 2 * q + r < 2 * B by or_elim(2)
+      4. r = 1 by suppose(2)
+      5. q + 1 < B || q + 1 = B by Lt_succ(1, a = q, b = B)
+      6. 2 * q + r < 2 * B by or_elim(5)
+        7. q + 1 < B by suppose(5)
+        8. 2 * (q + 1) < 2 * B by ring(7)
+        9. 2 * q + r < 2 * B by ring(8, 4)
+        end
+        10. q + 1 = B by suppose(5)
+        11. 2 * (q + 1) = 2 * B by ring(10)
+        12. 2 * q + r < 2 * B by ring(11, 4)
+        end
+      end
+      13. r = 0 by suppose(2)
+      14. q + 1 < B || q + 1 = B by Lt_succ(1, a = q, b = B)
+      15. 2 * q + r < 2 * B by or_elim(14)
+        16. q + 1 < B by suppose(14)
+        17. 2 * (q + 1) < 2 * B by ring(16)
+        18. 2 * q + r < 2 * B by ring(17, 13)
+        end
+        19. q + 1 = B by suppose(14)
+        20. 2 * (q + 1) = 2 * B by ring(19)
+        21. 2 * q + r < 2 * B by ring(20, 13)
+        end
+      end
+
+# A double is no odd number: `2 * a = 2 * b + 1` has no integer solution, which is the integrality
+# `Product_one` states, read at the difference `a - b`.
+lemma Not_double(a : Int, b : Int):
+  given 1: 2 * a = 2 * b + 1
+  prove: false
+  proof:
+    2. 2 * (a - b) = 1 by ring(1)
+    3. (a - b) * 2 = 1 by ring(2)
+    4. ((a - b) = 1 && 2 = 1) || ((a - b) = 0 - 1 && 2 = 0 - 1) by Product_one(3, a = a - b, b = 2)
+    5. false by or_elim(4)
+      6. (a - b) = 1 && 2 = 1 by suppose(4)
+      7. 2 = 1 by and_elim_r(6)
+      8. false by ring(7)
+      end
+      9. (a - b) = 0 - 1 && 2 = 0 - 1 by suppose(4)
+      10. 2 = 0 - 1 by and_elim_r(9)
+      11. false by ring(10)
+      end
+
+# One doubling is no odd number: two integers one apart cannot bracket a strict gap of one, which is
+# `Lt_succ` read twice, and the equality the remaining branch leaves is `Not_double`.
+lemma Double_block(a : Int, q : Int):
+  given 1: 2 * a + 1 < 2 * q + 1
+  given 2: 2 * q < 2 * a + 2
+  prove: false
+  proof:
+    3. 0 < q - a by ring(1)
+    4. q - a < 1 by ring(2)
+    5. 0 < q - a || 0 = q - a by or_intro_l(3)
+    6. q - a in Z by z_in
+    7. q - a in Nonneg by comprehend_in(6, 5)
+    8. 0 = q - a || 1 < q - a || 1 = q - a by Nonneg_one_least(7, k = q - a)
+    9. false by or_elim(8)
+      10. 0 = q - a || 1 < q - a by suppose(8)
+      11. false by or_elim(10)
+        12. 0 = q - a by suppose(10)
+        13. false by ring(12, 3)
+        end
+        14. 1 < q - a by suppose(10)
+        15. false by ring(14, 4)
+        end
+      end
+      16. 1 = q - a by suppose(8)
+      17. false by ring(16, 4)
+      end
+
+# Bit `k` of `j` is set where `j` lies in the odd block of width `Pow(2, k)`: block `a` is
+# `[Pow(2, k) * (2 * a + 1), Pow(2, k) * (2 * a + 2))`, so the digit's weight is `Pow(2, k)` and the
+# block index is `2 * a + 1`. The predicate names no quotient, remainder or count.
+def Bit(j : Int, k : Int) =
+  some a in Z: Pow(2, k) * (2 * a + 1) < j + 1 && j < Pow(2, k) * (2 * a + 2)
+
+# Bit zero is the parity of the index, and the weight of bit zero is one: `Pow(2, 0) = 1` makes the
+# block of entry zero the odd numbers themselves.
+lemma Bit_zero_true(q : Int):
+  prove: Bit(2 * q + 1, 0)
+  proof:
+    1. 1 * (2 * q + 1) < (2 * q + 1) + 1 by ring
+    2. (2 * q + 1) < 1 * (2 * q + 2) by ring
+    3. 1 * (2 * q + 1) < (2 * q + 1) + 1 && (2 * q + 1) < 1 * (2 * q + 2) by and_intro(1, 2)
+    4. q in Z by z_in
+    5. Bit(2 * q + 1, 0) by some_intro(4, 3) [q]
+
+lemma Bit_zero_false(q : Int):
+  given 1: Bit(2 * q, 0)
+  prove: false
+  proof:
+    2. some a in Z: 1 * (2 * a + 1) < (2 * q) + 1 && (2 * q) < 1 * (2 * a + 2) by hypothesis(1)
+    3. false by some_elim(2)
+      4. a in Z && (1 * (2 * a + 1) < (2 * q) + 1 && (2 * q) < 1 * (2 * a + 2)) by witness(2)
+      5. 1 * (2 * a + 1) < (2 * q) + 1 && (2 * q) < 1 * (2 * a + 2) by and_elim_r(4)
+      6. 1 * (2 * a + 1) < (2 * q) + 1 by and_elim_l(5)
+      7. (2 * q) < 1 * (2 * a + 2) by and_elim_r(5)
+      8. 2 * a + 1 < 2 * q + 1 by ring(6)
+      9. 2 * q < 2 * a + 2 by ring(7)
+      10. false by Double_block(8, 9)
+      end
+
+lemma Bit_shift_out(q : Int, r : Int, k : Int):
+  given 1: r = 1 || r = 0
+  given 2: k in Nonneg
+  given 3: Bit(2 * q + r, k + 1)
+  prove: Bit(q, k)
+  proof:
+    4. Pow(2, k + 1) = 2 * Pow(2, k) by Pow_two_succ_at(2)
+    5. some a in Z: Pow(2, k + 1) * (2 * a + 1) < (2 * q + r) + 1 && (2 * q + r) < Pow(2, k + 1) * (2 * a + 2) by hypothesis(3)
+    6. Bit(q, k) by some_elim(5)
+      7. a in Z && (Pow(2, k + 1) * (2 * a + 1) < (2 * q + r) + 1 && (2 * q + r) < Pow(2, k + 1) * (2 * a + 2)) by witness(5)
+      8. a in Z by and_elim_l(7)
+      9. Pow(2, k + 1) * (2 * a + 1) < (2 * q + r) + 1 && (2 * q + r) < Pow(2, k + 1) * (2 * a + 2) by and_elim_r(7)
+      10. Pow(2, k + 1) * (2 * a + 1) < (2 * q + r) + 1 by and_elim_l(9)
+      11. (2 * q + r) < Pow(2, k + 1) * (2 * a + 2) by and_elim_r(9)
+      12. (2 * Pow(2, k)) * (2 * a + 1) < (2 * q + r) + 1 by eq_subst(4, 10)
+      13. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 1)
+      14. 2 * (Pow(2, k) * (2 * a + 1)) < (2 * q + r) + 1 by eq_subst(13, 12)
+      15. Pow(2, k) * (2 * a + 1) < q + 1 by Twice_low(14, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0), q = q, r = r)
+      16. (2 * q + r) < (2 * Pow(2, k)) * (2 * a + 2) by eq_subst(4, 11)
+      17. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 2)
+      18. (2 * q + r) < 2 * (Pow(2, k) * (2 * a + 2)) by eq_subst(17, 16)
+      19. q < Pow(2, k) * (2 * a + 2) by Twice_high(18, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0), r = r)
+      20. Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2) by and_intro(15, 19)
+      21. Bit(q, k) by some_intro(8, 20) [a]
+      end
+
+lemma Bit_shift_in(q : Int, r : Int, k : Int):
+  given 1: r = 1 || r = 0
+  given 2: k in Nonneg
+  given 3: Bit(q, k)
+  prove: Bit(2 * q + r, k + 1)
+  proof:
+    4. Pow(2, k + 1) = 2 * Pow(2, k) by Pow_two_succ_at(2)
+    5. some a in Z: Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2) by hypothesis(3)
+    6. Bit(2 * q + r, k + 1) by some_elim(5)
+      7. a in Z && (Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2)) by witness(5)
+      8. a in Z by and_elim_l(7)
+      9. Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2) by and_elim_r(7)
+      10. Pow(2, k) * (2 * a + 1) < q + 1 by and_elim_l(9)
+      11. q < Pow(2, k) * (2 * a + 2) by and_elim_r(9)
+      12. 2 * (Pow(2, k) * (2 * a + 1)) < 2 * q + r + 1 by Twice_low_in(10, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0), q = q, r = r)
+      13. 2 * q + r < 2 * (Pow(2, k) * (2 * a + 2)) by Twice_high_in(11, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0), r = r)
+      14. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 1)
+      15. (2 * Pow(2, k)) * (2 * a + 1) < 2 * q + r + 1 by eq_subst(14, 12)
+      16. Pow(2, k + 1) in Z by z_in
+      17. 2 * Pow(2, k) = Pow(2, k + 1) by Eq_symm(A = Z, a = nth([Pow(2, k + 1)], 0), b = 2 * Pow(2, k), 16, 4)
+      18. Pow(2, k + 1) * (2 * a + 1) < 2 * q + r + 1 by eq_subst(17, 15)
+      19. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 2)
+      20. 2 * q + r < (2 * Pow(2, k)) * (2 * a + 2) by eq_subst(19, 13)
+      21. 2 * q + r < Pow(2, k + 1) * (2 * a + 2) by eq_subst(17, 20)
+      22. Pow(2, k + 1) * (2 * a + 1) < 2 * q + r + 1 && 2 * q + r < Pow(2, k + 1) * (2 * a + 2) by and_intro(18, 21)
+      23. Bit(2 * q + r, k + 1) by some_intro(8, 22) [a]
+      end

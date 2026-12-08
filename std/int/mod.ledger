@@ -13,3 +13,4 @@ mod absolute;
 mod residue;
 mod fermat;
 mod rsa;
+mod binary;
