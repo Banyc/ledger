@@ -740,3 +740,30 @@ lemma Node_kids_in(l, x, r, q, lv, p):
     24. p + 2*lv in Z by z_in
     25. p + 2*lv in Domain(Tree_node(l, x, r)) && (p + 2*lv = 2*(q + lv) || p + 2*lv = 2*(q + lv) + 1) by and_intro(8, 17)
     26. p + 2*lv in Kids(Tree_node(l, x, r), q + lv) by comprehend_in(24, 25)
+
+# `X_disjoint`'s one instance, in both orders: a node holds the root record `[1, 1, 1, x]` and its
+# tag is 1, a leaf's is 0.
+lemma Tree_node_leaf_apart(l, x, r):
+  given 1: Tree_node(l, x, r) = Tree_leaf
+  prove: false
+  proof:
+    2. [1, 1, 1, x] in Tree_node(l, x, r) by Node_root(l = l, x = x, r = r)
+    3. [1, 1, 1, x] in Tree_leaf by eq_subst(1, 2)
+    4. Label(Tree_leaf, 1, 1, 1, x) by hypothesis(3)
+    5. 1 = 1 && 1 = 1 && 1 = 0 && x = 0 by Leaf_fields(q = 1, lv = 1, g = 1, y = x, 4)
+    6. (1 = 1 && 1 = 1) && 1 = 0 by and_elim_l(5)
+    7. 1 = 0 by and_elim_r(6)
+    8. false by arith(7)
+
+lemma Tree_disjoint(l, x, r):
+  prove: !(Tree_leaf = Tree_node(l, x, r)) && !(Tree_node(l, x, r) = Tree_leaf)
+  proof:
+    1. !(Tree_leaf = Tree_node(l, x, r)) by not_intro
+      2. Tree_leaf = Tree_node(l, x, r) by suppose
+      3. false by Leaf_node_apart(l = l, x = x, r = r, 2)
+      end
+    4. !(Tree_node(l, x, r) = Tree_leaf) by not_intro
+      5. Tree_node(l, x, r) = Tree_leaf by suppose
+      6. false by Tree_node_leaf_apart(l = l, x = x, r = r, 5)
+      end
+    7. !(Tree_leaf = Tree_node(l, x, r)) && !(Tree_node(l, x, r) = Tree_leaf) by and_intro(1, 4)
