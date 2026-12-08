@@ -1,7 +1,7 @@
 # Lean pin minimality
 
-`std/` holds 2 `source: lean:` laws and no `from:` name from
-`crates/certify/lean/Test/Seq.lean`. Both are counting laws in
+`std/` holds 1 `source: lean:` law and no `from:` name from
+`crates/certify/lean/Test/Seq.lean`. It is a counting law in
 `std/set/cardinality.ledger`; every other declaration is a ledger definition or a
 ledger proof, and no definition is trusted. The audit asks of each pin whether the tree
 can prove it, and what blocks it where it cannot.
@@ -14,10 +14,10 @@ prover could do.
 
 | file | pins |
 | --- | --- |
-| `std/set/cardinality.ledger` | `Card_partition`, `Card_subsets` |
+| `std/set/cardinality.ledger` | `Card_partition` |
 
 `ledger rules` lists 63, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 884 declarations with 0 refused.
+`ledger check std/main.ledger` checks 943 declarations with 0 refused.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a
@@ -38,9 +38,8 @@ sort's decidedness is written, and `crates/cli/tests/sorts_it_reads.rs` pins it 
 
 | reason | pins | could ledger prove it now? |
 | --- | --- | --- |
-| a subsequence of an enumeration, and an enumeration of a power set from one enumeration | 1 | the subsequence former landed (`filter`, §2.1); no — the power set's own enumeration needs the bit-vector facts the tree lacks (§2.1) |
-| a witness for block enumerations each inside a `forall ... some ...` | 1 | no — `some_elim` gives one witness at one occurrence, and no term names the witness of a `some` under a bound variable (§2.2) |
-| | **2** | |
+| a witness for block enumerations each inside a `forall ... some ...` | 1 | no — `some_elim` gives one witness at one occurrence, and no term names the witness of a `some` under a bound variable (§2.1) |
+| | **1** | |
 
 No pin is definitional: `Image` is a `def` over `of_fn` and `s_union`. None is a
 dogfooding or a derived gap: `Perm_sign` is a `def` over `Perm`, `Map` and
@@ -49,9 +48,9 @@ the former or rule that holds each of those classes.
 
 ## 2. The pins, measured
 
-### 2.1 `Card_subsets`
+### 2.1 What retired `Card_subsets`
 
-`std/set/cardinality.ledger:622` states
+`std/set/cardinality.ledger:648` stated
 
 ```
 all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
@@ -60,22 +59,25 @@ all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
   some q in Z: Card(Seq (Set (Set Int)), B, q)
 ```
 
-`Card(Seq (Set (Set Int)), B, q)` needs an enumeration of a set of subsets, each entry
-determined by which of `A`'s entries the subset holds. Two of the three terms landed: the filter
-former `filter(xs, y, F)` keeps the entries a formula accepts, with its three rules `filter_in`,
-`filter_out` and `filter_distinct` (`std/seq/mod.ledger`, `Filter_in`, `Filter_out`,
-`Filter_distinct`); and the power set's own enumeration is a term over formers the language already
-has, `of_fn(Pow(2, n), j, {x in A: some k in Range(n): nth(xs, k) = x && Bit(j, k)})`, where `Bit`
-is a `def` over `Divides` and `Pow`.
+It is now a ledger proof, and the statement is the pin's byte for byte. `std/set/subsets.ledger`
+writes the terms the count reads: `Sub(xs, j)` is the subset of the set `xs` reads that keeps the
+entry at every index whose bit is set, `Bit` is the block predicate over `Pow(2, k)` that
+`std/int/binary.ledger` proves the halving of, and `Sub_enum(xs) = of_fn(Pow(2, length(xs)), j, Sub(xs, j))`
+is the power set's enumeration. Its two laws are `seq_induction` over `xs`, halving the index:
+`Sub_covers` (every subset is the entry at an index below the width) and `Sub_distinct` (two indices
+below the width read two subsets, with `Bit`'s parity deciding which half moves).
 
-What blocks the pin is the proof of that term's four `Card_of` conjuncts, and the three facts it
-reads are not in the tree: `0 < Pow(2, n)` at `n in Nonneg` (`Pow_zero`, `Pow_succ` and
-`Pow_nonpos_at` are, and the induction is not); the index of a subset,
-`gfold(Z, Int_add, 0, of_fn(n, k, cond(nth(xs, k) in C, Pow(2, k), 0)))`, which is a term, with no
-law that evaluates a `gfold` over an `of_fn` at a symbolic count — `gfold_cons` steps one `cons` at
-a time and `of_fn` writes no `cons` spine a proof can read; and the binary uniqueness a distinctness
-two entries need, `j < Pow(2, n)` and equal bits below `n` implying `j = j'`, where
-`Range_classes_distinct` fixes residues modulo `n` and not the bits of an index below `2^n`.
+The witness is then computable and names no choice: `filter(Sub_enum(xs), u, u in B)` keeps the
+entries `B` holds, and its four `Card_of` conjuncts are `filter_in`, `filter_out`,
+`filter_distinct`, `Sub_enum_covers` and `Sub_enum_distinct`. `Card_member_read` and
+`Card_of_counts` are the two `Card_of` readings the four conjuncts write at `length(xs)` and at a
+count variable. The three facts §2 measured as missing are all in the tree now: `0 < Pow(2, n)` at
+`n in Nonneg` is `Pow_two_pos_at`, the index of a subset needs no `gfold` because the entry is a
+comprehension over the enumeration, and the binary uniqueness is `Sub_distinct`'s `Bit_digit` and
+`Head_digit` over `Division`.
+
+The pin proved the same statement from `B.Finite.toFinset.val.toList`, an enumeration the excluded
+middle picks; the ledger proof writes one.
 
 `Card_remove` is the one place a `cond` entry carries a proof: `Removed(ys, n, k)`
 drops the entry at `k` by writing `nth(ys, j + 1)` from `k` on, which shifts the index
@@ -83,7 +85,7 @@ instead of filtering the enumeration.
 
 ### 2.2 `Card_partition`
 
-`std/set/cardinality.ledger:607` states
+`std/set/cardinality.ledger:631` states
 
 ```
 all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
@@ -121,6 +123,7 @@ principle; §3 records it as not taken.
 | conditional | `cond(c, a, b)` with `cond_pos`, `cond_neg` | `Min(a, b) = cond(b < a, b, a)` and `Max` are `def`s with their laws proved, `Nat_abs(v) = cond(v < 0, 0 - v, v)`, and `Removed` drops one index |
 | induction holes | `seq_induction`, generic in the element sort | `Length_nonneg_set` is its proof at `Seq (Set Int)`; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
 | `Distinct` | `def Distinct(xs)` with `Distinct_bound` | `Pigeonhole` is the bound at `length(ys) = n + 1`, and `Card_of_unique` is it both ways since `Card_of`'s fourth conjunct makes each enumeration distinct |
+| a subsequence, and a power set from an enumeration | `filter(xs, y, F)` with `filter_in`, `filter_out`, `filter_distinct`; `Sub(xs, j)` over `Bit`, with `Sub_covers` and `Sub_distinct` | `Card_subsets` is a ledger proof: the filtered power set enumeration is `B`'s (§2.1), and `Removed` is a filter written as `cond` without one |
 | `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
 | the count law | `Count_map_val` with `Count_map_transfer` | `FTA_uniqueness` and `Exponent_formula` are ledger proofs: a count at a positive irreducible is the exponent, its converse is `Count_map_exists` and `Val_unique`, and `Count_map_not_prime` makes a value off the irreducibles count `0` |
 | a count over an append | `append_length`, `Append_index` | `Card_append` is a ledger proof at every element sort, and no per-sort lemma of the count is stated |
@@ -134,8 +137,9 @@ principle; §3 records it as not taken.
    and it is the shape a count law under a constructor also needs.
 2. **A filter or subset former.** Landed: `filter(xs, y, F)` with `filter_in`, `filter_out`
    and `filter_distinct`, so the length of a filtered sequence is the number of members and
-   not an index bound. `Perm`'s missing `length` conjunct still names a sum the tree has no
-   law for, and `Card_subsets` still needs the power set's enumeration (§2.1).
+   not an index bound, and the subset enumeration `Sub_enum` with `Sub_covers` and
+   `Sub_distinct`, so a set of subsets is counted by `B`'s own membership (§2.1). `Perm`'s
+   missing `length` conjunct still names a sum the tree has no law for.
 
 Neither remaining term is a convenience a lemma could replace: a lemma states a law over
 terms the language has, and no term names the witness of a `some` under a bound variable.

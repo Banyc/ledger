@@ -630,7 +630,9 @@ and generic `nth` is what lets the second sort read its elements. `Card_classes(
 `Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
 There is no `card` term, no new sort, and no axiom.
 
-Two of the counting laws are the pin's, `Card_partition` and `Card_subsets`;
+One of the counting laws is the pin's, `Card_partition`; `Card_subsets` was, and is now a ledger
+proof (`std/set/subsets.ledger`, `std/set/cardinality.ledger`) over a subset enumeration the tree
+writes:
 `Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
 union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each is stated
 over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set have one count, and a set of `q`
@@ -643,11 +645,14 @@ without naming an enumeration;
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
 lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
-conjunct makes each enumeration distinct. `Length_nonneg_set` is `length(xs) >= 0` over
-`Seq (Set Int)`, proved in the file from the rule at that element sort. `Card_subsets` is the count
+conjunct makes each enumeration distinct. The `Seq (Set Int)` laws that induction reads are
+`std/seq/mod.ledger`'s: `Length_nonneg_set` is `length(xs) >= 0` at that element sort, and
+`Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and `Distinct_cons_tail` are the `cons`
+and `Distinct` laws a count reads below it. `Card_subsets` is the count
 of a set of subsets: a set `B`
-inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and the pin
-enumerates it from `B`'s own finite set. `Card_remove` drops one entry, and it is a ledger proof:
+inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and it is
+enumerated from `B`'s own membership — `filter(Sub_enum(xs), u, u in B)` keeps the entries `B` holds
+out of the power set's enumeration. `Card_remove` drops one entry, and it is a ledger proof:
 `Removed(ys, n, k) = of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))` reads `ys` at every
 index below `n` except `k`, and the four conjuncts of `Card_of` are the four lemmas `Removed_length`,
 `Removed_in`, `Removed_covers` and `Removed_distinct`. The three-way split its bijection needs is

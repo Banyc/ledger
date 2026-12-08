@@ -67,23 +67,25 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 15 checked",
+        "std/seq/mod.ledger: 21 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 42 checked",
+        "std/set/cardinality.ledger: 38 checked",
+        "std/set/subsets.ledger: 41 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
         "std/set/image.ledger: 29 checked",
         "std/set/mod.ledger: 0 checked",
         "std/zeta/mod.ledger: 1 checked",
         "std/int/induction.ledger: 5 checked",
-        "std/int/division.ledger: 8 checked",
+        "std/int/binary.ledger: 16 checked",
+        "std/int/division.ledger: 9 checked",
         "std/int/gcd.ledger: 16 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 26 checked",
         "std/int/prime.ledger: 14 checked",
         "std/int/valuation.ledger: 35 checked",
         "std/int/factorization.ledger: 116 checked",
-        "std/int/order.ledger: 20 checked",
+        "std/int/order.ledger: 22 checked",
         "std/int/ring.ledger: 22 checked",
         "std/int/absolute.ledger: 19 checked",
         "std/int/divisibility.ledger: 4 checked",
@@ -96,7 +98,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring_examples.ledger: 20 checked",
         "std/algebra/finite.ledger: 31 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 86 checked",
+        "std/algebra/power.ledger: 83 checked",
         "std/algebra/hom.ledger: 9 checked",
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
@@ -202,30 +204,29 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `Length_nonneg_set`, `Card_append` and `Distinct_bound` carry a `proof:` and no attribution, and
-/// `Card_of_unique` and `Pigeonhole` with them; `Card_partition` and `Card_subsets` keep their pin.
+/// `Length_nonneg_set`, `Card_append`, `Distinct_bound` and `Card_subsets` carry a `proof:` and no
+/// attribution, and `Card_of_unique` and `Pigeonhole` with them; `Card_partition` keeps its pin.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
-    let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
-    let proved = declaration(&text, "Length_nonneg_set");
+    let sequence = std::fs::read_to_string(library("seq/mod.ledger")).expect("a library file");
+    let proved = declaration(&sequence, "Length_nonneg_set");
     assert!(proved.contains("  proof:"), "{proved}");
     assert!(proved.contains("by seq_induction("), "{proved}");
     assert!(!proved.contains("source:"), "{proved}");
+    let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
     let appended = declaration(&text, "Card_append");
     assert!(appended.contains("by append_length"), "{appended}");
     assert!(!appended.contains("source:"), "{appended}");
-    for counted in ["Card_of_unique", "Pigeonhole"] {
+    for counted in ["Card_of_unique", "Pigeonhole", "Card_subsets"] {
         let held = declaration(&text, counted);
         assert!(held.contains("  proof:"), "{counted} is proved: {held}");
         assert!(!held.contains("source:"), "{counted} is proved: {held}");
     }
-    for pinned in ["Card_partition", "Card_subsets"] {
-        let held = declaration(&text, pinned);
-        assert!(
-            held.contains("  source: lean:Test.Seq."),
-            "{pinned} is still the pin's: {held}"
-        );
-    }
+    let pinned = declaration(&text, "Card_partition");
+    assert!(
+        pinned.contains("  source: lean:Test.Seq."),
+        "Card_partition is still the pin's: {pinned}"
+    );
 }
 
 /// The library states nothing as an axiom: every law is either proved in the file that states it or
@@ -249,7 +250,7 @@ fn the_library_declares_no_axiom() {
 /// its names are the lemma's own, and a hole is a name the declaration does not bind.
 #[test]
 fn a_case_split_cites_the_excluded_middle() {
-    for (name, expanded, cited) in [("int/division.ledger", 0, 2), ("int/gcd.ledger", 1, 3)] {
+    for (name, expanded, cited) in [("int/division.ledger", 0, 3), ("int/gcd.ledger", 1, 3)] {
         let text = std::fs::read_to_string(library(name)).expect("a library file");
         let blocks = text
             .lines()

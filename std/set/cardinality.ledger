@@ -27,8 +27,21 @@ use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 use crate::int::order::Nonneg_one_lt;
 use crate::int::order::Sub_one;
+use crate::int::binary::Bit;
+use crate::int::valuation::Pow;
 use crate::seq::Append_index;
 use crate::seq::Distinct;
+use crate::seq::Distinct_cons_head;
+use crate::seq::Distinct_cons_tail;
+use crate::seq::Length_in_Nonneg;
+use crate::seq::Length_nonneg_set;
+use crate::seq::Range_cons_zero;
+use crate::seq::Range_cons_succ;
+use crate::set::subsets::Sub;
+use crate::set::subsets::Sub_enum;
+use crate::set::subsets::Sub_enum_covers;
+use crate::set::subsets::Sub_enum_distinct;
+use crate::set::subsets::Sub_enum_length;
 
 def Card_of(A, xs, n : Int) =
   length(xs) = n &&
@@ -130,6 +143,17 @@ lemma Card_nothing:
     1. nil in Seq Int by z_in
     2. Card_of(Nothing, nil, 0) by Card_of_nothing()
     3. some xs in Seq Int: Card_of(Nothing, xs, 0) by some_intro(1, 2) [nil]
+
+# A set is counted at an enumeration of it: `Card`'s one binder is the enumeration, so a caller that
+# holds one reads the count without restating the `some`. The count is a variable here, which is what
+# keeps the binder off a term naming the sequence it is introduced at.
+lemma Card_of_counts(A : Set (Set (Set Int)), xs : Seq (Set (Set Int)), n : Int):
+  given 1: Card_of(A, xs, n)
+  prove: Card(Seq (Set (Set Int)), A, n)
+  proof:
+    2. xs in Seq (Set (Set Int)) by z_in
+    3. some xs in Seq (Set (Set Int)): Card_of(A, xs, n) by some_intro(2, 1) [xs]
+    4. Card(Seq (Set (Set Int)), A, n) by hypothesis(3)
 
 # The class set: every subset of `Z` that is one residue class modulo `n`. Its elements are sets, so
 # its cardinality is `Card(Seq (Set Int), Classes(n), n)`.
@@ -615,16 +639,98 @@ lemma Card_partition:
     Card(Seq (Set Int), P, m * q)
   source: lean:Test.Seq.Card_partition
 
+
 # A set of subsets of a counted set is counted. `A` is enumerated, and `B`'s members lie inside `A`,
-# so `B` has an enumeration in the subsets' own sequence sort. The law names an enumeration, a set of
-# subsets and their membership alone: no operation, subgroup, coset, identity or divisor is in it, and
-# the count is `Card`'s, not a second notion of size.
+# so `B` has an enumeration in the subsets' own sequence sort: the power set's enumeration, kept to
+# the entries `B` holds. The law names an enumeration, a set of subsets and their membership alone: no
+# operation, subgroup, coset, identity or divisor is in it, and the count is `Card`'s, not a second
+# notion of size.
 lemma Card_subsets:
   prove: all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))):
     all xs in Seq (Set Int): all n in Z:
     Card_of(A, xs, n) => (all C in B: all x in C: x in A) =>
     some q in Z: Card(Seq (Set (Set Int)), B, q)
-  source: lean:Test.Seq.Card_subsets
+  proof:
+    1. all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_intro
+      2. A in power_set(power_set(Z)) by intro
+      3. all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_intro
+        4. B in power_set(power_set(power_set(Z))) by intro
+        5. all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_intro
+          6. xs in Seq (Set Int) by intro
+          7. all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_intro
+            8. n in Z by intro
+            9. Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by imply_intro
+              10. Card_of(A, xs, n) by suppose
+              11. (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by imply_intro
+                12. all C in B: all x in C: x in A by suppose
+                13. length(Sub_enum(xs)) = Pow(2, length(xs)) by Sub_enum_length(xs = xs)
+                14. Distinct(xs) by Distinct_of_Card_of(D = A, xs = xs, n = n, 10)
+                15. Distinct(Sub_enum(xs)) by Sub_enum_distinct(xs = xs, 14)
+                16. Distinct(filter(Sub_enum(xs), u, u in B)) by filter_distinct(15)
+                17. all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B by all_intro
+                  18. k in Range(length(filter(Sub_enum(xs), u, u in B))) by intro
+                  19. nth(filter(Sub_enum(xs), u, u in B), k) = nth(filter(Sub_enum(xs), u, u in B), k) by eq_refl
+                  20. some k0 in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k0) = nth(filter(Sub_enum(xs), u, u in B), k) by some_intro(18, 19) [k]
+                  21. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B by filter_out(20)
+                  22. nth(filter(Sub_enum(xs), u, u in B), k) in B by some_elim(21)
+                    23. j in Range(length(Sub_enum(xs))) && (nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B) by witness(21)
+                    24. nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B by and_elim_r(23)
+                    25. nth(filter(Sub_enum(xs), u, u in B), k) in B by and_elim_r(24)
+                    end
+                  end
+                26. all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x by all_intro
+                  27. x in B by intro
+                  28. all C in B: C in power_set(power_set(Z)) by power_set_out(4)
+                  29. x in power_set(power_set(Z)) by all_elim(28, 27) [x]
+                  30. all u in x: some k in Range(length(xs)): nth(xs, k) = u by all_intro
+                    31. u in x by intro
+                    32. all u in x: u in A by all_elim(12, 27) [x]
+                    33. u in A by all_elim(32, 31) [u]
+                    34. some k in Range(length(xs)): nth(xs, k) = u by Card_member_read(A = A, xs = xs, n = n, x = u, 10, 33)
+                    end
+                  35. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = x by Sub_enum_covers(xs = xs, C = x, 30, 29)
+                  36. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = x && x in B by some_elim(35)
+                    37. j in Range(length(Sub_enum(xs))) && nth(Sub_enum(xs), j) = x by witness(35)
+                    38. j in Range(length(Sub_enum(xs))) by and_elim_l(37)
+                    39. nth(Sub_enum(xs), j) = x by and_elim_r(37)
+                    40. nth(Sub_enum(xs), j) = x && x in B by and_intro(39, 27)
+                    41. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = x && x in B by some_intro(38, 40) [j]
+                    end
+                  42. some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x by filter_in(36)
+                  end
+                43. length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) by eq_refl
+                44. length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B) by and_intro(43, 17)
+                45. (length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B)) && (all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x) by and_intro(44, 26)
+                46. ((length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B)) && (all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): all j in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = nth(filter(Sub_enum(xs), u, u in B), j) => k = j) by and_intro(45, 16)
+                47. filter(Sub_enum(xs), u, u in B) in Seq (Set (Set Int)) by z_in
+                48. Card(Seq (Set (Set Int)), B, length(filter(Sub_enum(xs), u, u in B))) by Card_of_counts(A = B, xs = filter(Sub_enum(xs), u, u in B), n = length(filter(Sub_enum(xs), u, u in B)), 46)
+                49. length(filter(Sub_enum(xs), u, u in B)) in Z by z_in
+                50. some q in Z: Card(Seq (Set (Set Int)), B, q) by some_intro(49, 48) [length(filter(Sub_enum(xs), u, u in B))]
+                end
+              end
+            end
+          end
+        end
+      end
+
+# A member of a set an enumeration counts is an entry the enumeration reads: `Card_of`'s covering
+# conjunct is written at `n`, and the enumeration reads its own length, so the range moves.
+lemma Card_member_read(A : Set (Set Int), xs : Seq (Set Int), n : Int, x : Set Int):
+  given 1: Card_of(A, xs, n)
+  given 2: x in A
+  prove: some k in Range(length(xs)): nth(xs, k) = x
+  proof:
+    3. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
+    4. some k in Range(n): nth(xs, k) = x by Card_covers(A = A, xs = xs, n = n, x = x, 1, 2)
+    5. some k in Range(length(xs)): nth(xs, k) = x by some_elim(4)
+      6. k in Range(n) && nth(xs, k) = x by witness(4)
+      7. k in Range(n) by and_elim_l(6)
+      8. nth(xs, k) = x by and_elim_r(6)
+      9. length(xs) in Z by z_in
+      10. n = length(xs) by Eq_symm(A = Z, a = length(xs), b = n, 9, 3)
+      11. k in Range(length(xs)) by eq_subst(10, 7)
+      12. some k in Range(length(xs)): nth(xs, k) = x by some_intro(11, 8) [k]
+      end
 
 # Two enumerations of one set are one count, stated over `Card` so a caller reads the count without
 # naming an enumeration: `Card_of_unique` is the law, and the two `some` eliminations are its binders.
@@ -972,44 +1078,6 @@ lemma Pigeonhole:
         end
       end
 
-# A sequence of sets has a non-negative length. `length` reduces on `nil` and `cons`, so the law is
-# `List` recursion over `Seq (Set Int)`, whose element sort is what the induction's step ranges over.
-lemma Length_nonneg_set:
-  prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
-    4. 0 < 1 by arith
-    5. 0 < 1 || 0 = 1 by or_intro_l(4)
-    6. 1 in Z by z_in
-    7. 1 in Nonneg by comprehend_in(6, 5)
-    8. all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-      9. a in power_set(Z) by intro
-      10. all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-        11. xs in Seq (Set Int) by intro
-        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
-          13. 0 < length(xs) || 0 = length(xs) by suppose
-          14. length(xs) in Z by z_in
-          15. length(xs) in Nonneg by or_elim(13)
-            16. 0 < length(xs) by suppose(13)
-            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
-            18. length(xs) in Nonneg by comprehend_in(14, 17)
-            end
-            19. 0 = length(xs) by suppose(13)
-            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
-            21. length(xs) in Nonneg by comprehend_in(14, 20)
-            end
-          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
-          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
-          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
-          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
-          end
-        end
-      end
-    26. (0 < length(nil) || 0 = length(nil)) && (all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
-
 # Dropping an enumerated entry drops the count by one. The pin removes the entry the enumeration
 # reads at an index, names that entry by its own parameter, and keeps `List` construction and `nth`
 # alone: it names no set, operation or group. The enumeration it hands back is bound as `xs`, the
@@ -1117,38 +1185,6 @@ lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : S
     17. some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(3, 16)
 
 
-# The laws a count reads of `Distinct`: the head a `cons` writes, the tail it leaves, and the
-# enumeration `Card_of` already counts distinct. Each is at the sets-and-sequences sort the counting
-# lemmas are at, because `nth` is the only term a repeat is written with at that sort.
-lemma Length_in_Nonneg(ws : Seq (Set Int)):
-  prove: length(ws) in Nonneg
-  proof:
-    1. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
-    2. ws in Seq (Set Int) by z_in
-    3. 0 < length(ws) || 0 = length(ws) by all_elim(1, 2) [ws]
-    4. length(ws) in Z by z_in
-    5. length(ws) in Nonneg by comprehend_in(4, 3)
-
-lemma Range_cons_zero(xx : Set Int, ws : Seq (Set Int)):
-  prove: 0 in Range(length(cons(xx, ws)))
-  proof:
-    1. length(ws) in Nonneg by Length_in_Nonneg(ws = ws)
-    2. 0 < 1 + length(ws) by Nonneg_one_lt(x = length(ws), 1)
-    3. 0 < length(cons(xx, ws)) by hypothesis(2)
-    4. 0 = 0 by eq_refl
-    5. 0 < 0 || 0 = 0 by or_intro_r(4)
-    6. 0 in Range(length(cons(xx, ws))) by Range_in(s = 0, b = length(cons(xx, ws)), 5, 3)
-
-lemma Range_cons_succ(xx : Set Int, ws : Seq (Set Int), k : Int):
-  given 1: k in Range(length(ws))
-  prove: k + 1 in Range(length(cons(xx, ws)))
-  proof:
-    2. 0 < 1 by arith
-    3. 0 < 1 || 0 = 1 by or_intro_l(2)
-    4. 1 + k in Range(1 + length(ws)) by Range_add_right(a = k, m = 1, n = length(ws), 1, 3)
-    5. 1 + k = k + 1 by ring
-    6. k + 1 in Range(length(cons(xx, ws))) by eq_subst(5, 4)
-
 lemma Card_pos(D : Set Set Int, ys : Seq (Set Int), n : Int):
   given 1: Card_of(D, ys, n)
   prove: 0 < n + 1
@@ -1165,57 +1201,6 @@ lemma Card_pos(D : Set Set Int, ys : Seq (Set Int), n : Int):
       10. 0 = n by suppose(6)
       11. 0 < n + 1 by arith(10)
       end
-
-lemma Distinct_cons_head(xx : Set Int, xs : Seq (Set Int)):
-  given 1: Distinct(cons(xx, xs))
-  prove: all k in Range(length(xs)): !(nth(xs, k) = xx)
-  proof:
-    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
-    3. all k in Range(length(xs)): !(nth(xs, k) = xx) by all_intro
-      4. k in Range(length(xs)) by intro
-      5. !(nth(xs, k) = xx) by not_intro
-        6. nth(xs, k) = xx by suppose
-        7. k in Z && ((0 < k || 0 = k) && k < length(xs)) by comprehend_out(4)
-        8. (0 < k || 0 = k) && k < length(xs) by and_elim_r(7)
-        9. 0 < k || 0 = k by and_elim_l(8)
-        10. k + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = k, 4)
-        11. 0 in Range(length(cons(xx, xs))) by Range_cons_zero(xx = xx, ws = xs)
-        12. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(4)
-        13. nth(cons(xx, xs), k + 1) = xx by eq_subst(12, 6)
-        14. nth(cons(xx, xs), 0) = xx by eq_refl
-        15. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) by eq_subst(14, 13)
-        16. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j) => k + 1 = j by all_elim(2, 10) [k + 1]
-        17. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) => k + 1 = 0 by all_elim(16, 11) [0]
-        18. k + 1 = 0 by modus_ponens(15, 17)
-        19. false by arith(9, 18)
-        end
-      end
-
-lemma Distinct_cons_tail(xx : Set Int, xs : Seq (Set Int)):
-  given 1: Distinct(cons(xx, xs))
-  prove: Distinct(xs)
-  proof:
-    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
-    3. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
-      4. k in Range(length(xs)) by intro
-      5. all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
-        6. j in Range(length(xs)) by intro
-        7. nth(xs, k) = nth(xs, j) => k = j by imply_intro
-          8. nth(xs, k) = nth(xs, j) by suppose
-          9. k + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = k, 4)
-          10. j + 1 in Range(length(cons(xx, xs))) by Range_cons_succ(xx = xx, ws = xs, k = j, 6)
-          11. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(4)
-          12. nth(cons(xx, xs), j + 1) = nth(xs, j) by nth_cons_succ(6)
-          13. nth(cons(xx, xs), k + 1) = nth(xs, j) by eq_subst(8, 11)
-          14. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) by eq_subst(12, 13)
-          15. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j) => k + 1 = j by all_elim(2, 9) [k + 1]
-          16. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) => k + 1 = j + 1 by all_elim(15, 10) [j + 1]
-          17. k + 1 = j + 1 by modus_ponens(14, 16)
-          18. k = j by ring(17)
-          end
-        end
-      end
-    19. Distinct(xs) by hypothesis(3)
 
 lemma Distinct_of_Card_of(D : Set Set Int, xs : Seq (Set Int), n : Int):
   given 1: Card_of(D, xs, n)
