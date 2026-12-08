@@ -1,0 +1,11 @@
+# `eq_subst` reads the rewrite in the normal form the two sides share, and a rewrite whose normal
+# forms differ is no rewrite. `length(cons(a, ys))` reduces to `1 + length(ys)`, so the statement
+# with the equal term substituted reduces to `1 + length(ys) = 0` while the fact it is read from
+# reduces to `1 + length(ys) = 1`: one substitution, two normal forms, so the step does not follow.
+
+lemma Length_of_a_spine_is_not_zero(a : Int, xs : Seq Int, ys : Seq Int):
+  given 1: xs = cons(a, ys)
+  given 2: length(cons(a, ys)) = 1
+  prove: length(xs) = 0
+  proof:
+    3. length(xs) = 0 by eq_subst(1, 2)

@@ -1569,8 +1569,8 @@ mod tests {
     use std::path::Path;
 
     use ast::{
-        Atom, Bind, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque,
-        Param, PrimitiveId, Proof, Ratio, Ref, Rule, SortName, Step, Term,
+        Atom, Bind, Body, Decl, Def, FBind, Formula, Given, Justification, Lemma, LemmaBody,
+        Opaque, Param, PrimitiveId, Proof, Ratio, Ref, Rule, SortName, Step, TBind, Term,
     };
 
     use super::check_file;
@@ -2340,6 +2340,252 @@ mod tests {
         });
         let result = check(&[lemma]).remove(0);
         assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// A lemma over `a in Z`, `xs in Seq Int` and `ys in Seq Int`: the equality at 4, the fact the
+    /// rewrite is read from at 5, and the step at 6, so a test states only those three.
+    fn a_rewrite(equality: Formula, subject: Formula, statement: Formula) -> Decl {
+        Decl::Lemma(Lemma {
+            name: "The_rewrite".to_owned(),
+            params: vec![
+                Param::Value {
+                    name: "a".to_owned(),
+                    sort: None,
+                },
+                Param::Value {
+                    name: "xs".to_owned(),
+                    sort: None,
+                },
+                Param::Value {
+                    name: "ys".to_owned(),
+                    sort: None,
+                },
+            ],
+            given: vec![
+                given(1, inside(var("a"), Term::Ints)),
+                given(2, inside(var("xs"), sequence_of(SortName::Int))),
+                given(3, inside(var("ys"), sequence_of(SortName::Int))),
+                given(4, equality),
+                given(5, subject),
+            ],
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![step(
+                    6,
+                    statement,
+                    by(
+                        Rule::EqSubst,
+                        vec![Ref::Given(4), Ref::Given(5)],
+                        Vec::new(),
+                    ),
+                )],
+            }),
+        })
+    }
+
+    /// Whether that lemma checks, with the rule's own refusal when it does not.
+    fn rewrites(equality: Formula, subject: Formula, statement: Formula) -> Result<(), String> {
+        check(&[a_rewrite(equality, subject, statement)])
+            .remove(0)
+            .map_err(|refusal| refusal.reason)
+    }
+
+    /// The refusal the rule prints, so a step refused for another reason does not pass for it.
+    fn refused_with_the_rewrite(result: &Result<(), String>) {
+        let Err(reason) = result else {
+            panic!("the step is accepted: {result:?}");
+        };
+        assert!(
+            reason.contains("the statement with the equal term replaced"),
+            "{reason}"
+        );
+    }
+
+    /// `xs = cons(a, ys)`.
+    fn spine_equality() -> Formula {
+        equals(var("xs"), Term::Cons(var("a").boxed(), var("ys").boxed()))
+    }
+
+    /// The `cons` spine the equality's right side is.
+    fn a_spine() -> Term {
+        Term::Cons(var("a").boxed(), var("ys").boxed())
+    }
+
+    /// `nth(xs, 0) = a`: stuck at the variable sequence.
+    fn the_read(xs: Term) -> Formula {
+        equals(Term::Nth(xs.boxed(), Term::Int(0).boxed()), var("a"))
+    }
+
+    /// `Head_of_a_spine`: the fact the rewrite is read from is `nth(cons(a, ys), 0) = a`, which the
+    /// reducer takes to `a = a`, and the statement keeps `nth(xs, 0)` because a variable sequence does
+    /// not reduce. The two share the normal form the substitution gives, so the read is the rewrite.
+    #[test]
+    fn a_stuck_statement_reads_the_rewrite_its_substitution_reduces() {
+        let result = rewrites(spine_equality(), the_read(a_spine()), the_read(var("xs")));
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// The converse: the fact is the stuck read and the step states the substituted one, which is the
+    /// comparison the rule already made, since the substitution is the side that reduces.
+    #[test]
+    fn a_reduced_step_reads_a_stuck_fact() {
+        let result = rewrites(spine_equality(), the_read(var("xs")), the_read(a_spine()));
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// The same rewrite under `length`: `length(cons(a, ys))` is `1 + length(ys)`, so the fact reduces
+    /// and `length(xs)` is the stuck side.
+    #[test]
+    fn a_stuck_length_reads_the_rewrite() {
+        let stuck = equals(
+            Term::Length(var("xs").boxed()),
+            Term::Add(
+                Term::Int(1).boxed(),
+                Term::Length(var("ys").boxed()).boxed(),
+            ),
+        );
+        let reduced = equals(
+            Term::Length(a_spine().boxed()),
+            Term::Add(
+                Term::Int(1).boxed(),
+                Term::Length(var("ys").boxed()).boxed(),
+            ),
+        );
+        let result = rewrites(spine_equality(), reduced, stuck);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// Under `product`: `product(cons(a, ys))` is `a * product(ys)`.
+    #[test]
+    fn a_stuck_product_reads_the_rewrite() {
+        let stuck = equals(
+            Term::Product(var("xs").boxed()),
+            Term::Mul(var("a").boxed(), Term::Product(var("ys").boxed()).boxed()),
+        );
+        let reduced = equals(
+            Term::Product(a_spine().boxed()),
+            Term::Mul(var("a").boxed(), Term::Product(var("ys").boxed()).boxed()),
+        );
+        let result = rewrites(spine_equality(), reduced, stuck);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// In a comprehension's condition, which is where a rewrite under a binder lands: the substituted
+    /// condition reduces to `a = k` and the stuck one keeps `nth(xs, 0)`.
+    #[test]
+    fn a_stuck_comprehension_reads_the_rewrite() {
+        let inside_a_set = |element: Term| {
+            inside(
+                var("a"),
+                Term::Comprehend(Box::new(Bind {
+                    var: "k".to_owned(),
+                    set: Term::Ints,
+                    body: equals(element, var("k")).boxed(),
+                })),
+            )
+        };
+        let stuck = inside_a_set(Term::Nth(var("xs").boxed(), Term::Int(0).boxed()));
+        let reduced = inside_a_set(Term::Nth(a_spine().boxed(), Term::Int(0).boxed()));
+        let result = rewrites(spine_equality(), reduced, stuck);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// In a `filter`'s predicate: the sequence is the substituted one and the predicate is where the
+    /// equal term sits, so the kept entries' condition is the substituted one.
+    #[test]
+    fn a_stuck_filter_reads_the_rewrite() {
+        let filtered = |element: Term| {
+            Term::Filter(
+                a_spine().boxed(),
+                Box::new(FBind {
+                    var: "u".to_owned(),
+                    body: equals(element, var("u")).boxed(),
+                }),
+            )
+        };
+        let statement = equals(
+            filtered(Term::Nth(var("xs").boxed(), Term::Int(0).boxed())),
+            Term::Nil,
+        );
+        let subject = equals(
+            filtered(Term::Nth(a_spine().boxed(), Term::Int(0).boxed())),
+            Term::Nil,
+        );
+        let result = rewrites(spine_equality(), subject, statement);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// In an `of_fn`'s body: the entry the count opens is the body, so the read reaches through the
+    /// `of_fn` and the fact is the `cons` spine's own head.
+    #[test]
+    fn a_stuck_of_fn_reads_the_rewrite() {
+        let opened = |element: Term| {
+            Term::Nth(
+                Term::OfFn(
+                    Term::Int(1).boxed(),
+                    Box::new(TBind {
+                        var: "x".to_owned(),
+                        body: element.boxed(),
+                    }),
+                )
+                .boxed(),
+                Term::Int(0).boxed(),
+            )
+        };
+        let statement = equals(
+            opened(Term::Nth(var("xs").boxed(), Term::Int(0).boxed())),
+            var("a"),
+        );
+        let subject = equals(var("a"), var("a"));
+        let result = rewrites(spine_equality(), subject, statement);
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// The equality states `cons(a, ys) = xs`, so only the backwards direction is the rewrite: the
+    /// statement's `xs` is what the left side replaces, and the forwards direction leaves it alone.
+    #[test]
+    fn the_rewrite_reads_one_direction_only() {
+        let equality = equals(Term::Cons(var("a").boxed(), var("ys").boxed()), var("xs"));
+        let result = rewrites(equality, equals(var("a"), var("a")), the_read(var("xs")));
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// A rewrite that changes nothing is not a rewrite: the fact and the statement are two different
+    /// statements and no substitution meets them.
+    #[test]
+    fn a_rewrite_that_changes_nothing_is_refused() {
+        let result = rewrites(
+            equals(var("a"), var("a")),
+            equals(
+                Term::Length(var("xs").boxed()),
+                Term::Length(var("ys").boxed()),
+            ),
+            the_read(var("xs")),
+        );
+        refused_with_the_rewrite(&result);
+    }
+
+    /// The equality is about `a` and the statement is about the sequence: no substitution of the two
+    /// sides into the statement reaches a fact about a `length`.
+    #[test]
+    fn a_premise_about_another_term_is_refused() {
+        let result = rewrites(
+            equals(var("a"), Term::Int(0)),
+            equals(Term::Length(var("xs").boxed()), Term::Int(1)),
+            equals(Term::Length(var("ys").boxed()), Term::Int(1)),
+        );
+        refused_with_the_rewrite(&result);
+    }
+
+    /// The substituted statement and the fact reduce to different statements: `length(cons(a, ys))` is
+    /// `1 + length(ys)` on both sides, and `0` is not `1`.
+    #[test]
+    fn a_rewrite_whose_normal_forms_differ_is_refused() {
+        let statement = equals(Term::Length(var("xs").boxed()), Term::Int(0));
+        let subject = equals(Term::Length(a_spine().boxed()), Term::Int(1));
+        let result = rewrites(spine_equality(), subject, statement);
+        refused_with_the_rewrite(&result);
     }
 
     /// `xs = nil` or `xs = cons(p, ys)`, the one structural law a sequence has.

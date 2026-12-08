@@ -107,6 +107,25 @@ lemma Rewrite(a, b):
   proof:
     3. 1 * b = 1 by eq_subst(1, 2)
 
+# The rewrite the reduction makes rather than the written occurrence: `xs = cons(a, ys)` read at a
+# literal index. The fact the step is read from states `nth(cons(a, ys), 0) = a`, which the reducer
+# takes to `a = a`, while `nth(xs, 0)` is stuck at the variable sequence — so the statement and the
+# fact meet only in the normal form the substitution gives, and the step is that rewrite.
+lemma The_head_of_a_spine(a : Int, xs : Seq Int, ys : Seq Int):
+  given 1: xs = cons(a, ys)
+  prove: nth(xs, 0) = a
+  proof:
+    2. nth(cons(a, ys), 0) = a by eq_refl
+    3. nth(xs, 0) = a by eq_subst(1, 2)
+
+# The same rewrite under `length`, where the stuck side is a count rather than a read.
+lemma The_length_of_a_spine(a : Int, xs : Seq Int, ys : Seq Int):
+  given 1: xs = cons(a, ys)
+  prove: length(xs) = 1 + length(ys)
+  proof:
+    2. length(cons(a, ys)) = 1 + length(ys) by eq_refl
+    3. length(xs) = 1 + length(ys) by eq_subst(1, 2)
+
 lemma Every_sequence_is_itself:
   prove: all xs in Seq Int: xs = xs
   proof:

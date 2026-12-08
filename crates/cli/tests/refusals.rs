@@ -289,6 +289,11 @@ fn each_refusal_names_its_reason() {
             "pair_set_of_a_number",
             "pair_set takes a set of second components, and `1` is Int",
         ),
+        (
+            "eq_subst_normal_forms_differ",
+            "the statement with the equal term replaced is `1 + length(ys) = 1`, and the step says \
+             `length(xs) = 0`",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

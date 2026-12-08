@@ -1382,6 +1382,17 @@ fn every_shape_rule_refuses_a_false_shape() {
     }
 }
 
+/// The accepted shape uses are the kernel's too: every one checks with no Lean run, and the two spine
+/// reads are `eq_subst`'s — a statement stuck at a variable sequence and a fact the reducer took past
+/// the occurrence, which meet only in the normal form the substitution gives.
+#[test]
+fn every_accepted_shape_use_checks() {
+    let accepted = harness::tree("shape/accepted.ledger");
+    let (code, text) = run(&["check", &accepted]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains(", 0 refused"), "{text}");
+}
+
 /// The positive side under the pin: one accepted use of each shape rule certifies, and each false
 /// shape is refused end to end. A Lean refusal does not prove the kernel rule fired, so the layer
 /// is asserted: the rule itself is what `check` refuses above.

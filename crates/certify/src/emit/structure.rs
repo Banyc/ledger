@@ -917,7 +917,7 @@ impl Walk<'_> {
                 let subject = self.fact(refs, 1)?.clone();
                 let held = self.name(refs, 0)?;
                 let content = self.name(refs, 1)?;
-                let statement = self.statement(number)?.to_owned();
+                let goal = self.statement(number)?.clone();
                 let Formula::Atom(Atom::Eq(left, right)) = &equality else {
                     return Err(format!("eq_subst needs an equality, not `{equality}`"));
                 };
@@ -925,20 +925,30 @@ impl Walk<'_> {
                 let forwards = self
                     .env
                     .normalize(&replace_term(&subject, left, right, &mut fresh))?;
-                if forwards == statement {
+                let mut fresh = Fresh::default();
+                let backwards = self
+                    .env
+                    .normalize(&replace_term(&subject, right, left, &mut fresh))?;
+                let mut fresh = Fresh::default();
+                let substituted_forwards = self
+                    .env
+                    .normalize(&replace_term(&goal, left, right, &mut fresh))?;
+                let mut fresh = Fresh::default();
+                let substituted_back = self
+                    .env
+                    .normalize(&replace_term(&goal, right, left, &mut fresh))?;
+                if forwards == goal {
                     lines_at(depth, &equality::eq_subst_forward(&held, &content))
+                } else if backwards == goal {
+                    lines_at(depth, &equality::eq_subst_back(&held, &content))
+                } else if substituted_forwards == subject {
+                    lines_at(depth, &equality::eq_subst_goal_forward(&held, &content))
+                } else if substituted_back == subject {
+                    lines_at(depth, &equality::eq_subst_goal_back(&held, &content))
                 } else {
-                    let mut fresh = Fresh::default();
-                    let backwards = self
-                        .env
-                        .normalize(&replace_term(&subject, right, left, &mut fresh))?;
-                    if backwards == statement {
-                        lines_at(depth, &equality::eq_subst_back(&held, &content))
-                    } else {
-                        return Err(format!(
-                            "eq_subst finds no `{statement}` in `{subject}` with `{equality}`"
-                        ));
-                    }
+                    return Err(format!(
+                        "eq_subst finds no `{goal}` in `{subject}` with `{equality}`"
+                    ));
                 }
             }
             Rule::SetExt => {

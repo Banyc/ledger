@@ -37,13 +37,16 @@
 # it (`Junk_not_ok`, `Junk_refused`), which is the conjunct the earlier refutations of `X_cases`,
 # `X_inj` and `X_induction` measured missing. `Junk` is neither the leaf nor any node.
 #
-# The length conjunct alone does not reach the three laws. Each stops at a step no rule carries:
+# The length conjunct alone does not reach the three laws.
 #
-# - `Spine_read` stops first, and `Tree_cases` needs it. The reducer keeps `nth(xs, i)` at a variable
-#   sequence and no rule concludes an equation about one, so `xs = cons(a, ys)` does not give
-#   `nth(xs, i) = a`: `eq_subst` rewrites inside a fact, and the one fact that would carry the
-#   rewrite is the goal itself — proved, the step reads back `a = a` and the checker refuses it.
-#   `Record_inj` is the half of the spine law the kernel has, `cons_inj` read field-wise.
+# The single read is one the kernel has: `xs = cons(a, ys)` with the fact `nth(cons(a, ys), 0) = a`,
+# whose elaboration is `a = a`, states `nth(xs, 0) = a`, because `eq_subst` compares the substituted
+# statement with the fact in the normal form the substitution gives. A symbolic index is still stuck
+# (`nth(cons(a, ys), i)` reduces nothing), so `length(xs) = 4 => xs = [nth(xs, 0), …, nth(xs, 3)]` is
+# four literal reads and not one law. `Record_inj` is the other half of the spine law, `cons_inj` read
+# field-wise.
+#
+# Each of the three laws still stops at a step no rule carries:
 # - `Tree_cases` stops at a member's spine. `u in t` with `length(u) = 4` names `u`'s fields only
 #   through `Label`, which is membership of the literal spine `[q, lv, g, y]`; to move `u`'s own
 #   `nth` fields into that spine needs `Spine_read`: `length(xs) = 4 =>
