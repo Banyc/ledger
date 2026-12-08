@@ -63,6 +63,7 @@ fn each_refusal_names_its_reason() {
             "P is a parameter twice, and a name is one thing",
         ),
         ("parameter_sort_retarget", "Int is not Set<Int>"),
+        ("cons_inj_sorts", "Int is not Rat"),
         (
             "real_constraint",
             "arith does not read Real: a real is the ring oracle's to decide",

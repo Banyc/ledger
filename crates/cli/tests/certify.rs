@@ -1157,7 +1157,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 55] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 54] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1186,7 +1186,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 55] = [
         "the two halves of the spine",
         Layer::Lean,
     ),
-    ("cons_inj_sorts", "Int is not Rat", Layer::Emitter),
     ("cons_inj_split", "the two halves of the spine", Layer::Lean),
     ("comprehend_out", "comprehend_out needs", Layer::Lean),
     ("empty_elim", "empty_elim needs", Layer::Lean),
