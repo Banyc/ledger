@@ -1,6 +1,6 @@
 //! The sequence operations reduced where a constructor meets them: `product`, `length`, `nth`,
 //! `append` over `nil`, `cons` and a literal index, `repeat` at a count at most zero, `powers` and
-//! `of_fn` with their length and their entry at a literal index.
+//! `of_fn` with their length and their entry at a literal index, and `filter` at `nil`.
 
 use ast::{Atom, Bind, FBind, Formula, TBind, Term};
 
@@ -245,8 +245,8 @@ fn filtered(sequence: Term, entry: &FBind) -> Term {
 
 #[cfg(test)]
 mod tests {
-    use ast::TBind;
     use ast::Term;
+    use ast::{Atom, FBind, Formula, TBind};
 
     use super::term;
 
@@ -336,6 +336,32 @@ mod tests {
         assert_eq!(term(&symbolic), symbolic);
         let counted = Term::Length(powers(var("k")).boxed());
         assert_eq!(term(&counted), counted);
+    }
+
+    fn filtered(sequence: Term) -> Term {
+        Term::Filter(
+            sequence.boxed(),
+            Box::new(FBind {
+                var: "y".to_owned(),
+                body: Formula::Atom(Atom::In(var("y"), var("s"))).boxed(),
+            }),
+        )
+    }
+
+    /// A filter of `nil` keeps nothing, so it is `nil` and its length is `0`; over a spine the
+    /// reducer waits on the guarded laws, since whether an entry is kept is a formula's question.
+    #[test]
+    fn a_filter_of_nil_is_nil() {
+        assert_eq!(term(&filtered(Term::Nil)), Term::Nil);
+        assert_eq!(
+            term(&Term::Length(filtered(Term::Nil).boxed())),
+            Term::Int(0)
+        );
+        assert_eq!(
+            term(&filtered(var("xs"))),
+            filtered(var("xs")),
+            "a sequence the reducer cannot read stays written"
+        );
     }
 
     fn of_fn(count: Term, body: Term) -> Term {

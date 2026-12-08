@@ -1,4 +1,4 @@
-//! The filter former.s three laws: an entry a sequence reads and its formula accepts sits at an index
+//! The filter former's three laws: an entry a sequence reads and its formula accepts sits at an index
 //! of the filter, an entry of the filter is such an entry, and a filter of a sequence without repeats
 //! has none. They are the whole of its reading, and it reduces nothing but `filter(nil, y, F)`.
 

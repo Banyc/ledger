@@ -4,4 +4,3 @@ _reports/
 /.pi/.goals-pool-snapshot.json
 /.pi/goals/
 crates/certify/lean/.lake/
-/_scratch/
