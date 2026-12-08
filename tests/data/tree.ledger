@@ -1,0 +1,697 @@
+# `Tree(Z)` as a code set: a tree is a set of four-field records `[address, level, tag, payload]`,
+# every field an `Int`, so a record is one `Seq Int` and no sum sort is needed.
+#
+# A field is read back by `nth` at a literal index: the condition of each comprehension names the
+# record's fields by `nth(u, 0)`, `nth(u, 1)`, …, so instantiating the bound variable with a literal
+# spine `[q, lv, g, y]` reduces the condition to equations in `q`, `lv`, `g`, `y` — the shape
+# `std/rational/ring.ledger` gives `Rat_add` and `std/algebra/finite.ledger` gives `Coset_pairs`.
+# `Label(t, q, lv, g, y)` is the membership `[q, lv, g, y] in t`, so a label is read by the relation
+# rather than by decomposing a `cons` spine, and no constructor equality is ever inverted.
+#
+# `docs/plan/datatype.md`'s two measurements left four defects. Three are its own: the `g = 0`
+# conjunct that forced every root nullary is gone, the rank counts the whole address set so a node's
+# rank is `1 + m₁ + m₂`, and the fixture has a crate root. The fourth the second measurement did not
+# reach: with the address as a heap index and no level in the record, a shift that moves address `q`
+# to `2*q + j` re-roots a subtree only one level deep. A node at `2*a` in `l` has children at
+# `4*a` and `4*a + 1`; its parent's sibling at `2*a + 1` has children at `4*a + 2` and `4*a + 3`, so
+# the two children of `2*a` land at `4*a` and `4*a + 2` and `Tree_node(l, x, r)` has one kid at a
+# node that declares two. The level field closes it: the address is `level + index` with
+# `0 <= index < level`, so re-rooting `l` under slot `j` moves the address to `q + (1+j)*level` and
+# doubles the level, and `2*(q + level) = 2*q + 2*level` is exactly the shift of `2*q` at level
+# `2*level`. The two subtrees therefore stay consistent at every depth.
+#
+# The arity is a relation, not a term: `Arity(q, g, n)` is `[q, g, n] in Arity`, a set of triples,
+# read by membership. `cond` orients its two laws one way only and a `def`'s application cannot be a
+# citation argument, so `Card(Seq Int, Kids(t, q), n)` takes `n` as a bound variable the relation
+# supplies.
+
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::seq::Nth_zero_guarded;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+
+def Label(t, q, lv, g, y) = [q, lv, g, y] in t
+
+def Level(t, q, lv) = some g in Z: some y in Z: Label(t, q, lv, g, y)
+
+def Domain(t) = {q in Z: some lv in Z: Level(t, q, lv)}
+
+def Kids(t, q) = {p in Z: p in Domain(t) && (p = 2*q || p = 2*q + 1)}
+
+def Shift(t, k) = {u in Seq Int: some q in Z: some lv in Z: some g in Z: some y in Z:
+                    Label(t, q, lv, g, y) &&
+                    nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                    nth(u, 2) = g && nth(u, 3) = y}
+
+def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
+                           (!(nth(u, 1) = 0) && nth(u, 2) = 2)}
+
+def Arity_of(q, g, n) = [q, g, n] in Arity
+
+# The root is present at address 1 and level 1; every other address has its parent; one label per
+# address; a leaf carries no payload; the level is the address's level; a child's level doubles its
+# parent's; a node's address set holds as many kids as its tag says; and the address set is finite.
+def Ok(t) =
+  1 in Domain(t) && Level(t, 1, 1) &&
+  (all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1) &&
+  (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+     Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z) &&
+  (all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv) &&
+  (all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+     Label(t, q, lv, g, y) && g = 0 => y = 0) &&
+  (all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+     all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+       (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) &&
+  (all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+     Label(t, q, lv, g, y) =>
+       some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)) &&
+  (some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n))
+
+def Tree = {t in power_set(Seq Int): Ok(t)}
+
+def Tree_leaf = {u in Seq Int: nth(u, 0) = 1 && nth(u, 1) = 1 &&
+                               nth(u, 2) = 0 && nth(u, 3) = 0}
+
+def Tree_node(l, x, r) = {u in Seq Int:
+  (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = x) ||
+  u in Shift(l, 1) || u in Shift(r, 2)}
+
+def Tree_rank(t, n : Int) = some xs in Seq Int: Card_of(Domain(t), xs, n)
+
+# A record at `q` with level `lv` puts `q` in the tree's address set.
+lemma Domain_in(t, q, lv, g, y):
+  given 1: Label(t, q, lv, g, y)
+  prove: q in Domain(t)
+  proof:
+    2. y in Z by z_in
+    3. some y in Z: [q, lv, g, y] in t by some_intro(2, 1) [y]
+    4. g in Z by z_in
+    5. some g in Z: some y in Z: [q, lv, g, y] in t by some_intro(4, 3) [g]
+    6. Level(t, q, lv) by hypothesis(5)
+    7. lv in Z by z_in
+    8. some lv in Z: Level(t, q, lv) by some_intro(7, 6) [lv]
+    9. q in Z by z_in
+    10. q in Domain(t) by comprehend_in(9, 8)
+
+# A leaf's record reads back to the three fields it is written with: the condition names them by
+# `nth`, so the spine `[q, lv, g, y]` reduces each equation to a field.
+lemma Leaf_read(q, lv, g, y):
+  given 1: Label(Tree_leaf, q, lv, g, y)
+  prove: q = 1
+  proof:
+    2. [q, lv, g, y] in Seq Int && (q = 1 && lv = 1 && g = 0 && y = 0) by comprehend_out(1)
+    3. (q = 1 && lv = 1 && g = 0) && y = 0 by and_elim_r(2)
+    4. q = 1 && lv = 1 && g = 0 by and_elim_l(3)
+    5. q = 1 && lv = 1 by and_elim_l(4)
+    6. q = 1 by and_elim_l(5)
+
+# The address set of the leaf holds the root and nothing else.
+lemma Leaf_domain(q):
+  given 1: q in Domain(Tree_leaf)
+  prove: q = 1
+  proof:
+    2. q in Z && (some lv in Z: Level(Tree_leaf, q, lv)) by comprehend_out(1)
+    3. some lv in Z: Level(Tree_leaf, q, lv) by and_elim_r(2)
+    4. q = 1 by some_elim(3)
+      5. lv in Z && Level(Tree_leaf, q, lv) by witness(3)
+      6. Level(Tree_leaf, q, lv) by and_elim_r(5)
+      7. q = 1 by some_elim(6)
+        8. g in Z && (some y in Z: Label(Tree_leaf, q, lv, g, y)) by witness(6)
+        9. some y in Z: Label(Tree_leaf, q, lv, g, y) by and_elim_r(8)
+        10. q = 1 by some_elim(9)
+          11. y in Z && Label(Tree_leaf, q, lv, g, y) by witness(9)
+          12. Label(Tree_leaf, q, lv, g, y) by and_elim_r(11)
+          13. q = 1 by Leaf_read(12)
+          end
+        end
+      end
+
+# A label moves under a shift: the address gains `k` levels and the level doubles, so the record's
+# membership is carried to the shifted tree without a constructor equality being inverted.
+lemma Shift_in(t, k, q, lv, g, y):
+  given 1: Label(t, q, lv, g, y)
+  prove: Label(Shift(t, k), q + k*lv, 2*lv, g, y)
+  proof:
+    2. q + k*lv in Z by z_in
+    3. 2*lv in Z by z_in
+    4. g in Z by z_in
+    5. y in Z by z_in
+    6. q in Z by z_in
+    7. lv in Z by z_in
+    8. q + k*lv = q + k*lv by eq_refl
+    9. 2*lv = 2*lv by eq_refl
+    10. g = g by eq_refl
+    11. y = y by eq_refl
+    12. Label(t, q, lv, g, y) && q + k*lv = q + k*lv by and_intro(1, 8)
+    13. (Label(t, q, lv, g, y) && q + k*lv = q + k*lv) && 2*lv = 2*lv by and_intro(12, 9)
+    14. ((Label(t, q, lv, g, y) && q + k*lv = q + k*lv) && 2*lv = 2*lv) && g = g by and_intro(13, 10)
+    15. (((Label(t, q, lv, g, y) && q + k*lv = q + k*lv) && 2*lv = 2*lv) && g = g) && y = y by and_intro(14, 11)
+    16. some w in Z: (((Label(t, q, lv, g, w) && q + k*lv = q + k*lv) && 2*lv = 2*lv) && g = g) && y = w by some_intro(5, 15) [y]
+    17. some s in Z: some w in Z: (((Label(t, q, lv, s, w) && q + k*lv = q + k*lv) && 2*lv = 2*lv) && g = s) && y = w by some_intro(4, 16) [g]
+    18. some r in Z: some s in Z: some w in Z: (((Label(t, q, r, s, w) && q + k*lv = q + k*r) && 2*lv = 2*r) && g = s) && y = w by some_intro(7, 17) [lv]
+    19. some p in Z: some r in Z: some s in Z: some w in Z: (((Label(t, p, r, s, w) && q + k*lv = p + k*r) && 2*lv = 2*r) && g = s) && y = w by some_intro(6, 18) [q]
+    20. [q + k*lv, 2*lv, g, y] in Seq Int by z_in
+    21. [q + k*lv, 2*lv, g, y] in Shift(t, k) by comprehend_in(20, 19)
+
+# The root record of a node, written at once.
+lemma Node_root(l, x, r):
+  prove: [1, 1, 1, x] in Tree_node(l, x, r)
+  proof:
+    1. 1 = 1 by eq_refl
+    2. x = x by eq_refl
+    3. 1 = 1 && 1 = 1 by and_intro(1, 1)
+    4. (1 = 1 && 1 = 1) && 1 = 1 by and_intro(3, 1)
+    5. ((1 = 1 && 1 = 1) && 1 = 1) && x = x by and_intro(4, 2)
+    6. (((1 = 1 && 1 = 1) && 1 = 1) && x = x) || [1, 1, 1, x] in Shift(l, 1) by or_intro_l(5)
+    7. ((((1 = 1 && 1 = 1) && 1 = 1) && x = x) || [1, 1, 1, x] in Shift(l, 1)) || [1, 1, 1, x] in Shift(r, 2) by or_intro_l(6)
+    8. [1, 1, 1, x] in Seq Int by z_in
+    9. [1, 1, 1, x] in Tree_node(l, x, r) by comprehend_in(8, 7)
+
+# A label of the left subtree is a label of the node, a level down.
+lemma Node_left(l, x, r, q, lv, g, y):
+  given 1: Label(l, q, lv, g, y)
+  prove: [q + lv, 2*lv, g, y] in Tree_node(l, x, r)
+  proof:
+    2. Label(Shift(l, 1), q + 1*lv, 2*lv, g, y) by Shift_in(t = l, k = 1, 1)
+    3. q + lv = q + 1*lv by arith
+    4. [q + lv, 2*lv, g, y] in Shift(l, 1) by eq_subst(3, 2)
+    5. (q + lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + lv, 2*lv, g, y] in Shift(l, 1) by or_intro_r(4)
+    6. ((q + lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + lv, 2*lv, g, y] in Shift(l, 1)) || [q + lv, 2*lv, g, y] in Shift(r, 2) by or_intro_l(5)
+    7. [q + lv, 2*lv, g, y] in Seq Int by z_in
+    8. [q + lv, 2*lv, g, y] in Tree_node(l, x, r) by comprehend_in(7, 6)
+
+# A label of the right subtree is a label of the node, a level down and one slot across.
+lemma Node_right(l, x, r, q, lv, g, y):
+  given 1: Label(r, q, lv, g, y)
+  prove: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r)
+  proof:
+    2. Label(Shift(r, 2), q + 2*lv, 2*lv, g, y) by Shift_in(t = r, k = 2, 1)
+    3. ((q + 2*lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + 2*lv, 2*lv, g, y] in Shift(l, 1)) || [q + 2*lv, 2*lv, g, y] in Shift(r, 2) by or_intro_r(2)
+    4. [q + 2*lv, 2*lv, g, y] in Seq Int by z_in
+    5. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) by comprehend_in(4, 3)
+
+# The arity relation's two rows: a leaf tag's kids count zero, and any other tag's count two.
+lemma Arity_zero(q):
+  prove: Arity_of(q, 0, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 = 0 && 0 = 0 by and_intro(1, 1)
+    3. (0 = 0 && 0 = 0) || (!(0 = 0) && 0 = 2) by or_intro_l(2)
+    4. [q, 0, 0] in Seq Int by z_in
+    5. [q, 0, 0] in Arity by comprehend_in(4, 3)
+
+lemma Arity_two(q, g):
+  given 1: !(g = 0)
+  prove: Arity_of(q, g, 2)
+  proof:
+    2. 2 = 2 by eq_refl
+    3. !(g = 0) && 2 = 2 by and_intro(1, 2)
+    4. (g = 0 && 2 = 0) || (!(g = 0) && 2 = 2) by or_intro_r(3)
+    5. [q, g, 2] in Seq Int by z_in
+    6. [q, g, 2] in Arity by comprehend_in(5, 4)
+
+lemma Arity_leaf(q, g):
+  given 1: g = 0
+  prove: Arity_of(q, g, 0)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. g = 0 && 0 = 0 by and_intro(1, 2)
+    4. (g = 0 && 0 = 0) || (!(g = 0) && 0 = 2) by or_intro_l(3)
+    5. [q, g, 0] in Seq Int by z_in
+    6. [q, g, 0] in Arity by comprehend_in(5, 4)
+
+# A leaf has no kid: the address set holds the root, and both kid addresses are the root's own.
+lemma Leaf_kids(q, p):
+  given 1: q = 1
+  given 2: p in Kids(Tree_leaf, q)
+  prove: false
+  proof:
+    3. p in Z && (p in Domain(Tree_leaf) && (p = 2*q || p = 2*q + 1)) by comprehend_out(2)
+    4. p in Domain(Tree_leaf) && (p = 2*q || p = 2*q + 1) by and_elim_r(3)
+    5. p in Domain(Tree_leaf) by and_elim_l(4)
+    6. p = 1 by Leaf_domain(q = p, 5)
+    7. p = 2*q || p = 2*q + 1 by and_elim_r(4)
+    8. false by or_elim(7)
+      9. p = 2*q by suppose(7)
+      10. 1 = 2 by ring(6, 1, 9)
+      11. false by arith(10)
+      end
+      12. p = 2*q + 1 by suppose(7)
+      13. 1 = 3 by ring(6, 1, 12)
+      14. false by arith(13)
+      end
+
+# The leaf's kid count is zero, the arity its tag names.
+lemma Leaf_kids_card(q):
+  given 1: q = 1
+  prove: Card(Seq Int, Kids(Tree_leaf, q), 0)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. all k in Range(0): nth(nil, k) in Kids(Tree_leaf, q) by all_intro
+      4. k in Range(0) by intro
+      5. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(4)
+      6. (0 < k || 0 = k) && k < 0 by and_elim_r(5)
+      7. 0 < k || 0 = k by and_elim_l(6)
+      8. k < 0 by and_elim_r(6)
+      9. false by arith(7, 8)
+      10. nth(nil, k) in Kids(Tree_leaf, q) by ex_falso(9)
+      end
+    11. all p in Kids(Tree_leaf, q): some k in Range(0): nth(nil, k) = p by all_intro
+      12. p in Kids(Tree_leaf, q) by intro
+      13. false by Leaf_kids(q = q, p = p, 1, 12)
+      14. some k in Range(0): nth(nil, k) = p by ex_falso(13)
+      end
+    15. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      16. k in Range(0) by intro
+      17. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+        18. j in Range(0) by intro
+        19. nth(nil, k) = nth(nil, j) => k = j by imply_intro
+          20. nth(nil, k) = nth(nil, j) by suppose
+          21. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(16)
+          22. (0 < k || 0 = k) && k < 0 by and_elim_r(21)
+          23. 0 < k || 0 = k by and_elim_l(22)
+          24. k < 0 by and_elim_r(22)
+          25. false by arith(23, 24)
+          26. k = j by ex_falso(25)
+          end
+        end
+      end
+    27. 0 = 0 && (all k in Range(0): nth(nil, k) in Kids(Tree_leaf, q)) by and_intro(2, 3)
+    28. (0 = 0 && (all k in Range(0): nth(nil, k) in Kids(Tree_leaf, q))) && (all p in Kids(Tree_leaf, q): some k in Range(0): nth(nil, k) = p) by and_intro(27, 11)
+    29. ((0 = 0 && (all k in Range(0): nth(nil, k) in Kids(Tree_leaf, q))) && (all p in Kids(Tree_leaf, q): some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(28, 15)
+    30. nil in Seq Int by z_in
+    31. some xs in Seq Int: Card_of(Kids(Tree_leaf, q), xs, 0) by some_intro(30, 29) [nil]
+
+# The leaf's own record, written at once.
+lemma Leaf_root:
+  prove: [1, 1, 0, 0] in Tree_leaf
+  proof:
+    1. 1 = 1 by eq_refl
+    2. 0 = 0 by eq_refl
+    3. 1 = 1 && 1 = 1 by and_intro(1, 1)
+    4. (1 = 1 && 1 = 1) && 0 = 0 by and_intro(3, 2)
+    5. ((1 = 1 && 1 = 1) && 0 = 0) && 0 = 0 by and_intro(4, 2)
+    6. [1, 1, 0, 0] in Seq Int by z_in
+    7. [1, 1, 0, 0] in Tree_leaf by comprehend_in(6, 5)
+
+lemma Leaf_fields(q, lv, g, y):
+  given 1: Label(Tree_leaf, q, lv, g, y)
+  prove: q = 1 && lv = 1 && g = 0 && y = 0
+  proof:
+    2. [q, lv, g, y] in Seq Int && (q = 1 && lv = 1 && g = 0 && y = 0) by comprehend_out(1)
+    3. q = 1 && lv = 1 && g = 0 && y = 0 by and_elim_r(2)
+
+lemma Leaf_level_fields(q, lv):
+  given 1: Level(Tree_leaf, q, lv)
+  prove: q = 1 && lv = 1
+  proof:
+    2. q = 1 && lv = 1 by some_elim(1)
+      3. g in Z && (some y in Z: Label(Tree_leaf, q, lv, g, y)) by witness(1)
+      4. some y in Z: Label(Tree_leaf, q, lv, g, y) by and_elim_r(3)
+      5. q = 1 && lv = 1 by some_elim(4)
+        6. y in Z && Label(Tree_leaf, q, lv, g, y) by witness(4)
+        7. Label(Tree_leaf, q, lv, g, y) by and_elim_r(6)
+        8. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(7)
+        9. (q = 1 && lv = 1) && g = 0 by and_elim_l(8)
+        10. q = 1 && lv = 1 by and_elim_l(9)
+        end
+      end
+
+lemma Leaf_root_domain:
+  prove: 1 in Domain(Tree_leaf)
+  proof:
+    1. [1, 1, 0, 0] in Tree_leaf by Leaf_root()
+    2. Label(Tree_leaf, 1, 1, 0, 0) by hypothesis(1)
+    3. 1 in Domain(Tree_leaf) by Domain_in(t = Tree_leaf, q = 1, lv = 1, g = 0, y = 0, 2)
+
+lemma Leaf_level:
+  prove: Level(Tree_leaf, 1, 1)
+  proof:
+    1. [1, 1, 0, 0] in Tree_leaf by Leaf_root()
+    2. 0 in Z by z_in
+    3. some y in Z: Label(Tree_leaf, 1, 1, 0, y) by some_intro(2, 1) [0]
+    4. some g in Z: some y in Z: Label(Tree_leaf, 1, 1, g, y) by some_intro(2, 3) [0]
+
+lemma Leaf_parents:
+  prove: all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1
+  proof:
+    1. all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1 by all_intro
+      2. q in Domain(Tree_leaf) by intro
+      3. 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1 by imply_intro
+        4. 1 < q by suppose
+        5. q = 1 by Leaf_domain(2)
+        6. false by arith(4, 5)
+        7. some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1 by ex_falso(6)
+        end
+      end
+
+lemma Leaf_unique:
+  prove: all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+    Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z
+  proof:
+    1. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+      2. q in Z by intro
+      3. all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+          6. g in Z by intro
+          7. all h in Z: all y in Z: all z in Z:
+               Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+            8. h in Z by intro
+            9. all y in Z: all z in Z:
+                 Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+              10. y in Z by intro
+              11. all z in Z:
+                    Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by all_intro
+                12. z in Z by intro
+                13. Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by imply_intro
+                  14. Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) by suppose
+                  15. Label(Tree_leaf, q, lv, g, y) by and_elim_l(14)
+                  16. Label(Tree_leaf, q, lv, h, z) by and_elim_r(14)
+                  17. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(15)
+                  18. q = 1 && lv = 1 && h = 0 && z = 0 by Leaf_fields(g = h, y = z, 16)
+                  19. (q = 1 && lv = 1) && g = 0 by and_elim_l(17)
+                  20. g = 0 by and_elim_r(19)
+                  21. (q = 1 && lv = 1) && h = 0 by and_elim_l(18)
+                  22. h = 0 by and_elim_r(21)
+                  23. ((q = 1 && lv = 1) && g = 0) && y = 0 by hypothesis(17)
+                  24. y = 0 by and_elim_r(23)
+                  25. ((q = 1 && lv = 1) && h = 0) && z = 0 by hypothesis(18)
+                  26. z = 0 by and_elim_r(25)
+                  27. g = h by ring(20, 22)
+                  28. y = z by ring(24, 26)
+                  29. g = h && y = z by and_intro(27, 28)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Leaf_level_range:
+  prove: all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv
+  proof:
+    1. all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv by all_intro
+      2. q in Domain(Tree_leaf) by intro
+      3. all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv by all_intro
+        4. lv in Z by intro
+        5. Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv by imply_intro
+          6. Level(Tree_leaf, q, lv) by suppose
+          7. q = 1 && lv = 1 by Leaf_level_fields(6)
+          8. q = 1 by and_elim_l(7)
+          9. lv = 1 by and_elim_r(7)
+          10. lv < q + 1 by ring(8, 9)
+          11. q < 2*lv by ring(8, 9)
+          12. lv < q + 1 && q < 2*lv by and_intro(10, 11)
+          end
+        end
+      end
+
+lemma Leaf_payload:
+  prove: all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+    Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0
+  proof:
+    1. all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by all_intro
+      2. q in Domain(Tree_leaf) by intro
+      3. all lv in Z: all g in Z: all y in Z: Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all y in Z: Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by all_intro
+          6. g in Z by intro
+          7. all y in Z: Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by all_intro
+            8. y in Z by intro
+            9. Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by imply_intro
+              10. Label(Tree_leaf, q, lv, g, y) && g = 0 by suppose
+              11. Label(Tree_leaf, q, lv, g, y) by and_elim_l(10)
+              12. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(11)
+              13. (q = 1 && lv = 1) && g = 0 by and_elim_l(12)
+              14. ((q = 1 && lv = 1) && g = 0) && y = 0 by hypothesis(12)
+              15. y = 0 by and_elim_r(14)
+              end
+            end
+          end
+        end
+      end
+
+lemma Leaf_consistent:
+  prove: all p in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, p, lv) =>
+    all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+      (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+  proof:
+    1. all p in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, p, lv) =>
+         all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+      2. p in Domain(Tree_leaf) by intro
+      3. all lv in Z: Level(Tree_leaf, p, lv) =>
+           all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+        4. lv in Z by intro
+        5. Level(Tree_leaf, p, lv) =>
+             all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+          6. Level(Tree_leaf, p, lv) by suppose
+          7. all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+            8. q in Domain(Tree_leaf) by intro
+            9. all lv2 in Z: Level(Tree_leaf, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+              10. lv2 in Z by intro
+              11. Level(Tree_leaf, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                12. Level(Tree_leaf, q, lv2) by suppose
+                13. (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                  14. q = 2*p || q = 2*p + 1 by suppose
+                  15. p = 1 && lv = 1 by Leaf_level_fields(q = p, 6)
+                  16. q = 1 && lv2 = 1 by Leaf_level_fields(q = q, lv = lv2, 12)
+                  17. p = 1 by and_elim_l(15)
+                  18. q = 1 by and_elim_l(16)
+                  19. lv2 = 2*lv by or_elim(14)
+                    20. q = 2*p by suppose(14)
+                    21. 1 = 2 by ring(18, 17, 20)
+                    22. false by arith(21)
+                    23. lv2 = 2*lv by ex_falso(22)
+                    end
+                    24. q = 2*p + 1 by suppose(14)
+                    25. 1 = 3 by ring(18, 17, 24)
+                    26. false by arith(25)
+                    27. lv2 = 2*lv by ex_falso(26)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Leaf_arity:
+  prove: all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+    Label(Tree_leaf, q, lv, g, y) =>
+      some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n)
+  proof:
+    1. all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_leaf, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by all_intro
+      2. q in Domain(Tree_leaf) by intro
+      3. all lv in Z: all g in Z: all y in Z:
+           Label(Tree_leaf, q, lv, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by all_intro
+        4. lv in Z by intro
+        5. all g in Z: all y in Z:
+             Label(Tree_leaf, q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by all_intro
+          6. g in Z by intro
+          7. all y in Z:
+               Label(Tree_leaf, q, lv, g, y) =>
+                 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by all_intro
+            8. y in Z by intro
+            9. Label(Tree_leaf, q, lv, g, y) =>
+                 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by imply_intro
+              10. Label(Tree_leaf, q, lv, g, y) by suppose
+              11. q = 1 && lv = 1 && g = 0 && y = 0 by Leaf_fields(10)
+              12. (q = 1 && lv = 1) && g = 0 by and_elim_l(11)
+              13. q = 1 && lv = 1 by and_elim_l(12)
+              14. q = 1 by and_elim_l(13)
+              15. g = 0 by and_elim_r(12)
+              16. Arity_of(q, g, 0) by Arity_leaf(g = g, 15)
+              17. Card(Seq Int, Kids(Tree_leaf, q), 0) by Leaf_kids_card(q = q, 14)
+              18. Arity_of(q, g, 0) && Card(Seq Int, Kids(Tree_leaf, q), 0) by and_intro(16, 17)
+              19. 0 in Z by z_in
+              20. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by some_intro(19, 18) [0]
+              end
+            end
+          end
+        end
+      end
+
+# Two equal addresses are both in the tree's address set: the readback a proved address needs when
+# the term in hand is not the record's field itself.
+lemma Domain_swap(t, u, v):
+  given 1: u = v
+  given 2: v in Domain(t)
+  prove: u in Domain(t)
+  proof:
+    3. u in Domain(t) by eq_subst(1, 2)
+
+# The leaf's address set is finite: `[1]` enumerates it, and the address is the root.
+lemma Leaf_card_of:
+  prove: Card_of(Domain(Tree_leaf), [1], 1)
+  proof:
+    1. 1 + 0 = 1 by ring
+    2. all k in Range(1): nth([1], k) in Domain(Tree_leaf) by all_intro
+      3. k in Range(1) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 1 by and_elim_r(5)
+      8. 0 = k by arith(6, 7)
+      9. nth([1], k) = 1 by Nth_zero_guarded(t = 1, xs = nil, k = k, 8)
+      10. 1 in Domain(Tree_leaf) by Leaf_root_domain()
+      11. nth([1], k) in Domain(Tree_leaf) by Domain_swap(t = Tree_leaf, u = nth([1], k), v = 1, 9, 10)
+      end
+    12. all x in Domain(Tree_leaf): some k in Range(1): nth([1], k) = x by all_intro
+      13. x in Domain(Tree_leaf) by intro
+      14. x = 1 by Leaf_domain(q = x, 13)
+      15. 0 = 0 by eq_refl
+      16. 0 < 0 || 0 = 0 by or_intro_r(15)
+      17. 0 < 1 by arith(15)
+      18. 0 in Range(1) by Range_in(s = 0, b = 1, 16, 17)
+      19. nth([1], 0) = x by ring(14)
+      20. some k in Range(1): nth([1], k) = x by some_intro(18, 19) [0]
+      end
+    21. all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
+      22. k in Range(1) by intro
+      23. all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
+        24. j in Range(1) by intro
+        25. nth([1], k) = nth([1], j) => k = j by imply_intro
+          26. nth([1], k) = nth([1], j) by suppose
+          27. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(22)
+          28. (0 < k || 0 = k) && k < 1 by and_elim_r(27)
+          29. 0 < k || 0 = k by and_elim_l(28)
+          30. k < 1 by and_elim_r(28)
+          31. k = 0 by arith(29, 30)
+          32. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(24)
+          33. (0 < j || 0 = j) && j < 1 by and_elim_r(32)
+          34. 0 < j || 0 = j by and_elim_l(33)
+          35. j < 1 by and_elim_r(33)
+          36. j = 0 by arith(34, 35)
+          37. k = j by ring(31, 36)
+          end
+        end
+      end
+    38. 1 + 0 = 1 && (all k in Range(1): nth([1], k) in Domain(Tree_leaf)) by and_intro(1, 2)
+    39. (1 + 0 = 1 && (all k in Range(1): nth([1], k) in Domain(Tree_leaf))) && (all x in Domain(Tree_leaf): some k in Range(1): nth([1], k) = x) by and_intro(38, 12)
+    40. ((1 + 0 = 1 && (all k in Range(1): nth([1], k) in Domain(Tree_leaf))) && (all x in Domain(Tree_leaf): some k in Range(1): nth([1], k) = x)) && (all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j) by and_intro(39, 21)
+
+lemma Leaf_finite:
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n)
+  proof:
+    1. Card_of(Domain(Tree_leaf), [1], 1) by Leaf_card_of()
+    2. [1] in Seq Int by z_in
+    3. some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, 1) by some_intro(2, 1) [[1]]
+    4. 1 in Z by z_in
+    5. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n) by some_intro(4, 3) [1]
+
+lemma Leaf_rank:
+  prove: Tree_rank(Tree_leaf, 1)
+  proof:
+    1. Card_of(Domain(Tree_leaf), [1], 1) by Leaf_card_of()
+    2. [1] in Seq Int by z_in
+    3. Tree_rank(Tree_leaf, 1) by some_intro(2, 1) [[1]]
+
+# The leaf is well formed: its nine conjuncts, each proved above.
+lemma Leaf_ok:
+  prove: Ok(Tree_leaf)
+  proof:
+    1. 1 in Domain(Tree_leaf) by Leaf_root_domain()
+    2. Level(Tree_leaf, 1, 1) by Leaf_level()
+    3. all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1 by Leaf_parents()
+    4. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z by Leaf_unique()
+    5. all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv by Leaf_level_range()
+    6. all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0 by Leaf_payload()
+    7. all p in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, p, lv) =>
+         all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Leaf_consistent()
+    8. all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_leaf, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n) by Leaf_arity()
+    9. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n) by Leaf_finite()
+    10. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) by and_intro(1, 2)
+    11. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) by and_intro(10, 3)
+    12. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z) by and_intro(11, 4)
+    13. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv) by and_intro(12, 5)
+    14. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+             Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0) by and_intro(13, 6)
+    15. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+             Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0) &&
+          (all p in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, p, lv) =>
+             all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) by and_intro(14, 7)
+    16. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) &&
+          (all q in Domain(Tree_leaf): 1 < q => some p in Domain(Tree_leaf): q = 2*p || q = 2*p + 1) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_leaf, q, lv, g, y) && Label(Tree_leaf, q, lv, h, z) => g = h && y = z) &&
+          (all q in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, q, lv) => lv < q + 1 && q < 2*lv) &&
+          (all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+             Label(Tree_leaf, q, lv, g, y) && g = 0 => y = 0) &&
+          (all p in Domain(Tree_leaf): all lv in Z: Level(Tree_leaf, p, lv) =>
+             all q in Domain(Tree_leaf): all lv2 in Z: Level(Tree_leaf, q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) &&
+          (all q in Domain(Tree_leaf): all lv in Z: all g in Z: all y in Z:
+             Label(Tree_leaf, q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_leaf, q), n)) by and_intro(15, 8)
+    17. Ok(Tree_leaf) by and_intro(16, 9)
+
+# `Tree_leaf` is a member of the code set: its subset of `Seq Int` and its well-formedness.
+lemma Tree_leaf_pow:
+  prove: Tree_leaf in power_set(Seq Int)
+  proof:
+    1. all u in Tree_leaf: u in Seq Int by all_intro
+      2. u in Tree_leaf by intro
+      3. u in Seq Int && (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 && nth(u, 3) = 0) by comprehend_out(2)
+      4. u in Seq Int by and_elim_l(3)
+      end
+    5. Tree_leaf in power_set(Seq Int) by power_set_in(1)
+
+lemma Tree_leaf_mem:
+  prove: Tree_leaf in Tree
+  proof:
+    1. Tree_leaf in power_set(Seq Int) by Tree_leaf_pow()
+    2. Ok(Tree_leaf) by Leaf_ok()
+    3. Tree_leaf in Tree by comprehend_in(1, 2)
+
+# The leaf and a node are apart: both hold a record at address 1, and the tags differ.
+lemma Leaf_node_apart(l, x, r):
+  given 1: Tree_leaf = Tree_node(l, x, r)
+  prove: false
+  proof:
+    2. [1, 1, 1, x] in Tree_node(l, x, r) by Node_root()
+    3. [1, 1, 1, x] in Tree_leaf by eq_subst(1, 2)
+    4. Label(Tree_leaf, 1, 1, 1, x) by hypothesis(3)
+    5. 1 = 1 && 1 = 1 && 1 = 0 && x = 0 by Leaf_fields(q = 1, lv = 1, g = 1, y = x, 4)
+    6. (1 = 1 && 1 = 1) && 1 = 0 by and_elim_l(5)
+    7. 1 = 0 by and_elim_r(6)
+    8. false by arith(7)
