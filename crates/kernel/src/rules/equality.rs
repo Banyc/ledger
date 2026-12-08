@@ -13,11 +13,9 @@ pub fn eq_refl(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     }
 }
 
-/// `a = b` and any statement `F` yield `F` with the equal term replaced: every `a` by `b` or every
-/// `b` by `a`, in either direction, and one occurrence of it where the rest already agree. The
-/// substitution is read on either side of the step — applied to the fact and compared with the step,
-/// or to the step and compared with the fact — in the normal form the gate gives every statement, so
-/// a rewrite the reducer closed on one side and left stuck on the other is that rewrite too.
+/// `a = b` and any statement `F` yield `F` with the equal term replaced — every `a` by `b` or `b`
+/// by `a` — the substitution read on the fact or on the step and compared in the normal form
+/// every statement gets, so a rewrite the reducer closed on one side is that rewrite too.
 pub fn eq_subst(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let equality = facts.reference(0)?;
     let subject = facts.reference(1)?;
