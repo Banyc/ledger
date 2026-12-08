@@ -1,0 +1,10 @@
+# `filter_out` reads its premise as an index of a filter: a read of another sequence is no entry of
+# the filter, so the law concludes nothing about the entry it names.
+
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
+
+lemma A_read_of_another_sequence(A : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int), t : Set Int):
+  given 1: some k in Range(length(ys)): nth(ys, k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in A
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && t in A by filter_out(1)

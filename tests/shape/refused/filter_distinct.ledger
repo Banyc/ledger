@@ -1,0 +1,10 @@
+# `filter_distinct` reads the distinctness of the sequence the filter reads: a distinctness of
+# another sequence is no premise for this filter, which reads the entries of its own.
+
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
+
+lemma Another_sequence_reads_its_own_entries(A : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
+  prove: all k in Range(length(filter(ys, y, y in A))): all j in Range(length(filter(ys, y, y in A))): nth(filter(ys, y, y in A), k) = nth(filter(ys, y, y in A), j) => k = j
+  proof:
+    2. all k in Range(length(filter(ys, y, y in A))): all j in Range(length(filter(ys, y, y in A))): nth(filter(ys, y, y in A), k) = nth(filter(ys, y, y in A), j) => k = j by filter_distinct(1)

@@ -1,0 +1,11 @@
+# `filter_in` reads the formula the filter keeps its entries by: a premise whose acceptance conjunct
+# names another formula says nothing about this filter, so the entry would sit in a sequence its
+# formula never kept it for.
+
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
+
+lemma Another_formula_keeps_no_entry(A : Set (Set Int), B : Set (Set Int), xs : Seq (Set Int), t : Set Int):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in B
+  prove: some k in Range(length(filter(xs, y, y in A))): nth(filter(xs, y, y in A), k) = t
+  proof:
+    2. some k in Range(length(filter(xs, y, y in A))): nth(filter(xs, y, y in A), k) = t by filter_in(1)

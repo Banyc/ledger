@@ -527,3 +527,24 @@ lemma A_pair_is_in_the_product_of_the_number_sets(p : Int * Rat):
   prove: p in pair_set(Z, Rat)
   proof:
     1. p in pair_set(Z, Rat) by z_in
+
+# The filter former: the entries of a sequence a formula accepts, in the sequence's own order. The
+# two membership laws are one biconditional at the former, so a caller reads either direction, and the
+# third carries the distinctness of the sequence to its filter.
+lemma An_accepted_entry_is_an_entry_of_the_filter(xs : Seq Int, t : Int):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && 0 < t
+  prove: some k in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = t
+  proof:
+    2. some k in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = t by filter_in(1)
+
+lemma An_entry_of_the_filter_is_accepted(xs : Seq Int, t : Int):
+  given 1: some k in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && 0 < t
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && 0 < t by filter_out(1)
+
+lemma A_filter_of_a_distinct_sequence_is_distinct(xs : Seq Int):
+  given 1: all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
+  prove: all k in Range(length(filter(xs, y, 0 < y))): all j in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = nth(filter(xs, y, 0 < y), j) => k = j
+  proof:
+    2. all k in Range(length(filter(xs, y, 0 < y))): all j in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = nth(filter(xs, y, 0 < y), j) => k = j by filter_distinct(1)
