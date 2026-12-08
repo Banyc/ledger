@@ -89,8 +89,10 @@ changes no later line's index.
 One fact, one sort per proof. A lemma has one declaration, at the sort its elaboration resolved: `+`
 and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)` and
 `Product_pos(a : Int, b : Int)` settle on the same statement about `Z` and `certify` writes
-`(a : ℤ)` for both. A citation binds what the callee declares: each value parameter's sort is
-unified with the sort the substituted argument elaborates to, and a pair that does not unify is
+`(a : ℤ)` for both. A citation binds what the callee declares: every value argument's sort is
+unified with the sort of the parameter it fills before any of them is written, so an argument whose
+elaboration left its element sort open — `{}` at a `Set (Set T)` parameter — is written at the sort
+another argument names rather than at a type parameter of its own; a pair that does not unify is
 refused with the parameter and both sorts named. A narrower number needs no binding of its own, but
 every relation the argument fills, in the step and in every premise it lands in, must be at the
 declared sort, since `certify` reads the argument as the coercion to that sort — `Int` at a `Rat`
