@@ -607,7 +607,7 @@ step carries is the guard that proof is applied under.
 
 | rule | the fact its step is |
 | --- | --- |
-| `nth_cons_succ` | `List.getElem_cons_succ`, after `Ledger.nth_ofNat_eq_get` reads the index's `Nat` |
+| `nth_cons_succ` | `Ledger.nth`'s `cons` successor equation, definitional, after `Ledger.ofNat_toNat` reads the index's `Nat` |
 | `nth_append_left` | `List.getElem_append_left` at an index inside the first sequence |
 | `nth_append_right` | `List.getElem_append_right'` at the first length plus an index of the second |
 | `append_length` | `List.length_append` under `Ledger.length_eq` |
@@ -615,7 +615,7 @@ step carries is the guard that proof is applied under.
 | `repeat_length`, `repeat_nth` | `List.length_replicate` and `List.getElem_replicate` |
 | `product_repeat_succ` | `List.prod`'s `cons` step |
 | `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
-| `powSeq_length`, `powSeq_nth` | `List.length_ofFn` and `List.getElem_ofFn` |
+| `powers_length`, `powers_nth` | `List.length_ofFn` and `List.getElem_ofFn` |
 
 `nth_cons_zero` cites none, because its step is the guard's direction and `rfl`.
 
@@ -625,6 +625,7 @@ theorem's own type and the audit counts it as `imported`, never as an axiom. `st
 proves every statement it states, and declares no `axiom`. `Perm_sign` is a `def` over `Perm` — the
 ledger definition `std/seq/perm.ledger` writes over `Count` — `Map` and `product`, and
 `FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.3).
+
 #### Cardinality
 
 Cardinality is a definition, not a primitive: `std/set/cardinality.ledger` writes `Card_of(A, xs, n)`
