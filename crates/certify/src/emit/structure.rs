@@ -53,6 +53,22 @@ enum Elaborated {
     Predicate(Vec<Option<Sort>>),
 }
 
+impl Elaborated {
+    /// This citation's copy of a parameter the callee's declaration left open: one fresh variable per
+    /// sort the signature left free, and a sort the declaration fixed as it stands.
+    fn instantiate(&self, sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>) -> Elaborated {
+        match self {
+            Elaborated::Value(sort) => Elaborated::Value(remint(sorts, minted, sort)),
+            Elaborated::Predicate(slots) => Elaborated::Predicate(
+                slots
+                    .iter()
+                    .map(|slot| slot.as_ref().map(|sort| remint(sorts, minted, sort)))
+                    .collect(),
+            ),
+        }
+    }
+}
+
 impl Signatures {
     /// What the declaration fixed about each of its parameters: the scope it bound them in and the
     /// sorts its translation collected.
@@ -285,12 +301,13 @@ fn lemma_text_of(
             }
         }
     }
-    let types: Vec<String> = ctx
-        .collected_types()
+    let inhabited = ctx.collected_inhabited().clone();
+    let declared: BTreeSet<u32> = ctx.collected_types().union(&inhabited).copied().collect();
+    let types: Vec<String> = declared
         .iter()
         .map(|index| format!("{{α{index} : Type}}"))
         .chain(
-            ctx.collected_inhabited()
+            inhabited
                 .iter()
                 .map(|index| format!("[Inhabited α{index}]")),
         )
@@ -593,8 +610,8 @@ impl Walk<'_> {
         line(out, depth, &marker(&self.ledger, number, step));
     }
 
-    /// The cited theorem with its value and predicate parameters applied in the declaration's
-    /// binder order, then the cited premises in the cited order.
+    /// The cited theorem with its parameters in the declaration's binder order, then the premises.
+    /// A sort the callee left free is this citation's, so two citations at two sorts are two.
     fn cite(
         &mut self,
         number: u32,
@@ -622,25 +639,30 @@ impl Walk<'_> {
                 ));
             }
         }
-        let mut parts = Vec::new();
+        let mut minted = BTreeMap::new();
+        let mut instantiated: Vec<(String, Elaborated)> = Vec::new();
         for param in &params {
-            let Some(argument) = arguments
-                .iter()
-                .find(|argument| argument.param == *param.name())
-            else {
+            let name = param.name().to_owned();
+            instantiated.push((
+                name.clone(),
+                self.elaborated(lemma, &name)?
+                    .instantiate(self.sorts, &mut minted),
+            ));
+        }
+        let mut parts = Vec::new();
+        for (name, elaborated) in &instantiated {
+            let Some(argument) = arguments.iter().find(|argument| argument.param == *name) else {
                 continue;
             };
-            if let Elaborated::Value(wanted) = self.elaborated(lemma, param.name())? {
+            if let Elaborated::Value(wanted) = elaborated {
                 let value = self.env.normalize_term(&value_term(&argument.value)?)?;
-                self.positioned(number, &wanted, &value)?;
+                self.positioned(number, wanted, &value)?;
             }
         }
-        for param in &params {
-            let name = param.name();
-            let elaborated = self.elaborated(lemma, name)?;
+        for (name, elaborated) in &instantiated {
             let text = match arguments.iter().find(|argument| argument.param == *name) {
-                Some(argument) => self.argument(number, name, &elaborated, &argument.value)?,
-                None => self.absent(number, name, &elaborated)?,
+                Some(argument) => self.argument(number, name, elaborated, &argument.value)?,
+                None => self.absent(number, name, elaborated)?,
             };
             parts.push(format!("{name} := {text}"));
         }

@@ -1021,3 +1021,71 @@ fn an_opaque_from_clause_is_refused_when_the_root_has_not_built_it() {
         "{refusals:?}"
     );
 }
+
+#[test]
+fn a_sort_the_callee_left_free_is_one_instantiation_per_citation() {
+    let scratch = Scratch::new("free-parameter");
+    let file = scratch.write(
+        "free.ledger",
+        concat!(
+            "lemma Transitive(a, b, c):\n",
+            "  given 1: a = b\n",
+            "  given 2: b = c\n",
+            "  prove: a = c\n",
+            "  proof:\n",
+            "    3. a = c by eq_subst(2, 1)\n",
+            "\n",
+            "lemma Numbers(a : Int, b : Int, c : Int):\n",
+            "  given 1: a = b\n",
+            "  given 2: b = c\n",
+            "  prove: a = c\n",
+            "  proof:\n",
+            "    3. a = c by Transitive(a = a, b = b, c = c, 1, 2)\n",
+            "\n",
+            "lemma Sets(A : Set (Set Int), C : Set (Set Int)):\n",
+            "  given 1: A = {}\n",
+            "  given 2: {} = C\n",
+            "  prove: A = C\n",
+            "  proof:\n",
+            "    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    // `Transitive` declares no sort, so each citation is its own instantiation: the set one reads a
+    // sort the integer one did not, and a file that cites at two sorts emits both.
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("free.lean"));
+    for theorem in ["theorem Numbers", "theorem Sets"] {
+        assert!(text.contains(theorem), "{theorem} is missing: {text}");
+    }
+}
+
+#[test]
+fn a_nth_at_an_open_element_sort_declares_the_type_it_asks_inhabited_of() {
+    let scratch = Scratch::new("nth-open-sort");
+    let file = scratch.write(
+        "open.ledger",
+        concat!(
+            "lemma Reads(xs, k : Int):\n",
+            "  prove: nth(xs, k) = nth(xs, k)\n",
+            "  proof:\n",
+            "    1. nth(xs, k) = nth(xs, k) by eq_refl\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("open.lean"));
+    let declaration = text
+        .lines()
+        .find(|line| line.starts_with("theorem Reads"))
+        .expect("the theorem");
+    // `nth` asks `Inhabited` of the element sort, and a sort the statement leaves open is a type
+    // parameter: an `Inhabited` of a type the declaration does not bind is an unbound name.
+    for asked in declaration.split("[Inhabited ").skip(1) {
+        let name = asked.split(']').next().expect("an instance's type");
+        assert!(
+            declaration.contains(&format!("{{{name} : Type}}")),
+            "{name} is asked to be inhabited and never bound: {declaration}"
+        );
+    }
+}
