@@ -1,9 +1,9 @@
 # Datatypes as code sets: one elaboration, no new rule
 
-This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 87
-`check`ed declarations, `Record_inj` proved, and the generated families blocked on spine reading and
-the sort-generic count (`Measured: the spine rule`). `Decl::Data`, the kernel expansion and the emit
-are the shape below.
+This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 92
+`check`ed declarations, `Record_inj` and `Spine_read` proved, and the generated families blocked on
+four laws that stop at the level's tiling (`Measured: the level's tiling`). `Decl::Data`, the kernel
+expansion and the emit are the shape below.
 
 `docs/plan/structural.md` gives a file a carrier and imported laws, so a group's first-order
 consequences are statable. It does not give it a datatype: a `symbol` is trusted and never unfolded,
@@ -252,7 +252,7 @@ Three further defects, found by the same run:
 
 ## Measured: the relational label
 
-`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 87 declarations,
+`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 92 declarations,
 `check`ed and certified under the pin, installed by `crates/cli/tests/data.rs` as `std/tree.ledger`
 beside a copy of `std` with a `mod tree;` line in the root. A record is four `Int`s
 `[address, level, tag, payload]` and a label is the membership `[q, lv, g, y] in t`, read by
@@ -278,11 +278,7 @@ Four defects the sketch carried, and one re-encoding:
 
 Proved there: a record's four fields read back, both halves of each constructor, the arity relation's
 two rows, every `Ok` conjunct of the leaf, `Tree_leaf in Tree`, the leaf's rank, `Leaf_node_apart`,
-`Node_kids_in` — a child's kid is a kid of the node a level down — and the level canonicity a node's
-blocks rest on: `Ok_root`, `Ok_closure`, `Ok_level_range` and `Ok_levels` name `Ok`'s first, second,
-fourth and sixth conjunct, `Domain_pos` reads an address as positive, `Level_root` reads the root's
-level as one, and `Level_unique` reads two levels at one address as one value. Measured in a scratch
-copy of
+and `Node_kids_in` — a child's kid is a kid of the node a level down. Measured in a scratch copy of
 the fixture: the left child of `Tree_node(Tree_leaf, 0, Tree_leaf)` is at address 2 and a kid of the
 root, address 4 is no kid, a leaf code with payload 5 is no label, and a shifted label's address
 reads back off `Shift`'s own comprehension.
@@ -307,15 +303,58 @@ kernel rule 29 — [`docs/shape.md`](../shape.md) §2.4 — and `certify` emits 
 statement. The fixture's `Record_inj` is `X_inj` at the label sort: `[q, lv, g, y] = [q', lv', g', y']`
 gives `q = q' && (lv = lv' && (g = g' && y = y'))`, four layers of the rule.
 
-The other half of the spine law is missing, and it is not `cons_inj`'s:
+The other half of the spine law is not `cons_inj`'s, and it is written: `Spine_le4`,
+`Spine_le4_nil`, `Spine_le4_step`, `Spine_le4_all` and `Spine_read` in the fixture.
 
 - `length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]` needs
   `nth(xs, i) = a` from `xs = cons(a, ys)`. The reducer keeps `nth` at a variable sequence, and
   `eq_subst` reads `nth(xs, 0) = a` off the proved `nth(cons(a, ys), 0) = a`; a symbolic index is
   still stuck, since `nth(cons(a, ys), i)` reduces nothing. A sequence therefore reads back through
-  `nth` only where it is already a spine or at a literal index.
-- `X_cases` is where that law would be used, and it is blocked before it: the address set needs
-  `set_ext` over the whole node (the parent chain), and the node's rank `1 + m₁ + m₂` needs `Card`
-  over three disjoint address blocks. `Card_append_at` is generic in the element sort, so a node's
-  blocks — address blocks, `Seq Int` — instantiate it, and the fixture's `Rank_append` is that
-  instance; the decomposition itself is unbuilt.
+  `nth` only where it is already a spine or at a literal index, so the law is four literal reads at
+  four lengths and not one read at a variable index.
+- `seq_induction` states it only over a predicate carrying all five lengths: the step at length `k`
+  reads `cons`'s tail at `k - 1`, and `P(xs) = (length(xs) = 4 => …)` states nothing at `k - 1 = 3`.
+  `Spine_le4` is the five-length conjunction, and its step is one implication per length: the
+  length-zero case carries the tail to `nil`, and the four others rewrite the tail by the conjunct
+  one length down.
+- The step's arithmetic is at the length, so it reads the length through a parameter: `arith` reads
+  the terms it is given, and `length(xs)` is a call whose argument is a sequence, so `1 + length(xs)
+  = 1` is not a constraint it decides. `Spine_le4_step` takes `d = length(xs)` and moves every
+  premise across with `eq_subst`, the shape `Rank_append` reads its count at.
+- A five-length conjunction writes the empty sequence as `repeat(0, 0)`: at the base case a bare
+  `nil` beside a `nil` leaves the element sort unsolved, and `repeat`'s entry writes the `Seq Int`.
+
+## Measured: the level's tiling
+
+The four laws left — `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree` and `Tree_rank_c` — now
+stop at one lemma, and it is the same lemma for all four: the level is the depth's power of two,
+`all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d)`, so the
+intervals `[2^d, 2^{d+1})` tile the addresses and one address is in one block at one level.
+
+The fixture lands the level canonicity this rests on, so the gap is exactly the tiling and no longer
+the conjuncts: `Ok_root`, `Ok_closure`, `Ok_level_range` and `Ok_levels` name `Ok`'s first, second,
+fourth and sixth conjunct; `Domain_pos` reads the range conjunct to `0 < q`; `Level_root` reads the
+root's level as one; `Level_unique` reads two levels at one address as one value; and `Level_address`
+and `Level_above` are the two cases that make the last of them. The tiling is what they do not give:
+conjunct 6 hands one step of the parent chain and conjunct 2 hands the parent, but the chain's length
+is not a term, so no step of the kernel composes them.
+
+- `Tree_node(l, x, r) in Tree` stops at the sixth conjunct's cross-block case. A label of
+  `Shift(l, 1)` at level `2*lv` and a label of `Shift(r, 2)` at level `2*lv2` with the same kid
+  relation (`q = 2*p || q = 2*p + 1`) make the node's conjunct read `lv2 = 2*lv`; the child ranges
+  (`lv <= q < 2*lv`) give `lv < lv2 < 2*lv`, which is no contradiction until two levels strictly
+  between one power of two are impossible. The third conjunct, one label per address and level, stops
+  at the same tiling: two blocks can only collide at two levels.
+- `Tree_cases`' leaf case stops at the address set. The root's tag is zero, so
+  `Card(Seq Int, Kids(t, 1), 0)` reads `Kids(t, 1)` empty, and a label at any other address reaches
+  address 1 only by iterating the parent closure.
+- `Tree_cases`' node case and `Tree_inj` also stop at the two halves: `l` and `r` are not fields, so
+  a proof needs `Unshift(t, k)` and `Ok(Unshift(t, k))`, which re-proves the nine conjuncts.
+- `Tree_rank_c` stops at a counted image. A block of a node's address set is the image of a child's
+  address set under `p ↦ p + c`, not a union, and `Card_append_at` sums disjoint unions while
+  `Card_bijection` is stated at `Set (Set Int)`. The image's count — `Card(Seq Int, {x in Z: some p in
+  D: x = p + c}, m)` from `Card(Seq Int, D, m)`, read at `of_fn(length(xs), i, nth(xs, i) + c)` — is
+  a lemma no landed law carries. The root's own block is the singleton `{1}`, which `Card_of` reads.
+- `Tree_induction` stops at both laws it needs: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n)
+  => P(t)` names a node's children only through `Tree_cases` and shrinks the rank only through
+  `Tree_rank_c`.

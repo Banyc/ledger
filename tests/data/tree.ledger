@@ -29,9 +29,10 @@
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
 # rank, that two counted address blocks union to one counted set, that the leaf and a node are apart
 # in both orders, that a node's kid set holds a child's kid a level down, that a well-formed tree
-# writes one label per address and level, that two records are equal only field-wise, and the level
-# canonicity a node's blocks rest on: an address is positive (`Domain_pos`), the root's level is one
-# (`Level_root`), and one address holds one level (`Level_unique`).
+# writes one label per address and level, that two records are equal only field-wise, that a
+# four-field spine reads back off its four indices (`Spine_read`), and the level canonicity a node's
+# blocks rest on: an address is positive (`Domain_pos`), the root's level is one (`Level_root`), and
+# one address holds one level (`Level_unique`).
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -39,35 +40,45 @@
 # it (`Junk_not_ok`, `Junk_refused`), which is the conjunct the earlier refutations of `X_cases`,
 # `X_inj` and `X_induction` measured missing. `Junk` is neither the leaf nor any node.
 #
-# The length conjunct alone does not reach the three laws.
+# The length conjunct alone does not reach the four laws.
 #
 # The single read is one the kernel has: `xs = cons(a, ys)` with the fact `nth(cons(a, ys), 0) = a`,
 # whose elaboration is `a = a`, states `nth(xs, 0) = a`, because `eq_subst` compares the substituted
 # statement with the fact in the normal form the substitution gives. A symbolic index is still stuck
 # (`nth(cons(a, ys), i)` reduces nothing), so `length(xs) = 4 => xs = [nth(xs, 0), …, nth(xs, 3)]` is
-# four literal reads and not one law. `Record_inj` is the other half of the spine law, `cons_inj` read
-# field-wise.
+# four literal reads and not one read at a variable index: `Spine_le4` carries all five lengths,
+# because the step at length `k` reads the tail at `k - 1`, and `Spine_read` is its length-four
+# conjunct. `Record_inj` is the other half of the spine law, `cons_inj` read field-wise.
 #
-# Each of the three laws still stops at a step no rule carries:
-# - `Tree_cases` stops at a member's spine. `u in t` with `length(u) = 4` names `u`'s fields only
-#   through `Label`, which is membership of the literal spine `[q, lv, g, y]`; to move `u`'s own
-#   `nth` fields into that spine needs `Spine_read`: `length(xs) = 4 =>
-#   xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]`. `seq_induction` states it only over a
-#   predicate carrying all five lengths: at `P(xs) = (length(xs) = 4 => …)` the step assumes the
-#   fixpoint's length and the hypothesis is about `cons`'s tail at length three, which `P` does not
-#   state, so the induction is vacuous there.
+# The four laws `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree` and `Tree_rank_c` stop at one
+# missing lemma and at the two halves a node is not a field of:
+# - The missing lemma is the level's tiling: `all q in Domain(t): all lv in Z: Level(t, q, lv) =>
+#   some d in Nonneg: lv = Pow(2, d)`. `Tree_cases`' leaf case needs it to close the address set: the
+#   root's tag is zero, so `Card(Seq Int, Kids(t, 1), 0)` reads `Kids(t, 1)` empty, and `q in
+#   Domain(t)` reaches address 1 only by iterating conjunct 2, whose chain no rule composes — the
+#   chain's length is not a term, so the proof is a minimal-counterexample argument over `Domain(t)`
+#   (`well_ordering` on the addresses at a level that is no power of two) or `Induction` at
+#   `Q(n) = all q in Domain(t): q < n + 1 => some d in Nonneg: Level(t, q, Pow(2, d))`.
+# - The step `Tree_node(l, x, r) in Tree` stops at is its sixth conjunct's cross-block case: a
+#   label of `Shift(l, 1)` at level `2*lv` and a label of `Shift(r, 2)` at level `2*lv2` with the
+#   same kid relation (`q = 2*p || q = 2*p + 1`) force `lv2 = 2*lv`, and the child ranges
+#   (`lv <= q < 2*lv`) give only `lv < lv2 < 2*lv`, which is no contradiction until the levels are
+#   powers of two and their intervals tile the addresses. The same tiling decides the third
+#   conjunct, which needs two labels at one address to be one level across two blocks.
 # - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
 #   fields, so a proof needs `Unshift(t, k) = {u in Seq Int: length(u) = 4 && some q in Z: some lv in
 #   Z: some g in Z: some y in Z: Label(t, q + k*lv, 2*lv, g, y) && nth(u, 0) = q && nth(u, 1) = lv &&
 #   nth(u, 2) = g && nth(u, 3) = y}`, and `Unshift(t, k) in Tree` re-proves `Ok`'s nine conjuncts for
 #   the half.
-# - `Tree_induction` stops at both and at `Tree_rank_c`. The node's address set splits into the root,
-#   `Shift(l, 1)` and `Shift(r, 2)`, and the sum needs `Card_append_at` at the `Int` element sort. The
-#   block is sort-generic, so an address block of `Set Int` instantiates it, and `Rank_append` is that
-#   instance at `Card`'s own reading; what the generic form carries is the two counts'
-#   non-negativity, because `seq_induction` concludes over the sort's own constant, so a length is
-#   non-negative only at a sort a formula names and `Length_nonneg_int` is `Seq Int`'s reading of it.
-#   The decomposition itself is unbuilt.
+# - `Tree_rank_c` needs the same three blocks counted, and a block is an *image* of the child's
+#   address set under `p ↦ p + c`, not a union: `Card_append_at` sums disjoint unions at a generic
+#   element sort and `Card_bijection` is stated at `Set (Set Int)`, so the image's count —
+#   `Card(Seq Int, {x in Z: some p in D: x = p + c}, m)` from `Card(Seq Int, D, m)`, which is
+#   `Card_of` at `of_fn(length(xs), i, nth(xs, i) + c)` — is a lemma no landed law carries. The root's
+#   own block is the singleton `{1}`, which `Card_of` reads directly.
+# - `Tree_induction` stops at `Tree_cases` and at `Tree_rank_c`: `Induction` at `Q(n) = all t in
+#   Tree: Tree_rank(t, n) => P(t)` reaches a node's children only through the first (its `l` and `r`
+#   are named by the case) and shrinks the rank only through the second.
 #
 
 use crate::int::modular::Range;
@@ -1616,6 +1627,182 @@ lemma Record_inj(q : Int, lv : Int, g : Int, y : Int, q2 : Int, lv2 : Int, g2 : 
     14. lv = lv2 && (g = g2 && y = y2) by and_intro(6, 13)
     15. q = q2 && (lv = lv2 && (g = g2 && y = y2)) by and_intro(3, 14)
 
+
+# The other half of the spine law: `seq_induction` states a spine's readback only over a predicate
+# that carries every length, because the step at length `k` reads the tail at `k - 1`, so the
+# predicate is the five lengths and `Spine_read` is its length-four conjunct. The length-zero
+# conjunct writes the empty tail as `cons(0, z) = [0]` rather than `z = nil`: a declaration's `nil`s
+# are one element sort, so a base case whose only empty sequences stand beside a spine of `nth`s
+# leaves it unsolved, which `certify` refuses, and the `cons` head writes the `Seq Int`.
+def Spine_le4(z : Seq Int) =
+  (length(z) = 0 => cons(0, z) = [0]) &&
+  (length(z) = 1 => z = [nth(z, 0)]) &&
+  (length(z) = 2 => z = [nth(z, 0), nth(z, 1)]) &&
+  (length(z) = 3 => z = [nth(z, 0), nth(z, 1), nth(z, 2)]) &&
+  (length(z) = 4 => z = [nth(z, 0), nth(z, 1), nth(z, 2), nth(z, 3)])
+
+lemma Spine_le4_nil:
+  prove: Spine_le4(nil)
+  proof:
+    1. length(nil) = 0 => cons(0, nil) = [0] by imply_intro
+      2. length(nil) = 0 by suppose
+      3. cons(0, nil) = [0] by eq_refl
+      end
+    4. length(nil) = 1 => nil = [nth(nil, 0)] by imply_intro
+      5. length(nil) = 1 by suppose
+      6. 0 = 1 by hypothesis(5)
+      7. false by arith(6)
+      8. nil = [nth(nil, 0)] by ex_falso(7)
+      end
+    9. length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)] by imply_intro
+      10. length(nil) = 2 by suppose
+      11. 0 = 2 by hypothesis(10)
+      12. false by arith(11)
+      13. nil = [nth(nil, 0), nth(nil, 1)] by ex_falso(12)
+      end
+    14. length(nil) = 3 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)] by imply_intro
+      15. length(nil) = 3 by suppose
+      16. 0 = 3 by hypothesis(15)
+      17. false by arith(16)
+      18. nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)] by ex_falso(17)
+      end
+    19. length(nil) = 4 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2), nth(nil, 3)] by imply_intro
+      20. length(nil) = 4 by suppose
+      21. 0 = 4 by hypothesis(20)
+      22. false by arith(21)
+      23. nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2), nth(nil, 3)] by ex_falso(22)
+      end
+    24. (length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)]) by and_intro(1, 4)
+    25. ((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)]) by and_intro(24, 9)
+    26. (((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)])) &&
+          (length(nil) = 3 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)]) by and_intro(25, 14)
+    27. ((((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)])) &&
+          (length(nil) = 3 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)])) &&
+          (length(nil) = 4 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2), nth(nil, 3)]) by and_intro(26, 19)
+
+lemma Spine_le4_step(a, d : Int, xs : Seq Int):
+  given 1: Spine_le4(xs)
+  given 2: d = length(xs)
+  prove: Spine_le4(cons(a, xs))
+  proof:
+    3. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) &&
+         (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) &&
+         (length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]) by hypothesis(1)
+    4. length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)] by and_elim_r(3)
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) &&
+         (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) by and_elim_l(3)
+    6. length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by and_elim_r(5)
+    7. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) by and_elim_l(5)
+    8. length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)] by and_elim_r(7)
+    9. (length(xs) = 0 => cons(0, xs) = [0]) && (length(xs) = 1 => xs = [nth(xs, 0)]) by and_elim_l(7)
+    10. length(xs) = 1 => xs = [nth(xs, 0)] by and_elim_r(9)
+    11. length(xs) = 0 => cons(0, xs) = [0] by and_elim_l(9)
+    12. length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0] by imply_intro
+      13. length(cons(a, xs)) = 0 by suppose
+      14. 1 + length(xs) = 0 by hypothesis(13)
+      15. 1 + d = 0 by eq_subst(2, 14)
+      16. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      17. 0 < d || 0 = d by eq_subst(2, 16)
+      18. false by arith(15, 17)
+      19. cons(0, cons(a, xs)) = [0] by ex_falso(18)
+      end
+    20. length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)] by imply_intro
+      21. length(cons(a, xs)) = 1 by suppose
+      22. 1 + length(xs) = 1 by hypothesis(21)
+      23. 1 + d = 1 by eq_subst(2, 22)
+      24. d = 0 by arith(23)
+      25. length(xs) = 0 by eq_subst(2, 24)
+      26. cons(0, xs) = [0] by modus_ponens(25, 11)
+      27. 0 = 0 && xs = nil by cons_inj(26)
+      28. xs = nil by and_elim_r(27)
+      29. cons(a, xs) = cons(a, xs) by eq_refl
+      30. cons(a, xs) = cons(a, nil) by eq_subst(28, 29)
+      end
+    31. length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)] by imply_intro
+      32. length(cons(a, xs)) = 2 by suppose
+      33. 1 + length(xs) = 2 by hypothesis(32)
+      34. 1 + d = 2 by eq_subst(2, 33)
+      35. d = 1 by arith(34)
+      36. length(xs) = 1 by eq_subst(2, 35)
+      37. xs = [nth(xs, 0)] by modus_ponens(36, 10)
+      38. cons(a, xs) = cons(a, xs) by eq_refl
+      39. cons(a, xs) = cons(a, [nth(xs, 0)]) by eq_subst(37, 38)
+      end
+    40. length(cons(a, xs)) = 3 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)] by imply_intro
+      41. length(cons(a, xs)) = 3 by suppose
+      42. 1 + length(xs) = 3 by hypothesis(41)
+      43. 1 + d = 3 by eq_subst(2, 42)
+      44. d = 2 by arith(43)
+      45. length(xs) = 2 by eq_subst(2, 44)
+      46. xs = [nth(xs, 0), nth(xs, 1)] by modus_ponens(45, 8)
+      47. cons(a, xs) = cons(a, xs) by eq_refl
+      48. cons(a, xs) = cons(a, [nth(xs, 0), nth(xs, 1)]) by eq_subst(46, 47)
+      end
+    49. length(cons(a, xs)) = 4 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2), nth(cons(a, xs), 3)] by imply_intro
+      50. length(cons(a, xs)) = 4 by suppose
+      51. 1 + length(xs) = 4 by hypothesis(50)
+      52. 1 + d = 4 by eq_subst(2, 51)
+      53. d = 3 by arith(52)
+      54. length(xs) = 3 by eq_subst(2, 53)
+      55. xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by modus_ponens(54, 6)
+      56. cons(a, xs) = cons(a, xs) by eq_refl
+      57. cons(a, xs) = cons(a, [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) by eq_subst(55, 56)
+      end
+    58. (length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)]) by and_intro(12, 20)
+    59. ((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)]) by and_intro(58, 31)
+    60. (((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)])) &&
+          (length(cons(a, xs)) = 3 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)]) by and_intro(59, 40)
+    61. ((((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)])) &&
+          (length(cons(a, xs)) = 3 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)])) &&
+          (length(cons(a, xs)) = 4 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2), nth(cons(a, xs), 3)]) by and_intro(60, 49)
+
+lemma Spine_le4_all:
+  prove: all xs in Seq Int: Spine_le4(xs)
+  proof:
+    1. Spine_le4(nil) by Spine_le4_nil()
+    2. all a in Z: all xs in Seq Int: Spine_le4(xs) => Spine_le4(cons(a, xs)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: Spine_le4(xs) => Spine_le4(cons(a, xs)) by all_intro
+        5. xs in Seq Int by intro
+        6. Spine_le4(xs) => Spine_le4(cons(a, xs)) by imply_intro
+          7. Spine_le4(xs) by suppose
+          8. length(xs) = length(xs) by eq_refl
+          9. Spine_le4(cons(a, xs)) by Spine_le4_step(a = a, d = length(xs), xs = xs, 7, 8)
+          end
+        end
+      end
+    10. all xs in Seq Int: Spine_le4(xs) by seq_induction(1, 2, P = Spine_le4(z))
+
+lemma Spine_read(xs : Seq Int):
+  given 1: length(xs) = 4
+  prove: xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]
+  proof:
+    2. all xs in Seq Int: Spine_le4(xs) by Spine_le4_all()
+    3. xs in Seq Int by z_in
+    4. Spine_le4(xs) by all_elim(2, 3) [xs]
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) &&
+         (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) &&
+         (length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]) by hypothesis(4)
+    6. length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)] by and_elim_r(5)
+    7. xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)] by modus_ponens(1, 6)
 
 # The level at an address: `Ok`'s first, second, fourth and sixth conjuncts named as the instances
 # the rest of this section reads, and the canonicity they give: an address is positive, the root's
