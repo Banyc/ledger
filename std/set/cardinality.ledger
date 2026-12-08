@@ -146,6 +146,187 @@ lemma Card_nothing:
     2. Card_of(Nothing, nil, 0) by Card_of_nothing()
     3. some xs in Seq Int: Card_of(Nothing, xs, 0) by some_intro(1, 2) [nil]
 
+# A sequence is no atom to `arith` or `ring`, so a cancellation between two moved entries happens at
+# the parameters those entries are cited at.
+lemma Add_cancel(a : Int, b : Int, c : Int):
+  given 1: a + c = b + c
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+lemma Double_cancel(a : Int, b : Int, c : Int):
+  given 1: 2*a + c = 2*b + c
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+# A translated set is counted at the count it came from: the enumeration's entries move by `c` into
+# `of_fn`, and `Card_of`'s four conjuncts are the same four at `xs`. The non-negativity `of_fn_length`
+# guards is a premise, as it is in `Append_covers_at`.
+lemma Card_image_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
+  given 1: Card_of(A, xs, n)
+  given 2: 0 < length(xs) || 0 = length(xs)
+  prove: Card_of({x in Z: some p in A: x = p + c}, of_fn(length(xs), j, nth(xs, j) + c), n)
+  proof:
+    let ys = of_fn(length(xs), j, nth(xs, j) + c)
+    let B = {x in Z: some p in A: x = p + c}
+    3. length(ys) = length(xs) by of_fn_length(2)
+    4. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
+    5. length(ys) = n by eq_subst(4, 3)
+    6. all k in Range(n): nth(ys, k) in B by all_intro
+      7. k in Range(n) by intro
+      8. k in Range(length(xs)) by eq_subst(4, 7)
+      9. nth(ys, k) = nth(xs, k) + c by of_fn_nth(8)
+      10. nth(xs, k) in A by Card_in(A = A, xs = xs, n = n, k = k, 1, 7)
+      11. nth(xs, k) + c = nth(xs, k) + c by eq_refl
+      12. some p in A: nth(xs, k) + c = p + c by some_intro(10, 11) [nth(xs, k)]
+      13. nth(xs, k) + c in Z by z_in
+      14. nth(xs, k) + c in B by comprehend_in(13, 12)
+      15. nth(ys, k) in B by eq_subst(9, 14)
+      end
+    16. all x in B: some k in Range(n): nth(ys, k) = x by all_intro
+      17. x in B by intro
+      18. x in Z && (some p in A: x = p + c) by comprehend_out(17)
+      19. some p in A: x = p + c by and_elim_r(18)
+      20. some k in Range(n): nth(ys, k) = x by some_elim(19)
+        21. p in A && x = p + c by witness(19)
+        22. p in A by and_elim_l(21)
+        23. x = p + c by and_elim_r(21)
+        24. some k in Range(n): nth(xs, k) = p by Card_covers(A = A, xs = xs, n = n, x = p, 1, 22)
+        25. some k in Range(n): nth(ys, k) = x by some_elim(24)
+          26. k in Range(n) && nth(xs, k) = p by witness(24)
+          27. k in Range(n) by and_elim_l(26)
+          28. nth(xs, k) = p by and_elim_r(26)
+          29. k in Range(length(xs)) by eq_subst(4, 27)
+          30. nth(ys, k) = nth(xs, k) + c by of_fn_nth(29)
+          31. nth(ys, k) = p + c by eq_subst(28, 30)
+          32. nth(ys, k) = x by eq_subst(23, 31)
+          33. some k in Range(n): nth(ys, k) = x by some_intro(27, 32) [k]
+          end
+        end
+      end
+    34. all k in Range(n): all j in Range(n): nth(ys, k) = nth(ys, j) => k = j by all_intro
+      35. k in Range(n) by intro
+      36. all j in Range(n): nth(ys, k) = nth(ys, j) => k = j by all_intro
+        37. j in Range(n) by intro
+        38. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+          39. nth(ys, k) = nth(ys, j) by suppose
+          40. k in Range(length(xs)) by eq_subst(4, 35)
+          41. j in Range(length(xs)) by eq_subst(4, 37)
+          42. nth(ys, k) = nth(xs, k) + c by of_fn_nth(40)
+          43. nth(ys, j) = nth(xs, j) + c by of_fn_nth(41)
+          44. nth(xs, k) + c = nth(ys, j) by eq_subst(42, 39)
+          45. nth(xs, k) + c = nth(xs, j) + c by eq_subst(43, 44)
+          46. nth(xs, k) = nth(xs, j) by Add_cancel(a = nth(xs, k), b = nth(xs, j), c = c, 45)
+          47. k = j by Card_distinct(A = A, xs = xs, n = n, k = k, j = j, 1, 35, 37, 46)
+          end
+        end
+      end
+    48. length(ys) = n && (all k in Range(n): nth(ys, k) in B) by and_intro(5, 6)
+    49. (length(ys) = n && (all k in Range(n): nth(ys, k) in B)) && (all x in B: some k in Range(n): nth(ys, k) = x) by and_intro(48, 16)
+    50. ((length(ys) = n && (all k in Range(n): nth(ys, k) in B)) && (all x in B: some k in Range(n): nth(ys, k) = x)) && (all k in Range(n): all j in Range(n): nth(ys, k) = nth(ys, j) => k = j) by and_intro(49, 34)
+
+lemma Card_image(D, m : Int, c : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {x in Z: some p in D: x = p + c}, m)
+  proof:
+    let B = {x in Z: some p in D: x = p + c}
+    3. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    4. Card(Seq Int, B, m) by some_elim(3)
+      5. xs in Seq Int && Card_of(D, xs, m) by witness(3)
+      6. Card_of(D, xs, m) by and_elim_r(5)
+      7. length(xs) = m by Card_length(A = D, xs = xs, n = m, 6)
+      8. 0 < length(xs) || 0 = length(xs) by eq_subst(7, 2)
+      9. Card_of(B, of_fn(length(xs), j, nth(xs, j) + c), m) by Card_image_at(A = D, xs = xs, n = m, c = c, 6, 8)
+      10. of_fn(length(xs), j, nth(xs, j) + c) in Seq Int by z_in
+      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [of_fn(length(xs), j, nth(xs, j) + c)]
+      12. Card(Seq Int, B, m) by hypothesis(11)
+      end
+
+# The doubled translation, for an address moved from a parent to its kids: `2*p + c` is injective at
+# `Z`, so the distinctness conjunct reads through by `arith`.
+lemma Card_image_double_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
+  given 1: Card_of(A, xs, n)
+  given 2: 0 < length(xs) || 0 = length(xs)
+  prove: Card_of({x in Z: some p in A: x = 2*p + c}, of_fn(length(xs), j, 2*nth(xs, j) + c), n)
+  proof:
+    let ys = of_fn(length(xs), j, 2*nth(xs, j) + c)
+    let B = {x in Z: some p in A: x = 2*p + c}
+    3. length(ys) = length(xs) by of_fn_length(2)
+    4. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
+    5. length(ys) = n by eq_subst(4, 3)
+    6. all k in Range(n): nth(ys, k) in B by all_intro
+      7. k in Range(n) by intro
+      8. k in Range(length(xs)) by eq_subst(4, 7)
+      9. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(8)
+      10. nth(xs, k) in A by Card_in(A = A, xs = xs, n = n, k = k, 1, 7)
+      11. 2*nth(xs, k) + c = 2*nth(xs, k) + c by eq_refl
+      12. some p in A: 2*nth(xs, k) + c = 2*p + c by some_intro(10, 11) [nth(xs, k)]
+      13. 2*nth(xs, k) + c in Z by z_in
+      14. 2*nth(xs, k) + c in B by comprehend_in(13, 12)
+      15. nth(ys, k) in B by eq_subst(9, 14)
+      end
+    16. all x in B: some k in Range(n): nth(ys, k) = x by all_intro
+      17. x in B by intro
+      18. x in Z && (some p in A: x = 2*p + c) by comprehend_out(17)
+      19. some p in A: x = 2*p + c by and_elim_r(18)
+      20. some k in Range(n): nth(ys, k) = x by some_elim(19)
+        21. p in A && x = 2*p + c by witness(19)
+        22. p in A by and_elim_l(21)
+        23. x = 2*p + c by and_elim_r(21)
+        24. some k in Range(n): nth(xs, k) = p by Card_covers(A = A, xs = xs, n = n, x = p, 1, 22)
+        25. some k in Range(n): nth(ys, k) = x by some_elim(24)
+          26. k in Range(n) && nth(xs, k) = p by witness(24)
+          27. k in Range(n) by and_elim_l(26)
+          28. nth(xs, k) = p by and_elim_r(26)
+          29. k in Range(length(xs)) by eq_subst(4, 27)
+          30. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(29)
+          31. nth(ys, k) = 2*p + c by eq_subst(28, 30)
+          32. nth(ys, k) = x by eq_subst(23, 31)
+          33. some k in Range(n): nth(ys, k) = x by some_intro(27, 32) [k]
+          end
+        end
+      end
+    34. all k in Range(n): all j in Range(n): nth(ys, k) = nth(ys, j) => k = j by all_intro
+      35. k in Range(n) by intro
+      36. all j in Range(n): nth(ys, k) = nth(ys, j) => k = j by all_intro
+        37. j in Range(n) by intro
+        38. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+          39. nth(ys, k) = nth(ys, j) by suppose
+          40. k in Range(length(xs)) by eq_subst(4, 35)
+          41. j in Range(length(xs)) by eq_subst(4, 37)
+          42. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(40)
+          43. nth(ys, j) = 2*nth(xs, j) + c by of_fn_nth(41)
+          44. 2*nth(xs, k) + c = nth(ys, j) by eq_subst(42, 39)
+          45. 2*nth(xs, k) + c = 2*nth(xs, j) + c by eq_subst(43, 44)
+          46. nth(xs, k) = nth(xs, j) by Double_cancel(a = nth(xs, k), b = nth(xs, j), c = c, 45)
+          47. k = j by Card_distinct(A = A, xs = xs, n = n, k = k, j = j, 1, 35, 37, 46)
+          end
+        end
+      end
+    48. length(ys) = n && (all k in Range(n): nth(ys, k) in B) by and_intro(5, 6)
+    49. (length(ys) = n && (all k in Range(n): nth(ys, k) in B)) && (all x in B: some k in Range(n): nth(ys, k) = x) by and_intro(48, 16)
+    50. ((length(ys) = n && (all k in Range(n): nth(ys, k) in B)) && (all x in B: some k in Range(n): nth(ys, k) = x)) && (all k in Range(n): all j in Range(n): nth(ys, k) = nth(ys, j) => k = j) by and_intro(49, 34)
+
+lemma Card_image_double(D, m : Int, c : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {x in Z: some p in D: x = 2*p + c}, m)
+  proof:
+    let B = {x in Z: some p in D: x = 2*p + c}
+    3. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    4. Card(Seq Int, B, m) by some_elim(3)
+      5. xs in Seq Int && Card_of(D, xs, m) by witness(3)
+      6. Card_of(D, xs, m) by and_elim_r(5)
+      7. length(xs) = m by Card_length(A = D, xs = xs, n = m, 6)
+      8. 0 < length(xs) || 0 = length(xs) by eq_subst(7, 2)
+      9. Card_of(B, of_fn(length(xs), j, 2*nth(xs, j) + c), m) by Card_image_double_at(A = D, xs = xs, n = m, c = c, 6, 8)
+      10. of_fn(length(xs), j, 2*nth(xs, j) + c) in Seq Int by z_in
+      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [of_fn(length(xs), j, 2*nth(xs, j) + c)]
+      12. Card(Seq Int, B, m) by hypothesis(11)
+      end
+
 # A set is counted at an enumeration of it: `Card`'s one binder is the enumeration, so a caller that
 # holds one reads the count without restating the `some`. The count is a variable here, which is what
 # keeps the binder off a term naming the sequence it is introduced at.
