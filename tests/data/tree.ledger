@@ -29,7 +29,9 @@
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
 # rank, that two counted address blocks union to one counted set, that the leaf and a node are apart
 # in both orders, that a node's kid set holds a child's kid a level down, that a well-formed tree
-# writes one label per address and level, and that two records are equal only field-wise.
+# writes one label per address and level, that two records are equal only field-wise, and the level
+# canonicity a node's blocks rest on: an address is positive (`Domain_pos`), the root's level is one
+# (`Level_root`), and one address holds one level (`Level_unique`).
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -72,6 +74,8 @@ use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_trichotomy;
 use crate::seq::Nth_zero_guarded;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_append_at;
@@ -101,9 +105,10 @@ def Arity_of(q, g, n) = [q, g, n] in Arity
 # address and level; a leaf carries no payload; the level is the address's level; a child's level
 # doubles its parent's; a node's address set holds as many kids as its tag says; the address set is
 # finite; and every member is a four-field record, which is what keeps a member `Label` and `Domain`
-# cannot see out of the code set. Canonicity per address follows: the root's level is 1, conjunct 6
-# doubles it down every parent chain, and conjunct 2 gives every address above 1 its parent, so no
-# address holds two levels.
+# cannot see out of the code set. Canonicity per address follows: the root's level is 1, and above it
+# conjunct 2 gives the address one parent and conjunct 6 reads both levels at the address as that
+# parent's double, so no address holds two levels (`Level_unique`). What the conjuncts do not state
+# is that the level is the depth's power of two, which is the tiling the four remaining laws stop at.
 def Ok(t) =
   1 in Domain(t) && Level(t, 1, 1) &&
   (all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1) &&
@@ -1611,3 +1616,288 @@ lemma Record_inj(q : Int, lv : Int, g : Int, y : Int, q2 : Int, lv2 : Int, g2 : 
     14. lv = lv2 && (g = g2 && y = y2) by and_intro(6, 13)
     15. q = q2 && (lv = lv2 && (g = g2 && y = y2)) by and_intro(3, 14)
 
+
+# The level at an address: `Ok`'s first, second, fourth and sixth conjuncts named as the instances
+# the rest of this section reads, and the canonicity they give: an address is positive, the root's
+# level is one, and two levels at one address are one value. Nothing below a law's own section reads
+# a conjunct out of `Ok`'s chain, and `Ok_unique` and `Ok_length` are the same shape at the third and
+# ninth.
+
+lemma Ok_root(t):
+  given 1: Ok(t)
+  prove: 1 in Domain(t) && Level(t, 1, 1)
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    let P6 = A && B && C && D && E && F
+    let P5 = A && B && C && D && E
+    let P4 = A && B && C && D
+    let P3 = A && B && C
+    let P2 = A && B
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. P6 by and_elim_l(3)
+    5. P5 by and_elim_l(4)
+    6. P4 by and_elim_l(5)
+    7. P3 by and_elim_l(6)
+    8. P2 by and_elim_l(7)
+    9. A by and_elim_l(8)
+
+lemma Ok_closure(t):
+  given 1: Ok(t)
+  prove: all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    let P6 = A && B && C && D && E && F
+    let P5 = A && B && C && D && E
+    let P4 = A && B && C && D
+    let P3 = A && B && C
+    let P2 = A && B
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. P6 by and_elim_l(3)
+    5. P5 by and_elim_l(4)
+    6. P4 by and_elim_l(5)
+    7. P3 by and_elim_l(6)
+    8. P2 by and_elim_l(7)
+    9. B by and_elim_r(8)
+
+# `Ok`'s fourth conjunct: the level and the address sandwich each other.
+lemma Ok_level_range(t):
+  given 1: Ok(t)
+  prove: all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    let P6 = A && B && C && D && E && F
+    let P5 = A && B && C && D && E
+    let P4 = A && B && C && D
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. P6 by and_elim_l(3)
+    5. P5 by and_elim_l(4)
+    6. P4 by and_elim_l(5)
+    7. D by and_elim_r(6)
+
+# `Ok`'s sixth conjunct: a kid's level doubles its parent's.
+lemma Ok_levels(t):
+  given 1: Ok(t)
+  prove: all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+           all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    let P6 = A && B && C && D && E && F
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. P6 by and_elim_l(3)
+    5. F by and_elim_r(4)
+
+# Every address of a well-formed tree is positive: the range conjunct traps it between a level and
+# its double, and the level is at most the address, so the address is its own lower bound.
+lemma Domain_pos(t, q):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  prove: 0 < q
+  proof:
+    3. all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv by Ok_level_range(t = t, 1)
+    4. q in Z && (some lv in Z: Level(t, q, lv)) by comprehend_out(2)
+    5. some lv in Z: Level(t, q, lv) by and_elim_r(4)
+    6. 0 < q by some_elim(5)
+      7. lv in Z && Level(t, q, lv) by witness(5)
+      8. Level(t, q, lv) by and_elim_r(7)
+      9. lv in Z by and_elim_l(7)
+      10. all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv by all_elim(3, 2) [q]
+      11. Level(t, q, lv) => lv < q + 1 && q < 2*lv by all_elim(10, 9) [lv]
+      12. lv < q + 1 && q < 2*lv by modus_ponens(8, 11)
+      13. lv < q + 1 by and_elim_l(12)
+      14. q < 2*lv by and_elim_r(12)
+      15. lv + 1 < q + 1 || lv + 1 = q + 1 by Lt_succ(a = lv, b = q + 1, 13)
+      16. 0 < q by or_elim(15)
+        17. lv + 1 < q + 1 by suppose(15)
+        18. lv < q by ring(17)
+        19. 0 < q by ring(18, 14)
+        end
+        20. lv + 1 = q + 1 by suppose(15)
+        21. lv = q by ring(20)
+        22. 0 < q by ring(21, 14)
+        end
+      end
+
+# The root's level is one: the range conjunct reads one level off the root's address.
+lemma Level_root(t, lv):
+  given 1: Ok(t)
+  given 2: Level(t, 1, lv)
+  prove: lv = 1
+  proof:
+    3. 1 in Domain(t) && Level(t, 1, 1) by Ok_root(t = t, 1)
+    4. 1 in Domain(t) by and_elim_l(3)
+    5. all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv by Ok_level_range(t = t, 1)
+    6. all lv in Z: Level(t, 1, lv) => lv < 1 + 1 && 1 < 2*lv by all_elim(5, 4) [1]
+    7. lv in Z by z_in
+    8. Level(t, 1, lv) => lv < 1 + 1 && 1 < 2*lv by all_elim(6, 7) [lv]
+    9. lv < 1 + 1 && 1 < 2*lv by modus_ponens(2, 8)
+    10. lv < 1 + 1 by and_elim_l(9)
+    11. 1 < 2*lv by and_elim_r(9)
+    12. 1 + 1 = 2 by ring
+    13. lv < 2 by eq_subst(12, 10)
+    14. lv = 1 by arith(13, 11)
+
+
+# The address of a label above the root is at least one: the level traps it, and an integer below
+# one carries no level of its own.
+lemma Level_address(t, q):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  prove: !(q < 1)
+  proof:
+    3. !(q < 1) by not_intro
+      4. q < 1 by suppose
+      5. 0 < q by Domain_pos(t = t, q = q, 1, 2)
+      6. 0 + 1 < q || 0 + 1 = q by Lt_succ(a = 0, b = q, 5)
+      7. false by or_elim(6)
+        8. 0 + 1 < q by suppose(6)
+        9. false by ring(4, 8)
+        end
+        10. 0 + 1 = q by suppose(6)
+        11. false by ring(4, 10)
+        end
+      end
+# Above the root: the level doubles from one parent level, and two levels at the address are each
+# that double, so they are one value.
+lemma Level_above(t, q, lv, lv2):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  given 3: Level(t, q, lv)
+  given 4: Level(t, q, lv2)
+  given 5: 1 < q
+  prove: lv = lv2
+  proof:
+    6. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+    7. 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by all_elim(6, 2) [q]
+    8. some p in Domain(t): q = 2*p || q = 2*p + 1 by modus_ponens(5, 7)
+    9. lv = lv2 by some_elim(8)
+      10. p in Domain(t) && (q = 2*p || q = 2*p + 1) by witness(8)
+      11. p in Domain(t) by and_elim_l(10)
+      12. q = 2*p || q = 2*p + 1 by and_elim_r(10)
+      13. p in Z && (some lv in Z: Level(t, p, lv)) by comprehend_out(11)
+      14. some lv in Z: Level(t, p, lv) by and_elim_r(13)
+      15. lv = lv2 by some_elim(14)
+        16. lv3 in Z && Level(t, p, lv3) by witness(14)
+        17. Level(t, p, lv3) by and_elim_r(16)
+        18. lv3 in Z by and_elim_l(16)
+        19. all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Ok_levels(t = t, 1)
+        20. all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(19, 11) [p]
+        21. Level(t, p, lv3) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv3 by all_elim(20, 18) [lv3]
+        22. all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+              (q = 2*p || q = 2*p + 1) => lv2 = 2*lv3 by modus_ponens(17, 21)
+        23. all lv2 in Z: Level(t, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv3 by all_elim(22, 2) [q]
+        24. lv in Z by z_in
+        25. Level(t, q, lv) => (q = 2*p || q = 2*p + 1) => lv = 2*lv3 by all_elim(23, 24) [lv]
+        26. (q = 2*p || q = 2*p + 1) => lv = 2*lv3 by modus_ponens(3, 25)
+        27. lv = 2*lv3 by modus_ponens(12, 26)
+        28. lv2 in Z by z_in
+        29. Level(t, q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv3 by all_elim(23, 28) [lv2]
+        30. (q = 2*p || q = 2*p + 1) => lv2 = 2*lv3 by modus_ponens(4, 29)
+        31. lv2 = 2*lv3 by modus_ponens(12, 30)
+        32. lv = lv2 by ring(27, 31)
+        end
+      end
+
+# One level per address: a label's address is below the root, above it, or the root's, and each case
+# reads one value.
+lemma Level_unique(t, q, lv, lv2):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  given 3: Level(t, q, lv)
+  given 4: Level(t, q, lv2)
+  prove: lv = lv2
+  proof:
+    5. (q < 1 || 1 < q) || q = 1 by Lt_trichotomy(a = q, b = 1)
+    6. lv = lv2 by or_elim(5)
+      7. q < 1 || 1 < q by suppose(5)
+      8. lv = lv2 by or_elim(7)
+        9. q < 1 by suppose(7)
+        10. !(q < 1) by Level_address(t = t, q = q, 1, 2)
+        11. false by not_elim(9, 10)
+        12. lv = lv2 by ex_falso(11)
+        end
+        13. 1 < q by suppose(7)
+        14. lv = lv2 by Level_above(t = t, q = q, lv = lv, lv2 = lv2, 1, 2, 3, 4, 13)
+        end
+      end
+      15. q = 1 by suppose(5)
+      16. Level(t, 1, lv) by eq_subst(15, 3)
+      17. Level(t, 1, lv2) by eq_subst(15, 4)
+      18. lv = 1 by Level_root(t = t, lv = lv, 1, 16)
+      19. lv2 = 1 by Level_root(t = t, lv = lv2, 1, 17)
+      20. lv = lv2 by ring(18, 19)
+      end

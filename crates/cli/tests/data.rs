@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use harness::{Scratch, copy_tree, library, run, tree};
 
 /// The fixture: the encoding's definitions, the readback lemmas a field's membership gives, the
-/// leaf's own laws, and the field-wise equation of two records.
+/// leaf's own laws, the field-wise equation of two records, and the
+/// level canonicity a node's three address blocks rest on.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -60,12 +61,14 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 78 checked, 0 refused")),
+        text.contains(&format!("{file}: 87 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
     assert!(text.contains("ok   lemma Rank_append"), "{text}");
     assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");
+    // The level canonicity a node's blocks rest on.
+    assert!(text.contains("ok   lemma Level_unique"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's

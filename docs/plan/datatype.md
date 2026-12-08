@@ -1,6 +1,6 @@
 # Datatypes as code sets: one elaboration, no new rule
 
-This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 78
+This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 87
 `check`ed declarations, `Record_inj` proved, and the generated families blocked on spine reading and
 the sort-generic count (`Measured: the spine rule`). `Decl::Data`, the kernel expansion and the emit
 are the shape below.
@@ -252,7 +252,7 @@ Three further defects, found by the same run:
 
 ## Measured: the relational label
 
-`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 78 declarations,
+`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 87 declarations,
 `check`ed and certified under the pin, installed by `crates/cli/tests/data.rs` as `std/tree.ledger`
 beside a copy of `std` with a `mod tree;` line in the root. A record is four `Int`s
 `[address, level, tag, payload]` and a label is the membership `[q, lv, g, y] in t`, read by
@@ -278,7 +278,11 @@ Four defects the sketch carried, and one re-encoding:
 
 Proved there: a record's four fields read back, both halves of each constructor, the arity relation's
 two rows, every `Ok` conjunct of the leaf, `Tree_leaf in Tree`, the leaf's rank, `Leaf_node_apart`,
-and `Node_kids_in` — a child's kid is a kid of the node a level down. Measured in a scratch copy of
+`Node_kids_in` — a child's kid is a kid of the node a level down — and the level canonicity a node's
+blocks rest on: `Ok_root`, `Ok_closure`, `Ok_level_range` and `Ok_levels` name `Ok`'s first, second,
+fourth and sixth conjunct, `Domain_pos` reads an address as positive, `Level_root` reads the root's
+level as one, and `Level_unique` reads two levels at one address as one value. Measured in a scratch
+copy of
 the fixture: the left child of `Tree_node(Tree_leaf, 0, Tree_leaf)` is at address 2 and a kid of the
 root, address 4 is no kid, a leaf code with payload 5 is no label, and a shifted label's address
 reads back off `Shift`'s own comprehension.
