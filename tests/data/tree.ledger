@@ -32,9 +32,12 @@
 #
 # Refuted here: `X_cases` as §2 states it. `Ok` reads a tree through `Label` and `Domain` alone, and
 # a label is a four-field spine, so a member of another length is a record `Ok` never sees: `Junk` is
-# the leaf beside one, `Junk in Tree`, and `Junk` is neither the leaf nor any node. The no-junk law
-# is therefore false of the code set, and so is constructor injectivity, which would read a child
-# back off a set that does not determine it.
+# the leaf beside one, `Junk in Tree`, and `Junk` is neither the leaf nor any node. The no-junk law is
+# therefore false of the code set, and so is constructor injectivity, which would read a child back
+# off a set that does not determine it.
+#
+# `X_induction` falls with it: at `P(t) = t` is the leaf or a node both premises hold and the
+# conclusion does not, so no rank an induction reads can reach a member no constructor writes.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
@@ -1458,3 +1461,73 @@ lemma Ok_unique(t, q, lv, g, h, y, z):
     29. C6 by all_elim(28, 7) [z]
     30. Label(t, q, lv, g, y) && Label(t, q, lv, h, z) by and_intro(8, 9)
     31. g = h && y = z by modus_ponens(30, 29)
+
+# The no-junk law is what `X_induction` needs: `Q(n) = all t in Tree: Tree_rank(t, n) => P(t)` reaches
+# a node's children through it. `Tree_cases` is false, so the principle is too, at
+# `P(t) = t is the leaf or a node`: both of its premises hold and its conclusion does not.
+lemma Tree_induction_premises:
+  prove: (Tree_leaf = Tree_leaf ||
+           some l in Tree: some x in Z: some r in Tree: Tree_leaf = Tree_node(l, x, r)) &&
+          (all l in Tree: all x in Z: all r in Tree:
+             (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+               (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+                 (Tree_node(l, x, r) = Tree_leaf ||
+                   some l2 in Tree: some x2 in Z: some r2 in Tree:
+                     Tree_node(l, x, r) = Tree_node(l2, x2, r2)))
+  proof:
+    1. Tree_leaf = Tree_leaf by eq_refl
+    2. Tree_leaf = Tree_leaf ||
+         some l in Tree: some x in Z: some r in Tree: Tree_leaf = Tree_node(l, x, r) by or_intro_l(1)
+    3. all l in Tree: all x in Z: all r in Tree:
+         (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+           (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+             (Tree_node(l, x, r) = Tree_leaf ||
+               some l2 in Tree: some x2 in Z: some r2 in Tree:
+                 Tree_node(l, x, r) = Tree_node(l2, x2, r2)) by all_intro
+      4. l in Tree by intro
+      5. all x in Z: all r in Tree:
+           (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+             (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+               (Tree_node(l, x, r) = Tree_leaf ||
+                 some l2 in Tree: some x2 in Z: some r2 in Tree:
+                   Tree_node(l, x, r) = Tree_node(l2, x2, r2)) by all_intro
+        6. x in Z by intro
+        7. all r in Tree:
+             (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+               (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+                 (Tree_node(l, x, r) = Tree_leaf ||
+                   some l2 in Tree: some x2 in Z: some r2 in Tree:
+                     Tree_node(l, x, r) = Tree_node(l2, x2, r2)) by all_intro
+          8. r in Tree by intro
+          9. (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+               (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+                 (Tree_node(l, x, r) = Tree_leaf ||
+                   some l2 in Tree: some x2 in Z: some r2 in Tree:
+                     Tree_node(l, x, r) = Tree_node(l2, x2, r2)) by imply_intro
+            10. l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2) by suppose
+            11. (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+                  (Tree_node(l, x, r) = Tree_leaf ||
+                    some l2 in Tree: some x2 in Z: some r2 in Tree:
+                      Tree_node(l, x, r) = Tree_node(l2, x2, r2)) by imply_intro
+              12. r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2) by suppose
+              13. Tree_node(l, x, r) = Tree_node(l, x, r) by eq_refl
+              14. some r2 in Tree: Tree_node(l, x, r) = Tree_node(l, x, r2) by some_intro(8, 13) [r]
+              15. some x2 in Z: some r2 in Tree: Tree_node(l, x, r) = Tree_node(l, x2, r2) by some_intro(6, 14) [x]
+              16. some l2 in Tree: some x2 in Z: some r2 in Tree:
+                    Tree_node(l, x, r) = Tree_node(l2, x2, r2) by some_intro(4, 15) [l]
+              17. Tree_node(l, x, r) = Tree_leaf ||
+                    some l2 in Tree: some x2 in Z: some r2 in Tree:
+                      Tree_node(l, x, r) = Tree_node(l2, x2, r2) by or_intro_r(16)
+              end
+            end
+          end
+        end
+      end
+    18. (Tree_leaf = Tree_leaf ||
+          some l in Tree: some x in Z: some r in Tree: Tree_leaf = Tree_node(l, x, r)) &&
+          (all l in Tree: all x in Z: all r in Tree:
+             (l = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: l = Tree_node(l2, x2, r2)) =>
+               (r = Tree_leaf || some l2 in Tree: some x2 in Z: some r2 in Tree: r = Tree_node(l2, x2, r2)) =>
+                 (Tree_node(l, x, r) = Tree_leaf ||
+                   some l2 in Tree: some x2 in Z: some r2 in Tree:
+                     Tree_node(l, x, r) = Tree_node(l2, x2, r2))) by and_intro(2, 3)
