@@ -109,7 +109,7 @@ enum Command {
         long_about = "Elaborate a ledger tree, write the Lean source, and have Lean check it.\n\n\
                       One file per module, at the module's path under `--emit-lean`: module\
                       `A.B` is `A/B.lean`, and the emitted file imports the prelude that\
-                      imports Mathlib and the pin's `Test.Seq`. The surface's\
+                      imports Mathlib and the pin's Lean base. The surface's\
                       left-associative `||`, `&&`, `|`, `&`, `+` and `-` are grouped explicitly\
                       into Lean's right-associative forms, every coercion is written, and a\
                       value parameter becomes a theorem binder.\n\n\

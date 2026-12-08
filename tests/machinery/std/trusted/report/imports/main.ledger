@@ -8,4 +8,4 @@ lemma Main_inequality:
 
 lemma Lean_fact:
   prove: 0 < 1
-  source: lean:Test.Defs.zero_lt_one
+  source: lean:Init.Data.Int.Basic.zero_lt_one

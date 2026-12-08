@@ -521,8 +521,8 @@ fn the_olean_cache_reuses_what_an_unchanged_tree_compiled() {
     );
 }
 
-/// The pin's own library is an input to every key: the prelude imports `Test.Seq` and neither it nor
-/// `Test.Defs` is an emitted module, so a rebuilt library is an olean no key names, and a cache that
+/// The pin's own library is an input to every key: the prelude imports the pin's module `Ledger` and
+/// that module is not an emitted one, so a rebuilt library is an olean no key names, and a cache that
 /// misses it certifies a tree Lean never checked.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
@@ -530,7 +530,7 @@ fn a_rebuilt_pin_library_reuses_nothing() {
     let scratch = Scratch::new("olean-rebuilt");
     scratch.write(
         "tree/main.ledger",
-        "symbol zeta : Complex -> Complex from: lean:Test.Defs.zeta\n\nlemma Zeta_self:\n  prove: zeta(i) = zeta(i)\n  proof:\n    1. zeta(i) = zeta(i) by eq_refl\n",
+        "symbol thing : Any\n\nlemma The_thing_is_itself:\n  prove: thing = thing\n  proof:\n    1. thing = thing by eq_refl\n",
     );
     let root = scratch.join("tree");
     let pin = a_pin_a_test_can_rebuild(&scratch);
@@ -549,15 +549,15 @@ fn a_rebuilt_pin_library_reuses_nothing() {
         "the second run of an unchanged tree compiles nothing"
     );
 
-    let source = std::fs::read_to_string(pin.join("Test/Defs.lean")).expect("the pin's source");
+    let source = std::fs::read_to_string(pin.join("Ledger.lean")).expect("the pin's source");
     std::fs::write(
-        pin.join("Test/Defs.lean"),
-        source.replace("def zeta :", "def zeta_rebuilt :"),
+        pin.join("Ledger.lean"),
+        source.replace("axiom Any :", "axiom Any_rebuilt :"),
     )
     .expect("a rebuilt source");
     let built = std::process::Command::new("lake")
         .current_dir(&pin)
-        .args(["build", "Test"])
+        .args(["build"])
         .output()
         .expect("lake runs");
     assert!(
@@ -571,7 +571,7 @@ fn a_rebuilt_pin_library_reuses_nothing() {
         "a rebuilt pin library is an input the cache must not reuse: {text}"
     );
     assert!(
-        text.contains("Test.Defs.zeta"),
+        text.contains("Any"),
         "the refusal names the constant the rebuilt library lacks: {text}"
     );
 }
@@ -582,7 +582,7 @@ fn a_pin_a_test_can_rebuild(scratch: &Scratch) -> PathBuf {
     let real = certify::lean::pin_directory();
     let toolchain = std::fs::read_to_string(real.join("lean-toolchain")).expect("a toolchain");
     let pin = pin_at_another_path(scratch, "rebuilt", toolchain.trim());
-    copy_tree(&real.join("Test"), &pin.join("Test"));
+    std::fs::copy(real.join("Ledger.lean"), pin.join("Ledger.lean")).expect("the pin's base");
     let build = pin.join(".lake/build");
     std::fs::remove_file(&build).expect("the build, linked");
     copy_tree(&real.join(".lake/build"), &build);
@@ -821,9 +821,9 @@ fn guarded_nth_rules() -> String {
         .to_owned()
 }
 
-/// A guarded `nth` step is the pin's `List` recursion at the equation's own terms, with the range
-/// premise applied as the guard: the step is that application and nothing else, so the terms the
-/// rule read out of the equation are the ones Lean is given.
+/// A guarded `nth` step is Lean's own `List` library at the equation's terms: the index reads the
+/// list's element where it came from, and the append laws split at that element. Nothing is cited from
+/// the pin here, so the terms the rule read are the ones Lean is given.
 #[test]
 fn a_guarded_nth_step_emits_the_pinned_law() {
     let scratch = Scratch::new("guarded-nth");
@@ -838,9 +838,10 @@ fn a_guarded_nth_step_emits_the_pinned_law() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("guarded.lean")).expect("the emitted module");
     for expected in [
-        "exact Test.Seq.Nth_cons_succ t xs k h1",
-        "exact Test.Seq.Nth_append_left xs ys k h1",
-        "exact Test.Seq.Nth_append_right xs ys k h1",
+        "have hk : (0 : ℤ) ≤ k := Ledger.range_nonneg h1",
+        "  _ = Ledger.nth xs k := congrArg (Ledger.nth xs) hone",
+        "  _ = xs[k.toNat] := List.getElem_append_left hlt",
+        "  _ = ys[k.toNat] := (List.getElem_append_right' xs hlt).symm",
     ] {
         assert!(module.contains(expected), "{expected}: {module}");
     }

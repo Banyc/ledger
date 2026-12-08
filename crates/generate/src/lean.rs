@@ -174,7 +174,7 @@ fn kind(word: &str) -> Option<Kind> {
         "theorem" => Some(Kind::Theorem),
         "lemma" => Some(Kind::Lemma),
         "axiom" => Some(Kind::Axiom),
-        "def" => Some(Kind::Def),
+        "def" | "abbrev" | "opaque" => Some(Kind::Def),
         _ => None,
     }
 }

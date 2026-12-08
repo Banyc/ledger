@@ -390,7 +390,7 @@ impl<'a> Ctx<'a> {
                 let carrier_sort = Sort::Set(Box::new(element.clone()));
                 let op_sort = Sort::Set(Box::new(Sort::Seq(Box::new(element.clone()))));
                 format!(
-                    "(Test.Seq.gfold{}{}{}{})",
+                    "(Ledger.gfold{}{}{}{})",
                     self.argument(carrier, &carrier_sort)?,
                     self.argument(op, &op_sort)?,
                     self.argument(identity, &element)?,
@@ -402,7 +402,7 @@ impl<'a> Ctx<'a> {
                 let carrier_sort = Sort::Set(Box::new(element.clone()));
                 let op_sort = Sort::Set(Box::new(Sort::Seq(Box::new(element.clone()))));
                 format!(
-                    "(Test.Seq.powSeq{}{}{}{}{})",
+                    "(Ledger.powSeq{}{}{}{}{})",
                     self.argument(carrier, &carrier_sort)?,
                     self.argument(op, &op_sort)?,
                     self.argument(identity, &element)?,
@@ -448,7 +448,7 @@ impl<'a> Ctx<'a> {
 
     /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,
     /// without the space that separates it from the name it applies, since Lean reads
-    /// `Test.Seq.Rule f x` as `((Test.Seq.Rule f) x)`.
+    /// `Ledger.gfold f x` as `((Ledger.gfold f) x)`.
     pub fn cited(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
         Ok(self.argument(term, at)?.trim_start().to_owned())
     }

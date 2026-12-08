@@ -32,7 +32,7 @@ lemma The_nullary_predicate_is_a_statement:
 
 lemma The_import_states_a_theorem:
   prove: 0 < 1
-  source: lean:Test.Defs.zero_lt_one
+  source: lean:Init.Data.Int.Basic.zero_lt_one
 
 lemma The_import_is_cited:
   prove: 0 < 1

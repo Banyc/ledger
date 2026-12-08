@@ -29,7 +29,7 @@ pub fn pin_directory() -> PathBuf {
 }
 
 /// The Mathlib package inside the pin: the Lake package a `from: lean:Mathlib...` clause resolves
-/// against, because the pin's own build holds `Test` alone.
+/// against, because the pin's own build holds its own module alone.
 pub fn mathlib_package() -> PathBuf {
     pin_directory().join(".lake/packages/mathlib")
 }

@@ -1,7 +1,7 @@
 # Lean pin minimality
 
 `std/` holds no `source: lean:` law and no `from:` name from
-`crates/certify/lean/Test/Seq.lean`: every declaration is a ledger definition or a ledger
+`crates/certify/lean/Ledger.lean`: every declaration is a ledger definition or a ledger
 proof, and no definition is trusted. The audit asked of each pin whether the tree could
 prove it; §2 records how each one closed.
 

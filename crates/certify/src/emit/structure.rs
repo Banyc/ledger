@@ -1033,7 +1033,8 @@ impl Walk<'_> {
                 )
             }
             Rule::AppendLength => {
-                let lines = nth::append_length(self.statement(number)?)?;
+                let (first, second) = self.append_length_parts(number)?;
+                let lines = nth::append_length(&first, &second);
                 lines_at(depth, &lines)
             }
             Rule::RepeatSucc => {
@@ -1080,17 +1081,12 @@ impl Walk<'_> {
                 )
             }
             Rule::GfoldEqual => {
-                let (carrier, op, identity, from, to) = self.folded_equal(number)?;
+                let (carrier, op, identity, _, _) = self.folded_equal(number)?;
                 let carrier = self.cited_term(number, &carrier)?;
                 let op = self.cited_term(number, &op)?;
                 let identity = self.cited_term(number, &identity)?;
-                let from = self.cited_term(number, &from)?;
-                let to = self.cited_term(number, &to)?;
                 let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &fold::gfold_equal(&carrier, &op, &identity, &from, &to, &held),
-                )
+                lines_at(depth, &fold::gfold_equal(&carrier, &op, &identity, &held))
             }
             Rule::ProductRepeatSucc => {
                 let (head, count) = self.repeated(number, Rule::ProductRepeatSucc)?;
@@ -1105,16 +1101,9 @@ impl Walk<'_> {
             }
             Rule::PowersLength => {
                 let found = self.powered(number, Rule::PowersLength)?;
-                let carrier = self.cited_term(number, &found.carrier)?;
-                let op = self.cited_term(number, &found.op)?;
-                let identity = self.cited_term(number, &found.identity)?;
-                let head = self.cited_term(number, &found.head)?;
                 let count = self.cited_term(number, &found.count)?;
                 let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &powers::powers_length(&carrier, &op, &identity, &head, &count, &held),
-                )
+                lines_at(depth, &powers::powers_length(&count, &held))
             }
             Rule::PowersNth => {
                 let found = self.powered(number, Rule::PowersNth)?;
@@ -1507,6 +1496,15 @@ impl Walk<'_> {
             return Err(read.refused());
         }
         Ok(())
+    }
+
+    /// The two sequences of `length(append(xs, ys)) = length(xs) + length(ys)`, which the induction
+    /// over the first names: the shape check is `nth::append_length_parts`'s.
+    fn append_length_parts(&mut self, number: u32) -> Result<(String, String), String> {
+        let (first, second) = nth::append_length_parts(self.statement(number)?)?;
+        let first = self.cited_term(number, &first)?;
+        let second = self.cited_term(number, &second)?;
+        Ok((first, second))
     }
 
     /// The two sequences of `nth(append(xs, ys), ...) = ...`, and the index the law reduces at: the

@@ -3,11 +3,11 @@
 
 lemma Lean_one:
   prove: 0 < 1
-  source: lean:Test.Defs.zero_lt_one
+  source: lean:Init.Data.Int.Basic.zero_lt_one
 
 lemma Lean_two:
   prove: 0 < 1
-  source: lean:Test.Defs.one_pos
+  source: lean:Init.Data.Int.Basic.one_pos
 
 lemma Paper_one:
   prove: 0 < 1

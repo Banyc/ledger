@@ -540,8 +540,8 @@ and `Complex`'s included, and a sign is `<`'s, so a sign step at `Complex` is re
 `Complex is not ordered` where a product step there is certified.
 
 `Any` extends neither the tower nor the trusted base: it is a sort no primitive reads, so it adds a
-way to state a type and no way to decide one. It stands in the pin's `Test.Seq`, which every
-emitted file imports through `Ledger.Prelude`.
+way to state a type and no way to decide one. It stands in the pin's module `Ledger`, which every
+emitted file imports through the prelude.
 
 An `opaque` declares a carrier, and it is a kind of its own: trusted to denote the Lean type its
 `from:` names, or an unbacked type when it names none. Its name is a sort a signature may take and
@@ -598,29 +598,33 @@ in the rule table in §2.4 is a defect in this design, not a missing feature.
 
 #### The sequence base
 
-The sequence laws are theorems of the pin, `crates/certify/lean/Test/Seq.lean`. A ledger lemma
-that states one carries `source: lean:Test.Seq.<Name>`, and a guarded kernel rule that states one
-emits that constant as its step's citation (§2.4): `Repeat_*`, `Product_repeat_succ`, `Gfold_*` and
-`PowSeq_*` are the latter, and `nth_cons_zero` cites none, because its step is the guard's direction
-and `rfl`. The same module holds the definitions
-every emitted file reads through `Ledger.Prelude`: `Any`, `Ledger.length` and `Ledger.nth`, and the
-set-bounded `∀` the ledger writes as `all j in Range(n): P(j)`.
+The pin's Lean base is `crates/certify/lean/Ledger.lean`, one module: `Any`, `Ledger.length`,
+`Ledger.nth`, `Ledger.Range`, `Ledger.length_eq`, `Ledger.gfold` and `Ledger.powSeq`. Every emitted
+file imports it through the prelude, the emitted module `Prelude`, which adds the filter and the
+range facts the rules read. Nothing there states a ledger law: a guarded kernel rule that states one
+proves it in the emitted file, from Lean's own `List` and `Int` library, and the range premise the
+step carries is the guard that proof is applied under.
 
-| constant | states |
+| rule | the fact its step is |
 | --- | --- |
-| `Test.Seq.Nth_cons_succ` | the `nth` successor law at any element sort, guarded by `Range(length(xs))` |
-| `Test.Seq.Nth_append_left` | `nth` of an append at an index inside the first sequence |
-| `Test.Seq.Nth_append_right` | `nth` of an append at the first length plus an index of the second |
+| `nth_cons_succ` | `List.getElem_cons_succ`, after `Ledger.nth_ofNat_eq_get` reads the index's `Nat` |
+| `nth_append_left` | `List.getElem_append_left` at an index inside the first sequence |
+| `nth_append_right` | `List.getElem_append_right'` at the first length plus an index of the second |
+| `append_length` | `List.length_append` under `Ledger.length_eq` |
+| `repeat_succ`, `repeat_nonpos` | `List.replicate`'s successor and its zero case |
+| `repeat_length`, `repeat_nth` | `List.length_replicate` and `List.getElem_replicate` |
+| `product_repeat_succ` | `List.prod`'s `cons` step |
+| `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
+| `powSeq_length`, `powSeq_nth` | `List.length_ofFn` and `List.getElem_ofFn` |
 
-The three are proved in the pin over `Ledger.nth`. `Perm_sign` is not attribution: it is a `def`
-over `Perm` — the ledger definition `std/seq/perm.ledger` writes over `Count` — `Map` and `product`,
-and `FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.3). The four
-permutation laws a count under `cons` does not reach — `Perm_cons`, `Perm_split`, `Perm_preserves`,
-`Perm_product` — are stated nowhere: `docs/analysis/lean-minimality.md` §3 names the term each one needs. An import
-emits `theorem Name: <statement> := by exact Test.Seq.Name`, so the statement the ledger cites is the
-theorem's own type, and the audit counts it as `imported`, never as an axiom. `std/` declares no
-`axiom`.
+`nth_cons_zero` cites none, because its step is the guard's direction and `rfl`.
 
+A `source: lean:` clause still states a lemma by attribution, and emits
+`theorem Name: <statement> := by exact Module.Name`, so the statement the ledger cites is the
+theorem's own type and the audit counts it as `imported`, never as an axiom. `std/` carries none: it
+proves every statement it states, and declares no `axiom`. `Perm_sign` is a `def` over `Perm` — the
+ledger definition `std/seq/perm.ledger` writes over `Count` — `Map` and `product`, and
+`FTA_uniqueness` is a ledger proof of it (`docs/analysis/lean-minimality.md` §2.3).
 #### Cardinality
 
 Cardinality is a definition, not a primitive: `std/set/cardinality.ledger` writes `Card_of(A, xs, n)`
@@ -788,8 +792,8 @@ axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the
 default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
-is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ`, which applies
-the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard; the zero law
+is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ`, which emits the
+`List` recursion `List.getElem_cons_succ` under the same guard; the zero law
 `0 = k => nth(cons(t, xs), k) = t` is `Nth_zero_guarded` there, proved from the rule
 `nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.nth` already computes.
 

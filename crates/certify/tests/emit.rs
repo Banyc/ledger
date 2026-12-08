@@ -796,8 +796,9 @@ fn a_backed_name_abbreviates_the_constant_and_imports_its_module() {
 fn an_import_is_the_theorem_the_source_names() {
     let scratch = Scratch::new("imported-theorem");
     let root = scratch.join("root");
-    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Test")).expect("a build directory");
-    std::fs::write(root.join(".lake/build/lib/lean/Test/Seq.olean"), b"").expect("a built module");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Trusted")).expect("a build directory");
+    std::fs::write(root.join(".lake/build/lib/lean/Trusted/Seq.olean"), b"")
+        .expect("a built module");
     let file = scratch.write(
         "std/trusted/imported.ledger",
         concat!(
@@ -805,7 +806,7 @@ fn an_import_is_the_theorem_the_source_names() {
             "\n",
             "lemma Perm_refl:\n",
             "  prove: all xs in Seq Int: Perm(xs, xs)\n",
-            "  source: lean:Test.Seq.Perm_refl\n",
+            "  source: lean:Trusted.Seq.Perm_refl\n",
         ),
     );
     let out = scratch.join("lean");
@@ -819,10 +820,10 @@ fn an_import_is_the_theorem_the_source_names() {
     })
     .expect("the import emits");
     let text = read(&out.join("imported.lean"));
-    assert!(text.contains("import Test.Seq"), "{text}");
+    assert!(text.contains("import Trusted.Seq"), "{text}");
     assert!(
         text.contains(
-            "theorem Perm_refl: ∀ xs : List ℤ, List.Perm xs xs := by\n  exact Test.Seq.Perm_refl"
+            "theorem Perm_refl: ∀ xs : List ℤ, List.Perm xs xs := by\n  exact Trusted.Seq.Perm_refl"
         ),
         "{text}"
     );
@@ -869,13 +870,14 @@ fn a_narrower_argument_is_read_at_the_declared_sort() {
 
 /// A `source: lean:` clause whose module the root has not built names no declaration the Lean tree
 /// holds, so the file writes its statement as an axiom and imports nothing for it: only a module the
-/// root has built gives the `exact` a term, which is `Test.Seq` beside it here and not `New.Endgame`.
+/// root has built gives the `exact` a term, which is `Trusted.Seq` beside it here and not `New.Endgame`.
 #[test]
 fn a_citation_the_root_has_not_built_stays_an_axiom() {
     let scratch = Scratch::new("unbuilt-citation");
     let root = scratch.join("root");
-    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Test")).expect("a build directory");
-    std::fs::write(root.join(".lake/build/lib/lean/Test/Seq.olean"), b"").expect("a built module");
+    std::fs::create_dir_all(root.join(".lake/build/lib/lean/Trusted")).expect("a build directory");
+    std::fs::write(root.join(".lake/build/lib/lean/Trusted/Seq.olean"), b"")
+        .expect("a built module");
     let file = scratch.write(
         "std/trusted/cited.ledger",
         concat!(
@@ -883,7 +885,7 @@ fn a_citation_the_root_has_not_built_stays_an_axiom() {
             "\n",
             "lemma Read_in_the_root:\n",
             "  prove: Short\n",
-            "  source: lean:Test.Seq.Perm_refl\n",
+            "  source: lean:Trusted.Seq.Perm_refl\n",
             "\n",
             "lemma Absent_from_the_root:\n",
             "  prove: Short\n",
@@ -901,10 +903,10 @@ fn a_citation_the_root_has_not_built_stays_an_axiom() {
     })
     .expect("the citations emit");
     let text = read(&out.join("cited.lean"));
-    assert!(text.contains("import Test.Seq"), "{text}");
+    assert!(text.contains("import Trusted.Seq"), "{text}");
     assert!(!text.contains("import New.Endgame"), "{text}");
     assert!(
-        text.contains("theorem Read_in_the_root: Short := by\n  exact Test.Seq.Perm_refl"),
+        text.contains("theorem Read_in_the_root: Short := by\n  exact Trusted.Seq.Perm_refl"),
         "{text}"
     );
     assert!(text.contains("axiom Absent_from_the_root: Short"), "{text}");

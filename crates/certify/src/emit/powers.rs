@@ -1,6 +1,6 @@
-//! The index-reading former's two laws: its length at a non-negative count, and the entry it reads
-//! at an index inside that count. The pinned `powSeq` is `List.ofFn` over the fold, so each law is
-//! the theorem of that name, and `(by simp)` is the universe membership each set argument owes.
+//! The index-reading former's two laws: `List.ofFn` over the fold, so its length is
+//! `List.length_ofFn` and its entry is `List.getElem_ofFn`. Every line is Lean's own, and a tactic
+//! block's indentation is Lean's.
 
 use ast::Term;
 
@@ -15,24 +15,20 @@ pub(super) struct Powered {
     pub index: Option<Term>,
 }
 
-/// The membership each of the four set arguments owes to the pinned law: a subset of one power set
-/// is in the next, so `simp` closes it wherever Lean reads it.
-const UNIVERSE: &str = "(by simp)";
-
-pub(super) fn powers_length(
-    carrier: &str,
-    op: &str,
-    identity: &str,
-    head: &str,
-    count: &str,
-    guard: &str,
-) -> Vec<String> {
-    vec![format!(
-        "exact Test.Seq.PowSeq_length {carrier} {UNIVERSE} {op} {UNIVERSE} {identity} \
-         {UNIVERSE} {head} {UNIVERSE} {count} (Set.mem_univ {count}) {guard}"
-    )]
+/// The length is the count: `List.length_ofFn` counts the `Fin` the sequence is built over, the
+/// guard reads that `Nat` back as the `Int` count the ledger states, and the fold's arguments name
+/// no part of it.
+pub(super) fn powers_length(count: &str, guard: &str) -> Vec<String> {
+    vec![
+        format!("have hk : (0 : ℤ) ≤ {count} := Ledger.nonneg_of_guard {guard}"),
+        "rw [Ledger.powSeq, Ledger.length_eq, List.length_ofFn, Int.ofNat_eq_natCast, \
+         Int.toNat_of_nonneg hk]"
+            .to_owned(),
+    ]
 }
 
+/// The entry is the fold at the `Nat` the index came from: `Ledger.nth_ofNat_eq_get` reads the
+/// sequence's element there, and `List.ofFn` reads its function at that `Fin`.
 pub(super) fn powers_nth(
     carrier: &str,
     op: &str,
@@ -42,8 +38,36 @@ pub(super) fn powers_nth(
     index: &str,
     guard: &str,
 ) -> Vec<String> {
-    vec![format!(
-        "exact Test.Seq.PowSeq_nth {carrier} {UNIVERSE} {op} {UNIVERSE} {identity} \
-         {UNIVERSE} {head} {UNIVERSE} {count} (Set.mem_univ {count}) {index} {guard}"
-    )]
+    let fold = format!("Ledger.gfold {carrier} {op} {identity}");
+    let of_fn = format!(
+        "List.ofFn (fun j : Fin {count}.toNat => {fold} (List.replicate (j : Nat) {head}))"
+    );
+    vec![
+        format!("have hi : (0 : ℤ) ≤ {index} := Ledger.range_nonneg {guard}"),
+        format!("have hik : {index} < {count} := Ledger.range_lt {guard}"),
+        format!("have hk : (0 : ℤ) ≤ {count} := by omega"),
+        format!("have hnat : {index} = Int.ofNat {index}.toNat := (Ledger.ofNat_toNat hi).symm"),
+        format!("have hlt : {index}.toNat < {count}.toNat := by"),
+        format!("  have hcast : ({index}.toNat : ℤ) < ({count}.toNat : ℤ) := by"),
+        "    rw [Int.toNat_of_nonneg hi, Int.toNat_of_nonneg hk]".to_owned(),
+        "    exact hik".to_owned(),
+        "  exact_mod_cast hcast".to_owned(),
+        format!("have hstep : {index}.toNat < ({of_fn}).length := by"),
+        "  rw [List.length_ofFn]".to_owned(),
+        "  exact hlt".to_owned(),
+        format!("have hread : Ledger.nth ({of_fn}) (Int.ofNat {index}.toNat) ="),
+        format!("    {fold} (List.replicate {index}.toNat {head}) := by"),
+        format!("  rw [Ledger.nth_ofNat_eq_get _ {index}.toNat hstep, List.get_eq_getElem]"),
+        "  rw [List.getElem_ofFn]".to_owned(),
+        format!(
+            "have hleft : Ledger.nth (Ledger.powSeq {carrier} {op} {identity} {head} {count}) \
+             {index} ="
+        ),
+        format!(
+            "    Ledger.nth (Ledger.powSeq {carrier} {op} {identity} {head} {count}) \
+             (Int.ofNat {index}.toNat) := congrArg _ hnat"
+        ),
+        "rw [hleft]".to_owned(),
+        "exact hread".to_owned(),
+    ]
 }

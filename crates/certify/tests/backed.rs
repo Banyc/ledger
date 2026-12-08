@@ -35,8 +35,9 @@ impl Drop for Scratch {
     }
 }
 
-/// The pin package, which builds `Test/Defs.lean`: `Test.Defs.Short` is a `Prop`, `Test.Defs.zeta`
-/// a `ℂ → ℂ`, and `Test.Defs.ill` a `ℂ → ℝ` for the case Lean must refuse.
+/// The pin package: `Ledger.length` is a `List` of any element to a `ℤ`, `Ledger.Range` a `ℤ`
+/// predicate through `Set`, and `Ledger.length_eq` the one theorem the base states, so a `from:` and a
+/// `source:` clause both reach a declaration the pin built.
 fn pin() -> PathBuf {
     certify::lean::pin_directory()
 }
@@ -61,21 +62,30 @@ fn a_backed_predicate_and_symbol_certify() {
     let file = scratch.write(
         "std/trusted/backed.ledger",
         concat!(
-            "predicate Short from: lean:Test.Defs.Short\n",
+            "predicate Below : Int -> Int from: lean:Ledger.Range\n",
             "\n",
-            "symbol zeta : Complex -> Complex from: lean:Test.Defs.zeta\n",
+            "symbol len : Seq Int -> Int from: lean:Ledger.length\n",
             "\n",
             "lemma The_backed_predicate_implies_itself:\n",
-            "  prove: Short => Short\n",
+            "  prove: all a in Z: all n in Z: Below(a, n) => Below(a, n)\n",
             "  proof:\n",
-            "    1. Short => Short by imply_intro\n",
-            "      2. Short by suppose\n",
+            "    1. all a in Z: all n in Z: Below(a, n) => Below(a, n) by all_intro\n",
+            "      2. a in Z by intro\n",
+            "      3. all n in Z: Below(a, n) => Below(a, n) by all_intro\n",
+            "        4. n in Z by intro\n",
+            "        5. Below(a, n) => Below(a, n) by imply_intro\n",
+            "          6. Below(a, n) by suppose\n",
+            "          end\n",
+            "        end\n",
             "      end\n",
             "\n",
             "lemma The_backed_symbol_is_a_function:\n",
-            "  prove: zeta(i) = zeta(i)\n",
+            "  prove: all xs in Seq Int: len(xs) = len(xs)\n",
             "  proof:\n",
-            "    1. zeta(i) = zeta(i) by eq_refl\n",
+            "    1. all xs in Seq Int: len(xs) = len(xs) by all_intro\n",
+            "      2. xs in Seq Int by intro\n",
+            "      3. len(xs) = len(xs) by eq_refl\n",
+            "      end\n",
         ),
     );
     certify(&file).unwrap_or_else(|failure| panic!("{}", failure.message()));
@@ -90,12 +100,12 @@ fn a_definition_of_the_wrong_sort_fails_under_the_declaration_line() {
     let file = scratch.write(
         "std/trusted/wrong_sort.ledger",
         concat!(
-            "symbol zeta : Complex -> Complex from: lean:Test.Defs.ill\n",
+            "symbol len : Seq Int -> Real from: lean:Ledger.length\n",
             "\n",
             "lemma Uses:\n",
-            "  prove: zeta(i) = zeta(i)\n",
+            "  prove: len(nil) = len(nil)\n",
             "  proof:\n",
-            "    1. zeta(i) = zeta(i) by eq_refl\n",
+            "    1. len(nil) = len(nil) by eq_refl\n",
         ),
     );
     let failure = certify(&file).expect_err("Lean refuses the abbreviation's type");
@@ -119,12 +129,18 @@ fn a_definition_of_the_wrong_arity_fails_under_the_declaration_line() {
     let file = scratch.write(
         "std/trusted/wrong_arity.ledger",
         concat!(
-            "symbol zeta : Complex -> Complex -> Complex from: lean:Test.Defs.zeta\n",
+            "symbol len : Seq Int -> Seq Int -> Int from: lean:Ledger.length\n",
             "\n",
             "lemma Uses:\n",
-            "  prove: zeta(i, i) = zeta(i, i)\n",
+            "  prove: all xs in Seq Int: all ys in Seq Int: len(xs, ys) = len(xs, ys)\n",
             "  proof:\n",
-            "    1. zeta(i, i) = zeta(i, i) by eq_refl\n",
+            "    1. all xs in Seq Int: all ys in Seq Int: len(xs, ys) = len(xs, ys) by all_intro\n",
+            "      2. xs in Seq Int by intro\n",
+            "      3. all ys in Seq Int: len(xs, ys) = len(xs, ys) by all_intro\n",
+            "        4. ys in Seq Int by intro\n",
+            "        5. len(xs, ys) = len(xs, ys) by eq_refl\n",
+            "        end\n",
+            "      end\n",
         ),
     );
     let failure = certify(&file).expect_err("Lean refuses the abbreviation's arity");
@@ -138,45 +154,20 @@ fn a_definition_of_the_wrong_arity_fails_under_the_declaration_line() {
     );
 }
 
-/// A `source:` clause is the pin's theorem, so each emitted `theorem` closes by
-/// `exact Test.Seq.Name`: a permutation law, and two laws over the `All_positive` and
-/// `All_irreducible` predicates, whose statements are set-bounded `∀`s.
+/// A `source:` clause is the pin's theorem, so the emitted `theorem` closes by
+/// `exact Ledger.length_eq`: the fact the base states, read at the empty sequence the step writes.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn an_imported_sequence_law_is_proved_by_the_pin() {
+fn an_imported_base_fact_is_proved_by_the_pin() {
     let scratch = Scratch::new("imported");
     let file = scratch.write(
         "std/trusted/seq.ledger",
         concat!(
-            "predicate Perm : Seq Int -> Seq Int\n",
+            "symbol len : Seq Int -> Int from: lean:Ledger.length\n",
             "\n",
-            "def Range(n) = {k in Z: (0 < k || 0 = k) && k < n}\n",
-            "\n",
-            "def Divides(a, b) = some k in Z: b = a * k\n",
-            "\n",
-            "def Irreducible(p) =\n",
-            "  !(p = 1) && !(p = 0 - 1) &&\n",
-            "  (all d in Z: Divides(d, p) => d = 1 || d = 0 - 1 || d = p || d = 0 - p)\n",
-            "\n",
-            "def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)\n",
-            "\n",
-            "def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))\n",
-            "\n",
-            "lemma Perm_refl:\n",
-            "  prove: all xs in Seq Int: Perm(xs, xs)\n",
-            "  source: lean:Test.Seq.Perm_refl\n",
-            "\n",
-            "lemma All_irreducible_cons:\n",
-            "  prove:\n",
-            "    all a in Z: all xs in Seq Int: Irreducible(a) && All_irreducible(xs) =>\n",
-            "      All_irreducible(cons(a, xs))\n",
-            "  source: lean:Test.Seq.All_irreducible_cons\n",
-            "\n",
-            "lemma Perm_preserves:\n",
-            "  prove:\n",
-            "    all xs in Seq Int: all ys in Seq Int: Perm(xs, ys) =>\n",
-            "      (All_positive(xs) => All_positive(ys)) && (All_irreducible(xs) => All_irreducible(ys))\n",
-            "  source: lean:Test.Seq.Perm_preserves\n",
+            "lemma Length_of_empty:\n",
+            "  prove: len(nil) = 0\n",
+            "  source: lean:Ledger.length_eq\n",
         ),
     );
     certify(&file).unwrap_or_else(|failure| panic!("{}", failure.message()));

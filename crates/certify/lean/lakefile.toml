@@ -1,5 +1,5 @@
 name = "ledger"
-defaultTargets = ["Test"]
+defaultTargets = ["Ledger"]
 
 [[require]]
 name = "mathlib"
@@ -7,5 +7,5 @@ scope = "leanprover-community"
 rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
 
 [[lean_lib]]
-name = "Test"
-globs = ["Test.Defs", "Test.Seq"]
+name = "Ledger"
+globs = ["Ledger"]

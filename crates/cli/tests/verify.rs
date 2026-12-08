@@ -180,35 +180,30 @@ fn a_citation_is_located_by_the_grammar_that_reads_it() {
     );
 }
 
-/// The sequence base the ledger imports lives in the pin's `Test/Seq.lean`, so every `source:` clause
-/// for a sequence law resolves against the file `lake build Test` compiles. The twelve names below
-/// are the whole base: nothing in `std/` is stated without one.
+/// The base the ledger imports lives in the pin's `Ledger.lean`, so a `source:` clause for one of its
+/// declarations resolves against the file `lake build` compiles. The six names below are the whole
+/// base, and every sequence operation an emitted tree reads is one of them.
 #[test]
-fn every_sequence_law_resolves_against_the_pin_sources() {
-    let scratch = std::env::temp_dir().join(format!("ledger-verify-seq-{}", std::process::id()));
+fn every_name_in_the_pin_base_resolves_against_the_pin_sources() {
+    let scratch = std::env::temp_dir().join(format!("ledger-verify-base-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
     std::fs::create_dir_all(&scratch).expect("a scratch directory");
     let root = scratch.join("main.ledger");
-    let mut text = String::from("predicate Perm : Seq Int -> Seq Int\n");
-    for law in [
-        "Perm_refl",
-        "Perm_symm",
-        "Perm_trans",
-        "Perm_product",
-        "Perm_cons",
-        "Perm_split",
-        "Perm_preserves",
-        "Perm_eq",
-        "Nth_cons_succ",
-        "Nth_append_left",
-        "Nth_append_right",
-        "All_irreducible_cons",
-    ] {
+    let mut text = String::from("predicate Short\n");
+    let base = [
+        "Ledger.length",
+        "Ledger.nth",
+        "Ledger.Range",
+        "Ledger.length_eq",
+        "Ledger.gfold",
+        "Ledger.powSeq",
+    ];
+    for (index, declaration) in base.iter().enumerate() {
         text.push_str(&format!(
-            "\nlemma {law}:\n  prove: Perm(nil, nil) => Perm(nil, nil)\n  source: lean:Test.Seq.{law}\n"
+            "\nlemma Held_{index}:\n  prove: Short\n  source: lean:{declaration}\n"
         ));
     }
-    std::fs::write(&root, text).expect("a tree citing every sequence law");
+    std::fs::write(&root, text).expect("a tree citing every name in the pin's base");
     let pin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../certify/lean");
     let (code, text) = run(&[
         "verify",
@@ -218,8 +213,5 @@ fn every_sequence_law_resolves_against_the_pin_sources() {
     ]);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory is gone");
     assert_eq!(code, 0, "{text}");
-    assert_eq!(
-        text,
-        "cited 12, resolved 12, unresolved 0, not-checkable 0\n"
-    );
+    assert_eq!(text, "cited 6, resolved 6, unresolved 0, not-checkable 0\n");
 }

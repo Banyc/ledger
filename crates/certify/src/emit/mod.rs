@@ -29,16 +29,16 @@ use crate::{Failure, Report, Request};
 
 use structure::Signatures;
 
-/// The prelude every emitted file imports: the pin holds `Any`, `Ledger.length` and `Ledger.nth`, and
-/// the filter former follows with the reading its three rules state. A copy of `Any` per file would be
-/// a second type.
+/// The prelude every emitted file imports: the pin holds `Any`, `Ledger.length`, `Ledger.nth` and the
+/// two formers `gfold` and `powSeq`, and the filter and the range facts below follow with the reading
+/// the rules state. A copy of `Any` per file would be a second type.
 const PRELUDE: &str = "\
 /-
-  The prelude every emitted file imports. The definitions and the sequence laws stand in the pin,
-  `Test.Seq`, so a `from:` clause and this import name one constant.
+  The prelude every emitted file imports. The definitions stand in the pin's module `Ledger`, so a
+  `from:` clause and this import name one constant, and every fact below is a statement about them.
 -/
 import Mathlib
-import Test.Seq
+import Ledger
 
 namespace Ledger
 
@@ -100,6 +100,31 @@ theorem nth_mem {α : Type} [Inhabited α] {xs : List α} {k : Int}
   rw [nth_eq_get xs h]
   exact List.get_mem xs ⟨k.toNat, lt_length_of_range xs h⟩
 
+/-- A non-negative index is the `Nat` it came from, in the `Int.ofNat` form every emitted statement
+writes. -/
+theorem ofNat_toNat {j : Int} (h : 0 ≤ j) : Int.ofNat j.toNat = j := by
+  rw [Int.ofNat_eq_natCast, Int.toNat_of_nonneg h]
+
+/-- The first length plus an index is the `Nat` sum apart from the index's own `toNat`: a read at
+`length xs + j` is a read at the appended `Nat` index `j.toNat + xs.length`. -/
+theorem length_add_ofNat {α : Type} (xs : List α) {j : Int} (h : 0 ≤ j) :
+    length xs + j = Int.ofNat (j.toNat + xs.length) := by
+  have hlen : length xs = Int.ofNat xs.length := length_eq
+  have hcast : Int.ofNat j.toNat = j := ofNat_toNat h
+  have hsum : Int.ofNat (j.toNat + xs.length) = Int.ofNat j.toNat + Int.ofNat xs.length :=
+    Int.natCast_add _ _
+  rw [hlen, hsum, hcast]
+  ring
+
+/-- The non-negative count `0 < k ∨ 0 = k`: the premise every successor, length and product law
+carries, applied rather than searched for, so a step citing another premise fails to elaborate. -/
+theorem nonneg_of_guard {k : Int} (h : (0 : ℤ) < k ∨ (0 : ℤ) = k) : 0 ≤ k := by
+  omega
+
+/-- A count no positive integer is reads as zero: the premise `repeat_nonpos` carries. -/
+theorem toNat_eq_zero_of_not_pos {k : Int} (h : ¬ (0 : ℤ) < k) : k.toNat = 0 := by
+  omega
+
 /-- A member of a list is read at an index in its range. -/
 theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h : t ∈ xs) :
     ∃ k, k ∈ Range (length xs) ∧ nth xs k = t := by
@@ -152,8 +177,10 @@ theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Pr
 end Ledger
 ";
 
-/// The module name of the emitted prelude.
-const PRELUDE_MODULE: &str = "Ledger.Prelude";
+/// The module name of the emitted prelude. It is `Prelude` and not `Ledger.Prelude`: Lean resolves an
+/// import that is a prefix of the importing module's own name against the tree's root alone, so a
+/// prelude under `Ledger/` could not reach the pin's module `Ledger`.
+const PRELUDE_MODULE: &str = "Prelude";
 
 /// The scope a conditional's `if` needs: its condition is a proposition, and the classical
 /// `Decidable` instance for one is scoped.
@@ -1325,14 +1352,14 @@ mod tests {
         );
     }
 
-    /// The one place the sequence operations are defined: `nth` takes the ledger's `ℤ` index and is
-    /// total at every one of them, because it names no `Fin`, and `length` is the `Int` the ledger's
-    /// `length` is. Both, and `Any`, stand in the pin's `Test.Seq`, which the prelude imports.
+    /// The one place the sequence operations are defined: `nth` is total at every `ℤ` index and names
+    /// no `Fin`, and `length` is the `Int` the ledger's `length` is. Both, the formers, and `Any`, stand
+    /// in the pin's module `Ledger`, which the prelude imports.
     #[test]
     fn the_prelude_imports_the_pin_sequence_base() {
-        assert!(PRELUDE.contains("import Test.Seq"), "{PRELUDE}");
+        assert!(PRELUDE.contains("import Ledger"), "{PRELUDE}");
         assert!(!PRELUDE.contains("axiom Any"), "{PRELUDE}");
-        assert!(!PRELUDE.contains("def Ledger.nth"), "{PRELUDE}");
+        assert!(!PRELUDE.contains("def nth"), "{PRELUDE}");
         assert!(!PRELUDE.contains("Fin "), "no index is a `Fin`: {PRELUDE}");
     }
 
