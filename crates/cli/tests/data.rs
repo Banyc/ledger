@@ -60,14 +60,17 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 76 checked, 0 refused")),
+        text.contains(&format!("{file}: 78 checked, 0 refused")),
         "{text}"
     );
+    // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
+    assert!(text.contains("ok   lemma Rank_append"), "{text}");
+    assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
-/// nine conjuncts, its address readback and the law that a leaf and a node are apart. Measured:
-/// 270 s, the library a copy of `std` brings.
+/// nine conjuncts, its address readback, the law that a leaf and a node are apart, and the address
+/// blocks' union counted at `Seq Int`. Measured: 270 s, the library a copy of `std` brings.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_tree_encoding_certifies() {
@@ -91,6 +94,8 @@ fn the_tree_encoding_certifies() {
         "theorem Leaf_ok",
         "theorem Tree_leaf_mem",
         "theorem Leaf_node_apart",
+        "theorem Rank_append",
+        "theorem Length_nonneg_int",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }

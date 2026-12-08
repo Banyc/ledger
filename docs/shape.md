@@ -208,7 +208,8 @@ sequence has no default at ...`) rather than guessing one, and a sort the elabor
 keeps the term as written. The pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the
 same three sorts are the ones it can be read at: a settled element sort with no instance (`Any`, a
 declared carrier) refuses the read, and an unsolved one is the `[Inhabited α]` binder the emitter
-writes.
+writes — on the variable the element settled at, and only for the type parameters the declaration's
+own text names, so a citation of it needs no type argument Lean has to guess.
 
 An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
@@ -641,7 +642,11 @@ over `List (Set Int)`, `Set` and `Ledger.nth` alone: two enumerations of one set
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
 enumerations, and that one is a ledger proof: `append_length` counts the concatenation at every
-element sort and `Append_index` splits an index of it. `Card_eq` reads the two counts of `Card`
+element sort and `Append_index` splits an index of it. `Card_append` is `Card_append_at`, whose `D`,
+`C` and two sequences take the sort their first use pins, so the law reads at every element sort; it
+carries the two counts' non-negativity, because a length is non-negative only at a sort a formula
+names (§ below), and `Card_append` is the `Set Int` reading of it, where `Length_nonneg_set` is the
+premise. `Card_eq` reads the two counts of `Card`
 without naming an enumeration;
 `Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
@@ -650,7 +655,11 @@ lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `
 conjunct makes each enumeration distinct. The `Seq (Set Int)` laws that induction reads are
 `std/seq/mod.ledger`'s: `Length_nonneg_set` is `length(xs) >= 0` at that element sort, and
 `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and `Distinct_cons_tail` are the `cons`
-and `Distinct` laws a count reads below it. `Card_subsets` is the count
+and `Distinct` laws a count reads below it. A length is non-negative only at a sort a formula names,
+because `seq_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
+non-negativity is a premise of every law stated at an unpinned sort: `Append_covers_at` and
+`Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `Length_nonneg_set`.
+`Card_subsets` is the count
 of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and it is
 enumerated from `B`'s own membership — `filter(Sub_enum(xs), u, u in B)` keeps the entries `B` holds

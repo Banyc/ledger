@@ -27,9 +27,9 @@
 #
 # Proved here: the readback of a record's four fields, the two halves of each constructor, the arity
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
-# rank, that the leaf and a node are apart in both orders, that a node's kid set holds a child's kid
-# a level down, that a well-formed tree writes one label per address and level, and that two records
-# are equal only field-wise.
+# rank, that two counted address blocks union to one counted set, that the leaf and a node are apart
+# in both orders, that a node's kid set holds a child's kid a level down, that a well-formed tree
+# writes one label per address and level, and that two records are equal only field-wise.
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -57,18 +57,22 @@
 #   nth(u, 2) = g && nth(u, 3) = y}`, and `Unshift(t, k) in Tree` re-proves `Ok`'s nine conjuncts for
 #   the half.
 # - `Tree_induction` stops at both and at `Tree_rank_c`. The node's address set splits into the root,
-#   `Shift(l, 1)` and `Shift(r, 2)`, and the sum needs `Card_append` at the `Int` element sort. The
-#   library states it at the `Set Int` sort only, and so does every law it reads
-#   (`std/set/cardinality.ledger:290`, `:340`, `:374`, `:431`, `:461`), so an address block of
-#   `Set Int` cannot instantiate it; the sort-generic form is statable the way `Card_of` is, whose
-#   unannotated parameters pin a sort per use, but each body re-proves because its citations are the
-#   monomorphic ones.
+#   `Shift(l, 1)` and `Shift(r, 2)`, and the sum needs `Card_append_at` at the `Int` element sort. The
+#   block is sort-generic, so an address block of `Set Int` instantiates it, and `Rank_append` is that
+#   instance at `Card`'s own reading; what the generic form carries is the two counts'
+#   non-negativity, because `seq_induction` concludes over the sort's own constant, so a length is
+#   non-negative only at a sort a formula names and `Length_nonneg_int` is `Seq Int`'s reading of it.
+#   The decomposition itself is unbuilt.
 #
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
+use crate::int::order::Nonneg;
+use crate::int::order::Nonneg_add;
 use crate::seq::Nth_zero_guarded;
 use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
 
 def Label(t, q, lv, g, y) = [q, lv, g, y] in t
@@ -666,6 +670,78 @@ lemma Leaf_rank:
     1. Card_of(Domain(Tree_leaf), [1], 1) by Leaf_card_of()
     2. [1] in Seq Int by z_in
     3. Tree_rank(Tree_leaf, 1) by some_intro(2, 1) [[1]]
+
+# A length is non-negative only at a sort a formula names: `seq_induction` concludes
+# `all xs in Seq T` over the sort's own constant, so the library's `Length_nonneg_set` is
+# `Seq (Set Int)`'s reading of the law and `Seq Int` carries its own. Every address block's count
+# reads it, which is why the block's sum carries the two premises as givens.
+lemma Length_nonneg_int(ws : Seq Int):
+  prove: 0 < length(ws) || 0 = length(ws)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 < 0 || 0 = 0 by or_intro_r(1)
+    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
+    4. 0 < 1 by arith
+    5. 0 < 1 || 0 = 1 by or_intro_l(4)
+    6. 1 in Z by z_in
+    7. 1 in Nonneg by comprehend_in(6, 5)
+    8. all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+      9. a in Z by intro
+      10. all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+        11. xs in Seq Int by intro
+        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
+          13. 0 < length(xs) || 0 = length(xs) by suppose
+          14. length(xs) in Z by z_in
+          15. length(xs) in Nonneg by or_elim(13)
+            16. 0 < length(xs) by suppose(13)
+            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
+            18. length(xs) in Nonneg by comprehend_in(14, 17)
+            end
+            19. 0 = length(xs) by suppose(13)
+            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
+            21. length(xs) in Nonneg by comprehend_in(14, 20)
+            end
+          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
+          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
+          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
+          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
+          end
+        end
+      end
+    26. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
+    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
+    28. ws in Seq Int by z_in
+    29. 0 < length(ws) || 0 = length(ws) by all_elim(27, 28) [ws]
+
+# A node's rank is its own address plus its two kids' counts: the two address blocks union to one
+# counted set, so `Card_append_at` reads at the `Int` element sort, where a block of `Set Int` is the
+# argument and the two counts supply the non-negativity the generic law carries.
+lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
+  given 1: Card(Seq Int, P, m)
+  given 2: Card(Seq Int, Q, n)
+  given 3: all x in P: !(x in Q)
+  prove: Card(Seq Int, P | Q, m + n)
+  proof:
+    4. some ps in Seq Int: Card_of(P, ps, m) by hypothesis(1)
+    5. some qs in Seq Int: Card_of(Q, qs, n) by hypothesis(2)
+    6. Card(Seq Int, P | Q, m + n) by some_elim(4)
+      7. ps in Seq Int && Card_of(P, ps, m) by witness(4)
+      8. Card(Seq Int, P | Q, m + n) by some_elim(5)
+        9. qs in Seq Int && Card_of(Q, qs, n) by witness(5)
+        10. Card_of(P, ps, m) by and_elim_r(7)
+        11. Card_of(Q, qs, n) by and_elim_r(9)
+        12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
+        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
+        14. 0 < m || 0 = m by eq_subst(12, 13)
+        15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
+        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
+        17. 0 < n || 0 = n by eq_subst(15, 16)
+        18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
+        19. append(ps, qs) in Seq Int by z_in
+        20. some xs in Seq Int: Card_of(P | Q, xs, m + n) by some_intro(19, 18) [append(ps, qs)]
+        21. Card(Seq Int, P | Q, m + n) by hypothesis(20)
+        end
+      end
 
 # The leaf is well formed: its nine conjuncts, each proved above.
 lemma Leaf_ok:

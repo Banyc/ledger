@@ -282,8 +282,9 @@ What still blocks the generated families:
 
 - `X_cases` needs the address set characterized by `set_ext`: every label of a node is its root or a
   shifted label of a child. Every rule is landed; the proof is unbuilt.
-- `X_rank_c` needs `Card` over a node's three disjoint address blocks. `Card_append` is landed; the
-  decomposition is unbuilt.
+- `X_rank_c` needs `Card` over a node's three disjoint address blocks. `Card_append_at` is landed and
+  generic in the element sort, so an address block of `Set Int` instantiates it; `Rank_append` is the
+  fixture's instance, and the decomposition itself is unbuilt.
 - `X_induction` rests on both: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) => P(t)` needs
   `X_cases` to reach a node's children and `X_rank_c` to shrink the rank.
 - `X_inj` is untouched, and `Leaf_node_apart` is the one `X_disjoint` instance proved.
@@ -306,5 +307,6 @@ The other half of the spine law is missing, and it is not `cons_inj`'s:
   refused. A sequence therefore reads back through `nth` only where it is already a spine.
 - `X_cases` is where that law would be used, and it is blocked before it: the address set needs
   `set_ext` over the whole node (the parent chain), and the node's rank `1 + m₁ + m₂` needs `Card`
-  over three disjoint address blocks. The landed `Card_append` enumerates a set of *sets*,
-  `Seq (Set Int)`; a node's blocks are address blocks, `Seq Int`, so that instance is unstated.
+  over three disjoint address blocks. `Card_append_at` is generic in the element sort, so a node's
+  blocks — address blocks, `Seq Int` — instantiate it, and the fixture's `Rank_append` is that
+  instance; the decomposition itself is unbuilt.

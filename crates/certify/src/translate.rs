@@ -562,9 +562,17 @@ impl<'a> Ctx<'a> {
         self.collected.types()
     }
 
-    /// The type parameters an `Inhabited` binder is added for, because `nth` reads one.
-    pub fn collected_inhabited(&self) -> &BTreeSet<u32> {
-        self.collected.inhabited()
+    /// The type parameters an `Inhabited` binder is added for: the element variable is noted when
+    /// `nth` reads it and a later use may pin it, so each is resolved to the sort it ended at, and one
+    /// pinned to a named sort needs none, because Lean has that instance.
+    pub fn collected_inhabited(&mut self) -> BTreeSet<u32> {
+        let held: Vec<u32> = self.collected.inhabited().iter().copied().collect();
+        held.into_iter()
+            .filter_map(|index| match self.sorts.find(&Sort::Var(index)) {
+                Sort::Var(resolved) => Some(resolved),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The sorts a predicate parameter's arguments were collected at.

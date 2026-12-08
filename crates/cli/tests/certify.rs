@@ -228,6 +228,44 @@ fn a_predicate_parameter_at_two_sorts_audits_both_and_refuses_to_certify() {
     );
 }
 
+/// A generic lemma's header names one type parameter per free sort its own text writes, and one
+/// `Inhabited` for the element `nth` reads: the noted element variable is resolved to the sort it
+/// ended at, so a header that kept the noted index would leave Lean guessing at every citation.
+#[test]
+fn a_generic_lemma_binds_the_type_its_own_text_names() {
+    let scratch = Scratch::new("generic-header");
+    let out = scratch.join("out");
+    let (code, text) = run(&[
+        "certify",
+        &harness::library("main.ledger"),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let tree = emitted(&out);
+    let module = tree
+        .get("set/cardinality.lean")
+        .unwrap_or_else(|| panic!("the tree writes set/cardinality.lean: {:?}", tree.keys()));
+    let module = String::from_utf8_lossy(module);
+    for law in ["Append_in", "Append_covers_at", "Card_append_at"] {
+        let header = module
+            .lines()
+            .find(|line| line.starts_with(&format!("theorem {law} ")))
+            .unwrap_or_else(|| panic!("`{law}` is emitted: {module}"));
+        assert_eq!(header.matches(" : Type}").count(), 1, "{law}: {header}");
+        assert_eq!(header.matches("[Inhabited ").count(), 1, "{law}: {header}");
+    }
+    let at_set_int = module
+        .lines()
+        .find(|line| line.starts_with("theorem Card_append:"))
+        .unwrap_or_else(|| panic!("`Card_append` is emitted"));
+    assert!(!at_set_int.contains(" : Type}"), "{at_set_int}");
+    assert!(
+        at_set_int.contains("xs : List (Set \u{2124})"),
+        "{at_set_int}"
+    );
+}
+
 #[test]
 fn an_import_prints_attributed() {
     let file = fixture("tests/machinery/std/trusted/import.ledger");

@@ -301,7 +301,7 @@ fn lemma_text_of(
             }
         }
     }
-    let inhabited = ctx.collected_inhabited().clone();
+    let inhabited = ctx.collected_inhabited();
     let declared: BTreeSet<u32> = ctx.collected_types().union(&inhabited).copied().collect();
     let types: Vec<String> = declared
         .iter()

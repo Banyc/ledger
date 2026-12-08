@@ -69,7 +69,7 @@ fn the_library_tree_checks() {
         "std/real/ring.ledger: 23 checked",
         "std/seq/mod.ledger: 21 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 38 checked",
+        "std/set/cardinality.ledger: 40 checked",
         "std/set/subsets.ledger: 38 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
@@ -183,13 +183,18 @@ fn the_sequence_induction_principle_is_a_rule_not_an_axiom() {
 }
 
 /// The one declaration of a library file, from its `lemma` or `def` line to the next: a `source:`
-/// clause and a `proof:` block are its own, so a test reads which of the two a law carries.
+/// clause and a `proof:` block are its own, so a test reads which of the two a law carries. A name is
+/// the whole name before the parameter list or the colon, because `Card_append_at` is another law.
 fn declaration(text: &str, name: &str) -> String {
     let mut held = Vec::new();
     let mut inside = false;
     for line in text.lines() {
-        let starts =
-            line.starts_with(&format!("lemma {name}")) || line.starts_with(&format!("def {name}"));
+        let starts = [format!("lemma {name}"), format!("def {name}")]
+            .iter()
+            .any(|head| {
+                line.strip_prefix(head)
+                    .is_some_and(|rest| rest.starts_with('(') || rest.starts_with(':'))
+            });
         if starts {
             inside = true;
         } else if inside && (line.starts_with("lemma ") || line.starts_with("def ")) {
@@ -204,7 +209,7 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `Length_nonneg_set`, `Card_append`, `Distinct_bound` and `Card_subsets` carry a `proof:` and no
+/// `Length_nonneg_set`, `Card_append_at`, `Distinct_bound` and `Card_subsets` carry a `proof:` and no
 /// attribution, and `Card_of_unique` and `Pigeonhole` with them; `Card_partition` keeps its pin.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
@@ -214,9 +219,14 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     assert!(proved.contains("by seq_induction("), "{proved}");
     assert!(!proved.contains("source:"), "{proved}");
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
-    let appended = declaration(&text, "Card_append");
+    let appended = declaration(&text, "Card_append_at");
     assert!(appended.contains("by append_length"), "{appended}");
     assert!(!appended.contains("source:"), "{appended}");
+    let at_set_int = declaration(&text, "Card_append");
+    assert!(
+        at_set_int.contains("by Card_append_at("),
+        "`Card_append` reads the generic law: {at_set_int}"
+    );
     for counted in ["Card_of_unique", "Pigeonhole", "Card_subsets"] {
         let held = declaration(&text, counted);
         assert!(held.contains("  proof:"), "{counted} is proved: {held}");

@@ -287,7 +287,7 @@ lemma Card_of_unique:
 # An index of a concatenation picks its entry by one of the two append rules; the range the two
 # rules guard is the two parts' own ranges, so a caller reads an index of the sum as an index of the
 # part that holds it.
-lemma Append_index_at(xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, s : Int):
+lemma Append_index_at(xs, ys, m : Int, n : Int, s : Int):
   given 1: length(xs) = m
   given 2: length(ys) = n
   given 3: s in Range(m + n)
@@ -337,7 +337,7 @@ lemma Append_index_at(xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, 
         end
       end
 
-lemma Append_in(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, s : Int):
+lemma Append_in(D, C, xs, ys, m : Int, n : Int, s : Int):
   given 1: Card_of(D, xs, m)
   given 2: Card_of(C, ys, n)
   given 3: s in Range(m + n)
@@ -371,6 +371,64 @@ lemma Append_in(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : Seq (
 
 # A member of the union is read at the index its own enumeration gives it, and that index is one of
 # the concatenation's: the left part's index below `m`, the right part's at `length(xs)` plus one.
+# Neither index stays below the sum without the other part's count being non-negative, and a length is
+# non-negative only at a sort a formula names: `seq_induction` concludes `all xs in Seq T` over the
+# sort's own constant, so `T` is written, never an unresolved parameter's. The two counts carry that
+# premise here, which is what leaves `D` and `C` unpinned; `Append_covers` reads the law where
+# `Length_nonneg_set` supplies it.
+lemma Append_covers_at(D, C, xs, ys, m : Int, n : Int, x):
+  given 1: Card_of(D, xs, m)
+  given 2: Card_of(C, ys, n)
+  given 3: x in D | C
+  given 4: 0 < m || 0 = m
+  given 5: 0 < n || 0 = n
+  prove: some s in Range(m + n): nth(append(xs, ys), s) = x
+  proof:
+    6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 1)
+    7. length(ys) = n by Card_length(A = C, xs = ys, n = n, 2)
+    8. x in D || x in C by union_out(3)
+    9. some s in Range(m + n): nth(append(xs, ys), s) = x by or_elim(8)
+      10. x in D by suppose(8)
+      11. some k in Range(m): nth(xs, k) = x by Card_covers(A = D, xs = xs, n = m, x = x, 1, 10)
+      12. some s in Range(m + n): nth(append(xs, ys), s) = x by some_elim(11)
+        13. k in Range(m) && nth(xs, k) = x by witness(11)
+        14. k in Range(m) by and_elim_l(13)
+        15. nth(xs, k) = x by and_elim_r(13)
+        16. k in Range(m + n) by Range_add_left(a = k, m = m, n = n, 14, 5)
+        17. k in Z && ((0 < k || 0 = k) && k < m) by comprehend_out(14)
+        18. (0 < k || 0 = k) && k < m by and_elim_r(17)
+        19. 0 < k || 0 = k by and_elim_l(18)
+        20. k < m by and_elim_r(18)
+        21. k < length(xs) by eq_subst(6, 20)
+        22. k in Range(length(xs)) by Range_in(s = k, b = length(xs), 19, 21)
+        23. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(22)
+        24. nth(append(xs, ys), k) = x by eq_subst(15, 23)
+        25. some s in Range(m + n): nth(append(xs, ys), s) = x by some_intro(16, 24) [k]
+        end
+      end
+      26. x in C by suppose(8)
+      27. some k in Range(n): nth(ys, k) = x by Card_covers(A = C, xs = ys, n = n, x = x, 2, 26)
+      28. some s in Range(m + n): nth(append(xs, ys), s) = x by some_elim(27)
+        29. k in Range(n) && nth(ys, k) = x by witness(27)
+        30. k in Range(n) by and_elim_l(29)
+        31. nth(ys, k) = x by and_elim_r(29)
+        32. m + k in Range(m + n) by Range_add_right(a = k, m = m, n = n, 30, 4)
+        33. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(30)
+        34. (0 < k || 0 = k) && k < n by and_elim_r(33)
+        35. 0 < k || 0 = k by and_elim_l(34)
+        36. k < n by and_elim_r(34)
+        37. k < length(ys) by eq_subst(7, 36)
+        38. k in Range(length(ys)) by Range_in(s = k, b = length(ys), 35, 37)
+        39. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(38)
+        40. nth(append(xs, ys), m + k) = nth(ys, k) by eq_subst(6, 39)
+        41. nth(append(xs, ys), m + k) = x by eq_subst(31, 40)
+        42. some s in Range(m + n): nth(append(xs, ys), s) = x by some_intro(32, 41) [m + k]
+        end
+      end
+
+# The same law at the `Set Int` element sort, where `Length_nonneg_set` gives the two premises the
+# generic reading carries: the statement a caller at that sort reads, and the one the sort's own
+# length law pins.
 lemma Append_covers(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, x : Set Int):
   given 1: Card_of(D, xs, m)
   given 2: Card_of(C, ys, n)
@@ -386,49 +444,11 @@ lemma Append_covers(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : S
     10. ys in Seq (Set Int) by z_in
     11. 0 < length(ys) || 0 = length(ys) by all_elim(6, 10) [ys]
     12. 0 < n || 0 = n by eq_subst(5, 11)
-    13. x in D || x in C by union_out(3)
-    14. some s in Range(m + n): nth(append(xs, ys), s) = x by or_elim(13)
-      15. x in D by suppose(13)
-      16. some k in Range(m): nth(xs, k) = x by Card_covers(A = D, xs = xs, n = m, x = x, 1, 15)
-      17. some s in Range(m + n): nth(append(xs, ys), s) = x by some_elim(16)
-        18. k in Range(m) && nth(xs, k) = x by witness(16)
-        19. k in Range(m) by and_elim_l(18)
-        20. nth(xs, k) = x by and_elim_r(18)
-        21. k in Range(m + n) by Range_add_left(a = k, m = m, n = n, 19, 12)
-        22. k in Z && ((0 < k || 0 = k) && k < m) by comprehend_out(19)
-        23. (0 < k || 0 = k) && k < m by and_elim_r(22)
-        24. 0 < k || 0 = k by and_elim_l(23)
-        25. k < m by and_elim_r(23)
-        26. k < length(xs) by eq_subst(4, 25)
-        27. k in Range(length(xs)) by Range_in(s = k, b = length(xs), 24, 26)
-        28. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(27)
-        29. nth(append(xs, ys), k) = x by eq_subst(20, 28)
-        30. some s in Range(m + n): nth(append(xs, ys), s) = x by some_intro(21, 29) [k]
-        end
-      end
-      31. x in C by suppose(13)
-      32. some k in Range(n): nth(ys, k) = x by Card_covers(A = C, xs = ys, n = n, x = x, 2, 31)
-      33. some s in Range(m + n): nth(append(xs, ys), s) = x by some_elim(32)
-        34. k in Range(n) && nth(ys, k) = x by witness(32)
-        35. k in Range(n) by and_elim_l(34)
-        36. nth(ys, k) = x by and_elim_r(34)
-        37. m + k in Range(m + n) by Range_add_right(a = k, m = m, n = n, 35, 9)
-        38. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(35)
-        39. (0 < k || 0 = k) && k < n by and_elim_r(38)
-        40. 0 < k || 0 = k by and_elim_l(39)
-        41. k < n by and_elim_r(39)
-        42. k < length(ys) by eq_subst(5, 41)
-        43. k in Range(length(ys)) by Range_in(s = k, b = length(ys), 40, 42)
-        44. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(43)
-        45. nth(append(xs, ys), m + k) = nth(ys, k) by eq_subst(4, 44)
-        46. nth(append(xs, ys), m + k) = x by eq_subst(36, 45)
-        47. some s in Range(m + n): nth(append(xs, ys), s) = x by some_intro(37, 46) [m + k]
-        end
-      end
+    13. some s in Range(m + n): nth(append(xs, ys), s) = x by Append_covers_at(D = D, C = C, xs = xs, ys = ys, m = m, n = n, x = x, 1, 2, 3, 9, 12)
 
 # Two indices of a concatenation that both read the right part by an index are one index: their
 # entries are the right part's, so the part's own enumeration is distinct, and the indices are one.
-lemma Append_shift_eq(C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), n : Int, p : Int, r : Int):
+lemma Append_shift_eq(C, xs, ys, n : Int, p : Int, r : Int):
   given 1: Card_of(C, ys, n)
   given 2: some j in Range(n): length(xs) + j = p && nth(append(xs, ys), p) = nth(ys, j)
   given 3: some w in Range(n): length(xs) + w = r && nth(append(xs, ys), r) = nth(ys, w)
@@ -458,7 +478,7 @@ lemma Append_shift_eq(C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), n
 # Two indices of a concatenation that read one entry are one index. The two entries sit in one part
 # and the part's own enumeration is distinct, or they sit in different parts, which the disjointness
 # premise rules out.
-lemma Append_distinct(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, p : Int, r : Int):
+lemma Append_distinct(D, C, xs, ys, m : Int, n : Int, p : Int, r : Int):
   given 1: Card_of(D, xs, m)
   given 2: Card_of(C, ys, n)
   given 3: all x in D: !(x in C)
@@ -545,6 +565,51 @@ lemma Append_distinct(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys :
         end
       end
 
+# Two enumerations of two disjoint sets concatenate to one enumeration of their union. `D`, `C` and
+# the two sequences take the sort their first use pins, so the law reads at every element sort and an
+# address block of `Set Int` is one of them; the two counts' non-negativity is a premise, for the
+# reason `Append_covers_at` states.
+lemma Card_append_at(D, C, xs, ys, m : Int, k : Int):
+  given 1: Card_of(D, xs, m)
+  given 2: Card_of(C, ys, k)
+  given 3: all x in D: !(x in C)
+  given 4: 0 < m || 0 = m
+  given 5: 0 < k || 0 = k
+  prove: Card_of(D | C, append(xs, ys), m + k)
+  proof:
+    6. length(append(xs, ys)) = length(xs) + length(ys) by append_length
+    7. length(xs) = m by Card_length(A = D, xs = xs, n = m, 1)
+    8. length(ys) = k by Card_length(A = C, xs = ys, n = k, 2)
+    9. length(append(xs, ys)) = m + length(ys) by eq_subst(7, 6)
+    10. length(append(xs, ys)) = m + k by eq_subst(8, 9)
+    11. all s in Range(m + k): nth(append(xs, ys), s) in D | C by all_intro
+      12. s in Range(m + k) by intro
+      13. nth(append(xs, ys), s) in D | C by Append_in(D = D, C = C, xs = xs, ys = ys, m = m, n = k, s = s, 1, 2, 12)
+      end
+    14. all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x by all_intro
+      15. x in D | C by intro
+      16. some s in Range(m + k): nth(append(xs, ys), s) = x by Append_covers_at(D = D, C = C, xs = xs, ys = ys, m = m, n = k, x = x, 1, 2, 15, 4, 5)
+      end
+    17. all s in Range(m + k): all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by all_intro
+      18. s in Range(m + k) by intro
+      19. all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by all_intro
+        20. r in Range(m + k) by intro
+        21. nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by imply_intro
+          22. nth(append(xs, ys), s) = nth(append(xs, ys), r) by suppose
+          23. s = r by Append_distinct(D = D, C = C, xs = xs, ys = ys, m = m, n = k, p = s, r = r, 1, 2, 3, 18, 20, 22)
+          end
+        end
+      end
+    24. length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C) by and_intro(10, 11)
+    25. (length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C)) &&
+        (all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x) by and_intro(24, 14)
+    26. ((length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C)) &&
+        (all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x)) &&
+        (all s in Range(m + k): all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r) by and_intro(25, 17)
+    27. Card_of(D | C, append(xs, ys), m + k) by hypothesis(26)
+
+# The `Set Int` element sort, written out: the statement is the one a caller there reads, and
+# `Length_nonneg_set` is the sort's own reading of the two premises the generic form carries.
 lemma Card_append:
   prove: all D in power_set(power_set(Z)): all C in power_set(power_set(Z)):
     all xs in Seq (Set Int): all ys in Seq (Set Int): all m in Z: all k in Z:
@@ -585,36 +650,14 @@ lemma Card_append:
                     16. Card_of(C, ys, k) by suppose
                     17. (all x in D: !(x in C)) => Card_of(D | C, append(xs, ys), m + k) by imply_intro
                       18. all x in D: !(x in C) by suppose
-                      19. length(append(xs, ys)) = length(xs) + length(ys) by append_length
-                      20. length(xs) = m by Card_length(A = D, xs = xs, n = m, 14)
-                      21. length(ys) = k by Card_length(A = C, xs = ys, n = k, 16)
-                      22. length(append(xs, ys)) = m + length(ys) by eq_subst(20, 19)
-                      23. length(append(xs, ys)) = m + k by eq_subst(21, 22)
-                      24. all s in Range(m + k): nth(append(xs, ys), s) in D | C by all_intro
-                        25. s in Range(m + k) by intro
-                        26. nth(append(xs, ys), s) in D | C by Append_in(D = D, C = C, xs = xs, ys = ys, m = m, n = k, s = s, 14, 16, 25)
-                        end
-                      27. all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x by all_intro
-                        28. x in D | C by intro
-                        29. some s in Range(m + k): nth(append(xs, ys), s) = x by Append_covers(D = D, C = C, xs = xs, ys = ys, m = m, n = k, x = x, 14, 16, 28)
-                        end
-                      30. all s in Range(m + k): all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by all_intro
-                        31. s in Range(m + k) by intro
-                        32. all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by all_intro
-                          33. r in Range(m + k) by intro
-                          34. nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r by imply_intro
-                            35. nth(append(xs, ys), s) = nth(append(xs, ys), r) by suppose
-                            36. s = r by Append_distinct(D = D, C = C, xs = xs, ys = ys, m = m, n = k, p = s, r = r, 14, 16, 18, 31, 33, 35)
-                            end
-                          end
-                        end
-                      37. length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C) by and_intro(23, 24)
-                      38. (length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C)) &&
-                          (all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x) by and_intro(37, 27)
-                      39. ((length(append(xs, ys)) = m + k && (all s in Range(m + k): nth(append(xs, ys), s) in D | C)) &&
-                          (all x in D | C: some s in Range(m + k): nth(append(xs, ys), s) = x)) &&
-                          (all s in Range(m + k): all r in Range(m + k): nth(append(xs, ys), s) = nth(append(xs, ys), r) => s = r) by and_intro(38, 30)
-                      40. Card_of(D | C, append(xs, ys), m + k) by hypothesis(39)
+                      19. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
+                      20. 0 < length(xs) || 0 = length(xs) by all_elim(19, 6) [xs]
+                      21. length(xs) = m by Card_length(A = D, xs = xs, n = m, 14)
+                      22. 0 < m || 0 = m by eq_subst(21, 20)
+                      23. 0 < length(ys) || 0 = length(ys) by all_elim(19, 8) [ys]
+                      24. length(ys) = k by Card_length(A = C, xs = ys, n = k, 16)
+                      25. 0 < k || 0 = k by eq_subst(24, 23)
+                      26. Card_of(D | C, append(xs, ys), m + k) by Card_append_at(D = D, C = C, xs = xs, ys = ys, m = m, k = k, 14, 16, 18, 22, 25)
                       end
                     end
                   end
@@ -624,7 +667,6 @@ lemma Card_append:
           end
         end
       end
-# `Blocks` is enumerated by `xs`, each block by its own sequence, and the blocks are pairwise
 # disjoint and cover `P`; the conclusion is `P`'s own count, `Card` reading the enumeration `Card_of`
 # presents. The carrier is named `P` and not `A` so that a citation may substitute
 # `Left_cosets(A, O, H)` for `Blocks` without renaming a later binder.
