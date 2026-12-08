@@ -266,7 +266,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(directory.join(ARTEFACTS)).expect("a build");
-        std::fs::write(directory.join(ARTEFACTS).join("Test.olean"), b"olean").expect("an olean");
+        std::fs::write(directory.join(ARTEFACTS).join("Thing.olean"), b"olean").expect("an olean");
         Pins {
             directory,
             toolchain: toolchain.to_owned(),
@@ -383,7 +383,7 @@ mod tests {
         let rebuilt = pin("rebuilt", TOOLCHAIN, MATHLIB);
         let before = identity(&rebuilt, None);
         std::fs::write(
-            rebuilt.directory.join(ARTEFACTS).join("Test.olean"),
+            rebuilt.directory.join(ARTEFACTS).join("Thing.olean"),
             b"rebuilt",
         )
         .expect("a rebuilt olean");
@@ -392,7 +392,7 @@ mod tests {
             .expect("a module directory");
         let before = identity(&rebuilt, None);
         std::fs::write(
-            rebuilt.directory.join(ARTEFACTS).join("Nested/Test.olean"),
+            rebuilt.directory.join(ARTEFACTS).join("Nested/Thing.olean"),
             b"olean",
         )
         .expect("a new olean");
@@ -425,10 +425,10 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&tree);
         std::fs::create_dir_all(&tree).expect("a tree");
-        std::fs::write(tree.join("Test.olean"), b"one").expect("an olean");
+        std::fs::write(tree.join("Thing.olean"), b"one").expect("an olean");
         let before = identity(&bases, Some(&tree));
         assert_ne!(identity(&bases, None), before);
-        std::fs::write(tree.join("Test.olean"), b"two").expect("a rebuilt olean");
+        std::fs::write(tree.join("Thing.olean"), b"two").expect("a rebuilt olean");
         assert_ne!(before, identity(&bases, Some(&tree)));
         let _ = std::fs::remove_dir_all(&tree);
         let _ = std::fs::remove_dir_all(&bases.directory);
