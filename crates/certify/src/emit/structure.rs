@@ -624,6 +624,18 @@ impl Walk<'_> {
         }
         let mut parts = Vec::new();
         for param in &params {
+            let Some(argument) = arguments
+                .iter()
+                .find(|argument| argument.param == *param.name())
+            else {
+                continue;
+            };
+            if let Elaborated::Value(wanted) = self.elaborated(lemma, param.name())? {
+                let value = self.env.normalize_term(&value_term(&argument.value)?)?;
+                self.positioned(number, &wanted, &value)?;
+            }
+        }
+        for param in &params {
             let name = param.name();
             let elaborated = self.elaborated(lemma, name)?;
             let text = match arguments.iter().find(|argument| argument.param == *name) {
@@ -681,24 +693,30 @@ impl Walk<'_> {
 
     /// A value term at the cited parameter's sort, unfolded first as the replay unfolds it.
     fn value_text(&mut self, number: u32, wanted: &Sort, term: &Term) -> Result<String, String> {
+        let term = self.env.normalize_term(term)?;
+        let (recorded, at) = self.positioned(number, wanted, &term)?;
+        self.render(&recorded, &term, &at)
+    }
+
+    /// What one elaboration recorded for `term`, and the sort of the position it fills: the cited
+    /// parameter's, which Lean applies the argument at. A position the declaration left open takes the
+    /// sort an argument fixed, and one citation unifies them all before it writes any.
+    fn positioned(
+        &mut self,
+        number: u32,
+        wanted: &Sort,
+        term: &Term,
+    ) -> Result<(Recorded, Sort), String> {
         let scope = self
             .scopes
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let term = self.env.normalize_term(term)?;
         let mut recorded = Recorded::default();
-        let own = kernel::env::sort_of(&term, &scope, self.env, self.sorts, &mut recorded)?;
-        let at = match self.sorts.find(wanted) {
-            Sort::Var(_) => own,
-            found => {
-                // Lean applies the argument at the cited parameter's type, so that is the citing
-                // lemma's sort for it. A disagreement is left for Lean to refuse.
-                let _ = self.sorts.unify(&own, &found);
-                self.sorts.find(&found)
-            }
-        };
-        self.render(&recorded, &term, &at)
+        let own = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
+        let wanted = self.sorts.find(wanted);
+        let _ = self.sorts.unify(&own, &wanted);
+        Ok((recorded, self.sorts.find(&wanted)))
     }
 
     /// A term as Lean text at a sort, at what one elaboration recorded for it.

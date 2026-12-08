@@ -1,0 +1,16 @@
+# An empty set in a citation's argument is the position's, not a type of its own: the element sort the
+# elaboration never fixed is the one the other arguments name, so the argument is that `∅` and the
+# theorem declares no type parameter for it.
+lemma Transitive(a, b, c):
+  given 1: a = b
+  given 2: b = c
+  prove: a = c
+  proof:
+    3. a = c by eq_subst(2, 1)
+
+lemma Through_the_empties(A : Set (Set Int), C : Set (Set Int)):
+  given 1: A = {}
+  given 2: {} = C
+  prove: A = C
+  proof:
+    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)

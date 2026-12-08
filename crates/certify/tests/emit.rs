@@ -218,6 +218,39 @@ fn a_nil_written_by_a_cons_head_is_left_bare() {
 }
 
 #[test]
+fn an_empty_set_in_a_citation_argument_is_the_position_s_and_not_a_type_of_its_own() {
+    let scratch = Scratch::new("empty-argument");
+    let file = scratch.write(
+        "empty.ledger",
+        concat!(
+            "lemma Transitive(a, b, c):\n",
+            "  given 1: a = b\n",
+            "  given 2: b = c\n",
+            "  prove: a = c\n",
+            "  proof:\n",
+            "    3. a = c by eq_subst(2, 1)\n",
+            "\n",
+            "lemma Through(A : Set (Set Int), C : Set (Set Int)):\n",
+            "  given 1: A = {}\n",
+            "  given 2: {} = C\n",
+            "  prove: A = C\n",
+            "  proof:\n",
+            "    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)\n",
+        ),
+    );
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the file emits");
+    let text = read(&out.join("empty.lean"));
+    let declaration = text
+        .lines()
+        .find(|line| line.starts_with("theorem Through"))
+        .expect("the citing theorem");
+    // The position decides the empty set's element sort, and an argument written at an open one is a
+    // type parameter this theorem would have to quantify over.
+    assert!(!declaration.contains("{α"), "{declaration}");
+}
+
+#[test]
 fn a_nth_at_an_uninhabited_element_sort_is_refused() {
     let scratch = Scratch::new("nth-uninhabited");
     let file = scratch.write(
