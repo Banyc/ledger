@@ -343,7 +343,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty rules, and each one either reads statements or replays a nested proof.
+Sixty-four rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -371,6 +371,7 @@ no rule was added with it.
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
 | `seq_induction` | `P(nil)`, `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` at the conclusion's element sort `T`, `S(T)` that sort's own set constant | `all xs in Seq T: P(xs)` |
+| `cons_inj` | `cons(a, xs) = cons(b, ys)` | `a = b && xs = ys` |
 | `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
 | `nth_cons_zero` | `0 = k` | `nth(cons(t, xs), k) = t` |
 | `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
@@ -473,6 +474,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written |
 | `seq_induction` | `P`, the hole it fills, the fixed names it leaves, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort; the hole is the one free variable the enclosing scope does not bind, so a name the goal fixes is the same term at every site |
+| `cons_inj` | the premise's two sides, `cons(a, xs)` and `cons(b, ys)`, and the two halves the conclusion writes | `Seq T` is a free datatype: `nil` and `cons` generate every sequence, `cons` is the one constructor with arguments, and the elaboration refuses an equality of two spines at two element sorts, so an equation of two spines is at one sort and is field-wise. The reducer writes a `cons` as written — it identifies no two distinct spines and it has no equation that drops a head or a tail — so the rule reads an assumption the premise already states and adds none; the conclusion is the conjunction and no single half of it |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | `nth_cons_zero` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
 | `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
@@ -548,7 +550,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 63.
+declaration kind and not a rule, so the rule count stays 64.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -774,6 +776,17 @@ is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ
 the pin's `List` recursion `Test.Seq.Nth_cons_succ` under the same guard; the zero law
 `0 = k => nth(cons(t, xs), k) = t` is `Nth_zero_guarded` there, proved from the rule
 `nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.nth` already computes.
+
+`cons_inj` is the rule that makes the sort free rather than merely inductive: it reads
+`cons(a, xs) = cons(b, ys)` as `a = b && xs = ys`, so an equation of two spines is an equation of
+their heads and their tails, one layer at a time. It is the one rule that inverts a constructor, and
+it inverts an `=` and not a membership: `pair_out` and `comprehend_out` turn a membership into a
+`some`, which is a witness no step identifies with a component in hand. `certify` emits it as
+`Eq.mp (List.cons.injEq _ _ _ _)`, so the pin's own constructor law is what is checked and the
+ledger states nothing Lean does not. What it does not give is the other direction of the spine law:
+`nth(xs, i)` at a variable sequence is kept by the reducer and no rule concludes an equation about
+one, so a sequence cannot be read back field-wise from `length(xs) = n` — the equation of two spines
+is the half of that law this kernel has.
 
 ## 3. Deriving
 

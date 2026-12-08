@@ -1,0 +1,8 @@
+# The step reads the cited equation's own two halves. This premise's tails are `xs` and `ys`, so the
+# conclusion's `xs` twice states another pair.
+
+lemma Another_pair(a : Int, xs : Seq Int, b : Int, ys : Seq Int):
+  given 1: cons(a, xs) = cons(b, ys)
+  prove: a = b && xs = xs
+  proof:
+    2. a = b && xs = xs by cons_inj(1)

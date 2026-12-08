@@ -1,0 +1,8 @@
+# The conclusion is both halves at once: one conjunct alone is half of the equation the rule reads,
+# and no rule gives half of a conjunction.
+
+lemma One_half(a : Int, xs : Seq Int, b : Int, ys : Seq Int):
+  given 1: cons(a, xs) = cons(b, ys)
+  prove: a = b
+  proof:
+    2. a = b by cons_inj(1)

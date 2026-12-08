@@ -28,7 +28,8 @@
 # Proved here: the readback of a record's four fields, the two halves of each constructor, the arity
 # relation's two rows, the leaf's nine well-formedness conjuncts, `Tree_leaf in Tree`, the leaf's
 # rank, that the leaf and a node are apart in both orders, that a node's kid set holds a child's kid
-# a level down, and that a well-formed tree writes one label per address and level.
+# a level down, that a well-formed tree writes one label per address and level, and that two records
+# are equal only field-wise.
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -38,6 +39,11 @@
 #
 # The length conjunct alone does not reach the three laws. Each stops at a step no rule carries:
 #
+# - `Spine_read` stops first, and `Tree_cases` needs it. The reducer keeps `nth(xs, i)` at a variable
+#   sequence and no rule concludes an equation about one, so `xs = cons(a, ys)` does not give
+#   `nth(xs, i) = a`: `eq_subst` rewrites inside a fact, and the one fact that would carry the
+#   rewrite is the goal itself — proved, the step reads back `a = a` and the checker refuses it.
+#   `Record_inj` is the half of the spine law the kernel has, `cons_inj` read field-wise.
 # - `Tree_cases` stops at a member's spine. `u in t` with `length(u) = 4` names `u`'s fields only
 #   through `Label`, which is membership of the literal spine `[q, lv, g, y]`; to move `u`'s own
 #   `nth` fields into that spine needs `Spine_read`: `length(xs) = 4 =>
@@ -1502,3 +1508,27 @@ lemma Ok_unique(t, q, lv, g, h, y, z):
     31. C6 by all_elim(30, 7) [z]
     32. Label(t, q, lv, g, y) && Label(t, q, lv, h, z) by and_intro(8, 9)
     33. g = h && y = z by modus_ponens(32, 31)
+
+# Two records are equal only field-wise: `Seq Int` is a free datatype, so an equation of two spines
+# is its head and its tail, and `cons_inj` reads one layer at a time. The shape is the one
+# `docs/plan/datatype.md` §2 names `X_inj`, at the label sort a record is written at: this is what
+# makes `[q, lv, g, y]` and `[q', lv', g', y']` one record.
+lemma Record_inj(q : Int, lv : Int, g : Int, y : Int, q2 : Int, lv2 : Int, g2 : Int, y2 : Int):
+  given 1: [q, lv, g, y] = [q2, lv2, g2, y2]
+  prove: q = q2 && (lv = lv2 && (g = g2 && y = y2))
+  proof:
+    2. q = q2 && [lv, g, y] = [lv2, g2, y2] by cons_inj(1)
+    3. q = q2 by and_elim_l(2)
+    4. [lv, g, y] = [lv2, g2, y2] by and_elim_r(2)
+    5. lv = lv2 && [g, y] = [g2, y2] by cons_inj(4)
+    6. lv = lv2 by and_elim_l(5)
+    7. [g, y] = [g2, y2] by and_elim_r(5)
+    8. g = g2 && [y] = [y2] by cons_inj(7)
+    9. g = g2 by and_elim_l(8)
+    10. [y] = [y2] by and_elim_r(8)
+    11. y = y2 && nil = nil by cons_inj(10)
+    12. y = y2 by and_elim_l(11)
+    13. g = g2 && y = y2 by and_intro(9, 12)
+    14. lv = lv2 && (g = g2 && y = y2) by and_intro(6, 13)
+    15. q = q2 && (lv = lv2 && (g = g2 && y = y2)) by and_intro(3, 14)
+

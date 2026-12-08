@@ -1,6 +1,8 @@
-//! `seq_induction`: the structural law of `Seq T`, at the element sort the conclusion names.
+//! The sequence sort's two structural laws: `seq_induction`, at the element sort the conclusion
+//! names, and `cons_inj`, which reads the two halves of a spine back out of the equation that states
+//! it.
 
-use ast::{Formula, Term};
+use ast::{Atom, Formula, Term};
 
 use super::sets::is_set_constant;
 use super::{Facts, same};
@@ -125,4 +127,170 @@ pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
         &done.body,
         "the conclusion",
     )
+}
+
+/// The one shape `cons_inj` reads, for the message every premise that is not a spine shares.
+const SPINE: &str = "cons(a, xs) = cons(b, ys)";
+
+/// The premise's two sides as the four halves of one spine, or the refusal naming the shape the rule
+/// reads. A premise that is not an equation, or whose side is not a `cons`, states no spine: `nil` has
+/// no head and no tail, and a sequence variable is not known to be a `cons` at all.
+fn spine(premise: &Formula) -> Result<(Term, Term, Term, Term), String> {
+    let refused =
+        || format!("cons_inj reads `{SPINE}` as its premise, and this line cites `{premise}`");
+    let Formula::Atom(Atom::Eq(left, right)) = premise else {
+        return Err(refused());
+    };
+    let (Term::Cons(a, xs), Term::Cons(b, ys)) = (left, right) else {
+        return Err(refused());
+    };
+    Ok(((**a).clone(), (**xs).clone(), (**b).clone(), (**ys).clone()))
+}
+
+/// `cons(a, xs) = cons(b, ys)` yields `a = b && xs = ys`: `Seq T` is a free datatype whose one
+/// constructor with arguments is `cons`, and the reducer identifies no two distinct spines, so the
+/// rule reads the assumption the premise states and adds none. It is Lean's `List.cons.injEq`.
+pub fn cons_inj(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let (a, xs, b, ys) = spine(facts.reference(0)?)?;
+    let halves = Formula::And(
+        Formula::Atom(Atom::Eq(a, b)).boxed(),
+        Formula::Atom(Atom::Eq(xs, ys)).boxed(),
+    );
+    same(facts, &halves, statement, "the two halves of the spine")
+}
+
+#[cfg(test)]
+mod tests {
+    use ast::{Atom, Formula, Rule, Term};
+
+    use crate::env::Env;
+    use crate::rules::{Facts, check};
+    use crate::sort::{Scope, Sort, Sorts};
+
+    fn var(name: &str) -> Term {
+        Term::Var(name.to_owned())
+    }
+
+    fn cons(head: Term, tail: Term) -> Term {
+        Term::Cons(head.boxed(), tail.boxed())
+    }
+
+    fn sequence(name: &str) -> Term {
+        var(name)
+    }
+
+    fn equals(left: Term, right: Term) -> Formula {
+        Formula::Atom(Atom::Eq(left, right))
+    }
+
+    fn both(first: Formula, second: Formula) -> Formula {
+        Formula::And(first.boxed(), second.boxed())
+    }
+
+    fn scope() -> Scope {
+        let mut scope = Scope::default();
+        for name in ["a", "b", "c"] {
+            scope.bind(name.to_owned(), Sort::Int);
+        }
+        for name in ["xs", "ys"] {
+            scope.bind(name.to_owned(), Sort::Seq(Box::new(Sort::Int)));
+        }
+        scope
+    }
+
+    fn proves(premises: &[Formula], statement: &Formula) -> Result<(), String> {
+        check(
+            &Facts::new(
+                Rule::ConsInj,
+                premises,
+                &[],
+                &[],
+                &Env::default(),
+                &scope(),
+                &Sorts::default(),
+            ),
+            statement,
+        )
+    }
+
+    /// The equation's own two spines are the ones the step reads back, in the order it writes them.
+    #[test]
+    fn the_two_halves_read_back_in_the_citations_order() {
+        let held = equals(
+            cons(var("a"), sequence("xs")),
+            cons(var("b"), sequence("ys")),
+        );
+        let step = both(
+            equals(var("a"), var("b")),
+            equals(sequence("xs"), sequence("ys")),
+        );
+        assert!(
+            proves(&[held], &step).is_ok(),
+            "cons_inj refused the two halves of the spine it is stated at"
+        );
+    }
+
+    /// A spine is a `cons` on both sides: a variable or a `nil` on either side states no head and no
+    /// tail, so nothing is read back.
+    #[test]
+    fn a_premise_that_is_not_two_spines_states_nothing() {
+        let step = both(
+            equals(var("a"), var("b")),
+            equals(sequence("xs"), sequence("ys")),
+        );
+        for held in [
+            equals(cons(var("a"), sequence("xs")), sequence("ys")),
+            equals(Term::Nil, cons(var("b"), sequence("ys"))),
+            equals(sequence("xs"), sequence("ys")),
+        ] {
+            assert!(
+                proves(std::slice::from_ref(&held), &step).is_err(),
+                "cons_inj read a head and a tail off `{held}`"
+            );
+        }
+    }
+
+    /// The conclusion is the conjunction and both halves of it: one conjunct alone is half the
+    /// equation, and a pair the premise does not name is another equation.
+    #[test]
+    fn a_narrowed_or_another_conclusion_is_refused() {
+        let held = equals(
+            cons(var("a"), sequence("xs")),
+            cons(var("b"), sequence("ys")),
+        );
+        for step in [
+            equals(var("a"), var("b")),
+            both(
+                equals(var("a"), var("c")),
+                equals(sequence("xs"), sequence("ys")),
+            ),
+            both(
+                equals(var("a"), var("b")),
+                equals(sequence("xs"), sequence("xs")),
+            ),
+        ] {
+            assert!(
+                proves(std::slice::from_ref(&held), &step).is_err(),
+                "cons_inj accepted `{step}`"
+            );
+        }
+    }
+
+    /// A deeper spine is still one spine: the heads are equal and the tails are equal as sequences,
+    /// whether or not the tail is itself a `cons`.
+    #[test]
+    fn a_deep_spine_reads_one_layer_at_a_time() {
+        let held = equals(
+            cons(var("a"), cons(var("b"), sequence("xs"))),
+            cons(var("c"), sequence("ys")),
+        );
+        let step = both(
+            equals(var("a"), var("c")),
+            equals(cons(var("b"), sequence("xs")), sequence("ys")),
+        );
+        assert!(
+            proves(&[held], &step).is_ok(),
+            "cons_inj read a spine one layer down as anything but its head and its tail"
+        );
+    }
 }

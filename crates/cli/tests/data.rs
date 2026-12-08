@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use harness::{Scratch, copy_tree, library, run, tree};
 
-/// The fixture: the encoding's definitions, the readback lemmas a field's membership gives, and the
-/// leaf's own laws.
+/// The fixture: the encoding's definitions, the readback lemmas a field's membership gives, the
+/// leaf's own laws, and the field-wise equation of two records.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -60,7 +60,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 75 checked, 0 refused")),
+        text.contains(&format!("{file}: 76 checked, 0 refused")),
         "{text}"
     );
 }

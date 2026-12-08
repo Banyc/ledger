@@ -247,7 +247,7 @@ Three further defects, found by the same run:
 
 ## Measured: the relational label
 
-`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 44 declarations,
+`tests/data/tree.ledger` is the encoding that inverts no constructor equality: 76 declarations,
 `check`ed and certified under the pin, installed by `crates/cli/tests/data.rs` as `std/tree.ledger`
 beside a copy of `std` with a `mod tree;` line in the root. A record is four `Int`s
 `[address, level, tag, payload]` and a label is the membership `[q, lv, g, y] in t`, read by
@@ -287,3 +287,24 @@ What still blocks the generated families:
 - `X_induction` rests on both: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) => P(t)` needs
   `X_cases` to reach a node's children and `X_rank_c` to shrink the rank.
 - `X_inj` is untouched, and `Leaf_node_apart` is the one `X_disjoint` instance proved.
+
+## Measured: the spine rule
+
+`X_inj` needs no datatype: two `cons` spines are equal exactly when their heads and their tails are,
+which is one rule, `cons_inj`, reading `cons(a, xs) = cons(b, ys)` as `a = b && xs = ys`. It is
+kernel rule 64 — [`docs/shape.md`](../shape.md) §2.4 — and `certify` emits it as
+`Eq.mp (List.cons.injEq _ _ _ _)`, the pin's own constructor law, so the replay and Lean check one
+statement. The fixture's `Record_inj` is `X_inj` at the label sort: `[q, lv, g, y] = [q', lv', g', y']`
+gives `q = q' && (lv = lv' && (g = g' && y = y'))`, four layers of the rule.
+
+The other half of the spine law is missing, and it is not `cons_inj`'s:
+
+- `length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]` needs
+  `nth(xs, i) = a` from `xs = cons(a, ys)`. The reducer keeps `nth` at a variable sequence and no
+  rule concludes an equation about one, so the only fact that could carry the rewrite is the goal
+  itself; `eq_subst` on a proved `nth(cons(a, ys), 0) = a` reads back `a = a`, and the step is
+  refused. A sequence therefore reads back through `nth` only where it is already a spine.
+- `X_cases` is where that law would be used, and it is blocked before it: the address set needs
+  `set_ext` over the whole node (the parent chain), and the node's rank `1 + m₁ + m₂` needs `Card`
+  over three disjoint address blocks. The landed `Card_append` enumerates a set of *sets*,
+  `Seq (Set Int)`; a node's blocks are address blocks, `Seq Int`, so that instance is unstated.

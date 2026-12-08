@@ -676,6 +676,35 @@ fn seq_induction_rule(binder: &str) -> String {
     )
 }
 
+/// A `cons_inj` step is Lean's own constructor law: the emitted tactic is `Eq.mp` at
+/// `List.cons.injEq`, so the pin checks the statement the replay read and no second theorem states
+/// what a `cons` spine is.
+#[test]
+fn a_cons_inj_step_emits_the_constructor_law() {
+    let scratch = Scratch::new("cons-inj");
+    let file = scratch.write(
+        "cons.ledger",
+        "lemma The_two_halves_of_a_spine(t : Int, xs : Seq Int, u : Int, ys : Seq Int):\n\
+         \x20 given 1: cons(t, xs) = cons(u, ys)\n\
+         \x20 prove: t = u && xs = ys\n\
+         \x20 proof:\n\
+         \x20   2. t = u && xs = ys by cons_inj(1)\n",
+    );
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &file.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("cons.lean")).expect("the emitted module");
+    assert!(
+        module.contains("exact Eq.mp (List.cons.injEq _ _ _ _) h1"),
+        "the rule is the pin's constructor law at the two spines: {module}"
+    );
+}
+
 /// The same rule at the element sort `Set Int`, whose set constant is `power_set(Z)`, and at the
 /// element sort `Seq Int`, whose constant is `Seq Int` and whose members carry no membership premise.
 fn seq_induction_over(constant: &str, sequence: &str) -> String {
@@ -1090,7 +1119,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 55] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1104,6 +1133,23 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
         "the condition the conclusion writes",
         Layer::Lean,
     ),
+    (
+        "cons_inj",
+        "cons_inj reads `cons(a, xs) = cons(b, ys)` as its premise",
+        Layer::Lean,
+    ),
+    (
+        "cons_inj_nil",
+        "cons_inj reads `cons(a, xs) = cons(b, ys)` as its premise",
+        Layer::Lean,
+    ),
+    (
+        "cons_inj_other_pair",
+        "the two halves of the spine",
+        Layer::Lean,
+    ),
+    ("cons_inj_sorts", "Int is not Rat", Layer::Emitter),
+    ("cons_inj_split", "the two halves of the spine", Layer::Lean),
     ("comprehend_out", "comprehend_out needs", Layer::Lean),
     ("empty_elim", "empty_elim needs", Layer::Lean),
     (

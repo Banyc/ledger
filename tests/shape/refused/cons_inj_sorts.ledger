@@ -1,0 +1,9 @@
+# Two spines are one sequence's: this premise compares a spine of `Int` with one of `Rat`, and the
+# elaboration refuses it before the rule reads it (`Int is not Rat`). A spine's element sort is its
+# head's, so an equality at two sorts is no equation of two spines.
+
+lemma Two_spines_at_two_sorts(a : Int, xs : Seq Int, b : Rat, ys : Seq Rat):
+  given 1: cons(a, xs) = cons(b, ys)
+  prove: a = b && xs = ys
+  proof:
+    2. a = b && xs = ys by cons_inj(1)

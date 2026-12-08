@@ -1,0 +1,8 @@
+# `cons_inj` reads one equation of two spines. The right side here is a variable, which no rule knows
+# to be a `cons`, so the equation states no head and no tail to read back.
+
+lemma A_variable_is_no_spine(a : Int, xs : Seq Int, ys : Seq Int):
+  given 1: cons(a, xs) = ys
+  prove: a = 0 && xs = ys
+  proof:
+    2. a = 0 && xs = ys by cons_inj(1)

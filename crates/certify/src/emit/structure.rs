@@ -993,6 +993,13 @@ impl Walk<'_> {
                     )],
                 )
             }
+            Rule::ConsInj => {
+                let held = self.name(refs, 0)?;
+                lines_at(
+                    depth,
+                    &[format!("exact Eq.mp (List.cons.injEq _ _ _ _) {held}")],
+                )
+            }
             Rule::NthConsSucc => {
                 let (head, tail, index) = self.cons_succ(number)?;
                 let head = self.cited_term(number, &head)?;

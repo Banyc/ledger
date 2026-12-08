@@ -1,0 +1,8 @@
+# `nil` has no head and no tail, so an equation with the empty sequence on one side reads nothing
+# back: the rule's premise is two `cons` spines.
+
+lemma The_empty_sequence_has_no_halves(a : Int, xs : Seq Int):
+  given 1: nil = cons(a, xs)
+  prove: 0 = a && nil = xs
+  proof:
+    2. 0 = a && nil = xs by cons_inj(1)
