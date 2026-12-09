@@ -10,7 +10,7 @@ use harness::{Scratch, copy_tree, library, run, tree};
 
 /// The fixture: the definitions, the leaf's laws, the spine's read, the tiling, the shift's inverse,
 /// the counted block, the node's rank, the two laws the constructor's injectivity reads, the arity's
-/// two tags, and the five of the node's nine `Ok` conjuncts that are proved.
+/// two tags, and the eight of the node's nine `Ok` conjuncts that are proved.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 186 checked, 0 refused")),
+        text.contains(&format!("{file}: 187 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.

@@ -64,10 +64,11 @@
 # the two rows back and `Tag_two_refused` refuses the loose row's tag two. `Tag_zero_or_one` reads a
 # well-formed label's tag from `Ok`'s arity conjunct through those rows.
 #
-# Seven of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
+# Eight of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
 # reads it: `Node_ok_root` (the root record), `Node_ok_closure` (its second), `Node_ok_unique` (its
-# third), `Node_ok_range` (its fourth), `Node_ok_payload` (its fifth), `Node_ok_finite` (its eighth,
-# through `Tree_rank_c`), and the ninth as `Node_in_power` with `Node_member_length`.
+# third), `Node_ok_range` (its fourth), `Node_ok_payload` (its fifth), `Node_ok_levels` (its sixth),
+# `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
+# `Node_member_length`.
 #
 # The second conjunct reads an address above the root as the root's own kid or a block's moved parent:
 # `Block_parent` moves the source parent by `k*lv`, `Ok_closure` names that parent, `Doubled_level`
@@ -80,28 +81,22 @@
 # blocks' sources. `Shift_label_far` is the same source read with two fresh names, so two labels'
 # sources nest.
 #
-# Two conjuncts and three laws are unwritten, and each stop names the fact it needs:
-# - `Ok`'s sixth conjunct, the doubled level. Four cases: one block's own kid, the two blocks across,
-#   and the root's kid. The first reads the source level as strictly between the parent's and three
-#   times it, which is `Pow_two_between` (proved); the two cross cases are refutations at the same
-#   bounds; the root's kid is `2*1` or `2*1 + 1` at level two. What the cases still need is the bound
-#   arithmetic: `N <= b`, `N2 <= b2`, `b <= 2*N - 1` and a slot's `0 <= r <= 1` name two variables
-#   each, and both oracles read one variable at a time, so a bound is stated from a case the caller
-#   splits on. Measured: a negated premise is a constraint — `!(a < b)` is `b <= a` and `!(a <= b)` is
-#   `b < a`, which `Level_lt_of_the_negated_cut` and `Level_lt_of_the_negated_cut_by_hand` count at
-#   one step against thirteen — `arith` and `nlinarith` read nothing naming `Pow` — it unfolds to
-#   `repeat`, at `Seq Int` — and `ring` refuses it too, so a comparison at a power of two is at a
-#   parameter carrying it, an equation between two such terms is `eq_subst`'s, and a slot's
-#   `0 <= r <= 1` is the caller's own `or_elim`. Each integer bound is then an `Lt_succ_inv` branch
-#   pair (`b = 2*N - 1` or `b < 2*N - 1`), which is sixteen leaves per same-block case.
+# The sixth conjunct reads a kid's level off the two levels and the two ranges and no address: the
+# parent's level is under the kid's (`Kid_above`) and the kid's under twice the parent's
+# (`Kid_under`, `Kid_below`), each bound a non-strict cut at the two integers, and each level is a
+# power of two (`Node_label_pow` for the label read, `Level_pow` for the block it came from),
+# so `Pow_two_between_four` makes the kid's level the double. Three leaves — the root record and the
+# two blocks — and the bounds are stated once, at `std/int/order.ledger`'s parameters.
+#
+# One conjunct and three laws are unwritten, and each stop names the fact it needs:
 # - `Ok`'s seventh conjunct, the arity. A left block's kid set is `Kids(l, b)` moved by `2*N`, so the
 #   child's count is the node's by `Card_image` at `c = 2*N` once `a in Kids(Tree_node(l, x, r), b + N)`
 #   follows from `a - 2*N in Kids(l, b)`, which is the sixth conjunct read at `a`.
 # - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
 #   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
 #   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case needs `Ok(Tree_node(l, x, r))`, which is the four conjuncts
-#   above.
+#   `Level_tiling` reads. Its node case needs `Ok(Tree_node(l, x, r))`, which is the eight
+#   conjuncts above.
 # - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
 #   P(t)` reaches a node's children only through the case.
 #
@@ -111,12 +106,20 @@ use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_one;
+use crate::int::order::Eq_lt_one;
+use crate::int::order::Kid_address;
+use crate::int::order::Kid_above;
+use crate::int::order::Kid_under;
+use crate::int::order::Kid_below;
 use crate::int::order::Lt_trichotomy;
 use crate::int::induction::Induction;
 use crate::int::binary::Pow_two_pos_at;
 use crate::int::binary::Pow_two_succ_at;
 use crate::int::binary::Pow_two_lt_at;
 use crate::int::binary::Pow_two_lt_inv;
+use crate::int::binary::Pow_two_between_four;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_zero_at;
 use crate::algebra::ring_basic::Eq_symm;
@@ -2844,37 +2847,6 @@ lemma Level_seq(t, xs : Seq Int):
     92. some ls in Seq Int: length(ls) = length(xs) &&
           (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by modus_ponens(1, 91)
 
-# An integer below another's successor is below it or equal to it: `arith` and `ring` read the
-# rationals, where the strict bound between two integers is no bound at all, so the split is
-# `Lt_succ`'s own.
-lemma Lt_succ_inv(a : Int, b : Int):
-  given 1: a < b + 1
-  prove: a < b || a = b
-  proof:
-    2. a < b || b < a || a = b by Lt_trichotomy(a = a, b = b)
-    3. a < b || a = b by or_elim(2)
-      4. a < b || b < a by suppose(2)
-      5. a < b || a = b by or_elim(4)
-        6. a < b by suppose(4)
-        7. a < b || a = b by or_intro_l(6)
-        end
-        8. b < a by suppose(4)
-        9. b + 1 < a || b + 1 = a by Lt_succ(a = b, b = a, 8)
-        10. a < b || a = b by or_elim(9)
-          11. b + 1 < a by suppose(9)
-          12. false by ring(1, 11)
-          13. a < b || a = b by ex_falso(12)
-          end
-          14. b + 1 = a by suppose(9)
-          15. false by ring(1, 14)
-          16. a < b || a = b by ex_falso(15)
-          end
-        end
-      end
-      17. a = b by suppose(2)
-      18. a < b || a = b by or_intro_r(17)
-      end
-
 # Two level blocks are apart: the upper block's addresses start above the lower block's end
 # (`2*lv < lv2 + 1`) and the lower block's end above its own start (`q < 2*lv`), so the two moves
 # `q + c*lv` and `q2 + c*lv2` land in two dyadic intervals `[(1+c)*lv, (2+c)*lv)` and
@@ -2904,23 +2876,6 @@ lemma Block_apart(lv : Int, lv2 : Int, q : Int, q2 : Int, c : Int):
       19. q2 < lv2 by eq_subst(18, 12)
       20. false by No_gap(a = q2, b = lv2, 19, 4)
       end
-
-# A strict bound survives one added to its upper end: the arithmetic is at the two integers, since
-# `ring` refuses a formula naming a `Seq` and a `nth` of one is such a name.
-lemma Lt_one(a : Int, b : Int):
-  given 1: a < b
-  prove: a < b + 1
-  proof:
-    2. a < b + 1 by ring(1)
-
-# An equality's left side is below the right side's successor, the value being its own successor's
-# predecessor.
-lemma Eq_lt_one(a : Int, b : Int):
-  given 1: a = b
-  prove: a < b + 1
-  proof:
-    2. a < a + 1 by arith
-    3. a < b + 1 by eq_subst(1, 2)
 
 # The level-indexed sum: a level moves its block by `k*lv`, so the shift keeps the address set's
 # count. The enumeration is the address sequence moved entry by entry, which is why `Level_seq`'s
@@ -3479,6 +3434,20 @@ lemma Level_two_pos(t, a, L):
     5. 0 < a by Level_pos(t = t, a = a, L = L, 1, 2)
     6. 0 < 2*L by Lt_lt(a = 0, b = a, c = 2*L, 5, 4)
     7. 0 < L by ring(6)
+
+# Every level is a power of two: the tiling read at one level in hand, so a caller reading a level off
+# a label takes the exponent without unfolding the `all` chain.
+lemma Level_pow(t, a, L):
+  given 1: Ok(t)
+  given 2: Level(t, a, L)
+  prove: some d in Nonneg: L = Pow(2, d)
+  proof:
+    3. all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by Level_tiling(t = t, 1)
+    4. a in Domain(t) by Domain_of_level(t = t, a = a, L = L, 2)
+    5. all lv in Z: Level(t, a, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(3, 4) [a]
+    6. L in Z by z_in
+    7. Level(t, a, L) => some d in Nonneg: L = Pow(2, d) by all_elim(5, 6) [L]
+    8. some d in Nonneg: L = Pow(2, d) by modus_ponens(2, 7)
 
 # The same block read with two fresh names, so two extractions nest.
 lemma Im_read_far(t, k, v):
@@ -5154,3 +5123,182 @@ lemma Pow_two_between(x, y, e, d):
       end
     45. y = Pow(2, d + 1) by eq_subst(40, 2)
     46. y = 2*x by eq_subst(17, 45)
+
+# A node's label level is a power of two: the root record's level is one and a block's is the child
+# level's double, and a child level is a power of two by its own tiling. The sixth conjunct's bounds
+# are read at the levels, so this is the half of it that the two blocks supply.
+lemma Node_label_pow(l, x, r, a, L, c, y):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), a, L, c, y)
+  prove: some d in Nonneg: L = Pow(2, d)
+  proof:
+    4. (a = 1 && L = 1 && c = 1 && y = x) || [a, L, c, y] in Shift(l, 1) || [a, L, c, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = a, L = L, c = c, d = y, 3)
+    5. some d in Nonneg: L = Pow(2, d) by or_elim(4)
+      6. (a = 1 && L = 1 && c = 1 && y = x) || [a, L, c, y] in Shift(l, 1) by suppose(4)
+      7. some d in Nonneg: L = Pow(2, d) by or_elim(6)
+        8. a = 1 && L = 1 && c = 1 && y = x by suppose(6)
+        9. (a = 1 && L = 1) && c = 1 by and_elim_l(8)
+        10. a = 1 && L = 1 by and_elim_l(9)
+        11. L = 1 by and_elim_r(10)
+        12. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+        13. L = Pow(2, 0) by eq_subst(12, 11)
+        14. 0 = 0 by eq_refl
+        15. 0 < 0 || 0 = 0 by or_intro_r(14)
+        16. 0 in Z by z_in
+        17. 0 in Nonneg by comprehend_in(16, 15)
+        18. some d in Nonneg: L = Pow(2, d) by some_intro(17, 13) [0]
+        end
+        19. [a, L, c, y] in Shift(l, 1) by suppose(6)
+        20. some b in Z: some N in Z: Label(l, b, N, c, y) && a = b + 1*N && L = 2*N by Shift_label(t = l, k = 1, a = a, L2 = L, c = c, d = y, 19)
+        21. some d in Nonneg: L = Pow(2, d) by some_elim(20)
+          22. b in Z && (some N in Z: Label(l, b, N, c, y) && a = b + 1*N && L = 2*N) by witness(20)
+          23. some N in Z: Label(l, b, N, c, y) && a = b + 1*N && L = 2*N by and_elim_r(22)
+          24. some d in Nonneg: L = Pow(2, d) by some_elim(23)
+            25. N in Z && (Label(l, b, N, c, y) && a = b + 1*N && L = 2*N) by witness(23)
+            26. Label(l, b, N, c, y) && a = b + 1*N && L = 2*N by and_elim_r(25)
+            27. Label(l, b, N, c, y) && a = b + 1*N by and_elim_l(26)
+            28. Label(l, b, N, c, y) by and_elim_l(27)
+            29. L = 2*N by and_elim_r(26)
+            30. Level(l, b, N) by Level_in(t = l, q = b, lv = N, a = c, b = y, 28)
+            31. some d in Nonneg: N = Pow(2, d) by Level_pow(t = l, a = b, L = N, 1, 30)
+            32. some d in Nonneg: L = Pow(2, d) by some_elim(31)
+              33. e in Nonneg && N = Pow(2, e) by witness(31)
+              34. e in Nonneg by and_elim_l(33)
+              35. N = Pow(2, e) by and_elim_r(33)
+              36. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 34)
+              37. L = 2 * Pow(2, e) by eq_subst(35, 29)
+              38. L = Pow(2, e + 1) by eq_subst(36, 37)
+              39. 0 < 1 by arith
+              40. 0 < 1 || 0 = 1 by or_intro_l(39)
+              41. 1 in Z by z_in
+              42. 1 in Nonneg by comprehend_in(41, 40)
+              43. e + 1 in Nonneg by Nonneg_add(34, 42, x = e, y = 1)
+              44. some d in Nonneg: L = Pow(2, d) by some_intro(43, 38) [e + 1]
+            end
+          end
+        end
+      end
+      end
+      45. [a, L, c, y] in Shift(r, 2) by suppose(4)
+      46. some b in Z: some N in Z: Label(r, b, N, c, y) && a = b + 2*N && L = 2*N by Shift_label(t = r, k = 2, a = a, L2 = L, c = c, d = y, 45)
+      47. some d in Nonneg: L = Pow(2, d) by some_elim(46)
+        48. b in Z && (some N in Z: Label(r, b, N, c, y) && a = b + 2*N && L = 2*N) by witness(46)
+        49. some N in Z: Label(r, b, N, c, y) && a = b + 2*N && L = 2*N by and_elim_r(48)
+        50. some d in Nonneg: L = Pow(2, d) by some_elim(49)
+          51. N in Z && (Label(r, b, N, c, y) && a = b + 2*N && L = 2*N) by witness(49)
+          52. Label(r, b, N, c, y) && a = b + 2*N && L = 2*N by and_elim_r(51)
+          53. Label(r, b, N, c, y) && a = b + 2*N by and_elim_l(52)
+          54. Label(r, b, N, c, y) by and_elim_l(53)
+          55. L = 2*N by and_elim_r(52)
+          56. Level(r, b, N) by Level_in(t = r, q = b, lv = N, a = c, b = y, 54)
+          57. some d in Nonneg: N = Pow(2, d) by Level_pow(t = r, a = b, L = N, 2, 56)
+          58. some d in Nonneg: L = Pow(2, d) by some_elim(57)
+            59. e in Nonneg && N = Pow(2, e) by witness(57)
+            60. e in Nonneg by and_elim_l(59)
+            61. N = Pow(2, e) by and_elim_r(59)
+            62. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 60)
+            63. L = 2 * Pow(2, e) by eq_subst(61, 55)
+            64. L = Pow(2, e + 1) by eq_subst(62, 63)
+            65. 0 < 1 by arith
+            66. 0 < 1 || 0 = 1 by or_intro_l(65)
+            67. 1 in Z by z_in
+            68. 1 in Nonneg by comprehend_in(67, 66)
+            69. e + 1 in Nonneg by Nonneg_add(60, 68, x = e, y = 1)
+            70. some d in Nonneg: L = Pow(2, d) by some_intro(69, 64) [e + 1]
+          end
+        end
+      end
+      end
+
+# `Ok`'s sixth conjunct at one pair of labels: both levels are powers of two and both are trapped
+# between one level and its double, so the pair is the double and no address is read. The parent's
+# level is under the kid's by `Kid_above` and the kid's under twice the parent's by `Kid_under` and
+# `Kid_below`, and the only power of two in that interval is the double.
+lemma Node_levels_at(l, x, r, p, lv, g, y, q, lv2, h, z):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), p, lv, g, y)
+  given 4: Label(Tree_node(l, x, r), q, lv2, h, z)
+  given 5: q = 2*p || q = 2*p + 1
+  prove: lv2 = 2*lv
+  proof:
+    6. lv < p + 1 && p < 2*lv by Node_range_at(l = l, x = x, r = r, q = p, lv = lv, g = g, y = y, 1, 2, 3)
+    7. lv < p + 1 by and_elim_l(6)
+    8. p < 2*lv by and_elim_r(6)
+    9. lv2 < q + 1 && q < 2*lv2 by Node_range_at(l = l, x = x, r = r, q = q, lv = lv2, g = h, y = z, 1, 2, 4)
+    10. lv2 < q + 1 by and_elim_l(9)
+    11. q < 2*lv2 by and_elim_r(9)
+    12. lv < lv2 by Kid_above(a = lv, b = lv2, p = p, q = q, 7, 5, 11)
+    13. lv2 < 2*(p + 1) by Kid_under(b = lv2, p = p, q = q, 10, 5)
+    14. lv2 < 4*lv by Kid_below(a = lv, b = lv2, p = p, 13, 8)
+    15. some d in Nonneg: lv = Pow(2, d) by Node_label_pow(l = l, x = x, r = r, a = p, L = lv, c = g, y = y, 1, 2, 3)
+    16. some d in Nonneg: lv2 = Pow(2, d) by Node_label_pow(l = l, x = x, r = r, a = q, L = lv2, c = h, y = z, 1, 2, 4)
+    17. lv2 = 2*lv by some_elim(15)
+      18. j in Nonneg && lv = Pow(2, j) by witness(15)
+      19. j in Nonneg by and_elim_l(18)
+      20. lv = Pow(2, j) by and_elim_r(18)
+      21. lv2 = 2*lv by some_elim(16)
+        22. k in Nonneg && lv2 = Pow(2, k) by witness(16)
+        23. k in Nonneg by and_elim_l(22)
+        24. lv2 = Pow(2, k) by and_elim_r(22)
+        25. lv2 = 2*lv by Pow_two_between_four(x = lv, y = lv2, e = k, d = j, 20, 24, 19, 23, 12, 14)
+      end
+    end
+
+# `Ok`'s sixth conjunct as the node reads it: a kid's level is its parent's double.
+lemma Node_ok_levels(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all p in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+           all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+  proof:
+    3. all p in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+      4. p in Domain(Tree_node(l, x, r)) by intro
+      5. all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+           all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+        6. lv in Z by intro
+        7. Level(Tree_node(l, x, r), p, lv) =>
+             all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+          8. Level(Tree_node(l, x, r), p, lv) by suppose
+          9. all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+            10. q in Domain(Tree_node(l, x, r)) by intro
+            11. all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+                  (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+              12. lv2 in Z by intro
+              13. Level(Tree_node(l, x, r), q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                14. Level(Tree_node(l, x, r), q, lv2) by suppose
+                15. (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                  16. q = 2*p || q = 2*p + 1 by suppose
+                  17. some g in Z: some y in Z: Label(Tree_node(l, x, r), p, lv, g, y) by hypothesis(8)
+                  18. lv2 = 2*lv by some_elim(17)
+                    19. g in Z && (some y in Z: Label(Tree_node(l, x, r), p, lv, g, y)) by witness(17)
+                    20. some y in Z: Label(Tree_node(l, x, r), p, lv, g, y) by and_elim_r(19)
+                    21. lv2 = 2*lv by some_elim(20)
+                      22. y in Z && Label(Tree_node(l, x, r), p, lv, g, y) by witness(20)
+                      23. Label(Tree_node(l, x, r), p, lv, g, y) by and_elim_r(22)
+                      24. some h in Z: some z in Z: Label(Tree_node(l, x, r), q, lv2, h, z) by hypothesis(14)
+                      25. lv2 = 2*lv by some_elim(24)
+                        26. h in Z && (some z in Z: Label(Tree_node(l, x, r), q, lv2, h, z)) by witness(24)
+                        27. some z in Z: Label(Tree_node(l, x, r), q, lv2, h, z) by and_elim_r(26)
+                        28. lv2 = 2*lv by some_elim(27)
+                          29. z in Z && Label(Tree_node(l, x, r), q, lv2, h, z) by witness(27)
+                          30. Label(Tree_node(l, x, r), q, lv2, h, z) by and_elim_r(29)
+                          31. lv2 = 2*lv by Node_levels_at(l = l, x = x, r = r, p = p, lv = lv, g = g, y = y, q = q, lv2 = lv2, h = h, z = z, 1, 2, 23, 30, 16)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
