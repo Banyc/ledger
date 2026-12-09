@@ -101,21 +101,29 @@
 # so `Ok` of a node says nothing about an arbitrary `l` that names the same set, and `Tree_inj` states
 # its children law under four `Ok` premises for that reason. The canonical children are
 # `Unshift(Tree_node(l, x, r), 1)` and the same at `2`, whose own range conjunct is the unshift's
-# comprehension. Four of `Ok`'s nine conjuncts transfer to a block with no premise beyond the source's:
-# `Ok_unshift_unique` (the third), `Ok_unshift_range` (the fourth, from the comprehension alone),
-# `Ok_unshift_payload` (the fifth) and `Ok_unshift_length` (the ninth).
+# comprehension. Eight of `Ok`'s nine conjuncts transfer to a block: `Ok_unshift_unique` (the third),
+# `Ok_unshift_range` (the fourth, from the comprehension alone), `Ok_unshift_payload` (the fifth),
+# `Ok_unshift_length` (the ninth), `Ok_unshift_levels` (the sixth), `Ok_unshift_arity` (the seventh, whose
+# kid set is the source's moved by the level, so the count is `Card_image` at `2*k*lv`),
+# `Ok_unshift_closure` (the second, which halves the source level and needs it a power of two above
+# one) and `Ok_unshift_root` (the first, from the source record at `1 + k` at level two -- `Root_tag_one`
+# is the reading that puts it there: the arity conjunct at address one counts the root's kid set, the
+# set is a subset of `{2, 3}`, and a count of two admits both).
 #
 # Two laws are unwritten, and each stop names the fact it needs:
+# - `Ok_finite` (the eighth) is the conjunct still unwritten. A block's address set is the source's
+#   under `A -> A - k*L(A)`, where `L(A)` is the level `A` carries, and `Domain` holds an address and
+#   not a level: `some lv in Z: Level(t, q, lv)` binds the level and no term names it. The moved
+#   enumeration a `Card_of` needs is therefore `of_fn(length(ys), j, nth(ys, j) - k*L(nth(ys, j)))`,
+#   and `L(nth(ys, j))` is not a term of the language -- there is no choice operator, no function space
+#   and no term-level `some`. `Card_image` states one constant `c` and `Card_image_double` one
+#   doubling, so neither reaches a shift that varies with the label's level. What the law needs is a
+#   level *function* on a domain, i.e. the `Decl::Data` slice that reads a label's fields as fields.
 # - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
 #   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
 #   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case needs the five remaining conjuncts of `Ok(Unshift(t, k))` from
-#   `Ok(t)`: `Ok_root` at the block (the root record gives `Level(t, 2, 2)` only once the root's tag is
-#   read, which is the arity conjunct at address one), `Ok_closure` (a block label's kid at `2p` unshifts
-#   to `p` at half the level, so the block's own levels are the powers of two `Level_tiling` gives at
-#   twice them), `Ok_levels`, `Ok_arity` (the kid set is the source's moved by the level, which is where
-#   `Card_image` reads) and `Ok_finite` (the block's address set is the source's under a shift that
-#   varies with the label's level, which is no `Card_image` and is the one fact still unwritten).
+#   `Level_tiling` reads. Its node case needs `Ok(Unshift(t, k))` for an arbitrary `t in Tree`, which
+#   is eight conjuncts of `Ok_unshift_*` and the eighth one still unwritten.
 # - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
 #   P(t)` reaches a node's children only through the case. A rank's uniqueness is `Tree_rank_unique`,
 #   which reads `Card_of_unique_at` at `Domain(t)` (`std/set/cardinality.ledger`). The cut
@@ -153,6 +161,7 @@ use crate::int::modular::Range_split;
 use crate::int::modular::Range_add_right;
 use crate::int::order::Nonneg_one_lt;
 use crate::int::order::Lt_lt;
+use crate::int::order::Product_pos;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_length;
@@ -7062,3 +7071,305 @@ lemma Set_translate(D, c):
       end
     end
     25. {z in Z: some p in D: z = p - c} = {x in Z: some p in D: x = p + (0 - c)} by set_ext(1, 13)
+
+# A power of two above one is twice an integer: the exponent is positive, so it has a predecessor.
+lemma Pow_two_half_at(x, d):
+  given 1: x = Pow(2, d)
+  given 2: d in Nonneg
+  given 3: 1 < x
+  prove: some h in Z: 2*h = x
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+    9. Pow(2, 0) < x by eq_subst(8, 3)
+    10. Pow(2, 0) < Pow(2, d) by eq_subst(1, 9)
+    11. 0 < d by Pow_two_lt_inv(j = 0, k = d, 10, 7, 2)
+    12. 0 < (d - 1) + 1 by ring(11)
+    13. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 12)
+    14. d - 1 in Z by z_in
+    15. d - 1 in Nonneg by comprehend_in(14, 13)
+    16. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 15)
+    17. (d - 1) + 1 = d by ring
+    18. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(17, 16)
+    19. Pow(2, d) in Z by z_in
+    20. 2*Pow(2, d - 1) = Pow(2, d) by Eq_symm(A = Z, a = Pow(2, d), b = 2*Pow(2, d - 1), 19, 18)
+    21. x in Z by z_in
+    22. Pow(2, d) = x by Eq_symm(A = Z, a = x, b = Pow(2, d), 21, 1)
+    23. 2*Pow(2, d - 1) = x by eq_subst(20, 22)
+    24. Pow(2, d - 1) in Z by z_in
+    25. some h in Z: 2*h = x by some_intro(24, 23) [Pow(2, d - 1)]
+
+# `Ok`'s second conjunct of an unshifted block: a block address above the root is `q + k*L` in the
+# source, whose parent `p` is `2*p' + j` at the block parent `p' = p - k*L/2`. The source level `L` is
+# a power of two above one, so it halves; the block range `L <= q < 2*L` gives the parent's own.
+lemma Ok_unshift_closure(t, k):
+  given 1: Ok(t)
+  given 2: 0 < k
+  prove: all q in Domain(Unshift(t, k)): 1 < q =>
+           some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1
+  proof:
+    3. all q in Domain(Unshift(t, k)): 1 < q =>
+         some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by all_intro
+      4. q in Domain(Unshift(t, k)) by intro
+      5. 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by imply_intro
+        6. 1 < q by suppose
+        7. q in Z && (some lv in Z: Level(Unshift(t, k), q, lv)) by comprehend_out(4)
+        8. some lv in Z: Level(Unshift(t, k), q, lv) by and_elim_r(7)
+        9. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(8)
+          10. L in Z && Level(Unshift(t, k), q, L) by witness(8)
+          11. L in Z by and_elim_l(10)
+          12. Level(Unshift(t, k), q, L) by and_elim_r(10)
+          13. L < q + 1 && q < 2*L by Unshift_level_range(t = t, k = k, p = q, lv = L, 12)
+          14. L < q + 1 by and_elim_l(13)
+          15. q < 2*L by and_elim_r(13)
+          16. Level(t, q + k*L, 2*L) by Unshift_source_level(t = t, k = k, p = q, lv = L, 12)
+          17. q + k*L in Domain(t) by Domain_of_level(t = t, a = q + k*L, L = 2*L, 16)
+          18. 0 < 2*L by Level_two_pos(t = t, a = q + k*L, L = 2*L, 1, 16)
+          19. 0 < L by ring(18)
+          20. 0 < k*L by Product_pos(a = k, b = L, 2, 19)
+          21. 1 < q + k*L by ring(6, 20)
+          22. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+          23. 1 < q + k*L => some p in Domain(t): q + k*L = 2*p || q + k*L = 2*p + 1 by all_elim(22, 17) [q + k*L]
+          24. some p in Domain(t): q + k*L = 2*p || q + k*L = 2*p + 1 by modus_ponens(21, 23)
+          25. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(24)
+            26. p in Domain(t) && (q + k*L = 2*p || q + k*L = 2*p + 1) by witness(24)
+            27. p in Domain(t) by and_elim_l(26)
+            28. q + k*L = 2*p || q + k*L = 2*p + 1 by and_elim_r(26)
+            29. p in Z && (some lv in Z: Level(t, p, lv)) by comprehend_out(27)
+            30. some lv in Z: Level(t, p, lv) by and_elim_r(29)
+            31. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(30)
+              32. M in Z && Level(t, p, M) by witness(30)
+              33. M in Z by and_elim_l(32)
+              34. Level(t, p, M) by and_elim_r(32)
+              35. 2*L = 2*M by Doubled_level(t = t, b = q + k*L, N = 2*L, p = p, M = M, 1, 34, 16, 28)
+              36. L = M by ring(35)
+              37. q < (2*L - 1) + 1 by ring(15)
+              38. q < 2*L - 1 || q = 2*L - 1 by Lt_succ_inv(a = q, b = 2*L - 1, 37)
+              39. 1 < L by or_elim(38)
+                40. q < 2*L - 1 by suppose(38)
+                41. 1 < L by ring(6, 40)
+                end
+                42. q = 2*L - 1 by suppose(38)
+                43. 1 < L by ring(42, 6)
+                end
+              44. some d in Nonneg: M = Pow(2, d) by Level_pow(t = t, a = p, L = M, 1, 34)
+              45. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(44)
+                46. d in Nonneg && M = Pow(2, d) by witness(44)
+                47. d in Nonneg by and_elim_l(46)
+                48. M = Pow(2, d) by and_elim_r(46)
+                49. L = Pow(2, d) by eq_subst(36, 48)
+                50. some h in Z: 2*h = L by Pow_two_half_at(x = L, d = d, 49, 47, 39)
+                51. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(50)
+                  52. h in Z && 2*h = L by witness(50)
+                  53. h in Z by and_elim_l(52)
+                  54. 2*h = L by and_elim_r(52)
+                  55. q + k*(2*h) = 2*p || q + k*(2*h) = 2*p + 1 by eq_subst(54, 28)
+                  56. q < 2*(2*h) by eq_subst(54, 15)
+                  57. q = 2*(p - k*h) || q = 2*(p - k*h) + 1 by or_elim(55)
+                    58. q + k*(2*h) = 2*p by suppose(55)
+                    59. q = 2*(p - k*h) by ring(58)
+                    60. q = 2*(p - k*h) || q = 2*(p - k*h) + 1 by or_intro_l(59)
+                    end
+                    61. q + k*(2*h) = 2*p + 1 by suppose(55)
+                    62. q = 2*(p - k*h) + 1 by ring(61)
+                    63. q = 2*(p - k*h) || q = 2*(p - k*h) + 1 by or_intro_r(62)
+                    end
+                  64. 2*h < q + 1 by eq_subst(54, 14)
+                  65. h < (p - k*h) + 1 by or_elim(57)
+                    66. q = 2*(p - k*h) by suppose(57)
+                    67. h < (p - k*h) + 1 by ring(64, 66)
+                    end
+                    68. q = 2*(p - k*h) + 1 by suppose(57)
+                    69. h < (p - k*h) + 1 by ring(64, 68)
+                    end
+                  70. (p - k*h) < 2*h by or_elim(57)
+                    71. q = 2*(p - k*h) by suppose(57)
+                    72. (p - k*h) < 2*h by ring(56, 71)
+                    end
+                    73. q = 2*(p - k*h) + 1 by suppose(57)
+                    74. (p - k*h) < 2*h by ring(56, 73)
+                    end
+                  75. some g in Z: some y in Z: Label(t, p, M, g, y) by hypothesis(34)
+                  76. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(75)
+                    77. g in Z && (some y in Z: Label(t, p, M, g, y)) by witness(75)
+                    78. some y in Z: Label(t, p, M, g, y) by and_elim_r(77)
+                    79. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_elim(78)
+                      80. y in Z && Label(t, p, M, g, y) by witness(78)
+                      81. Label(t, p, M, g, y) by and_elim_r(80)
+                      82. 2*h = M by ring(54, 36)
+                      83. Label(t, p, 2*h, g, y) by eq_subst(82, 81)
+                      84. (p - k*h) + k*h = p by ring
+                      85. Label(t, (p - k*h) + k*h, 2*h, g, y) by eq_subst(84, 83)
+                      86. Label(Unshift(t, k), p - k*h, h, g, y) by Unshift_in(t = t, k = k, q = p - k*h, lv = h, g = g, y = y, 85, 65, 70)
+                      87. p - k*h in Z by z_in
+                      88. p - k*h in Domain(Unshift(t, k)) by Unshift_domain_in(t = t, k = k, q = p - k*h, lv = h, g = g, y = y, 86)
+                      89. some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1 by some_intro(88, 57) [p - k*h]
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+# The root of a block is the source record at `1 + k` at level two, so the block's first conjunct is
+# the source's membership at that address, and the range `1 <= q < 2` is the comprehension's own.
+lemma Ok_unshift_root(t, k, g, y):
+  given 1: Label(t, 1 + k, 2, g, y)
+  prove: 1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)
+  proof:
+    2. 1 + k*1 = 1 + k by ring
+    3. 2*1 = 2 by ring
+    4. Label(t, 1 + k*1, 2, g, y) by eq_subst(2, 1)
+    5. Label(t, 1 + k*1, 2*1, g, y) by eq_subst(3, 4)
+    6. 1 < 1 + 1 by arith
+    7. 1 < 2*1 by arith
+    8. Label(Unshift(t, k), 1, 1, g, y) by Unshift_in(t = t, k = k, q = 1, lv = 1, g = g, y = y, 5, 6, 7)
+    9. Level(Unshift(t, k), 1, 1) by Level_in(t = Unshift(t, k), q = 1, lv = 1, a = g, b = y, 8)
+    10. 1 in Domain(Unshift(t, k)) by Unshift_domain_in(t = t, k = k, q = 1, lv = 1, g = g, y = y, 8)
+    11. 1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1) by and_intro(10, 9)
+
+# A kid of the root at the first slot is the address two: the kid set's own row writes `2*1`.
+lemma Kid_two_in(t, a):
+  given 1: a in Kids(t, 1)
+  given 2: a = 2*1
+  prove: 2 in Kids(t, 1)
+  proof:
+    3. 2*1 = 2 by ring
+    4. 2*1 in Z by z_in
+    5. 2 = 2*1 by Eq_symm(A = Z, a = 2*1, b = 2, 4, 3)
+    6. 2 = a by eq_subst(2, 5)
+    7. 2 in Kids(t, 1) by eq_subst(6, 1)
+
+# The same at the second slot.
+lemma Kid_three_in(t, a):
+  given 1: a in Kids(t, 1)
+  given 2: a = 2*1 + 1
+  prove: 3 in Kids(t, 1)
+  proof:
+    3. 2*1 + 1 = 3 by ring
+    4. 2*1 + 1 in Z by z_in
+    5. 3 = 2*1 + 1 by Eq_symm(A = Z, a = 2*1 + 1, b = 3, 4, 3)
+    6. 3 = a by eq_subst(2, 5)
+    7. 3 in Kids(t, 1) by eq_subst(6, 1)
+
+# The root's tag is what puts the two address blocks at two and three: the arity conjunct at address
+# one counts the root's kid set at the row the tag names, the kid set is a subset of `{2, 3}`, and a
+# count of two admits both. Each level is the root's double by the sixth conjunct.
+lemma Root_tag_one(t, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, g, y)
+  given 3: g = 1
+  prove: Level(t, 2, 2) && Level(t, 3, 2)
+  proof:
+    4. Level(t, 1, 1) by Level_in(t = t, q = 1, lv = 1, a = g, b = y, 2)
+    5. 1 in Domain(t) by Domain_of_level(t = t, a = 1, L = 1, 4)
+    6. some n in Z: Arity_of(1, g, n) && Card(Seq Int, Kids(t, 1), n) by Ok_arity_at(t = t, q = 1, lv = 1, g = g, y = y, 1, 5, 2)
+    7. Level(t, 2, 2) && Level(t, 3, 2) by some_elim(6)
+      8. n in Z && (Arity_of(1, g, n) && Card(Seq Int, Kids(t, 1), n)) by witness(6)
+      9. n in Z by and_elim_l(8)
+      10. Arity_of(1, g, n) && Card(Seq Int, Kids(t, 1), n) by and_elim_r(8)
+      11. Arity_of(1, g, n) by and_elim_l(10)
+      12. Card(Seq Int, Kids(t, 1), n) by and_elim_r(10)
+      13. (g = 0 && n = 0) || (g = 1 && n = 2) by Arity_tag(q = 1, g = g, n = n, 11)
+      14. n = 2 by or_elim(13)
+        15. g = 0 && n = 0 by suppose(13)
+        16. g = 0 by and_elim_l(15)
+        17. false by ring(3, 16)
+        18. n = 2 by ex_falso(17)
+        end
+        19. g = 1 && n = 2 by suppose(13)
+        20. n = 2 by and_elim_r(19)
+        end
+      21. 2 in Z by z_in
+      22. 2 = n by Eq_symm(A = Z, a = n, b = 2, 9, 14)
+      23. Card(Seq Int, Kids(t, 1), 2) by eq_subst(22, 12)
+      24. some xs in Seq Int: Card_of(Kids(t, 1), xs, 2) by hypothesis(23)
+      25. Level(t, 2, 2) && Level(t, 3, 2) by some_elim(24)
+        26. xs in Seq Int && Card_of(Kids(t, 1), xs, 2) by witness(24)
+        27. Card_of(Kids(t, 1), xs, 2) by and_elim_r(26)
+        28. 0 = 0 by eq_refl
+        29. 0 < 0 || 0 = 0 by or_intro_r(28)
+        30. 0 < 2 by arith
+        31. 0 in Range(2) by Range_in(s = 0, b = 2, 29, 30)
+        32. 0 < 1 by arith
+        33. 0 < 1 || 0 = 1 by or_intro_l(32)
+        34. 1 < 2 by arith
+        35. 1 in Range(2) by Range_in(s = 1, b = 2, 33, 34)
+        36. nth(xs, 0) in Kids(t, 1) by Card_in(A = Kids(t, 1), xs = xs, n = 2, k = 0, 27, 31)
+        37. nth(xs, 1) in Kids(t, 1) by Card_in(A = Kids(t, 1), xs = xs, n = 2, k = 1, 27, 35)
+        38. nth(xs, 0) in Z && (nth(xs, 0) in Domain(t) && (nth(xs, 0) = 2*1 || nth(xs, 0) = 2*1 + 1)) by comprehend_out(36)
+        39. nth(xs, 0) in Domain(t) && (nth(xs, 0) = 2*1 || nth(xs, 0) = 2*1 + 1) by and_elim_r(38)
+        40. nth(xs, 0) = 2*1 || nth(xs, 0) = 2*1 + 1 by and_elim_r(39)
+        41. nth(xs, 0) = 2*1 || nth(xs, 0) = 2*1 + 1 by and_elim_r(39)
+        42. nth(xs, 1) in Z && (nth(xs, 1) in Domain(t) && (nth(xs, 1) = 2*1 || nth(xs, 1) = 2*1 + 1)) by comprehend_out(37)
+        43. nth(xs, 1) in Domain(t) && (nth(xs, 1) = 2*1 || nth(xs, 1) = 2*1 + 1) by and_elim_r(42)
+        44. nth(xs, 1) = 2*1 || nth(xs, 1) = 2*1 + 1 by and_elim_r(43)
+        45. !(nth(xs, 0) = nth(xs, 1)) by not_intro
+          46. nth(xs, 0) = nth(xs, 1) by suppose
+          47. 0 = 1 by Card_distinct(A = Kids(t, 1), xs = xs, n = 2, k = 0, j = 1, 27, 31, 35, 46)
+          48. false by arith(47)
+        end
+        49. 2 in Kids(t, 1) && 3 in Kids(t, 1) by or_elim(41)
+          50. nth(xs, 0) = 2*1 by suppose(41)
+          51. 2 in Kids(t, 1) && 3 in Kids(t, 1) by or_elim(44)
+            52. nth(xs, 1) = 2*1 by suppose(44)
+            53. nth(xs, 0) = nth(xs, 1) by eq_subst(52, 50)
+            54. false by not_elim(53, 45)
+            55. 2 in Kids(t, 1) && 3 in Kids(t, 1) by ex_falso(54)
+            end
+            56. nth(xs, 1) = 2*1 + 1 by suppose(44)
+            57. 2 in Kids(t, 1) by Kid_two_in(t = t, a = nth(xs, 0), 36, 50)
+            58. 3 in Kids(t, 1) by Kid_three_in(t = t, a = nth(xs, 1), 37, 56)
+            59. 2 in Kids(t, 1) && 3 in Kids(t, 1) by and_intro(57, 58)
+            end
+          end
+          60. nth(xs, 0) = 2*1 + 1 by suppose(41)
+          61. 2 in Kids(t, 1) && 3 in Kids(t, 1) by or_elim(44)
+            62. nth(xs, 1) = 2*1 by suppose(44)
+            63. 2 in Kids(t, 1) by Kid_two_in(t = t, a = nth(xs, 1), 37, 62)
+            64. 3 in Kids(t, 1) by Kid_three_in(t = t, a = nth(xs, 0), 36, 60)
+            65. 2 in Kids(t, 1) && 3 in Kids(t, 1) by and_intro(63, 64)
+            end
+            66. nth(xs, 1) = 2*1 + 1 by suppose(44)
+            67. nth(xs, 0) = nth(xs, 1) by eq_subst(66, 60)
+            68. false by not_elim(67, 45)
+            69. 2 in Kids(t, 1) && 3 in Kids(t, 1) by ex_falso(68)
+            end
+          end
+        70. 2 in Kids(t, 1) by and_elim_l(49)
+        71. 3 in Kids(t, 1) by and_elim_r(49)
+        72. 2 in Z && (2 in Domain(t) && (2 = 2*1 || 2 = 2*1 + 1)) by comprehend_out(70)
+        73. 2 in Domain(t) && (2 = 2*1 || 2 = 2*1 + 1) by and_elim_r(72)
+        74. 2 in Domain(t) by and_elim_l(73)
+        75. 2 = 2*1 || 2 = 2*1 + 1 by and_elim_r(73)
+        76. 3 in Z && (3 in Domain(t) && (3 = 2*1 || 3 = 2*1 + 1)) by comprehend_out(71)
+        77. 3 in Domain(t) && (3 = 2*1 || 3 = 2*1 + 1) by and_elim_r(76)
+        78. 3 in Domain(t) by and_elim_l(77)
+        79. 3 = 2*1 || 3 = 2*1 + 1 by and_elim_r(77)
+        80. 2 in Z && (some lv in Z: Level(t, 2, lv)) by comprehend_out(74)
+        81. some lv in Z: Level(t, 2, lv) by and_elim_r(80)
+        82. Level(t, 2, 2) && Level(t, 3, 2) by some_elim(81)
+          83. M in Z && Level(t, 2, M) by witness(81)
+          84. Level(t, 2, M) by and_elim_r(83)
+          85. M = 2*1 by Doubled_level(t = t, b = 2, N = M, p = 1, M = 1, 1, 4, 84, 75)
+          86. 2 = M by ring(85)
+          87. Level(t, 2, 2) by eq_subst(86, 84)
+          88. 3 in Z && (some lv in Z: Level(t, 3, lv)) by comprehend_out(78)
+          89. some lv in Z: Level(t, 3, lv) by and_elim_r(88)
+          90. Level(t, 2, 2) && Level(t, 3, 2) by some_elim(89)
+            91. N in Z && Level(t, 3, N) by witness(89)
+            92. Level(t, 3, N) by and_elim_r(91)
+            93. N = 2*1 by Doubled_level(t = t, b = 3, N = N, p = 1, M = 1, 1, 4, 92, 79)
+            94. 2 = N by ring(93)
+            95. Level(t, 3, 2) by eq_subst(94, 92)
+            96. Level(t, 2, 2) && Level(t, 3, 2) by and_intro(87, 95)
+          end
+        end
+      end
+    end
