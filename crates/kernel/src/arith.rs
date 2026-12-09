@@ -50,6 +50,7 @@ impl Scalar for i64 {
             | Term::Powers(..)
             | Term::OfFn(..)
             | Term::Filter(..)
+            | Term::The(..)
             | Term::Cond(..) => None,
         }
     }

@@ -175,6 +175,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Powers(..)
         | Term::OfFn(..)
         | Term::Filter(..)
+        | Term::The(..)
         | Term::Cond(..) => None,
     }
 }

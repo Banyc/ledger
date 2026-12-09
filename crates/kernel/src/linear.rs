@@ -142,6 +142,7 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Powers(..)
         | Term::OfFn(..)
         | Term::Filter(..)
+        | Term::The(..)
         | Term::Cond(..) => None,
     }
 }

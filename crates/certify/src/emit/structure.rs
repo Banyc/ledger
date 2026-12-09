@@ -1189,6 +1189,15 @@ impl Walk<'_> {
                 };
                 lines_at(depth, &[format!("exact {law} {held}")])
             }
+            Rule::TheIntro => {
+                let held = self.name(refs, 0)?;
+                lines_at(
+                    depth,
+                    &[format!(
+                        "exact (dite_eq_left {held}).symm ▸ (Classical.choose_spec {held}).2.1"
+                    )],
+                )
+            }
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
@@ -2044,6 +2053,7 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(sequence, visit);
             walk_terms(&entry.body, visit);
         }
+        ast::Term::The(described) => walk_terms(&described.body, visit),
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {
                 walk_term(arg, visit);

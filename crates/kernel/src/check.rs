@@ -895,6 +895,11 @@ impl Checker {
                 inner.bind(entry.var.clone(), self.sorts.find(&element));
                 self.read_formula(name, declared, &entry.body, &inner)
             }
+            Term::The(described) => {
+                let mut inner = scope.clone();
+                inner.bind(described.var.clone(), Sort::Int);
+                self.read_formula(name, declared, &described.body, &inner)
+            }
             Term::Cond(condition, first, second) => {
                 self.read_formula(name, declared, condition, scope)?;
                 self.read_term(name, declared, first, scope)?;
@@ -1539,6 +1544,16 @@ fn walk_term(
             }
             bound.claim(&entry.var, binding, declared)?;
             let held = walk_shadowing(&entry.body, env, declared, bound);
+            bound.0.pop();
+            held
+        }
+        Term::The(described) => {
+            let binding = format!("the value of the({})", described.var);
+            if let Some(reason) = block::claimed(env, &described.var) {
+                return Err(reason);
+            }
+            bound.claim(&described.var, binding, declared)?;
+            let held = walk_shadowing(&described.body, env, declared, bound);
             bound.0.pop();
             held
         }

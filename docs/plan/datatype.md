@@ -471,3 +471,45 @@ former that reads a `some` under a bound variable. The first is `docs/plan/expre
 deferred first-class function sort; the second is the witness former the last pin's `Card_partition`
 turned out not to need. Neither is in this plan, so `Decl::Data`, the expansion, the refusals, the
 emit and `std/data` stay unbuilt, and this document records why rather than proposing them again.
+
+## Measured: the description, not the function space
+
+The level function the section above needed is a term: `the(lv, P)` is the one `Int` the formula
+holds of, and its whole reading is one rule,
+
+```
+term  the(lv, P)
+rule  the_intro:  some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)  ⊢  P(the(lv, P))
+```
+
+The premise carries existence and uniqueness together, so the value the term names is the only one
+`P` holds of: the description is definite, and no choice principle is added. The rule refuses each
+half missing — `some lv in Z: lv = 1` states that a value exists and not that it is one, and the
+uniqueness conjunct alone names nothing — and it refuses a `some` over another sort, because `Int` is
+the only sort whose `some` the language reads, and a `P` with no free `lv`, which would describe a
+value at large. `crates/kernel/src/rules/the.rs` is the rule, `ast::term::FBind::described` is the
+premise's shape (one authority: the rule compares against it and the emitter tests it), and the rule
+count is 65. `certify` emits the term as the closed Lean form
+`if h : ∃ lv ∈ Z, P(lv) ∧ ∀ lv2 ∈ Z, P(lv2) → lv2 = lv then Classical.choose h else 0` and the step
+as `dite_eq_left` on the premise plus `Classical.choose_spec`'s existence half, so Lean's own
+`choose` stands where the pin has no new constant, and the pin is unchanged.
+
+`tests/data/tree.ledger` lands the level as a term and its reading — `def Level_of(t, q) =
+the(lv, Level(t, q, lv))`, `Level_at` (`q in Domain(t) => Level(t, q, Level_of(t, q))`, from the
+domain's `some` and `Level_unique`), `def Block_level(t, k, y)`, `Block_unique` and `Block_at` — 239
+declarations, `check`ed and certified. `Block_level` is the level a source address carries *in one
+block*: `the(lv, Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv))`, so the term names
+which of a node's two blocks an address belongs to, and `Block_at` reads the source relation there.
+
+What that does not finish, and each stop names the fact it needs:
+
+- `Ok(Unshift(t, k))`'s counted conjunct. `Level_of` names a source level, and a block address is
+  `A - k*(L/2)` — the source level is the block level doubled, so the enumeration the earlier
+  section predicted, `of_fn(length(ys), j, nth(ys, j) - k*L(nth(ys, j)))`, is not the block's: the
+  source addresses that contribute are those at an even level whose range lands in this block, so
+  the block's enumeration is `of_fn` over `filter(ys, y, Block_in(t, k, y))` and its entries are
+  moved by `Block_level`. The four conjuncts of `Card_of` at that enumeration are what is unbuilt;
+  `Block_at` reads the level and the range at the description, which is the half a moved entry
+  needs, and the covering and distinctness conjuncts are not written.
+- `Tree_cases`' leaf case needs `Domain(t) = {1}`, an `Induction` at the address bound, and
+  `Tree_induction` rests on `Tree_cases`; the level is no longer what stops either.

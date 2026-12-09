@@ -71,6 +71,7 @@ impl Scalar for Rational {
             | Term::Powers(..)
             | Term::OfFn(..)
             | Term::Filter(..)
+            | Term::The(..)
             | Term::Cond(..) => None,
         }
     }

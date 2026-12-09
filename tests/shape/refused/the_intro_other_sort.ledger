@@ -1,0 +1,9 @@
+# The description binds an `Int`, the one sort whose `some` the language reads: a premise ranging over
+# the rationals describes a rational, and the rule refuses rather than reading one sort's witness as
+# another's.
+
+lemma A_rational_description:
+  given 1: some lv in Rat: (lv = lv) && (all lv2 in Rat: (lv2 = lv2) => lv2 = lv)
+  prove: the(lv, lv = lv) = 0
+  proof:
+    2. the(lv, lv = lv) = 0 by the_intro(1)

@@ -385,6 +385,7 @@ pub enum Rule {
     FilterDistinct,
     CondPos,
     CondNeg,
+    TheIntro,
     Suppose,
     Intro,
     Witness,
@@ -442,7 +443,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 64] = [
+    pub const ALL: [Rule; 65] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -494,6 +495,7 @@ impl Rule {
         Rule::FilterDistinct,
         Rule::CondPos,
         Rule::CondNeg,
+        Rule::TheIntro,
         Rule::ComprehendOut,
         Rule::PowerSetIn,
         Rule::PowerSetOut,
@@ -573,6 +575,7 @@ impl Rule {
             Rule::FilterDistinct => "filter_distinct",
             Rule::CondPos => "cond_pos",
             Rule::CondNeg => "cond_neg",
+            Rule::TheIntro => "the_intro",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
@@ -651,6 +654,7 @@ impl Rule {
             | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
+            | Rule::TheIntro
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness
@@ -718,6 +722,7 @@ impl Rule {
             | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
+            | Rule::TheIntro
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness

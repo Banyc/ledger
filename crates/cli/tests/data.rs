@@ -47,7 +47,7 @@ fn pin() -> String {
     std::env::var("LEDGER_LEAN").unwrap_or_else(|_| at("crates/certify/lean"))
 }
 
-/// Every declaration of the fixture is accepted, and the root reaches the file by its `mod` line.
+/// Every declaration of the fixture is accepted, its reading of the description included.
 #[test]
 fn the_tree_encoding_checks() {
     let scratch = Scratch::new("data");
@@ -61,9 +61,14 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 234 checked, 0 refused")),
+        text.contains(&format!("{file}: 239 checked, 0 refused")),
         "{text}"
     );
+    assert!(text.contains("ok   def   Level_of"), "{text}");
+    assert!(text.contains("ok   lemma Level_at"), "{text}");
+    assert!(text.contains("ok   def   Block_level"), "{text}");
+    assert!(text.contains("ok   lemma Block_unique"), "{text}");
+    assert!(text.contains("ok   lemma Block_at"), "{text}");
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
     assert!(text.contains("ok   lemma Rank_append"), "{text}");
     assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");

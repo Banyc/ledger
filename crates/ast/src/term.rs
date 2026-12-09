@@ -3,7 +3,7 @@ use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
 use crate::decl::SortName;
-use crate::formula::{Bind, Formula};
+use crate::formula::{Atom, Bind, Formula};
 
 /// A rational literal: `num/den`, reduced, with a positive denominator. The one form a `Rat`
 /// constant takes, so `2/4` and `1/2` are the same term.
@@ -130,6 +130,7 @@ pub enum Term {
     Powers(Box<Term>, Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     OfFn(Box<Term>, Box<TBind>),
     Filter(Box<Term>, Box<FBind>),
+    The(Box<FBind>),
     /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
     Cond(Box<Formula>, Box<Term>, Box<Term>),
 }
@@ -151,7 +152,34 @@ pub struct FBind {
     pub body: Box<Formula>,
 }
 
+/// The name a description's uniqueness binder carries, under the name the description binds. `#` is
+/// in no surface identifier and no invented name, so it captures nothing.
+fn uniqueness(var: &str) -> Name {
+    format!("{var}#the")
+}
+
 impl FBind {
+    /// The statement a description's premise carries: the formula holds at one `Int` of the sort's own
+    /// constant and at no other. What `the_intro` reads, and the condition its emission tests.
+    pub fn described(&self) -> Formula {
+        let other = uniqueness(&self.var);
+        let elsewhere = self.body.rename(&self.var, &other);
+        let unique = Formula::All(Bind {
+            var: other.clone(),
+            set: Term::Ints,
+            body: Formula::Imply(
+                elsewhere.boxed(),
+                Formula::Atom(Atom::Eq(Term::Var(other), Term::Var(self.var.clone()))).boxed(),
+            )
+            .boxed(),
+        });
+        Formula::Some(Bind {
+            var: self.var.clone(),
+            set: Term::Ints,
+            body: Formula::And(self.body.clone(), unique.boxed()).boxed(),
+        })
+    }
+
     /// The body with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
     /// `to` itself, as a comprehension's binder does.
     pub(crate) fn rename(&self, name: &str, to: &Name) -> FBind {
@@ -289,6 +317,7 @@ impl Term {
                 sequence.rename(name, to).boxed(),
                 Box::new(entry.rename(name, to)),
             ),
+            Term::The(described) => Term::The(Box::new(described.rename(name, to))),
             Term::Cond(condition, first, second) => Term::Cond(
                 condition.rename(name, to).boxed(),
                 first.rename(name, to).boxed(),
@@ -372,6 +401,7 @@ impl Term {
             Term::Filter(sequence, entry) => {
                 format!("filter({}, {}, {})", sequence.text(), entry.var, entry.body)
             }
+            Term::The(described) => format!("the({}, {})", described.var, described.body),
             Term::Cond(condition, first, second) => {
                 format!("cond({}, {}, {})", condition, first.text(), second.text())
             }
@@ -424,6 +454,7 @@ fn binary(term: &Term) -> String {
         | Term::Powers(..)
         | Term::OfFn(..)
         | Term::Filter(..)
+        | Term::The(..)
         | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
@@ -466,6 +497,7 @@ fn atom(term: &Term) -> String {
         | Term::Powers(..)
         | Term::OfFn(..)
         | Term::Filter(..)
+        | Term::The(..)
         | Term::Cond(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),

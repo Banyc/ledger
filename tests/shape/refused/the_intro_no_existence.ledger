@@ -1,0 +1,8 @@
+# `the_intro` reads its premise as existence and uniqueness together: uniqueness alone says that any
+# two values satisfying the formula agree, and names none of them.
+
+lemma Nothing_exists(a : Int, m : Int):
+  given 1: all lv2 in Z: (lv2 = a) => lv2 = m
+  prove: the(lv, lv = a) = a
+  proof:
+    2. the(lv, lv = a) = a by the_intro(1)

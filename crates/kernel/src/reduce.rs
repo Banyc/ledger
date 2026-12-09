@@ -77,6 +77,10 @@ pub fn term(given: &Term) -> Term {
                 body: formula(&entry.body).boxed(),
             },
         ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: formula(&described.body).boxed(),
+        })),
         Term::Cond(condition, first, second) => Term::Cond(
             formula(condition).boxed(),
             term(first).boxed(),

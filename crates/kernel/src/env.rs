@@ -569,6 +569,10 @@ impl Env {
                     body: self.normalize_with(&entry.body, false)?.boxed(),
                 }),
             ),
+            Term::The(described) => Term::The(Box::new(FBind {
+                var: described.var.clone(),
+                body: self.normalize_with(&described.body, false)?.boxed(),
+            })),
             Term::Cond(condition, first, second) => Term::Cond(
                 Box::new(self.normalize_with(condition, false)?),
                 self.unfold_term(first)?.boxed(),
@@ -972,6 +976,13 @@ fn sort_of_unrecorded(
             well_sorted_shadowed(&entry.body, &inner, env, sorts, recorded, &deeper)?;
             Sort::Seq(Box::new(element))
         }
+        Term::The(described) => {
+            let mut inner = scope.clone();
+            inner.bind(described.var.clone(), Sort::Int);
+            let deeper = beneath(shadow, &described.var);
+            well_sorted_shadowed(&described.body, &inner, env, sorts, recorded, &deeper)?;
+            Sort::Int
+        }
         Term::Cond(condition, first, second) => {
             well_sorted_shadowed(condition, scope, env, sorts, recorded, shadow)?;
             let first = sort_of_shadowed(first, scope, env, sorts, recorded, shadow)?;
@@ -1198,6 +1209,10 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
                 body: default_formula(&entry.body, sorts, recorded)?.boxed(),
             }),
         ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: default_formula(&described.body, sorts, recorded)?.boxed(),
+        })),
         Term::Cond(condition, first, second) => Term::Cond(
             Box::new(default_formula(condition, sorts, recorded)?),
             default_term(first, sorts, recorded)?.boxed(),

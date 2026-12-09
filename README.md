@@ -10,7 +10,7 @@ divisibility, groups, rings, cardinality, permutations — is a `.ledger` file p
 
 A small trusted base, and a large library built on top of it.
 
-- **64 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
+- **65 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and terms
   already elaborated and answers yes or no; it takes no environment, so it can be read — and doubted —
   on its own.
 - **The kernel cannot see the parser.** No rule can look at source text, so a `def` can never become a

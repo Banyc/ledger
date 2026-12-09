@@ -166,6 +166,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
 | `filter(xs, y, F)` | `xs : Seq T`, and a formula `F` well sorted under the entry `y : T` | `Seq T`, total: `nil` at `nil`, and otherwise the entries of `xs` `F` accepts, in `xs`'s order |
+| `the(x, F)` | a formula `F` well sorted under the binder `x : Int`, the one sort whose `some` the language reads | `Int`, total: the one integer `F` holds of, its whole reading being `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: `a` where `c` holds and `b` where it does not, which is the whole of its reading |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -199,7 +200,10 @@ A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal 
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
 on a term of the same sort. A conditional reduces nothing: its condition is a formula, and the two
 laws above are the whole of what it states, so `cond(c, a, b)` is kept as written and the two arms
-are the only parts a reduction reaches. A pair reduces nothing: `pair(a, b)`'s whole reading is
+are the only parts a reduction reaches. A description reduces nothing either: `the(x, F)` is the one
+integer `F` holds of, its whole reading is `the_intro` of §2.4, and the premise that rule carries —
+existence together with uniqueness — is what makes the term a description rather than a choice. A
+step that cites no premise learns nothing about it, and nothing below the term is rewritten. A pair reduces nothing: `pair(a, b)`'s whole reading is
 `pair_in`, `pair_out` and `z_in`, and a component is read through `pair_out`'s `some`.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
@@ -345,7 +349,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty-four rules, and each one either reads statements or replays a nested proof.
+Sixty-five rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -396,6 +400,7 @@ no rule was added with it.
 | `filter_distinct` | `Distinct(xs)` | `Distinct(filter(xs, y, F))` |
 | `cond_pos` | `c` | `cond(c, a, b) = a` |
 | `cond_neg` | `!c` | `cond(c, a, b) = b` |
+| `the_intro` | `some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)` | `P(the(lv, P))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -501,6 +506,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `filter_distinct` | the two distinctness statements, read off the two ranges their own `all` binders write | a subsequence reads no entry twice: the distinctness is stated over the sequence the range counts, so the filter's own range is its own length and no other |
 | `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
 | `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
+| `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over `Z` whose body is `P` conjoint with `all lv2 in Z: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; a `some` over another sort would read one sort's witness as another's; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -854,7 +860,10 @@ analysed, and a citation cannot launder a proof that was never accepted.
 Every construct here is the general case of one already in the language: `of_fn` writes an entry
 per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. `filter`
 reads its entries by the formula the caller writes and drops the rest, so an empty selection is `nil`:
-the edge case is the former's own reduction and the two membership laws, not a branch in a consumer. The
+the edge case is the former's own reduction and the two membership laws, not a branch in a consumer. A
+description is the third: `the(lv, P)` has one rule and no edge case of its own, since existence and
+uniqueness are `the_intro`'s premise — a formula that holds at two values, or at none, is a premise
+no step can supply rather than a case the term carries. The
 edge cases belong to the construct's own definition — an empty count, an empty family — and never
 to a branch in a consumer: a rule that carries a case for one term, a second spelling of a sort,
 or an exception in the emitter is a defect of the construct, and the fix is the general form.

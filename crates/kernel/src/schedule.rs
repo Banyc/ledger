@@ -319,6 +319,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(sequence, named);
             collect_formula(&entry.body, named);
         }
+        Term::The(described) => collect_formula(&described.body, named),
         Term::Cond(condition, first, second) => {
             collect_formula(condition, named);
             collect_term(first, named);

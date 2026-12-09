@@ -1,0 +1,8 @@
+# A formula no value satisfies distinguishes none: uniqueness at it is a premise about no value, so the
+# rule refuses rather than describing one at large.
+
+lemma A_constant_formula(a : Int):
+  given 1: some lv in Z: (a = a) && (all lv2 in Z: (a = a) => lv2 = lv)
+  prove: a = a
+  proof:
+    2. a = a by the_intro(1)

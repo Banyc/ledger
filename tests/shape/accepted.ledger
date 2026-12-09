@@ -575,3 +575,11 @@ lemma A_filter_of_a_distinct_sequence_is_distinct(xs : Seq Int):
   prove: all k in Range(length(filter(xs, y, 0 < y))): all j in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = nth(filter(xs, y, 0 < y), j) => k = j
   proof:
     2. all k in Range(length(filter(xs, y, 0 < y))): all j in Range(length(filter(xs, y, 0 < y))): nth(filter(xs, y, 0 < y), k) = nth(filter(xs, y, 0 < y), j) => k = j by filter_distinct(1)
+
+# The description former: the one value a formula holds of, given existence and uniqueness. Its whole
+# reading is the one law, so a caller that cites nothing learns nothing about the term.
+lemma The_description_holds_the_formula(a : Int):
+  given 1: some lv in Z: (lv = a) && (all lv2 in Z: (lv2 = a) => lv2 = lv)
+  prove: the(lv, lv = a) = a
+  proof:
+    2. the(lv, lv = a) = a by the_intro(1)

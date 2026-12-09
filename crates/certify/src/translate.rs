@@ -437,6 +437,21 @@ impl<'a> Ctx<'a> {
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
+            Term::The(described) => {
+                let body = self.beneath(&described.var, |ctx| ctx.formula(&described.body))?;
+                let var = described.var.as_str();
+                let other = format!("«{var}#the»");
+                let int = self.sort(&Sort::Int)?;
+                let set = format!("(Set.univ : Set {int})");
+                let membership = |held: &str| format!("{held} ∈ {set}");
+                format!(
+                    "(if «the:h» : (∃ {var} : {int}, {} ∧ (({body}) ∧ (∀ {other} : {int}, {} → \
+                     (((fun {var} => ({body})) {other}) → ({other} = {var}))))) then \
+                     Classical.choose «the:h» else (0 : {int}))",
+                    membership(var),
+                    membership(&other),
+                )
+            }
             Term::Cond(condition, first, second) => {
                 let condition = self.formula(condition)?;
                 let first = self.term(first, &at)?;

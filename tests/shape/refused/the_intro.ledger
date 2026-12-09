@@ -1,0 +1,8 @@
+# `the_intro` reads its premise as existence and uniqueness together: without the uniqueness conjunct
+# two values satisfy the formula, so the description is no one value the premise names.
+
+lemma No_unique_value(a : Int):
+  given 1: some lv in Z: lv = a
+  prove: the(lv, lv = a) = a
+  proof:
+    2. the(lv, lv = a) = a by the_intro(1)

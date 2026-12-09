@@ -256,6 +256,17 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
             }),
         ));
     }
+    if keyword(input, "the").is_ok() {
+        symbol(input, "(")?;
+        let var = ident(input)?;
+        symbol(input, ",")?;
+        let body = formula(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::The(Box::new(FBind {
+            var,
+            body: body.boxed(),
+        })));
+    }
     if keyword(input, "cond").is_ok() {
         symbol(input, "(")?;
         let condition = formula(input)?;

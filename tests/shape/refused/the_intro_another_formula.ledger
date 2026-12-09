@@ -1,0 +1,8 @@
+# `the_intro` concludes the formula the premise carries, at the value the premise names: a description
+# of another formula is another value, so nothing it holds follows from this premise.
+
+lemma Another_value(a : Int, b : Int):
+  given 1: some lv in Z: (lv = a) && (all lv2 in Z: (lv2 = a) => lv2 = lv)
+  prove: the(lv2, lv2 = b) = b
+  proof:
+    2. the(lv2, lv2 = b) = b by the_intro(1)

@@ -7373,3 +7373,77 @@ lemma Root_tag_one(t, g, y):
         end
       end
     end
+
+# The level an address carries, as a term: `the(lv, Level(t, q, lv))`. `Level` holds at one level per
+# address, so the description is no choice: `Level_at` reads the relation at the term, and `the_intro`
+# is what makes that a description rather than a picked witness. No term named a level before it.
+def Level_of(t, q) = the(lv, Level(t, q, lv))
+
+# The description holds the level relation where the address is in the domain: existence is the
+# domain's own `some`, uniqueness is `Level_unique` under `Ok`.
+lemma Level_at(t, q):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  prove: Level(t, q, Level_of(t, q))
+  proof:
+    3. q in Z && (some lv in Z: Level(t, q, lv)) by comprehend_out(2)
+    4. some lv in Z: Level(t, q, lv) by and_elim_r(3)
+    5. Level(t, q, Level_of(t, q)) by some_elim(4)
+      6. lv in Z && Level(t, q, lv) by witness(4)
+      7. lv in Z by and_elim_l(6)
+      8. Level(t, q, lv) by and_elim_r(6)
+      9. all lv2 in Z: Level(t, q, lv2) => lv2 = lv by all_intro
+        10. lv2 in Z by intro
+        11. Level(t, q, lv2) => lv2 = lv by imply_intro
+          12. Level(t, q, lv2) by suppose
+          13. lv = lv2 by Level_unique(t = t, q = q, lv = lv, lv2 = lv2, 1, 2, 8, 12)
+          14. lv2 = lv by Eq_symm(A = Z, a = lv, b = lv2, 7, 13)
+          end
+        end
+      15. Level(t, q, lv) && (all lv2 in Z: Level(t, q, lv2) => lv2 = lv) by and_intro(8, 9)
+      16. some lv in Z: Level(t, q, lv) && (all lv2 in Z: Level(t, q, lv2) => lv2 = lv) by some_intro(7, 15) [lv]
+      17. Level(t, q, Level_of(t, q)) by the_intro(16)
+      end
+
+# A block address is a source address at an even level, moved down by half that level and the slot:
+# `Block_level` describes the level a source address carries in this block, its range the unshift's
+# comprehension, so the description says which of a node's two blocks the address is in.
+def Block_level(t, k, y) = the(lv, Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv))
+
+# The level a block's source address carries is the only one it can carry: two levels satisfing the
+# unshift's comprehension at one address are one level, because `Level` has one value per address.
+lemma Block_unique(t, k, y, lv):
+  given 1: Ok(t)
+  given 2: y in Domain(t)
+  given 3: Level(t, y, 2*lv)
+  prove: all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv
+  proof:
+    4. all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv by all_intro
+      5. lv2 in Z by intro
+      6. (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv by imply_intro
+        7. Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2) by suppose
+        8. Level(t, y, 2*lv2) by and_elim_l(7)
+        9. 2*lv = 2*lv2 by Level_unique(t = t, q = y, lv = 2*lv, lv2 = 2*lv2, 1, 2, 3, 8)
+        10. lv2 = lv by ring(9)
+        end
+      end
+
+# `Block_level` describes the level a source address carries in a block: existence is the source level
+# halved and the unshift's range, uniqueness is `Block_unique`, so the description is the block the
+# address belongs to and not either of a node's two.
+lemma Block_at(t, k, y, lv):
+  given 1: Ok(t)
+  given 2: y in Domain(t)
+  given 3: Level(t, y, 2*lv)
+  given 4: lv < y - k*lv + 1
+  given 5: y - k*lv < 2*lv
+  prove: Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y))
+  proof:
+    6. lv in Z by z_in
+    7. lv < y - k*lv + 1 && y - k*lv < 2*lv by and_intro(4, 5)
+    8. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by and_intro(3, 7)
+    9. some lv in Z: Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by some_intro(6, 8) [lv]
+    10. all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv by Block_unique(t = t, k = k, y = y, lv = lv, 1, 2, 3)
+    11. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) && (all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv) by and_intro(8, 10)
+    12. some lv in Z: (Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)) && (all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv) by some_intro(6, 11) [lv]
+    13. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by the_intro(12)

@@ -16,6 +16,7 @@ mod repeat;
 mod sequence;
 mod sets;
 mod structure;
+mod the;
 
 use ast::{Argument, Formula, Name, Rule, Term, Value};
 
@@ -198,6 +199,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::FilterDistinct => filter::filter_distinct(facts, statement),
         Rule::CondPos => cond::cond_pos(facts, statement),
         Rule::CondNeg => cond::cond_neg(facts, statement),
+        Rule::TheIntro => the::the_intro(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }
