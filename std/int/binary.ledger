@@ -15,6 +15,11 @@ use crate::int::valuation::Mul_group;
 use crate::int::induction::Induction;
 use crate::int::induction::Nonneg;
 use crate::int::order::Lt_succ;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Lt_lt;
+use crate::int::order::Lt_irrefl;
+use crate::int::order::Lt_asym;
+use crate::int::order::Lt_add_one_eq;
 use crate::int::order::Nonneg_one_least;
 use crate::int::order::Product_one;
 use crate::algebra::ring_basic::Eq_symm;
@@ -65,6 +70,167 @@ lemma Pow_two_succ_at(k : Int):
     2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
     3. 0 < k || 0 = k by and_elim_r(2)
     4. Pow(2, k + 1) = 2 * Pow(2, k) by Pow_succ_at(a = 2, k = k, 3)
+
+# A non-negative exponent's power is below the next one's: one more copy doubles the value and the
+# value is positive, so the double is the one above it.
+lemma Pow_two_lt_step(k : Int):
+  given 1: k in Nonneg
+  prove: Pow(2, k) < Pow(2, k + 1)
+  proof:
+    2. Pow(2, k + 1) = 2 * Pow(2, k) by Pow_two_succ_at(k = k, 1)
+    3. 0 < Pow(2, k) by Pow_two_pos_at(n = k, 1)
+    4. Pow(2, k) in Z by z_in
+    5. Pow(2, k) = Pow(2, k) by eq_refl
+    6. some u in Z: u = Pow(2, k) by some_intro(4, 5) [Pow(2, k)]
+    7. Pow(2, k) < Pow(2, k + 1) by some_elim(6)
+      8. u in Z && u = Pow(2, k) by witness(6)
+      9. u = Pow(2, k) by and_elim_r(8)
+      10. 0 < u by eq_subst(9, 3)
+      11. u < 2 * u by arith(10)
+      12. Pow(2, k) < 2 * Pow(2, k) by eq_subst(9, 11)
+      13. Pow(2, k) < Pow(2, k + 1) by eq_subst(2, 12)
+      end
+
+# The induction's hypothesis: every non-negative `j` below the exponent is below its power.
+def Pow_two_below(k : Int) = all j in Nonneg: j < k => Pow(2, j) < Pow(2, k)
+
+lemma Pow_two_below_zero:
+  prove: Pow_two_below(0)
+  proof:
+    1. all j in Nonneg: j < 0 => Pow(2, j) < Pow(2, 0) by all_intro
+      2. j in Nonneg by intro
+      3. j < 0 => Pow(2, j) < Pow(2, 0) by imply_intro
+        4. j < 0 by suppose
+        5. j in Z && (0 < j || 0 = j) by comprehend_out(2)
+        6. 0 < j || 0 = j by and_elim_r(5)
+        7. false by or_elim(6)
+          8. 0 < j by suppose(6)
+          9. false by arith(8, 4)
+          end
+          10. 0 = j by suppose(6)
+          11. false by arith(10, 4)
+          end
+        12. Pow(2, j) < Pow(2, 0) by ex_falso(7)
+        end
+      end
+    13. Pow_two_below(0) by hypothesis(1)
+
+lemma Pow_two_below_step:
+  prove: all n in Nonneg: Pow_two_below(n) => Pow_two_below(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_two_below(n) => Pow_two_below(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_two_below(n) => Pow_two_below(n + 1) by imply_intro
+        4. Pow_two_below(n) by suppose
+        5. all j in Nonneg: j < n => Pow(2, j) < Pow(2, n) by hypothesis(4)
+        6. all j in Nonneg: j < n + 1 => Pow(2, j) < Pow(2, n + 1) by all_intro
+          7. j in Nonneg by intro
+          8. j < n + 1 => Pow(2, j) < Pow(2, n + 1) by imply_intro
+            9. j < n + 1 by suppose
+            10. j < n || n < j || j = n by Lt_trichotomy(a = j, b = n)
+            11. Pow(2, j) < Pow(2, n + 1) by or_elim(10)
+              12. j < n || n < j by suppose(10)
+              13. Pow(2, j) < Pow(2, n + 1) by or_elim(12)
+                14. j < n by suppose(12)
+                15. j < n => Pow(2, j) < Pow(2, n) by all_elim(5, 7) [j]
+                16. Pow(2, j) < Pow(2, n) by modus_ponens(14, 15)
+                17. Pow(2, n) < Pow(2, n + 1) by Pow_two_lt_step(k = n, 2)
+                18. Pow(2, j) < Pow(2, n + 1) by Lt_lt(a = Pow(2, j), b = Pow(2, n), c = Pow(2, n + 1), 16, 17)
+                end
+                19. n < j by suppose(12)
+                20. n < j + 1 by ring(19)
+                21. j = n by Lt_add_one_eq(a = j, b = n, 9, 20)
+                22. false by ring(19, 21)
+                23. Pow(2, j) < Pow(2, n + 1) by ex_falso(22)
+                end
+              end
+              24. j = n by suppose(10)
+              25. Pow(2, j) < Pow(2, j + 1) by Pow_two_lt_step(k = j, 7)
+              26. j + 1 = n + 1 by ring(24)
+              27. Pow(2, j) < Pow(2, n + 1) by eq_subst(26, 25)
+              end
+            end
+          end
+        28. Pow_two_below(n + 1) by hypothesis(6)
+        end
+      end
+
+lemma Pow_two_below_all:
+  prove: all n in Nonneg: Pow_two_below(n)
+  proof:
+    1. Pow_two_below(0) by Pow_two_below_zero()
+    2. all n in Nonneg: Pow_two_below(n) => Pow_two_below(n + 1) by Pow_two_below_step()
+    3. all n in Nonneg: Pow_two_below(n) by Induction(1, 2, P = Pow_two_below(z))
+
+# `Pow(2, ·)` is strictly increasing at non-negative exponents.
+lemma Pow_two_lt_at(j : Int, k : Int):
+  given 1: j in Nonneg
+  given 2: k in Nonneg
+  given 3: j < k
+  prove: Pow(2, j) < Pow(2, k)
+  proof:
+    4. all n in Nonneg: Pow_two_below(n) by Pow_two_below_all()
+    5. Pow_two_below(k) by all_elim(4, 2) [k]
+    6. all j in Nonneg: j < k => Pow(2, j) < Pow(2, k) by hypothesis(5)
+    7. j < k => Pow(2, j) < Pow(2, k) by all_elim(6, 1) [j]
+    8. Pow(2, j) < Pow(2, k) by modus_ponens(3, 7)
+
+# The increase read backwards: a smaller power has the smaller exponent, so the two orders of the two
+# exponents that are not `j < k` are none.
+lemma Pow_two_lt_inv(j : Int, k : Int):
+  given 1: Pow(2, j) < Pow(2, k)
+  given 2: j in Nonneg
+  given 3: k in Nonneg
+  prove: j < k
+  proof:
+    4. j < k || k < j || j = k by Lt_trichotomy(a = j, b = k)
+    5. j < k by or_elim(4)
+      6. j < k || k < j by suppose(4)
+      7. j < k by or_elim(6)
+        8. j < k by suppose(6)
+        end
+        9. k < j by suppose(6)
+        10. Pow(2, k) < Pow(2, j) by Pow_two_lt_at(j = k, k = j, 3, 2, 9)
+        11. false by Lt_asym(a = Pow(2, j), b = Pow(2, k), 1, 10)
+        12. j < k by ex_falso(11)
+        end
+      end
+      13. j = k by suppose(4)
+      14. Pow(2, k) < Pow(2, k) by eq_subst(13, 1)
+      15. !(Pow(2, k) < Pow(2, k)) by Lt_irrefl(a = Pow(2, k))
+      16. false by not_elim(14, 15)
+      17. j < k by ex_falso(16)
+      end
+
+# Two equal powers of two have equal non-negative exponents: the increase rules out both strict
+# orders, leaving the third.
+lemma Pow_two_inj(j : Int, k : Int):
+  given 1: Pow(2, j) = Pow(2, k)
+  given 2: j in Nonneg
+  given 3: k in Nonneg
+  prove: j = k
+  proof:
+    4. j < k || k < j || j = k by Lt_trichotomy(a = j, b = k)
+    5. j = k by or_elim(4)
+      6. j < k || k < j by suppose(4)
+      7. j = k by or_elim(6)
+        8. j < k by suppose(6)
+        9. Pow(2, j) < Pow(2, k) by Pow_two_lt_at(j = j, k = k, 2, 3, 8)
+        10. Pow(2, k) < Pow(2, k) by eq_subst(1, 9)
+        11. !(Pow(2, k) < Pow(2, k)) by Lt_irrefl(a = Pow(2, k))
+        12. false by not_elim(10, 11)
+        13. j = k by ex_falso(12)
+        end
+        14. k < j by suppose(6)
+        15. Pow(2, k) < Pow(2, j) by Pow_two_lt_at(j = k, k = j, 3, 2, 14)
+        16. Pow(2, j) < Pow(2, j) by eq_subst(1, 15)
+        17. !(Pow(2, j) < Pow(2, j)) by Lt_irrefl(a = Pow(2, j))
+        18. false by not_elim(16, 17)
+        19. j = k by ex_falso(18)
+        end
+      end
+      20. j = k by suppose(4)
+      end
 
 # A factor two moves out of a product: `(2 * D) * e` is `2 * (D * e)`. Substituting the doubling
 # `Pow(2, k + 1) = 2 * Pow(2, k)` into a digit's weight leaves this one reshape.

@@ -105,6 +105,33 @@ lemma Lt_trichotomy(a : Int, b : Int):
         end
       end
 
+# Two steps are one: the strict inequality is transitive, and the polynomial solver decides three
+# variables where the one-variable interval solver reads a chain as nothing.
+lemma Lt_lt(a : Int, b : Int, c : Int):
+  given 1: a < b
+  given 2: b < c
+  prove: a < c
+  proof:
+    3. a < c by ring(1, 2)
+
+# A value is below no value of its own: the interval `a < a` is empty, so a chain that returns to its
+# own start is no chain. `ring` reads the empty `a - a < 0`, `arith` the same at one term.
+lemma Lt_irrefl(a : Int):
+  prove: !(a < a)
+  proof:
+    1. !(a < a) by not_intro
+      2. a < a by suppose
+      3. false by arith(2)
+      end
+
+# Two values below each other are none.
+lemma Lt_asym(a : Int, b : Int):
+  given 1: a < b
+  given 2: b < a
+  prove: false
+  proof:
+    3. false by ring(1, 2)
+
 # One is the least positive integer: every non-negative `k` is zero or at least one. The induction's
 # predicate is that disjunction, so the step's two arms are `1 = n + 1` at `n = 0` and `1 < n + 1`
 # under `1 < n` or `1 = n`.
