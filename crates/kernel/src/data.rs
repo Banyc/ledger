@@ -90,15 +90,14 @@ impl<'a> Shape<'a> {
     fn of(data: &'a Data) -> Result<Shape<'a>, String> {
         if data.params.len() > 1 {
             return Err(format!(
-                "data {}: the payload sort is one parameter, and {} carries {} — a sum sort is out \
-                 of scope (docs/plan/product-sort.md)",
-                data.name,
+                "the payload sort is one parameter, and {} carries {} — a sum sort is out of scope \
+                 (docs/plan/product-sort.md)",
                 data.name,
                 data.params.len()
             ));
         }
         if data.constructors.is_empty() {
-            return Err(format!("data {}: a datatype has a constructor", data.name));
+            return Err("a datatype has a constructor".to_owned());
         }
         let mut fielded = Vec::new();
         let mut plain = Vec::new();
@@ -115,30 +114,35 @@ impl<'a> Shape<'a> {
                 .count();
             if payload > 1 {
                 return Err(format!(
-                    "data {}: {} carries {payload} payload fields, and the record holds one",
-                    data.name, constructor.name
+                    "{} carries {payload} payload fields, and the record holds one",
+                    constructor.name
                 ));
             }
             for field in &constructor.fields {
                 match field {
                     Field::Payload(index) if *index >= data.params.len() => {
                         return Err(format!(
-                            "data {}: {} names a parameter the declaration does not take",
-                            data.name, constructor.name
+                            "{} names a parameter the declaration does not take",
+                            constructor.name
                         ));
                     }
                     _ => {}
                 }
             }
+            // The address arithmetic is the binary node's, so a recursion of one or three fields has
+            // no kid relation to write. This is the shape's guard and no decrease check: the plan's
+            // rule is that a recursion which does not decrease is discovered by the generated
+            // induction failing to check, which no statement can do before the proofs exist.
             match (recursive, payload) {
                 (0, 0) => plain.push(index),
                 (2, _) => fielded.push(index),
                 (recursive, _) => {
+                    let field = if recursive == 1 { "field" } else { "fields" };
                     return Err(format!(
-                        "data {}: {} has {recursive} recursive fields: the encoding's address \
-                         arithmetic is the binary node's, a root at address 1 and level 1 with kids \
-                         at 2*q and 2*q + 1, so a constructor has two recursive fields or none",
-                        data.name, constructor.name
+                        "{} has {recursive} recursive {field}: the encoding's address arithmetic is \
+                         the binary node's, a root at address 1 and level 1 with kids at 2*q and \
+                         2*q + 1, so a constructor has two recursive fields or none",
+                        constructor.name
                     ));
                 }
             }
@@ -147,9 +151,8 @@ impl<'a> Shape<'a> {
         // fielded constructor is the tag the arity relation gives two kids.
         if fielded.len() != 1 {
             return Err(format!(
-                "data {}: {} constructors carry recursive fields, and the arity relation reads one \
-                 tag as the two-kid row",
-                data.name,
+                "{} constructors carry recursive fields, and the arity relation reads one tag as the \
+                 two-kid row",
                 fielded.len()
             ));
         }
@@ -236,8 +239,7 @@ impl<'a> Shape<'a> {
             }
             if spelled.contains(&name) {
                 return Err(format!(
-                    "data {}: the expansion writes {name}, which the file already spells",
-                    self.data.name
+                    "the expansion writes {name}, which the file already spells"
                 ));
             }
         }

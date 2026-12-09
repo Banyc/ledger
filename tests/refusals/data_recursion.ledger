@@ -1,0 +1,13 @@
+# A one-field recursion is refused as a shape, and the message says which: the encoding's address
+# arithmetic is the binary node's — a root at address 1 and level 1, kids at `2*q` and `2*q + 1` — so
+# a constructor has two recursive fields or none.
+#
+# It is not refused as a recursion that does not decrease, and that refusal has no instance yet. The
+# plan's rule is that non-decrease is discovered by the generated induction failing to check rather
+# than by a guard; this expansion emits no proof, so no lemma can fail, and the two statements that
+# carry the decrease are the ones a non-decreasing recursion will refuse at once the generated proofs
+# exist: `Chain_rank_c` states `Chain_rank(Chain_step(c), 1 + m)` from `Chain_rank(c, m)`, and
+# `Chain_induction` shrinks a node's rank by it. Until then the shape's own guard is the whole of the
+# refusal, and no step of the kernel asks whether the recursion decreases.
+
+data Chain(A) = stop | step(Chain(A))

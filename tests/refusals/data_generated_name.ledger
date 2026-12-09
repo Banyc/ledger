@@ -1,0 +1,7 @@
+# `Ok` is a name the expansion writes for its own well-formedness predicate, and this file already
+# means something else by it. A generated name is refused rather than shadowing a declaration, the
+# rule a `def` and a citation already obey: a name the file spells is the file's.
+
+def Ok(t) = 0 = 0
+
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))

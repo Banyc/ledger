@@ -326,46 +326,6 @@ fn the_expansion_refuses_the_first_lemma_without_a_proof() {
     assert!(reason.contains("no generated proof"), "{reason}");
 }
 
-/// A name the file already spells is refused rather than shadowed, and the refusal names the
-/// declaration and the name: `data` may not take `Tree_ok` from under a definition that means it.
-#[test]
-fn a_generated_name_the_file_spells_is_refused() {
-    let mut spelled = std::collections::BTreeSet::new();
-    spelled.insert("Ok".to_owned());
-    let reason =
-        kernel::data::encoding(&declaration(), &spelled).expect_err("`Ok` is the file's own");
-    assert!(reason.contains("data Tree"), "{reason}");
-    assert!(reason.contains("Ok"), "{reason}");
-}
-
-/// A declaration with two payload sorts is refused: the record is four `Int`s, so the payload is one
-/// sort and a second one has no arm.
-#[test]
-fn a_second_payload_sort_is_refused() {
-    let mut declarations = parse::parse_file("data Pair(A, B) = both(A, B)\n").expect("it parses");
-    let Some(ast::Decl::Data(data)) = declarations.pop() else {
-        panic!("the surface parses a `data` declaration")
-    };
-    let reason = kernel::data::encoding(&data, &std::collections::BTreeSet::new())
-        .expect_err("two payload sorts have no encoding");
-    assert!(reason.contains("data Pair"), "{reason}");
-}
-
-/// A constructor whose recursion is not the binary node's is refused: the address arithmetic is the
-/// tree's two slots, so one recursive field has no kid relation to write.
-#[test]
-fn a_recursion_of_one_field_is_refused() {
-    let mut declarations =
-        parse::parse_file("data Nat(A) = zero | succ(Nat(A))\n").expect("it parses");
-    let Some(ast::Decl::Data(data)) = declarations.pop() else {
-        panic!("the surface parses a `data` declaration")
-    };
-    let reason = kernel::data::encoding(&data, &std::collections::BTreeSet::new())
-        .expect_err("a unary constructor has no encoding");
-    assert!(reason.contains("data Nat"), "{reason}");
-    assert!(reason.contains("two recursive fields or none"), "{reason}");
-}
-
 /// A file that declares a datatype and uses it: the declaration is refused with the mechanism its
 /// first lemma needs, and every use of it is refused as depending on the refusal rather than as an
 /// unknown name.

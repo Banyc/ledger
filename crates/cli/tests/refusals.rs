@@ -301,6 +301,15 @@ fn each_refusal_names_its_reason() {
             "the statement with the equal term replaced is `1 + length(ys) = 1`, and the step says \
              `length(xs) = 0`",
         ),
+        (
+            "data_two_payload_sorts",
+            "the payload sort is one parameter, and Pair carries 2",
+        ),
+        ("data_recursion", "step has 1 recursive field:"),
+        (
+            "data_generated_name",
+            "the expansion writes Ok, which the file already spells",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
@@ -311,6 +320,23 @@ fn each_refusal_names_its_reason() {
         let (code, text) = run(&["check", file]);
         assert_eq!(code, 1, "{name}: {text}");
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
+}
+
+/// A datatype's refusal names the declaration it refuses on the line `check` prints, and the reason
+/// is the sentence after it: the kernel's message is the shape's, not a second naming of the same
+/// declaration.
+#[test]
+fn a_data_refusal_names_the_declaration_it_refuses() {
+    for (name, declaration) in [
+        ("data_two_payload_sorts", "Pair"),
+        ("data_recursion", "Chain"),
+        ("data_generated_name", "Tree"),
+    ] {
+        let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
+        assert_eq!(code, 1, "{name}: {text}");
+        let line = format!("FAIL data   {declaration}: ");
+        assert!(text.contains(&line), "{name} must say `{line}`: {text}");
     }
 }
 

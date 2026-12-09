@@ -1,0 +1,6 @@
+# A record is `[address, level, tag, payload]`, four `Int`s, so a datatype carries one payload sort
+# and its fields are `Seq A` at that one sort. A second parameter has no field to sit in: mixed-sort
+# payloads need a sum sort, which `docs/plan/product-sort.md` puts out of scope, so the declaration
+# is refused rather than encoded at whichever parameter a constructor names first.
+
+data Pair(A, B) = both(A, B)
