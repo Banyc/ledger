@@ -393,3 +393,56 @@ What the five laws still stop at:
   `p ↦ p + k*lv` of the child's address set at level `lv`, `Card_image` counts one level of it and
   `Card_append_at` sums two, so the block's count is an `Induction` at `d` joining them.
 - `Tree_induction` needs the first and the fourth.
+
+## Measured: the level-indexed sum
+
+`Tree_rank_c`'s block count lands, and it is not the `Induction` at `d` the section above predicted:
+an enumeration carries its own levels, so no partial sum is ever needed.
+
+- `Level_seq(t, xs)` reads one level per enumerated address into a sequence of the enumeration's own
+  length, by `seq_induction` on the enumeration. Its step appends the head's level, which `Domain`'s
+  comprehension hands as a `some`, so the choice is a constructor step and not a principle.
+- `Shift_count(t, c, m, xs, ls)` counts the shifted block, `Im(t, c) = {x in Z: some q in Z: some lv
+  in Z: Level(t, q, lv) && x = q + c*lv}`, at the child's own count `m`, by enumerating it as
+  `of_fn(m, h, nth(xs, h) + c*nth(ls, h))`. Membership is `Card_in` and `of_fn_nth`; covering is
+  `Card_covers` plus `Level_unique`, which reads the entry's level as the witness's; distinctness is
+  `Block_apart`.
+- `Block_apart` is the one dyadic fact: `q < 2*lv`, `2*lv < lv2 + 1`, `lv2 < q2 + 1` and
+  `q + c*lv = q2 + c*lv2` are no four facts, because the two images are the intervals
+  `[(1+c)*lv, (2+c)*lv)` and `[(1+c)*lv2, (2+c)*lv2)` and only the second half of the first meets
+  the first half of the second. The kernel's oracles read the rationals, where `a < b` and `b < a +
+  1` are one interval with room in it, so the integer step is `Lt_succ_inv` (`a < b + 1` gives
+  `a < b || a = b`) and `No_gap`.
+
+Five kernel readings the block cost, each measured rather than assumed:
+
+- `ring` and `arith` refuse a formula naming a `Seq`, so no oracle reads `nth(xs, h) < nth(ls, h)`.
+  The arithmetic is at integer variables and the facts move across `eq_subst`; `Lt_one` and
+  `Eq_lt_one` are the two shapes that kept a `nth` in the statement.
+- `arith` decides a constraint on one integer: `0 < k` and `k < m` do not give `0 < m`, which is
+  `Lt_lt`'s chain or `ring`'s.
+- `nlinarith` reads a premise only as `t = 0`, `0 < t`, `t < 0` or `!(t = 0)`, so an equality reaches
+  it through `ring`'s difference. It also multiplies non-negative premises and does not divide: the
+  sign of `c * (lv2 - lv)` is `0 < c` and `0 < lv2 - lv` at once, and the equality is rewritten after.
+- `i` is a literal suffix (`0/1 i`), so `some i in Range(m): …` does not parse; the index is `k`.
+- A cited lemma's `some` binder is not alpha-equivalent to the step's: `Card_covers` concludes
+  `some k in Range(n)` and the step must write `k`, not the name the caller wants.
+
+What `Tree_rank_c` still needs, in the order it needs them:
+
+1. `Domain_node(l, x, r)`: `Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)`.
+   The converse half is `Node_left`/`Node_right` and `Node_root` read through `Domain_in`; the
+   forward half reads a label of the node through the code set's comprehension, and both shifted
+   cases need only the record's `nth` fields. The `some` chain the comprehension hands is four deep
+   and the level a shifted label carries must be rebuilt as `Level(l, q, lv2)` from
+   `Label(l, q, lv2, g2, y2)`, which is three `some_intro`s per case.
+2. The three disjointness instances. `{1}` against either block is `Domain_pos` and
+   `Pow(2, d) >= 1`: a shifted address is at least two. `Im(l, 1)` against `Im(r, 2)` is
+   `Block_apart`'s two-coefficient form, which the lemma above does not state: the intervals are
+   `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`, so the premise is `3*lv < 3*lv2 + 1` at `2*lv < lv2 + 1`,
+   and the one-coefficient statement is not it.
+3. Two `Rank_append`s: `Card(Seq Int, {1}, 1)`, then `{1} | Im(l, 1)`, then the three together.
+
+`Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree` and `Tree_induction` are unchanged by this:
+their stops are the ones the previous section measured, and `Tree_rank_c` is still the counted
+conjunct of the second and the shrink of the fourth.
