@@ -11,8 +11,9 @@ pub mod term;
 mod tests;
 
 pub use decl::{
-    Argument, Body, Decl, Def, Given, Justification, Lemma, LemmaBody, Opaque, Param, Path,
-    Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value, render,
+    Argument, Body, Constructor, Data, Decl, Def, Field, Given, Justification, Lemma, LemmaBody,
+    Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step,
+    Symbol, Value, render,
 };
 pub use formula::{Atom, Bind, Formula};
 pub use term::{FBind, Ratio, TBind, Term};

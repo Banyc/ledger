@@ -12,6 +12,7 @@ pub enum Decl {
     Symbol(Symbol),
     Predicate(Predicate),
     Opaque(Opaque),
+    Data(Data),
     Module(Name),
     Use(Path),
 }
@@ -26,8 +27,81 @@ impl Decl {
             Decl::Symbol(symbol) => Some(symbol.name.as_str()),
             Decl::Predicate(predicate) => Some(predicate.name.as_str()),
             Decl::Opaque(opaque) => Some(opaque.name.as_str()),
+            Decl::Data(data) => Some(data.name.as_str()),
             Decl::Module(_) | Decl::Use(_) => None,
         }
+    }
+}
+
+/// A datatype: a name, the set parameters it takes, and its constructors. It names a set former and
+/// not a sort, so the kernel expands it into the encoding's definitions and lemmas rather than
+/// declaring anything a rule reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Data {
+    pub name: Name,
+    pub params: Vec<Name>,
+    pub constructors: Vec<Constructor>,
+    /// The Lean `inductive` that is the type, when a `from:` clause names one.
+    pub from: Option<Source>,
+}
+
+/// One constructor: a name and the fields it carries, in the order they are written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Constructor {
+    pub name: Name,
+    pub fields: Vec<Field>,
+}
+
+/// One field of a constructor: an argument of the datatype itself, or the payload the parameter at
+/// this index carries. Nothing else: a second payload sort is the one shape a code set refuses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Field {
+    Recur,
+    Payload(usize),
+}
+
+impl Display for Data {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        if self.params.is_empty() {
+            write!(f, "data {}", self.name)?;
+        } else {
+            write!(f, "data {}({})", self.name, self.params.join(", "))?;
+        }
+        let written: Vec<String> = self
+            .constructors
+            .iter()
+            .map(|constructor| self.constructor_text(constructor))
+            .collect();
+        write!(f, " = {}", written.join(" | "))?;
+        match &self.from {
+            Some(source) => write!(f, " from: {source}"),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Data {
+    /// One constructor as the surface writes it: a recursive field is the datatype applied to its
+    /// parameters and a payload field is the parameter's own name, so the line reads back to the same
+    /// declaration.
+    pub fn constructor_text(&self, constructor: &Constructor) -> String {
+        if constructor.fields.is_empty() {
+            return constructor.name.clone();
+        }
+        let fields: Vec<String> = constructor
+            .fields
+            .iter()
+            .map(|field| match field {
+                Field::Recur if self.params.is_empty() => self.name.clone(),
+                Field::Recur => format!("{}({})", self.name, self.params.join(", ")),
+                Field::Payload(index) => self
+                    .params
+                    .get(*index)
+                    .cloned()
+                    .unwrap_or_else(|| format!("?{index}")),
+            })
+            .collect();
+        format!("{}({})", constructor.name, fields.join(", "))
     }
 }
 
@@ -768,6 +842,7 @@ impl Display for Decl {
             Decl::Symbol(symbol) => write!(f, "{symbol}"),
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
+            Decl::Data(data) => write!(f, "{data}"),
             Decl::Lemma(lemma) => {
                 let axiom = matches!(lemma.body, LemmaBody::Axiom);
                 let head = if axiom {
@@ -961,7 +1036,12 @@ pub fn render(declarations: &[Decl]) -> String {
     let subjects = declarations.iter().filter(|declaration| {
         matches!(
             declaration,
-            Decl::Def(_) | Decl::Lemma(_) | Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_)
+            Decl::Def(_)
+                | Decl::Lemma(_)
+                | Decl::Symbol(_)
+                | Decl::Predicate(_)
+                | Decl::Opaque(_)
+                | Decl::Data(_)
         )
     });
     let names = declarations

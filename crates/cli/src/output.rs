@@ -35,6 +35,7 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
             | Decl::Symbol(_)
             | Decl::Predicate(_)
             | Decl::Opaque(_)
+            | Decl::Data(_)
             | Decl::Module(_)
             | Decl::Use(_) => None,
         })

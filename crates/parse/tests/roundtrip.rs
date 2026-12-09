@@ -121,3 +121,48 @@ symbol swap : Group -> Group -> Group
         );
     }
 }
+
+/// A `data` declaration prints the line it was written as: the name, its parameters, every
+/// constructor's fields in order, and the `from:` clause a Lean `inductive` comes from. A field
+/// prints as the datatype applied to its parameters when it recurs and as the parameter's own name
+/// when it is that parameter's payload.
+#[test]
+fn a_data_declaration_prints_the_line_it_was_written_as() {
+    let source = "\
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+data Colour = red | green | blue from: lean:New.Colour
+
+data Pair(A) = both(A, A, Pair(A))
+";
+    round(source).expect("the data declarations round trip");
+    let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
+    for line in [
+        "data Tree(A) = leaf | node(Tree(A), A, Tree(A))",
+        "data Colour = red | green | blue from: lean:New.Colour",
+        "data Pair(A) = both(A, A, Pair(A))",
+    ] {
+        assert!(printed.contains(line), "{line} is missing from {printed}");
+    }
+}
+
+/// A field is a recursive argument or a parameter's payload and nothing else, and the surface keeps
+/// the two apart: a name that is neither is no field, and the datatype applied to other arguments is
+/// not the recursion it names.
+#[test]
+fn a_field_is_a_recursion_or_a_payload() {
+    for source in [
+        "data Tree(A) = node(Tree(B))\n",
+        "data Tree(A) = node(Tree)\n",
+        "data Tree(A) = node(Int)\n",
+        "data Tree(A) = node(A, )\n",
+        "data Tree(A) = node(\n",
+        "data Tree(A) node(A)\n",
+    ] {
+        let error = parse::parse_file(source).expect_err("no such field");
+        assert!(
+            format!("{error:?}").contains("a declaration was expected"),
+            "{source:?}: {error:?}"
+        );
+    }
+}

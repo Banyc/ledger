@@ -1,8 +1,10 @@
 use ast::{
-    Argument, Body, Decl, Def, Formula, Given, Justification, Lemma, LemmaBody, Opaque, Param,
-    Path, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Argument, Body, Constructor, Data, Decl, Def, Field, Formula, Given, Justification, Lemma,
+    LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source,
+    Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
+use winnow::error::{ContextError, ErrMode};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
@@ -66,6 +68,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
     }
     if keyword(input, "opaque").is_ok() {
         return Ok(Decl::Opaque(opaque_declaration(input, origin)?));
+    }
+    if keyword(input, "data").is_ok() {
+        return Ok(Decl::Data(data_declaration(input, origin)?));
     }
     if keyword(input, "example").is_ok() {
         *examples += 1;
@@ -136,6 +141,76 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
         name,
         from: backing(input, origin)?,
     })
+}
+
+/// `data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree`: the name, the set parameters it
+/// takes, and its constructors. A constructor field is the datatype applied to its parameters, which
+/// is a recursive argument, or one of the parameters by name, which is that parameter's payload.
+fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
+    let name = ident(input)?;
+    let mut params: Vec<String> = Vec::new();
+    if symbol(input, "(").is_ok() {
+        params = comma_list(ident)(input)?;
+        symbol(input, ")")?;
+    }
+    symbol(input, "=")?;
+    let mut constructors = Vec::new();
+    loop {
+        constructors.push(constructor(input, &name, &params)?);
+        if symbol(input, "|").is_err() {
+            break;
+        }
+    }
+    Ok(Data {
+        name,
+        params,
+        constructors,
+        from: backing(input, origin)?,
+    })
+}
+
+/// One constructor: a name, and the fields it carries. A constructor of no fields writes no
+/// parentheses.
+fn constructor(input: &mut &str, name: &str, params: &[String]) -> ModalResult<Constructor> {
+    let called = ident(input)?;
+    let mut fields = Vec::new();
+    if symbol(input, "(").is_ok() {
+        fields = comma_list(|input: &mut &str| field(input, name, params))(input)?;
+        symbol(input, ")")?;
+    }
+    Ok(Constructor {
+        name: called,
+        fields,
+    })
+}
+
+/// One field: the datatype's own name, applied to the declaration's parameters and to nothing else,
+/// is a recursive argument; a parameter's name is the payload that parameter carries.
+fn field(input: &mut &str, name: &str, params: &[String]) -> ModalResult<Field> {
+    let before = *input;
+    let written = ident(input)?;
+    if written == name {
+        let parsed = (|| {
+            symbol(input, "(")?;
+            let repeated = comma_list(ident)(input)?;
+            symbol(input, ")")?;
+            Ok::<Vec<String>, ErrMode<ContextError>>(repeated)
+        })();
+        match parsed {
+            Ok(repeated) if repeated == params => return Ok(Field::Recur),
+            _ => {
+                *input = before;
+                return refuse();
+            }
+        }
+    }
+    match params.iter().position(|param| *param == written) {
+        Some(index) => Ok(Field::Payload(index)),
+        None => {
+            *input = before;
+            refuse()
+        }
+    }
 }
 
 /// A sort: a name, a family applied to one element sort, or a product of two sorts. `*` nests to the

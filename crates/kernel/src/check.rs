@@ -155,7 +155,7 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             Decl::Opaque(opaque) => {
                 refused[index] = declare_opaque(env, opaque).err();
             }
-            Decl::Lemma(_) | Decl::Def(_) | Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Lemma(_) | Decl::Def(_) | Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     for (index, declaration) in declarations.iter().enumerate() {
@@ -219,7 +219,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
-            Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     while !definitions.is_empty() {
@@ -300,7 +300,7 @@ impl Checker {
             }
             Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
-            Decl::Module(_) | Decl::Use(_) => Ok(()),
+            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
 

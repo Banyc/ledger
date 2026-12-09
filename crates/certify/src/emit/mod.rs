@@ -770,6 +770,9 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Symbol(symbol) => provides.push(symbol.name.clone()),
             Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
             Decl::Opaque(opaque) => provides.push(opaque.name.clone()),
+            // A `data` declaration provides nothing yet: the names a file cites are the expansion's,
+            // and the expansion is what `schedule` splices in its place.
+            Decl::Data(_) => {}
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(modules::Named {
                 start: match path.start {
@@ -893,6 +896,8 @@ fn module_text(
                 references.backings.get(&opaque.name),
             )),
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
+            // Not reached: `schedule` orders the expansion's declarations in place of this one.
+            Decl::Data(_) => Ok(String::new()),
         };
         match emitted {
             Ok(text) => body.push_str(&text),

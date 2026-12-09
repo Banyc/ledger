@@ -71,7 +71,9 @@ pub fn build(file: &[Decl]) -> Order {
             Decl::Lemma(_) => Kind::Lemma,
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Opaque(_) => Kind::Opaque,
-            Decl::Module(_) | Decl::Use(_) => Kind::Def,
+            // A `data` declaration is not replayed: `build` splices the block its expansion writes,
+            // so this arm is the one a file's own `Decl::Data` reaches before that splice.
+            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
     let mut refused = vec![None; indices.len()];
@@ -142,6 +144,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Symbol(symbol) => symbol.name.clone(),
         Decl::Predicate(predicate) => predicate.name.clone(),
         Decl::Opaque(opaque) => opaque.name.clone(),
+        Decl::Data(data) => data.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -169,9 +172,11 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
         }
         Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {
         }
+        // The declaration names its constructors and itself; a field is a position, not a name, so
+        // nothing it holds is a declaration the order must place.
+        Decl::Data(_) => {}
     }
 }
-
 fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {
     let mut cited = BTreeSet::new();
     for local in &proof.locals {
