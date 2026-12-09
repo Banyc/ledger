@@ -64,21 +64,22 @@
 # the two rows back and `Tag_two_refused` refuses the loose row's tag two. `Tag_zero_or_one` reads a
 # well-formed label's tag from `Ok`'s arity conjunct through those rows.
 #
-# Five of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
+# Six of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
 # reads it: `Node_ok_root` (the root record), `Node_ok_range` (`Ok`'s fourth), `Node_ok_payload` (its
 # fifth), `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
-# `Node_member_length`. Both label laws read `Node_label_cases` and `Shift_label` alone.
+# `Node_member_length`. `Node_ok_closure` is the second and `Node_ok_unique` the third.
 #
-# `Ok`'s second conjunct is the sixth: `Node_ok_closure` reads an address above the root as the root's
-# own kid or a block's moved parent, and `Block_parent` moves the source parent by `k*lv`: `Ok_closure`
-# names the parent, `Doubled_level` reads its level as the source level's half, and `Root_kid` is the
-# one source address with no parent in the source, the block's own root.
+# `Ok`'s second conjunct reads an address above the root as the root's own kid or a block's moved
+# parent: `Block_parent` moves the source parent by `k*lv`, `Ok_closure` names that parent,
+# `Doubled_level` reads its level as the source level's half, and `Root_kid` is the one source address
+# with no parent in the source, the block's own root.
 #
-# Three conjuncts and three laws are unwritten, and each stop names the fact it needs:
-# - `Ok`'s third conjunct, one label per address and level. Two labels of one block name one child
-#   label, so `Ok_unique` at that child closes it; the blocks against each other compare the intervals
-#   `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`, which is `Block_apart`'s two-coefficient form and not its
-#   one-coefficient statement.
+# `Ok`'s third conjunct reads a node label's source three ways, and each of the three halves pairs two
+# labels: `Block_two_labels` is one child's `Ok_unique` through the shift's inverse, `Root_block_apart`
+# is the root's level against a block's doubled one, and `Cross_apart` is `Two_blocks_apart` at the two
+# blocks' sources.
+#
+# Two conjuncts and three laws are unwritten, and each stop names the fact it needs:
 # - `Ok`'s sixth conjunct, the doubled level. A node label at level `L` has a source level `L/2`, so
 #   `lv2 = 2*lv` reads through `Ok_levels` of the block's own child, in the three-block split at the
 #   parent against the split at the kid. The cross-block cases are the range inequality's — a
@@ -4759,6 +4760,300 @@ lemma Node_ok_closure(l, x, r):
                 67. b + 2*M in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(66)
                 68. b + 2*M in Domain(Tree_node(l, x, r)) by Node_domain_out(l = l, x = x, r = r, a = b + 2*M, 67)
                 69. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_intro(68, 64) [b + 2*M]
+                end
+              end
+            end
+          end
+        end
+      end
+lemma Shift_label_far(t, k, a, L2, c, d):
+  given 1: Label(Shift(t, k), a, L2, c, d)
+  prove: some e in Z: some P in Z: Label(t, e, P, c, d) && a = e + k*P && L2 = 2*P
+  proof:
+    2. some b in Z: some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by Shift_label(t = t, k = k, a = a, L2 = L2, c = c, d = d, 1)
+    3. some e in Z: some P in Z: Label(t, e, P, c, d) && a = e + k*P && L2 = 2*P by some_elim(2)
+      4. b in Z && (some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N) by witness(2)
+      5. b in Z by and_elim_l(4)
+      6. some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by and_elim_r(4)
+      7. some e in Z: some P in Z: Label(t, e, P, c, d) && a = e + k*P && L2 = 2*P by some_elim(6)
+        8. N in Z && (Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N) by witness(6)
+        9. N in Z by and_elim_l(8)
+        10. Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by and_elim_r(8)
+        11. Label(t, b, N, c, d) && a = b + k*N by and_elim_l(10)
+        12. L2 = 2*N by and_elim_r(10)
+        13. (Label(t, b, N, c, d) && a = b + k*N) && L2 = 2*N by and_intro(11, 12)
+        14. some P in Z: (Label(t, b, P, c, d) && a = b + k*P) && L2 = 2*P by some_intro(9, 13) [N]
+        15. some e in Z: some P in Z: Label(t, e, P, c, d) && a = e + k*P && L2 = 2*P by some_intro(5, 14) [b]
+      end
+    end
+
+# One block's two labels at one address and level name one child label: the source is the pair
+# `(b, N)`, `q = b + k*N` and `lv = 2*N` read it back off the two labels, and `Ok_unique` at the child
+# carries the tag and the payload.
+lemma Block_two_labels(t, k, q, lv, g, h, y, z):
+  given 1: Ok(t)
+  given 2: Label(Shift(t, k), q, lv, g, y)
+  given 3: Label(Shift(t, k), q, lv, h, z)
+  prove: g = h && y = z
+  proof:
+    4. some b in Z: some N in Z: Label(t, b, N, g, y) && q = b + k*N && lv = 2*N by Shift_label(t = t, k = k, a = q, L2 = lv, c = g, d = y, 2)
+    5. g = h && y = z by some_elim(4)
+      6. b in Z && (some N in Z: Label(t, b, N, g, y) && q = b + k*N && lv = 2*N) by witness(4)
+      7. b in Z by and_elim_l(6)
+      8. some N in Z: Label(t, b, N, g, y) && q = b + k*N && lv = 2*N by and_elim_r(6)
+      9. g = h && y = z by some_elim(8)
+        10. N in Z && (Label(t, b, N, g, y) && q = b + k*N && lv = 2*N) by witness(8)
+        11. N in Z by and_elim_l(10)
+        12. Label(t, b, N, g, y) && q = b + k*N && lv = 2*N by and_elim_r(10)
+        13. some e in Z: some P in Z: Label(t, e, P, h, z) && q = e + k*P && lv = 2*P by Shift_label_far(t = t, k = k, a = q, L2 = lv, c = h, d = z, 3)
+        14. g = h && y = z by some_elim(13)
+          15. e in Z && (some P in Z: Label(t, e, P, h, z) && q = e + k*P && lv = 2*P) by witness(13)
+          16. e in Z by and_elim_l(15)
+          17. some P in Z: Label(t, e, P, h, z) && q = e + k*P && lv = 2*P by and_elim_r(15)
+          18. g = h && y = z by some_elim(17)
+            19. P in Z && (Label(t, e, P, h, z) && q = e + k*P && lv = 2*P) by witness(17)
+            20. P in Z by and_elim_l(19)
+            21. Label(t, e, P, h, z) && q = e + k*P && lv = 2*P by and_elim_r(19)
+            22. Label(t, e, P, h, z) && q = e + k*P by and_elim_l(21)
+            23. Label(t, b, N, g, y) && q = b + k*N by and_elim_l(12)
+            24. Label(t, b, N, g, y) by and_elim_l(23)
+            25. q = b + k*N by and_elim_r(23)
+            26. lv = 2*N by and_elim_r(12)
+            27. Label(t, e, P, h, z) by and_elim_l(22)
+            28. q = e + k*P by and_elim_r(22)
+            29. lv = 2*P by and_elim_r(21)
+            30. 2*N = 2*P by ring(26, 29)
+            31. N = P by ring(30)
+            32. q = b + k*P by eq_subst(31, 25)
+            33. e = b by ring(32, 28)
+            34. Label(t, e, N, h, z) by eq_subst(31, 27)
+            35. Label(t, b, N, h, z) by eq_subst(33, 34)
+            36. g in Z by z_in
+            37. h in Z by z_in
+            38. y in Z by z_in
+            39. z in Z by z_in
+            40. g = h && y = z by Ok_unique(t = t, q = b, lv = N, g = g, h = h, y = y, z = z, 1, 7, 11, 36, 37, 38, 39, 24, 35)
+            end
+          end
+        end
+      end
+
+# No block holds a label at the root's address and level: the block's level is a source level's
+# double, and no integer doubles to one.
+lemma Root_block_apart(t, k, q, L2, c, d):
+  given 1: Label(Shift(t, k), q, L2, c, d)
+  given 2: L2 = 1
+  prove: false
+  proof:
+    3. some b in Z: some N in Z: Label(t, b, N, c, d) && q = b + k*N && L2 = 2*N by Shift_label(t = t, k = k, a = q, L2 = L2, c = c, d = d, 1)
+    4. false by some_elim(3)
+      5. b in Z && (some N in Z: Label(t, b, N, c, d) && q = b + k*N && L2 = 2*N) by witness(3)
+      6. some N in Z: Label(t, b, N, c, d) && q = b + k*N && L2 = 2*N by and_elim_r(5)
+      7. false by some_elim(6)
+        8. N in Z && (Label(t, b, N, c, d) && q = b + k*N && L2 = 2*N) by witness(6)
+        9. Label(t, b, N, c, d) && q = b + k*N && L2 = 2*N by and_elim_r(8)
+        10. L2 = 2*N by and_elim_r(9)
+        11. 1 = 2*N by eq_subst(2, 10)
+        12. false by arith(11)
+        end
+      end
+
+# The two blocks hold no common label: each names its source level, the two levels are one value, and
+# `Two_blocks_apart` refuses the two sources at one address.
+lemma Cross_apart(l, r, q, lv, c, d, c2, d2):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Shift(l, 1), q, lv, c, d)
+  given 4: Label(Shift(r, 2), q, lv, c2, d2)
+  prove: false
+  proof:
+    5. some b in Z: some N in Z: Label(l, b, N, c, d) && q = b + 1*N && lv = 2*N by Shift_label(t = l, k = 1, a = q, L2 = lv, c = c, d = d, 3)
+    6. false by some_elim(5)
+      7. b in Z && (some N in Z: Label(l, b, N, c, d) && q = b + 1*N && lv = 2*N) by witness(5)
+      8. b in Z by and_elim_l(7)
+      9. some N in Z: Label(l, b, N, c, d) && q = b + 1*N && lv = 2*N by and_elim_r(7)
+      10. false by some_elim(9)
+        11. N in Z && (Label(l, b, N, c, d) && q = b + 1*N && lv = 2*N) by witness(9)
+        12. Label(l, b, N, c, d) && q = b + 1*N && lv = 2*N by and_elim_r(11)
+        13. Label(l, b, N, c, d) && q = b + 1*N by and_elim_l(12)
+        14. Label(l, b, N, c, d) by and_elim_l(13)
+        15. q = b + 1*N by and_elim_r(13)
+        16. N in Z by and_elim_l(11)
+        17. Level(l, b, N) by Level_in(t = l, q = b, lv = N, a = c, b = d, 14)
+        18. some e in Z: some P in Z: Label(r, e, P, c2, d2) && q = e + 2*P && lv = 2*P by Shift_label_far(t = r, k = 2, a = q, L2 = lv, c = c2, d = d2, 4)
+        19. false by some_elim(18)
+          20. e in Z && (some P in Z: Label(r, e, P, c2, d2) && q = e + 2*P && lv = 2*P) by witness(18)
+          21. e in Z by and_elim_l(20)
+          22. some P in Z: Label(r, e, P, c2, d2) && q = e + 2*P && lv = 2*P by and_elim_r(20)
+          23. false by some_elim(22)
+            24. P in Z && (Label(r, e, P, c2, d2) && q = e + 2*P && lv = 2*P) by witness(22)
+            25. Label(r, e, P, c2, d2) && q = e + 2*P && lv = 2*P by and_elim_r(24)
+            26. Label(r, e, P, c2, d2) && q = e + 2*P by and_elim_l(25)
+            27. Label(r, e, P, c2, d2) by and_elim_l(26)
+            28. q = e + 2*P by and_elim_r(26)
+            29. P in Z by and_elim_l(24)
+            30. Level(r, e, P) by Level_in(t = r, q = e, lv = P, a = c2, b = d2, 27)
+            31. false by Two_blocks_apart(l = l, r = r, q = b, L = N, p = e, M = P, a = q, 1, 2, 17, 30, 15, 28)
+            end
+          end
+        end
+      end
+
+# `Ok`'s third conjunct at the node: each label is the root record or one block's, and each of the nine
+# pairs is the block's own `Ok_unique`, the root's level, or the two blocks' apartness.
+# The root record's half: no block holds a label at address one and level one, so the second label is
+# the root record and the two agree field by field.
+lemma Root_half_unique(l, x, r, q, lv, g, h, y, z):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: q = 1 && lv = 1 && g = 1 && y = x
+  given 4: Label(Tree_node(l, x, r), q, lv, h, z)
+  prove: g = h && y = z
+  proof:
+    5. q = 1 && lv = 1 && g = 1 by and_elim_l(3)
+    6. q = 1 && lv = 1 by and_elim_l(5)
+    7. lv = 1 by and_elim_r(6)
+    8. g = 1 by and_elim_r(5)
+    9. y = x by and_elim_r(3)
+    10. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) || [q, lv, h, z] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = h, d = z, 4)
+    11. g = h && y = z by or_elim(10)
+      12. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) by suppose(10)
+      13. g = h && y = z by or_elim(12)
+        14. q = 1 && lv = 1 && h = 1 && z = x by suppose(12)
+        15. q = 1 && lv = 1 && h = 1 by and_elim_l(14)
+        16. h = 1 by and_elim_r(15)
+        17. z = x by and_elim_r(14)
+        18. g = h by ring(8, 16)
+        19. y = z by ring(9, 17)
+        20. g = h && y = z by and_intro(18, 19)
+        end
+        21. [q, lv, h, z] in Shift(l, 1) by suppose(12)
+        22. Label(Shift(l, 1), q, lv, h, z) by hypothesis(21)
+        23. false by Root_block_apart(t = l, k = 1, q = q, L2 = lv, c = h, d = z, 22, 7)
+        24. g = h && y = z by ex_falso(23)
+        end
+      end
+      25. [q, lv, h, z] in Shift(r, 2) by suppose(10)
+      26. Label(Shift(r, 2), q, lv, h, z) by hypothesis(25)
+      27. false by Root_block_apart(t = r, k = 2, q = q, L2 = lv, c = h, d = z, 26, 7)
+      28. g = h && y = z by ex_falso(27)
+      end
+
+# The left block's half: the root's level refuses the root record, one block's two labels are
+# `Block_two_labels`'s, and the two blocks are `Cross_apart`'s.
+lemma Left_half_unique(l, x, r, q, lv, g, h, y, z):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: [q, lv, g, y] in Shift(l, 1)
+  given 4: Label(Tree_node(l, x, r), q, lv, h, z)
+  prove: g = h && y = z
+  proof:
+    5. Label(Shift(l, 1), q, lv, g, y) by hypothesis(3)
+    6. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) || [q, lv, h, z] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = h, d = z, 4)
+    7. g = h && y = z by or_elim(6)
+      8. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) by suppose(6)
+      9. g = h && y = z by or_elim(8)
+        10. q = 1 && lv = 1 && h = 1 && z = x by suppose(8)
+        11. q = 1 && lv = 1 && h = 1 by and_elim_l(10)
+        12. q = 1 && lv = 1 by and_elim_l(11)
+        13. lv = 1 by and_elim_r(12)
+        14. false by Root_block_apart(t = l, k = 1, q = q, L2 = lv, c = g, d = y, 5, 13)
+        15. g = h && y = z by ex_falso(14)
+        end
+        16. [q, lv, h, z] in Shift(l, 1) by suppose(8)
+        17. Label(Shift(l, 1), q, lv, h, z) by hypothesis(16)
+        18. g = h && y = z by Block_two_labels(t = l, k = 1, q = q, lv = lv, g = g, h = h, y = y, z = z, 1, 5, 17)
+        end
+      end
+      19. [q, lv, h, z] in Shift(r, 2) by suppose(6)
+      20. Label(Shift(r, 2), q, lv, h, z) by hypothesis(19)
+      21. false by Cross_apart(l = l, r = r, q = q, lv = lv, c = g, d = y, c2 = h, d2 = z, 1, 2, 5, 20)
+      22. g = h && y = z by ex_falso(21)
+      end
+
+# The right block's half: the same three cases one slot across.
+lemma Right_half_unique(l, x, r, q, lv, g, h, y, z):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: [q, lv, g, y] in Shift(r, 2)
+  given 4: Label(Tree_node(l, x, r), q, lv, h, z)
+  prove: g = h && y = z
+  proof:
+    5. Label(Shift(r, 2), q, lv, g, y) by hypothesis(3)
+    6. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) || [q, lv, h, z] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = h, d = z, 4)
+    7. g = h && y = z by or_elim(6)
+      8. (q = 1 && lv = 1 && h = 1 && z = x) || [q, lv, h, z] in Shift(l, 1) by suppose(6)
+      9. g = h && y = z by or_elim(8)
+        10. q = 1 && lv = 1 && h = 1 && z = x by suppose(8)
+        11. q = 1 && lv = 1 && h = 1 by and_elim_l(10)
+        12. q = 1 && lv = 1 by and_elim_l(11)
+        13. lv = 1 by and_elim_r(12)
+        14. false by Root_block_apart(t = r, k = 2, q = q, L2 = lv, c = g, d = y, 5, 13)
+        15. g = h && y = z by ex_falso(14)
+        end
+        16. [q, lv, h, z] in Shift(l, 1) by suppose(8)
+        17. Label(Shift(l, 1), q, lv, h, z) by hypothesis(16)
+        18. false by Cross_apart(l = l, r = r, q = q, lv = lv, c = h, d = z, c2 = g, d2 = y, 1, 2, 17, 5)
+        19. g = h && y = z by ex_falso(18)
+        end
+      end
+      20. [q, lv, h, z] in Shift(r, 2) by suppose(6)
+      21. Label(Shift(r, 2), q, lv, h, z) by hypothesis(20)
+      22. g = h && y = z by Block_two_labels(t = r, k = 2, q = q, lv = lv, g = g, h = h, y = y, z = z, 2, 5, 21)
+      end
+
+# `Ok`'s third conjunct at the node: the first label's source picks the half.
+lemma Node_ok_unique(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+             g = h && y = z
+  proof:
+    3. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+           g = h && y = z by all_intro
+      4. q in Z by intro
+      5. all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+             g = h && y = z by all_intro
+        6. lv in Z by intro
+        7. all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+               g = h && y = z by all_intro
+          8. g in Z by intro
+          9. all h in Z: all y in Z: all z in Z:
+               Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+                 g = h && y = z by all_intro
+            10. h in Z by intro
+            11. all y in Z: all z in Z:
+                  Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+                    g = h && y = z by all_intro
+              12. y in Z by intro
+              13. all z in Z:
+                    Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+                      g = h && y = z by all_intro
+                14. z in Z by intro
+                15. Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) =>
+                      g = h && y = z by imply_intro
+                  16. Label(Tree_node(l, x, r), q, lv, g, y) && Label(Tree_node(l, x, r), q, lv, h, z) by suppose
+                  17. Label(Tree_node(l, x, r), q, lv, g, y) by and_elim_l(16)
+                  18. Label(Tree_node(l, x, r), q, lv, h, z) by and_elim_r(16)
+                  19. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) || [q, lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = g, d = y, 17)
+                  20. g = h && y = z by or_elim(19)
+                    21. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) by suppose(19)
+                    22. g = h && y = z by or_elim(21)
+                      23. q = 1 && lv = 1 && g = 1 && y = x by suppose(21)
+                      24. g = h && y = z by Root_half_unique(l = l, x = x, r = r, q = q, lv = lv, g = g, h = h, y = y, z = z, 1, 2, 23, 18)
+                      end
+                      25. [q, lv, g, y] in Shift(l, 1) by suppose(21)
+                      26. g = h && y = z by Left_half_unique(l = l, x = x, r = r, q = q, lv = lv, g = g, h = h, y = y, z = z, 1, 2, 25, 18)
+                      end
+                    end
+                    27. [q, lv, g, y] in Shift(r, 2) by suppose(19)
+                    28. g = h && y = z by Right_half_unique(l = l, x = x, r = r, q = q, lv = lv, g = g, h = h, y = y, z = z, 1, 2, 27, 18)
+                    end
+                  end
                 end
               end
             end
