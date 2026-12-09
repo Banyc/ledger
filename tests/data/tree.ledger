@@ -110,20 +110,22 @@
 # is the reading that puts it there: the arity conjunct at address one counts the root's kid set, the
 # set is a subset of `{2, 3}`, and a count of two admits both).
 #
+# The ninth conjunct is the block's count. `Block_in` names the source addresses whose level and
+# range land in a block, `Block_keep` keeps the source enumeration to them, and `Block_seq` moves each
+# kept entry down by `Block_level` -- a term, because `the` reads one level per address. `Block_seq_in`
+# is `Card_of`'s membership, `Block_seq_covers` its covering, and `Block_seq_distinct` its
+# distinctness: two entries at one block address carry one level (`Block_level_one`, whose two
+# intervals are the same half of one level) and the source enumeration reads one entry per address.
+# `Block_seq_card_of` is therefore the block's count, `Ok_unshift_finite` its eighth `Ok` conjunct,
+# and `Ok_unshift` the whole of `Ok` at a positive slot: the first conjunct from the source record at
+# `1 + k` and the other eight from `Ok_unshift_*`.
+#
 # Two laws are unwritten, and each stop names the fact it needs:
-# - `Ok_finite` (the eighth) is the conjunct still unwritten. A block's address set is the source's
-#   under `A -> A - k*L(A)`, where `L(A)` is the level `A` carries, and `Domain` holds an address and
-#   not a level: `some lv in Z: Level(t, q, lv)` binds the level and no term names it. The moved
-#   enumeration a `Card_of` needs is therefore `of_fn(length(ys), j, nth(ys, j) - k*L(nth(ys, j)))`,
-#   and `L(nth(ys, j))` is not a term of the language -- there is no choice operator, no function space
-#   and no term-level `some`. `Card_image` states one constant `c` and `Card_image_double` one
-#   doubling, so neither reaches a shift that varies with the label's level. What the law needs is a
-#   level *function* on a domain, i.e. the `Decl::Data` slice that reads a label's fields as fields.
 # - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
 #   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
 #   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case needs `Ok(Unshift(t, k))` for an arbitrary `t in Tree`, which
-#   is eight conjuncts of `Ok_unshift_*` and the eighth one still unwritten.
+#   `Level_tiling` reads. Its node case reads `Ok(Unshift(t, k))` for an arbitrary `t in Tree`, which
+#   `Ok_unshift` supplies once the source record at `1 + k` at level two is in hand.
 # - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
 #   P(t)` reaches a node's children only through the case. A rank's uniqueness is `Tree_rank_unique`,
 #   which reads `Card_of_unique_at` at `Domain(t)` (`std/set/cardinality.ledger`). The cut
@@ -7447,3 +7449,466 @@ lemma Block_at(t, k, y, lv):
     11. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) && (all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv) by and_intro(8, 10)
     12. some lv in Z: (Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)) && (all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv) by some_intro(6, 11) [lv]
     13. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by the_intro(12)
+
+# --- the block's enumeration: a filter over the source enumeration, moved by `Block_level` ---
+
+# A source address is in a block when its level is a block level and its half at that level is the
+# address's range: `Block_level`'s description is this formula's `some`, so `Block_in` is the row a
+# filter keeps an entry of the source enumeration by, and `Block_at` reads the description back there.
+def Block_in(t, k, y) = some lv in Z: Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)
+
+# The source enumeration kept to one block: its entries are the addresses whose level and range land
+# in the block, in the source's own order.
+def Block_keep(t, k, ys : Seq Int) = filter(ys, y, Block_in(t, k, y))
+
+lemma Block_in_domain(t, k, y):
+  given 1: Block_in(t, k, y)
+  prove: y in Domain(t)
+  proof:
+    2. some lv in Z: Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by hypothesis(1)
+    3. y in Domain(t) by some_elim(2)
+      4. lv in Z && (Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)) by witness(2)
+      5. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by and_elim_r(4)
+      6. Level(t, y, 2*lv) by and_elim_l(5)
+      7. y in Domain(t) by Domain_of_level(t = t, a = y, L = 2*lv, 6)
+      end
+
+# `Block_at` read at the block membership: which of a node's two blocks an address is in is the level
+# the description names, and the description's range is the unshift's own bound.
+lemma Block_at_in(t, k, y):
+  given 1: Ok(t)
+  given 2: Block_in(t, k, y)
+  prove: Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y))
+  proof:
+    3. some lv in Z: Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by hypothesis(2)
+    4. y in Domain(t) by Block_in_domain(t = t, k = k, y = y, 2)
+    5. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by some_elim(3)
+      6. lv in Z && (Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)) by witness(3)
+      7. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by and_elim_r(6)
+      8. Level(t, y, 2*lv) by and_elim_l(7)
+      9. lv < y - k*lv + 1 && y - k*lv < 2*lv by and_elim_r(7)
+      10. lv < y - k*lv + 1 by and_elim_l(9)
+      11. y - k*lv < 2*lv by and_elim_r(9)
+      12. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by Block_at(t = t, k = k, y = y, lv = lv, 1, 4, 8, 10, 11)
+      end
+
+# A level the block membership holds at is the level the description names: `Block_unique` reads one
+# level per address, so the `some` and the description are the same level.
+lemma Block_level_is(t, k, y, lv):
+  given 1: Ok(t)
+  given 2: Level(t, y, 2*lv)
+  given 3: lv < y - k*lv + 1
+  given 4: y - k*lv < 2*lv
+  prove: Block_level(t, k, y) = lv
+  proof:
+    5. y in Domain(t) by Domain_of_level(t = t, a = y, L = 2*lv, 2)
+    6. all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv by Block_unique(t = t, k = k, y = y, lv = lv, 1, 5, 2)
+    7. Block_in(t, k, y) by Block_in_at(t = t, k = k, y = y, lv = lv, 2, 3, 4)
+    8. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by Block_at_in(t = t, k = k, y = y, 1, 7)
+    9. Block_level(t, k, y) in Z by z_in
+    10. (Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y))) => Block_level(t, k, y) = lv by all_elim(6, 9) [Block_level(t, k, y)]
+    11. Block_level(t, k, y) = lv by modus_ponens(8, 10)
+
+# A level the block membership holds at is the membership: the formula's `some` is the level in hand,
+# so a caller reads the block without writing the binder the description's own formula binds.
+lemma Block_in_at(t, k, y, lv):
+  given 1: Level(t, y, 2*lv)
+  given 2: lv < y - k*lv + 1
+  given 3: y - k*lv < 2*lv
+  prove: Block_in(t, k, y)
+  proof:
+    4. lv < y - k*lv + 1 && y - k*lv < 2*lv by and_intro(2, 3)
+    5. Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv) by and_intro(1, 4)
+    6. lv in Z by z_in
+    7. Block_in(t, k, y) by some_intro(6, 5) [lv]
+
+# A label of a block's source is a label of the block at the moved address: `Unshift`'s comprehension
+# reads the same record, and the move is the level it is read at.
+lemma Block_member(t, k, y, L, g, w):
+  given 1: Label(t, y, 2*L, g, w)
+  given 2: L < y - k*L + 1
+  given 3: y - k*L < 2*L
+  prove: Label(Unshift(t, k), y - k*L, L, g, w)
+  proof:
+    4. (y - k*L) + k*L = y by ring
+    5. Label(t, (y - k*L) + k*L, 2*L, g, w) by eq_subst(4, 1)
+    6. Label(Unshift(t, k), y - k*L, L, g, w) by Unshift_in(t = t, k = k, q = y - k*L, lv = L, g = g, y = w, 5, 2, 3)
+
+# A non-strict bound written as a strict one at a sum: `a < b + 1` is `a < b` or `a = b`, so the two
+# bounds chain to `a < c`.
+lemma Lt_succ_lt(a : Int, b : Int, c : Int):
+  given 1: a < b + 1
+  given 2: b < c
+  prove: a < c
+  proof:
+    3. a < b || a = b by Lt_succ_inv(a = a, b = b, 1)
+    4. a < c by or_elim(3)
+      5. a < b by suppose(3)
+      6. a < c by Lt_lt(a = a, b = b, c = c, 5, 2)
+      end
+      7. a = b by suppose(3)
+      8. a < c by eq_subst(7, 2)
+      end
+
+# The cancellation a moved entry needs: two integers with equal differences at one subtrahend are
+# equal. `ring` reads the parameters, so a caller's sequence indices cancel here and not in `ring`.
+lemma Sub_cancel(a : Int, b : Int, c : Int):
+  given 1: a - c = b - c
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+# One block's two kept addresses carry one level when their moved addresses are equal: each level's
+# half is the same interval `[L, 2*L)`, and no level lies strictly between a level and its double.
+lemma Block_level_one(t, k, y1, y2, L, M):
+  given 1: Ok(t)
+  given 2: y1 in Domain(t)
+  given 3: y2 in Domain(t)
+  given 4: Level(t, y1, 2*L)
+  given 5: Level(t, y2, 2*M)
+  given 6: L < y1 - k*L + 1
+  given 7: y1 - k*L < 2*L
+  given 8: M < y2 - k*M + 1
+  given 9: y2 - k*M < 2*M
+  given 10: y1 - k*L = y2 - k*M
+  prove: L = M
+  proof:
+    11. M < (y1 - k*L) + 1 by ring(8, 10)
+    12. M < 2*L by Lt_succ_lt(a = M, b = y1 - k*L, c = 2*L, 11, 7)
+    13. L < (y2 - k*M) + 1 by ring(6, 10)
+    14. L < 2*M by Lt_succ_lt(a = L, b = y2 - k*M, c = 2*M, 13, 9)
+    15. (L < M || M < L) || L = M by Lt_trichotomy(a = L, b = M)
+    16. L = M by or_elim(15)
+      17. L < M || M < L by suppose(15)
+      18. L = M by or_elim(17)
+        19. L < M by suppose(17)
+        20. 2*L < 2*M by ring(19)
+        21. 2*M < 2*(2*L) by ring(12)
+        22. false by Level_between(t = t, p = y1, q = y2, lv = 2*L, lv2 = 2*M, 1, 2, 3, 4, 5, 20, 21)
+        23. L = M by ex_falso(22)
+        end
+        24. M < L by suppose(17)
+        25. 2*M < 2*L by ring(24)
+        26. 2*L < 2*(2*M) by ring(14)
+        27. false by Level_between(t = t, p = y2, q = y1, lv = 2*M, lv2 = 2*L, 1, 3, 2, 5, 4, 25, 26)
+        28. L = M by ex_falso(27)
+        end
+      end
+      29. L = M by suppose(15)
+      end
+
+# A kept entry is a source address in the block: `filter_out` reads the index the source enumeration
+# holds it at, and the block membership is the formula the filter kept it by.
+lemma Block_keep_in(t, k, ys : Seq Int, h):
+  given 1: h in Range(length(Block_keep(t, k, ys)))
+  prove: nth(Block_keep(t, k, ys), h) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), h))
+  proof:
+    2. nth(Block_keep(t, k, ys), h) = nth(Block_keep(t, k, ys), h) by eq_refl
+    3. some c in Range(length(Block_keep(t, k, ys))): nth(Block_keep(t, k, ys), c) = nth(Block_keep(t, k, ys), h) by some_intro(1, 2) [h]
+    4. some j in Range(length(ys)): nth(ys, j) = nth(Block_keep(t, k, ys), h) && Block_in(t, k, nth(Block_keep(t, k, ys), h)) by filter_out(3)
+    5. nth(Block_keep(t, k, ys), h) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), h)) by some_elim(4)
+      6. j in Range(length(ys)) && (nth(ys, j) = nth(Block_keep(t, k, ys), h) && Block_in(t, k, nth(Block_keep(t, k, ys), h))) by witness(4)
+      7. nth(ys, j) = nth(Block_keep(t, k, ys), h) && Block_in(t, k, nth(Block_keep(t, k, ys), h)) by and_elim_r(6)
+      8. Block_in(t, k, nth(Block_keep(t, k, ys), h)) by and_elim_r(7)
+      9. nth(Block_keep(t, k, ys), h) in Domain(t) by Block_in_domain(t = t, k = k, y = nth(Block_keep(t, k, ys), h), 8)
+      10. nth(Block_keep(t, k, ys), h) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), h)) by and_intro(9, 8)
+      end
+
+# A block enumeration entry is an address of the block: the entry's source label at the level the
+# The block's address enumeration: one entry per kept source address, moved down by the level that
+# address carries. `Block_level` is the level as a term, so the body names it. The count is a
+# parameter and not the filter's length: a count written as `length(filter(...))` is a term the
+# release gate's simplifier rewrites inside, and `of_fn`'s entry law then states its bound over a
+# different spelling of the same term.
+# The block's address enumeration: one entry per kept source address, moved down by the level that
+# address carries. `Block_level` is the level as a term, so the body names it, and the count is the
+# kept sequence's own length.
+def Block_seq(t, k, ys : Seq Int) = of_fn(length(Block_keep(t, k, ys)), h,
+  nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)))
+
+# A block enumeration entry is an address of the block: the entry's source label at the level the
+# description names is the block's label at the moved address, so the domain holds the entry.
+lemma Block_seq_in(t, k, ys : Seq Int, h):
+  given 1: Ok(t)
+  given 2: h in Range(length(Block_keep(t, k, ys)))
+  prove: nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k))
+  proof:
+    3. nth(Block_keep(t, k, ys), h) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), h)) by Block_keep_in(t = t, k = k, ys = ys, h = h, 2)
+    4. Block_in(t, k, nth(Block_keep(t, k, ys), h)) by and_elim_r(3)
+    5. Level(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h))) && (Block_level(t, k, nth(Block_keep(t, k, ys), h)) < nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) + 1 && nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), h))) by Block_at_in(t = t, k = k, y = nth(Block_keep(t, k, ys), h), 1, 4)
+    6. Level(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h))) by and_elim_l(5)
+    7. Block_level(t, k, nth(Block_keep(t, k, ys), h)) < nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) + 1 && nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)) by and_elim_r(5)
+    8. Block_level(t, k, nth(Block_keep(t, k, ys), h)) < nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) + 1 by and_elim_l(7)
+    9. nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)) by and_elim_r(7)
+    10. some g in Z: some w in Z: Label(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w) by hypothesis(6)
+    11. nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)) by some_elim(10)
+      12. g in Z && (some w in Z: Label(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w)) by witness(10)
+      13. some w in Z: Label(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w) by and_elim_r(12)
+      14. nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)) by some_elim(13)
+        15. w in Z && Label(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w) by witness(13)
+        16. Label(t, nth(Block_keep(t, k, ys), h), 2*Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w) by and_elim_r(15)
+        17. Label(Unshift(t, k), nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)), Block_level(t, k, nth(Block_keep(t, k, ys), h)), g, w) by Block_member(t = t, k = k, y = nth(Block_keep(t, k, ys), h), L = Block_level(t, k, nth(Block_keep(t, k, ys), h)), g = g, w = w, 16, 8, 9)
+        18. nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) in Domain(Unshift(t, k)) by Domain_in(t = Unshift(t, k), q = nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)), lv = Block_level(t, k, nth(Block_keep(t, k, ys), h)), g = g, y = w, 17)
+        19. nth(Block_seq(t, k, ys), h) = nth(Block_keep(t, k, ys), h) - k*Block_level(t, k, nth(Block_keep(t, k, ys), h)) by of_fn_nth(2)
+        20. nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)) by eq_subst(19, 18)
+        end
+      end
+
+# The block enumeration covers the block: a block address's source label is in the source domain, the
+# source enumeration reads it at an index the filter keeps, and the entry there is the address the
+# description moves the source down to.
+lemma Block_seq_covers(t, c, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all p in Domain(Unshift(t, c)): some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p
+  proof:
+    3. all p in Domain(Unshift(t, c)): some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by all_intro
+      4. p in Domain(Unshift(t, c)) by intro
+      5. p in Z && (some M in Z: Level(Unshift(t, c), p, M)) by comprehend_out(4)
+      6. some M in Z: Level(Unshift(t, c), p, M) by and_elim_r(5)
+      7. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_elim(6)
+        8. M in Z && Level(Unshift(t, c), p, M) by witness(6)
+        9. Level(Unshift(t, c), p, M) by and_elim_r(8)
+        10. M in Z by and_elim_l(8)
+        11. some g in Z: some w in Z: Label(Unshift(t, c), p, M, g, w) by hypothesis(9)
+        12. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_elim(11)
+          13. g in Z && (some w in Z: Label(Unshift(t, c), p, M, g, w)) by witness(11)
+          14. some w in Z: Label(Unshift(t, c), p, M, g, w) by and_elim_r(13)
+          15. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_elim(14)
+            16. w in Z && Label(Unshift(t, c), p, M, g, w) by witness(14)
+            17. Label(Unshift(t, c), p, M, g, w) by and_elim_r(16)
+            18. Label(t, p + c*M, 2*M, g, w) by Unshift_out(t = t, k = c, q = p, lv = M, g = g, y = w, 17)
+            19. M < p + 1 && p < 2*M by Unshift_range(t = t, k = c, q = p, lv = M, g = g, y = w, 17)
+            20. M < p + 1 by and_elim_l(19)
+            21. p < 2*M by and_elim_r(19)
+            22. Level(t, p + c*M, 2*M) by Level_in(t = t, q = p + c*M, lv = 2*M, a = g, b = w, 18)
+            23. p + c*M in Domain(t) by Domain_of_level(t = t, a = p + c*M, L = 2*M, 22)
+            24. (p + c*M) - c*M = p by ring
+            25. M < (p + c*M) - c*M + 1 by eq_subst(24, 20)
+            26. (p + c*M) - c*M < 2*M by eq_subst(24, 21)
+            27. Block_in(t, c, p + c*M) by Block_in_at(t = t, k = c, y = p + c*M, lv = M, 22, 25, 26)
+            28. some k in Range(m): nth(ys, k) = p + c*M by Card_covers(A = Domain(t), xs = ys, n = m, x = p + c*M, 2, 23)
+            29. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+            30. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_elim(28)
+              31. k in Range(m) && nth(ys, k) = p + c*M by witness(28)
+              32. k in Range(m) by and_elim_l(31)
+              33. nth(ys, k) = p + c*M by and_elim_r(31)
+              34. k in Range(length(ys)) by eq_subst(29, 32)
+              35. nth(ys, k) = p + c*M && Block_in(t, c, p + c*M) by and_intro(33, 27)
+              36. some k in Range(length(ys)): nth(ys, k) = p + c*M && Block_in(t, c, p + c*M) by some_intro(34, 35) [k]
+              37. some k in Range(length(Block_keep(t, c, ys))): nth(Block_keep(t, c, ys), k) = p + c*M by filter_in(36)
+              38. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_elim(37)
+                39. k2 in Range(length(Block_keep(t, c, ys))) && nth(Block_keep(t, c, ys), k2) = p + c*M by witness(37)
+                40. k2 in Range(length(Block_keep(t, c, ys))) by and_elim_l(39)
+                41. nth(Block_keep(t, c, ys), k2) = p + c*M by and_elim_r(39)
+                42. Block_level(t, c, p + c*M) = M by Block_level_is(t = t, k = c, y = p + c*M, lv = M, 1, 22, 25, 26)
+                43. nth(Block_seq(t, c, ys), k2) = nth(Block_keep(t, c, ys), k2) - c*Block_level(t, c, nth(Block_keep(t, c, ys), k2)) by of_fn_nth(40)
+                44. nth(Block_seq(t, c, ys), k2) = (p + c*M) - c*Block_level(t, c, p + c*M) by eq_subst(41, 43)
+                45. nth(Block_seq(t, c, ys), k2) = (p + c*M) - c*M by eq_subst(42, 44)
+                46. nth(Block_seq(t, c, ys), k2) = p by eq_subst(24, 45)
+                47. some h in Range(length(Block_keep(t, c, ys))): nth(Block_seq(t, c, ys), h) = p by some_intro(40, 46) [k2]
+                end
+              end
+            end
+          end
+        end
+      end
+
+# The block enumeration reads no entry twice: two entries at one address carry one level, and the
+# source enumeration keeps one entry per address, so the two indices are one.
+lemma Block_seq_distinct(t, k, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all a in Range(length(Block_keep(t, k, ys))): all b in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b
+  proof:
+    3. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+    4. length(ys) = m && (all k in Range(m): nth(ys, k) in Domain(t)) && (all x in Domain(t): some k in Range(m): nth(ys, k) = x) && (all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j) by hypothesis(2)
+    5. all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j by and_elim_r(4)
+    6. all k in Range(length(ys)): all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+      7. k in Range(length(ys)) by intro
+      8. all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+        9. j in Range(length(ys)) by intro
+        10. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+          11. nth(ys, k) = nth(ys, j) by suppose
+          12. k in Range(m) by eq_subst(3, 7)
+          13. j in Range(m) by eq_subst(3, 9)
+          14. all j in Range(m): nth(ys, k) = nth(ys, j) => k = j by all_elim(5, 12) [k]
+          15. nth(ys, k) = nth(ys, j) => k = j by all_elim(14, 13) [j]
+          16. k = j by modus_ponens(11, 15)
+          end
+        end
+      end
+    17. all a in Range(length(Block_keep(t, k, ys))): all b in Range(length(Block_keep(t, k, ys))): nth(Block_keep(t, k, ys), a) = nth(Block_keep(t, k, ys), b) => a = b by filter_distinct(6)
+    18. all a in Range(length(Block_keep(t, k, ys))): all b in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b by all_intro
+      19. a in Range(length(Block_keep(t, k, ys))) by intro
+      20. all b in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b by all_intro
+        21. b in Range(length(Block_keep(t, k, ys))) by intro
+        22. nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b by imply_intro
+          23. nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) by suppose
+          24. nth(Block_seq(t, k, ys), a) = nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) by of_fn_nth(19)
+          25. nth(Block_seq(t, k, ys), b) = nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) by of_fn_nth(21)
+          26. nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) = nth(Block_seq(t, k, ys), b) by eq_subst(24, 23)
+          27. nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) = nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) by eq_subst(25, 26)
+          28. nth(Block_keep(t, k, ys), a) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), a)) by Block_keep_in(t = t, k = k, ys = ys, h = a, 19)
+          29. nth(Block_keep(t, k, ys), b) in Domain(t) && Block_in(t, k, nth(Block_keep(t, k, ys), b)) by Block_keep_in(t = t, k = k, ys = ys, h = b, 21)
+          30. nth(Block_keep(t, k, ys), a) in Domain(t) by and_elim_l(28)
+          31. nth(Block_keep(t, k, ys), b) in Domain(t) by and_elim_l(29)
+          32. Block_in(t, k, nth(Block_keep(t, k, ys), a)) by and_elim_r(28)
+          33. Block_in(t, k, nth(Block_keep(t, k, ys), b)) by and_elim_r(29)
+          34. Level(t, nth(Block_keep(t, k, ys), a), 2*Block_level(t, k, nth(Block_keep(t, k, ys), a))) && (Block_level(t, k, nth(Block_keep(t, k, ys), a)) < nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) + 1 && nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), a))) by Block_at_in(t = t, k = k, y = nth(Block_keep(t, k, ys), a), 1, 32)
+          35. Level(t, nth(Block_keep(t, k, ys), b), 2*Block_level(t, k, nth(Block_keep(t, k, ys), b))) && (Block_level(t, k, nth(Block_keep(t, k, ys), b)) < nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) + 1 && nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), b))) by Block_at_in(t = t, k = k, y = nth(Block_keep(t, k, ys), b), 1, 33)
+          36. Level(t, nth(Block_keep(t, k, ys), a), 2*Block_level(t, k, nth(Block_keep(t, k, ys), a))) by and_elim_l(34)
+          37. Level(t, nth(Block_keep(t, k, ys), b), 2*Block_level(t, k, nth(Block_keep(t, k, ys), b))) by and_elim_l(35)
+          38. Block_level(t, k, nth(Block_keep(t, k, ys), a)) < nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) + 1 && nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), a)) by and_elim_r(34)
+          39. Block_level(t, k, nth(Block_keep(t, k, ys), b)) < nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) + 1 && nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), b)) by and_elim_r(35)
+          40. Block_level(t, k, nth(Block_keep(t, k, ys), a)) < nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) + 1 by and_elim_l(38)
+          41. nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), a)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), a)) by and_elim_r(38)
+          42. Block_level(t, k, nth(Block_keep(t, k, ys), b)) < nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) + 1 by and_elim_l(39)
+          43. nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) < 2*Block_level(t, k, nth(Block_keep(t, k, ys), b)) by and_elim_r(39)
+          44. Block_level(t, k, nth(Block_keep(t, k, ys), a)) = Block_level(t, k, nth(Block_keep(t, k, ys), b)) by Block_level_one(t = t, k = k, y1 = nth(Block_keep(t, k, ys), a), y2 = nth(Block_keep(t, k, ys), b), L = Block_level(t, k, nth(Block_keep(t, k, ys), a)), M = Block_level(t, k, nth(Block_keep(t, k, ys), b)), 1, 30, 31, 36, 37, 40, 41, 42, 43, 27)
+          45. Block_level(t, k, nth(Block_keep(t, k, ys), a)) in Z by z_in
+          46. Block_level(t, k, nth(Block_keep(t, k, ys), b)) = Block_level(t, k, nth(Block_keep(t, k, ys), a)) by Eq_symm(A = Z, a = Block_level(t, k, nth(Block_keep(t, k, ys), a)), b = Block_level(t, k, nth(Block_keep(t, k, ys), b)), 45, 44)
+          47. nth(Block_keep(t, k, ys), a) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) = nth(Block_keep(t, k, ys), b) - k*Block_level(t, k, nth(Block_keep(t, k, ys), b)) by eq_subst(46, 27)
+          48. nth(Block_keep(t, k, ys), a) = nth(Block_keep(t, k, ys), b) by Sub_cancel(a = nth(Block_keep(t, k, ys), a), b = nth(Block_keep(t, k, ys), b), c = k*Block_level(t, k, nth(Block_keep(t, k, ys), b)), 47)
+          49. all b in Range(length(Block_keep(t, k, ys))): nth(Block_keep(t, k, ys), a) = nth(Block_keep(t, k, ys), b) => a = b by all_elim(17, 19) [a]
+          50. nth(Block_keep(t, k, ys), a) = nth(Block_keep(t, k, ys), b) => a = b by all_elim(49, 21) [b]
+          51. a = b by modus_ponens(48, 50)
+          end
+        end
+      end
+
+# The block's count: the source enumeration kept to the block, its entries moved by the level they
+# carry, at the kept count. The four conjuncts of `Card_of` are the filter's three laws and the move.
+lemma Block_seq_card_of(t, k, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: Card_of(Domain(Unshift(t, k)), Block_seq(t, k, ys), length(Block_keep(t, k, ys)))
+  proof:
+    3. 0 < length(Block_keep(t, k, ys)) || 0 = length(Block_keep(t, k, ys)) by Length_nonneg_int(ws = Block_keep(t, k, ys))
+    4. length(Block_seq(t, k, ys)) = length(Block_keep(t, k, ys)) by of_fn_length(3)
+    5. all h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)) by all_intro
+      6. h in Range(length(Block_keep(t, k, ys))) by intro
+      7. nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)) by Block_seq_in(t = t, k = k, ys = ys, h = h, 1, 6)
+      end
+    8. all p in Domain(Unshift(t, k)): some h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) = p by Block_seq_covers(t = t, c = k, ys = ys, m = m, 1, 2)
+    9. all a in Range(length(Block_keep(t, k, ys))): all b in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b by Block_seq_distinct(t = t, k = k, ys = ys, m = m, 1, 2)
+    10. length(Block_seq(t, k, ys)) = length(Block_keep(t, k, ys)) && (all h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k))) by and_intro(4, 5)
+    11. (length(Block_seq(t, k, ys)) = length(Block_keep(t, k, ys)) && (all h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)))) && (all p in Domain(Unshift(t, k)): some h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) = p) by and_intro(10, 8)
+    12. ((length(Block_seq(t, k, ys)) = length(Block_keep(t, k, ys)) && (all h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) in Domain(Unshift(t, k)))) && (all p in Domain(Unshift(t, k)): some h in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), h) = p)) && (all a in Range(length(Block_keep(t, k, ys))): all b in Range(length(Block_keep(t, k, ys))): nth(Block_seq(t, k, ys), a) = nth(Block_seq(t, k, ys), b) => a = b) by and_intro(11, 9)
+    13. Card_of(Domain(Unshift(t, k)), Block_seq(t, k, ys), length(Block_keep(t, k, ys))) by hypothesis(12)
+
+# `Ok`'s eighth conjunct at an unshifted block.
+lemma Ok_unshift_finite(t, k):
+  given 1: Ok(t)
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n)
+  proof:
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n) by Ok_finite(t = t, 1)
+    3. some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n) by some_elim(2)
+      4. n in Z && (some xs in Seq Int: Card_of(Domain(t), xs, n)) by witness(2)
+      5. some xs in Seq Int: Card_of(Domain(t), xs, n) by and_elim_r(4)
+      6. some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n) by some_elim(5)
+        7. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(5)
+        8. Card_of(Domain(t), xs, n) by and_elim_r(7)
+        9. Card_of(Domain(Unshift(t, k)), Block_seq(t, k, xs), length(Block_keep(t, k, xs))) by Block_seq_card_of(t = t, k = k, ys = xs, m = n, 1, 8)
+        10. length(Block_keep(t, k, xs)) in Z by z_in
+        11. Block_seq(t, k, xs) in Seq Int by z_in
+        12. some ys in Seq Int: Card_of(Domain(Unshift(t, k)), ys, length(Block_keep(t, k, xs))) by some_intro(11, 9) [Block_seq(t, k, xs)]
+        13. some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n) by some_intro(10, 12) [length(Block_keep(t, k, xs))]
+        end
+      end
+
+# The whole `Ok` at an unshifted block: the eight conjuncts the shift's inverse reads and the counted
+# one the block's enumeration gives, at a positive slot because the second conjunct halves the level
+# of an address above the block's root.
+lemma Ok_unshift(t, k, c, d):
+  given 1: Ok(t)
+  given 2: 0 < k
+  given 3: Label(t, 1 + k, 2, c, d)
+  prove: Ok(Unshift(t, k))
+  proof:
+    4. 1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1) by Ok_unshift_root(t = t, k = k, g = c, y = d, 3)
+    5. (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1) by Ok_unshift_closure(t = t, k = k, 1, 2)
+    6. (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z) by Ok_unshift_unique(t = t, k = k, 1)
+    7. (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv) by Ok_unshift_range(t = t, k = k)
+    8. (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+           Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0) by Ok_unshift_payload(t = t, k = k, 1)
+    9. (all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+           all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) by Ok_unshift_levels(t = t, k = k, 1)
+    10. (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+           Label(Unshift(t, k), q, lv, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t, k), q), n)) by Ok_unshift_arity(t = t, k = k, 1)
+    11. (some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n)) by Ok_unshift_finite(t = t, k = k, 1)
+    12. (all u in Unshift(t, k): length(u) = 4) by Ok_unshift_length(t = t, k = k)
+    13. (1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1) by and_intro(4, 5)
+    14. ((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z) by and_intro(13, 6)
+    15. (((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv) by and_intro(14, 7)
+    16. ((((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0) by and_intro(15, 8)
+    17. (((((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0)) &&
+          (all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+             all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv) by and_intro(16, 9)
+    18. ((((((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0)) &&
+          (all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+             all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t, k), q), n)) by and_intro(17, 10)
+    19. (((((((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0)) &&
+          (all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+             all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t, k), q), n))) &&
+          (some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n)) by and_intro(18, 11)
+    20. ((((((((1 in Domain(Unshift(t, k)) && Level(Unshift(t, k), 1, 1)) &&
+          (all q in Domain(Unshift(t, k)): 1 < q => some p in Domain(Unshift(t, k)): q = 2*p || q = 2*p + 1)) &&
+          (all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0)) &&
+          (all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+             all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv)) &&
+          (all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t, k), q), n))) &&
+          (some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n))) &&
+          (all u in Unshift(t, k): length(u) = 4) by and_intro(19, 12)
+    21. Ok(Unshift(t, k)) by hypothesis(20)

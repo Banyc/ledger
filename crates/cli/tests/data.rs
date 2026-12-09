@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 239 checked, 0 refused")),
+        text.contains(&format!("{file}: 257 checked, 0 refused")),
         "{text}"
     );
     assert!(text.contains("ok   def   Level_of"), "{text}");
@@ -69,6 +69,11 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   def   Block_level"), "{text}");
     assert!(text.contains("ok   lemma Block_unique"), "{text}");
     assert!(text.contains("ok   lemma Block_at"), "{text}");
+    assert!(text.contains("ok   def   Block_in"), "{text}");
+    assert!(text.contains("ok   def   Block_seq"), "{text}");
+    assert!(text.contains("ok   lemma Block_level_is"), "{text}");
+    assert!(text.contains("ok   lemma Block_seq_card_of"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_finite"), "{text}");
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
     assert!(text.contains("ok   lemma Rank_append"), "{text}");
     assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");
