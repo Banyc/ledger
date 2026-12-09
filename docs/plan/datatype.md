@@ -542,3 +542,23 @@ Two kernel facts the step cost, both recorded here because D3's generated proof 
 - Def unfolding renames a comprehension's binder to the name of the variable the enclosing formula
   binds, so the spelled-out comprehension's binder must be that name for the citation to compare.
   `docs/plan/lcf.md`'s predicate-argument reading is the one that decides it; no rule changed.
+
+## Measured: the declaration and the statements, not yet the proofs
+
+`Decl::Data` landed: `data X(A, B) = c | d(X(A, B), A) from: lean:X` parses, prints canonically and
+round-trips, the malformed fields refuse, and every non-exhaustive match over the declaration kind
+is closed. `kernel::data::encoding` and `kernel::data::statements` emit the plan's §2 block for the
+one shape the hand-written file proves — thirteen definitions and six lemma statements — and both
+are **byte-identical** to `tests/data/tree.ledger`'s, which is the equivalence the plan asked for.
+
+What is missing is the proofs. The expansion emits no lemma with a proof, so a file that declares
+`data Tree(A) = …` and relies on the generated laws refuses at the first one: the hand-written
+`Tree_leaf in Tree` costs `Tree_leaf_pow`, `Leaf_ok` and ten auxiliary lemmas, and the node's
+membership costs the nine `Ok` conjuncts the hand file proves one at a time. The plan's §2 row
+"`X_c_in` … from the recursive arguments' memberships" is not what the hand file does: 263 auxiliary
+declarations carry those proofs.
+
+So the generator is a *statement* generator with a refusal at the proof, not a wrong generator; the
+splice in `schedule::build` is not built because a block whose first lemma refuses would refuse the
+whole file. D4 (refusals) and D5 (emit) are unaffected by this and can land on the statements; D6
+(`std/data`) waits for the proofs.
