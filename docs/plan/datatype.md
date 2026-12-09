@@ -446,3 +446,28 @@ What `Tree_rank_c` still needs, in the order it needs them:
 `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree` and `Tree_induction` are unchanged by this:
 their stops are the ones the previous section measured, and `Tree_rank_c` is still the counted
 conjunct of the second and the shrink of the fourth.
+
+## Measured: the level function
+
+The encoding now proves eight of the nine conjuncts of `Ok(Unshift(t, k))`, all nine of `Ok` for a
+constructed `Tree_node`, `Tree_rank_c`, `Domain_node`, `Tree_inj`, `Spine_read`, `Level_tiling` and
+`Card_image` — 234 declarations in `tests/data/tree.ledger`, all checked, all certified by Lean.
+
+The ninth conjunct, and with it `Tree_cases` and `Tree_induction`, stops on one missing term. The
+unshifted block's address set is the source's under `A ↦ A − k·L(A)`, where `L(A)` is the label's
+level: `Domain(t)` holds addresses, the level is `some lv in Z: Level(t, q, lv)`, and the moved
+enumeration a count needs is
+
+```
+of_fn(length(ys), j, nth(ys, j) - k*L(nth(ys, j)))
+```
+
+No term names `L(A)`: there is no function space, no term-level `some`, and `Card_image` carries one
+constant `c` (or one doubling), not a shift that varies with the level. An enumeration of a block
+therefore cannot be built from the set, which is what a subtree's rank and hence no-junk need.
+
+So the mechanism's last step needs a **level function on a domain** — a function space, or a term
+former that reads a `some` under a bound variable. The first is `docs/plan/expressiveness.md`'s
+deferred first-class function sort; the second is the witness former the last pin's `Card_partition`
+turned out not to need. Neither is in this plan, so `Decl::Data`, the expansion, the refusals, the
+emit and `std/data` stay unbuilt, and this document records why rather than proposing them again.
