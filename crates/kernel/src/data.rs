@@ -129,10 +129,7 @@ impl<'a> Shape<'a> {
                     _ => {}
                 }
             }
-            // The address arithmetic is the binary node's, so a recursion of one or three fields has
-            // no kid relation to write. This is the shape's guard and no decrease check: the plan's
-            // rule is that a recursion which does not decrease is discovered by the generated
-            // induction failing to check, which no statement can do before the proofs exist.
+            // The shape's guard, not a decrease check: non-decrease is the generated induction's to find.
             match (recursive, payload) {
                 (0, 0) => plain.push(index),
                 (2, _) => fielded.push(index),
