@@ -187,6 +187,7 @@ name = "kernel"
 version = "0.0.0"
 dependencies = [
  "ast",
+ "parse",
 ]
 
 [[package]]

@@ -122,10 +122,9 @@ symbol swap : Group -> Group -> Group
     }
 }
 
-/// A `data` declaration prints the line it was written as: the name, its parameters, every
-/// constructor's fields in order, and the `from:` clause a Lean `inductive` comes from. A field
-/// prints as the datatype applied to its parameters when it recurs and as the parameter's own name
-/// when it is that parameter's payload.
+/// A `data` declaration prints the line it was written as: its parameters, every constructor's
+/// fields in order, and the `from:` clause. A field prints as the datatype applied to its parameters
+/// when it recurs and as the parameter's own name when it is that parameter's payload.
 #[test]
 fn a_data_declaration_prints_the_line_it_was_written_as() {
     let source = "\

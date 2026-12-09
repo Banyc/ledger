@@ -63,6 +63,7 @@ pub fn print(
                     | Decl::Symbol(_)
                     | Decl::Predicate(_)
                     | Decl::Opaque(_)
+                    | Decl::Data(_)
             )
         })
         .collect();
@@ -268,6 +269,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Lemma => "lemma",
         Kind::Symbol => "symbol",
         Kind::Opaque => "opaque",
+        Kind::Data => "data  ",
     }
 }
 

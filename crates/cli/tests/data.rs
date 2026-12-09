@@ -191,3 +191,200 @@ fn the_tree_encoding_certifies() {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
 }
+
+/// The declaration `docs/plan/datatype.md` §1 gives and this file hand-encodes: one constructor of no
+/// fields and one of two recursive fields, with the payload in the field between them.
+fn declaration() -> ast::Data {
+    let source = "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n";
+    let mut declarations = parse::parse_file(source).expect("the declaration parses");
+    match declarations.pop() {
+        Some(ast::Decl::Data(data)) => data,
+        other => panic!("the surface parses a `data` declaration, and got {other:?}"),
+    }
+}
+
+/// The hand-written file's own declarations, so the equivalence is against the text that proves every
+/// law and not against a transcription of it.
+fn hand() -> Vec<ast::Decl> {
+    let text =
+        std::fs::read_to_string(tree("data/tree.ledger")).expect("the fixture is in the tree");
+    parse::parse_file(&text).expect("the hand-written encoding parses")
+}
+
+fn hand_named(name: &str) -> ast::Decl {
+    hand()
+        .into_iter()
+        .find(|declaration| declaration.name() == Some(name))
+        .unwrap_or_else(|| panic!("the hand-written file declares {name}"))
+}
+
+/// §2's table, read back: the internals, the well-formedness predicate, the code set, the
+/// constructors and the rank are the thirteen definitions `tests/data/tree.ledger` writes by hand,
+/// formula for formula, and the printer's form is canonical so two equal formulas print one line.
+#[test]
+fn the_generated_encoding_is_the_hand_written_one() {
+    let generated = kernel::data::encoding(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape expands");
+    let hand = hand();
+    let names = [
+        "Label",
+        "Level",
+        "Domain",
+        "Kids",
+        "Shift",
+        "Unshift",
+        "Arity",
+        "Arity_of",
+        "Ok",
+        "Tree",
+        "Tree_leaf",
+        "Tree_node",
+        "Tree_rank",
+    ];
+    assert_eq!(
+        generated.len(),
+        names.len(),
+        "the encoding is {} declarations: {:?}",
+        names.len(),
+        generated.iter().map(ast::Decl::name).collect::<Vec<_>>()
+    );
+    for name in names {
+        let ours = generated
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the expansion writes {name}"));
+        let theirs = hand
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the hand-written file declares {name}"));
+        assert_eq!(
+            ours.to_string(),
+            theirs.to_string(),
+            "{name} is not the hand-written declaration"
+        );
+    }
+}
+
+/// §2's table for the lemmas: each statement is the one the hand-written file states. The node's
+/// membership has no hand-written lemma — the file proves its nine `Ok` conjuncts separately — which
+/// is the spec gap the generator's own `X_c_in` names.
+#[test]
+fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
+    let generated = kernel::data::statements(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape states its lemmas");
+    let stated: Vec<String> = generated
+        .iter()
+        .map(|generated| {
+            let text = ast::Decl::Lemma(generated.lemma.clone()).to_string();
+            text.split("\n  proof:")
+                .next()
+                .expect("a statement precedes the proof")
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        stated.len(),
+        6,
+        "the six families are memberships, injectivity, disjointness, rank, cases and the principle"
+    );
+    for name in [
+        "Tree_leaf_mem",
+        "Tree_inj",
+        "Tree_disjoint",
+        "Tree_rank_c",
+        "Tree_cases",
+        "Tree_induction",
+    ] {
+        let ours = generated
+            .iter()
+            .find(|generated| generated.lemma.name == name)
+            .unwrap_or_else(|| panic!("the expansion states {name}"));
+        let text = ast::Decl::Lemma(ours.lemma.clone()).to_string();
+        let statement = text
+            .split("\n  proof:")
+            .next()
+            .expect("a statement precedes the proof");
+        let theirs = hand_named(name).to_string();
+        let theirs = theirs
+            .split("\n  proof:")
+            .next()
+            .expect("the hand-written lemma has a proof");
+        assert_eq!(
+            statement, theirs,
+            "{name} is not the hand-written statement"
+        );
+    }
+}
+
+/// The block is not emitted, and the refusal names the lemma whose proof the table's sketch does not
+/// supply: a generated statement is generated, a generated proof is not.
+#[test]
+fn the_expansion_refuses_the_first_lemma_without_a_proof() {
+    let reason = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
+        .expect_err("no generated lemma has a generated proof");
+    assert!(reason.starts_with("Tree_leaf_mem:"), "{reason}");
+    assert!(reason.contains("no generated proof"), "{reason}");
+}
+
+/// A name the file already spells is refused rather than shadowed, and the refusal names the
+/// declaration and the name: `data` may not take `Tree_ok` from under a definition that means it.
+#[test]
+fn a_generated_name_the_file_spells_is_refused() {
+    let mut spelled = std::collections::BTreeSet::new();
+    spelled.insert("Ok".to_owned());
+    let reason =
+        kernel::data::encoding(&declaration(), &spelled).expect_err("`Ok` is the file's own");
+    assert!(reason.contains("data Tree"), "{reason}");
+    assert!(reason.contains("Ok"), "{reason}");
+}
+
+/// A declaration with two payload sorts is refused: the record is four `Int`s, so the payload is one
+/// sort and a second one has no arm.
+#[test]
+fn a_second_payload_sort_is_refused() {
+    let mut declarations = parse::parse_file("data Pair(A, B) = both(A, B)\n").expect("it parses");
+    let Some(ast::Decl::Data(data)) = declarations.pop() else {
+        panic!("the surface parses a `data` declaration")
+    };
+    let reason = kernel::data::encoding(&data, &std::collections::BTreeSet::new())
+        .expect_err("two payload sorts have no encoding");
+    assert!(reason.contains("data Pair"), "{reason}");
+}
+
+/// A constructor whose recursion is not the binary node's is refused: the address arithmetic is the
+/// tree's two slots, so one recursive field has no kid relation to write.
+#[test]
+fn a_recursion_of_one_field_is_refused() {
+    let mut declarations =
+        parse::parse_file("data Nat(A) = zero | succ(Nat(A))\n").expect("it parses");
+    let Some(ast::Decl::Data(data)) = declarations.pop() else {
+        panic!("the surface parses a `data` declaration")
+    };
+    let reason = kernel::data::encoding(&data, &std::collections::BTreeSet::new())
+        .expect_err("a unary constructor has no encoding");
+    assert!(reason.contains("data Nat"), "{reason}");
+    assert!(reason.contains("two recursive fields or none"), "{reason}");
+}
+
+/// A file that declares a datatype and uses it: the declaration is refused with the mechanism its
+/// first lemma needs, and every use of it is refused as depending on the refusal rather than as an
+/// unknown name.
+#[test]
+fn a_data_declaration_refuses_its_use_sites_with_the_mechanism() {
+    let scratch = Scratch::new("data-refusal");
+    let root = scratch.join("std");
+    std::fs::create_dir_all(&root).expect("the scratch root is made");
+    let file = root.join("main.ledger");
+    std::fs::write(
+        &file,
+        "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n\ndef Uses = Tree_leaf\n",
+    )
+    .expect("the file is written");
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("FAIL data   Tree: Tree_leaf_mem:"), "{text}");
+    assert!(
+        text.contains("depends on Tree, which was refused"),
+        "{text}"
+    );
+}

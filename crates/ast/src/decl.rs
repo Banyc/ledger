@@ -33,9 +33,8 @@ impl Decl {
     }
 }
 
-/// A datatype: a name, the set parameters it takes, and its constructors. It names a set former and
-/// not a sort, so the kernel expands it into the encoding's definitions and lemmas rather than
-/// declaring anything a rule reads.
+/// A datatype: a name, the set parameters it takes, and its constructors. It names a set former,
+/// not a sort, so the kernel expands it into the encoding's definitions and lemmas.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub name: Name,

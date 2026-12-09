@@ -13,6 +13,8 @@ pub enum Kind {
     Lemma,
     Symbol,
     Opaque,
+    /// A `data` declaration: checked by being expanded, never by being replayed.
+    Data,
 }
 
 /// A file's declarations, ordered: the replay's view of what to check, and the certificate's view of
@@ -40,6 +42,7 @@ pub fn build(file: &[Decl]) -> Order {
                     | Decl::Symbol(_)
                     | Decl::Predicate(_)
                     | Decl::Opaque(_)
+                    | Decl::Data(_)
             )
         })
         .map(|(index, _)| index)
@@ -48,11 +51,34 @@ pub fn build(file: &[Decl]) -> Order {
         .iter()
         .map(|index| declaration_name(&file[*index]))
         .collect();
-    let known: BTreeMap<Name, usize> = names
+    let mut known: BTreeMap<Name, usize> = names
         .iter()
         .enumerate()
         .map(|(position, name)| (name.clone(), position))
         .collect();
+    let mut refused = vec![None; indices.len()];
+    let mut spelled: BTreeSet<Name> = names.iter().cloned().collect();
+    for (position, index) in indices.iter().enumerate() {
+        let Decl::Data(data) = &file[*index] else {
+            continue;
+        };
+        let generated = match crate::data::names(data) {
+            Ok(generated) => generated,
+            Err(reason) => {
+                refused[position] = Some(reason);
+                continue;
+            }
+        };
+        // A use of a generated name depends on this declaration, so a refusal refuses its uses.
+        let emitted = crate::data::expand(data, &spelled);
+        refused[position] = emitted.as_ref().err().cloned();
+        for name in generated {
+            known.entry(name.clone()).or_insert(position);
+            if emitted.is_ok() {
+                spelled.insert(name);
+            }
+        }
+    }
     let uses: Vec<BTreeSet<usize>> = indices
         .iter()
         .map(|index| {
@@ -71,12 +97,10 @@ pub fn build(file: &[Decl]) -> Order {
             Decl::Lemma(_) => Kind::Lemma,
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Opaque(_) => Kind::Opaque,
-            // A `data` declaration is not replayed: `build` splices the block its expansion writes,
-            // so this arm is the one a file's own `Decl::Data` reaches before that splice.
-            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Kind::Def,
+            Decl::Data(_) => Kind::Data,
+            Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
-    let mut refused = vec![None; indices.len()];
     let sequence = schedule(&uses, &names, &kinds, &mut refused);
     Order {
         declarations: indices,
@@ -118,7 +142,7 @@ fn schedule(
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
-                Kind::Symbol | Kind::Opaque => {
+                Kind::Symbol | Kind::Opaque | Kind::Data => {
                     unreachable!("a declaration with no body is never pending")
                 }
             }
