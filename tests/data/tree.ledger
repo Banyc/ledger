@@ -94,6 +94,7 @@ use crate::int::binary::Pow_two_lt_at;
 use crate::int::binary::Pow_two_lt_inv;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_zero_at;
+use crate::algebra::ring_basic::Eq_symm;
 use crate::seq::Nth_zero_guarded;
 use crate::seq::Length_cons;
 use crate::int::modular::Range_split;
@@ -3627,3 +3628,393 @@ lemma Tree_rank_c(l, x, r, m1 : Int, m2 : Int):
     23. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
     24. Card(Seq Int, Domain(Tree_node(l, x, r)), (1 + m1) + m2) by eq_subst(23, 22)
     25. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by hypothesis(24)
+
+# --- the shift read back down: `Unshift(Tree_node(l, x, r), 1)` is `l` and at `2` is `r` ---
+
+# A sum's first addend doubled: the shift's address is written `q + 1*lv`, the node's `q + lv`.
+lemma Add_one(a : Int, b : Int):
+  prove: a + 1*b = a + b
+  proof:
+    1. a + 1*b = a + b by ring
+
+# A record of a shifted block is the block's own label, at the level the block moved from.
+lemma Shift_label(t, k, a, L2, c, d):
+  given 1: Label(Shift(t, k), a, L2, c, d)
+  prove: some b in Z: some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N
+  proof:
+    2. [a, L2, c, d] in Shift(t, k) by hypothesis(1)
+    3. [a, L2, c, d] in Seq Int && (length([a, L2, c, d]) = 4 && (some b in Z: some N in Z: some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y)) by comprehend_out(2)
+    4. length([a, L2, c, d]) = 4 && (some b in Z: some N in Z: some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y) by and_elim_r(3)
+    5. some b in Z: some N in Z: some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y by and_elim_r(4)
+    6. some b in Z: some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_elim(5)
+      7. b in Z && (some N in Z: some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y) by witness(5)
+      8. some N in Z: some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y by and_elim_r(7)
+      9. some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_elim(8)
+        10. N in Z && (some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y) by witness(8)
+        11. some g in Z: some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y by and_elim_r(10)
+        12. Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_elim(11)
+          13. g in Z && (some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y) by witness(11)
+          14. some y in Z: [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y by and_elim_r(13)
+          15. Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_elim(14)
+            16. y in Z && ([b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y) by witness(14)
+            17. [b, N, g, y] in t && a = b + k*N && L2 = 2*N && c = g && d = y by and_elim_r(16)
+            18. ([b, N, g, y] in t && a = b + k*N && L2 = 2*N) && c = g by and_elim_l(17)
+            19. [b, N, g, y] in t && a = b + k*N && L2 = 2*N by and_elim_l(18)
+            20. L2 = 2*N by and_elim_r(19)
+            21. [b, N, g, y] in t && a = b + k*N by and_elim_l(19)
+            22. [b, N, g, y] in t by and_elim_l(21)
+            23. a = b + k*N by and_elim_r(21)
+            24. c = g by and_elim_r(18)
+            25. d = y by and_elim_r(17)
+            26. [b, N, c, y] in t by eq_subst(24, 22)
+            27. [b, N, c, d] in t by eq_subst(25, 26)
+            28. Label(t, b, N, c, d) by hypothesis(27)
+            29. Label(t, b, N, c, d) && a = b + k*N by and_intro(28, 23)
+            30. (Label(t, b, N, c, d) && a = b + k*N) && L2 = 2*N by and_intro(29, 20)
+          end
+        end
+        31. N in Z by and_elim_l(10)
+        32. some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_intro(31, 12) [N]
+      end
+      33. b in Z by and_elim_l(7)
+      34. some b in Z: some N in Z: Label(t, b, N, c, d) && a = b + k*N && L2 = 2*N by some_intro(33, 9) [b]
+    end
+
+# A record whose four indices read a label is the label: the spine's readback moves the four fields
+# onto the record, so no address is compared as a term.
+lemma Spine_transfer(t, w, q, lv, g, y):
+  given 1: [q, lv, g, y] in t
+  given 2: nth(w, 0) = q
+  given 3: nth(w, 1) = lv
+  given 4: nth(w, 2) = g
+  given 5: nth(w, 3) = y
+  given 6: length(w) = 4
+  prove: w in t
+  proof:
+    7. [nth(w, 0), lv, g, y] in t by eq_subst(2, 1)
+    8. [nth(w, 0), nth(w, 1), g, y] in t by eq_subst(3, 7)
+    9. [nth(w, 0), nth(w, 1), nth(w, 2), y] in t by eq_subst(4, 8)
+    10. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] in t by eq_subst(5, 9)
+    11. w = [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] by Spine_read(xs = w, 6)
+    12. w in t by eq_subst(11, 10)
+
+# A record of the left block is a label of the left child: the root record is no integer level and
+# the right block's own label lands below its level's start.
+lemma Node_left_label(l, x, r, q, lv, g, y, w):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), q + 1*lv, 2*lv, g, y)
+  given 4: lv < q + 1
+  given 5: q < 2*lv
+  given 6: nth(w, 0) = q
+  given 7: nth(w, 1) = lv
+  given 8: nth(w, 2) = g
+  given 9: nth(w, 3) = y
+  given 10: length(w) = 4
+  prove: w in l
+  proof:
+    11. (q + 1*lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + 1*lv, 2*lv, g, y] in Shift(l, 1) || [q + 1*lv, 2*lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q + 1*lv, L = 2*lv, c = g, d = y, 3)
+    12. w in l by or_elim(11)
+      13. (q + 1*lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + 1*lv, 2*lv, g, y] in Shift(l, 1) by suppose(11)
+      14. w in l by or_elim(13)
+        15. q + 1*lv = 1 && 2*lv = 1 && g = 1 && y = x by suppose(13)
+        16. (q + 1*lv = 1 && 2*lv = 1) && g = 1 by and_elim_l(15)
+        17. q + 1*lv = 1 && 2*lv = 1 by and_elim_l(16)
+        18. 2*lv = 1 by and_elim_r(17)
+        19. false by arith(18)
+        20. w in l by ex_falso(19)
+      end
+        21. [q + 1*lv, 2*lv, g, y] in Shift(l, 1) by suppose(13)
+        22. some b in Z: some N in Z: Label(l, b, N, g, y) && q + 1*lv = b + 1*N && 2*lv = 2*N by Shift_label(t = l, k = 1, a = q + 1*lv, L2 = 2*lv, c = g, d = y, 21)
+        23. w in l by some_elim(22)
+          24. b in Z && (some N in Z: Label(l, b, N, g, y) && q + 1*lv = b + 1*N && 2*lv = 2*N) by witness(22)
+          25. some N in Z: Label(l, b, N, g, y) && q + 1*lv = b + 1*N && 2*lv = 2*N by and_elim_r(24)
+          26. w in l by some_elim(25)
+            27. N in Z && (Label(l, b, N, g, y) && q + 1*lv = b + 1*N && 2*lv = 2*N) by witness(25)
+            28. Label(l, b, N, g, y) && q + 1*lv = b + 1*N && 2*lv = 2*N by and_elim_r(27)
+            29. Label(l, b, N, g, y) && q + 1*lv = b + 1*N by and_elim_l(28)
+            30. 2*lv = 2*N by and_elim_r(28)
+            31. Label(l, b, N, g, y) by and_elim_l(29)
+            32. q + 1*lv = b + 1*N by and_elim_r(29)
+            33. lv = N by ring(30)
+            34. q = b by ring(32, 33)
+            35. [b, N, g, y] in l by hypothesis(31)
+            36. [q, N, g, y] in l by eq_subst(34, 35)
+            37. [q, lv, g, y] in l by eq_subst(33, 36)
+            38. w in l by Spine_transfer(t = l, w = w, q = q, lv = lv, g = g, y = y, 37, 6, 7, 8, 9, 10)
+          end
+        end
+      end
+      end
+      39. [q + 1*lv, 2*lv, g, y] in Shift(r, 2) by suppose(11)
+      40. some b in Z: some N in Z: Label(r, b, N, g, y) && q + 1*lv = b + 2*N && 2*lv = 2*N by Shift_label(t = r, k = 2, a = q + 1*lv, L2 = 2*lv, c = g, d = y, 39)
+      41. w in l by some_elim(40)
+        42. b in Z && (some N in Z: Label(r, b, N, g, y) && q + 1*lv = b + 2*N && 2*lv = 2*N) by witness(40)
+        43. some N in Z: Label(r, b, N, g, y) && q + 1*lv = b + 2*N && 2*lv = 2*N by and_elim_r(42)
+        44. w in l by some_elim(43)
+          45. N in Z && (Label(r, b, N, g, y) && q + 1*lv = b + 2*N && 2*lv = 2*N) by witness(43)
+          46. Label(r, b, N, g, y) && q + 1*lv = b + 2*N && 2*lv = 2*N by and_elim_r(45)
+          47. Label(r, b, N, g, y) && q + 1*lv = b + 2*N by and_elim_l(46)
+          48. 2*lv = 2*N by and_elim_r(46)
+          49. Label(r, b, N, g, y) by and_elim_l(47)
+          50. q + 1*lv = b + 2*N by and_elim_r(47)
+          51. lv = N by ring(48)
+          52. b = q - lv by ring(50, 51)
+          53. Level(r, b, N) by Level_in(t = r, q = b, lv = N, a = g, b = y, 49)
+          54. N < b + 1 && b < 2*N by Level_range(t = r, a = b, L = N, 2, 53)
+          55. N < b + 1 by and_elim_l(54)
+          56. lv < b + 1 by eq_subst(51, 55)
+          57. 2*lv < q + 1 by ring(56, 52)
+          58. false by No_gap(a = q, b = 2*lv, 5, 57)
+          59. w in l by ex_falso(58)
+        end
+      end
+    end
+
+# A record of the right block is a label of the right child, one level down and one slot across.
+lemma Node_right_label(l, x, r, q, lv, g, y, w):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), q + 2*lv, 2*lv, g, y)
+  given 4: lv < q + 1
+  given 5: q < 2*lv
+  given 6: nth(w, 0) = q
+  given 7: nth(w, 1) = lv
+  given 8: nth(w, 2) = g
+  given 9: nth(w, 3) = y
+  given 10: length(w) = 4
+  prove: w in r
+  proof:
+    11. (q + 2*lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + 2*lv, 2*lv, g, y] in Shift(l, 1) || [q + 2*lv, 2*lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q + 2*lv, L = 2*lv, c = g, d = y, 3)
+    12. w in r by or_elim(11)
+      13. (q + 2*lv = 1 && 2*lv = 1 && g = 1 && y = x) || [q + 2*lv, 2*lv, g, y] in Shift(l, 1) by suppose(11)
+      14. w in r by or_elim(13)
+        15. q + 2*lv = 1 && 2*lv = 1 && g = 1 && y = x by suppose(13)
+        16. (q + 2*lv = 1 && 2*lv = 1) && g = 1 by and_elim_l(15)
+        17. q + 2*lv = 1 && 2*lv = 1 by and_elim_l(16)
+        18. 2*lv = 1 by and_elim_r(17)
+        19. false by arith(18)
+        20. w in r by ex_falso(19)
+      end
+        21. [q + 2*lv, 2*lv, g, y] in Shift(l, 1) by suppose(13)
+        22. some b in Z: some N in Z: Label(l, b, N, g, y) && q + 2*lv = b + 1*N && 2*lv = 2*N by Shift_label(t = l, k = 1, a = q + 2*lv, L2 = 2*lv, c = g, d = y, 21)
+        23. w in r by some_elim(22)
+          24. b in Z && (some N in Z: Label(l, b, N, g, y) && q + 2*lv = b + 1*N && 2*lv = 2*N) by witness(22)
+          25. some N in Z: Label(l, b, N, g, y) && q + 2*lv = b + 1*N && 2*lv = 2*N by and_elim_r(24)
+          26. w in r by some_elim(25)
+            27. N in Z && (Label(l, b, N, g, y) && q + 2*lv = b + 1*N && 2*lv = 2*N) by witness(25)
+            28. Label(l, b, N, g, y) && q + 2*lv = b + 1*N && 2*lv = 2*N by and_elim_r(27)
+            29. Label(l, b, N, g, y) && q + 2*lv = b + 1*N by and_elim_l(28)
+            30. 2*lv = 2*N by and_elim_r(28)
+            31. Label(l, b, N, g, y) by and_elim_l(29)
+            32. q + 2*lv = b + 1*N by and_elim_r(29)
+            33. lv = N by ring(30)
+            34. b = q + lv by ring(32, 33)
+            35. Level(l, b, N) by Level_in(t = l, q = b, lv = N, a = g, b = y, 31)
+            36. N < b + 1 && b < 2*N by Level_range(t = l, a = b, L = N, 1, 35)
+            37. b < 2*N by and_elim_r(36)
+            38. b < 2*lv by eq_subst(33, 37)
+            39. q < lv by ring(34, 38)
+            40. false by No_gap(a = q, b = lv, 39, 4)
+            41. w in r by ex_falso(40)
+          end
+        end
+      end
+      end
+      42. [q + 2*lv, 2*lv, g, y] in Shift(r, 2) by suppose(11)
+      43. some b in Z: some N in Z: Label(r, b, N, g, y) && q + 2*lv = b + 2*N && 2*lv = 2*N by Shift_label(t = r, k = 2, a = q + 2*lv, L2 = 2*lv, c = g, d = y, 42)
+      44. w in r by some_elim(43)
+        45. b in Z && (some N in Z: Label(r, b, N, g, y) && q + 2*lv = b + 2*N && 2*lv = 2*N) by witness(43)
+        46. some N in Z: Label(r, b, N, g, y) && q + 2*lv = b + 2*N && 2*lv = 2*N by and_elim_r(45)
+        47. w in r by some_elim(46)
+          48. N in Z && (Label(r, b, N, g, y) && q + 2*lv = b + 2*N && 2*lv = 2*N) by witness(46)
+          49. Label(r, b, N, g, y) && q + 2*lv = b + 2*N && 2*lv = 2*N by and_elim_r(48)
+          50. Label(r, b, N, g, y) && q + 2*lv = b + 2*N by and_elim_l(49)
+          51. 2*lv = 2*N by and_elim_r(49)
+          52. Label(r, b, N, g, y) by and_elim_l(50)
+          53. q + 2*lv = b + 2*N by and_elim_r(50)
+          54. lv = N by ring(51)
+          55. q = b by ring(53, 54)
+          56. [b, N, g, y] in r by hypothesis(52)
+          57. [q, N, g, y] in r by eq_subst(55, 56)
+          58. [q, lv, g, y] in r by eq_subst(54, 57)
+          59. w in r by Spine_transfer(t = r, w = w, q = q, lv = lv, g = g, y = y, 58, 6, 7, 8, 9, 10)
+        end
+      end
+    end
+
+# A record of the unshifted left block is a label of the left child.
+lemma Unshift_left_in(l, x, r, w):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: w in Unshift(Tree_node(l, x, r), 1)
+  prove: w in l
+  proof:
+    4. w in Seq Int && (length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y)) by comprehend_out(3)
+    5. length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by and_elim_r(4)
+    6. length(w) = 4 by and_elim_l(5)
+    7. some q in Z: some lv in Z: some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(5)
+    8. w in l by some_elim(7)
+      9. q in Z && (some lv in Z: some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(7)
+      10. some lv in Z: some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(9)
+      11. w in l by some_elim(10)
+        12. lv in Z && (some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(10)
+        13. some g in Z: some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(12)
+        14. w in l by some_elim(13)
+          15. g in Z && (some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(13)
+          16. some y in Z: [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(15)
+          17. w in l by some_elim(16)
+            18. y in Z && ([q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(16)
+            19. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(18)
+            20. nth(w, 3) = y by and_elim_r(19)
+            21. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g by and_elim_l(19)
+            22. nth(w, 2) = g by and_elim_r(21)
+            23. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv by and_elim_l(21)
+            24. nth(w, 1) = lv by and_elim_r(23)
+            25. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q by and_elim_l(23)
+            26. nth(w, 0) = q by and_elim_r(25)
+            27. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv by and_elim_l(25)
+            28. q < 2*lv by and_elim_r(27)
+            29. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 by and_elim_l(27)
+            30. lv < q + 1 by and_elim_r(29)
+            31. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) by and_elim_l(29)
+            32. w in l by Node_left_label(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, w = w, 1, 2, 31, 30, 28, 26, 24, 22, 20, 6)
+          end
+        end
+      end
+    end
+
+# A record of the unshifted right block is a label of the right child.
+lemma Unshift_right_in(l, x, r, w):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: w in Unshift(Tree_node(l, x, r), 2)
+  prove: w in r
+  proof:
+    4. w in Seq Int && (length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y)) by comprehend_out(3)
+    5. length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by and_elim_r(4)
+    6. length(w) = 4 by and_elim_l(5)
+    7. some q in Z: some lv in Z: some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(5)
+    8. w in r by some_elim(7)
+      9. q in Z && (some lv in Z: some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(7)
+      10. some lv in Z: some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(9)
+      11. w in r by some_elim(10)
+        12. lv in Z && (some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(10)
+        13. some g in Z: some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(12)
+        14. w in r by some_elim(13)
+          15. g in Z && (some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(13)
+          16. some y in Z: [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(15)
+          17. w in r by some_elim(16)
+            18. y in Z && ([q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y) by witness(16)
+            19. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y by and_elim_r(18)
+            20. nth(w, 3) = y by and_elim_r(19)
+            21. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g by and_elim_l(19)
+            22. nth(w, 2) = g by and_elim_r(21)
+            23. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv by and_elim_l(21)
+            24. nth(w, 1) = lv by and_elim_r(23)
+            25. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv && nth(w, 0) = q by and_elim_l(23)
+            26. nth(w, 0) = q by and_elim_r(25)
+            27. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 && q < 2*lv by and_elim_l(25)
+            28. q < 2*lv by and_elim_r(27)
+            29. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) && lv < q + 1 by and_elim_l(27)
+            30. lv < q + 1 by and_elim_r(29)
+            31. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) by and_elim_l(29)
+            32. w in r by Node_right_label(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, w = w, 1, 2, 31, 30, 28, 26, 24, 22, 20, 6)
+          end
+        end
+      end
+    end
+
+# A label of the left child is a record of the unshifted left block.
+lemma Unshift_left_out(l, x, r, w):
+  given 1: Ok(l)
+  given 2: w in l
+  prove: w in Unshift(Tree_node(l, x, r), 1)
+  proof:
+    3. length(w) = 4 by Ok_length(t = l, u = w, 1, 2)
+    4. w in Seq Int by z_in
+    5. w = [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] by Spine_read(xs = w, 3)
+    6. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] = w by Eq_symm(A = Seq Int, a = w, b = [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)], 4, 5)
+    7. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] in l by eq_subst(6, 2)
+    8. Label(l, nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)) by hypothesis(7)
+    9. Level(l, nth(w, 0), nth(w, 1)) by Level_in(t = l, q = nth(w, 0), lv = nth(w, 1), a = nth(w, 2), b = nth(w, 3), 8)
+    10. nth(w, 1) < nth(w, 0) + 1 && nth(w, 0) < 2*nth(w, 1) by Level_range(t = l, a = nth(w, 0), L = nth(w, 1), 1, 9)
+    11. nth(w, 1) < nth(w, 0) + 1 by and_elim_l(10)
+    12. nth(w, 0) < 2*nth(w, 1) by and_elim_r(10)
+    13. [nth(w, 0) + nth(w, 1), 2*nth(w, 1), nth(w, 2), nth(w, 3)] in Tree_node(l, x, r) by Node_left(l = l, x = x, r = r, q = nth(w, 0), lv = nth(w, 1), g = nth(w, 2), y = nth(w, 3), 8)
+    14. nth(w, 0) + 1*nth(w, 1) = nth(w, 0) + nth(w, 1) by Add_one(a = nth(w, 0), b = nth(w, 1))
+    15. [nth(w, 0) + 1*nth(w, 1), 2*nth(w, 1), nth(w, 2), nth(w, 3)] in Tree_node(l, x, r) by eq_subst(14, 13)
+    16. Label(Unshift(Tree_node(l, x, r), 1), nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)) by Unshift_in(t = Tree_node(l, x, r), k = 1, q = nth(w, 0), lv = nth(w, 1), g = nth(w, 2), y = nth(w, 3), 15, 11, 12)
+    17. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] in Unshift(Tree_node(l, x, r), 1) by hypothesis(16)
+    18. w in Unshift(Tree_node(l, x, r), 1) by eq_subst(5, 17)
+
+# The same, one slot across.
+lemma Unshift_right_out(l, x, r, w):
+  given 1: Ok(r)
+  given 2: w in r
+  prove: w in Unshift(Tree_node(l, x, r), 2)
+  proof:
+    3. length(w) = 4 by Ok_length(t = r, u = w, 1, 2)
+    4. w in Seq Int by z_in
+    5. w = [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] by Spine_read(xs = w, 3)
+    6. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] = w by Eq_symm(A = Seq Int, a = w, b = [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)], 4, 5)
+    7. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] in r by eq_subst(6, 2)
+    8. Label(r, nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)) by hypothesis(7)
+    9. Level(r, nth(w, 0), nth(w, 1)) by Level_in(t = r, q = nth(w, 0), lv = nth(w, 1), a = nth(w, 2), b = nth(w, 3), 8)
+    10. nth(w, 1) < nth(w, 0) + 1 && nth(w, 0) < 2*nth(w, 1) by Level_range(t = r, a = nth(w, 0), L = nth(w, 1), 1, 9)
+    11. nth(w, 1) < nth(w, 0) + 1 by and_elim_l(10)
+    12. nth(w, 0) < 2*nth(w, 1) by and_elim_r(10)
+    13. [nth(w, 0) + 2*nth(w, 1), 2*nth(w, 1), nth(w, 2), nth(w, 3)] in Tree_node(l, x, r) by Node_right(l = l, x = x, r = r, q = nth(w, 0), lv = nth(w, 1), g = nth(w, 2), y = nth(w, 3), 8)
+    14. Label(Unshift(Tree_node(l, x, r), 2), nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)) by Unshift_in(t = Tree_node(l, x, r), k = 2, q = nth(w, 0), lv = nth(w, 1), g = nth(w, 2), y = nth(w, 3), 13, 11, 12)
+    15. [nth(w, 0), nth(w, 1), nth(w, 2), nth(w, 3)] in Unshift(Tree_node(l, x, r), 2) by hypothesis(14)
+    16. w in Unshift(Tree_node(l, x, r), 2) by eq_subst(5, 15)
+
+# The unshifted left block is the left child.
+lemma Unshift_left_eq(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: Unshift(Tree_node(l, x, r), 1) = l
+  proof:
+    3. all w in Unshift(Tree_node(l, x, r), 1): w in l by all_intro
+      4. w in Unshift(Tree_node(l, x, r), 1) by intro
+      5. w in l by Unshift_left_in(l = l, x = x, r = r, w = w, 1, 2, 4)
+    end
+    6. all w in l: w in Unshift(Tree_node(l, x, r), 1) by all_intro
+      7. w in l by intro
+      8. w in Unshift(Tree_node(l, x, r), 1) by Unshift_left_out(l = l, x = x, r = r, w = w, 1, 7)
+    end
+    9. Unshift(Tree_node(l, x, r), 1) = l by set_ext(3, 6)
+
+# The unshifted right block is the right child.
+lemma Unshift_right_eq(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: Unshift(Tree_node(l, x, r), 2) = r
+  proof:
+    3. all w in Unshift(Tree_node(l, x, r), 2): w in r by all_intro
+      4. w in Unshift(Tree_node(l, x, r), 2) by intro
+      5. w in r by Unshift_right_in(l = l, x = x, r = r, w = w, 1, 2, 4)
+    end
+    6. all w in r: w in Unshift(Tree_node(l, x, r), 2) by all_intro
+      7. w in r by intro
+      8. w in Unshift(Tree_node(l, x, r), 2) by Unshift_right_out(l = l, x = x, r = r, w = w, 2, 7)
+    end
+    9. Unshift(Tree_node(l, x, r), 2) = r by set_ext(3, 6)
+
+# A node's left slot unshifts to a well-formed tree, because it is the left child.
+lemma Ok_unshift_left(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: Ok(Unshift(Tree_node(l, x, r), 1))
+  proof:
+    3. Unshift(Tree_node(l, x, r), 1) = l by Unshift_left_eq(l = l, x = x, r = r, 1, 2)
+    4. Ok(Unshift(Tree_node(l, x, r), 1)) by eq_subst(3, 1)
+
+# The same one slot across.
+lemma Ok_unshift_right(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: Ok(Unshift(Tree_node(l, x, r), 2))
+  proof:
+    3. Unshift(Tree_node(l, x, r), 2) = r by Unshift_right_eq(l = l, x = x, r = r, 1, 2)
+    4. Ok(Unshift(Tree_node(l, x, r), 2)) by eq_subst(3, 2)
