@@ -1,0 +1,23 @@
+# The tag gap that made `Tree_cases` refutable: `tests/data/tree.ledger`'s `Arity` writes exactly the
+# two tags its constructors write, a leaf's zero and a node's one. The witness of the old encoding was
+# the three-record set `{[1, 1, 5, 0], [2, 2, 0, 0], [3, 2, 0, 0]}`: under the row
+# `!(nth(u, 1) = 0) && nth(u, 2) = 2` it satisfies all nine `Ok` conjuncts and is neither the leaf nor
+# any `Tree_node(l, x, r)`. This step still writes that row, and the two rows refuse it.
+
+def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
+                           (nth(u, 1) = 1 && nth(u, 2) = 2)}
+
+def Arity_of(q, g, n) = [q, g, n] in Arity
+
+lemma The_gap_witness_has_two_kids:
+  prove: Arity_of(1, 5, 2)
+  proof:
+    1. 2 = 2 by eq_refl
+    2. !(5 = 0) by not_intro
+      3. 5 = 0 by suppose
+      4. false by arith(3)
+      end
+    5. !(5 = 0) && 2 = 2 by and_intro(2, 1)
+    6. (5 = 0 && 2 = 0) || (!(5 = 0) && 2 = 2) by or_intro_r(5)
+    7. [1, 5, 2] in Seq Int by z_in
+    8. [1, 5, 2] in Arity by comprehend_in(7, 6)

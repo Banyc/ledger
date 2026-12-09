@@ -91,6 +91,11 @@ fn each_refusal_names_its_reason() {
             "ambiguous_name",
             "Draw is already a name, so it cannot be defined again",
         ),
+        (
+            "tree_tag_gap",
+            "the condition is `5 = 0 && 2 = 0 || 5 = 1 && 2 = 2`, and the step says `5 = 0 && 2 = 0 || \
+             !(5 = 0) && 2 = 2`",
+        ),
         ("def_argument_arity", "def Pair takes 2 arguments, not 1"),
         (
             "def_argument_sort",

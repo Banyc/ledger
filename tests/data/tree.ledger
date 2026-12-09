@@ -55,24 +55,44 @@
 #
 # Proved: the node's address set (`Domain_node`), the three disjointness instances the rank adds
 # (`Root_apart` and `Im_apart`, whose two intervals are `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`), the
-# node's rank (`Tree_rank_c`) and the shift read back down (`Unshift(Tree_node(l, x, r), 1)` is `l`
-# and at `2` is `r`), so `Ok(Unshift(Tree_node(l, x, r), k))` is the child's own `Ok`. `Tree_inj`
-# reads the payload off the root record and the children off the two unshifted sets.
+# node's rank (`Tree_rank_c`), the shift read back down (`Unshift(Tree_node(l, x, r), 1)` is `l` and at
+# `2` is `r`), so `Ok(Unshift(Tree_node(l, x, r), k))` is the child's own `Ok`. `Tree_inj` reads the
+# payload off the root record and the children off the two unshifted sets. `Shift_label` names the
+# child's label a block's record moves, so a tag and a payload law of the child reads on the node.
 #
-# Three laws are not written, and one of them is no law:
-# - `Tree_cases` is false. `Ok`'s arity conjunct reads a tag's arity as `2` for every tag above zero
-#   (`Arity_of(q, g, n)` is `(g = 0 && n = 0) || (!(g = 0) && n = 2)`), while `Tree_node`'s root
-#   record writes tag one; `{[1, 1, 5, 0], [2, 2, 0, 0], [3, 2, 0, 0]}` satisfies all nine conjuncts
-#   and is neither the leaf nor any `Tree_node(l, x, r)`. The law needs the root's tag as a field of
-#   `Tree_node`, or `Arity` to admit one tag and not every non-zero one.
-# - `Tree_induction` stops at `Tree_cases`: `Induction` at `Tiled_rank(n) = all t in Tree:
-#   Tree_rank(t, n) => P(t)` reaches a node's children only through the case, and the case names
-#   none for the tag `Ok` admits.
-# - `Tree_node(l, x, r) in Tree` still needs the node's own nine conjuncts. The sixth is
-#   `Level_between`'s (a level strictly between a level and its double is no level) and the counted
-#   one is `Tree_rank_c`'s; the parent closure, the two-block uniqueness, the range, the payload,
-#   the doubled level and the arity are unwritten. `Tree_cases`' leaf case also stops here, at
-#   `Domain(t) = {1}` along the parent chain.
+# The arity carries the two tags the constructors write, `0` and `1`, and no third: `Arity_tag` reads
+# the two rows back and `Tag_two_refused` refuses the loose row's tag two. `Tag_zero_or_one` reads a
+# well-formed label's tag from `Ok`'s arity conjunct through those rows.
+#
+# Five of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
+# reads it: `Node_ok_root` (the root record), `Node_ok_range` (`Ok`'s fourth), `Node_ok_payload` (its
+# fifth), `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
+# `Node_member_length`. Both label laws read `Node_label_cases` and `Shift_label` alone.
+#
+# Four conjuncts and three laws are unwritten, and each stop names the fact it needs:
+# - `Ok`'s second conjunct, the parent closure. A left-block label at `b + N` has parent `p0 + M`,
+#   where `Ok_closure(l)` gives `b`'s parent `p0` and `Ok_levels(l)` gives `N = 2*M`; a right-block
+#   label at `b + 2*N` has parent `p0 + N`, a member of `Im(r, 2)`. The steps are one `some` chain per
+#   block plus the split at `b = 1`, whose kids are the root's two.
+# - `Ok`'s third conjunct, one label per address and level. Two labels of one block name one child
+#   label, so `Ok_unique` at that child closes it; the blocks against each other compare the intervals
+#   `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`, which is `Block_apart`'s two-coefficient form and not its
+#   one-coefficient statement.
+# - `Ok`'s sixth conjunct, the doubled level. A node label at level `L` has a source level `L/2`, so
+#   `lv2 = 2*lv` reads through `Ok_levels` of the block's own child, in the three-block split at the
+#   parent against the split at the kid. The cross-block cases are the range inequality's — a
+#   right-block kid of a left-block parent would need its source address at twice the level — and not
+#   `Level_between`'s, which reads `Ok(t)` at `t` the node.
+# - `Ok`'s seventh conjunct, the arity. A left block's kid set is `Kids(l, b)` moved by `2*N`, so the
+#   child's count is the node's by `Card_image` at `c = 2*N` once `a in Kids(Tree_node(l, x, r), b + N)`
+#   follows from `a - 2*N in Kids(l, b)`, which is the sixth conjunct read at `a`.
+# - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
+#   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
+#   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
+#   `Level_tiling` reads. Its node case needs `Ok(Tree_node(l, x, r))`, which is the four conjuncts
+#   above.
+# - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
+#   P(t)` reaches a node's children only through the case.
 #
 
 use crate::int::modular::Range;
@@ -130,8 +150,12 @@ def Unshift(t, k) = {u in Seq Int: length(u) = 4 &&
                     nth(u, 0) = q && nth(u, 1) = lv &&
                     nth(u, 2) = g && nth(u, 3) = y)}
 
+# The arity carries the two tags the constructors write and no other: a leaf's tag zero counts no kid
+# and a node's tag one counts two. A row `!(nth(u, 1) = 0) && nth(u, 2) = 2` admits every non-zero tag,
+# which puts a three-record set rooted at tag two into `Tree` and out of both constructors' images, so
+# `Tree_cases` is refutable; `Arity_tag` reads the two rows and `Tag_two_refused` is the refutation.
 def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
-                           (!(nth(u, 1) = 0) && nth(u, 2) = 2)}
+                           (nth(u, 1) = 1 && nth(u, 2) = 2)}
 
 def Arity_of(q, g, n) = [q, g, n] in Arity
 
@@ -298,25 +322,25 @@ lemma Node_right(l, x, r, q, lv, g, y):
     6. [q + 2*lv, 2*lv, g, y] in Seq Int by z_in
     7. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) by comprehend_in(6, 5)
 
-# The arity relation's two rows: a leaf tag's kids count zero, and any other tag's count two.
+# The arity relation's two rows: a leaf tag's kids count zero, and a node tag's count two.
 lemma Arity_zero(q):
   prove: Arity_of(q, 0, 0)
   proof:
     1. 0 = 0 by eq_refl
     2. 0 = 0 && 0 = 0 by and_intro(1, 1)
-    3. (0 = 0 && 0 = 0) || (!(0 = 0) && 0 = 2) by or_intro_l(2)
+    3. (0 = 0 && 0 = 0) || (0 = 1 && 0 = 2) by or_intro_l(2)
     4. [q, 0, 0] in Seq Int by z_in
     5. [q, 0, 0] in Arity by comprehend_in(4, 3)
 
-lemma Arity_two(q, g):
-  given 1: !(g = 0)
-  prove: Arity_of(q, g, 2)
+lemma Arity_one(q):
+  prove: Arity_of(q, 1, 2)
   proof:
+    1. 1 = 1 by eq_refl
     2. 2 = 2 by eq_refl
-    3. !(g = 0) && 2 = 2 by and_intro(1, 2)
-    4. (g = 0 && 2 = 0) || (!(g = 0) && 2 = 2) by or_intro_r(3)
-    5. [q, g, 2] in Seq Int by z_in
-    6. [q, g, 2] in Arity by comprehend_in(5, 4)
+    3. 1 = 1 && 2 = 2 by and_intro(1, 2)
+    4. (1 = 0 && 2 = 0) || (1 = 1 && 2 = 2) by or_intro_r(3)
+    5. [q, 1, 2] in Seq Int by z_in
+    6. [q, 1, 2] in Arity by comprehend_in(5, 4)
 
 lemma Arity_leaf(q, g):
   given 1: g = 0
@@ -324,9 +348,36 @@ lemma Arity_leaf(q, g):
   proof:
     2. 0 = 0 by eq_refl
     3. g = 0 && 0 = 0 by and_intro(1, 2)
-    4. (g = 0 && 0 = 0) || (!(g = 0) && 0 = 2) by or_intro_l(3)
+    4. (g = 0 && 0 = 0) || (g = 1 && 0 = 2) by or_intro_l(3)
     5. [q, g, 0] in Seq Int by z_in
     6. [q, g, 0] in Arity by comprehend_in(5, 4)
+
+# The two rows read back: an arity row is a leaf's or a node's, so a member's tag is zero or one.
+lemma Arity_tag(q, g, n):
+  given 1: Arity_of(q, g, n)
+  prove: (g = 0 && n = 0) || (g = 1 && n = 2)
+  proof:
+    2. [q, g, n] in Seq Int && ((g = 0 && n = 0) || (g = 1 && n = 2)) by comprehend_out(1)
+    3. (g = 0 && n = 0) || (g = 1 && n = 2) by and_elim_r(2)
+
+# The tag gap's witness: the row the old encoding wrote, `!(g = 0) && n = 2`, is no longer a row, so a
+# root at tag two has no arity. Reverting the rows to `!(nth(u, 1) = 0)` refutes this law.
+lemma Tag_two_refused:
+  prove: !(Arity_of(1, 2, 2))
+  proof:
+    1. !(Arity_of(1, 2, 2)) by not_intro
+      2. Arity_of(1, 2, 2) by suppose
+      3. (2 = 0 && 2 = 0) || (2 = 1 && 2 = 2) by Arity_tag(q = 1, g = 2, n = 2, 2)
+      4. false by or_elim(3)
+        5. 2 = 0 && 2 = 0 by suppose(3)
+        6. 2 = 0 by and_elim_l(5)
+        7. false by arith(6)
+        end
+        8. 2 = 1 && 2 = 2 by suppose(3)
+        9. 2 = 1 by and_elim_l(8)
+        10. false by arith(9)
+        end
+      end
 
 # A leaf has no kid: the address set holds the root, and both kid addresses are the root's own.
 lemma Leaf_kids(q, p):
@@ -1964,6 +2015,131 @@ lemma Ok_levels(t):
     3. P7 by and_elim_l(2)
     4. P6 by and_elim_l(3)
     5. F by and_elim_r(4)
+
+# `Ok`'s fifth conjunct: a leaf tag carries no payload.
+lemma Ok_payload(t):
+  given 1: Ok(t)
+  prove: all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+           Label(t, q, lv, g, y) && g = 0 => y = 0
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    let P6 = A && B && C && D && E && F
+    let P5 = A && B && C && D && E
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. P6 by and_elim_l(3)
+    5. P5 by and_elim_l(4)
+    6. E by and_elim_r(5)
+
+# `Ok`'s seventh conjunct: a label's tag names its kid count.
+lemma Ok_arity(t):
+  given 1: Ok(t)
+  prove: all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+           Label(t, q, lv, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    let P7 = A && B && C && D && E && F && G
+    2. P8 by and_elim_l(1)
+    3. P7 by and_elim_l(2)
+    4. G by and_elim_r(3)
+
+# `Ok`'s eighth conjunct: the address set is finite.
+lemma Ok_finite(t):
+  given 1: Ok(t)
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+  proof:
+    let A = 1 in Domain(t) && Level(t, 1, 1)
+    let B = all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1
+    let C = all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+              Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z
+    let D = all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv
+    let E = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) && g = 0 => y = 0
+    let F = all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+    let G = all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+              Label(t, q, lv, g, y) =>
+                some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+    let H = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+    let I = all u in t: length(u) = 4
+    let P8 = A && B && C && D && E && F && G && H
+    2. P8 by and_elim_l(1)
+    3. H by and_elim_r(2)
+
+# A member's tag is zero or one: the arity relation carries the two rows the constructors write, and
+# `Ok` gives every label a row. This is the law the loose row `!(g = 0) && n = 2` could not state.
+lemma Tag_zero_or_one(t, q, lv, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, q, lv, g, y)
+  prove: g = 0 || g = 1
+  proof:
+    3. q in Domain(t) by Domain_in(t = t, q = q, lv = lv, g = g, y = y, 2)
+    4. all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+         Label(t, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by Ok_arity(t = t, 1)
+    5. all lv in Z: all g in Z: all y in Z:
+         Label(t, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(4, 3) [q]
+    6. lv in Z by z_in
+    7. all g in Z: all y in Z:
+         Label(t, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(5, 6) [lv]
+    8. g in Z by z_in
+    9. all y in Z:
+         Label(t, q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(7, 8) [g]
+    10. y in Z by z_in
+    11. Label(t, q, lv, g, y) =>
+          some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(9, 10) [y]
+    12. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by modus_ponens(2, 11)
+    13. g = 0 || g = 1 by some_elim(12)
+      14. n in Z && (Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)) by witness(12)
+      15. Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by and_elim_r(14)
+      16. Arity_of(q, g, n) by and_elim_l(15)
+      17. (g = 0 && n = 0) || (g = 1 && n = 2) by Arity_tag(q = q, g = g, n = n, 16)
+      18. g = 0 || g = 1 by or_elim(17)
+        19. g = 0 && n = 0 by suppose(17)
+        20. g = 0 by and_elim_l(19)
+        21. g = 0 || g = 1 by or_intro_l(20)
+        end
+        22. g = 1 && n = 2 by suppose(17)
+        23. g = 1 by and_elim_l(22)
+        24. g = 0 || g = 1 by or_intro_r(23)
+        end
+      end
 
 # Every address of a well-formed tree is positive: the range conjunct traps it between a level and
 # its double, and the level is at most the address, so the address is its own lower bound.
@@ -4098,3 +4274,259 @@ lemma Tree_inj(l, x, r, l2, x2, r2):
     18. x = x2 by Node_payload(l = l, x = x, r = r, l2 = l2, x2 = x2, r2 = r2, 5)
     19. l = l2 && x = x2 by and_intro(11, 18)
     20. (l = l2 && x = x2) && r = r2 by and_intro(19, 17)
+
+# --- the node's nine `Ok` conjuncts: the membership `Tree_node(l, x, r) in Tree` reads ---
+
+# A member of a node's code set is a four-field record, and a record of `Seq Int`.
+lemma Node_member_length(l, x, r, u):
+  given 1: u in Tree_node(l, x, r)
+  prove: length(u) = 4
+  proof:
+    2. u in Seq Int && (length(u) = 4 && ((nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = x) ||
+         u in Shift(l, 1) || u in Shift(r, 2))) by comprehend_out(1)
+    3. length(u) = 4 && ((nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = x) ||
+         u in Shift(l, 1) || u in Shift(r, 2)) by and_elim_r(2)
+    4. length(u) = 4 by and_elim_l(3)
+
+lemma Node_member_in(l, x, r, u):
+  given 1: u in Tree_node(l, x, r)
+  prove: u in Seq Int
+  proof:
+    2. u in Seq Int && (length(u) = 4 && ((nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = x) ||
+         u in Shift(l, 1) || u in Shift(r, 2))) by comprehend_out(1)
+    3. u in Seq Int by and_elim_l(2)
+
+# The node's code set is a set of four-field records, so it is a member of `power_set`.
+lemma Node_in_power(l, x, r):
+  prove: Tree_node(l, x, r) in power_set(Seq Int)
+  proof:
+    1. all u in Tree_node(l, x, r): u in Seq Int by all_intro
+      2. u in Tree_node(l, x, r) by intro
+      3. u in Seq Int by Node_member_in(l = l, x = x, r = r, u = u, 2)
+    end
+    4. all u in Tree_node(l, x, r): length(u) = 4 by all_intro
+      5. u in Tree_node(l, x, r) by intro
+      6. length(u) = 4 by Node_member_length(l = l, x = x, r = r, u = u, 5)
+    end
+    7. Tree_node(l, x, r) in power_set(Seq Int) by power_set_in(1)
+
+# `Ok`'s first conjunct at the node: the root record is present at address one and level one.
+lemma Node_ok_root(l, x, r):
+  prove: 1 in Domain(Tree_node(l, x, r)) && Level(Tree_node(l, x, r), 1, 1)
+  proof:
+    1. [1, 1, 1, x] in Tree_node(l, x, r) by Node_root(l = l, x = x, r = r)
+    2. Label(Tree_node(l, x, r), 1, 1, 1, x) by hypothesis(1)
+    3. 1 in Domain(Tree_node(l, x, r)) by Domain_in(t = Tree_node(l, x, r), q = 1, lv = 1, g = 1, y = x, 2)
+    4. Level(Tree_node(l, x, r), 1, 1) by Level_in(t = Tree_node(l, x, r), q = 1, lv = 1, a = 1, b = x, 2)
+    5. 1 in Domain(Tree_node(l, x, r)) && Level(Tree_node(l, x, r), 1, 1) by and_intro(3, 4)
+
+# `Ok`'s fifth conjunct at one of the node's labels: a shift carries the child's tag and payload, so a
+# leaf tag in either block is the child's leaf tag, and the node's root record writes tag one.
+lemma Node_payload_at(l, x, r, q, lv, g, y):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), q, lv, g, y)
+  given 4: g = 0
+  prove: y = 0
+  proof:
+    5. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) || [q, lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = g, d = y, 3)
+    6. y = 0 by or_elim(5)
+      7. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) by suppose(5)
+      8. y = 0 by or_elim(7)
+        9. q = 1 && lv = 1 && g = 1 && y = x by suppose(7)
+        10. (q = 1 && lv = 1) && g = 1 by and_elim_l(9)
+        11. g = 1 by and_elim_r(10)
+        12. 1 = 0 by ring(11, 4)
+        13. false by arith(12)
+        14. y = 0 by ex_falso(13)
+        end
+        15. [q, lv, g, y] in Shift(l, 1) by suppose(7)
+        16. Label(Shift(l, 1), q, lv, g, y) by hypothesis(15)
+        17. some b in Z: some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by Shift_label(t = l, k = 1, a = q, L2 = lv, c = g, d = y, 16)
+        18. y = 0 by some_elim(17)
+          19. b in Z && (some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N) by witness(17)
+          20. some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by and_elim_r(19)
+          21. y = 0 by some_elim(20)
+            22. N in Z && (Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N) by witness(20)
+            23. Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by and_elim_r(22)
+            24. Label(l, b, N, g, y) && q = b + 1*N by and_elim_l(23)
+            25. Label(l, b, N, g, y) by and_elim_l(24)
+            26. b in Domain(l) by Domain_in(t = l, q = b, lv = N, g = g, y = y, 25)
+            27. all q in Domain(l): all lv in Z: all g in Z: all y in Z:
+                  Label(l, q, lv, g, y) && g = 0 => y = 0 by Ok_payload(t = l, 1)
+            28. all lv in Z: all g in Z: all y in Z: Label(l, b, lv, g, y) && g = 0 => y = 0 by all_elim(27, 26) [b]
+            29. N in Z by and_elim_l(22)
+            30. all g in Z: all y in Z: Label(l, b, N, g, y) && g = 0 => y = 0 by all_elim(28, 29) [N]
+            31. g in Z by z_in
+            32. all y in Z: Label(l, b, N, g, y) && g = 0 => y = 0 by all_elim(30, 31) [g]
+            33. y in Z by z_in
+            34. Label(l, b, N, g, y) && g = 0 => y = 0 by all_elim(32, 33) [y]
+            35. Label(l, b, N, g, y) && g = 0 by and_intro(25, 4)
+            36. y = 0 by modus_ponens(35, 34)
+            end
+          end
+        end
+      end
+      37. [q, lv, g, y] in Shift(r, 2) by suppose(5)
+      38. Label(Shift(r, 2), q, lv, g, y) by hypothesis(37)
+      39. some b in Z: some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by Shift_label(t = r, k = 2, a = q, L2 = lv, c = g, d = y, 38)
+      40. y = 0 by some_elim(39)
+        41. b in Z && (some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N) by witness(39)
+        42. some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by and_elim_r(41)
+        43. y = 0 by some_elim(42)
+          44. N in Z && (Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N) by witness(42)
+          45. Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by and_elim_r(44)
+          46. Label(r, b, N, g, y) && q = b + 2*N by and_elim_l(45)
+          47. Label(r, b, N, g, y) by and_elim_l(46)
+          48. b in Domain(r) by Domain_in(t = r, q = b, lv = N, g = g, y = y, 47)
+          49. all q in Domain(r): all lv in Z: all g in Z: all y in Z:
+                Label(r, q, lv, g, y) && g = 0 => y = 0 by Ok_payload(t = r, 2)
+          50. all lv in Z: all g in Z: all y in Z: Label(r, b, lv, g, y) && g = 0 => y = 0 by all_elim(49, 48) [b]
+          51. N in Z by and_elim_l(44)
+          52. all g in Z: all y in Z: Label(r, b, N, g, y) && g = 0 => y = 0 by all_elim(50, 51) [N]
+          53. g in Z by z_in
+          54. all y in Z: Label(r, b, N, g, y) && g = 0 => y = 0 by all_elim(52, 53) [g]
+          55. y in Z by z_in
+          56. Label(r, b, N, g, y) && g = 0 => y = 0 by all_elim(54, 55) [y]
+          57. Label(r, b, N, g, y) && g = 0 by and_intro(47, 4)
+          58. y = 0 by modus_ponens(57, 56)
+          end
+        end
+      end
+
+lemma Node_ok_payload(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all q in Domain(Tree_node(l, x, r)): all lv in Z: all g in Z: all y in Z:
+           Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0
+  proof:
+    3. all q in Domain(Tree_node(l, x, r)): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0 by all_intro
+      4. q in Domain(Tree_node(l, x, r)) by intro
+      5. all lv in Z: all g in Z: all y in Z: Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0 by all_intro
+        6. lv in Z by intro
+        7. all g in Z: all y in Z: Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0 by all_intro
+          8. g in Z by intro
+          9. all y in Z: Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0 by all_intro
+            10. y in Z by intro
+            11. Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 => y = 0 by imply_intro
+              12. Label(Tree_node(l, x, r), q, lv, g, y) && g = 0 by suppose
+              13. Label(Tree_node(l, x, r), q, lv, g, y) by and_elim_l(12)
+              14. g = 0 by and_elim_r(12)
+              15. y = 0 by Node_payload_at(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 1, 2, 13, 14)
+              end
+            end
+          end
+        end
+      end
+
+# `Ok`'s fourth conjunct at one of the node's labels: a shifted label's address and level are its
+# child's moved by the level, and the child's own range bounds both ends.
+lemma Node_range_at(l, x, r, q, lv, g, y):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), q, lv, g, y)
+  prove: lv < q + 1 && q < 2*lv
+  proof:
+    4. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) || [q, lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = q, L = lv, c = g, d = y, 3)
+    5. lv < q + 1 && q < 2*lv by or_elim(4)
+      6. (q = 1 && lv = 1 && g = 1 && y = x) || [q, lv, g, y] in Shift(l, 1) by suppose(4)
+      7. lv < q + 1 && q < 2*lv by or_elim(6)
+        8. q = 1 && lv = 1 && g = 1 && y = x by suppose(6)
+        9. (q = 1 && lv = 1) && g = 1 by and_elim_l(8)
+        10. q = 1 && lv = 1 by and_elim_l(9)
+        11. q = 1 by and_elim_l(10)
+        12. lv = 1 by and_elim_r(10)
+        13. lv < q + 1 by ring(11, 12)
+        14. q < 2*lv by ring(11, 12)
+        15. lv < q + 1 && q < 2*lv by and_intro(13, 14)
+        end
+        16. [q, lv, g, y] in Shift(l, 1) by suppose(6)
+        17. Label(Shift(l, 1), q, lv, g, y) by hypothesis(16)
+        18. some b in Z: some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by Shift_label(t = l, k = 1, a = q, L2 = lv, c = g, d = y, 17)
+        19. lv < q + 1 && q < 2*lv by some_elim(18)
+          20. b in Z && (some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N) by witness(18)
+          21. some N in Z: Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by and_elim_r(20)
+          22. lv < q + 1 && q < 2*lv by some_elim(21)
+            23. N in Z && (Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N) by witness(21)
+            24. Label(l, b, N, g, y) && q = b + 1*N && lv = 2*N by and_elim_r(23)
+            25. Label(l, b, N, g, y) && q = b + 1*N by and_elim_l(24)
+            26. lv = 2*N by and_elim_r(24)
+            27. q = b + 1*N by and_elim_r(25)
+            28. Label(l, b, N, g, y) by and_elim_l(25)
+            29. Level(l, b, N) by Level_in(t = l, q = b, lv = N, a = g, b = y, 28)
+            30. N < b + 1 && b < 2*N by Level_range(t = l, a = b, L = N, 1, 29)
+            31. N < b + 1 by and_elim_l(30)
+            32. b < 2*N by and_elim_r(30)
+            33. 0 < N by Level_two_pos(t = l, a = b, L = N, 1, 29)
+            34. lv < q + 1 by ring(26, 27, 31)
+            35. q < 2*lv by ring(26, 27, 32, 33)
+            36. lv < q + 1 && q < 2*lv by and_intro(34, 35)
+            end
+          end
+        end
+      end
+      37. [q, lv, g, y] in Shift(r, 2) by suppose(4)
+      38. Label(Shift(r, 2), q, lv, g, y) by hypothesis(37)
+      39. some b in Z: some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by Shift_label(t = r, k = 2, a = q, L2 = lv, c = g, d = y, 38)
+      40. lv < q + 1 && q < 2*lv by some_elim(39)
+        41. b in Z && (some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N) by witness(39)
+        42. some N in Z: Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by and_elim_r(41)
+        43. lv < q + 1 && q < 2*lv by some_elim(42)
+          44. N in Z && (Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N) by witness(42)
+          45. Label(r, b, N, g, y) && q = b + 2*N && lv = 2*N by and_elim_r(44)
+          46. Label(r, b, N, g, y) && q = b + 2*N by and_elim_l(45)
+          47. lv = 2*N by and_elim_r(45)
+          48. q = b + 2*N by and_elim_r(46)
+          49. Label(r, b, N, g, y) by and_elim_l(46)
+          50. Level(r, b, N) by Level_in(t = r, q = b, lv = N, a = g, b = y, 49)
+          51. N < b + 1 && b < 2*N by Level_range(t = r, a = b, L = N, 2, 50)
+          52. b < 2*N by and_elim_r(51)
+          53. 0 < b by Level_pos(t = r, a = b, L = N, 2, 50)
+          54. lv < q + 1 by ring(47, 48, 53)
+          55. q < 2*lv by ring(47, 48, 52)
+          56. lv < q + 1 && q < 2*lv by and_intro(54, 55)
+          end
+        end
+      end
+
+lemma Node_ok_range(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all q in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), q, lv) =>
+           lv < q + 1 && q < 2*lv
+  proof:
+    3. all q in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), q, lv) =>
+         lv < q + 1 && q < 2*lv by all_intro
+      4. q in Domain(Tree_node(l, x, r)) by intro
+      5. all lv in Z: Level(Tree_node(l, x, r), q, lv) => lv < q + 1 && q < 2*lv by all_intro
+        6. lv in Z by intro
+        7. Level(Tree_node(l, x, r), q, lv) => lv < q + 1 && q < 2*lv by imply_intro
+          8. Level(Tree_node(l, x, r), q, lv) by suppose
+          9. some g in Z: some y in Z: Label(Tree_node(l, x, r), q, lv, g, y) by hypothesis(8)
+          10. lv < q + 1 && q < 2*lv by some_elim(9)
+            11. g in Z && (some y in Z: Label(Tree_node(l, x, r), q, lv, g, y)) by witness(9)
+            12. some y in Z: Label(Tree_node(l, x, r), q, lv, g, y) by and_elim_r(11)
+            13. lv < q + 1 && q < 2*lv by some_elim(12)
+              14. y in Z && Label(Tree_node(l, x, r), q, lv, g, y) by witness(12)
+              15. Label(Tree_node(l, x, r), q, lv, g, y) by and_elim_r(14)
+              16. lv < q + 1 && q < 2*lv by Node_range_at(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 1, 2, 15)
+              end
+            end
+          end
+        end
+      end
+
+# `Ok`'s eighth conjunct at the node: the three blocks' union is counted at the two children's ranks,
+# which is the node's own rank.
+lemma Node_ok_finite(l, x, r, m1 : Int, m2 : Int):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Tree_rank(l, m1)
+  given 4: Tree_rank(r, m2)
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(Tree_node(l, x, r)), xs, n)
+  proof:
+    5. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by Tree_rank_c(l = l, x = x, r = r, m1 = m1, m2 = m2, 1, 2, 3, 4)
+    6. some xs in Seq Int: Card_of(Domain(Tree_node(l, x, r)), xs, 1 + m1 + m2) by hypothesis(5)
+    7. 1 + m1 + m2 in Z by z_in
+    8. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_node(l, x, r)), xs, n) by some_intro(7, 6) [1 + m1 + m2]
