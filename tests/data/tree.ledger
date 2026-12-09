@@ -135,6 +135,7 @@ use crate::int::valuation::Pow_zero_at;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::seq::Nth_zero_guarded;
 use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
 use crate::int::modular::Range_split;
 use crate::int::modular::Range_add_right;
 use crate::int::order::Nonneg_one_lt;
@@ -148,6 +149,7 @@ use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
 use crate::set::cardinality::Card_image;
+use crate::set::cardinality::Card_of_unique_at;
 
 def Label(t, q, lv, g, y) = [q, lv, g, y] in t
 
@@ -788,48 +790,6 @@ lemma Leaf_rank:
     1. Card_of(Domain(Tree_leaf), [1], 1) by Leaf_card_of()
     2. [1] in Seq Int by z_in
     3. Tree_rank(Tree_leaf, 1) by some_intro(2, 1) [[1]]
-
-# A length is non-negative only at a sort a formula names: `seq_induction` concludes
-# `all xs in Seq T` over the sort's own constant, so the library's `Length_nonneg_set` is
-# `Seq (Set Int)`'s reading of the law and `Seq Int` carries its own. Every address block's count
-# reads it, which is why the block's sum carries the two premises as givens.
-lemma Length_nonneg_int(ws : Seq Int):
-  prove: 0 < length(ws) || 0 = length(ws)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
-    4. 0 < 1 by arith
-    5. 0 < 1 || 0 = 1 by or_intro_l(4)
-    6. 1 in Z by z_in
-    7. 1 in Nonneg by comprehend_in(6, 5)
-    8. all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-      9. a in Z by intro
-      10. all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-        11. xs in Seq Int by intro
-        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
-          13. 0 < length(xs) || 0 = length(xs) by suppose
-          14. length(xs) in Z by z_in
-          15. length(xs) in Nonneg by or_elim(13)
-            16. 0 < length(xs) by suppose(13)
-            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
-            18. length(xs) in Nonneg by comprehend_in(14, 17)
-            end
-            19. 0 = length(xs) by suppose(13)
-            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
-            21. length(xs) in Nonneg by comprehend_in(14, 20)
-            end
-          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
-          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
-          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
-          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
-          end
-        end
-      end
-    26. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
-    28. ws in Seq Int by z_in
-    29. 0 < length(ws) || 0 = length(ws) by all_elim(27, 28) [ws]
 
 # A node's rank is its own address plus its two kids' counts: the two address blocks union to one
 # counted set, so `Card_append_at` reads at the `Int` element sort, where a block of `Set Int` is the
@@ -3819,6 +3779,26 @@ lemma Tree_rank_c(l, x, r, m1 : Int, m2 : Int):
     23. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
     24. Card(Seq Int, Domain(Tree_node(l, x, r)), (1 + m1) + m2) by eq_subst(23, 22)
     25. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by hypothesis(24)
+
+# A rank is one number: the count reads `Card_of_unique_at` at `Domain(t)`, so two ranks of one tree
+# name one integer. Without it an exact-rank cut cannot be stated, which is the stop `Tree_induction`
+# records behind `Tree_cases`.
+lemma Tree_rank_unique(t, n : Int, m : Int):
+  given 1: Tree_rank(t, n)
+  given 2: Tree_rank(t, m)
+  prove: n = m
+  proof:
+    3. some xs in Seq Int: Card_of(Domain(t), xs, n) by hypothesis(1)
+    4. n = m by some_elim(3)
+      5. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(3)
+      6. Card_of(Domain(t), xs, n) by and_elim_r(5)
+      7. some ys in Seq Int: Card_of(Domain(t), ys, m) by hypothesis(2)
+      8. n = m by some_elim(7)
+        9. ys in Seq Int && Card_of(Domain(t), ys, m) by witness(7)
+        10. Card_of(Domain(t), ys, m) by and_elim_r(9)
+        11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
+        end
+      end
 
 # --- the shift read back down: `Unshift(Tree_node(l, x, r), 1)` is `l` and at `2` is `r` ---
 
