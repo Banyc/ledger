@@ -208,6 +208,48 @@ lemma Length_in_Nonneg(ws : Seq (Set Int)):
     4. length(ws) in Z by z_in
     5. length(ws) in Nonneg by comprehend_in(4, 3)
 
+
+# The same law at the `Int` element sort: `seq_induction` concludes over the sort's own constant, so
+# `Length_nonneg_set` is `Seq (Set Int)`'s reading of the law and this is `Seq Int`'s. An address
+# block's count reads it, so the two readings are one law and not two: the parameterized form is the
+# one a caller instantiates, and the induction is written once here.
+lemma Length_nonneg_int(ws : Seq Int):
+  prove: 0 < length(ws) || 0 = length(ws)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 < 0 || 0 = 0 by or_intro_r(1)
+    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
+    4. 0 < 1 by arith
+    5. 0 < 1 || 0 = 1 by or_intro_l(4)
+    6. 1 in Z by z_in
+    7. 1 in Nonneg by comprehend_in(6, 5)
+    8. all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+      9. a in Z by intro
+      10. all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
+        11. xs in Seq Int by intro
+        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
+          13. 0 < length(xs) || 0 = length(xs) by suppose
+          14. length(xs) in Z by z_in
+          15. length(xs) in Nonneg by or_elim(13)
+            16. 0 < length(xs) by suppose(13)
+            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
+            18. length(xs) in Nonneg by comprehend_in(14, 17)
+            end
+            19. 0 = length(xs) by suppose(13)
+            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
+            21. length(xs) in Nonneg by comprehend_in(14, 20)
+            end
+          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
+          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
+          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
+          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
+          end
+        end
+      end
+    26. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
+    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
+    28. ws in Seq Int by z_in
+    29. 0 < length(ws) || 0 = length(ws) by all_elim(27, 28) [ws]
 lemma Range_cons_zero(xx : Set Int, ws : Seq (Set Int)):
   prove: 0 in Range(length(cons(xx, ws)))
   proof:
