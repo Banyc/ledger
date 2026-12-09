@@ -69,11 +69,12 @@
 # fifth), `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
 # `Node_member_length`. Both label laws read `Node_label_cases` and `Shift_label` alone.
 #
-# Four conjuncts and three laws are unwritten, and each stop names the fact it needs:
-# - `Ok`'s second conjunct, the parent closure. A left-block label at `b + N` has parent `p0 + M`,
-#   where `Ok_closure(l)` gives `b`'s parent `p0` and `Ok_levels(l)` gives `N = 2*M`; a right-block
-#   label at `b + 2*N` has parent `p0 + N`, a member of `Im(r, 2)`. The steps are one `some` chain per
-#   block plus the split at `b = 1`, whose kids are the root's two.
+# `Ok`'s second conjunct is the sixth: `Node_ok_closure` reads an address above the root as the root's
+# own kid or a block's moved parent, and `Block_parent` moves the source parent by `k*lv`: `Ok_closure`
+# names the parent, `Doubled_level` reads its level as the source level's half, and `Root_kid` is the
+# one source address with no parent in the source, the block's own root.
+#
+# Three conjuncts and three laws are unwritten, and each stop names the fact it needs:
 # - `Ok`'s third conjunct, one label per address and level. Two labels of one block name one child
 #   label, so `Ok_unique` at that child closes it; the blocks against each other compare the intervals
 #   `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`, which is `Block_apart`'s two-coefficient form and not its
@@ -4530,3 +4531,237 @@ lemma Node_ok_finite(l, x, r, m1 : Int, m2 : Int):
     6. some xs in Seq Int: Card_of(Domain(Tree_node(l, x, r)), xs, 1 + m1 + m2) by hypothesis(5)
     7. 1 + m1 + m2 in Z by z_in
     8. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_node(l, x, r)), xs, n) by some_intro(7, 6) [1 + m1 + m2]
+lemma Doubled_level(t, b, N, p, M):
+  given 1: Ok(t)
+  given 2: Level(t, p, M)
+  given 3: Level(t, b, N)
+  given 4: b = 2*p || b = 2*p + 1
+  prove: N = 2*M
+  proof:
+    5. p in Domain(t) by Domain_of_level(t = t, a = p, L = M, 2)
+    6. b in Domain(t) by Domain_of_level(t = t, a = b, L = N, 3)
+    7. all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+         all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Ok_levels(t = t, 1)
+    8. all lv in Z: Level(t, p, lv) =>
+         all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(7, 5) [p]
+    9. M in Z by z_in
+    10. Level(t, p, M) =>
+          all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+            (q = 2*p || q = 2*p + 1) => lv2 = 2*M by all_elim(8, 9) [M]
+    11. all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+          (q = 2*p || q = 2*p + 1) => lv2 = 2*M by modus_ponens(2, 10)
+    12. all lv2 in Z: Level(t, b, lv2) => (b = 2*p || b = 2*p + 1) => lv2 = 2*M by all_elim(11, 6) [b]
+    13. N in Z by z_in
+    14. Level(t, b, N) => (b = 2*p || b = 2*p + 1) => N = 2*M by all_elim(12, 13) [N]
+    15. (b = 2*p || b = 2*p + 1) => N = 2*M by modus_ponens(3, 14)
+    16. N = 2*M by modus_ponens(4, 15)
+
+# The source root's moved address: no block of the source holds a parent of it, so the node's root is
+# the parent, `2*1` at slot one and `2*1 + 1` at slot two.
+lemma Root_kid(k, N, a):
+  given 1: a = 1 + k*N
+  given 2: N = 1
+  given 3: k = 1 || k = 2
+  prove: a = 2*1 || a = 2*1 + 1
+  proof:
+    4. a = 2*1 || a = 2*1 + 1 by or_elim(3)
+      5. k = 1 by suppose(3)
+      6. a = 1 + 1*N by eq_subst(5, 1)
+      7. a = 2*1 by ring(6, 2)
+      8. a = 2*1 || a = 2*1 + 1 by or_intro_l(7)
+      end
+      9. k = 2 by suppose(3)
+      10. a = 1 + 2*N by eq_subst(9, 1)
+      11. a = 2*1 + 1 by ring(10, 2)
+      12. a = 2*1 || a = 2*1 + 1 by or_intro_r(11)
+      end
+
+# `Root_kid`'s slot premise at the second slot: a caller writes one citation for the disjunction.
+lemma Two_is_a_slot:
+  prove: 2 = 1 || 2 = 2
+  proof:
+    1. 2 = 2 by ring
+    2. 2 = 1 || 2 = 2 by or_intro_r(1)
+
+# A block's address above the root has a parent: the source label's parent is `Ok_closure`'s and the
+# source level doubles by `Doubled_level`, so the moved address `q = b + k*N` is `2*(p + k*M) + i`.
+# The one address with no parent in the source is its root, whose parent the node's root is; `k` names
+# the slot, so `q = 1 + k` reads as `2*1` at `k = 1` and `2*1 + 1` at `k = 2`.
+lemma Block_parent(t, k, a):
+  given 1: Ok(t)
+  given 2: 0 < k
+  given 3: k = 1 || k = 2
+  given 4: 1 < a
+  given 5: a in Im(t, k)
+  prove: (a = 2*1 || a = 2*1 + 1) ||
+         (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1))
+  proof:
+    6. some q in Z: some lv in Z: Level(t, q, lv) && a = q + k*lv by Im_read(t = t, k = k, b = a, 5)
+    7. (a = 2*1 || a = 2*1 + 1) ||
+         (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by some_elim(6)
+      8. q in Z && (some lv in Z: Level(t, q, lv) && a = q + k*lv) by witness(6)
+      9. q in Z by and_elim_l(8)
+      10. some lv in Z: Level(t, q, lv) && a = q + k*lv by and_elim_r(8)
+      11. (a = 2*1 || a = 2*1 + 1) ||
+            (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by some_elim(10)
+        12. N in Z && (Level(t, q, N) && a = q + k*N) by witness(10)
+        13. N in Z by and_elim_l(12)
+        14. Level(t, q, N) && a = q + k*N by and_elim_r(12)
+        15. Level(t, q, N) by and_elim_l(14)
+        16. a = q + k*N by and_elim_r(14)
+        17. q in Domain(t) by Domain_of_level(t = t, a = q, L = N, 15)
+        18. (q < 1 || 1 < q) || q = 1 by Lt_trichotomy(a = q, b = 1)
+        19. (a = 2*1 || a = 2*1 + 1) ||
+             (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by or_elim(18)
+          20. q < 1 || 1 < q by suppose(18)
+          21. (a = 2*1 || a = 2*1 + 1) ||
+               (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by or_elim(20)
+            22. q < 1 by suppose(20)
+            23. !(q < 1) by Level_address(t = t, q = q, 1, 17)
+            24. false by not_elim(22, 23)
+            25. (a = 2*1 || a = 2*1 + 1) ||
+                 (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by ex_falso(24)
+            end
+            26. 1 < q by suppose(20)
+            27. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+            28. 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by all_elim(27, 17) [q]
+            29. some p in Domain(t): q = 2*p || q = 2*p + 1 by modus_ponens(26, 28)
+            30. (a = 2*1 || a = 2*1 + 1) ||
+                 (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by some_elim(29)
+              31. p in Domain(t) && (q = 2*p || q = 2*p + 1) by witness(29)
+              32. p in Domain(t) by and_elim_l(31)
+              33. q = 2*p || q = 2*p + 1 by and_elim_r(31)
+              34. p in Z && (some lv in Z: Level(t, p, lv)) by comprehend_out(32)
+              35. p in Z by and_elim_l(34)
+              36. some lv in Z: Level(t, p, lv) by and_elim_r(34)
+              37. (a = 2*1 || a = 2*1 + 1) ||
+                   (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by some_elim(36)
+                38. M in Z && Level(t, p, M) by witness(36)
+                39. M in Z by and_elim_l(38)
+                40. Level(t, p, M) by and_elim_r(38)
+                41. N = 2*M by Doubled_level(t = t, b = q, N = N, p = p, M = M, 1, 40, 15, 33)
+                42. a = q + k*(2*M) by eq_subst(41, 16)
+                43. a = 2*(p + k*M) || a = 2*(p + k*M) + 1 by or_elim(33)
+                  44. q = 2*p by suppose(33)
+                  45. a = 2*(p + k*M) by ring(42, 44)
+                  46. a = 2*(p + k*M) || a = 2*(p + k*M) + 1 by or_intro_l(45)
+                  end
+                  47. q = 2*p + 1 by suppose(33)
+                  48. a = 2*(p + k*M) + 1 by ring(42, 47)
+                  49. a = 2*(p + k*M) || a = 2*(p + k*M) + 1 by or_intro_r(48)
+                  end
+                50. Level(t, p, M) && (a = 2*(p + k*M) || a = 2*(p + k*M) + 1) by and_intro(40, 43)
+                51. some M in Z: Level(t, p, M) && (a = 2*(p + k*M) || a = 2*(p + k*M) + 1) by some_intro(39, 50) [M]
+                52. some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1) by some_intro(35, 51) [p]
+                53. (a = 2*1 || a = 2*1 + 1) ||
+                     (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by or_intro_r(52)
+              end
+            end
+          end
+        end
+          54. q = 1 by suppose(18)
+          55. a = 1 + k*N by eq_subst(54, 16)
+          56. Level(t, 1, N) by eq_subst(54, 15)
+          57. N = 1 by Level_root(t = t, lv = N, 1, 56)
+          58. a = 2*1 || a = 2*1 + 1 by Root_kid(k = k, N = N, a = a, 55, 57, 3)
+          59. (a = 2*1 || a = 2*1 + 1) ||
+                (some b in Z: some M in Z: Level(t, b, M) && (a = 2*(b + k*M) || a = 2*(b + k*M) + 1)) by or_intro_l(58)
+          end
+        end
+# `Ok`'s second conjunct at the node: an address above the root is the root's own kid or a block's
+# moved parent, and the block's parent is `Block_parent`'s.
+      end
+# `Ok`'s second conjunct at the node: an address above the root is the root's own kid or a block's
+# moved parent, and the block's parent is `Block_parent`'s.
+lemma Node_ok_closure(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all q in Domain(Tree_node(l, x, r)): 1 < q => some p in Domain(Tree_node(l, x, r)):
+           q = 2*p || q = 2*p + 1
+  proof:
+    3. all q in Domain(Tree_node(l, x, r)): 1 < q => some p in Domain(Tree_node(l, x, r)):
+         q = 2*p || q = 2*p + 1 by all_intro
+      4. q in Domain(Tree_node(l, x, r)) by intro
+      5. 1 < q => some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by imply_intro
+        6. 1 < q by suppose
+        7. q in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_domain_in(l = l, x = x, r = r, a = q, 4)
+        8. q in {u in Z: u = 1} | Im(l, 1) || q in Im(r, 2) by union_out(7)
+        9. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by or_elim(8)
+          10. q in {u in Z: u = 1} | Im(l, 1) by suppose(8)
+          11. q in {u in Z: u = 1} || q in Im(l, 1) by union_out(10)
+          12. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by or_elim(11)
+            13. q in {u in Z: u = 1} by suppose(11)
+            14. q in Z && q = 1 by comprehend_out(13)
+            15. q = 1 by and_elim_r(14)
+            16. 1 < 1 by eq_subst(15, 6)
+            17. false by arith(16)
+            18. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by ex_falso(17)
+            end
+            19. q in Im(l, 1) by suppose(11)
+            20. 0 < 1 by arith
+            21. 1 = 1 by eq_refl
+            22. 1 = 1 || 1 = 2 by or_intro_l(21)
+            23. (q = 2*1 || q = 2*1 + 1) ||
+                  (some b in Z: some M in Z: Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1)) by Block_parent(t = l, k = 1, a = q, 1, 20, 22, 6, 19)
+            24. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by or_elim(23)
+              25. q = 2*1 || q = 2*1 + 1 by suppose(23)
+              26. 1 in Domain(Tree_node(l, x, r)) && Level(Tree_node(l, x, r), 1, 1) by Node_ok_root(l = l, x = x, r = r)
+              27. 1 in Domain(Tree_node(l, x, r)) by and_elim_l(26)
+              28. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_intro(27, 25) [1]
+              end
+              29. some b in Z: some M in Z: Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1) by suppose(23)
+              30. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_elim(29)
+                31. b in Z && (some M in Z: Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1)) by witness(29)
+                32. b in Z by and_elim_l(31)
+                33. some M in Z: Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1) by and_elim_r(31)
+                34. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_elim(33)
+                  35. M in Z && (Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1)) by witness(33)
+                  36. Level(l, b, M) && (q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1) by and_elim_r(35)
+                  37. Level(l, b, M) by and_elim_l(36)
+                  38. q = 2*(b + 1*M) || q = 2*(b + 1*M) + 1 by and_elim_r(36)
+                  39. b + 1*M in Im(l, 1) by Im_in(t = l, k = 1, a = b, L = M, 37)
+                  40. b + 1*M in {u in Z: u = 1} || b + 1*M in Im(l, 1) by or_intro_r(39)
+                  41. b + 1*M in {u in Z: u = 1} | Im(l, 1) by union_in(40)
+                  42. b + 1*M in {u in Z: u = 1} | Im(l, 1) || b + 1*M in Im(r, 2) by or_intro_l(41)
+                  43. b + 1*M in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(42)
+                  44. b + 1*M in Domain(Tree_node(l, x, r)) by Node_domain_out(l = l, x = x, r = r, a = b + 1*M, 43)
+                  45. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_intro(44, 38) [b + 1*M]
+                  end
+                end
+              end
+            end
+          end
+          46. q in Im(r, 2) by suppose(8)
+          47. 0 < 2 by arith
+          48. 2 = 1 || 2 = 2 by Two_is_a_slot()
+          49. (q = 2*1 || q = 2*1 + 1) ||
+                (some b in Z: some M in Z: Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1)) by Block_parent(t = r, k = 2, a = q, 2, 47, 48, 6, 46)
+          50. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by or_elim(49)
+            51. q = 2*1 || q = 2*1 + 1 by suppose(49)
+            52. 1 in Domain(Tree_node(l, x, r)) && Level(Tree_node(l, x, r), 1, 1) by Node_ok_root(l = l, x = x, r = r)
+            53. 1 in Domain(Tree_node(l, x, r)) by and_elim_l(52)
+            54. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_intro(53, 51) [1]
+            end
+            55. some b in Z: some M in Z: Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) by suppose(49)
+            56. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_elim(55)
+              57. b in Z && (some M in Z: Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1)) by witness(55)
+              58. b in Z by and_elim_l(57)
+              59. some M in Z: Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) by and_elim_r(57)
+              60. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_elim(59)
+                61. M in Z && (Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1)) by witness(59)
+                62. Level(r, b, M) && (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) by and_elim_r(61)
+                63. Level(r, b, M) by and_elim_l(62)
+                64. q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1 by and_elim_r(62)
+                65. b + 2*M in Im(r, 2) by Im_in(t = r, k = 2, a = b, L = M, 63)
+                66. b + 2*M in {u in Z: u = 1} | Im(l, 1) || b + 2*M in Im(r, 2) by or_intro_r(65)
+                67. b + 2*M in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(66)
+                68. b + 2*M in Domain(Tree_node(l, x, r)) by Node_domain_out(l = l, x = x, r = r, a = b + 2*M, 67)
+                69. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by some_intro(68, 64) [b + 2*M]
+                end
+              end
+            end
+          end
+        end
+      end
