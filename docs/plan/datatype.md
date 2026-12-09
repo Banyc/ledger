@@ -358,3 +358,38 @@ is not a term, so no step of the kernel composes them.
 - `Tree_induction` stops at both laws it needs: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n)
   => P(t)` names a node's children only through `Tree_cases` and shrinks the rank only through
   `Tree_rank_c`.
+
+## Measured: the two lemmas the five laws named
+
+`std/int/binary.ledger` proves the increase: `Pow_two_lt_step` (`Pow(2, k) < Pow(2, k + 1)` at a
+non-negative `k`), `Pow_two_below_zero`/`_step`/`_all` (its `Induction`, `P(n) = all j in Nonneg:
+j < n => Pow(2, j) < Pow(2, n)`), `Pow_two_lt_at` (the forward law), `Pow_two_lt_inv` (the same read
+backwards, `Pow(2, j) < Pow(2, k) => j < k`) and `Pow_two_inj` (`Pow(2, j) = Pow(2, k) => j = k`).
+`std/int/order.ledger` gains the three order laws those read: `Lt_lt`, `Lt_irrefl` and `Lt_asym` — a
+chain of two strict inequalities at both ends of one term needs the polynomial solver, and the
+solver reads three variables where the interval solver reads one.
+
+The fixture gains the shift's inverse. `Unshift(t, k)` is the pre-image `Shift` does not have as a
+term: a four-field record at `(q, lv)` whose shifted image `(q + k*lv, 2*lv)` is a label of `t`, and
+whose own level puts its address in its block (`lv <= q < 2*lv`). The range conjunct is what makes
+the two blocks separate: at `k = 1` a label of `Shift(l, 1)` unshifts to its own address, and a label
+of `Shift(r, 2)` at the same level unshifts to `q + lv`, outside the block. `Unshift_in` and
+`Unshift_out` read a block both ways without inverting a constructor equality, and `Unshift_range`
+carries the range out. `Level_between` closes `Tree_node(l, x, r) in Tree`'s sixth conjunct: a level
+strictly between a level and its double is impossible, since both are powers of two and `No_gap`
+refuses an exponent strictly between `d` and `d + 1`.
+
+What the five laws still stop at:
+
+- `Tree_cases`' leaf case needs `Domain(t) = {1}`: `Induction` at `d` along the parent chain, whose
+  length is stateable only as the address bound `< n + 1` the tiling's own induction reads.
+- `Tree_cases`' node case, and `Tree_inj`, need `Ok(Unshift(t, k))`: the nine conjuncts of the
+  unshifted set. Its parent closure is the shift's arithmetic (`q < 2*p` moves to
+  `q + lv < 2*(p + lv)`), its fourth conjunct is `Unshift_range`, and its ninth is the field-by-field
+  read `Unshift_out` already gives; the counted conjunct is `Tree_rank_c`'s.
+- `Tree_node(l, x, r) in Tree` needs the node's own nine conjuncts; the sixth is closed by
+  `Level_between`, and the counted one is the block decomposition below.
+- `Tree_rank_c` needs the level-indexed sum: a child's block at level `2*lv` is the image
+  `p ↦ p + k*lv` of the child's address set at level `lv`, `Card_image` counts one level of it and
+  `Card_append_at` sums two, so the block's count is an `Induction` at `d` joining them.
+- `Tree_induction` needs the first and the fourth.

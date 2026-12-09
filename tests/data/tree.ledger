@@ -32,8 +32,10 @@
 # writes one label per address and level, that two records are equal only field-wise, that a
 # four-field spine reads back off its four indices (`Spine_read`), and the level canonicity a node's
 # blocks rest on: an address is positive (`Domain_pos`), the root's level is one (`Level_root`), one
-# address holds one level (`Level_unique`), and every level is a power of two (`Level_tiling`), so the
-# level intervals tile the addresses.
+# address holds one level (`Level_unique`), every level is a power of two (`Level_tiling`), so the
+# level intervals tile the addresses and no level lies between a level and its double
+# (`Level_between`). The shift's inverse (`Unshift`) reads a block back three ways: `Unshift_in`,
+# `Unshift_out` and `Unshift_range`.
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -52,19 +54,19 @@
 # conjunct. `Record_inj` is the other half of the spine law, `cons_inj` read field-wise.
 #
 # The five laws `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree`, `Tree_rank_c` and
-# `Tree_induction` are not written. The tiling (`Level_tiling`) and the counted image (`Card_image`,
-# `Card_image_double` in `std/set/cardinality.ledger`) land, and each law stops at a law above them:
+# `Tree_induction` are not written. The tiling (`Level_tiling`), the counted image (`Card_image`,
+# `Card_image_double` in `std/set/cardinality.ledger`), the shift's inverse (`Unshift`) and the
+# increase of `Pow(2, ·)` (in `std/int/binary.ledger`) land, and each law stops at a law above them:
 # - `Tree_cases`' leaf case reads `Kids(t, 1)` empty from `Card(Seq Int, Kids(t, 1), 0)`, and needs
 #   `Domain(t) = {1}`. The tiling leaves an address at level `Pow(2, d + 1)` inside its own block and
 #   its parent at level `Pow(2, d)`, so the chain to the root is `d` steps and the missing law is
-#   `Induction` at `d` over the chain. Its node case needs `Unshift(t, k)`, and `Ok(Unshift(t, k))`
-#   re-proves the nine conjuncts.
-# - `Tree_node(l, x, r) in Tree` stops at the sixth conjunct's cross-block case: a label of
-#   `Shift(l, 1)` at level `2*lv` and one of `Shift(r, 2)` at level `2*lv2` under the same kid
-#   relation make `lv2 = 2*lv`, and `Ok`'s fourth conjunct gives only `lv < lv2 < 2*lv`. With
-#   `lv = Pow(2, d)` and `lv2 = Pow(2, d2)` the case is `Pow(2, d) < Pow(2, d2) < Pow(2, d + 1)`, so
-#   the missing laws are `Pow(2, j) < Pow(2, k) => j < k` at non-negative exponents and `No_gap`. The
-#   third conjunct needs the same two.
+#   `Induction` at `d` over the chain. Its node case needs `Ok(Unshift(t, k))`: `Unshift_in` and
+#   `Unshift_out` read the block back, and the nine conjuncts of the unshifted set are unwritten.
+# - `Tree_node(l, x, r) in Tree`'s sixth conjunct's cross-block case is closed: `Level_between`
+#   refuses a level strictly between a level and its double, from the tiling and
+#   `Pow_two_lt_inv`/`Pow_two_lt_at` at the two exponents `No_gap` separates. The third conjunct is
+#   the same pair. What the law still needs is the node's own nine conjuncts, of which the counted
+#   one is `Tree_rank_c`'s decomposition.
 # - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
 #   fields, so a proof needs `Unshift(t, k)` and `Ok(Unshift(t, k))`.
 # - `Tree_rank_c` stops at a level-indexed sum. A child's block is the image `p ↦ p + k*lv` of its
@@ -84,6 +86,8 @@ use crate::int::order::Lt_succ;
 use crate::int::order::Lt_trichotomy;
 use crate::int::induction::Induction;
 use crate::int::binary::Pow_two_succ_at;
+use crate::int::binary::Pow_two_lt_at;
+use crate::int::binary::Pow_two_lt_inv;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_zero_at;
 use crate::seq::Nth_zero_guarded;
@@ -104,6 +108,18 @@ def Shift(t, k) = {u in Seq Int: length(u) = 4 &&
                     (some q in Z: some lv in Z: some g in Z: some y in Z:
                     Label(t, q, lv, g, y) &&
                     nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&
+                    nth(u, 2) = g && nth(u, 3) = y)}
+
+# The shift read back down: a record whose shifted image is a label of `t` and whose own level puts it
+# in its block is a label of `Unshift(t, k)`. The range conjunct is what makes the block a block: at
+# `k = 1` the label of `Shift(t, 1)` at `(q + lv, 2*lv)` unshifts to `q = q + lv - lv`, and a label of
+# `Shift(r, 2)` at the same level unshifts to `q + lv`, which the range `lv <= q < 2*lv` refuses. So
+# `Unshift(Tree_node(l, x, r), 1)` reads only `l`'s block, and `Unshift(Tree_node(l, x, r), 2)` only
+# `r`'s.
+def Unshift(t, k) = {u in Seq Int: length(u) = 4 &&
+                    (some q in Z: some lv in Z: some g in Z: some y in Z:
+                    Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv &&
+                    nth(u, 0) = q && nth(u, 1) = lv &&
                     nth(u, 2) = g && nth(u, 3) = y)}
 
 def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
@@ -2269,6 +2285,176 @@ lemma Level_tiling(t):
           116. all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by modus_ponens(115, 114)
           117. Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(116, 106) [lv]
           118. some d in Nonneg: lv = Pow(2, d) by modus_ponens(108, 117)
+          end
+        end
+      end
+
+# A label of a tree whose address lies in its own level's block unshifts to a label of the unshifted
+# set: the shifted image is the label the comprehension names, and the range conjunct is the one the
+# arithmetic `lv <= q < 2*lv` reads.
+lemma Unshift_in(t, k, q, lv, g, y):
+  given 1: Label(t, q + k*lv, 2*lv, g, y)
+  given 2: lv < q + 1
+  given 3: q < 2*lv
+  prove: Label(Unshift(t, k), q, lv, g, y)
+  proof:
+    4. q in Z by z_in
+    5. lv in Z by z_in
+    6. g in Z by z_in
+    7. y in Z by z_in
+    8. q = q by eq_refl
+    9. lv = lv by eq_refl
+    10. g = g by eq_refl
+    11. y = y by eq_refl
+    12. Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1 by and_intro(1, 2)
+    13. (Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1) && q < 2*lv by and_intro(12, 3)
+    14. ((Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1) && q < 2*lv) && q = q by and_intro(13, 8)
+    15. (((Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1) && q < 2*lv) && q = q) && lv = lv by and_intro(14, 9)
+    16. ((((Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1) && q < 2*lv) && q = q) && lv = lv) && g = g by and_intro(15, 10)
+    17. (((((Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1) && q < 2*lv) && q = q) && lv = lv) && g = g) && y = y by and_intro(16, 11)
+    18. some w in Z: (((((Label(t, q + k*lv, 2*lv, g, w) && lv < q + 1) && q < 2*lv) && q = q) && lv = lv) && g = g) && y = w by some_intro(7, 17) [y]
+    19. some s in Z: some w in Z: (((((Label(t, q + k*lv, 2*lv, s, w) && lv < q + 1) && q < 2*lv) && q = q) && lv = lv) && g = s) && y = w by some_intro(6, 18) [g]
+    20. some r in Z: some s in Z: some w in Z: (((((Label(t, q + k*r, 2*r, s, w) && r < q + 1) && q < 2*r) && q = q) && lv = r) && g = s) && y = w by some_intro(5, 19) [lv]
+    21. some p in Z: some r in Z: some s in Z: some w in Z: (((((Label(t, p + k*r, 2*r, s, w) && r < p + 1) && p < 2*r) && q = p) && lv = r) && g = s) && y = w by some_intro(4, 20) [q]
+    22. length([q, lv, g, y]) = 4 by arith
+    23. length([q, lv, g, y]) = 4 &&
+          (some p in Z: some r in Z: some s in Z: some w in Z: (((((Label(t, p + k*r, 2*r, s, w) && r < p + 1) && p < 2*r) && q = p) && lv = r) && g = s) && y = w) by and_intro(22, 21)
+    24. [q, lv, g, y] in Seq Int by z_in
+    25. [q, lv, g, y] in Unshift(t, k) by comprehend_in(24, 23)
+    26. Label(Unshift(t, k), q, lv, g, y) by hypothesis(25)
+
+# The same record read the other way: a label of the unshifted set names the label of `t` it came from,
+# so the two blocks of a node's code set are read without inverting a constructor.
+lemma Unshift_out(t, k, q, lv, g, y):
+  given 1: Label(Unshift(t, k), q, lv, g, y)
+  prove: Label(t, q + k*lv, 2*lv, g, y)
+  proof:
+    2. [q, lv, g, y] in Unshift(t, k) by hypothesis(1)
+    3. [q, lv, g, y] in Seq Int &&
+         (length([q, lv, g, y]) = 4 &&
+          (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w)) by comprehend_out(2)
+    4. length([q, lv, g, y]) = 4 &&
+         (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by and_elim_r(3)
+    5. some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(4)
+    6. Label(t, q + k*lv, 2*lv, g, y) by some_elim(5)
+      7. p in Z && (some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(5)
+      8. some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(7)
+      9. Label(t, q + k*lv, 2*lv, g, y) by some_elim(8)
+        10. r in Z && (some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(8)
+        11. some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(10)
+        12. Label(t, q + k*lv, 2*lv, g, y) by some_elim(11)
+          13. s in Z && (some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(11)
+          14. some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(13)
+          15. Label(t, q + k*lv, 2*lv, g, y) by some_elim(14)
+            16. w in Z && ([p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(14)
+            17. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(16)
+            18. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s by and_elim_l(17)
+            19. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r by and_elim_l(18)
+            20. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p by and_elim_l(19)
+            21. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r by and_elim_l(20)
+            22. [p + k*r, 2*r, s, w] in t && r < p + 1 by and_elim_l(21)
+            23. [p + k*r, 2*r, s, w] in t by and_elim_l(22)
+            24. q = p by and_elim_r(20)
+            25. lv = r by and_elim_r(19)
+            26. g = s by and_elim_r(18)
+            27. y = w by and_elim_r(17)
+            28. [q + k*r, 2*r, s, w] in t by eq_subst(24, 23)
+            29. [q + k*lv, 2*lv, s, w] in t by eq_subst(25, 28)
+            30. [q + k*lv, 2*lv, g, w] in t by eq_subst(26, 29)
+            31. Label(t, q + k*lv, 2*lv, g, y) by eq_subst(27, 30)
+            end
+          end
+        end
+      end
+
+# No level lies strictly between a level and its double: both are powers of two by the tiling, so an
+# exponent would lie strictly between `d` and `d + 1`. This is the gap `Tree_node(l, x, r) in Tree`'s
+# sixth conjunct stopped at — the label of one block at level `lv` and the label of the other at level
+# `lv2` with `lv < lv2 < 2*lv` are no pair, so the only label a kid relation reaches is one child's.
+lemma Level_between(t, p, q, lv, lv2):
+  given 1: Ok(t)
+  given 2: p in Domain(t)
+  given 3: q in Domain(t)
+  given 4: Level(t, p, lv)
+  given 5: Level(t, q, lv2)
+  given 6: lv < lv2
+  given 7: lv2 < 2*lv
+  prove: false
+  proof:
+    8. all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by Level_tiling(t = t, 1)
+    9. all lv in Z: Level(t, p, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(8, 2) [p]
+    10. all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(8, 3) [q]
+    11. lv in Z by z_in
+    12. lv2 in Z by z_in
+    13. Level(t, p, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(9, 11) [lv]
+    14. some d in Nonneg: lv = Pow(2, d) by modus_ponens(4, 13)
+    15. Level(t, q, lv2) => some d in Nonneg: lv2 = Pow(2, d) by all_elim(10, 12) [lv2]
+    16. some d in Nonneg: lv2 = Pow(2, d) by modus_ponens(5, 15)
+    17. false by some_elim(14)
+      18. d in Nonneg && lv = Pow(2, d) by witness(14)
+      19. d in Nonneg by and_elim_l(18)
+      20. lv = Pow(2, d) by and_elim_r(18)
+      21. false by some_elim(16)
+        22. e in Nonneg && lv2 = Pow(2, e) by witness(16)
+        23. e in Nonneg by and_elim_l(22)
+        24. lv2 = Pow(2, e) by and_elim_r(22)
+        25. Pow(2, d) < lv2 by eq_subst(20, 6)
+        26. Pow(2, d) < Pow(2, e) by eq_subst(24, 25)
+        27. d < e by Pow_two_lt_inv(j = d, k = e, 26, 19, 23)
+        28. Pow(2, d + 1) = 2 * Pow(2, d) by Pow_two_succ_at(k = d, 19)
+        29. Pow(2, d + 1) = 2 * lv by eq_subst(20, 28)
+        30. lv2 < Pow(2, d + 1) by eq_subst(29, 7)
+        31. Pow(2, e) < Pow(2, d + 1) by eq_subst(24, 30)
+        32. 0 < 1 by arith
+        33. 0 < 1 || 0 = 1 by or_intro_l(32)
+        34. 1 in Z by z_in
+        35. 1 in Nonneg by comprehend_in(34, 33)
+        36. d + 1 in Nonneg by Nonneg_add(19, 35, x = d, y = 1)
+        37. e < d + 1 by Pow_two_lt_inv(j = e, k = d + 1, 31, 23, 36)
+        38. false by No_gap(a = d, b = e, 27, 37)
+        end
+      end
+
+# The range a level puts its block in survives the shift down: it is the conjunct `Ok`'s fourth reads,
+# so an unshifted block is read without its level being derived again.
+lemma Unshift_range(t, k, q, lv, g, y):
+  given 1: Label(Unshift(t, k), q, lv, g, y)
+  prove: lv < q + 1 && q < 2*lv
+  proof:
+    2. [q, lv, g, y] in Unshift(t, k) by hypothesis(1)
+    3. [q, lv, g, y] in Seq Int &&
+         (length([q, lv, g, y]) = 4 &&
+          (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w)) by comprehend_out(2)
+    4. length([q, lv, g, y]) = 4 &&
+         (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by and_elim_r(3)
+    5. some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(4)
+    6. lv < q + 1 && q < 2*lv by some_elim(5)
+      7. p in Z && (some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(5)
+      8. some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(7)
+      9. lv < q + 1 && q < 2*lv by some_elim(8)
+        10. r in Z && (some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(8)
+        11. some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(10)
+        12. lv < q + 1 && q < 2*lv by some_elim(11)
+          13. s in Z && (some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(11)
+          14. some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(13)
+          15. lv < q + 1 && q < 2*lv by some_elim(14)
+            16. w in Z && ([p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w) by witness(14)
+            17. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s && y = w by and_elim_r(16)
+            18. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r && g = s by and_elim_l(17)
+            19. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p && lv = r by and_elim_l(18)
+            20. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && q = p by and_elim_l(19)
+            21. [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r by and_elim_l(20)
+            22. [p + k*r, 2*r, s, w] in t && r < p + 1 by and_elim_l(21)
+            23. r < p + 1 by and_elim_r(22)
+            24. p < 2*r by and_elim_r(21)
+            25. q = p by and_elim_r(20)
+            26. lv = r by and_elim_r(19)
+            27. r < q + 1 by eq_subst(25, 23)
+            28. lv < q + 1 by eq_subst(26, 27)
+            29. q < 2*r by eq_subst(25, 24)
+            30. q < 2*lv by eq_subst(26, 29)
+            31. lv < q + 1 && q < 2*lv by and_intro(28, 30)
+            end
           end
         end
       end
