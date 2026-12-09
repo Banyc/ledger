@@ -2943,3 +2943,281 @@ lemma Shift_count(t, c, m : Int, xs : Seq Int, ls : Seq Int):
            (all k in Range(m): all j in Range(m):
               nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j) by and_intro(186, 71)
     188. Card_of(Im(t, c), of_fn(m, h, nth(xs, h) + c*nth(ls, h)), m) by hypothesis(187)
+
+# --- the node's address set: its root, its left block, its right block ---
+
+# A level of a child puts the shifted address in the child's block.
+lemma Im_in(t, k, a, L):
+  given 1: Level(t, a, L)
+  prove: a + k*L in Im(t, k)
+  proof:
+    2. a in Z by z_in
+    3. L in Z by z_in
+    4. a + k*L in Z by z_in
+    5. a + k*L = a + k*L by eq_refl
+    6. Level(t, a, L) && a + k*L = a + k*L by and_intro(1, 5)
+    7. some lv in Z: Level(t, a, lv) && a + k*L = a + k*lv by some_intro(3, 6) [L]
+    8. some q in Z: some lv in Z: Level(t, q, lv) && a + k*L = q + k*lv by some_intro(2, 7) [a]
+    9. a + k*L in Im(t, k) by comprehend_in(4, 8)
+
+# A member of a block names the child's level it was moved from.
+lemma Im_read(t, k, b):
+  given 1: b in Im(t, k)
+  prove: some q in Z: some lv in Z: Level(t, q, lv) && b = q + k*lv
+  proof:
+    2. b in Z && (some q in Z: some lv in Z: Level(t, q, lv) && b = q + k*lv) by comprehend_out(1)
+    3. some q in Z: some lv in Z: Level(t, q, lv) && b = q + k*lv by and_elim_r(2)
+
+# A label's address carries the label's level.
+lemma Level_in(t, q, lv, a, b):
+  given 1: Label(t, q, lv, a, b)
+  prove: Level(t, q, lv)
+  proof:
+    2. a in Z by z_in
+    3. b in Z by z_in
+    4. some b in Z: Label(t, q, lv, a, b) by some_intro(3, 1) [b]
+    5. some a in Z: some b in Z: Label(t, q, lv, a, b) by some_intro(2, 4) [a]
+    6. Level(t, q, lv) by hypothesis(5)
+
+# The root record's address is the singleton block.
+lemma One_in(a):
+  given 1: a = 1
+  prove: a in {u in Z: u = 1}
+  proof:
+    2. a in Z by z_in
+    3. a in {u in Z: u = 1} by comprehend_in(2, 1)
+
+# A label of a node is its root record or a label of one of the two shifted blocks.
+lemma Node_label_cases(l, x, r, a, L, c, d):
+  given 1: Label(Tree_node(l, x, r), a, L, c, d)
+  prove: (a = 1 && L = 1 && c = 1 && d = x) || [a, L, c, d] in Shift(l, 1) || [a, L, c, d] in Shift(r, 2)
+  proof:
+    2. [a, L, c, d] in Tree_node(l, x, r) by hypothesis(1)
+    3. [a, L, c, d] in Seq Int && (length([a, L, c, d]) = 4 && ((a = 1 && L = 1 && c = 1 && d = x) || [a, L, c, d] in Shift(l, 1) || [a, L, c, d] in Shift(r, 2))) by comprehend_out(2)
+    4. length([a, L, c, d]) = 4 && ((a = 1 && L = 1 && c = 1 && d = x) || [a, L, c, d] in Shift(l, 1) || [a, L, c, d] in Shift(r, 2)) by and_elim_r(3)
+    5. (a = 1 && L = 1 && c = 1 && d = x) || [a, L, c, d] in Shift(l, 1) || [a, L, c, d] in Shift(r, 2) by and_elim_r(4)
+
+# A record of a shifted block names the child's level the block moved.
+lemma Shift_read(t, k, a, L, c, d):
+  given 1: Label(Shift(t, k), a, L, c, d)
+  prove: some q in Z: some lv in Z: Level(t, q, lv) && a = q + k*lv
+  proof:
+    2. [a, L, c, d] in Shift(t, k) by hypothesis(1)
+    3. [a, L, c, d] in Seq Int && (length([a, L, c, d]) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y)) by comprehend_out(2)
+    4. length([a, L, c, d]) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y) by and_elim_r(3)
+    5. some q in Z: some lv in Z: some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y by and_elim_r(4)
+    6. some q in Z: some lv in Z: Level(t, q, lv) && a = q + k*lv by some_elim(5)
+      7. q in Z && (some lv in Z: some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y) by witness(5)
+      8. some lv in Z: some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y by and_elim_r(7)
+      9. some lv in Z: Level(t, q, lv) && a = q + k*lv by some_elim(8)
+        10. lv in Z && (some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y) by witness(8)
+        11. some g in Z: some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y by and_elim_r(10)
+        12. Level(t, q, lv) && a = q + k*lv by some_elim(11)
+          13. g in Z && (some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y) by witness(11)
+          14. some y in Z: [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y by and_elim_r(13)
+          15. Level(t, q, lv) && a = q + k*lv by some_elim(14)
+            16. y in Z && ([q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y) by witness(14)
+            17. [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g && d = y by and_elim_r(16)
+            18. [q, lv, g, y] in t && a = q + k*lv && L = 2*lv && c = g by and_elim_l(17)
+            19. [q, lv, g, y] in t && a = q + k*lv && L = 2*lv by and_elim_l(18)
+            20. [q, lv, g, y] in t && a = q + k*lv by and_elim_l(19)
+            21. [q, lv, g, y] in t by and_elim_l(20)
+            22. a = q + k*lv by and_elim_r(20)
+            23. Label(t, q, lv, g, y) by hypothesis(21)
+            24. Level(t, q, lv) by Level_in(t = t, q = q, lv = lv, a = g, b = y, 23)
+            25. Level(t, q, lv) && a = q + k*lv by and_intro(24, 22)
+          end
+        end
+        26. lv in Z by and_elim_l(10)
+        27. some lv in Z: Level(t, q, lv) && a = q + k*lv by some_intro(26, 12) [lv]
+      end
+      28. q in Z by and_elim_l(7)
+      29. some q in Z: some lv in Z: Level(t, q, lv) && a = q + k*lv by some_intro(28, 9) [q]
+    end
+
+# A record of a shifted block puts its address in the block.
+lemma Shift_im(t, k, a, L, c, d):
+  given 1: Label(Shift(t, k), a, L, c, d)
+  prove: a in Im(t, k)
+  proof:
+    2. some q in Z: some lv in Z: Level(t, q, lv) && a = q + k*lv by Shift_read(t = t, k = k, a = a, L = L, c = c, d = d, 1)
+    3. a in Im(t, k) by some_elim(2)
+      4. q in Z && (some lv in Z: Level(t, q, lv) && a = q + k*lv) by witness(2)
+      5. some lv in Z: Level(t, q, lv) && a = q + k*lv by and_elim_r(4)
+      6. a in Im(t, k) by some_elim(5)
+        7. lv in Z && (Level(t, q, lv) && a = q + k*lv) by witness(5)
+        8. Level(t, q, lv) && a = q + k*lv by and_elim_r(7)
+        9. Level(t, q, lv) by and_elim_l(8)
+        10. a = q + k*lv by and_elim_r(8)
+        11. q + k*lv in Im(t, k) by Im_in(t = t, k = k, a = q, L = lv, 9)
+        12. a in Im(t, k) by eq_subst(10, 11)
+      end
+    end
+
+# The root's address is a member of the three blocks.
+lemma Node_root_mem(l, x, r, a):
+  given 1: a = 1
+  prove: a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  proof:
+    2. a in {u in Z: u = 1} by One_in(a = a, 1)
+    3. a in {u in Z: u = 1} || a in Im(l, 1) by or_intro_l(2)
+    4. a in {u in Z: u = 1} | Im(l, 1) by union_in(3)
+    5. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by or_intro_l(4)
+    6. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(5)
+
+# A record of the left block's image is a member of the three blocks.
+lemma Node_left_mem(l, x, r, a, L, c, d):
+  given 1: Label(Shift(l, 1), a, L, c, d)
+  prove: a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  proof:
+    2. a in Im(l, 1) by Shift_im(t = l, k = 1, a = a, L = L, c = c, d = d, 1)
+    3. a in {u in Z: u = 1} || a in Im(l, 1) by or_intro_r(2)
+    4. a in {u in Z: u = 1} | Im(l, 1) by union_in(3)
+    5. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by or_intro_l(4)
+    6. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(5)
+
+# The same one slot across, for the right block.
+lemma Node_right_mem(l, x, r, a, L, c, d):
+  given 1: Label(Shift(r, 2), a, L, c, d)
+  prove: a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  proof:
+    2. a in Im(r, 2) by Shift_im(t = r, k = 2, a = a, L = L, c = c, d = d, 1)
+    3. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by or_intro_r(2)
+    4. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(3)
+
+# The shifted image of a label of the left child is a label of the node.
+lemma Node_left_domain(l, x, r, q, lv, a):
+  given 1: Level(l, q, lv)
+  given 2: a = q + 1*lv
+  prove: a in Domain(Tree_node(l, x, r))
+  proof:
+    3. some g in Z: some y in Z: Label(l, q, lv, g, y) by hypothesis(1)
+    4. a in Domain(Tree_node(l, x, r)) by some_elim(3)
+      5. g in Z && (some y in Z: Label(l, q, lv, g, y)) by witness(3)
+      6. some y in Z: Label(l, q, lv, g, y) by and_elim_r(5)
+      7. a in Domain(Tree_node(l, x, r)) by some_elim(6)
+        8. y in Z && Label(l, q, lv, g, y) by witness(6)
+        9. Label(l, q, lv, g, y) by and_elim_r(8)
+        10. [q + lv, 2*lv, g, y] in Tree_node(l, x, r) by Node_left(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 9)
+        11. a = q + lv by ring(2)
+        12. [a, 2*lv, g, y] in Tree_node(l, x, r) by eq_subst(11, 10)
+        13. a in Domain(Tree_node(l, x, r)) by Domain_in(t = Tree_node(l, x, r), q = a, lv = 2*lv, g = g, y = y, 12)
+      end
+    end
+
+# The same one slot across, for the right child.
+lemma Node_right_domain(l, x, r, q, lv, a):
+  given 1: Level(r, q, lv)
+  given 2: a = q + 2*lv
+  prove: a in Domain(Tree_node(l, x, r))
+  proof:
+    3. some g in Z: some y in Z: Label(r, q, lv, g, y) by hypothesis(1)
+    4. a in Domain(Tree_node(l, x, r)) by some_elim(3)
+      5. g in Z && (some y in Z: Label(r, q, lv, g, y)) by witness(3)
+      6. some y in Z: Label(r, q, lv, g, y) by and_elim_r(5)
+      7. a in Domain(Tree_node(l, x, r)) by some_elim(6)
+        8. y in Z && Label(r, q, lv, g, y) by witness(6)
+        9. Label(r, q, lv, g, y) by and_elim_r(8)
+        10. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) by Node_right(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 9)
+        11. [a, 2*lv, g, y] in Tree_node(l, x, r) by eq_subst(2, 10)
+        12. a in Domain(Tree_node(l, x, r)) by Domain_in(t = Tree_node(l, x, r), q = a, lv = 2*lv, g = g, y = y, 11)
+      end
+    end
+
+# The node's address set holds nothing else: the root, the left block, the right block.
+lemma Node_domain_in(l, x, r, a):
+  given 1: a in Domain(Tree_node(l, x, r))
+  prove: a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  proof:
+    2. a in Z && (some lv in Z: Level(Tree_node(l, x, r), a, lv)) by comprehend_out(1)
+    3. some lv in Z: Level(Tree_node(l, x, r), a, lv) by and_elim_r(2)
+    4. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by some_elim(3)
+      5. lv in Z && Level(Tree_node(l, x, r), a, lv) by witness(3)
+      6. Level(Tree_node(l, x, r), a, lv) by and_elim_r(5)
+      7. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by some_elim(6)
+        8. g in Z && (some y in Z: Label(Tree_node(l, x, r), a, lv, g, y)) by witness(6)
+        9. some y in Z: Label(Tree_node(l, x, r), a, lv, g, y) by and_elim_r(8)
+        10. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by some_elim(9)
+          11. y in Z && Label(Tree_node(l, x, r), a, lv, g, y) by witness(9)
+          12. Label(Tree_node(l, x, r), a, lv, g, y) by and_elim_r(11)
+          13. (a = 1 && lv = 1 && g = 1 && y = x) || [a, lv, g, y] in Shift(l, 1) || [a, lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = a, L = lv, c = g, d = y, 12)
+          14. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by or_elim(13)
+            15. (a = 1 && lv = 1 && g = 1 && y = x) || [a, lv, g, y] in Shift(l, 1) by suppose(13)
+            16. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by or_elim(15)
+              17. a = 1 && lv = 1 && g = 1 && y = x by suppose(15)
+              18. a = 1 && lv = 1 && g = 1 by and_elim_l(17)
+              19. a = 1 && lv = 1 by and_elim_l(18)
+              20. a = 1 by and_elim_l(19)
+              21. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_root_mem(l = l, x = x, r = r, a = a, 20)
+            end
+            22. [a, lv, g, y] in Shift(l, 1) by suppose(15)
+            23. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_left_mem(l = l, x = x, r = r, a = a, L = lv, c = g, d = y, 22)
+          end
+        end
+          24. [a, lv, g, y] in Shift(r, 2) by suppose(13)
+          25. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_right_mem(l = l, x = x, r = r, a = a, L = lv, c = g, d = y, 24)
+        end
+      end
+    end
+  end
+
+# Every member of the three blocks is an address of the node.
+lemma Node_domain_out(l, x, r, a):
+  given 1: a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  prove: a in Domain(Tree_node(l, x, r))
+  proof:
+    2. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by union_out(1)
+    3. a in Domain(Tree_node(l, x, r)) by or_elim(2)
+      4. a in {u in Z: u = 1} | Im(l, 1) by suppose(2)
+      5. a in {u in Z: u = 1} || a in Im(l, 1) by union_out(4)
+      6. a in Domain(Tree_node(l, x, r)) by or_elim(5)
+        7. a in {u in Z: u = 1} by suppose(5)
+        8. a in Z && a = 1 by comprehend_out(7)
+        9. a = 1 by and_elim_r(8)
+        10. [1, 1, 1, x] in Tree_node(l, x, r) by Node_root(l = l, x = x, r = r)
+        11. 1 in Domain(Tree_node(l, x, r)) by Domain_in(t = Tree_node(l, x, r), q = 1, lv = 1, g = 1, y = x, 10)
+        12. a in Domain(Tree_node(l, x, r)) by eq_subst(9, 11)
+      end
+      13. a in Im(l, 1) by suppose(5)
+      14. some q in Z: some lv in Z: Level(l, q, lv) && a = q + 1*lv by Im_read(t = l, k = 1, b = a, 13)
+      15. a in Domain(Tree_node(l, x, r)) by some_elim(14)
+        16. q in Z && (some lv in Z: Level(l, q, lv) && a = q + 1*lv) by witness(14)
+        17. some lv in Z: Level(l, q, lv) && a = q + 1*lv by and_elim_r(16)
+        18. a in Domain(Tree_node(l, x, r)) by some_elim(17)
+          19. lv in Z && (Level(l, q, lv) && a = q + 1*lv) by witness(17)
+          20. Level(l, q, lv) && a = q + 1*lv by and_elim_r(19)
+          21. Level(l, q, lv) by and_elim_l(20)
+          22. a = q + 1*lv by and_elim_r(20)
+          23. a in Domain(Tree_node(l, x, r)) by Node_left_domain(l = l, x = x, r = r, q = q, lv = lv, a = a, 21, 22)
+        end
+      end
+    end
+  end
+  24. a in Im(r, 2) by suppose(2)
+  25. some q in Z: some lv in Z: Level(r, q, lv) && a = q + 2*lv by Im_read(t = r, k = 2, b = a, 24)
+  26. a in Domain(Tree_node(l, x, r)) by some_elim(25)
+    27. q in Z && (some lv in Z: Level(r, q, lv) && a = q + 2*lv) by witness(25)
+    28. some lv in Z: Level(r, q, lv) && a = q + 2*lv by and_elim_r(27)
+    29. a in Domain(Tree_node(l, x, r)) by some_elim(28)
+      30. lv in Z && (Level(r, q, lv) && a = q + 2*lv) by witness(28)
+      31. Level(r, q, lv) && a = q + 2*lv by and_elim_r(30)
+      32. Level(r, q, lv) by and_elim_l(31)
+      33. a = q + 2*lv by and_elim_r(31)
+      34. a in Domain(Tree_node(l, x, r)) by Node_right_domain(l = l, x = x, r = r, q = q, lv = lv, a = a, 32, 33)
+    end
+  end
+end
+
+# The node's address set is the union of the three blocks.
+lemma Domain_node(l, x, r):
+  prove: Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2)
+  proof:
+    1. all a in Domain(Tree_node(l, x, r)): a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by all_intro
+      2. a in Domain(Tree_node(l, x, r)) by intro
+      3. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_domain_in(l = l, x = x, r = r, a = a, 2)
+    end
+    4. all a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2): a in Domain(Tree_node(l, x, r)) by all_intro
+      5. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by intro
+      6. a in Domain(Tree_node(l, x, r)) by Node_domain_out(l = l, x = x, r = r, a = a, 5)
+    end
+    7. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by set_ext(1, 4)
