@@ -31,8 +31,9 @@
 # in both orders, that a node's kid set holds a child's kid a level down, that a well-formed tree
 # writes one label per address and level, that two records are equal only field-wise, that a
 # four-field spine reads back off its four indices (`Spine_read`), and the level canonicity a node's
-# blocks rest on: an address is positive (`Domain_pos`), the root's level is one (`Level_root`), and
-# one address holds one level (`Level_unique`).
+# blocks rest on: an address is positive (`Domain_pos`), the root's level is one (`Level_root`), one
+# address holds one level (`Level_unique`), and every level is a power of two (`Level_tiling`), so the
+# level intervals tile the addresses.
 #
 # Bounded here: `Ok`'s ninth conjunct is `all u in t: length(u) = 4`, and both constructors write a
 # four-field record, so a five-field record is no label and no code set holds one. `Junk` is the leaf
@@ -40,7 +41,7 @@
 # it (`Junk_not_ok`, `Junk_refused`), which is the conjunct the earlier refutations of `X_cases`,
 # `X_inj` and `X_induction` measured missing. `Junk` is neither the leaf nor any node.
 #
-# The length conjunct alone does not reach the four laws.
+# The length conjunct alone does not reach the five laws.
 #
 # The single read is one the kernel has: `xs = cons(a, ys)` with the fact `nth(cons(a, ys), 0) = a`,
 # whose elaboration is `a = a`, states `nth(xs, 0) = a`, because `eq_subst` compares the substituted
@@ -50,35 +51,29 @@
 # because the step at length `k` reads the tail at `k - 1`, and `Spine_read` is its length-four
 # conjunct. `Record_inj` is the other half of the spine law, `cons_inj` read field-wise.
 #
-# The four laws `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree` and `Tree_rank_c` stop at one
-# missing lemma and at the two halves a node is not a field of:
-# - The missing lemma is the level's tiling: `all q in Domain(t): all lv in Z: Level(t, q, lv) =>
-#   some d in Nonneg: lv = Pow(2, d)`. `Tree_cases`' leaf case needs it to close the address set: the
-#   root's tag is zero, so `Card(Seq Int, Kids(t, 1), 0)` reads `Kids(t, 1)` empty, and `q in
-#   Domain(t)` reaches address 1 only by iterating conjunct 2, whose chain no rule composes — the
-#   chain's length is not a term, so the proof is a minimal-counterexample argument over `Domain(t)`
-#   (`well_ordering` on the addresses at a level that is no power of two) or `Induction` at
-#   `Q(n) = all q in Domain(t): q < n + 1 => some d in Nonneg: Level(t, q, Pow(2, d))`.
-# - The step `Tree_node(l, x, r) in Tree` stops at is its sixth conjunct's cross-block case: a
-#   label of `Shift(l, 1)` at level `2*lv` and a label of `Shift(r, 2)` at level `2*lv2` with the
-#   same kid relation (`q = 2*p || q = 2*p + 1`) force `lv2 = 2*lv`, and the child ranges
-#   (`lv <= q < 2*lv`) give only `lv < lv2 < 2*lv`, which is no contradiction until the levels are
-#   powers of two and their intervals tile the addresses. The same tiling decides the third
-#   conjunct, which needs two labels at one address to be one level across two blocks.
+# The five laws `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree`, `Tree_rank_c` and
+# `Tree_induction` are not written. The tiling (`Level_tiling`) and the counted image (`Card_image`,
+# `Card_image_double` in `std/set/cardinality.ledger`) land, and each law stops at a law above them:
+# - `Tree_cases`' leaf case reads `Kids(t, 1)` empty from `Card(Seq Int, Kids(t, 1), 0)`, and needs
+#   `Domain(t) = {1}`. The tiling leaves an address at level `Pow(2, d + 1)` inside its own block and
+#   its parent at level `Pow(2, d)`, so the chain to the root is `d` steps and the missing law is
+#   `Induction` at `d` over the chain. Its node case needs `Unshift(t, k)`, and `Ok(Unshift(t, k))`
+#   re-proves the nine conjuncts.
+# - `Tree_node(l, x, r) in Tree` stops at the sixth conjunct's cross-block case: a label of
+#   `Shift(l, 1)` at level `2*lv` and one of `Shift(r, 2)` at level `2*lv2` under the same kid
+#   relation make `lv2 = 2*lv`, and `Ok`'s fourth conjunct gives only `lv < lv2 < 2*lv`. With
+#   `lv = Pow(2, d)` and `lv2 = Pow(2, d2)` the case is `Pow(2, d) < Pow(2, d2) < Pow(2, d + 1)`, so
+#   the missing laws are `Pow(2, j) < Pow(2, k) => j < k` at non-negative exponents and `No_gap`. The
+#   third conjunct needs the same two.
 # - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
-#   fields, so a proof needs `Unshift(t, k) = {u in Seq Int: length(u) = 4 && some q in Z: some lv in
-#   Z: some g in Z: some y in Z: Label(t, q + k*lv, 2*lv, g, y) && nth(u, 0) = q && nth(u, 1) = lv &&
-#   nth(u, 2) = g && nth(u, 3) = y}`, and `Unshift(t, k) in Tree` re-proves `Ok`'s nine conjuncts for
-#   the half.
-# - `Tree_rank_c` needs the same three blocks counted, and a block is an *image* of the child's
-#   address set under `p ↦ p + c`, not a union: `Card_append_at` sums disjoint unions at a generic
-#   element sort and `Card_bijection` is stated at `Set (Set Int)`, so the image's count —
-#   `Card(Seq Int, {x in Z: some p in D: x = p + c}, m)` from `Card(Seq Int, D, m)`, which is
-#   `Card_of` at `of_fn(length(xs), i, nth(xs, i) + c)` — is a lemma no landed law carries. The root's
-#   own block is the singleton `{1}`, which `Card_of` reads directly.
-# - `Tree_induction` stops at `Tree_cases` and at `Tree_rank_c`: `Induction` at `Q(n) = all t in
-#   Tree: Tree_rank(t, n) => P(t)` reaches a node's children only through the first (its `l` and `r`
-#   are named by the case) and shrinks the rank only through the second.
+#   fields, so a proof needs `Unshift(t, k)` and `Ok(Unshift(t, k))`.
+# - `Tree_rank_c` stops at a level-indexed sum. A child's block is the image `p ↦ p + k*lv` of its
+#   address set, and `lv` varies with `p`: `of_fn`'s body names a term, so no enumeration of the whole
+#   block exists. `Card_image` at `c = k*Pow(2, d)` counts one level of it, and `Card_append_at` sums
+#   two blocks, so the block's count needs an `Induction` at `d` joining them.
+# - `Tree_induction` stops at `Tree_cases` and at `Tree_rank_c`: `Induction` at `Tiled_rank(n) = all t
+#   in Tree: Tree_rank(t, n) => P(t)` reaches a node's children only through the first (its `l` and
+#   `r` are named by the case) and shrinks the rank only through the second.
 #
 
 use crate::int::modular::Range;
@@ -87,6 +82,10 @@ use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 use crate::int::order::Lt_succ;
 use crate::int::order::Lt_trichotomy;
+use crate::int::induction::Induction;
+use crate::int::binary::Pow_two_succ_at;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_zero_at;
 use crate::seq::Nth_zero_guarded;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_append_at;
@@ -2087,4 +2086,189 @@ lemma Level_unique(t, q, lv, lv2):
       18. lv = 1 by Level_root(t = t, lv = lv, 1, 16)
       19. lv2 = 1 by Level_root(t = t, lv = lv2, 1, 17)
       20. lv = lv2 by ring(18, 19)
+      end
+
+# No integer lies strictly between `a` and `a + 1`. The difference is one variable, so `Lt_succ`
+# closes it: `arith` reads one interval and cannot eliminate two.
+lemma No_gap(a : Int, b : Int):
+  given 1: a < b
+  given 2: b < a + 1
+  prove: false
+  proof:
+    3. b - a in Z by z_in
+    4. b - a = b - a by eq_refl
+    5. some t in Z: t = b - a by some_intro(3, 4) [b - a]
+    6. false by some_elim(5)
+      7. t in Z && t = b - a by witness(5)
+      8. t = b - a by and_elim_r(7)
+      9. 0 < b - a by ring(1)
+      10. 0 < t by eq_subst(8, 9)
+      11. b - a < 1 by ring(2)
+      12. t < 1 by eq_subst(8, 11)
+      13. 0 + 1 < t || 0 + 1 = t by Lt_succ(a = 0, b = t, 10)
+      14. false by or_elim(13)
+        15. 0 + 1 < t by suppose(13)
+        16. false by arith(12, 15)
+        end
+        17. 0 + 1 = t by suppose(13)
+        18. false by arith(12, 17)
+        end
+      end
+
+# Every level is a power of two, so the level's address interval is half its parent's and the
+# intervals tile. `Induction` at the address bound `< n + 1` carries the parent's doubled level up
+# one address at a time, which is the chain `Ok` states one step of and no rule composes.
+def Tiled(t, n : Int) = all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)
+
+lemma Level_tiling(t):
+  given 1: Ok(t)
+  prove: all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d)
+  proof:
+    2. all u in Domain(t): u < 0 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_intro
+      3. u in Domain(t) by intro
+      4. u < 0 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by imply_intro
+        5. u < 0 + 1 by suppose
+        6. !(u < 1) by Level_address(t = t, q = u, 1, 3)
+        7. false by arith(5, 6)
+        8. all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by ex_falso(7)
+        end
+      end
+    9. all n in Nonneg: (all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)) => (all u in Domain(t): u < n + 1 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)) by all_intro
+      10. n in Nonneg by intro
+      11. (all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)) => (all u in Domain(t): u < n + 1 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)) by imply_intro
+        12. all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by suppose
+        13. all u in Domain(t): u < n + 1 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_intro
+          14. u in Domain(t) by intro
+          15. u < n + 1 + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by imply_intro
+            16. u < n + 1 + 1 by suppose
+            17. all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_intro
+              18. lv in Z by intro
+              19. Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by imply_intro
+                20. Level(t, u, lv) by suppose
+                21. (u < n + 1 || n + 1 < u) || u = n + 1 by Lt_trichotomy(a = u, b = n + 1)
+                22. some d in Nonneg: lv = Pow(2, d) by or_elim(21)
+                  23. u < n + 1 || n + 1 < u by suppose(21)
+                  24. some d in Nonneg: lv = Pow(2, d) by or_elim(23)
+                    25. u < n + 1 by suppose(23)
+                    26. u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(12, 14) [u]
+                    27. all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by modus_ponens(25, 26)
+                    28. Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(27, 18) [lv]
+                    29. some d in Nonneg: lv = Pow(2, d) by modus_ponens(20, 28)
+                    end
+                    30. n + 1 < u by suppose(23)
+                    31. false by No_gap(a = n + 1, b = u, 30, 16)
+                    32. some d in Nonneg: lv = Pow(2, d) by ex_falso(31)
+                    end
+                  end
+                  33. u = n + 1 by suppose(21)
+                  34. (u < 1 || 1 < u) || u = 1 by Lt_trichotomy(a = u, b = 1)
+                  35. some d in Nonneg: lv = Pow(2, d) by or_elim(34)
+                    36. u < 1 || 1 < u by suppose(34)
+                    37. some d in Nonneg: lv = Pow(2, d) by or_elim(36)
+                      38. u < 1 by suppose(36)
+                      39. !(u < 1) by Level_address(t = t, q = u, 1, 14)
+                      40. false by not_elim(38, 39)
+                      41. some d in Nonneg: lv = Pow(2, d) by ex_falso(40)
+                      end
+                      42. 1 < u by suppose(36)
+                      43. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+                      44. 1 < u => some p in Domain(t): u = 2*p || u = 2*p + 1 by all_elim(43, 14) [u]
+                      45. some p in Domain(t): u = 2*p || u = 2*p + 1 by modus_ponens(42, 44)
+                      46. some d in Nonneg: lv = Pow(2, d) by some_elim(45)
+                        47. p in Domain(t) && (u = 2*p || u = 2*p + 1) by witness(45)
+                        48. p in Domain(t) by and_elim_l(47)
+                        49. u = 2*p || u = 2*p + 1 by and_elim_r(47)
+                        50. p in Z by z_in
+                        51. p < u by or_elim(49)
+                          52. u = 2*p by suppose(49)
+                          53. 0 < p by Domain_pos(t = t, q = p, 1, 48)
+                          54. p < 2*p by arith(53)
+                          55. p < u by eq_subst(52, 54)
+                          end
+                          56. u = 2*p + 1 by suppose(49)
+                          57. 0 < p by Domain_pos(t = t, q = p, 1, 48)
+                          58. p < 2*p + 1 by arith(57)
+                          59. p < u by eq_subst(56, 58)
+                          end
+                         60. p < n + 1 by eq_subst(33, 51)
+                        61. p < n + 1 => all lv in Z: Level(t, p, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(12, 48) [p]
+                        62. all lv in Z: Level(t, p, lv) => some d in Nonneg: lv = Pow(2, d) by modus_ponens(60, 61)
+                        63. p in Z && (some lv in Z: Level(t, p, lv)) by comprehend_out(48)
+                        64. some lp in Z: Level(t, p, lp) by and_elim_r(63)
+                        65. some d in Nonneg: lv = Pow(2, d) by some_elim(64)
+                          66. lp in Z && Level(t, p, lp) by witness(64)
+                          67. lp in Z by and_elim_l(66)
+                          68. Level(t, p, lp) by and_elim_r(66)
+                          69. Level(t, p, lp) => some d in Nonneg: lp = Pow(2, d) by all_elim(62, 67) [lp]
+                          70. some d in Nonneg: lp = Pow(2, d) by modus_ponens(68, 69)
+                          71. some d in Nonneg: lv = Pow(2, d) by some_elim(70)
+                            72. dp in Nonneg && lp = Pow(2, dp) by witness(70)
+                            73. dp in Nonneg by and_elim_l(72)
+                            74. lp = Pow(2, dp) by and_elim_r(72)
+                            75. all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+                                  all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                                    (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Ok_levels(t = t, 1)
+                            76. all lv in Z: Level(t, p, lv) =>
+                                  all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                                    (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(75, 48) [p]
+                            77. Level(t, p, lp) =>
+                                  all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                                    (q = 2*p || q = 2*p + 1) => lv2 = 2*lp by all_elim(76, 67) [lp]
+                            78. all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                                  (q = 2*p || q = 2*p + 1) => lv2 = 2*lp by modus_ponens(68, 77)
+                            79. all lv2 in Z: Level(t, u, lv2) => (u = 2*p || u = 2*p + 1) => lv2 = 2*lp by all_elim(78, 14) [u]
+                            80. Level(t, u, lv) => (u = 2*p || u = 2*p + 1) => lv = 2*lp by all_elim(79, 18) [lv]
+                            81. (u = 2*p || u = 2*p + 1) => lv = 2*lp by modus_ponens(20, 80)
+                            82. lv = 2*lp by modus_ponens(49, 81)
+                            83. Pow(2, dp + 1) = 2 * Pow(2, dp) by Pow_two_succ_at(k = dp, 73)
+                            84. Pow(2, dp + 1) = 2 * lp by eq_subst(74, 83)
+                            85. lv = Pow(2, dp + 1) by eq_subst(84, 82)
+                            86. 0 < 1 by arith
+                            87. 0 < 1 || 0 = 1 by or_intro_l(86)
+                            88. 1 in Z by z_in
+                            89. 1 in Nonneg by comprehend_in(88, 87)
+                            90. dp + 1 in Nonneg by Nonneg_add(73, 89, x = dp, y = 1)
+                            91. some d in Nonneg: lv = Pow(2, d) by some_intro(90, 85) [dp + 1]
+                            end
+                          end
+                        end
+                      end
+                    end
+                  92. u = 1 by suppose(34)
+                  93. Level(t, 1, lv) by eq_subst(92, 20)
+                  94. lv = 1 by Level_root(t = t, lv = lv, 1, 93)
+                  95. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+                  96. lv = Pow(2, 0) by eq_subst(95, 94)
+                  97. 0 = 0 by eq_refl
+                  98. 0 < 0 || 0 = 0 by or_intro_r(97)
+                  99. 0 in Z by z_in
+                  100. 0 in Nonneg by comprehend_in(99, 98)
+                  101. some d in Nonneg: lv = Pow(2, d) by some_intro(100, 96) [0]
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    102. all n in Nonneg: all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by Induction(2, 9, P = Tiled(t, z))
+    103. all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_intro
+      104. q in Domain(t) by intro
+      105. all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_intro
+        106. lv in Z by intro
+        107. Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by imply_intro
+          108. Level(t, q, lv) by suppose
+          109. 0 < q by Domain_pos(t = t, q = q, 1, 104)
+          110. 0 < q || 0 = q by or_intro_l(109)
+          111. q in Z by z_in
+          112. q in Nonneg by comprehend_in(111, 110)
+          113. all u in Domain(t): u < q + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(102, 112) [q]
+          114. q < q + 1 => all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(113, 104) [q]
+          115. q < q + 1 by arith
+          116. all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by modus_ponens(115, 114)
+          117. Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(116, 106) [lv]
+          118. some d in Nonneg: lv = Pow(2, d) by modus_ponens(108, 117)
+          end
+        end
       end
