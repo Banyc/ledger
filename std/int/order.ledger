@@ -528,3 +528,142 @@ lemma Lt_add_one_eq(a : Int, b : Int):
       23. false by arith(22)
       24. a = b by ex_falso(23)
       end
+
+# The non-strict bound is the strict one or the equality, and it reads both ways: `Lt_succ_inv`
+# takes a value below a successor to the pair and `Lt_one` and `Eq_lt_one` take the pair's two cases
+# back to the successor. `Lt_succ` is neither direction — it splits `a + 1` against `b` — and a caller
+# holding `a` against `b + 1` needs the integer discreteness neither `ring` nor `arith` has.
+lemma Lt_succ_inv(a : Int, b : Int):
+  given 1: a < b + 1
+  prove: a < b || a = b
+  proof:
+    2. a < b || b < a || a = b by Lt_trichotomy(a = a, b = b)
+    3. a < b || a = b by or_elim(2)
+      4. a < b || b < a by suppose(2)
+      5. a < b || a = b by or_elim(4)
+        6. a < b by suppose(4)
+        7. a < b || a = b by or_intro_l(6)
+        end
+        8. b < a by suppose(4)
+        9. b + 1 < a || b + 1 = a by Lt_succ(a = b, b = a, 8)
+        10. a < b || a = b by or_elim(9)
+          11. b + 1 < a by suppose(9)
+          12. false by ring(1, 11)
+          13. a < b || a = b by ex_falso(12)
+          end
+          14. b + 1 = a by suppose(9)
+          15. false by ring(1, 14)
+          16. a < b || a = b by ex_falso(15)
+          end
+        end
+      end
+      17. a = b by suppose(2)
+      18. a < b || a = b by or_intro_r(17)
+      end
+
+# A strict bound survives one added to its upper end, and an equality is below the right side's
+# successor: the two halves of a non-strict bound read as a strict one at the successor, which is the
+# direction `Lt_succ_inv` inverts.
+lemma Lt_one(a : Int, b : Int):
+  given 1: a < b
+  prove: a < b + 1
+  proof:
+    2. a < b + 1 by ring(1)
+
+lemma Eq_lt_one(a : Int, b : Int):
+  given 1: a = b
+  prove: a < b + 1
+  proof:
+    2. a < a + 1 by arith
+    3. a < b + 1 by eq_subst(1, 2)
+
+# A kid's address is the parent's double or one above it, so it is at least the double: the two
+# slots are the one disjunction a case set states its address relation with.
+lemma Kid_address(p : Int, q : Int):
+  given 1: q = 2*p || q = 2*p + 1
+  prove: 2*p < q + 1
+  proof:
+    2. 2*p < q + 1 by or_elim(1)
+      3. q = 2*p by suppose(1)
+      4. 2*p < q + 1 by ring(3)
+      end
+      5. q = 2*p + 1 by suppose(1)
+      6. 2*p < q + 1 by ring(5)
+      end
+
+# A kid's level is above its parent's: the parent's level is at most its address and the kid's
+# address is at least the parent's double, so the kid's level, which is above half its own address,
+# is above the parent's level. Both non-strict bounds are cuts, since a chain of them is no chain
+# `ring` reads.
+lemma Kid_above(a : Int, b : Int, p : Int, q : Int):
+  given 1: a < p + 1
+  given 2: q = 2*p || q = 2*p + 1
+  given 3: q < 2*b
+  prove: a < b
+  proof:
+    4. 2*p < q + 1 by Kid_address(p = p, q = q, 2)
+    5. 2*p < q || 2*p = q by Lt_succ_inv(a = 2*p, b = q, 4)
+    6. a < p || a = p by Lt_succ_inv(a = a, b = p, 1)
+    7. a < b by or_elim(6)
+      8. a < p by suppose(6)
+      9. a < b by or_elim(5)
+        10. 2*p < q by suppose(5)
+        11. a < b by ring(8, 10, 3)
+        end
+        12. 2*p = q by suppose(5)
+        13. a < b by ring(8, 12, 3)
+        end
+      end
+      14. a = p by suppose(6)
+      15. a < b by or_elim(5)
+        16. 2*p < q by suppose(5)
+        17. a < b by ring(14, 16, 3)
+        end
+        18. 2*p = q by suppose(5)
+        19. a < b by ring(14, 18, 3)
+        end
+      end
+
+# A kid's level is under twice the parent's address plus two, and the "plus two" is the double's
+# own successor: `b` at most `q`, `q` at most `2*p + 1`, so `b` is under `2*(p + 1)`.
+lemma Kid_under(b : Int, p : Int, q : Int):
+  given 1: b < q + 1
+  given 2: q = 2*p || q = 2*p + 1
+  prove: b < 2*(p + 1)
+  proof:
+    3. b < q || b = q by Lt_succ_inv(a = b, b = q, 1)
+    4. b < 2*(p + 1) by or_elim(3)
+      5. b < q by suppose(3)
+      6. b < 2*(p + 1) by or_elim(2)
+        7. q = 2*p by suppose(2)
+        8. b < 2*(p + 1) by ring(5, 7)
+        end
+        9. q = 2*p + 1 by suppose(2)
+        10. b < 2*(p + 1) by ring(5, 9)
+        end
+      end
+      11. b = q by suppose(3)
+      12. b < 2*(p + 1) by or_elim(2)
+        13. q = 2*p by suppose(2)
+        14. b < 2*(p + 1) by ring(11, 13)
+        end
+        15. q = 2*p + 1 by suppose(2)
+        16. b < 2*(p + 1) by ring(11, 15)
+        end
+      end
+
+# A kid's level is under twice its parent's level: `2*(p + 1)` at most `4*a` once the parent's
+# address is under `2*a`, which is the parent's own range.
+lemma Kid_below(a : Int, b : Int, p : Int):
+  given 1: b < 2*(p + 1)
+  given 2: p < 2*a
+  prove: b < 4*a
+  proof:
+    3. p + 1 < 2*a || p + 1 = 2*a by Lt_succ(a = p, b = 2*a, 2)
+    4. b < 4*a by or_elim(3)
+      5. p + 1 < 2*a by suppose(3)
+      6. b < 4*a by ring(1, 5)
+      end
+      7. p + 1 = 2*a by suppose(3)
+      8. b < 4*a by ring(1, 7)
+      end
