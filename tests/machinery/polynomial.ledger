@@ -103,3 +103,39 @@ lemma A_negative_divisor_is_positive_when_negated(b):
   prove: 0 < 0 - b
   proof:
     2. 0 < 0 - b by arith(1)
+
+lemma A_negated_cut_is_the_strict_reverse(b, m):
+  given 1: !(b < m || b = m)
+  prove: m < b
+  proof:
+    2. m < b by ring(1)
+
+lemma A_negated_disjunctive_cut_pins_the_sign(a):
+  given 1: !(0 < a || 0 = a)
+  prove: a < 0
+  proof:
+    2. a < 0 by arith(1)
+
+lemma A_doubled_negation_is_the_cut_again(b, m):
+  given 1: !(!(b < m))
+  prove: b < m
+  proof:
+    2. b < m by ring(1)
+
+lemma A_doubled_negation_of_a_cut_is_that_cut(a):
+  given 1: !(!(a < 0 || a = 0))
+  prove: a < 0 || a = 0
+  proof:
+    2. a < 0 || a = 0 by arith(1)
+
+lemma A_negated_cut_of_the_other_name(a, b):
+  given 1: !(b < a || b = a)
+  prove: a < b
+  proof:
+    2. a < b by ring(1)
+
+lemma A_negated_cut_with_the_equality_the_other_way(a, b):
+  given 1: !(a < b || b = a)
+  prove: b < a
+  proof:
+    2. b < a by ring(1)

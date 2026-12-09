@@ -254,6 +254,17 @@ impl<S: Scalar> Form for Linear<S> {
     }
 }
 
+/// The other side of one cut: `!(form < 0)` is `-form <= 0` and `!(form <= 0)` is `-form < 0`. An
+/// equality has no opposite — a difference that is not zero is the disjunction of the two strict
+/// cuts, and no one interval holds a disjunction — so a negation of it is no constraint.
+fn opposite(shape: Shape) -> Option<Shape> {
+    match shape {
+        Shape::Less => Some(Shape::AtMost),
+        Shape::AtMost => Some(Shape::Less),
+        Shape::Equal => None,
+    }
+}
+
 /// An atom as a constraint, in both of the directions that keep it convex.
 fn atom_shape<T: Form>(atom: &Atom) -> Option<(Shape, T)> {
     match atom {
@@ -263,16 +274,16 @@ fn atom_shape<T: Form>(atom: &Atom) -> Option<(Shape, T)> {
     }
 }
 
-/// A formula as a constraint: the four readings are the equality, the strict inequality, its
-/// negation as the non-strict one, and the disjunction of a strict inequality with the equality of
-/// the same form up to sign. Everything else refuses.
+/// A formula as a constraint: the equality, the strict cut, and the disjunction of a strict cut with
+/// the equality that closes it. A negation is the other side of the cut it negates — `!(a < b)` is
+/// `b <= a`, `!(a <= b)` is `b < a` — and `opposite` says why an equality has none.
 pub(crate) fn formula_shape<T: Form>(formula: &Formula) -> Option<(Shape, T)> {
     match formula {
         Formula::Atom(atom) => atom_shape(atom),
-        Formula::Not(inner) => match formula_shape::<T>(inner)? {
-            (Shape::Less, form) => Some((Shape::AtMost, form.negate()?)),
-            (Shape::AtMost | Shape::Equal, _) => None,
-        },
+        Formula::Not(inner) => {
+            let (shape, form) = formula_shape::<T>(inner)?;
+            Some((opposite(shape)?, form.negate()?))
+        }
         Formula::Or(left, right) => {
             let (less, equal) = match (formula_shape::<T>(left)?, formula_shape::<T>(right)?) {
                 ((Shape::Less, less), (Shape::Equal, equal))
@@ -451,6 +462,15 @@ mod tests {
         Formula::Or(left.boxed(), right.boxed())
     }
 
+    fn not(formula: Formula) -> Formula {
+        Formula::Not(formula.boxed())
+    }
+
+    /// `x < 5` written as the cut `x < 5 || x = 5`, which is `x <= 5`.
+    fn at_most_five() -> Formula {
+        or(lt(var("x"), lit(5)), eq(var("x"), lit(5)))
+    }
+
     /// The disjunction of a cut with the equality that closes it reads as the non-strict cut on
     /// whichever side the equality stands, and as that cut and not its reverse: `x = 1 || 1 < x` is
     /// `1 <= x`, so `x < 2` is no consequence of it and `1 < x` is none either.
@@ -479,6 +499,89 @@ mod tests {
         assert!(!entails::<i64>(
             &[or(lt(var("x"), lit(1)), eq(var("x"), lit(1)))],
             &lt(lit(1), var("x"))
+        ));
+    }
+
+    /// A negation is the other side of the cut it negates and not one cut weaker: `!(x < 5)` is
+    /// `5 <= x`, so it carries `4 < x`, it contradicts `x < 5`, and it is consistent with `x < 4`;
+    /// `!(5 < x)` is `x <= 5`, so it carries nothing above the cut.
+    #[test]
+    fn a_negated_cut_is_the_cut_it_negates_read_the_other_way() {
+        assert!(entails::<i64>(
+            &[not(lt(var("x"), lit(5)))],
+            &or(lt(lit(5), var("x")), eq(lit(5), var("x")))
+        ));
+        assert!(entails::<i64>(
+            &[not(lt(var("x"), lit(5)))],
+            &lt(lit(4), var("x"))
+        ));
+        assert!(!entails::<i64>(
+            &[not(lt(var("x"), lit(5)))],
+            &lt(lit(5), var("x"))
+        ));
+        assert!(!entails::<i64>(
+            &[not(lt(lit(5), var("x")))],
+            &lt(lit(5), var("x"))
+        ));
+        assert!(entails::<i64>(
+            &[not(lt(var("x"), lit(5))), lt(var("x"), lit(5))],
+            &Formula::Atom(Atom::Falsum)
+        ));
+        assert!(entails::<i64>(
+            &[not(lt(var("x"), lit(5))), lt(var("x"), lit(4))],
+            &lt(var("x"), lit(0))
+        ));
+    }
+
+    /// A negated non-strict cut is the strict one: `!(x <= 5)` is `5 < x`, and a doubled negation is
+    /// the statement it doubles, on either side of the cut.
+    #[test]
+    fn a_negation_alternates_the_two_sides_of_the_cut() {
+        assert!(entails::<i64>(
+            &[not(at_most_five())],
+            &lt(lit(5), var("x"))
+        ));
+        assert!(!entails::<i64>(
+            &[not(at_most_five())],
+            &lt(var("x"), lit(6))
+        ));
+        assert!(!entails::<i64>(
+            &[not(at_most_five())],
+            &or(lt(var("x"), lit(5)), eq(var("x"), lit(5)))
+        ));
+        assert!(entails::<i64>(
+            &[not(not(lt(var("x"), lit(5))))],
+            &lt(var("x"), lit(5))
+        ));
+        assert!(entails::<i64>(&[not(not(at_most_five()))], &at_most_five()));
+        assert!(!entails::<i64>(
+            &[not(not(at_most_five()))],
+            &lt(lit(5), var("x"))
+        ));
+    }
+
+    /// What the negation of an equality and a premise about another name read as: nothing, which
+    /// refuses the step rather than constraining it.
+    #[test]
+    fn a_negated_equality_and_another_axis_refuse() {
+        assert!(!entails::<i64>(
+            &[not(eq(var("x"), lit(5))), eq(var("x"), lit(5))],
+            &Formula::Atom(Atom::Falsum)
+        ));
+        assert!(!entails::<i64>(
+            &[not(eq(var("x"), var("y")))],
+            &lt(var("x"), var("y"))
+        ));
+        assert!(!entails::<i64>(
+            &[not(lt(var("y"), lit(5)))],
+            &lt(lit(4), var("x"))
+        ));
+        assert!(!entails::<i64>(
+            &[not(eq(
+                Term::Mul(var("a").boxed(), var("b").boxed()),
+                var("c")
+            ))],
+            &lt(var("c"), var("a"))
         ));
     }
 }

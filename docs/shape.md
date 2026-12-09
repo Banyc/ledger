@@ -420,6 +420,11 @@ no rule was added with it.
 
 `arith` and `rat_arith` are one solver, held once in `kernel/linear.rs` and generic in a checked
 scalar; `kernel/arith.rs` and `kernel/rational.rs` instantiate it, so neither is a copy of the other.
+One constraint is an equality, a strict cut, or the disjunction of a strict cut with the equality
+that closes it — `a < b || a = b` is `a <= b` — and a negation is the other side of the cut it
+negates: `!(a < b)` is `b <= a`, `!(a <= b)` is `b < a`, and a doubled negation is the statement it
+doubles. `!(a = b)` is `a < b || b < a`, two cuts and no one interval, so it is no constraint and the
+step that reads it refuses rather than assuming it.
 Only the literals their scalar reads and the verdict they offer over `Complex` tell them apart:
 `rat_arith` reads a numeral as the rational it embeds, and `arith` reads no rational literal.
 Neither reads `Real` or `Any`: `arith` reads `Int`, `rat_arith` reads `Rat` and `Complex`, so a
@@ -431,7 +436,9 @@ refused by the same check, `<rule> does not read Group: an opaque sort is for st
 are `ring`'s: no other oracle reads it.
 
 `ring` is the third oracle and its own solver, in `kernel/src/ring.rs`, because its form is a
-polynomial and not the linear form the other two share. Its coefficients are that one scalar at the
+polynomial and not the linear form the other two share. It reads a formula's shape through
+`kernel/linear.rs`'s own `formula_shape`, so the negated cut it reads is the one the pair reads.
+Its coefficients are that one scalar at the
 exact rational, so no copy of rational arithmetic stands beside `kernel/rational.rs`; the
 elimination is what is `ring`'s own. A term it reads is a polynomial with rational coefficients,
 and a monomial is an unknown, so `b * (q + 1)` and `b * q + b` are one polynomial. The product of

@@ -87,6 +87,8 @@ fn each_refusal_names_its_reason() {
             "well_ordering reads Set<Int>, and {v in Real: 0 < v} is a Set<Real>",
         ),
         ("negation_overflow", "arith does not decide"),
+        ("negated_equality", "arith does not decide"),
+        ("negated_product", "arith does not decide"),
         (
             "ambiguous_name",
             "Draw is already a name, so it cannot be defined again",

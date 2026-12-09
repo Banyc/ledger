@@ -342,23 +342,51 @@ fn coordinates(rule: &str, goal: &Formula, cited: &[Cited]) -> Result<Vec<String
 fn rewrites(cited: &[Cited]) -> Vec<String> {
     cited
         .iter()
-        .filter_map(|fact| Reading::of(&fact.formula).fact(&fact.name))
+        .filter_map(|fact| Reading::of(&fact.formula).fact(&fact.formula, &fact.name))
         .collect()
 }
 
 /// The rewrite that turns the goal into the `≤` the tactic reads.
 fn goal_rewrite(goal: &Formula) -> Option<String> {
-    Reading::of(goal).goal().map(ToOwned::to_owned)
+    Reading::of(goal).goal(goal)
 }
 
-/// The comparison shapes the kernel writes, read as the `≤` `linarith` and `nlinarith` need:
-/// `a < b || a = b` and `a = b || a < b` are `a ≤ b`, `!(a < b)` is `b ≤ a`, and the relations and
-/// `false` are read as they stand.
+/// The cut a formula's negations hold: whether the strict half stands on the left of the `||`, and
+/// whether the equality writes the cut's two terms the other way round.
+fn cut(formula: &Formula) -> Option<(bool, bool)> {
+    let Formula::Or(left, right) = beneath(formula) else {
+        return None;
+    };
+    match (left.as_ref(), right.as_ref()) {
+        (Formula::Atom(Atom::Lt(less, more)), Formula::Atom(Atom::Eq(from, to))) => {
+            Some((true, from == more && to == less))
+        }
+        (Formula::Atom(Atom::Eq(from, to)), Formula::Atom(Atom::Lt(less, more))) => {
+            Some((false, from == more && to == less))
+        }
+        _ => None,
+    }
+}
+
+/// The formula a negation holds, with the negations peeled off.
+fn beneath(formula: &Formula) -> &Formula {
+    match formula {
+        Formula::Not(inner) => beneath(inner),
+        other => other,
+    }
+}
+
+/// The comparison shapes the kernel writes, read as the `≤` `linarith` and `nlinarith` need: the two
+/// disjunctive cuts, `!(a < b)` as `b ≤ a`, `!(a ≤ b)` as `b < a`, and a doubled negation as the
+/// statement it doubles.
 enum Reading {
     Comparison,
     LessOrEqual,
     EqualOrLess,
     NotLess,
+    NotAtMost,
+    NotNotLess,
+    NotNotAtMost,
     Other,
 }
 
@@ -373,6 +401,12 @@ impl Reading {
             },
             Formula::Not(inner) => match inner.as_ref() {
                 Formula::Atom(Atom::Lt(..)) => Reading::NotLess,
+                Formula::Or(..) => Reading::NotAtMost,
+                Formula::Not(deep) => match deep.as_ref() {
+                    Formula::Atom(Atom::Lt(..)) => Reading::NotNotLess,
+                    Formula::Or(..) => Reading::NotNotAtMost,
+                    _ => Reading::Other,
+                },
                 _ => Reading::Other,
             },
             _ => Reading::Other,
@@ -380,22 +414,68 @@ impl Reading {
     }
 
     /// The `≤` a cited fact is restated as, when its shape is not a comparison.
-    fn fact(&self, name: &str) -> Option<String> {
+    fn fact(&self, formula: &Formula, name: &str) -> Option<String> {
         match self {
             Reading::LessOrEqual => Some(format!("have {name}' := le_iff_lt_or_eq.mpr {name}")),
             Reading::EqualOrLess => Some(format!("have {name}' := le_iff_eq_or_lt.mpr {name}")),
             Reading::NotLess => Some(format!("have {name}' := not_lt.mp {name}")),
+            Reading::NotAtMost => {
+                let (cut_first, mirrored) = cut(formula)?;
+                let (strict, equality) = match cut_first {
+                    true => (1, 2),
+                    false => (2, 1),
+                };
+                let apart = match mirrored {
+                    true => format!("(not_or.mp {name}).{equality}"),
+                    false => format!("Ne.symm (not_or.mp {name}).{equality}"),
+                };
+                Some(format!(
+                    "have {name}' := lt_of_le_of_ne (not_lt.mp (not_or.mp {name}).{strict}) ({apart})"
+                ))
+            }
+            Reading::NotNotLess => Some(format!("have {name}' := not_not.mp {name}")),
+            Reading::NotNotAtMost => {
+                let (cut_first, mirrored) = cut(formula)?;
+                let equal = match mirrored {
+                    true => "fun equal => le_of_eq equal.symm",
+                    false => "le_of_eq",
+                };
+                let (first, second) = match cut_first {
+                    true => ("le_of_lt", equal),
+                    false => (equal, "le_of_lt"),
+                };
+                Some(format!(
+                    "have {name}' := Or.elim (not_not.mp {name}) {first} {second}"
+                ))
+            }
             Reading::Comparison | Reading::Other => None,
         }
     }
 
     /// The rewrite that turns the goal into the `≤` the tactic reads.
-    fn goal(&self) -> Option<&'static str> {
-        match self {
-            Reading::LessOrEqual => Some("rw [← le_iff_lt_or_eq]"),
-            Reading::EqualOrLess => Some("rw [← le_iff_eq_or_lt]"),
-            Reading::NotLess => Some("rw [not_lt]"),
-            Reading::Comparison | Reading::Other => None,
-        }
+    fn goal(&self, formula: &Formula) -> Option<String> {
+        let chain: String = match self {
+            Reading::LessOrEqual => "rw [← le_iff_lt_or_eq]".to_owned(),
+            Reading::EqualOrLess => "rw [← le_iff_eq_or_lt]".to_owned(),
+            Reading::NotLess => "rw [not_lt]".to_owned(),
+            Reading::NotAtMost | Reading::NotNotAtMost => {
+                let (cut_first, mirrored) = cut(formula)?;
+                let cut = match cut_first {
+                    true => "← le_iff_lt_or_eq",
+                    false => "← le_iff_eq_or_lt",
+                };
+                let bridge = match (self, mirrored) {
+                    (Reading::NotAtMost, false) => format!("{cut}, not_le"),
+                    (Reading::NotAtMost, true) => format!("eq_comm, {cut}, not_le"),
+                    (Reading::NotNotAtMost, false) => format!("not_not, {cut}"),
+                    (Reading::NotNotAtMost, true) => format!("not_not, eq_comm, {cut}"),
+                    _ => return None,
+                };
+                format!("rw [{bridge}]")
+            }
+            Reading::NotNotLess => "rw [not_not]".to_owned(),
+            Reading::Comparison | Reading::Other => return None,
+        };
+        Some(chain)
     }
 }

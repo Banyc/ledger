@@ -1,0 +1,10 @@
+# `!(a = b)` is `a < b || b < a`, the disjunction of the two strict cuts, and no one interval holds
+# a disjunction: `arith` reads neither half alone, and reading the premise as no constraint would
+# prove `false` from `a = b` and `!(a = b)` — both directions are the step's refusal.
+
+lemma A_negated_equality_is_no_one_cut(a, b):
+  given 1: !(a = b)
+  given 2: a = b
+  prove: false
+  proof:
+    3. false by arith(1, 2)

@@ -1,0 +1,9 @@
+# The negation of a product equation is not order-theoretic: `a * b = c` is no cut, and neither is
+# its negation, so `arith` reads the premise as no constraint and refuses the step.
+
+lemma A_negated_product_is_no_cut(a, b, c):
+  given 1: !(a * b = c)
+  given 2: a * b = c
+  prove: false
+  proof:
+    3. false by arith(1, 2)

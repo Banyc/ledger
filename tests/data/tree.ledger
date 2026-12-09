@@ -85,13 +85,15 @@
 #   and the root's kid. The first reads the source level as strictly between the parent's and three
 #   times it, which is `Pow_two_between` (proved); the two cross cases are refutations at the same
 #   bounds; the root's kid is `2*1` or `2*1 + 1` at level two. What the cases still need is the bound
-#   arithmetic: `N <= b`, `N2 <= b2`, `b <= 2*N - 1` and a slot's `0 <= r <= 1` are integer steps, and
-#   the oracles take none of them. Measured: `arith` reads no negated premise (`!(a < b)` is no
-#   constraint), `arith` and `nlinarith` read nothing naming `Pow` — it unfolds to `repeat`, at
-#   `Seq Int` — and `ring` refuses it too, so a comparison at a power of two is at a parameter carrying
-#   it, an equation between two such terms is `eq_subst`'s, and a slot's `0 <= r <= 1` is the caller's
-#   own `or_elim`. Each integer bound is then an `Lt_succ_inv` branch pair (`b = 2*N - 1` or
-#   `b < 2*N - 1`), which is sixteen leaves per same-block case.
+#   arithmetic: `N <= b`, `N2 <= b2`, `b <= 2*N - 1` and a slot's `0 <= r <= 1` name two variables
+#   each, and both oracles read one variable at a time, so a bound is stated from a case the caller
+#   splits on. Measured: a negated premise is a constraint — `!(a < b)` is `b <= a` and `!(a <= b)` is
+#   `b < a`, which `Level_lt_of_the_negated_cut` and `Level_lt_of_the_negated_cut_by_hand` count at
+#   one step against thirteen — `arith` and `nlinarith` read nothing naming `Pow` — it unfolds to
+#   `repeat`, at `Seq Int` — and `ring` refuses it too, so a comparison at a power of two is at a
+#   parameter carrying it, an equation between two such terms is `eq_subst`'s, and a slot's
+#   `0 <= r <= 1` is the caller's own `or_elim`. Each integer bound is then an `Lt_succ_inv` branch
+#   pair (`b = 2*N - 1` or `b < 2*N - 1`), which is sixteen leaves per same-block case.
 # - `Ok`'s seventh conjunct, the arity. A left block's kid set is `Kids(l, b)` moved by `2*N`, so the
 #   child's count is the node's by `Card_image` at `c = 2*N` once `a in Kids(Tree_node(l, x, r), b + N)`
 #   follows from `a - 2*N in Kids(l, b)`, which is the sixth conjunct read at `a`.
@@ -2564,6 +2566,36 @@ lemma Unshift_out(t, k, q, lv, g, y):
 # exponent would lie strictly between `d` and `d + 1`. This is the gap `Tree_node(l, x, r) in Tree`'s
 # sixth conjunct stopped at — the label of one block at level `lv` and the label of the other at level
 # `lv2` with `lv < lv2 < 2*lv` are no pair, so the only label a kid relation reaches is one child's.
+#
+# The bound read off a negated cut costs one step and not the trichotomy's three branches:
+# `!(lv2 <= lv)` is `lv < lv2`, at one step here and at thirteen through `Lt_trichotomy`.
+lemma Level_lt_of_the_negated_cut(lv, lv2):
+  given 1: !(lv2 < lv || lv2 = lv)
+  prove: lv < lv2
+  proof:
+    2. lv < lv2 by ring(1)
+
+lemma Level_lt_of_the_negated_cut_by_hand(lv, lv2):
+  given 1: !(lv2 < lv || lv2 = lv)
+  prove: lv < lv2
+  proof:
+    2. lv2 < lv || lv < lv2 || lv2 = lv by Lt_trichotomy(a = lv2, b = lv)
+    3. lv < lv2 by or_elim(2)
+      4. lv2 < lv || lv < lv2 by suppose(2)
+      5. lv < lv2 by or_elim(4)
+        6. lv2 < lv by suppose(4)
+        7. lv2 < lv || lv2 = lv by or_intro_l(6)
+        8. false by not_elim(7, 1)
+        9. lv < lv2 by ex_falso(8)
+        end
+        10. lv < lv2 by suppose(4)
+        end
+      end
+      11. lv2 = lv by suppose(2)
+      12. lv2 < lv || lv2 = lv by or_intro_r(11)
+      13. false by not_elim(12, 1)
+      14. lv < lv2 by ex_falso(13)
+      end
 lemma Level_between(t, p, q, lv, lv2):
   given 1: Ok(t)
   given 2: p in Domain(t)

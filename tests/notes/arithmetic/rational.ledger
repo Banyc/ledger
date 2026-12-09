@@ -35,3 +35,39 @@ lemma A_ring_lower_bound(q : Rat):
   prove: 0/1 < q + 1/2
   proof:
     2. 0/1 < q + 1/2 by ring(1)
+
+lemma A_negated_rational_cut(q):
+  given 1: !(q < 1/1 || q = 1/1)
+  prove: 1/1 < q
+  proof:
+    2. 1/1 < q by rat_arith(1)
+
+lemma A_negated_rational_cut_as_a_goal(q):
+  given 1: 1/1 < q
+  prove: !(q < 1/1 || q = 1/1)
+  proof:
+    2. !(q < 1/1 || q = 1/1) by rat_arith(1)
+
+lemma A_doubled_negation_at_a_rational(q):
+  given 1: !(!(0/1 < q))
+  prove: 0/1 < q
+  proof:
+    2. 0/1 < q by rat_arith(1)
+
+lemma A_doubled_negation_as_a_goal(q):
+  given 1: 0/1 < q
+  prove: !(!(0/1 < q))
+  proof:
+    2. !(!(0/1 < q)) by rat_arith(1)
+
+lemma A_doubled_negation_of_a_rational_cut(q):
+  given 1: !(!(q < 1/1 || q = 1/1))
+  prove: q < 1/1 || q = 1/1
+  proof:
+    2. q < 1/1 || q = 1/1 by rat_arith(1)
+
+lemma A_doubled_negation_of_a_rational_cut_as_a_goal(q):
+  given 1: q < 1/1 || q = 1/1
+  prove: !(!(q < 1/1 || q = 1/1))
+  proof:
+    2. !(!(q < 1/1 || q = 1/1)) by rat_arith(1)
