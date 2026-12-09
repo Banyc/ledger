@@ -64,27 +64,34 @@
 # the two rows back and `Tag_two_refused` refuses the loose row's tag two. `Tag_zero_or_one` reads a
 # well-formed label's tag from `Ok`'s arity conjunct through those rows.
 #
-# Six of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
-# reads it: `Node_ok_root` (the root record), `Node_ok_range` (`Ok`'s fourth), `Node_ok_payload` (its
-# fifth), `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
-# `Node_member_length`. `Node_ok_closure` is the second and `Node_ok_unique` the third.
+# Seven of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
+# reads it: `Node_ok_root` (the root record), `Node_ok_closure` (its second), `Node_ok_unique` (its
+# third), `Node_ok_range` (its fourth), `Node_ok_payload` (its fifth), `Node_ok_finite` (its eighth,
+# through `Tree_rank_c`), and the ninth as `Node_in_power` with `Node_member_length`.
 #
-# `Ok`'s second conjunct reads an address above the root as the root's own kid or a block's moved
-# parent: `Block_parent` moves the source parent by `k*lv`, `Ok_closure` names that parent,
-# `Doubled_level` reads its level as the source level's half, and `Root_kid` is the one source address
-# with no parent in the source, the block's own root.
+# The second conjunct reads an address above the root as the root's own kid or a block's moved parent:
+# `Block_parent` moves the source parent by `k*lv`, `Ok_closure` names that parent, `Doubled_level`
+# reads its level as the source level's half, and `Root_kid` is the one source address with no parent
+# in the source, the block's own root.
 #
-# `Ok`'s third conjunct reads a node label's source three ways, and each of the three halves pairs two
-# labels: `Block_two_labels` is one child's `Ok_unique` through the shift's inverse, `Root_block_apart`
+# The third conjunct reads a node label's source three ways and pairs two labels in each of the three
+# halves: `Block_two_labels` is one child's `Ok_unique` through the shift's inverse, `Root_block_apart`
 # is the root's level against a block's doubled one, and `Cross_apart` is `Two_blocks_apart` at the two
-# blocks' sources.
+# blocks' sources. `Shift_label_far` is the same source read with two fresh names, so two labels'
+# sources nest.
 #
 # Two conjuncts and three laws are unwritten, and each stop names the fact it needs:
-# - `Ok`'s sixth conjunct, the doubled level. A node label at level `L` has a source level `L/2`, so
-#   `lv2 = 2*lv` reads through `Ok_levels` of the block's own child, in the three-block split at the
-#   parent against the split at the kid. The cross-block cases are the range inequality's — a
-#   right-block kid of a left-block parent would need its source address at twice the level — and not
-#   `Level_between`'s, which reads `Ok(t)` at `t` the node.
+# - `Ok`'s sixth conjunct, the doubled level. Four cases: one block's own kid, the two blocks across,
+#   and the root's kid. The first reads the source level as strictly between the parent's and three
+#   times it, which is `Pow_two_between` (proved); the two cross cases are refutations at the same
+#   bounds; the root's kid is `2*1` or `2*1 + 1` at level two. What the cases still need is the bound
+#   arithmetic: `N <= b`, `N2 <= b2`, `b <= 2*N - 1` and a slot's `0 <= r <= 1` are integer steps, and
+#   the oracles take none of them. Measured: `arith` reads no negated premise (`!(a < b)` is no
+#   constraint), `arith` and `nlinarith` read nothing naming `Pow` — it unfolds to `repeat`, at
+#   `Seq Int` — and `ring` refuses it too, so a comparison at a power of two is at a parameter carrying
+#   it, an equation between two such terms is `eq_subst`'s, and a slot's `0 <= r <= 1` is the caller's
+#   own `or_elim`. Each integer bound is then an `Lt_succ_inv` branch pair (`b = 2*N - 1` or
+#   `b < 2*N - 1`), which is sixteen leaves per same-block case.
 # - `Ok`'s seventh conjunct, the arity. A left block's kid set is `Kids(l, b)` moved by `2*N`, so the
 #   child's count is the node's by `Card_image` at `c = 2*N` once `a in Kids(Tree_node(l, x, r), b + N)`
 #   follows from `a - 2*N in Kids(l, b)`, which is the sixth conjunct read at `a`.
@@ -4901,6 +4908,7 @@ lemma Cross_apart(l, r, q, lv, c, d, c2, d2):
 
 # `Ok`'s third conjunct at the node: each label is the root record or one block's, and each of the nine
 # pairs is the block's own `Ok_unique`, the root's level, or the two blocks' apartness.
+
 # The root record's half: no block holds a label at address one and level one, so the second label is
 # the root record and the two agree field by field.
 lemma Root_half_unique(l, x, r, q, lv, g, h, y, z):
@@ -5060,3 +5068,57 @@ lemma Node_ok_unique(l, x, r):
           end
         end
       end
+# Two powers of two above a level and below three times it are the level and its double: the exponents
+# are `d < e < d + 2`, so `e = d + 1`. `Pow` unfolds to `repeat`, so no oracle reads a formula naming
+# it: the comparisons are at the two values and `eq_subst` moves between them and the exponents' form.
+lemma Pow_two_between(x, y, e, d):
+  given 1: x = Pow(2, d)
+  given 2: y = Pow(2, e)
+  given 3: d in Nonneg
+  given 4: e in Nonneg
+  given 5: x < y
+  given 6: y < 3*x
+  prove: y = 2*x
+  proof:
+    7. Pow(2, d) < y by eq_subst(1, 5)
+    8. Pow(2, d) < Pow(2, e) by eq_subst(2, 7)
+    9. d < e by Pow_two_lt_inv(j = d, k = e, 8, 3, 4)
+    10. x in Z by z_in
+    11. Pow(2, d) = x by Eq_symm(A = Z, a = x, b = Pow(2, d), 10, 1)
+    12. 0 < Pow(2, d) by Pow_two_pos_at(n = d, 3)
+    13. 0 < x by eq_subst(11, 12)
+    14. 3*x < 4*x by arith(13)
+    15. y < 4*x by Lt_lt(a = y, b = 3*x, c = 4*x, 6, 14)
+    16. Pow(2, d + 1) = 2*Pow(2, d) by Pow_two_succ_at(k = d, 3)
+    17. Pow(2, d + 1) = 2*x by eq_subst(11, 16)
+    18. 0 < 1 by arith
+    19. 0 < 1 || 0 = 1 by or_intro_l(18)
+    20. 1 in Z by z_in
+    21. 1 in Nonneg by comprehend_in(20, 19)
+    22. d + 1 in Nonneg by Nonneg_add(3, 21, x = d, y = 1)
+    23. Pow(2, (d + 1) + 1) = 2*Pow(2, d + 1) by Pow_two_succ_at(k = d + 1, 22)
+    24. (d + 1) + 1 = d + 2 by ring
+    25. Pow(2, d + 2) = 2*Pow(2, d + 1) by eq_subst(24, 23)
+    26. Pow(2, d + 2) = 2*(2*Pow(2, d)) by eq_subst(16, 25)
+    27. Pow(2, d + 2) = 2*(2*x) by eq_subst(11, 26)
+    28. 2*(2*x) = 4*x by ring
+    29. Pow(2, d + 2) = 4*x by eq_subst(28, 27)
+    30. Pow(2, d + 2) in Z by z_in
+    31. 4*x = Pow(2, d + 2) by Eq_symm(A = Z, a = Pow(2, d + 2), b = 4*x, 30, 29)
+    32. y < Pow(2, d + 2) by eq_subst(31, 15)
+    33. Pow(2, e) < Pow(2, d + 2) by eq_subst(2, 32)
+    34. (d + 1) + 1 in Nonneg by Nonneg_add(22, 21, x = d + 1, y = 1)
+    35. d + 2 in Nonneg by eq_subst(24, 34)
+    36. e < d + 2 by Pow_two_lt_inv(j = e, k = d + 2, 33, 4, 35)
+    37. d + 2 = (d + 1) + 1 by ring
+    38. e < (d + 1) + 1 by eq_subst(37, 36)
+    39. e < d + 1 || e = d + 1 by Lt_succ_inv(a = e, b = d + 1, 38)
+    40. e = d + 1 by or_elim(39)
+      41. e < d + 1 by suppose(39)
+      42. false by No_gap(a = d, b = e, 9, 41)
+      43. e = d + 1 by ex_falso(42)
+      end
+      44. e = d + 1 by suppose(39)
+      end
+    45. y = Pow(2, d + 1) by eq_subst(40, 2)
+    46. y = 2*x by eq_subst(17, 45)
