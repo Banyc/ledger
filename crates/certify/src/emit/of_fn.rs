@@ -14,16 +14,15 @@ pub(super) fn of_fn_length(count: &str) -> Vec<String> {
 }
 
 /// The entry is the body at the index: the guard bounds the index below the count, `nth` at a `Nat`
-/// reads the list's element there, and `List.ofFn` reads its function at that `Fin`.
+/// reads the list's element there, and `List.ofFn` reads its function at that `Fin`. The prelude's
+/// `range_nonneg` and `range_lt` read the guard, since a `simp` at it rewrites inside the count.
 pub(super) fn of_fn_nth(element: &str, index: &str, count: &str, guard: &str) -> Vec<String> {
     let non_negative = format!("(0 : ℤ) ≤ {index}");
     let inside = format!("{index}.toNat < ({count}).toNat");
     vec![
-        format!("have hi0 : {non_negative} := by"),
-        format!("  simp only [Ledger.Range, Set.mem_ofPred_eq, Set.mem_univ, true_and] at {guard}"),
-        "  omega".to_owned(),
+        format!("have hi0 : {non_negative} := Ledger.range_nonneg {guard}"),
         format!("have hik : {inside} := by"),
-        format!("  simp only [Ledger.Range, Set.mem_ofPred_eq, Set.mem_univ, true_and] at {guard}"),
+        format!("  have hbound : {index} < {count} := Ledger.range_lt {guard}"),
         "  omega".to_owned(),
         format!(
             "have hnat : ∀ (xs : List {element}) (m : Nat) (hm : m < xs.length), \

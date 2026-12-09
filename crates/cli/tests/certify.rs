@@ -847,6 +847,94 @@ fn a_guarded_nth_step_emits_the_pinned_law() {
     }
 }
 
+/// An `of_fn` whose count holds a set constant of its own: the entry law's guard is a range membership
+/// over that count, so the emitted proof reads one spelling of it. The sequence counts `lv = 0`, and
+/// `premise` is the count the premise states: `0` is that count, `1` is another one.
+fn count_holding_a_set_constant(premise: u8) -> String {
+    format!(
+        "def Range(n : Int) = {{k in Z: (0 < k || 0 = k) && k < n}}\n\n\
+         def Filtered(xs : Seq Int) = of_fn(length(filter(xs, y, some lv in Z: lv = 0)), j, nth(xs, j))\n\n\
+         lemma Filtered_nth(xs : Seq Int, k : Int):\n\
+         \x20 given 1: k in Range(length(filter(xs, y, some lv in Z: lv = {premise})))\n\
+         \x20 prove: nth(Filtered(xs), k) = nth(xs, k)\n\
+         \x20 proof:\n\
+         \x20   2. nth(Filtered(xs), k) = nth(xs, k) by of_fn_nth(1)\n"
+    )
+}
+
+/// The count is written once: the guard names the sequence's count, and the bound comes from
+/// `Ledger.range_lt` at that membership rather than from a `simp` that would rewrite the count's own
+/// `lv in Z` to `True` and bound the index below a term the goal does not name.
+#[test]
+fn an_of_fn_count_holding_a_set_constant_is_bounded_by_its_own_spelling() {
+    let scratch = Scratch::new("of_fn-set-constant");
+    let file = scratch.write("filtered.ledger", &count_holding_a_set_constant(0));
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", &path]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains(", 0 refused"), "{text}");
+    let out = scratch.join("lean");
+    let (code, text) = run(&["certify", &path, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("filtered.lean")).expect("the emitted module");
+    let count = "(Ledger.length (Ledger.filter xs (fun y => ∃ lv, lv ∈ (Set.univ : Set ℤ) ∧ \
+                 (lv = (0 : ℤ)))))";
+    for expected in [
+        "have hi0 : (0 : ℤ) ≤ k := Ledger.range_nonneg h1".to_owned(),
+        format!("have hik : k.toNat < ({count}).toNat := by"),
+        format!("  have hbound : k < {count} := Ledger.range_lt h1"),
+    ] {
+        assert!(module.contains(&expected), "{expected}: {module}");
+    }
+    assert!(
+        !module.contains("Set.mem_univ, true_and] at h1"),
+        "the guard is read, never rewritten: {module}"
+    );
+}
+
+/// Under the pin: the count that holds a set constant certifies, so the emitted bound is the one the
+/// goal names, and the guard over another count is refused by Lean rather than by the kernel —
+/// `Ledger.range_lt` is expected at the sequence's count and gets the premise's.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn an_of_fn_guard_over_another_count_is_refused_by_lean_too() {
+    let pin = pin();
+    let scratch = Scratch::new("of_fn-guard-lean");
+    let accepted = scratch.write("filtered.ledger", &count_holding_a_set_constant(0));
+    let (code, text) = run(&[
+        "certify",
+        &accepted.display().to_string(),
+        "--lean-root",
+        &pin,
+    ]);
+    assert_eq!(code, 0, "the count's own guard: {text}");
+    let wrong = scratch.write("wrong.ledger", &count_holding_a_set_constant(1));
+    let (code, text) = run(&["certify", &wrong.display().to_string(), "--lean-root", &pin]);
+    assert_eq!(code, 1, "{text}");
+    assert!(refused_by_lean(&text), "Lean refuses it: {text}");
+    assert!(
+        text.contains("Ledger.range_lt h1"),
+        "the guard is expected at the sequence's count: {text}"
+    );
+}
+
+/// The kernel's half: `check` names both counts, so a step whose guard bounds the index below one
+/// count while reading a sequence of another is refused before any Lean is written.
+#[test]
+fn an_of_fn_guard_over_another_count_is_refused() {
+    let scratch = Scratch::new("of_fn-wrong-count");
+    let file = scratch.write("wrong.ledger", &count_holding_a_set_constant(1));
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", &path]);
+    assert_eq!(code, 1, "{text}");
+    for expected in [
+        "of_fn_nth's premise guards `k` below `length(filter(xs, y, some lv in Z: lv = 1))`",
+        "and the sequence is read at `length(filter(xs, y, some lv in Z: lv = 0))` positions",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+}
+
 /// A statement whose binder repeats a name the declaration binds is refused before any Lean is
 /// written, and with the kernel's own message: `check` and `certify` read one walk, so the two halves
 /// refuse the same file for the same reason.
