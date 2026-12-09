@@ -4590,7 +4590,7 @@ lemma Root_kid(k, N, a):
 lemma Two_is_a_slot:
   prove: 2 = 1 || 2 = 2
   proof:
-    1. 2 = 2 by ring
+    1. 2 = 2 by eq_refl
     2. 2 = 1 || 2 = 2 by or_intro_r(1)
 
 # A block's address above the root has a parent: the source label's parent is `Ok_closure`'s and the
