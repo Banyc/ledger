@@ -69,10 +69,13 @@
 #   one is `Tree_rank_c`'s decomposition.
 # - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
 #   fields, so a proof needs `Unshift(t, k)` and `Ok(Unshift(t, k))`.
-# - `Tree_rank_c` stops at a level-indexed sum. A child's block is the image `p ↦ p + k*lv` of its
-#   address set, and `lv` varies with `p`: `of_fn`'s body names a term, so no enumeration of the whole
-#   block exists. `Card_image` at `c = k*Pow(2, d)` counts one level of it, and `Card_append_at` sums
-#   two blocks, so the block's count needs an `Induction` at `d` joining them.
+# - `Tree_rank_c`'s level-indexed sum lands: `Level_seq` reads one level per enumerable address into a
+#   sequence of the enumeration's own length, and `Shift_count` counts the shifted block at the child's
+#   own count by the entry `of_fn(m, h, nth(xs, h) + c*nth(ls, h))`. Distinctness is `Block_apart`: two
+#   levels' images are the two dyadic intervals `[(1+c)*lv, (2+c)*lv)` and `[(1+c)*lv2, (2+c)*lv2)`, and
+#   one level's image is a translation. What the law still needs is the node's address set: `{1}`,
+#   `Im(l, 1)` and `Im(r, 2)` counted as three disjoint blocks by `Rank_append`, and
+#   `Domain(Tree_node(l, x, r))` characterized as their union.
 # - `Tree_induction` stops at `Tree_cases` and at `Tree_rank_c`: `Induction` at `Tiled_rank(n) = all t
 #   in Tree: Tree_rank(t, n) => P(t)` reaches a node's children only through the first (its `l` and
 #   `r` are named by the case) and shrinks the rank only through the second.
@@ -85,16 +88,26 @@ use crate::int::order::Nonneg_add;
 use crate::int::order::Lt_succ;
 use crate::int::order::Lt_trichotomy;
 use crate::int::induction::Induction;
+use crate::int::binary::Pow_two_pos_at;
 use crate::int::binary::Pow_two_succ_at;
 use crate::int::binary::Pow_two_lt_at;
 use crate::int::binary::Pow_two_lt_inv;
 use crate::int::valuation::Pow;
 use crate::int::valuation::Pow_zero_at;
 use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::int::modular::Range_split;
+use crate::int::modular::Range_add_right;
+use crate::int::order::Nonneg_one_lt;
+use crate::int::order::Lt_lt;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Add_cancel;
 
 def Label(t, q, lv, g, y) = [q, lv, g, y] in t
 
@@ -2458,3 +2471,475 @@ lemma Unshift_range(t, k, q, lv, g, y):
           end
         end
       end
+
+# The shifted address set: a level moves an address by `k` levels, so the set is the image of the
+# address set under `q + k*lv` at the level `lv` the label carries. `Shift`'s comprehension is the
+# same move on the record, and this is the address half a count reads.
+def Im(t, k) = {x in Z: some q in Z: some lv in Z: Level(t, q, lv) && x = q + k*lv}
+
+# One level per address, in a sequence the enumeration's own length: `Domain`'s membership is the
+# `some` a `seq_induction` step reads at the head, so the level of the head is the head of the level
+# sequence and the tail's is the induction's. `Shift` moves an address by `k*lv` and `of_fn`'s body
+# names a term, so the count of a block needs the pair `(nth(xs, j), nth(ls, j))` and not the
+# address alone.
+lemma Level_seq(t, xs : Seq Int):
+  given 1: all j in Range(length(xs)): nth(xs, j) in Domain(t)
+  prove: some ls in Seq Int: length(ls) = length(xs) &&
+           (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))
+  proof:
+    2. (all j in Range(length(nil)): nth(nil, j) in Domain(t)) =>
+        (some ls in Seq Int: length(ls) = length(nil) &&
+           (all j in Range(length(nil)): Level(t, nth(nil, j), nth(ls, j)))) by imply_intro
+      3. all j in Range(length(nil)): nth(nil, j) in Domain(t) by suppose
+      4. nil in Seq Int by z_in
+      5. length(nil) = length(nil) by eq_refl
+      6. all j in Range(length(nil)): Level(t, nth(nil, j), nth(nil, j)) by all_intro
+        7. j in Range(length(nil)) by intro
+        8. j in Z && ((0 < j || 0 = j) && j < 0) by comprehend_out(7)
+        9. (0 < j || 0 = j) && j < 0 by and_elim_r(8)
+        10. 0 < j || 0 = j by and_elim_l(9)
+        11. j < 0 by and_elim_r(9)
+        12. false by arith(10, 11)
+        13. Level(t, nth(nil, j), nth(nil, j)) by ex_falso(12)
+        end
+      14. length(nil) = length(nil) &&
+            (all j in Range(length(nil)): Level(t, nth(nil, j), nth(nil, j))) by and_intro(5, 6)
+      15. some ls in Seq Int: length(ls) = length(nil) &&
+            (all j in Range(length(nil)): Level(t, nth(nil, j), nth(ls, j))) by some_intro(4, 14) [nil]
+      end
+    16. all a in Z: all xs in Seq Int:
+          ((all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+             (some ls in Seq Int: length(ls) = length(xs) &&
+                (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))))) =>
+          ((all j in Range(length(cons(a, xs))): nth(cons(a, xs), j) in Domain(t)) =>
+             (some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))))) by all_intro
+      17. a in Z by intro
+      18. all xs in Seq Int:
+            ((all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+               (some ls in Seq Int: length(ls) = length(xs) &&
+                  (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))))) =>
+            ((all j in Range(length(cons(a, xs))): nth(cons(a, xs), j) in Domain(t)) =>
+               (some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                  (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))))) by all_intro
+        19. xs in Seq Int by intro
+        20. ((all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+               (some ls in Seq Int: length(ls) = length(xs) &&
+                  (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))))) =>
+             ((all j in Range(length(cons(a, xs))): nth(cons(a, xs), j) in Domain(t)) =>
+               (some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                  (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))))) by imply_intro
+          21. (all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+                (some ls in Seq Int: length(ls) = length(xs) &&
+                   (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))) by suppose
+          22. (all j in Range(length(cons(a, xs))): nth(cons(a, xs), j) in Domain(t)) =>
+                (some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                   (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j)))) by imply_intro
+            23. all j in Range(length(cons(a, xs))): nth(cons(a, xs), j) in Domain(t) by suppose
+            24. length(cons(a, xs)) = 1 + length(xs) by Length_cons(x = a, xs = xs)
+            25. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+            26. length(xs) in Z by z_in
+            27. length(xs) in Nonneg by comprehend_in(26, 25)
+            28. 0 < 1 + length(xs) by Nonneg_one_lt(x = length(xs), 27)
+            29. 0 < length(cons(a, xs)) by eq_subst(24, 28)
+            30. 0 = 0 by eq_refl
+            31. 0 < 0 || 0 = 0 by or_intro_r(30)
+            32. 0 in Range(length(cons(a, xs))) by Range_in(s = 0, b = length(cons(a, xs)), 31, 29)
+            33. nth(cons(a, xs), 0) in Domain(t) by all_elim(23, 32) [0]
+            34. nth(cons(a, xs), 0) = a by Nth_zero_guarded(t = a, xs = xs, k = 0, 30)
+            35. a in Domain(t) by eq_subst(34, 33)
+            36. a in Z && (some lv in Z: Level(t, a, lv)) by comprehend_out(35)
+            37. some lv in Z: Level(t, a, lv) by and_elim_r(36)
+            38. some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                  (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))) by some_elim(37)
+              39. la in Z && Level(t, a, la) by witness(37)
+              40. Level(t, a, la) by and_elim_r(39)
+              41. all j in Range(length(xs)): nth(xs, j) in Domain(t) by all_intro
+                42. j in Range(length(xs)) by intro
+                43. 0 < 1 by arith
+                44. 0 < 1 || 0 = 1 by or_intro_l(43)
+                45. 1 + j in Range(1 + length(xs)) by Range_add_right(a = j, m = 1, n = length(xs), 42, 44)
+                46. 1 + j = j + 1 by ring
+                47. j + 1 in Range(1 + length(xs)) by eq_subst(46, 45)
+                48. j + 1 in Range(length(cons(a, xs))) by eq_subst(24, 47)
+                49. nth(cons(a, xs), j + 1) in Domain(t) by all_elim(23, 48) [j + 1]
+                50. nth(cons(a, xs), j + 1) = nth(xs, j) by nth_cons_succ(42)
+                51. nth(xs, j) in Domain(t) by eq_subst(50, 49)
+                end
+              52. (all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+                    (some ls in Seq Int: length(ls) = length(xs) &&
+                       (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))) by hypothesis(21)
+              53. some ls in Seq Int: length(ls) = length(xs) &&
+                    (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by modus_ponens(41, 52)
+              54. some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                    (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))) by some_elim(53)
+                55. ls in Seq Int && (length(ls) = length(xs) &&
+                       (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))) by witness(53)
+                56. length(ls) = length(xs) &&
+                      (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by and_elim_r(55)
+                57. length(ls) = length(xs) by and_elim_l(56)
+                58. all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)) by and_elim_r(56)
+                59. cons(la, ls) in Seq Int by z_in
+                60. length(cons(la, ls)) = 1 + length(ls) by Length_cons(x = la, xs = ls)
+                61. length(cons(la, ls)) = 1 + length(xs) by eq_subst(57, 60)
+                62. length(cons(la, ls)) = length(cons(a, xs)) by eq_subst(24, 61)
+                63. all j in Range(length(cons(a, xs))):
+                      Level(t, nth(cons(a, xs), j), nth(cons(la, ls), j)) by all_intro
+                  64. j in Range(length(cons(a, xs))) by intro
+                  65. j in Z && ((0 < j || 0 = j) && j < length(cons(a, xs))) by comprehend_out(64)
+                  66. (0 < j || 0 = j) && j < length(cons(a, xs)) by and_elim_r(65)
+                  67. 0 < j || 0 = j by and_elim_l(66)
+                  68. Level(t, nth(cons(a, xs), j), nth(cons(la, ls), j)) by or_elim(67)
+                    69. 0 < j by suppose(67)
+                    70. !(j < 1) by arith(69)
+                    71. j in Range(1 + length(xs)) by eq_subst(24, 64)
+                    72. j - 1 in Range(length(xs)) by Range_split(a = j, b = 1, n = length(xs), 71, 70)
+                    73. (j - 1) + 1 = j by ring
+                    74. nth(cons(a, xs), (j - 1) + 1) = nth(xs, j - 1) by nth_cons_succ(72)
+                    75. nth(cons(a, xs), j) = nth(xs, j - 1) by eq_subst(73, 74)
+                    76. j - 1 in Range(length(ls)) by eq_subst(57, 72)
+                    77. nth(cons(la, ls), (j - 1) + 1) = nth(ls, j - 1) by nth_cons_succ(76)
+                    78. nth(cons(la, ls), j) = nth(ls, j - 1) by eq_subst(73, 77)
+                    79. Level(t, nth(xs, j - 1), nth(ls, j - 1)) by all_elim(58, 72) [j - 1]
+                    80. Level(t, nth(cons(a, xs), j), nth(ls, j - 1)) by eq_subst(75, 79)
+                    81. Level(t, nth(cons(a, xs), j), nth(cons(la, ls), j)) by eq_subst(78, 80)
+                    end
+                    82. 0 = j by suppose(67)
+                    83. nth(cons(a, xs), j) = a by Nth_zero_guarded(t = a, xs = xs, k = j, 82)
+                    84. nth(cons(la, ls), j) = la by Nth_zero_guarded(t = la, xs = ls, k = j, 82)
+                    85. Level(t, nth(cons(a, xs), j), la) by eq_subst(83, 40)
+                    86. Level(t, nth(cons(a, xs), j), nth(cons(la, ls), j)) by eq_subst(84, 85)
+                    end
+                  end
+                87. length(cons(la, ls)) = length(cons(a, xs)) &&
+                      (all j in Range(length(cons(a, xs))):
+                         Level(t, nth(cons(a, xs), j), nth(cons(la, ls), j))) by and_intro(62, 63)
+                88. some ls in Seq Int: length(ls) = length(cons(a, xs)) &&
+                      (all j in Range(length(cons(a, xs))): Level(t, nth(cons(a, xs), j), nth(ls, j))) by some_intro(59, 87) [cons(la, ls)]
+                end
+              end
+            end
+          end
+        end
+      end
+    89. all xs in Seq Int: ((all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+          (some ls in Seq Int: length(ls) = length(xs) &&
+             (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))))) by seq_induction(2, 16, P = (all j in Range(length(z)): nth(z, j) in Domain(t)) => (some ls in Seq Int: length(ls) = length(z) && (all j in Range(length(z)): Level(t, nth(z, j), nth(ls, j)))))
+    90. xs in Seq Int by z_in
+    91. (all j in Range(length(xs)): nth(xs, j) in Domain(t)) =>
+          (some ls in Seq Int: length(ls) = length(xs) &&
+             (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))) by all_elim(89, 90) [xs]
+    92. some ls in Seq Int: length(ls) = length(xs) &&
+          (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by modus_ponens(1, 91)
+
+# An integer below another's successor is below it or equal to it: `arith` and `ring` read the
+# rationals, where the strict bound between two integers is no bound at all, so the split is
+# `Lt_succ`'s own.
+lemma Lt_succ_inv(a : Int, b : Int):
+  given 1: a < b + 1
+  prove: a < b || a = b
+  proof:
+    2. a < b || b < a || a = b by Lt_trichotomy(a = a, b = b)
+    3. a < b || a = b by or_elim(2)
+      4. a < b || b < a by suppose(2)
+      5. a < b || a = b by or_elim(4)
+        6. a < b by suppose(4)
+        7. a < b || a = b by or_intro_l(6)
+        end
+        8. b < a by suppose(4)
+        9. b + 1 < a || b + 1 = a by Lt_succ(a = b, b = a, 8)
+        10. a < b || a = b by or_elim(9)
+          11. b + 1 < a by suppose(9)
+          12. false by ring(1, 11)
+          13. a < b || a = b by ex_falso(12)
+          end
+          14. b + 1 = a by suppose(9)
+          15. false by ring(1, 14)
+          16. a < b || a = b by ex_falso(15)
+          end
+        end
+      end
+      17. a = b by suppose(2)
+      18. a < b || a = b by or_intro_r(17)
+      end
+
+# Two level blocks are apart: the upper block's addresses start above the lower block's end
+# (`2*lv < lv2 + 1`) and the lower block's end above its own start (`q < 2*lv`), so the two moves
+# `q + c*lv` and `q2 + c*lv2` land in two dyadic intervals `[(1+c)*lv, (2+c)*lv)` and
+# `[(1+c)*lv2, (2+c)*lv2)` that do not meet: the count of a target keeps one source.
+lemma Block_apart(lv : Int, lv2 : Int, q : Int, q2 : Int, c : Int):
+  given 1: 0 < c
+  given 2: lv < lv2
+  given 3: q < 2*lv
+  given 4: lv2 < q2 + 1
+  given 5: 2*lv < lv2 + 1
+  given 6: q + c*lv = q2 + c*lv2
+  prove: false
+  proof:
+    7. q < lv2 + 1 by ring(3, 5)
+    8. 0 < lv2 - lv by ring(2)
+    9. 0 < c * (lv2 - lv) by nlinarith(1, 8)
+    10. q - q2 = c * (lv2 - lv) by ring(6)
+    11. 0 < q - q2 by eq_subst(10, 9)
+    12. q2 < q by ring(11)
+    13. q < lv2 || q = lv2 by Lt_succ_inv(a = q, b = lv2, 7)
+    14. false by or_elim(13)
+      15. q < lv2 by suppose(13)
+      16. q2 < lv2 by ring(12, 15)
+      17. false by No_gap(a = q2, b = lv2, 16, 4)
+      end
+      18. q = lv2 by suppose(13)
+      19. q2 < lv2 by eq_subst(18, 12)
+      20. false by No_gap(a = q2, b = lv2, 19, 4)
+      end
+
+# A strict bound survives one added to its upper end: the arithmetic is at the two integers, since
+# `ring` refuses a formula naming a `Seq` and a `nth` of one is such a name.
+lemma Lt_one(a : Int, b : Int):
+  given 1: a < b
+  prove: a < b + 1
+  proof:
+    2. a < b + 1 by ring(1)
+
+# An equality's left side is below the right side's successor, the value being its own successor's
+# predecessor.
+lemma Eq_lt_one(a : Int, b : Int):
+  given 1: a = b
+  prove: a < b + 1
+  proof:
+    2. a < a + 1 by arith
+    3. a < b + 1 by eq_subst(1, 2)
+
+# The level-indexed sum: a level moves its block by `k*lv`, so the shift keeps the address set's
+# count. The enumeration is the address sequence moved entry by entry, which is why `Level_seq`'s
+# level sequence is a premise: `of_fn`'s body names a term, so a block read only as `q + c*lv` for a
+# `lv` that varies has no enumeration of its own, and `Card_image` counts one level and not all.
+# Distinctness is the level's block: `lv < q + 1 && q < 2*lv` puts one level's image in the dyadic
+# interval `[(1+k)*lv, (2+k)*lv)`, two levels' intervals are apart by `Pow_two_lt_at`, so one level's
+# move is a translation and two levels' moves are two translations on two disjoint blocks.
+lemma Shift_count(t, c, m : Int, xs : Seq Int, ls : Seq Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), xs, m)
+  given 3: length(ls) = m
+  given 4: all j in Range(m): Level(t, nth(xs, j), nth(ls, j))
+  given 5: 0 < c
+  prove: Card_of(Im(t, c), of_fn(m, h, nth(xs, h) + c*nth(ls, h)), m)
+  proof:
+    6. length(xs) = m by Card_length(A = Domain(t), xs = xs, n = m, 2)
+    7. 1 in Domain(t) && Level(t, 1, 1) by Ok_root(t = t, 1)
+    8. 1 in Domain(t) by and_elim_l(7)
+    9. some k in Range(m): nth(xs, k) = 1 by Card_covers(A = Domain(t), xs = xs, n = m, x = 1, 2, 8)
+    10. 0 < m by some_elim(9)
+      11. k in Range(m) && nth(xs, k) = 1 by witness(9)
+      12. k in Range(m) by and_elim_l(11)
+      13. k in Z && ((0 < k || 0 = k) && k < m) by comprehend_out(12)
+      14. (0 < k || 0 = k) && k < m by and_elim_r(13)
+      15. 0 < k || 0 = k by and_elim_l(14)
+      16. k < m by and_elim_r(14)
+      17. 0 < m by or_elim(15)
+        18. 0 < k by suppose(15)
+        19. 0 < m by Lt_lt(a = 0, b = k, c = m, 18, 16)
+        end
+        20. 0 = k by suppose(15)
+        21. 0 < m by eq_subst(20, 16)
+        end
+      end
+    22. 0 < m || 0 = m by or_intro_l(10)
+    23. length(of_fn(m, h, nth(xs, h) + c*nth(ls, h))) = m by of_fn_length(22)
+    24. all k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) in Im(t, c) by all_intro
+      25. k in Range(m) by intro
+      26. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(xs, k) + c*nth(ls, k) by of_fn_nth(25)
+      27. nth(xs, k) in Domain(t) by Card_in(A = Domain(t), xs = xs, n = m, k = k, 2, 25)
+      28. Level(t, nth(xs, k), nth(ls, k)) by all_elim(4, 25) [k]
+      29. nth(xs, k) in Z by z_in
+      30. nth(ls, k) in Z by z_in
+      31. nth(xs, k) + c*nth(ls, k) = nth(xs, k) + c*nth(ls, k) by eq_refl
+      32. Level(t, nth(xs, k), nth(ls, k)) &&
+           ((nth(xs, k) + c*nth(ls, k)) = (nth(xs, k) + c*nth(ls, k))) by and_intro(28, 31)
+      33. some lv in Z: Level(t, nth(xs, k), lv) &&
+           ((nth(xs, k) + c*nth(ls, k)) = (nth(xs, k) + c*lv)) by some_intro(30, 32) [nth(ls, k)]
+      34. some q in Z: some lv in Z: Level(t, q, lv) &&
+           ((nth(xs, k) + c*nth(ls, k)) = q + c*lv) by some_intro(29, 33) [nth(xs, k)]
+      35. nth(xs, k) + c*nth(ls, k) in Z by z_in
+      36. nth(xs, k) + c*nth(ls, k) in Im(t, c) by comprehend_in(35, 34)
+      37. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) in Im(t, c) by eq_subst(26, 36)
+      end
+    38. all x in Im(t, c): some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by all_intro
+      39. x in Im(t, c) by intro
+      40. x in Z && (some q in Z: some lv in Z: Level(t, q, lv) && x = q + c*lv) by comprehend_out(39)
+      41. some q in Z: some lv in Z: Level(t, q, lv) && x = q + c*lv by and_elim_r(40)
+      42. some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by some_elim(41)
+        43. q in Z && (some lv in Z: Level(t, q, lv) && x = q + c*lv) by witness(41)
+        44. some lv in Z: Level(t, q, lv) && x = q + c*lv by and_elim_r(43)
+        45. some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by some_elim(44)
+          46. lv in Z && (Level(t, q, lv) && x = q + c*lv) by witness(44)
+          47. Level(t, q, lv) && x = q + c*lv by and_elim_r(46)
+          48. Level(t, q, lv) by and_elim_l(47)
+          49. x = q + c*lv by and_elim_r(47)
+          50. q in Domain(t) by some_elim(48)
+            51. g in Z && (some y in Z: Label(t, q, lv, g, y)) by witness(48)
+            52. some y in Z: Label(t, q, lv, g, y) by and_elim_r(51)
+            53. q in Domain(t) by some_elim(52)
+              54. y in Z && Label(t, q, lv, g, y) by witness(52)
+              55. Label(t, q, lv, g, y) by and_elim_r(54)
+              56. q in Domain(t) by Domain_in(t = t, q = q, lv = lv, g = g, y = y, 55)
+              end
+            end
+          57. some k in Range(m): nth(xs, k) = q by Card_covers(A = Domain(t), xs = xs, n = m, x = q, 2, 50)
+          58. some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by some_elim(57)
+            59. k in Range(m) && nth(xs, k) = q by witness(57)
+            60. k in Range(m) by and_elim_l(59)
+            61. nth(xs, k) = q by and_elim_r(59)
+            62. Level(t, nth(xs, k), nth(ls, k)) by all_elim(4, 60) [k]
+            63. Level(t, q, nth(ls, k)) by eq_subst(61, 62)
+            64. nth(ls, k) in Z by z_in
+            65. nth(ls, k) = lv by Level_unique(t = t, q = q, lv = nth(ls, k), lv2 = lv, 1, 50, 63, 48)
+            66. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(xs, k) + c*nth(ls, k) by of_fn_nth(60)
+            67. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = q + c*nth(ls, k) by eq_subst(61, 66)
+            68. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = q + c*lv by eq_subst(65, 67)
+            69. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by eq_subst(49, 68)
+            70. some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x by some_intro(60, 69) [k]
+            end
+          end
+        end
+      end
+    71. all k in Range(m): all j in Range(m):
+          nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j by all_intro
+      72. k in Range(m) by intro
+      73. all j in Range(m):
+            nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j by all_intro
+        74. j in Range(m) by intro
+        75. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j by imply_intro
+          76. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) by suppose
+          77. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(xs, k) + c*nth(ls, k) by of_fn_nth(72)
+          78. nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) = nth(xs, j) + c*nth(ls, j) by of_fn_nth(74)
+          79. nth(xs, k) + c*nth(ls, k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) by eq_subst(77, 76)
+          80. nth(xs, k) + c*nth(ls, k) = nth(xs, j) + c*nth(ls, j) by eq_subst(78, 79)
+          81. Level(t, nth(xs, k), nth(ls, k)) by all_elim(4, 72) [k]
+          82. Level(t, nth(xs, j), nth(ls, j)) by all_elim(4, 74) [j]
+          83. nth(xs, k) in Domain(t) by Card_in(A = Domain(t), xs = xs, n = m, k = k, 2, 72)
+          84. nth(xs, j) in Domain(t) by Card_in(A = Domain(t), xs = xs, n = m, k = j, 2, 74)
+          85. all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv by Ok_level_range(t = t, 1)
+          86. all lv in Z: Level(t, nth(xs, k), lv) => lv < nth(xs, k) + 1 && nth(xs, k) < 2*lv by all_elim(85, 83) [nth(xs, k)]
+          87. nth(ls, k) in Z by z_in
+          88. Level(t, nth(xs, k), nth(ls, k)) => nth(ls, k) < nth(xs, k) + 1 && nth(xs, k) < 2*nth(ls, k) by all_elim(86, 87) [nth(ls, k)]
+          89. nth(ls, k) < nth(xs, k) + 1 && nth(xs, k) < 2*nth(ls, k) by modus_ponens(81, 88)
+          90. nth(ls, k) < nth(xs, k) + 1 by and_elim_l(89)
+          91. nth(xs, k) < 2*nth(ls, k) by and_elim_r(89)
+          92. all lv in Z: Level(t, nth(xs, j), lv) => lv < nth(xs, j) + 1 && nth(xs, j) < 2*lv by all_elim(85, 84) [nth(xs, j)]
+          93. nth(ls, j) in Z by z_in
+          94. Level(t, nth(xs, j), nth(ls, j)) => nth(ls, j) < nth(xs, j) + 1 && nth(xs, j) < 2*nth(ls, j) by all_elim(92, 93) [nth(ls, j)]
+          95. nth(ls, j) < nth(xs, j) + 1 && nth(xs, j) < 2*nth(ls, j) by modus_ponens(82, 94)
+          96. nth(ls, j) < nth(xs, j) + 1 by and_elim_l(95)
+          97. nth(xs, j) < 2*nth(ls, j) by and_elim_r(95)
+          98. all q in Domain(t): all lv in Z: Level(t, q, lv) => some d in Nonneg: lv = Pow(2, d) by Level_tiling(t = t, 1)
+          99. all lv in Z: Level(t, nth(xs, k), lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(98, 83) [nth(xs, k)]
+          100. Level(t, nth(xs, k), nth(ls, k)) => some d in Nonneg: nth(ls, k) = Pow(2, d) by all_elim(99, 87) [nth(ls, k)]
+          101. some d in Nonneg: nth(ls, k) = Pow(2, d) by modus_ponens(81, 100)
+          102. all lv in Z: Level(t, nth(xs, j), lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(98, 84) [nth(xs, j)]
+          103. Level(t, nth(xs, j), nth(ls, j)) => some d in Nonneg: nth(ls, j) = Pow(2, d) by all_elim(102, 93) [nth(ls, j)]
+          104. some d in Nonneg: nth(ls, j) = Pow(2, d) by modus_ponens(82, 103)
+          105. 0 < 1 by arith
+          106. 0 < 1 || 0 = 1 by or_intro_l(105)
+          107. 1 in Z by z_in
+          108. 1 in Nonneg by comprehend_in(107, 106)
+          109. k = j by some_elim(101)
+            110. di in Nonneg && nth(ls, k) = Pow(2, di) by witness(101)
+            111. di in Nonneg by and_elim_l(110)
+            112. nth(ls, k) = Pow(2, di) by and_elim_r(110)
+            113. 0 < Pow(2, di) by Pow_two_pos_at(n = di, 111)
+            114. 0 < nth(ls, k) by eq_subst(112, 113)
+            115. k = j by some_elim(104)
+              116. dj in Nonneg && nth(ls, j) = Pow(2, dj) by witness(104)
+              117. dj in Nonneg by and_elim_l(116)
+              118. nth(ls, j) = Pow(2, dj) by and_elim_r(116)
+              119. 0 < Pow(2, dj) by Pow_two_pos_at(n = dj, 117)
+              120. 0 < nth(ls, j) by eq_subst(118, 119)
+              121. (di < dj || dj < di) || di = dj by Lt_trichotomy(a = di, b = dj)
+              122. k = j by or_elim(121)
+                123. di < dj || dj < di by suppose(121)
+                124. k = j by or_elim(123)
+                  125. di < dj by suppose(123)
+                  126. Pow(2, di) < Pow(2, dj) by Pow_two_lt_at(j = di, k = dj, 111, 117, 125)
+                  127. nth(ls, k) < Pow(2, dj) by eq_subst(112, 126)
+                  128. nth(ls, k) < nth(ls, j) by eq_subst(118, 127)
+                  129. di + 1 < dj || di + 1 = dj by Lt_succ(a = di, b = dj, 125)
+                  130. 2 * nth(ls, k) < nth(ls, j) + 1 by or_elim(129)
+                    131. di + 1 < dj by suppose(129)
+                    132. di + 1 in Nonneg by Nonneg_add(111, 108, x = di, y = 1)
+                    133. Pow(2, di + 1) < Pow(2, dj) by Pow_two_lt_at(j = di + 1, k = dj, 132, 117, 131)
+                    134. Pow(2, di + 1) = 2 * Pow(2, di) by Pow_two_succ_at(k = di, 111)
+                    135. 2 * Pow(2, di) < Pow(2, dj) by eq_subst(134, 133)
+                    136. 2 * nth(ls, k) < Pow(2, dj) by eq_subst(112, 135)
+                    137. 2 * nth(ls, k) < nth(ls, j) by eq_subst(118, 136)
+                    138. 2 * nth(ls, k) < nth(ls, j) + 1 by Lt_one(a = 2*nth(ls, k), b = nth(ls, j), 137)
+                    end
+                    139. di + 1 = dj by suppose(129)
+                    140. 2 * Pow(2, di) = 2 * Pow(2, di) by eq_refl
+                    141. 2 * nth(ls, k) = 2 * Pow(2, di) by eq_subst(112, 140)
+                    142. Pow(2, di + 1) = 2 * Pow(2, di) by Pow_two_succ_at(k = di, 111)
+                    143. 2 * nth(ls, k) = Pow(2, di + 1) by eq_subst(142, 141)
+                    144. Pow(2, di + 1) = Pow(2, di + 1) by eq_refl
+                    145. Pow(2, dj) = Pow(2, di + 1) by eq_subst(139, 144)
+                    146. 2 * nth(ls, k) = Pow(2, dj) by eq_subst(145, 143)
+                    147. 2 * nth(ls, k) = nth(ls, j) by eq_subst(118, 146)
+                    148. 2 * nth(ls, k) < nth(ls, j) + 1 by Eq_lt_one(a = 2*nth(ls, k), b = nth(ls, j), 147)
+                    end
+                  149. false by Block_apart(lv = nth(ls, k), lv2 = nth(ls, j), q = nth(xs, k), q2 = nth(xs, j), c = c, 5, 128, 91, 96, 130, 80)
+                  150. k = j by ex_falso(149)
+                  end
+                  151. dj < di by suppose(123)
+                  152. Pow(2, dj) < Pow(2, di) by Pow_two_lt_at(j = dj, k = di, 117, 111, 151)
+                  153. nth(ls, j) < Pow(2, di) by eq_subst(118, 152)
+                  154. nth(ls, j) < nth(ls, k) by eq_subst(112, 153)
+                  155. dj + 1 < di || dj + 1 = di by Lt_succ(a = dj, b = di, 151)
+                  156. 2 * nth(ls, j) < nth(ls, k) + 1 by or_elim(155)
+                    157. dj + 1 < di by suppose(155)
+                    158. dj + 1 in Nonneg by Nonneg_add(117, 108, x = dj, y = 1)
+                    159. Pow(2, dj + 1) < Pow(2, di) by Pow_two_lt_at(j = dj + 1, k = di, 158, 111, 157)
+                    160. Pow(2, dj + 1) = 2 * Pow(2, dj) by Pow_two_succ_at(k = dj, 117)
+                    161. 2 * Pow(2, dj) < Pow(2, di) by eq_subst(160, 159)
+                    162. 2 * nth(ls, j) < Pow(2, di) by eq_subst(118, 161)
+                    163. 2 * nth(ls, j) < nth(ls, k) by eq_subst(112, 162)
+                    164. 2 * nth(ls, j) < nth(ls, k) + 1 by Lt_one(a = 2*nth(ls, j), b = nth(ls, k), 163)
+                    end
+                    165. dj + 1 = di by suppose(155)
+                    166. 2 * Pow(2, dj) = 2 * Pow(2, dj) by eq_refl
+                    167. 2 * nth(ls, j) = 2 * Pow(2, dj) by eq_subst(118, 166)
+                    168. Pow(2, dj + 1) = 2 * Pow(2, dj) by Pow_two_succ_at(k = dj, 117)
+                    169. 2 * nth(ls, j) = Pow(2, dj + 1) by eq_subst(168, 167)
+                    170. Pow(2, dj + 1) = Pow(2, dj + 1) by eq_refl
+                    171. Pow(2, di) = Pow(2, dj + 1) by eq_subst(165, 170)
+                    172. 2 * nth(ls, j) = Pow(2, di) by eq_subst(171, 169)
+                    173. 2 * nth(ls, j) = nth(ls, k) by eq_subst(112, 172)
+                    174. 2 * nth(ls, j) < nth(ls, k) + 1 by Eq_lt_one(a = 2*nth(ls, j), b = nth(ls, k), 173)
+                    end
+                  175. nth(xs, j) + c*nth(ls, j) = nth(xs, j) + c*nth(ls, j) by eq_refl
+                  176. nth(xs, j) + c*nth(ls, j) = nth(xs, k) + c*nth(ls, k) by eq_subst(80, 175)
+                  177. false by Block_apart(lv = nth(ls, j), lv2 = nth(ls, k), q = nth(xs, j), q2 = nth(xs, k), c = c, 5, 154, 97, 90, 156, 176)
+                  178. k = j by ex_falso(177)
+                  end
+                end
+                179. di = dj by suppose(121)
+                180. nth(ls, k) = Pow(2, dj) by eq_subst(179, 112)
+                181. nth(ls, k) = nth(ls, j) by eq_subst(118, 180)
+                182. nth(xs, k) + c*nth(ls, j) = nth(xs, j) + c*nth(ls, j) by eq_subst(181, 80)
+                183. nth(xs, k) = nth(xs, j) by Add_cancel(a = nth(xs, k), b = nth(xs, j), c = c*nth(ls, j), 182)
+                184. k = j by Card_distinct(A = Domain(t), xs = xs, n = m, k = k, j = j, 2, 72, 74, 183)
+                end
+              end
+            end
+          end
+        end
+      end
+    185. length(of_fn(m, h, nth(xs, h) + c*nth(ls, h))) = m &&
+           (all k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) in Im(t, c)) by and_intro(23, 24)
+    186. (length(of_fn(m, h, nth(xs, h) + c*nth(ls, h))) = m &&
+            (all k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) in Im(t, c))) &&
+           (all x in Im(t, c): some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x) by and_intro(185, 38)
+    187. (length(of_fn(m, h, nth(xs, h) + c*nth(ls, h))) = m &&
+            (all k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) in Im(t, c)) &&
+           (all x in Im(t, c): some k in Range(m): nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = x)) &&
+           (all k in Range(m): all j in Range(m):
+              nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j) by and_intro(186, 71)
+    188. Card_of(Im(t, c), of_fn(m, h, nth(xs, h) + c*nth(ls, h)), m) by hypothesis(187)
