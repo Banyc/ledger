@@ -64,11 +64,11 @@
 # the two rows back and `Tag_two_refused` refuses the loose row's tag two. `Tag_zero_or_one` reads a
 # well-formed label's tag from `Ok`'s arity conjunct through those rows.
 #
-# Eight of the node's nine `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
+# All nine of the node's `Ok` conjuncts are proved, each as the lemma `Tree_node(l, x, r) in Tree`
 # reads it: `Node_ok_root` (the root record), `Node_ok_closure` (its second), `Node_ok_unique` (its
 # third), `Node_ok_range` (its fourth), `Node_ok_payload` (its fifth), `Node_ok_levels` (its sixth),
-# `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth as `Node_in_power` with
-# `Node_member_length`.
+# `Node_ok_arity` (its seventh), `Node_ok_finite` (its eighth, through `Tree_rank_c`), and the ninth
+# as `Node_in_power` with `Node_member_length`.
 #
 # The second conjunct reads an address above the root as the root's own kid or a block's moved parent:
 # `Block_parent` moves the source parent by `k*lv`, `Ok_closure` names that parent, `Doubled_level`
@@ -88,17 +88,27 @@
 # so `Pow_two_between_four` makes the kid's level the double. Three leaves — the root record and the
 # two blocks — and the bounds are stated once, at `std/int/order.ledger`'s parameters.
 #
-# One conjunct and three laws are unwritten, and each stop names the fact it needs:
-# - `Ok`'s seventh conjunct, the arity. A left block's kid set is `Kids(l, b)` moved by `2*N`, so the
-#   child's count is the node's by `Card_image` at `c = 2*N` once `a in Kids(Tree_node(l, x, r), b + N)`
-#   follows from `a - 2*N in Kids(l, b)`, which is the sixth conjunct read at `a`.
+# The seventh conjunct is the arity by tag, and it reads the kid set two ways. One of the node's own
+# labels is the root record, so `Kids_root` is `{2, 3}` and `Two_three_card` counts it at the two the
+# tag declares. A label of a block is a child's label moved: `Kid_shift_in` is the sixth conjunct at
+# the kid, and `Kid_shift_out` is the moved address's own level, which the sixth conjunct reads at the
+# label's address, against the block's range. `Kids_left_card` and `Kids_right_card` then move the
+# child's enumeration entry by entry, and `Arity_at` moves the row's address.
+#
+# Two laws are unwritten, and each stop names the fact it needs:
 # - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
 #   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
 #   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case needs `Ok(Tree_node(l, x, r))`, which is the eight
-#   conjuncts above.
+#   `Level_tiling` reads. Its node case needs `Ok(Unshift(t, 1))` and `Ok(Unshift(t, 2))` from
+#   `Ok(t)`, the converse of the nine conjuncts above: every one of them reads the children's `Ok`
+#   into the node's, and none reads it back, so the case has no fact to name the two children with.
 # - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
-#   P(t)` reaches a node's children only through the case.
+#   P(t)` reaches a node's children only through the case, and three facts are missing behind it. A
+#   rank's uniqueness is stated nowhere at `Seq Int`: `Card_of_unique` and `Card_eq` both read
+#   `Set (Set Int)`, so `Tree_rank(t, n)` and `Tree_rank(t, m)` give no `n = m` at `Domain(t)`. The
+#   cut `Tree_rank(t, m) => m < n + 1` is the one the step needs, since a node's children are ranked
+#   below it and `Q(n)` at the exact rank names them not at all. And the two children's memberships
+#   read through the case's `l` and `r`, which is the fact `Tree_cases` is missing.
 #
 
 use crate::int::modular::Range;
@@ -137,6 +147,7 @@ use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
+use crate::set::cardinality::Card_image;
 
 def Label(t, q, lv, g, y) = [q, lv, g, y] in t
 
@@ -5301,4 +5312,1049 @@ lemma Node_ok_levels(l, x, r):
           end
         end
       end
+    end
+
+# The same one slot across: the right block's count is its child's, with four times the level as
+# the translation and no set rewritten under a count.
+lemma Kids_right_card(l, x, r, b, M, m):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(r, b, M)
+  given 4: Card(Seq Int, Kids(r, b), m)
+  prove: Card(Seq Int, Kids(Tree_node(l, x, r), b + 2*M), m)
+  proof:
+    5. some xs in Seq Int: Card_of(Kids(r, b), xs, m) by hypothesis(4)
+    6. Card(Seq Int, Kids(Tree_node(l, x, r), b + 2*M), m) by some_elim(5)
+      7. xs in Seq Int && Card_of(Kids(r, b), xs, m) by witness(5)
+      8. Card_of(Kids(r, b), xs, m) by and_elim_r(7)
+      9. length(xs) = m by Card_length(A = Kids(r, b), xs = xs, n = m, 8)
+      10. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      11. length(of_fn(length(xs), h, nth(xs, h) + 4*M)) = length(xs) by of_fn_length(10)
+      12. length(of_fn(length(xs), h, nth(xs, h) + 4*M)) = m by eq_subst(9, 11)
+      13. all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Kids(Tree_node(l, x, r), b + 2*M) by all_intro
+        14. k in Range(m) by intro
+        15. k in Range(length(xs)) by eq_subst(9, 14)
+        16. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(xs, k) + 4*M by of_fn_nth(15)
+        17. nth(xs, k) in Kids(r, b) by Card_in(A = Kids(r, b), xs = xs, n = m, k = k, 8, 14)
+        18. nth(xs, k) in Z && (nth(xs, k) in Domain(r) && (nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1)) by comprehend_out(17)
+        19. nth(xs, k) in Z by and_elim_l(18)
+        20. nth(xs, k) in Domain(r) && (nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1) by and_elim_r(18)
+        21. nth(xs, k) in Domain(r) by and_elim_l(20)
+        22. nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1 by and_elim_r(20)
+        23. nth(xs, k) + 4*M in Domain(Tree_node(l, x, r)) by Kid_shift_in_r(l = l, x = x, r = r, b = b, M = M, d = nth(xs, k), 1, 2, 3, 22, 21)
+        24. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Z by z_in
+        25. nth(xs, k) + 4*M = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) by Eq_symm(A = Z, a = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k), b = nth(xs, k) + 4*M, 24, 16)
+        26. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Domain(Tree_node(l, x, r)) by eq_subst(25, 23)
+        27. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) || nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) + 1 by or_elim(22)
+          28. nth(xs, k) = 2*b by suppose(22)
+          29. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*b + 4*M by eq_subst(28, 16)
+          30. 2*b + 4*M = 2*(b + 2*M) by ring
+          31. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) by eq_subst(30, 29)
+          32. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) || nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) + 1 by or_intro_l(31)
+          end
+          33. nth(xs, k) = 2*b + 1 by suppose(22)
+          34. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = (2*b + 1) + 4*M by eq_subst(33, 16)
+          35. (2*b + 1) + 4*M = 2*(b + 2*M) + 1 by ring
+          36. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) + 1 by eq_subst(35, 34)
+          37. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) || nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) + 1 by or_intro_r(36)
+          end
+        38. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Domain(Tree_node(l, x, r)) && (nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) || nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = 2*(b + 2*M) + 1) by and_intro(26, 27)
+        39. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Kids(Tree_node(l, x, r), b + 2*M) by comprehend_in(24, 38)
+      end
+      40. all y in Kids(Tree_node(l, x, r), b + 2*M): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y by all_intro
+        41. y in Kids(Tree_node(l, x, r), b + 2*M) by intro
+        42. y in Z && (y in Domain(Tree_node(l, x, r)) && (y = 2*(b + 2*M) || y = 2*(b + 2*M) + 1)) by comprehend_out(41)
+        43. y in Z by and_elim_l(42)
+        44. y in Domain(Tree_node(l, x, r)) && (y = 2*(b + 2*M) || y = 2*(b + 2*M) + 1) by and_elim_r(42)
+        45. y in Domain(Tree_node(l, x, r)) by and_elim_l(44)
+        46. y = 2*(b + 2*M) || y = 2*(b + 2*M) + 1 by and_elim_r(44)
+        47. y - 4*M = 2*b || y - 4*M = 2*b + 1 by or_elim(46)
+          48. y = 2*(b + 2*M) by suppose(46)
+          49. y - 4*M = 2*b by ring(48)
+          50. y - 4*M = 2*b || y - 4*M = 2*b + 1 by or_intro_l(49)
+          end
+          51. y = 2*(b + 2*M) + 1 by suppose(46)
+          52. y - 4*M = 2*b + 1 by ring(51)
+          53. y - 4*M = 2*b || y - 4*M = 2*b + 1 by or_intro_r(52)
+          end
+        54. y = (y - 4*M) + 4*M by ring
+        55. (y - 4*M) + 4*M in Domain(Tree_node(l, x, r)) by eq_subst(54, 45)
+        56. y - 4*M in Domain(r) by Kid_shift_out_r(l = l, x = x, r = r, b = b, M = M, d = y - 4*M, 1, 2, 3, 47, 55)
+        57. y - 4*M in Z by z_in
+        58. (y - 4*M) in Domain(r) && (y - 4*M = 2*b || y - 4*M = 2*b + 1) by and_intro(56, 47)
+        59. y - 4*M in Kids(r, b) by comprehend_in(57, 58)
+        60. some k in Range(m): nth(xs, k) = y - 4*M by Card_covers(A = Kids(r, b), xs = xs, n = m, x = y - 4*M, 8, 59)
+        61. some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y by some_elim(60)
+          62. k in Range(m) && nth(xs, k) = y - 4*M by witness(60)
+          63. k in Range(m) by and_elim_l(62)
+          64. nth(xs, k) = y - 4*M by and_elim_r(62)
+          65. k in Range(length(xs)) by eq_subst(9, 63)
+          66. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(xs, k) + 4*M by of_fn_nth(65)
+          67. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = (y - 4*M) + 4*M by eq_subst(64, 66)
+          68. (y - 4*M) + 4*M = y by ring
+          69. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y by eq_subst(68, 67)
+          70. some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y by some_intro(63, 69) [k]
+        end
+      end
+      71. all k in Range(m): all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) => k = j by all_intro
+        72. k in Range(m) by intro
+        73. all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) => k = j by all_intro
+          74. j in Range(m) by intro
+          75. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) => k = j by imply_intro
+            76. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) by suppose
+            77. k in Range(length(xs)) by eq_subst(9, 72)
+            78. j in Range(length(xs)) by eq_subst(9, 74)
+            79. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(xs, k) + 4*M by of_fn_nth(77)
+            80. nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) = nth(xs, j) + 4*M by of_fn_nth(78)
+            81. nth(xs, k) + 4*M = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) by eq_subst(79, 76)
+            82. nth(xs, k) + 4*M = nth(xs, j) + 4*M by eq_subst(80, 81)
+            83. nth(xs, k) = nth(xs, j) by Add_cancel(a = nth(xs, k), b = nth(xs, j), c = 4*M, 82)
+            84. k = j by Card_distinct(A = Kids(r, b), xs = xs, n = m, k = k, j = j, 8, 72, 74, 83)
+          end
+        end
+      end
+      85. length(of_fn(length(xs), h, nth(xs, h) + 4*M)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Kids(Tree_node(l, x, r), b + 2*M)) by and_intro(12, 13)
+      86. (length(of_fn(length(xs), h, nth(xs, h) + 4*M)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Kids(Tree_node(l, x, r), b + 2*M))) && (all y in Kids(Tree_node(l, x, r), b + 2*M): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y) by and_intro(85, 40)
+      87. ((length(of_fn(length(xs), h, nth(xs, h) + 4*M)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) in Kids(Tree_node(l, x, r), b + 2*M))) && (all y in Kids(Tree_node(l, x, r), b + 2*M): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = y)) && (all k in Range(m): all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 4*M), k) = nth(of_fn(length(xs), h, nth(xs, h) + 4*M), j) => k = j) by and_intro(86, 71)
+      88. Card_of(Kids(Tree_node(l, x, r), b + 2*M), of_fn(length(xs), h, nth(xs, h) + 4*M), m) by hypothesis(87)
+      89. of_fn(length(xs), h, nth(xs, h) + 4*M) in Seq Int by z_in
+      90. some zs in Seq Int: Card_of(Kids(Tree_node(l, x, r), b + 2*M), zs, m) by some_intro(89, 88) [of_fn(length(xs), h, nth(xs, h) + 4*M)]
+      91. Card(Seq Int, Kids(Tree_node(l, x, r), b + 2*M), m) by hypothesis(90)
+    end
+
+# --- `Ok`'s seventh conjunct: the arity counted at the kid set a node's label carries ---
+
+# An arity row's address is free: the relation reads the tag and the count, so the row transfers from
+# the child's label to the node's address unchanged.
+lemma Arity_at(q, g, n, q2):
+  given 1: Arity_of(q, g, n)
+  prove: Arity_of(q2, g, n)
+  proof:
+    2. (g = 0 && n = 0) || (g = 1 && n = 2) by Arity_tag(q = q, g = g, n = n, 1)
+    3. Arity_of(q2, g, n) by or_elim(2)
+      4. g = 0 && n = 0 by suppose(2)
+      5. g = 0 by and_elim_l(4)
+      6. Arity_of(q2, g, 0) by Arity_leaf(q = q2, g = g, 5)
+      7. n = 0 by and_elim_r(4)
+      8. 0 = n by ring(7)
+      9. Arity_of(q2, g, n) by eq_subst(8, 6)
+      end
+      10. g = 1 && n = 2 by suppose(2)
+      11. g = 1 by and_elim_l(10)
+      12. 1 = g by ring(11)
+      13. Arity_of(q2, 1, 2) by Arity_one(q = q2)
+      14. Arity_of(q2, g, 2) by eq_subst(12, 13)
+      15. n = 2 by and_elim_r(10)
+      16. 2 = n by ring(15)
+      17. Arity_of(q2, g, n) by eq_subst(16, 14)
+      end
+
+# A count's non-negativity, which `Card_image` asks for and every block's count supplies.
+lemma Card_nonneg(D, m):
+  given 1: Card(Seq Int, D, m)
+  prove: 0 < m || 0 = m
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    3. 0 < m || 0 = m by some_elim(2)
+      4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
+      5. Card_of(D, xs, m) by and_elim_r(4)
+      6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
+      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      8. 0 < m || 0 = m by or_elim(7)
+        9. 0 < length(xs) by suppose(7)
+        10. 0 < m by eq_subst(6, 9)
+        11. 0 < m || 0 = m by or_intro_l(10)
+        end
+        12. 0 = length(xs) by suppose(7)
+        13. 0 = m by eq_subst(6, 12)
+        14. 0 < m || 0 = m by or_intro_r(13)
+        end
+    end
+
+# A kid's lower bound: a kid of `b` at level `N` starts at twice its parent's level. The cut `N < b + 1`
+# is read as `N < b` or `N = b`, so the bound is linear.
+lemma Kid_low(b, N, d):
+  given 1: N < b + 1
+  given 2: d = 2*b || d = 2*b + 1
+  prove: 2*N < d + 1
+  proof:
+    3. N < b || N = b by Lt_succ_inv(a = N, b = b, 1)
+    4. 2*N < d + 1 by or_elim(3)
+      5. N < b by suppose(3)
+      6. 2*N < d + 1 by or_elim(2)
+        7. d = 2*b by suppose(2)
+        8. 2*N < d + 1 by ring(5, 7)
+        end
+        9. d = 2*b + 1 by suppose(2)
+        10. 2*N < d + 1 by ring(5, 9)
+        end
+      end
+      11. N = b by suppose(3)
+      12. 2*N < d + 1 by or_elim(2)
+        13. d = 2*b by suppose(2)
+        14. 2*N < d + 1 by ring(11, 13)
+        end
+        15. d = 2*b + 1 by suppose(2)
+        16. 2*N < d + 1 by ring(11, 15)
+        end
+      end
+
+# A kid's upper bound: it ends below four times its parent's level. The cut `b < 2*N` is read as
+# `b + 1 < 2*N` or `b + 1 = 2*N`, so the bound is linear at the one product it names.
+lemma Kid_high(b, N, d):
+  given 1: b < 2*N
+  given 2: d = 2*b || d = 2*b + 1
+  prove: d < 4*N
+  proof:
+    3. b + 1 < 2*N || b + 1 = 2*N by Lt_succ(a = b, b = 2*N, 1)
+    4. d < 4*N by or_elim(3)
+      5. b + 1 < 2*N by suppose(3)
+      6. d < 4*N by or_elim(2)
+        7. d = 2*b by suppose(2)
+        8. d < 4*N by ring(5, 7)
+        end
+        9. d = 2*b + 1 by suppose(2)
+        10. d < 4*N by ring(5, 9)
+        end
+      end
+      11. b + 1 = 2*N by suppose(3)
+      12. d < 4*N by or_elim(2)
+        13. d = 2*b by suppose(2)
+        14. d < 4*N by ring(11, 13)
+        end
+        15. d = 2*b + 1 by suppose(2)
+        16. d < 4*N by ring(11, 15)
+        end
+      end
+
+# A kid of the child's label is a moved address of the node: the kid's level is the label's double,
+# so its own block's image is the node's address.
+lemma Kid_shift_in(l, x, r, b, N, d):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(l, b, N)
+  given 4: d = 2*b || d = 2*b + 1
+  given 5: d in Domain(l)
+  prove: d + 2*N in Domain(Tree_node(l, x, r))
+  proof:
+    6. d in Z && (some M in Z: Level(l, d, M)) by comprehend_out(5)
+    7. some M in Z: Level(l, d, M) by and_elim_r(6)
+    8. d + 2*N in Domain(Tree_node(l, x, r)) by some_elim(7)
+      9. M in Z && Level(l, d, M) by witness(7)
+      10. Level(l, d, M) by and_elim_r(9)
+      11. M = 2*N by Doubled_level(t = l, b = d, N = M, p = b, M = N, 1, 3, 10, 4)
+      12. d + 2*N = d + 1*M by ring(11)
+      13. d + 1*M = d + 1*M by eq_refl
+      14. d + 1*M in Domain(Tree_node(l, x, r)) by Node_left_domain(l = l, x = x, r = r, q = d, lv = M, a = d + 1*M, 10, 13)
+      15. d + 2*N in Domain(Tree_node(l, x, r)) by eq_subst(12, 14)
+    end
+
+# Above the root, the node's two levels at one address are one value: this is `Level_above` read at
+# the node, whose second and sixth conjuncts are the two facts it uses.
+lemma Node_level_above(l, x, r, q, lv, lv2):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: q in Domain(Tree_node(l, x, r))
+  given 4: Level(Tree_node(l, x, r), q, lv)
+  given 5: Level(Tree_node(l, x, r), q, lv2)
+  given 6: 1 < q
+  prove: lv = lv2
+  proof:
+    7. all q in Domain(Tree_node(l, x, r)): 1 < q =>
+         some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by Node_ok_closure(l = l, x = x, r = r, 1, 2)
+    8. 1 < q => some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by all_elim(7, 3) [q]
+    9. some p in Domain(Tree_node(l, x, r)): q = 2*p || q = 2*p + 1 by modus_ponens(6, 8)
+    10. lv = lv2 by some_elim(9)
+      11. p in Domain(Tree_node(l, x, r)) && (q = 2*p || q = 2*p + 1) by witness(9)
+      12. p in Domain(Tree_node(l, x, r)) by and_elim_l(11)
+      13. q = 2*p || q = 2*p + 1 by and_elim_r(11)
+      14. p in Z && (some w in Z: Level(Tree_node(l, x, r), p, w)) by comprehend_out(12)
+      15. some w in Z: Level(Tree_node(l, x, r), p, w) by and_elim_r(14)
+      16. lv = lv2 by some_elim(15)
+        17. w in Z && Level(Tree_node(l, x, r), p, w) by witness(15)
+        18. Level(Tree_node(l, x, r), p, w) by and_elim_r(17)
+        19. w in Z by and_elim_l(17)
+        20. all p in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+              all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Node_ok_levels(l = l, x = x, r = r, 1, 2)
+        21. all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+              all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(20, 12) [p]
+        22. Level(Tree_node(l, x, r), p, w) =>
+              all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*w by all_elim(21, 19) [w]
+        23. all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+              (q = 2*p || q = 2*p + 1) => lv2 = 2*w by modus_ponens(18, 22)
+        24. all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+              (q = 2*p || q = 2*p + 1) => lv2 = 2*w by all_elim(23, 3) [q]
+        25. lv in Z by z_in
+        26. Level(Tree_node(l, x, r), q, lv) => (q = 2*p || q = 2*p + 1) => lv = 2*w by all_elim(24, 25) [lv]
+        27. (q = 2*p || q = 2*p + 1) => lv = 2*w by modus_ponens(4, 26)
+        28. lv = 2*w by modus_ponens(13, 27)
+        29. lv2 in Z by z_in
+        30. Level(Tree_node(l, x, r), q, lv2) => (q = 2*p || q = 2*p + 1) => lv2 = 2*w by all_elim(24, 29) [lv2]
+        31. (q = 2*p || q = 2*p + 1) => lv2 = 2*w by modus_ponens(5, 30)
+        32. lv2 = 2*w by modus_ponens(13, 31)
+        33. lv = lv2 by ring(28, 32)
+        end
+      end
+
+# The node's label level at a shifted address: a label of the child puts the moved record in the node,
+# so the node's level at the moved address is the child's level doubled.
+lemma Node_left_level(l, x, r, q, lv, g, y):
+  given 1: Label(l, q, lv, g, y)
+  prove: Level(Tree_node(l, x, r), q + 1*lv, 2*lv)
+  proof:
+    2. [q + lv, 2*lv, g, y] in Tree_node(l, x, r) by Node_left(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 1)
+    3. q + 1*lv = q + lv by Add_one(a = q, b = lv)
+    4. [q + 1*lv, 2*lv, g, y] in Tree_node(l, x, r) by eq_subst(3, 2)
+    5. Label(Tree_node(l, x, r), q + 1*lv, 2*lv, g, y) by hypothesis(4)
+    6. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by Level_in(t = Tree_node(l, x, r), q = q + 1*lv, lv = 2*lv, a = g, b = y, 5)
+
+# The same one slot across.
+lemma Node_right_level(l, x, r, q, lv, g, y):
+  given 1: Label(r, q, lv, g, y)
+  prove: Level(Tree_node(l, x, r), q + 2*lv, 2*lv)
+  proof:
+    2. [q + 2*lv, 2*lv, g, y] in Tree_node(l, x, r) by Node_right(l = l, x = x, r = r, q = q, lv = lv, g = g, y = y, 1)
+    3. Label(Tree_node(l, x, r), q + 2*lv, 2*lv, g, y) by hypothesis(2)
+    4. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by Level_in(t = Tree_node(l, x, r), q = q + 2*lv, lv = 2*lv, a = g, b = y, 3)
+
+# A kid of the node in the left block is the child's kid: the kid's level is the label's double, and
+# the block that puts it there is the child's own block, so the address is the child's address moved.
+lemma Kid_shift_out(l, x, r, b, N, d):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(l, b, N)
+  given 4: d = 2*b || d = 2*b + 1
+  given 5: d + 2*N in Domain(Tree_node(l, x, r))
+  prove: d in Domain(l)
+  proof:
+    6. N < b + 1 && b < 2*N by Level_range(t = l, a = b, L = N, 1, 3)
+    7. N < b + 1 by and_elim_l(6)
+    8. b < 2*N by and_elim_r(6)
+    9. 2*N < d + 1 by Kid_low(b = b, N = N, d = d, 7, 4)
+    10. d < 4*N by Kid_high(b = b, N = N, d = d, 8, 4)
+    11. 0 < N by Level_two_pos(t = l, a = b, L = N, 1, 3)
+    12. 4*N < (d + 2*N) + 1 by ring(9)
+    13. 0 + 1 < N || 0 + 1 = N by Lt_succ(a = 0, b = N, 11)
+    14. 1 < d + 2*N by or_elim(13)
+      15. 0 + 1 < N by suppose(13)
+      16. 1 < d + 2*N by ring(12, 15)
+      end
+      17. 0 + 1 = N by suppose(13)
+      18. 1 < d + 2*N by ring(12, 17)
+      end
+    19. 1 < d + 2*N by hypothesis(14)
+    20. some g in Z: some y in Z: Label(l, b, N, g, y) by hypothesis(3)
+    21. Level(Tree_node(l, x, r), b + 1*N, 2*N) by some_elim(20)
+      22. g in Z && (some y in Z: Label(l, b, N, g, y)) by witness(20)
+      23. some y in Z: Label(l, b, N, g, y) by and_elim_r(22)
+      24. Level(Tree_node(l, x, r), b + 1*N, 2*N) by some_elim(23)
+        25. y in Z && Label(l, b, N, g, y) by witness(23)
+        26. Label(l, b, N, g, y) by and_elim_r(25)
+        27. Level(Tree_node(l, x, r), b + 1*N, 2*N) by Node_left_level(l = l, x = x, r = r, q = b, lv = N, g = g, y = y, 26)
+      end
+    end
+    28. d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1 by or_elim(4)
+      29. d = 2*b by suppose(4)
+      30. d + 2*N = 2*(b + 1*N) by ring(29)
+      31. d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1 by or_intro_l(30)
+      end
+      32. d = 2*b + 1 by suppose(4)
+      33. d + 2*N = 2*(b + 1*N) + 1 by ring(32)
+      34. d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1 by or_intro_r(33)
+      end
+    35. (d + 2*N) in Z && (some w in Z: Level(Tree_node(l, x, r), d + 2*N, w)) by comprehend_out(5)
+    36. some w in Z: Level(Tree_node(l, x, r), d + 2*N, w) by and_elim_r(35)
+    37. b + 1*N in Domain(Tree_node(l, x, r)) by Domain_of_level(t = Tree_node(l, x, r), a = b + 1*N, L = 2*N, 21)
+    38. all p in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Node_ok_levels(l = l, x = x, r = r, 1, 2)
+    39. all lv in Z: Level(Tree_node(l, x, r), b + 1*N, lv) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*(b + 1*N) || q = 2*(b + 1*N) + 1) => lv2 = 2*lv by all_elim(38, 37) [b + 1*N]
+    40. 2*N in Z by z_in
+    41. Level(Tree_node(l, x, r), b + 1*N, 2*N) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*(b + 1*N) || q = 2*(b + 1*N) + 1) => lv2 = 2*(2*N) by all_elim(39, 40) [2*N]
+    42. all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+         (q = 2*(b + 1*N) || q = 2*(b + 1*N) + 1) => lv2 = 2*(2*N) by modus_ponens(21, 41)
+    43. all lv2 in Z: Level(Tree_node(l, x, r), d + 2*N, lv2) =>
+         (d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1) => lv2 = 2*(2*N) by all_elim(42, 5) [d + 2*N]
+    44. d in Domain(l) by some_elim(36)
+      45. w in Z && Level(Tree_node(l, x, r), d + 2*N, w) by witness(36)
+      46. Level(Tree_node(l, x, r), d + 2*N, w) by and_elim_r(45)
+      47. w in Z by and_elim_l(45)
+      48. Level(Tree_node(l, x, r), d + 2*N, w) => (d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1) => w = 2*(2*N) by all_elim(43, 47) [w]
+      49. (d + 2*N = 2*(b + 1*N) || d + 2*N = 2*(b + 1*N) + 1) => w = 2*(2*N) by modus_ponens(46, 48)
+      50. w = 2*(2*N) by modus_ponens(28, 49)
+      51. d + 2*N in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_domain_in(l = l, x = x, r = r, a = d + 2*N, 5)
+      52. d + 2*N in {u in Z: u = 1} | Im(l, 1) || d + 2*N in Im(r, 2) by union_out(51)
+      53. d in Domain(l) by or_elim(52)
+        54. d + 2*N in {u in Z: u = 1} | Im(l, 1) by suppose(52)
+        55. d + 2*N in {u in Z: u = 1} || d + 2*N in Im(l, 1) by union_out(54)
+        56. d in Domain(l) by or_elim(55)
+          57. d + 2*N in {u in Z: u = 1} by suppose(55)
+          58. (d + 2*N) in Z && d + 2*N = 1 by comprehend_out(57)
+          59. d + 2*N = 1 by and_elim_r(58)
+          60. false by ring(19, 59)
+          61. d in Domain(l) by ex_falso(60)
+          end
+          62. d + 2*N in Im(l, 1) by suppose(55)
+          63. some q in Z: some lv in Z: Level(l, q, lv) && d + 2*N = q + 1*lv by Im_read(t = l, k = 1, b = d + 2*N, 62)
+          64. d in Domain(l) by some_elim(63)
+            65. q in Z && (some lv in Z: Level(l, q, lv) && d + 2*N = q + 1*lv) by witness(63)
+            66. some lv in Z: Level(l, q, lv) && d + 2*N = q + 1*lv by and_elim_r(65)
+            67. d in Domain(l) by some_elim(66)
+              68. lv in Z && (Level(l, q, lv) && d + 2*N = q + 1*lv) by witness(66)
+              69. Level(l, q, lv) && d + 2*N = q + 1*lv by and_elim_r(68)
+              70. Level(l, q, lv) by and_elim_l(69)
+              71. d + 2*N = q + 1*lv by and_elim_r(69)
+              72. some g2 in Z: some y2 in Z: Label(l, q, lv, g2, y2) by hypothesis(70)
+              73. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by some_elim(72)
+                74. g2 in Z && (some y2 in Z: Label(l, q, lv, g2, y2)) by witness(72)
+                75. some y2 in Z: Label(l, q, lv, g2, y2) by and_elim_r(74)
+                76. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by some_elim(75)
+                  77. y2 in Z && Label(l, q, lv, g2, y2) by witness(75)
+                  78. Label(l, q, lv, g2, y2) by and_elim_r(77)
+                  79. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by Node_left_level(l = l, x = x, r = r, q = q, lv = lv, g = g2, y = y2, 78)
+                end
+              end
+              80. q + 1*lv = d + 2*N by ring(71)
+              81. Level(Tree_node(l, x, r), d + 2*N, 2*lv) by eq_subst(80, 73)
+              82. 2*lv = w by Node_level_above(l = l, x = x, r = r, q = d + 2*N, lv = 2*lv, lv2 = w, 1, 2, 5, 81, 46, 19)
+              83. 2*lv = 2*(2*N) by ring(50, 82)
+              84. lv = 2*N by ring(83)
+              85. q = d by ring(71, 84)
+              86. q in Domain(l) by Domain_of_level(t = l, a = q, L = lv, 70)
+              87. d in Domain(l) by eq_subst(85, 86)
+          end
+            end
+          end
+        end
+        88. d + 2*N in Im(r, 2) by suppose(52)
+        89. some q in Z: some lv in Z: Level(r, q, lv) && d + 2*N = q + 2*lv by Im_read(t = r, k = 2, b = d + 2*N, 88)
+        90. d in Domain(l) by some_elim(89)
+          91. q in Z && (some lv in Z: Level(r, q, lv) && d + 2*N = q + 2*lv) by witness(89)
+          92. some lv in Z: Level(r, q, lv) && d + 2*N = q + 2*lv by and_elim_r(91)
+          93. d in Domain(l) by some_elim(92)
+            94. lv in Z && (Level(r, q, lv) && d + 2*N = q + 2*lv) by witness(92)
+            95. Level(r, q, lv) && d + 2*N = q + 2*lv by and_elim_r(94)
+            96. Level(r, q, lv) by and_elim_l(95)
+            97. d + 2*N = q + 2*lv by and_elim_r(95)
+            98. some g3 in Z: some y3 in Z: Label(r, q, lv, g3, y3) by hypothesis(96)
+            99. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by some_elim(98)
+              100. g3 in Z && (some y3 in Z: Label(r, q, lv, g3, y3)) by witness(98)
+              101. some y3 in Z: Label(r, q, lv, g3, y3) by and_elim_r(100)
+              102. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by some_elim(101)
+                103. y3 in Z && Label(r, q, lv, g3, y3) by witness(101)
+                104. Label(r, q, lv, g3, y3) by and_elim_r(103)
+                105. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by Node_right_level(l = l, x = x, r = r, q = q, lv = lv, g = g3, y = y3, 104)
+              end
+            end
+            106. q + 2*lv = d + 2*N by ring(97)
+            107. Level(Tree_node(l, x, r), d + 2*N, 2*lv) by eq_subst(106, 99)
+            108. 2*lv = w by Node_level_above(l = l, x = x, r = r, q = d + 2*N, lv = 2*lv, lv2 = w, 1, 2, 5, 107, 46, 19)
+            109. 2*lv = 2*(2*N) by ring(50, 108)
+            110. lv = 2*N by ring(109)
+            111. lv < q + 1 && q < 2*lv by Level_range(t = r, a = q, L = lv, 2, 96)
+            112. lv < q + 1 by and_elim_l(111)
+            113. 2*N < q + 1 by eq_subst(110, 112)
+            114. q = d - 2*N by ring(97, 110)
+            115. 2*N < (d - 2*N) + 1 by eq_subst(114, 113)
+            116. 4*N - 1 < d by ring(115)
+            117. d < (4*N - 1) + 1 by ring(10)
+            118. false by No_gap(a = 4*N - 1, b = d, 116, 117)
+            119. d in Domain(l) by ex_falso(118)
+          end
+        end
+      end
+    end
+
+# The same one slot across: a kid of the right child's label is the node's address, moved by the
+# right block's own level.
+lemma Kid_shift_in_r(l, x, r, b, M, d):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(r, b, M)
+  given 4: d = 2*b || d = 2*b + 1
+  given 5: d in Domain(r)
+  prove: d + 4*M in Domain(Tree_node(l, x, r))
+  proof:
+    6. d in Z && (some w in Z: Level(r, d, w)) by comprehend_out(5)
+    7. some w in Z: Level(r, d, w) by and_elim_r(6)
+    8. d + 4*M in Domain(Tree_node(l, x, r)) by some_elim(7)
+      9. w in Z && Level(r, d, w) by witness(7)
+      10. Level(r, d, w) by and_elim_r(9)
+      11. w = 2*M by Doubled_level(t = r, b = d, N = w, p = b, M = M, 2, 3, 10, 4)
+      12. d + 4*M = d + 2*w by ring(11)
+      13. d + 2*w = d + 2*w by eq_refl
+      14. d + 2*w in Domain(Tree_node(l, x, r)) by Node_right_domain(l = l, x = x, r = r, q = d, lv = w, a = d + 2*w, 10, 13)
+      15. d + 4*M in Domain(Tree_node(l, x, r)) by eq_subst(12, 14)
+    end
+
+# A kid of the node in the right block is the right child's kid: the left block's interval ends below
+# the address's start, and the right block's own level is the label's double.
+lemma Kid_shift_out_r(l, x, r, b, M, d):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(r, b, M)
+  given 4: d = 2*b || d = 2*b + 1
+  given 5: d + 4*M in Domain(Tree_node(l, x, r))
+  prove: d in Domain(r)
+  proof:
+    6. M < b + 1 && b < 2*M by Level_range(t = r, a = b, L = M, 2, 3)
+    7. M < b + 1 by and_elim_l(6)
+    8. b < 2*M by and_elim_r(6)
+    9. 2*M < d + 1 by Kid_low(b = b, N = M, d = d, 7, 4)
+    10. d < 4*M by Kid_high(b = b, N = M, d = d, 8, 4)
+    11. 0 < M by Level_two_pos(t = r, a = b, L = M, 2, 3)
+    12. 6*M < (d + 4*M) + 1 by ring(9)
+    13. 0 + 1 < M || 0 + 1 = M by Lt_succ(a = 0, b = M, 11)
+    14. 1 < d + 4*M by or_elim(13)
+      15. 0 + 1 < M by suppose(13)
+      16. 1 < d + 4*M by ring(12, 15)
+      end
+      17. 0 + 1 = M by suppose(13)
+      18. 1 < d + 4*M by ring(12, 17)
+      end
+    19. 1 < d + 4*M by hypothesis(14)
+    20. some g in Z: some y in Z: Label(r, b, M, g, y) by hypothesis(3)
+    21. Level(Tree_node(l, x, r), b + 2*M, 2*M) by some_elim(20)
+      22. g in Z && (some y in Z: Label(r, b, M, g, y)) by witness(20)
+      23. some y in Z: Label(r, b, M, g, y) by and_elim_r(22)
+      24. Level(Tree_node(l, x, r), b + 2*M, 2*M) by some_elim(23)
+        25. y in Z && Label(r, b, M, g, y) by witness(23)
+        26. Label(r, b, M, g, y) by and_elim_r(25)
+        27. Level(Tree_node(l, x, r), b + 2*M, 2*M) by Node_right_level(l = l, x = x, r = r, q = b, lv = M, g = g, y = y, 26)
+      end
+    end
+    28. d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1 by or_elim(4)
+      29. d = 2*b by suppose(4)
+      30. d + 4*M = 2*(b + 2*M) by ring(29)
+      31. d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1 by or_intro_l(30)
+      end
+      32. d = 2*b + 1 by suppose(4)
+      33. d + 4*M = 2*(b + 2*M) + 1 by ring(32)
+      34. d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1 by or_intro_r(33)
+      end
+    35. (d + 4*M) in Z && (some w in Z: Level(Tree_node(l, x, r), d + 4*M, w)) by comprehend_out(5)
+    36. some w in Z: Level(Tree_node(l, x, r), d + 4*M, w) by and_elim_r(35)
+    37. b + 2*M in Domain(Tree_node(l, x, r)) by Domain_of_level(t = Tree_node(l, x, r), a = b + 2*M, L = 2*M, 21)
+    38. all p in Domain(Tree_node(l, x, r)): all lv in Z: Level(Tree_node(l, x, r), p, lv) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Node_ok_levels(l = l, x = x, r = r, 1, 2)
+    39. all lv in Z: Level(Tree_node(l, x, r), b + 2*M, lv) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) => lv2 = 2*lv by all_elim(38, 37) [b + 2*M]
+    40. 2*M in Z by z_in
+    41. Level(Tree_node(l, x, r), b + 2*M, 2*M) =>
+         all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+           (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) => lv2 = 2*(2*M) by all_elim(39, 40) [2*M]
+    42. all q in Domain(Tree_node(l, x, r)): all lv2 in Z: Level(Tree_node(l, x, r), q, lv2) =>
+         (q = 2*(b + 2*M) || q = 2*(b + 2*M) + 1) => lv2 = 2*(2*M) by modus_ponens(21, 41)
+    43. all lv2 in Z: Level(Tree_node(l, x, r), d + 4*M, lv2) =>
+         (d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1) => lv2 = 2*(2*M) by all_elim(42, 5) [d + 4*M]
+    44. d in Domain(r) by some_elim(36)
+      45. w in Z && Level(Tree_node(l, x, r), d + 4*M, w) by witness(36)
+      46. Level(Tree_node(l, x, r), d + 4*M, w) by and_elim_r(45)
+      47. w in Z by and_elim_l(45)
+      48. Level(Tree_node(l, x, r), d + 4*M, w) => (d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1) => w = 2*(2*M) by all_elim(43, 47) [w]
+      49. (d + 4*M = 2*(b + 2*M) || d + 4*M = 2*(b + 2*M) + 1) => w = 2*(2*M) by modus_ponens(46, 48)
+      50. w = 2*(2*M) by modus_ponens(28, 49)
+      51. d + 4*M in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Node_domain_in(l = l, x = x, r = r, a = d + 4*M, 5)
+      52. d + 4*M in {u in Z: u = 1} | Im(l, 1) || d + 4*M in Im(r, 2) by union_out(51)
+      53. d in Domain(r) by or_elim(52)
+        54. d + 4*M in {u in Z: u = 1} | Im(l, 1) by suppose(52)
+        55. d + 4*M in {u in Z: u = 1} || d + 4*M in Im(l, 1) by union_out(54)
+        56. d in Domain(r) by or_elim(55)
+          57. d + 4*M in {u in Z: u = 1} by suppose(55)
+          58. (d + 4*M) in Z && d + 4*M = 1 by comprehend_out(57)
+          59. d + 4*M = 1 by and_elim_r(58)
+          60. false by ring(19, 59)
+          61. d in Domain(r) by ex_falso(60)
+          end
+          62. d + 4*M in Im(l, 1) by suppose(55)
+          63. some q in Z: some lv in Z: Level(l, q, lv) && d + 4*M = q + 1*lv by Im_read(t = l, k = 1, b = d + 4*M, 62)
+          64. d in Domain(r) by some_elim(63)
+            65. q in Z && (some lv in Z: Level(l, q, lv) && d + 4*M = q + 1*lv) by witness(63)
+            66. some lv in Z: Level(l, q, lv) && d + 4*M = q + 1*lv by and_elim_r(65)
+            67. d in Domain(r) by some_elim(66)
+              68. lv in Z && (Level(l, q, lv) && d + 4*M = q + 1*lv) by witness(66)
+              69. Level(l, q, lv) && d + 4*M = q + 1*lv by and_elim_r(68)
+              70. Level(l, q, lv) by and_elim_l(69)
+              71. d + 4*M = q + 1*lv by and_elim_r(69)
+              72. some g2 in Z: some y2 in Z: Label(l, q, lv, g2, y2) by hypothesis(70)
+              73. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by some_elim(72)
+                74. g2 in Z && (some y2 in Z: Label(l, q, lv, g2, y2)) by witness(72)
+                75. some y2 in Z: Label(l, q, lv, g2, y2) by and_elim_r(74)
+                76. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by some_elim(75)
+                  77. y2 in Z && Label(l, q, lv, g2, y2) by witness(75)
+                  78. Label(l, q, lv, g2, y2) by and_elim_r(77)
+                  79. Level(Tree_node(l, x, r), q + 1*lv, 2*lv) by Node_left_level(l = l, x = x, r = r, q = q, lv = lv, g = g2, y = y2, 78)
+                end
+              end
+              80. q + 1*lv = d + 4*M by ring(71)
+              81. Level(Tree_node(l, x, r), d + 4*M, 2*lv) by eq_subst(80, 73)
+              82. 2*lv = w by Node_level_above(l = l, x = x, r = r, q = d + 4*M, lv = 2*lv, lv2 = w, 1, 2, 5, 81, 46, 19)
+              83. 2*lv = 2*(2*M) by ring(50, 82)
+              84. lv = 2*M by ring(83)
+              85. lv < q + 1 && q < 2*lv by Level_range(t = l, a = q, L = lv, 1, 70)
+              86. q < 2*lv by and_elim_r(85)
+              87. q < 4*M by ring(84, 86)
+              88. q = d + 4*M - 2*M by ring(71, 84)
+              89. d + 4*M < 6*M by ring(87, 88)
+              90. false by No_gap(a = d + 4*M, b = 6*M, 89, 12)
+              91. d in Domain(r) by ex_falso(90)
+          end
+            end
+          end
+        end
+        92. d + 4*M in Im(r, 2) by suppose(52)
+        93. some q in Z: some lv in Z: Level(r, q, lv) && d + 4*M = q + 2*lv by Im_read(t = r, k = 2, b = d + 4*M, 92)
+        94. d in Domain(r) by some_elim(93)
+          95. q in Z && (some lv in Z: Level(r, q, lv) && d + 4*M = q + 2*lv) by witness(93)
+          96. some lv in Z: Level(r, q, lv) && d + 4*M = q + 2*lv by and_elim_r(95)
+          97. d in Domain(r) by some_elim(96)
+            98. lv in Z && (Level(r, q, lv) && d + 4*M = q + 2*lv) by witness(96)
+            99. Level(r, q, lv) && d + 4*M = q + 2*lv by and_elim_r(98)
+            100. Level(r, q, lv) by and_elim_l(99)
+            101. d + 4*M = q + 2*lv by and_elim_r(99)
+            102. some g3 in Z: some y3 in Z: Label(r, q, lv, g3, y3) by hypothesis(100)
+            103. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by some_elim(102)
+              104. g3 in Z && (some y3 in Z: Label(r, q, lv, g3, y3)) by witness(102)
+              105. some y3 in Z: Label(r, q, lv, g3, y3) by and_elim_r(104)
+              106. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by some_elim(105)
+                107. y3 in Z && Label(r, q, lv, g3, y3) by witness(105)
+                108. Label(r, q, lv, g3, y3) by and_elim_r(107)
+                109. Level(Tree_node(l, x, r), q + 2*lv, 2*lv) by Node_right_level(l = l, x = x, r = r, q = q, lv = lv, g = g3, y = y3, 108)
+              end
+            end
+            110. q + 2*lv = d + 4*M by ring(101)
+            111. Level(Tree_node(l, x, r), d + 4*M, 2*lv) by eq_subst(110, 103)
+            112. 2*lv = w by Node_level_above(l = l, x = x, r = r, q = d + 4*M, lv = 2*lv, lv2 = w, 1, 2, 5, 111, 46, 19)
+            113. 2*lv = 2*(2*M) by ring(50, 112)
+            114. lv = 2*M by ring(113)
+            115. q = d by ring(101, 114)
+            116. q in Domain(r) by Domain_of_level(t = r, a = q, L = lv, 100)
+            117. d in Domain(r) by eq_subst(115, 116)
+          end
+        end
+      end
+    end
+
+# A singleton is counted at one: the root's own block moved by the one translation that names it.
+lemma One_card(c : Int):
+  prove: Card(Seq Int, {u in Z: u = c}, 1)
+  proof:
+    1. Card(Seq Int, {u in Z: u = 1}, 1) by Root_card()
+    2. 0 < 1 by arith
+    3. 0 < 1 || 0 = 1 by or_intro_l(2)
+    4. Card(Seq Int, {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)}, 1) by Card_image(D = {u in Z: u = 1}, m = 1, c = c - 1, 1, 3)
+    5. all x in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)}: x in {u in Z: u = c} by all_intro
+      6. x in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by intro
+      7. x in Z && (some p in {u in Z: u = 1}: x = p + (c - 1)) by comprehend_out(6)
+      8. x in Z by and_elim_l(7)
+      9. some p in {u in Z: u = 1}: x = p + (c - 1) by and_elim_r(7)
+      10. x in {u in Z: u = c} by some_elim(9)
+        11. p in {u in Z: u = 1} && x = p + (c - 1) by witness(9)
+        12. p in {u in Z: u = 1} by and_elim_l(11)
+        13. x = p + (c - 1) by and_elim_r(11)
+        14. p in Z && p = 1 by comprehend_out(12)
+        15. p = 1 by and_elim_r(14)
+        16. x = c by ring(13, 15)
+        17. x in {u in Z: u = c} by comprehend_in(8, 16)
+      end
+    end
+    18. all z in {u in Z: u = c}: z in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by all_intro
+      19. z in {u in Z: u = c} by intro
+      20. z in Z && z = c by comprehend_out(19)
+      21. z in Z by and_elim_l(20)
+      22. z = c by and_elim_r(20)
+      23. 1 = 1 by eq_refl
+      24. 1 in {u in Z: u = 1} by One_in(a = 1, 23)
+      25. z = 1 + (c - 1) by ring(22)
+      26. some p in {u in Z: u = 1}: z = p + (c - 1) by some_intro(24, 25) [1]
+      27. z in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by comprehend_in(21, 26)
+    end
+    28. {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} = {u in Z: u = c} by set_ext(5, 18)
+    29. Card(Seq Int, {u in Z: u = c}, 1) by eq_subst(28, 4)
+
+# Two singletons unioned: the root's two kid addresses, so the node tag's row counts two without a
+# comprehension's four conjuncts read by hand.
+lemma Two_three_card:
+  prove: Card(Seq Int, {u in Z: u = 2 || u = 3}, 2)
+  proof:
+    1. Card(Seq Int, {u in Z: u = 2}, 1) by One_card(c = 2)
+    2. Card(Seq Int, {u in Z: u = 3}, 1) by One_card(c = 3)
+    3. all x in {u in Z: u = 2}: !(x in {u in Z: u = 3}) by all_intro
+      4. x in {u in Z: u = 2} by intro
+      5. !(x in {u in Z: u = 3}) by not_intro
+        6. x in {u in Z: u = 3} by suppose
+        7. x in Z && x = 2 by comprehend_out(4)
+        8. x = 2 by and_elim_r(7)
+        9. x in Z && x = 3 by comprehend_out(6)
+        10. x = 3 by and_elim_r(9)
+        11. 2 = 3 by ring(8, 10)
+        12. false by arith(11)
+      end
+    end
+    13. Card(Seq Int, {u in Z: u = 2} | {u in Z: u = 3}, 1 + 1) by Rank_append(P = {u in Z: u = 2}, Q = {u in Z: u = 3}, m = 1, n = 1, 1, 2, 3)
+    14. all x in {u in Z: u = 2} | {u in Z: u = 3}: x in {u in Z: u = 2 || u = 3} by all_intro
+      15. x in {u in Z: u = 2} | {u in Z: u = 3} by intro
+      16. x in {u in Z: u = 2} || x in {u in Z: u = 3} by union_out(15)
+      17. x in {u in Z: u = 2 || u = 3} by or_elim(16)
+        18. x in {u in Z: u = 2} by suppose(16)
+        19. x in Z && x = 2 by comprehend_out(18)
+        20. x in Z by and_elim_l(19)
+        21. x = 2 by and_elim_r(19)
+        22. x = 2 || x = 3 by or_intro_l(21)
+        23. x in {u in Z: u = 2 || u = 3} by comprehend_in(20, 22)
+        end
+        24. x in {u in Z: u = 3} by suppose(16)
+        25. x in Z && x = 3 by comprehend_out(24)
+        26. x in Z by and_elim_l(25)
+        27. x = 3 by and_elim_r(25)
+        28. x = 2 || x = 3 by or_intro_r(27)
+        29. x in {u in Z: u = 2 || u = 3} by comprehend_in(26, 28)
+        end
+    end
+    30. all x in {u in Z: u = 2 || u = 3}: x in {u in Z: u = 2} | {u in Z: u = 3} by all_intro
+      31. x in {u in Z: u = 2 || u = 3} by intro
+      32. x in Z && (x = 2 || x = 3) by comprehend_out(31)
+      33. x in Z by and_elim_l(32)
+      34. x = 2 || x = 3 by and_elim_r(32)
+      35. x in {u in Z: u = 2} | {u in Z: u = 3} by or_elim(34)
+        36. x = 2 by suppose(34)
+        37. x in {u in Z: u = 2} by comprehend_in(33, 36)
+        38. x in {u in Z: u = 2} || x in {u in Z: u = 3} by or_intro_l(37)
+        39. x in {u in Z: u = 2} | {u in Z: u = 3} by union_in(38)
+        end
+        40. x = 3 by suppose(34)
+        41. x in {u in Z: u = 3} by comprehend_in(33, 40)
+        42. x in {u in Z: u = 2} || x in {u in Z: u = 3} by or_intro_r(41)
+        43. x in {u in Z: u = 2} | {u in Z: u = 3} by union_in(42)
+        end
+    end
+    44. {u in Z: u = 2} | {u in Z: u = 3} = {u in Z: u = 2 || u = 3} by set_ext(14, 30)
+    45. Card(Seq Int, {u in Z: u = 2 || u = 3}, 1 + 1) by eq_subst(44, 13)
+    46. 1 + 1 = 2 by ring
+    47. Card(Seq Int, {u in Z: u = 2 || u = 3}, 2) by eq_subst(46, 45)
+
+# The root's kid set is the two addresses two and three: the node's root record declares two kids,
+# and the leaf-children's roots put both blocks at those addresses.
+lemma Kids_root(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: Kids(Tree_node(l, x, r), 1) = {u in Z: u = 2 || u = 3}
+  proof:
+    3. all w in Kids(Tree_node(l, x, r), 1): w in {u in Z: u = 2 || u = 3} by all_intro
+      4. w in Kids(Tree_node(l, x, r), 1) by intro
+      5. w in Z && (w in Domain(Tree_node(l, x, r)) && (w = 2*1 || w = 2*1 + 1)) by comprehend_out(4)
+      6. w in Z by and_elim_l(5)
+      7. w in Domain(Tree_node(l, x, r)) && (w = 2*1 || w = 2*1 + 1) by and_elim_r(5)
+      8. w = 2*1 || w = 2*1 + 1 by and_elim_r(7)
+      9. w = 2 || w = 3 by or_elim(8)
+        10. w = 2*1 by suppose(8)
+        11. w = 2 by ring(10)
+        12. w = 2 || w = 3 by or_intro_l(11)
+        end
+        13. w = 2*1 + 1 by suppose(8)
+        14. w = 3 by ring(13)
+        15. w = 2 || w = 3 by or_intro_r(14)
+        end
+      16. w in {u in Z: u = 2 || u = 3} by comprehend_in(6, 9)
+    end
+    17. all w in {u in Z: u = 2 || u = 3}: w in Kids(Tree_node(l, x, r), 1) by all_intro
+      18. w in {u in Z: u = 2 || u = 3} by intro
+      19. w in Z && (w = 2 || w = 3) by comprehend_out(18)
+      20. w in Z by and_elim_l(19)
+      21. w = 2 || w = 3 by and_elim_r(19)
+      22. w in Domain(Tree_node(l, x, r)) by or_elim(21)
+        23. w = 2 by suppose(21)
+        24. 1 in Domain(l) && Level(l, 1, 1) by Ok_root(t = l, 1)
+        25. Level(l, 1, 1) by and_elim_r(24)
+        26. 2 = 1 + 1*1 by ring
+        27. 2 in Domain(Tree_node(l, x, r)) by Node_left_domain(l = l, x = x, r = r, q = 1, lv = 1, a = 2, 25, 26)
+        28. 2 = w by ring(23)
+        29. w in Domain(Tree_node(l, x, r)) by eq_subst(28, 27)
+        end
+        30. w = 3 by suppose(21)
+        31. 1 in Domain(r) && Level(r, 1, 1) by Ok_root(t = r, 2)
+        32. Level(r, 1, 1) by and_elim_r(31)
+        33. 3 = 1 + 2*1 by ring
+        34. 3 in Domain(Tree_node(l, x, r)) by Node_right_domain(l = l, x = x, r = r, q = 1, lv = 1, a = 3, 32, 33)
+        35. 3 = w by ring(30)
+        36. w in Domain(Tree_node(l, x, r)) by eq_subst(35, 34)
+        end
+      37. w = 2*1 || w = 2*1 + 1 by or_elim(21)
+        38. w = 2 by suppose(21)
+        39. w = 2*1 by ring(38)
+        40. w = 2*1 || w = 2*1 + 1 by or_intro_l(39)
+        end
+        41. w = 3 by suppose(21)
+        42. w = 2*1 + 1 by ring(41)
+        43. w = 2*1 || w = 2*1 + 1 by or_intro_r(42)
+        end
+      44. w in Domain(Tree_node(l, x, r)) && (w = 2*1 || w = 2*1 + 1) by and_intro(22, 37)
+      45. w in Kids(Tree_node(l, x, r), 1) by comprehend_in(20, 44)
+    end
+    46. Kids(Tree_node(l, x, r), 1) = {u in Z: u = 2 || u = 3} by set_ext(3, 17)
+
+# `Ok`'s seventh conjunct at one of the node's labels: the root's kid set is the two addresses the
+# node's tag declares, and a block's is the child's own kid set moved, so `Card_image` counts it at
+# the child's count and the arity row names the same `n`.
+lemma Node_arity_at(l, x, r, a, lv, g, y):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Label(Tree_node(l, x, r), a, lv, g, y)
+  prove: some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n)
+  proof:
+    4. (a = 1 && lv = 1 && g = 1 && y = x) || [a, lv, g, y] in Shift(l, 1) || [a, lv, g, y] in Shift(r, 2) by Node_label_cases(l = l, x = x, r = r, a = a, L = lv, c = g, d = y, 3)
+    5. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by or_elim(4)
+      6. (a = 1 && lv = 1 && g = 1 && y = x) || [a, lv, g, y] in Shift(l, 1) by suppose(4)
+      7. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by or_elim(6)
+        8. a = 1 && lv = 1 && g = 1 && y = x by suppose(6)
+        9. a = 1 && lv = 1 && g = 1 by and_elim_l(8)
+        10. a = 1 && lv = 1 by and_elim_l(9)
+        11. a = 1 by and_elim_l(10)
+        12. g = 1 by and_elim_r(9)
+        13. 1 = a by ring(11)
+        14. 1 = g by ring(12)
+        15. Arity_of(1, 1, 2) by Arity_one(q = 1)
+        16. Arity_of(1, g, 2) by eq_subst(14, 15)
+        17. Arity_of(a, g, 2) by eq_subst(13, 16)
+        18. Card(Seq Int, {u in Z: u = 2 || u = 3}, 2) by Two_three_card()
+        19. Kids(Tree_node(l, x, r), 1) = {u in Z: u = 2 || u = 3} by Kids_root(l = l, x = x, r = r, 1, 2)
+        20. Kids(Tree_node(l, x, r), a) = {u in Z: u = 2 || u = 3} by eq_subst(13, 19)
+        21. Card(Seq Int, Kids(Tree_node(l, x, r), a), 2) by eq_subst(20, 18)
+        22. 2 in Z by z_in
+        23. Arity_of(a, g, 2) && Card(Seq Int, Kids(Tree_node(l, x, r), a), 2) by and_intro(17, 21)
+        24. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_intro(22, 23) [2]
+        end
+        25. [a, lv, g, y] in Shift(l, 1) by suppose(6)
+        26. some b in Z: some N in Z: Label(l, b, N, g, y) && a = b + 1*N && lv = 2*N by Shift_label(t = l, k = 1, a = a, L2 = lv, c = g, d = y, 25)
+        27. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(26)
+          28. b in Z && (some N in Z: Label(l, b, N, g, y) && a = b + 1*N && lv = 2*N) by witness(26)
+          29. b in Z by and_elim_l(28)
+          30. some N in Z: Label(l, b, N, g, y) && a = b + 1*N && lv = 2*N by and_elim_r(28)
+          31. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(30)
+            32. N in Z && (Label(l, b, N, g, y) && a = b + 1*N && lv = 2*N) by witness(30)
+            33. N in Z by and_elim_l(32)
+            34. Label(l, b, N, g, y) && a = b + 1*N && lv = 2*N by and_elim_r(32)
+            35. lv = 2*N by and_elim_r(34)
+            36. Label(l, b, N, g, y) && a = b + 1*N by and_elim_l(34)
+            37. Label(l, b, N, g, y) by and_elim_l(36)
+            38. a = b + 1*N by and_elim_r(36)
+            39. Level(l, b, N) by Level_in(t = l, q = b, lv = N, a = g, b = y, 37)
+            40. b in Domain(l) by Domain_in(t = l, q = b, lv = N, g = g, y = y, 37)
+            41. all q in Domain(l): all lv in Z: all g in Z: all y in Z: Label(l, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(l, q), n) by Ok_arity(t = l, 1)
+            42. all lv in Z: all g in Z: all y in Z: Label(l, b, lv, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(l, b), n) by all_elim(41, 40) [b]
+            43. all g in Z: all y in Z: Label(l, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(l, b), n) by all_elim(42, 33) [N]
+            44. g in Z by z_in
+            45. all y in Z: Label(l, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(l, b), n) by all_elim(43, 44) [g]
+            46. y in Z by z_in
+            47. Label(l, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(l, b), n) by all_elim(45, 46) [y]
+            48. some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(l, b), n) by modus_ponens(37, 47)
+            49. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(48)
+              50. m in Z && (Arity_of(b, g, m) && Card(Seq Int, Kids(l, b), m)) by witness(48)
+              51. m in Z by and_elim_l(50)
+              52. Arity_of(b, g, m) && Card(Seq Int, Kids(l, b), m) by and_elim_r(50)
+              53. Arity_of(b, g, m) by and_elim_l(52)
+              54. Card(Seq Int, Kids(l, b), m) by and_elim_r(52)
+              55. 0 < m || 0 = m by Card_nonneg(D = Kids(l, b), m = m, 54)
+              56. Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m) by Kids_left_card(l = l, x = x, r = r, b = b, N = N, m = m, 1, 2, 39, 54)
+              57. b + 1*N = a by ring(38)
+              58. Card(Seq Int, Kids(Tree_node(l, x, r), a), m) by eq_subst(57, 56)
+              59. Arity_of(a, g, m) by Arity_at(q = b, g = g, n = m, q2 = a, 53)
+              60. Arity_of(a, g, m) && Card(Seq Int, Kids(Tree_node(l, x, r), a), m) by and_intro(59, 58)
+              61. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_intro(51, 60) [m]
+            end
+          end
+        end
+      end
+      end
+      62. [a, lv, g, y] in Shift(r, 2) by suppose(4)
+      63. some b in Z: some N in Z: Label(r, b, N, g, y) && a = b + 2*N && lv = 2*N by Shift_label(t = r, k = 2, a = a, L2 = lv, c = g, d = y, 62)
+      64. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(63)
+        65. b in Z && (some N in Z: Label(r, b, N, g, y) && a = b + 2*N && lv = 2*N) by witness(63)
+        66. b in Z by and_elim_l(65)
+        67. some N in Z: Label(r, b, N, g, y) && a = b + 2*N && lv = 2*N by and_elim_r(65)
+        68. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(67)
+          69. N in Z && (Label(r, b, N, g, y) && a = b + 2*N && lv = 2*N) by witness(67)
+          70. N in Z by and_elim_l(69)
+          71. Label(r, b, N, g, y) && a = b + 2*N && lv = 2*N by and_elim_r(69)
+          72. lv = 2*N by and_elim_r(71)
+          73. Label(r, b, N, g, y) && a = b + 2*N by and_elim_l(71)
+          74. Label(r, b, N, g, y) by and_elim_l(73)
+          75. a = b + 2*N by and_elim_r(73)
+          76. Level(r, b, N) by Level_in(t = r, q = b, lv = N, a = g, b = y, 74)
+          77. b in Domain(r) by Domain_in(t = r, q = b, lv = N, g = g, y = y, 74)
+          78. all q in Domain(r): all lv in Z: all g in Z: all y in Z: Label(r, q, lv, g, y) => some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(r, q), n) by Ok_arity(t = r, 2)
+          79. all lv in Z: all g in Z: all y in Z: Label(r, b, lv, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(r, b), n) by all_elim(78, 77) [b]
+          80. all g in Z: all y in Z: Label(r, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(r, b), n) by all_elim(79, 70) [N]
+          81. g in Z by z_in
+          82. all y in Z: Label(r, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(r, b), n) by all_elim(80, 81) [g]
+          83. y in Z by z_in
+          84. Label(r, b, N, g, y) => some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(r, b), n) by all_elim(82, 83) [y]
+          85. some n in Z: Arity_of(b, g, n) && Card(Seq Int, Kids(r, b), n) by modus_ponens(74, 84)
+          86. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_elim(85)
+            87. m in Z && (Arity_of(b, g, m) && Card(Seq Int, Kids(r, b), m)) by witness(85)
+            88. m in Z by and_elim_l(87)
+            89. Arity_of(b, g, m) && Card(Seq Int, Kids(r, b), m) by and_elim_r(87)
+            90. Arity_of(b, g, m) by and_elim_l(89)
+            91. Card(Seq Int, Kids(r, b), m) by and_elim_r(89)
+            92. 0 < m || 0 = m by Card_nonneg(D = Kids(r, b), m = m, 91)
+            93. Card(Seq Int, Kids(Tree_node(l, x, r), b + 2*N), m) by Kids_right_card(l = l, x = x, r = r, b = b, M = N, m = m, 1, 2, 76, 91)
+            94. b + 2*N = a by ring(75)
+            95. Card(Seq Int, Kids(Tree_node(l, x, r), a), m) by eq_subst(94, 93)
+            96. Arity_of(a, g, m) by Arity_at(q = b, g = g, n = m, q2 = a, 90)
+            97. Arity_of(a, g, m) && Card(Seq Int, Kids(Tree_node(l, x, r), a), m) by and_intro(96, 95)
+            98. some n in Z: Arity_of(a, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), a), n) by some_intro(88, 97) [m]
+          end
+        end
+      end
+    end
+
+# `Ok`'s seventh conjunct as the node reads it: every label's kid set is counted at its arity.
+lemma Node_ok_arity(l, x, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all q in Domain(Tree_node(l, x, r)): all lv in Z: all g in Z: all y in Z:
+           Label(Tree_node(l, x, r), q, lv, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n)
+  proof:
+    3. all q in Domain(Tree_node(l, x, r)): all lv in Z: all g in Z: all y in Z:
+         Label(Tree_node(l, x, r), q, lv, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by all_intro
+      4. q in Domain(Tree_node(l, x, r)) by intro
+      5. all lv in Z: all g in Z: all y in Z:
+           Label(Tree_node(l, x, r), q, lv, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by all_intro
+        6. lv in Z by intro
+        7. all g in Z: all y in Z:
+             Label(Tree_node(l, x, r), q, lv, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by all_intro
+          8. g in Z by intro
+          9. all y in Z:
+               Label(Tree_node(l, x, r), q, lv, g, y) =>
+                 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by all_intro
+            10. y in Z by intro
+            11. Label(Tree_node(l, x, r), q, lv, g, y) =>
+                  some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by imply_intro
+              12. Label(Tree_node(l, x, r), q, lv, g, y) by suppose
+              13. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Tree_node(l, x, r), q), n) by Node_arity_at(l = l, x = x, r = r, a = q, lv = lv, g = g, y = y, 1, 2, 12)
+            end
+          end
+        end
+      end
+    end
+
+# A left block's count is its child's: the enumeration is the child's moved entry by entry, so the
+# four conjuncts of `Card_of` are read at the node's own kid set and no set is rewritten under a count.
+lemma Kids_left_card(l, x, r, b, N, m):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(l, b, N)
+  given 4: Card(Seq Int, Kids(l, b), m)
+  prove: Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m)
+  proof:
+    5. some xs in Seq Int: Card_of(Kids(l, b), xs, m) by hypothesis(4)
+    6. Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m) by some_elim(5)
+      7. xs in Seq Int && Card_of(Kids(l, b), xs, m) by witness(5)
+      8. Card_of(Kids(l, b), xs, m) by and_elim_r(7)
+      9. length(xs) = m by Card_length(A = Kids(l, b), xs = xs, n = m, 8)
+      10. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      11. length(of_fn(length(xs), h, nth(xs, h) + 2*N)) = length(xs) by of_fn_length(10)
+      12. length(of_fn(length(xs), h, nth(xs, h) + 2*N)) = m by eq_subst(9, 11)
+      13. all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Kids(Tree_node(l, x, r), b + 1*N) by all_intro
+        14. k in Range(m) by intro
+        15. k in Range(length(xs)) by eq_subst(9, 14)
+        16. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(xs, k) + 2*N by of_fn_nth(15)
+        17. nth(xs, k) in Kids(l, b) by Card_in(A = Kids(l, b), xs = xs, n = m, k = k, 8, 14)
+        18. nth(xs, k) in Z && (nth(xs, k) in Domain(l) && (nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1)) by comprehend_out(17)
+        19. nth(xs, k) in Z by and_elim_l(18)
+        20. nth(xs, k) in Domain(l) && (nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1) by and_elim_r(18)
+        21. nth(xs, k) in Domain(l) by and_elim_l(20)
+        22. nth(xs, k) = 2*b || nth(xs, k) = 2*b + 1 by and_elim_r(20)
+        23. nth(xs, k) + 2*N in Domain(Tree_node(l, x, r)) by Kid_shift_in(l = l, x = x, r = r, b = b, N = N, d = nth(xs, k), 1, 2, 3, 22, 21)
+        24. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Z by z_in
+        25. nth(xs, k) + 2*N = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) by Eq_symm(A = Z, a = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k), b = nth(xs, k) + 2*N, 24, 16)
+        26. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Domain(Tree_node(l, x, r)) by eq_subst(25, 23)
+        27. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) || nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) + 1 by or_elim(22)
+          28. nth(xs, k) = 2*b by suppose(22)
+          29. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*b + 2*N by eq_subst(28, 16)
+          30. 2*b + 2*N = 2*(b + 1*N) by ring
+          31. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) by eq_subst(30, 29)
+          32. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) || nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) + 1 by or_intro_l(31)
+          end
+          33. nth(xs, k) = 2*b + 1 by suppose(22)
+          34. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = (2*b + 1) + 2*N by eq_subst(33, 16)
+          35. (2*b + 1) + 2*N = 2*(b + 1*N) + 1 by ring
+          36. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) + 1 by eq_subst(35, 34)
+          37. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) || nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) + 1 by or_intro_r(36)
+          end
+        38. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Domain(Tree_node(l, x, r)) && (nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) || nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = 2*(b + 1*N) + 1) by and_intro(26, 27)
+        39. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Kids(Tree_node(l, x, r), b + 1*N) by comprehend_in(24, 38)
+      end
+      40. all y in Kids(Tree_node(l, x, r), b + 1*N): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y by all_intro
+        41. y in Kids(Tree_node(l, x, r), b + 1*N) by intro
+        42. y in Z && (y in Domain(Tree_node(l, x, r)) && (y = 2*(b + 1*N) || y = 2*(b + 1*N) + 1)) by comprehend_out(41)
+        43. y in Z by and_elim_l(42)
+        44. y in Domain(Tree_node(l, x, r)) && (y = 2*(b + 1*N) || y = 2*(b + 1*N) + 1) by and_elim_r(42)
+        45. y in Domain(Tree_node(l, x, r)) by and_elim_l(44)
+        46. y = 2*(b + 1*N) || y = 2*(b + 1*N) + 1 by and_elim_r(44)
+        47. y - 2*N = 2*b || y - 2*N = 2*b + 1 by or_elim(46)
+          48. y = 2*(b + 1*N) by suppose(46)
+          49. y - 2*N = 2*b by ring(48)
+          50. y - 2*N = 2*b || y - 2*N = 2*b + 1 by or_intro_l(49)
+          end
+          51. y = 2*(b + 1*N) + 1 by suppose(46)
+          52. y - 2*N = 2*b + 1 by ring(51)
+          53. y - 2*N = 2*b || y - 2*N = 2*b + 1 by or_intro_r(52)
+          end
+        54. y = (y - 2*N) + 2*N by ring
+        55. (y - 2*N) + 2*N in Domain(Tree_node(l, x, r)) by eq_subst(54, 45)
+        56. y - 2*N in Domain(l) by Kid_shift_out(l = l, x = x, r = r, b = b, N = N, d = y - 2*N, 1, 2, 3, 47, 55)
+        57. y - 2*N in Z by z_in
+        58. (y - 2*N) in Domain(l) && (y - 2*N = 2*b || y - 2*N = 2*b + 1) by and_intro(56, 47)
+        59. y - 2*N in Kids(l, b) by comprehend_in(57, 58)
+        60. some k in Range(m): nth(xs, k) = y - 2*N by Card_covers(A = Kids(l, b), xs = xs, n = m, x = y - 2*N, 8, 59)
+        61. some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y by some_elim(60)
+          62. k in Range(m) && nth(xs, k) = y - 2*N by witness(60)
+          63. k in Range(m) by and_elim_l(62)
+          64. nth(xs, k) = y - 2*N by and_elim_r(62)
+          65. k in Range(length(xs)) by eq_subst(9, 63)
+          66. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(xs, k) + 2*N by of_fn_nth(65)
+          67. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = (y - 2*N) + 2*N by eq_subst(64, 66)
+          68. (y - 2*N) + 2*N = y by ring
+          69. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y by eq_subst(68, 67)
+          70. some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y by some_intro(63, 69) [k]
+        end
+      end
+      71. all k in Range(m): all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) => k = j by all_intro
+        72. k in Range(m) by intro
+        73. all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) => k = j by all_intro
+          74. j in Range(m) by intro
+          75. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) => k = j by imply_intro
+            76. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) by suppose
+            77. k in Range(length(xs)) by eq_subst(9, 72)
+            78. j in Range(length(xs)) by eq_subst(9, 74)
+            79. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(xs, k) + 2*N by of_fn_nth(77)
+            80. nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) = nth(xs, j) + 2*N by of_fn_nth(78)
+            81. nth(xs, k) + 2*N = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) by eq_subst(79, 76)
+            82. nth(xs, k) + 2*N = nth(xs, j) + 2*N by eq_subst(80, 81)
+            83. nth(xs, k) = nth(xs, j) by Add_cancel(a = nth(xs, k), b = nth(xs, j), c = 2*N, 82)
+            84. k = j by Card_distinct(A = Kids(l, b), xs = xs, n = m, k = k, j = j, 8, 72, 74, 83)
+          end
+        end
+      end
+      85. length(of_fn(length(xs), h, nth(xs, h) + 2*N)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Kids(Tree_node(l, x, r), b + 1*N)) by and_intro(12, 13)
+      86. (length(of_fn(length(xs), h, nth(xs, h) + 2*N)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Kids(Tree_node(l, x, r), b + 1*N))) && (all y in Kids(Tree_node(l, x, r), b + 1*N): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y) by and_intro(85, 40)
+      87. ((length(of_fn(length(xs), h, nth(xs, h) + 2*N)) = m && (all k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) in Kids(Tree_node(l, x, r), b + 1*N))) && (all y in Kids(Tree_node(l, x, r), b + 1*N): some k in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = y)) && (all k in Range(m): all j in Range(m): nth(of_fn(length(xs), h, nth(xs, h) + 2*N), k) = nth(of_fn(length(xs), h, nth(xs, h) + 2*N), j) => k = j) by and_intro(86, 71)
+      88. Card_of(Kids(Tree_node(l, x, r), b + 1*N), of_fn(length(xs), h, nth(xs, h) + 2*N), m) by hypothesis(87)
+      89. of_fn(length(xs), h, nth(xs, h) + 2*N) in Seq Int by z_in
+      90. some zs in Seq Int: Card_of(Kids(Tree_node(l, x, r), b + 1*N), zs, m) by some_intro(89, 88) [of_fn(length(xs), h, nth(xs, h) + 2*N)]
+      91. Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m) by hypothesis(90)
     end

@@ -10,7 +10,7 @@ use harness::{Scratch, copy_tree, library, run, tree};
 
 /// The fixture: the definitions, the leaf's laws, the spine's read, the tiling, the shift's inverse,
 /// the counted block, the node's rank, the two laws the constructor's injectivity reads, the arity's
-/// two tags, and the eight of the node's nine `Ok` conjuncts that are proved.
+/// two tags, and the nine `Ok` conjuncts the node's membership reads.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 187 checked, 0 refused")),
+        text.contains(&format!("{file}: 205 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
@@ -98,6 +98,14 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Pow_two_between"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_finite"), "{text}");
     assert!(text.contains("ok   lemma Node_in_power"), "{text}");
+    assert!(text.contains("ok   lemma Kid_shift_in"), "{text}");
+    assert!(text.contains("ok   lemma Kid_shift_out"), "{text}");
+    assert!(text.contains("ok   lemma Kids_root"), "{text}");
+    assert!(text.contains("ok   lemma Kids_left_card"), "{text}");
+    assert!(text.contains("ok   lemma Kids_right_card"), "{text}");
+    assert!(text.contains("ok   lemma One_card"), "{text}");
+    assert!(text.contains("ok   lemma Arity_at"), "{text}");
+    assert!(text.contains("ok   lemma Node_ok_arity"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
