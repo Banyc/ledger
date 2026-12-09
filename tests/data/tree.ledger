@@ -53,32 +53,26 @@
 # because the step at length `k` reads the tail at `k - 1`, and `Spine_read` is its length-four
 # conjunct. `Record_inj` is the other half of the spine law, `cons_inj` read field-wise.
 #
-# The five laws `Tree_cases`, `Tree_inj`, `Tree_node(l, x, r) in Tree`, `Tree_rank_c` and
-# `Tree_induction` are not written. The tiling (`Level_tiling`), the counted image (`Card_image`,
-# `Card_image_double` in `std/set/cardinality.ledger`), the shift's inverse (`Unshift`) and the
-# increase of `Pow(2, ·)` (in `std/int/binary.ledger`) land, and each law stops at a law above them:
-# - `Tree_cases`' leaf case reads `Kids(t, 1)` empty from `Card(Seq Int, Kids(t, 1), 0)`, and needs
-#   `Domain(t) = {1}`. The tiling leaves an address at level `Pow(2, d + 1)` inside its own block and
-#   its parent at level `Pow(2, d)`, so the chain to the root is `d` steps and the missing law is
-#   `Induction` at `d` over the chain. Its node case needs `Ok(Unshift(t, k))`: `Unshift_in` and
-#   `Unshift_out` read the block back, and the nine conjuncts of the unshifted set are unwritten.
-# - `Tree_node(l, x, r) in Tree`'s sixth conjunct's cross-block case is closed: `Level_between`
-#   refuses a level strictly between a level and its double, from the tiling and
-#   `Pow_two_lt_inv`/`Pow_two_lt_at` at the two exponents `No_gap` separates. The third conjunct is
-#   the same pair. What the law still needs is the node's own nine conjuncts, of which the counted
-#   one is `Tree_rank_c`'s decomposition.
-# - `Tree_inj` stops at `Tree_cases` and at the two halves of a node's code set: `l` and `r` are not
-#   fields, so a proof needs `Unshift(t, k)` and `Ok(Unshift(t, k))`.
-# - `Tree_rank_c`'s level-indexed sum lands: `Level_seq` reads one level per enumerable address into a
-#   sequence of the enumeration's own length, and `Shift_count` counts the shifted block at the child's
-#   own count by the entry `of_fn(m, h, nth(xs, h) + c*nth(ls, h))`. Distinctness is `Block_apart`: two
-#   levels' images are the two dyadic intervals `[(1+c)*lv, (2+c)*lv)` and `[(1+c)*lv2, (2+c)*lv2)`, and
-#   one level's image is a translation. What the law still needs is the node's address set: `{1}`,
-#   `Im(l, 1)` and `Im(r, 2)` counted as three disjoint blocks by `Rank_append`, and
-#   `Domain(Tree_node(l, x, r))` characterized as their union.
-# - `Tree_induction` stops at `Tree_cases` and at `Tree_rank_c`: `Induction` at `Tiled_rank(n) = all t
-#   in Tree: Tree_rank(t, n) => P(t)` reaches a node's children only through the first (its `l` and
-#   `r` are named by the case) and shrinks the rank only through the second.
+# Proved: the node's address set (`Domain_node`), the three disjointness instances the rank adds
+# (`Root_apart` and `Im_apart`, whose two intervals are `[2*lv, 3*lv)` and `[3*lv2, 4*lv2)`), the
+# node's rank (`Tree_rank_c`) and the shift read back down (`Unshift(Tree_node(l, x, r), 1)` is `l`
+# and at `2` is `r`), so `Ok(Unshift(Tree_node(l, x, r), k))` is the child's own `Ok`. `Tree_inj`
+# reads the payload off the root record and the children off the two unshifted sets.
+#
+# Three laws are not written, and one of them is no law:
+# - `Tree_cases` is false. `Ok`'s arity conjunct reads a tag's arity as `2` for every tag above zero
+#   (`Arity_of(q, g, n)` is `(g = 0 && n = 0) || (!(g = 0) && n = 2)`), while `Tree_node`'s root
+#   record writes tag one; `{[1, 1, 5, 0], [2, 2, 0, 0], [3, 2, 0, 0]}` satisfies all nine conjuncts
+#   and is neither the leaf nor any `Tree_node(l, x, r)`. The law needs the root's tag as a field of
+#   `Tree_node`, or `Arity` to admit one tag and not every non-zero one.
+# - `Tree_induction` stops at `Tree_cases`: `Induction` at `Tiled_rank(n) = all t in Tree:
+#   Tree_rank(t, n) => P(t)` reaches a node's children only through the case, and the case names
+#   none for the tag `Ok` admits.
+# - `Tree_node(l, x, r) in Tree` still needs the node's own nine conjuncts. The sixth is
+#   `Level_between`'s (a level strictly between a level and its double is no level) and the counted
+#   one is `Tree_rank_c`'s; the parent closure, the two-block uniqueness, the range, the payload,
+#   the doubled level and the arity are unwritten. `Tree_cases`' leaf case also stops here, at
+#   `Domain(t) = {1}` along the parent chain.
 #
 
 use crate::int::modular::Range;

@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 
 use harness::{Scratch, copy_tree, library, run, tree};
 
-/// The fixture: the encoding's definitions, the record readback, the leaf's own laws, the spine's
-/// four-index read, the level canonicity a node's three address blocks rest on, the tiling, the
-/// shift's inverse, and the level-indexed sum a shifted block's count reads.
+/// The fixture: the definitions, the leaf's laws, the spine's read, the tiling, the shift's inverse,
+/// the counted block, the node's rank, and the two laws the constructor's injectivity reads.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -61,13 +60,12 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 107 checked, 0 refused")),
+        text.contains(&format!("{file}: 155 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
     assert!(text.contains("ok   lemma Rank_append"), "{text}");
     assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");
-    // The spine's four-index read, the level canonicity, the tiling, and the shift's inverse.
     assert!(text.contains("ok   lemma Spine_read"), "{text}");
     assert!(text.contains("ok   lemma Level_unique"), "{text}");
     assert!(text.contains("ok   lemma Level_tiling"), "{text}");
@@ -78,6 +76,15 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Level_seq"), "{text}");
     assert!(text.contains("ok   lemma Shift_count"), "{text}");
     assert!(text.contains("ok   lemma Block_apart"), "{text}");
+    assert!(text.contains("ok   lemma Domain_node"), "{text}");
+    assert!(text.contains("ok   lemma Root_apart"), "{text}");
+    assert!(text.contains("ok   lemma Im_apart"), "{text}");
+    assert!(text.contains("ok   lemma Tree_rank_c"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_left_eq"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_right_eq"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_left"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_right"), "{text}");
+    assert!(text.contains("ok   lemma Tree_inj"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
@@ -108,6 +115,12 @@ fn the_tree_encoding_certifies() {
         "theorem Leaf_node_apart",
         "theorem Rank_append",
         "theorem Length_nonneg_int",
+        "theorem Domain_node",
+        "theorem Tree_rank_c",
+        "theorem Unshift_left_eq",
+        "theorem Unshift_right_eq",
+        "theorem Ok_unshift_left",
+        "theorem Tree_inj",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
