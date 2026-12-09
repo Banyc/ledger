@@ -6494,3 +6494,268 @@ lemma Ok_unshift_length(t, k):
            (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && nth(u, 0) = p && nth(u, 1) = r && nth(u, 2) = s && nth(u, 3) = w) by and_elim_r(3)
       5. length(u) = 4 by and_elim_l(4)
     end
+# Two integers with equal doubles are equal: the one cancellation the halving needs, at two variables
+# so `ring` sees no `Pow` term.
+lemma Two_cancel(a, b):
+  given 1: 2*a = 2*b
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+# At most one power of two in `(a, 2*a + 2)`: a smaller power of two doubled is at most the larger, and
+# the larger is below `2*a + 2`, which leaves an integer strictly between `a` and `a + 1`.
+lemma Pow_two_unique(a, x, y, d, e):
+  given 1: x = Pow(2, d)
+  given 2: y = Pow(2, e)
+  given 3: d in Nonneg
+  given 4: e in Nonneg
+  given 5: a < x
+  given 6: x < 2*a + 2
+  given 7: a < y
+  given 8: y < 2*a + 2
+  prove: x = y
+  proof:
+    9. (x < y || y < x) || x = y by Lt_trichotomy(a = x, b = y)
+    10. x = y by or_elim(9)
+      11. x < y || y < x by suppose(9)
+      12. x = y by or_elim(11)
+        13. x < y by suppose(11)
+        14. 2*x < y + 1 by Pow_two_half(x = x, y = y, e = d, d = e, 1, 2, 3, 4, 13)
+        15. y < (2*a + 1) + 1 by ring(8)
+        16. y < 2*a + 1 || y = 2*a + 1 by Lt_succ_inv(a = y, b = 2*a + 1, 15)
+        17. false by or_elim(16)
+          18. y < 2*a + 1 by suppose(16)
+          19. 2*x < 2*a + 2 by ring(14, 18)
+          20. x < a + 1 by ring(19)
+          21. false by No_gap(a = a, b = x, 5, 20)
+          end
+          22. y = 2*a + 1 by suppose(16)
+          23. 2*x < 2*a + 2 by ring(14, 22)
+          24. x < a + 1 by ring(23)
+          25. false by No_gap(a = a, b = x, 5, 24)
+          end
+        26. x = y by ex_falso(17)
+        end
+        27. y < x by suppose(11)
+        28. 2*y < x + 1 by Pow_two_half(x = y, y = x, e = e, d = d, 2, 1, 4, 3, 27)
+        29. x < (2*a + 1) + 1 by ring(6)
+        30. x < 2*a + 1 || x = 2*a + 1 by Lt_succ_inv(a = x, b = 2*a + 1, 29)
+        31. false by or_elim(30)
+          32. x < 2*a + 1 by suppose(30)
+          33. 2*y < 2*a + 2 by ring(28, 32)
+          34. y < a + 1 by ring(33)
+          35. false by No_gap(a = a, b = y, 7, 34)
+          end
+          36. x = 2*a + 1 by suppose(30)
+          37. 2*y < 2*a + 2 by ring(28, 36)
+          38. y < a + 1 by ring(37)
+          39. false by No_gap(a = a, b = y, 7, 38)
+          end
+        40. x = y by ex_falso(31)
+        end
+      end
+      41. x = y by suppose(9)
+      end
+lemma Pow_two_of_double(x, d):
+  given 1: 0 < x
+  given 2: 2*x = Pow(2, d)
+  given 3: d in Nonneg
+  prove: some e in Nonneg: x = Pow(2, e)
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+    9. 1 < 2*x by arith(1)
+    10. Pow(2, 0) < 2*x by eq_subst(8, 9)
+    11. Pow(2, 0) < Pow(2, d) by eq_subst(2, 10)
+    12. 0 < d by Pow_two_lt_inv(j = 0, k = d, 11, 7, 3)
+    13. 0 < (d - 1) + 1 by ring(12)
+    14. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 13)
+    15. d - 1 in Z by z_in
+    16. d - 1 in Nonneg by comprehend_in(15, 14)
+    17. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 16)
+    18. (d - 1) + 1 = d by ring
+    19. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(18, 17)
+    20. 2*x = 2*Pow(2, d - 1) by eq_subst(19, 2)
+    21. x = Pow(2, d - 1) by Two_cancel(a = x, b = Pow(2, d - 1), 20)
+    22. some e in Nonneg: x = Pow(2, e) by some_intro(16, 21) [d - 1]
+
+lemma Unshift_domain_pos(t, k, p):
+  given 1: Ok(t)
+  given 2: p in Domain(Unshift(t, k))
+  prove: 0 < p
+  proof:
+    3. p in Z && (some lv in Z: Level(Unshift(t, k), p, lv)) by comprehend_out(2)
+    4. some lv in Z: Level(Unshift(t, k), p, lv) by and_elim_r(3)
+    5. 0 < p by some_elim(4)
+      6. lv in Z && Level(Unshift(t, k), p, lv) by witness(4)
+      7. Level(Unshift(t, k), p, lv) by and_elim_r(6)
+      8. lv in Z by and_elim_l(6)
+      9. lv < p + 1 && p < 2*lv by Unshift_level_range(t = t, k = k, p = p, lv = lv, 7)
+      10. lv < p + 1 by and_elim_l(9)
+      11. Level(t, p + k*lv, 2*lv) by Unshift_source_level(t = t, k = k, p = p, lv = lv, 7)
+      12. 0 < 2*lv by Level_two_pos(t = t, a = p + k*lv, L = 2*lv, 1, 11)
+      13. 0 < lv by arith(12)
+      14. lv < p || lv = p by Lt_succ_inv(a = lv, b = p, 10)
+      15. 0 < p by or_elim(14)
+        16. lv < p by suppose(14)
+        17. 0 < p by Lt_lt(a = 0, b = lv, c = p, 13, 16)
+        end
+        18. lv = p by suppose(14)
+        19. 0 < p by eq_subst(18, 13)
+        end
+      end
+
+# The comprehension's range read off a level rather than a label.
+lemma Unshift_level_range(t, k, p, lv):
+  given 1: Level(Unshift(t, k), p, lv)
+  prove: lv < p + 1 && p < 2*lv
+  proof:
+    2. some g in Z: some y in Z: Label(Unshift(t, k), p, lv, g, y) by hypothesis(1)
+    3. lv < p + 1 && p < 2*lv by some_elim(2)
+      4. g in Z && (some y in Z: Label(Unshift(t, k), p, lv, g, y)) by witness(2)
+      5. some y in Z: Label(Unshift(t, k), p, lv, g, y) by and_elim_r(4)
+      6. lv < p + 1 && p < 2*lv by some_elim(5)
+        7. y in Z && Label(Unshift(t, k), p, lv, g, y) by witness(5)
+        8. Label(Unshift(t, k), p, lv, g, y) by and_elim_r(7)
+        9. lv < p + 1 && p < 2*lv by Unshift_range(t = t, k = k, q = p, lv = lv, g = g, y = y, 8)
+      end
+    end
+
+# The source label a block level names: the unshift's comprehension read as the `t`-side record.
+lemma Unshift_source_label(t, k, p, lv):
+  given 1: Level(Unshift(t, k), p, lv)
+  prove: some g in Z: some y in Z: Label(t, p + k*lv, 2*lv, g, y)
+  proof:
+    2. some g in Z: some y in Z: Label(Unshift(t, k), p, lv, g, y) by hypothesis(1)
+    3. some g in Z: some y in Z: Label(t, p + k*lv, 2*lv, g, y) by some_elim(2)
+      4. g in Z && (some y in Z: Label(Unshift(t, k), p, lv, g, y)) by witness(2)
+      5. g in Z by and_elim_l(4)
+      6. some y in Z: Label(Unshift(t, k), p, lv, g, y) by and_elim_r(4)
+      7. some g in Z: some y in Z: Label(t, p + k*lv, 2*lv, g, y) by some_elim(6)
+        8. y in Z && Label(Unshift(t, k), p, lv, g, y) by witness(6)
+        9. y in Z by and_elim_l(8)
+        10. Label(Unshift(t, k), p, lv, g, y) by and_elim_r(8)
+        11. Label(t, p + k*lv, 2*lv, g, y) by Unshift_out(t = t, k = k, q = p, lv = lv, g = g, y = y, 10)
+        12. some y in Z: Label(t, p + k*lv, 2*lv, g, y) by some_intro(9, 11) [y]
+        13. some g in Z: some y in Z: Label(t, p + k*lv, 2*lv, g, y) by some_intro(5, 12) [g]
+      end
+    end
+
+# The source level a block level names.
+lemma Unshift_source_level(t, k, p, lv):
+  given 1: Level(Unshift(t, k), p, lv)
+  prove: Level(t, p + k*lv, 2*lv)
+  proof:
+    2. some g in Z: some y in Z: Label(t, p + k*lv, 2*lv, g, y) by Unshift_source_label(t = t, k = k, p = p, lv = lv, 1)
+    3. Level(t, p + k*lv, 2*lv) by some_elim(2)
+      4. g in Z && (some y in Z: Label(t, p + k*lv, 2*lv, g, y)) by witness(2)
+      5. some y in Z: Label(t, p + k*lv, 2*lv, g, y) by and_elim_r(4)
+      6. Level(t, p + k*lv, 2*lv) by some_elim(5)
+        7. y in Z && Label(t, p + k*lv, 2*lv, g, y) by witness(5)
+        8. Label(t, p + k*lv, 2*lv, g, y) by and_elim_r(7)
+        9. Level(t, p + k*lv, 2*lv) by Level_in(t = t, q = p + k*lv, lv = 2*lv, a = g, b = y, 8)
+      end
+    end
+
+# `Ok`'s sixth conjunct of an unshifted block: a kid's level is the parent level's double. Both levels
+# are source levels halved, so both are powers of two; the parent's range puts the kid's level above
+# the parent's address and below twice it plus two, and no such interval holds two powers of two.
+lemma Ok_unshift_levels(t, k):
+  given 1: Ok(t)
+  prove: all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+           all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv
+  proof:
+    2. all p in Domain(Unshift(t, k)): all lv in Z: Level(Unshift(t, k), p, lv) =>
+         all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+           (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+      3. p in Domain(Unshift(t, k)) by intro
+      4. all lv in Z: Level(Unshift(t, k), p, lv) =>
+           all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+             (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+        5. lv in Z by intro
+        6. Level(Unshift(t, k), p, lv) =>
+             all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+          7. Level(Unshift(t, k), p, lv) by suppose
+          8. all q in Domain(Unshift(t, k)): all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+               (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+            9. q in Domain(Unshift(t, k)) by intro
+            10. all lv2 in Z: Level(Unshift(t, k), q, lv2) =>
+                  (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_intro
+              11. lv2 in Z by intro
+              12. Level(Unshift(t, k), q, lv2) =>
+                    (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                13. Level(Unshift(t, k), q, lv2) by suppose
+                14. (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by imply_intro
+                  15. q = 2*p || q = 2*p + 1 by suppose
+                  16. lv < p + 1 && p < 2*lv by Unshift_level_range(t = t, k = k, p = p, lv = lv, 7)
+                  17. p < 2*lv by and_elim_r(16)
+                  18. lv2 < q + 1 && q < 2*lv2 by Unshift_level_range(t = t, k = k, p = q, lv = lv2, 13)
+                  19. q < 2*lv2 by and_elim_r(18)
+                  20. lv2 < q + 1 by and_elim_l(18)
+                  21. q < 2*p + 2 by or_elim(15)
+                    22. q = 2*p by suppose(15)
+                    23. q < 2*p + 2 by ring(22)
+                    end
+                    24. q = 2*p + 1 by suppose(15)
+                    25. q < 2*p + 2 by ring(24)
+                    end
+                  26. 2*p < q + 1 by or_elim(15)
+                    27. q = 2*p by suppose(15)
+                    28. 2*p < q + 1 by ring(27)
+                    end
+                    29. q = 2*p + 1 by suppose(15)
+                    30. 2*p < q + 1 by ring(29)
+                    end
+                  31. 2*p < q || 2*p = q by Lt_succ_inv(a = 2*p, b = q, 26)
+                  32. p < lv2 by or_elim(31)
+                    33. 2*p < q by suppose(31)
+                    34. p < lv2 by ring(33, 19)
+                    end
+                    35. 2*p = q by suppose(31)
+                    36. p < lv2 by ring(35, 19)
+                    end
+                  37. lv2 < q || lv2 = q by Lt_succ_inv(a = lv2, b = q, 20)
+                  38. lv2 < 2*p + 2 by or_elim(37)
+                    39. lv2 < q by suppose(37)
+                    40. lv2 < 2*p + 2 by ring(39, 21)
+                    end
+                    41. lv2 = q by suppose(37)
+                    42. lv2 < 2*p + 2 by ring(41, 21)
+                    end
+                  43. 0 < p by Unshift_domain_pos(t = t, k = k, p = p, 1, 3)
+                  44. 0 < lv2 by Lt_lt(a = 0, b = p, c = lv2, 43, 32)
+                  45. lv < p + 1 by and_elim_l(16)
+                  46. 2*lv < 2*p + 2 by ring(45)
+                  47. Level(t, p + k*lv, 2*lv) by Unshift_source_level(t = t, k = k, p = p, lv = lv, 7)
+                  48. some d in Nonneg: 2*lv = Pow(2, d) by Level_pow(t = t, a = p + k*lv, L = 2*lv, 1, 47)
+                  49. lv2 = 2*lv by some_elim(48)
+                    50. d in Nonneg && 2*lv = Pow(2, d) by witness(48)
+                    51. d in Nonneg by and_elim_l(50)
+                    52. 2*lv = Pow(2, d) by and_elim_r(50)
+                    53. Level(t, q + k*lv2, 2*lv2) by Unshift_source_level(t = t, k = k, p = q, lv = lv2, 13)
+                    54. some d in Nonneg: 2*lv2 = Pow(2, d) by Level_pow(t = t, a = q + k*lv2, L = 2*lv2, 1, 53)
+                    55. lv2 = 2*lv by some_elim(54)
+                      56. g in Nonneg && 2*lv2 = Pow(2, g) by witness(54)
+                      57. g in Nonneg by and_elim_l(56)
+                      58. 2*lv2 = Pow(2, g) by and_elim_r(56)
+                      59. some e in Nonneg: lv2 = Pow(2, e) by Pow_two_of_double(x = lv2, d = g, 44, 58, 57)
+                      60. lv2 = 2*lv by some_elim(59)
+                        61. f in Nonneg && lv2 = Pow(2, f) by witness(59)
+                        62. f in Nonneg by and_elim_l(61)
+                        63. lv2 = Pow(2, f) by and_elim_r(61)
+                        64. lv2 = 2*lv by Pow_two_unique(a = p, x = lv2, y = 2*lv, d = f, e = d, 63, 52, 62, 51, 32, 38, 17, 46)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end

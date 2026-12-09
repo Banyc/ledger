@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 210 checked, 0 refused")),
+        text.contains(&format!("{file}: 218 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
@@ -112,6 +112,12 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Ok_unshift_unique"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_length"), "{text}");
     assert!(text.contains("ok   lemma Tree_rank_unique"), "{text}");
+    // The two arithmetic laws the block laws read, and the sixth `Ok` conjunct an unshifted block keeps.
+    assert!(text.contains("ok   lemma Two_cancel"), "{text}");
+    assert!(text.contains("ok   lemma Pow_two_unique"), "{text}");
+    assert!(text.contains("ok   lemma Pow_two_of_double"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_source_level"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_levels"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
