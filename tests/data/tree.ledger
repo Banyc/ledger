@@ -3221,3 +3221,279 @@ lemma Domain_node(l, x, r):
       6. a in Domain(Tree_node(l, x, r)) by Node_domain_out(l = l, x = x, r = r, a = a, 5)
     end
     7. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by set_ext(1, 4)
+
+# --- the three disjointness instances the node's rank reads ---
+
+# A level's address is in the tree's address set.
+lemma Domain_of_level(t, a, L):
+  given 1: Level(t, a, L)
+  prove: a in Domain(t)
+  proof:
+    2. a in Z by z_in
+    3. L in Z by z_in
+    4. some lv in Z: Level(t, a, lv) by some_intro(3, 1) [L]
+    5. a in Domain(t) by comprehend_in(2, 4)
+
+# `Ok`'s fourth conjunct, read at a level in hand.
+lemma Level_range(t, a, L):
+  given 1: Ok(t)
+  given 2: Level(t, a, L)
+  prove: L < a + 1 && a < 2*L
+  proof:
+    3. a in Domain(t) by Domain_of_level(t = t, a = a, L = L, 2)
+    4. all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv by Ok_level_range(t = t, 1)
+    5. all lv in Z: Level(t, a, lv) => lv < a + 1 && a < 2*lv by all_elim(4, 3) [a]
+    6. L in Z by z_in
+    7. Level(t, a, L) => L < a + 1 && a < 2*L by all_elim(5, 6) [L]
+    8. L < a + 1 && a < 2*L by modus_ponens(2, 7)
+
+# Every level's address is positive.
+lemma Level_pos(t, a, L):
+  given 1: Ok(t)
+  given 2: Level(t, a, L)
+  prove: 0 < a
+  proof:
+    3. a in Domain(t) by Domain_of_level(t = t, a = a, L = L, 2)
+    4. 0 < a by Domain_pos(t = t, q = a, 1, 3)
+
+# Every level is positive: the range conjunct above a positive address.
+lemma Level_two_pos(t, a, L):
+  given 1: Ok(t)
+  given 2: Level(t, a, L)
+  prove: 0 < L
+  proof:
+    3. L < a + 1 && a < 2*L by Level_range(t = t, a = a, L = L, 1, 2)
+    4. a < 2*L by and_elim_r(3)
+    5. 0 < a by Level_pos(t = t, a = a, L = L, 1, 2)
+    6. 0 < 2*L by Lt_lt(a = 0, b = a, c = 2*L, 5, 4)
+    7. 0 < L by ring(6)
+
+# The same block read with two fresh names, so two extractions nest.
+lemma Im_read_far(t, k, x):
+  given 1: x in Im(t, k)
+  prove: some b in Z: some N in Z: Level(t, b, N) && x = b + k*N
+  proof:
+    2. some q in Z: some lv in Z: Level(t, q, lv) && x = q + k*lv by Im_read(t = t, k = k, b = x, 1)
+    3. some b in Z: some N in Z: Level(t, b, N) && x = b + k*N by hypothesis(2)
+
+# A moved address of the left block starts at twice its level.
+lemma Im_low_one(a, q, L):
+  given 1: a = q + 1*L
+  given 2: L < q + 1
+  prove: 2*L < a + 1
+  proof:
+    3. 2*L < a + 1 by ring(1, 2)
+
+# The same address ends below three times its level.
+lemma Im_high_one(a, q, L):
+  given 1: a = q + 1*L
+  given 2: q < 2*L
+  prove: a < 3*L
+  proof:
+    3. a < 3*L by ring(1, 2)
+
+# A moved address of the right block starts at three times its level.
+lemma Im_low_two(a, q, L):
+  given 1: a = q + 2*L
+  given 2: L < q + 1
+  prove: 3*L < a + 1
+  proof:
+    3. 3*L < a + 1 by ring(1, 2)
+
+# The same address ends below four times its level.
+lemma Im_high_two(a, q, L):
+  given 1: a = q + 2*L
+  given 2: q < 2*L
+  prove: a < 4*L
+  proof:
+    3. a < 4*L by ring(1, 2)
+
+# Two powers of two are at least a doubling apart: a smaller level doubled is below the larger.
+lemma Pow_two_half(x, y, e, d):
+  given 1: x = Pow(2, e)
+  given 2: y = Pow(2, d)
+  given 3: e in Nonneg
+  given 4: d in Nonneg
+  given 5: x < y
+  prove: 2*x < y + 1
+  proof:
+    6. Pow(2, e) < y by eq_subst(1, 5)
+    7. Pow(2, e) < Pow(2, d) by eq_subst(2, 6)
+    8. e < d by Pow_two_lt_inv(j = e, k = d, 7, 3, 4)
+    9. e + 1 < d || e + 1 = d by Lt_succ(a = e, b = d, 8)
+    10. 2*x < y + 1 by or_elim(9)
+      11. e + 1 < d by suppose(9)
+      12. 0 < 1 by arith
+      13. 0 < 1 || 0 = 1 by or_intro_l(12)
+      14. 1 in Z by z_in
+      15. 1 in Nonneg by comprehend_in(14, 13)
+      16. e + 1 in Nonneg by Nonneg_add(3, 15, x = e, y = 1)
+      17. Pow(2, e + 1) < Pow(2, d) by Pow_two_lt_at(j = e + 1, k = d, 16, 4, 11)
+      18. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
+      19. 2 * Pow(2, e) < Pow(2, d) by eq_subst(18, 17)
+      20. 2*x < Pow(2, d) by eq_subst(1, 19)
+      21. 2*x < y by eq_subst(2, 20)
+      22. 2*x < y + 1 by Lt_one(a = 2*x, b = y, 21)
+    end
+      23. e + 1 = d by suppose(9)
+      24. d = e + 1 by ring(23)
+      25. 2*Pow(2, e) = 2*Pow(2, e) by eq_refl
+      26. 2*x = 2*Pow(2, e) by eq_subst(1, 25)
+      27. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
+      28. 2*x = Pow(2, e + 1) by eq_subst(27, 26)
+      29. 2*x = Pow(2, d) by eq_subst(24, 28)
+      30. 2*x = y by eq_subst(2, 29)
+      31. 2*x < y + 1 by Eq_lt_one(a = 2*x, b = y, 30)
+    end
+
+# The two child blocks are apart: the level intervals `[2*L, 3*L)` and `[3*M, 4*M)` do not meet.
+lemma Two_blocks_apart(l, r, q, L, p, M, a):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Level(l, q, L)
+  given 4: Level(r, p, M)
+  given 5: a = q + 1*L
+  given 6: a = p + 2*M
+  prove: false
+  proof:
+    7. L < q + 1 && q < 2*L by Level_range(t = l, a = q, L = L, 1, 3)
+    8. L < q + 1 by and_elim_l(7)
+    9. q < 2*L by and_elim_r(7)
+    10. M < p + 1 && p < 2*M by Level_range(t = r, a = p, L = M, 2, 4)
+    11. M < p + 1 by and_elim_l(10)
+    12. p < 2*M by and_elim_r(10)
+    13. (L < M || M < L) || L = M by Lt_trichotomy(a = L, b = M)
+    14. false by or_elim(13)
+      15. L < M || M < L by suppose(13)
+      16. false by or_elim(15)
+        17. L < M by suppose(15)
+        18. a < 3*L by Im_high_one(a = a, q = q, L = L, 5, 9)
+        19. 3*M < a + 1 by Im_low_two(a = a, q = p, L = M, 6, 11)
+        20. 3*L < 3*M by ring(17)
+        21. a < 3*M by Lt_lt(a = a, b = 3*L, c = 3*M, 18, 20)
+        22. false by No_gap(a = a, b = 3*M, 21, 19)
+      end
+        23. M < L by suppose(15)
+        24. all q in Domain(l): all lv in Z: Level(l, q, lv) => some d in Nonneg: lv = Pow(2, d) by Level_tiling(t = l, 1)
+        25. q in Domain(l) by Domain_of_level(t = l, a = q, L = L, 3)
+        26. all lv in Z: Level(l, q, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(24, 25) [q]
+        27. L in Z by z_in
+        28. Level(l, q, L) => some d in Nonneg: L = Pow(2, d) by all_elim(26, 27) [L]
+        29. some d in Nonneg: L = Pow(2, d) by modus_ponens(3, 28)
+        30. all q in Domain(r): all lv in Z: Level(r, q, lv) => some d in Nonneg: lv = Pow(2, d) by Level_tiling(t = r, 2)
+        31. p in Domain(r) by Domain_of_level(t = r, a = p, L = M, 4)
+        32. all lv in Z: Level(r, p, lv) => some d in Nonneg: lv = Pow(2, d) by all_elim(30, 31) [p]
+        33. M in Z by z_in
+        34. Level(r, p, M) => some d in Nonneg: M = Pow(2, d) by all_elim(32, 33) [M]
+        35. some d in Nonneg: M = Pow(2, d) by modus_ponens(4, 34)
+        36. false by some_elim(29)
+          37. d in Nonneg && L = Pow(2, d) by witness(29)
+          38. d in Nonneg by and_elim_l(37)
+          39. L = Pow(2, d) by and_elim_r(37)
+          40. false by some_elim(35)
+            41. e in Nonneg && M = Pow(2, e) by witness(35)
+            42. e in Nonneg by and_elim_l(41)
+            43. M = Pow(2, e) by and_elim_r(41)
+            44. 2*M < L + 1 by Pow_two_half(x = M, y = L, e = e, d = d, 43, 39, 42, 38, 23)
+            45. 2*L < a + 1 by Im_low_one(a = a, q = q, L = L, 5, 8)
+            46. a < 4*M by Im_high_two(a = a, q = p, L = M, 6, 12)
+            47. 2*M < L || 2*M = L by Lt_succ_inv(a = 2*M, b = L, 44)
+            48. 4*M < 2*L + 1 by or_elim(47)
+              49. 2*M < L by suppose(47)
+              50. 4*M < 2*L by ring(49)
+              51. 4*M < 2*L + 1 by Lt_one(a = 4*M, b = 2*L, 50)
+            end
+              52. 2*M = L by suppose(47)
+              53. 4*M = 2*L by ring(52)
+              54. 4*M < 2*L + 1 by Eq_lt_one(a = 4*M, b = 2*L, 53)
+            end
+            55. 2*L + 1 < a + 1 || 2*L + 1 = a + 1 by Lt_succ(a = 2*L, b = a + 1, 45)
+            56. 4*M < a + 1 by or_elim(55)
+              57. 2*L + 1 < a + 1 by suppose(55)
+              58. 4*M < a + 1 by Lt_lt(a = 4*M, b = 2*L + 1, c = a + 1, 48, 57)
+            end
+              59. 2*L + 1 = a + 1 by suppose(55)
+              60. 4*M < a + 1 by eq_subst(59, 48)
+            end
+            61. false by No_gap(a = a, b = 4*M, 46, 56)
+          end
+        end
+      end
+    end
+      62. L = M by suppose(13)
+      63. a < 3*L by Im_high_one(a = a, q = q, L = L, 5, 9)
+      64. 3*M < a + 1 by Im_low_two(a = a, q = p, L = M, 6, 11)
+      65. 3*L = 3*M by ring(62)
+      66. 3*L < a + 1 by eq_subst(65, 64)
+      67. false by No_gap(a = a, b = 3*L, 63, 66)
+    end
+
+# The left child's block and the right child's block hold no common address.
+lemma Im_apart(l, r):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  prove: all a in Im(l, 1): !(a in Im(r, 2))
+  proof:
+    3. all a in Im(l, 1): !(a in Im(r, 2)) by all_intro
+      4. a in Im(l, 1) by intro
+      5. !(a in Im(r, 2)) by not_intro
+        6. a in Im(r, 2) by suppose
+        7. some q in Z: some lv in Z: Level(l, q, lv) && a = q + 1*lv by Im_read(t = l, k = 1, b = a, 4)
+        8. false by some_elim(7)
+          9. q in Z && (some lv in Z: Level(l, q, lv) && a = q + 1*lv) by witness(7)
+          10. some lv in Z: Level(l, q, lv) && a = q + 1*lv by and_elim_r(9)
+          11. false by some_elim(10)
+            12. lv in Z && (Level(l, q, lv) && a = q + 1*lv) by witness(10)
+            13. Level(l, q, lv) && a = q + 1*lv by and_elim_r(12)
+            14. Level(l, q, lv) by and_elim_l(13)
+            15. a = q + 1*lv by and_elim_r(13)
+            16. some b in Z: some N in Z: Level(r, b, N) && a = b + 2*N by Im_read_far(t = r, k = 2, x = a, 6)
+            17. false by some_elim(16)
+              18. b in Z && (some N in Z: Level(r, b, N) && a = b + 2*N) by witness(16)
+              19. some N in Z: Level(r, b, N) && a = b + 2*N by and_elim_r(18)
+              20. false by some_elim(19)
+                21. N in Z && (Level(r, b, N) && a = b + 2*N) by witness(19)
+                22. Level(r, b, N) && a = b + 2*N by and_elim_r(21)
+                23. Level(r, b, N) by and_elim_l(22)
+                24. a = b + 2*N by and_elim_r(22)
+                25. false by Two_blocks_apart(l = l, r = r, q = q, L = lv, p = b, M = N, a = a, 1, 2, 14, 23, 15, 24)
+              end
+            end
+          end
+        end
+      end
+    end
+
+# A shifted address is at least two, so the singleton block holds none of it.
+lemma Root_apart(t, c):
+  given 1: Ok(t)
+  given 2: 0 < c
+  prove: all a in {u in Z: u = 1}: !(a in Im(t, c))
+  proof:
+    3. all a in {u in Z: u = 1}: !(a in Im(t, c)) by all_intro
+      4. a in {u in Z: u = 1} by intro
+      5. !(a in Im(t, c)) by not_intro
+        6. a in Im(t, c) by suppose
+        7. a in Z && a = 1 by comprehend_out(4)
+        8. a = 1 by and_elim_r(7)
+        9. some q in Z: some lv in Z: Level(t, q, lv) && a = q + c*lv by Im_read(t = t, k = c, b = a, 6)
+        10. false by some_elim(9)
+          11. q in Z && (some lv in Z: Level(t, q, lv) && a = q + c*lv) by witness(9)
+          12. some lv in Z: Level(t, q, lv) && a = q + c*lv by and_elim_r(11)
+          13. false by some_elim(12)
+            14. lv in Z && (Level(t, q, lv) && a = q + c*lv) by witness(12)
+            15. Level(t, q, lv) && a = q + c*lv by and_elim_r(14)
+            16. Level(t, q, lv) by and_elim_l(15)
+            17. a = q + c*lv by and_elim_r(15)
+            18. 0 < q by Level_pos(t = t, a = q, L = lv, 1, 16)
+            19. 0 < lv by Level_two_pos(t = t, a = q, L = lv, 1, 16)
+            20. 0 < c*lv by nlinarith(2, 19)
+            21. q < q + c*lv by ring(20)
+            22. q + c*lv = a by ring(17)
+            23. q + c*lv = 1 by eq_subst(22, 8)
+            24. c*lv < 0 + 1 by ring(23, 18)
+            25. false by No_gap(a = 0, b = c*lv, 20, 24)
+          end
+        end
+      end
+    end
