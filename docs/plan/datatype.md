@@ -514,10 +514,10 @@ What that does not finish, and each stop names the fact it needs:
 - `Tree_cases`' leaf case needs `Domain(t) = {1}`, an `Induction` at the address bound, and
   `Tree_induction` rests on `Tree_cases`; the level is no longer what stops either.
 
-## Measured: the case split
+## Measured: the last two laws
 
-`Tree_cases` is proved, and 274 declarations in `tests/data/tree.ledger` check and certify.
-`Tree_induction` is the one law left.
+`Tree_cases` and `Tree_induction` are proved, and the hand-written encoding is closed: 276
+declarations in `tests/data/tree.ledger`, all checked, all certified. D2 has nothing left to wait on.
 
 - `Tree_cases` splits on the root label's tag. At zero a tag-zero arity row counts zero kids, a count
   of zero covers nothing, so no address above the root has a parent and `Induction` at the address
@@ -527,8 +527,18 @@ What that does not finish, and each stop names the fact it needs:
   holds: a label above the root has a parent whose level halves its own, so `a` against `3*lv` picks
   exactly one block.
 - `Tree_induction` is `Induction` at `Q(n) = all t in Tree: all m in Z: Tree_rank(t, m) => m < n + 1
-  => P(t)`, the cut `Tree_rank(t, m) => m < n + 1` rather than the exact rank: `Tree_rank_c` reads a
-  node's rank as `1 + m1 + m2` and `Tree_rank_unique` reads that as its own, so each child's rank is
-  under the cut's bound. The base is vacuous, since a tree's address set holds the root, and
-  `Tree_cases` bounds the children by `Tree`, which `P(l)` and `P(r)` need: `Tree_node` is not
-  injective on arbitrary arguments.
+  => P(t)`, not at the exact rank: `Tree_rank_c` reads a node's rank as `1 + m1 + m2` and
+  `Tree_rank_unique` reads that as its own, so each child's rank is under the cut's bound, and the
+  exact rank `Q(n)` would name the children not at all. The base is vacuous, since a tree's address
+  set holds the root. `Tree_cases` bounds the children by `Tree`, which is what the step's `P(l)` and
+  `P(r)` need: `Tree_node` is not injective on arbitrary arguments.
+
+Two kernel facts the step cost, both recorded here because D3's generated proof reads them:
+
+- A citation's predicate argument is a formula whose one free variable is the hole, and a `def`'s name
+  is a term that formula reads as free, so an argument cannot name `Tree`. The fixture spells the code
+  set's comprehension out (`{t in power_set(Seq Int): Ok(t)}`) and unfolds it, and a generated proof
+  must do the same against the declaration's name.
+- Def unfolding renames a comprehension's binder to the name of the variable the enclosing formula
+  binds, so the spelled-out comprehension's binder must be that name for the citation to compare.
+  `docs/plan/lcf.md`'s predicate-argument reading is the one that decides it; no rule changed.

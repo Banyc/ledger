@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use harness::{Scratch, copy_tree, library, run, tree};
 
-/// The fixture: the definitions, the laws the encoding reads at each layer, and the case split
-/// the expansion's generated families are stated after.
+/// The fixture: the definitions, the laws the encoding reads at each layer, and the two the
+/// expansion's generated families are stated after, the case split and the induction principle.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -60,7 +60,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 274 checked, 0 refused")),
+        text.contains(&format!("{file}: 276 checked, 0 refused")),
         "{text}"
     );
     assert!(text.contains("ok   def   Level_of"), "{text}");
@@ -143,6 +143,8 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Node_law"), "{text}");
     assert!(text.contains("ok   lemma Node_branch"), "{text}");
     assert!(text.contains("ok   lemma Tree_cases"), "{text}");
+    assert!(text.contains("ok   lemma Kids_rank"), "{text}");
+    assert!(text.contains("ok   lemma Tree_induction"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
@@ -184,6 +186,7 @@ fn the_tree_encoding_certifies() {
         "theorem Ok_unshift_length",
         "theorem Tree_inj",
         "theorem Tree_cases",
+        "theorem Tree_induction",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
