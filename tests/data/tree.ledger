@@ -3269,12 +3269,12 @@ lemma Level_two_pos(t, a, L):
     7. 0 < L by ring(6)
 
 # The same block read with two fresh names, so two extractions nest.
-lemma Im_read_far(t, k, x):
-  given 1: x in Im(t, k)
-  prove: some b in Z: some N in Z: Level(t, b, N) && x = b + k*N
+lemma Im_read_far(t, k, v):
+  given 1: v in Im(t, k)
+  prove: some b in Z: some N in Z: Level(t, b, N) && v = b + k*N
   proof:
-    2. some q in Z: some lv in Z: Level(t, q, lv) && x = q + k*lv by Im_read(t = t, k = k, b = x, 1)
-    3. some b in Z: some N in Z: Level(t, b, N) && x = b + k*N by hypothesis(2)
+    2. some q in Z: some lv in Z: Level(t, q, lv) && v = q + k*lv by Im_read(t = t, k = k, b = v, 1)
+    3. some b in Z: some N in Z: Level(t, b, N) && v = b + k*N by hypothesis(2)
 
 # A moved address of the left block starts at twice its level.
 lemma Im_low_one(a, q, L):
@@ -3432,31 +3432,31 @@ lemma Two_blocks_apart(l, r, q, L, p, M, a):
 lemma Im_apart(l, r):
   given 1: Ok(l)
   given 2: Ok(r)
-  prove: all a in Im(l, 1): !(a in Im(r, 2))
+  prove: all x in Im(l, 1): !(x in Im(r, 2))
   proof:
-    3. all a in Im(l, 1): !(a in Im(r, 2)) by all_intro
-      4. a in Im(l, 1) by intro
-      5. !(a in Im(r, 2)) by not_intro
-        6. a in Im(r, 2) by suppose
-        7. some q in Z: some lv in Z: Level(l, q, lv) && a = q + 1*lv by Im_read(t = l, k = 1, b = a, 4)
+    3. all x in Im(l, 1): !(x in Im(r, 2)) by all_intro
+      4. x in Im(l, 1) by intro
+      5. !(x in Im(r, 2)) by not_intro
+        6. x in Im(r, 2) by suppose
+        7. some q in Z: some lv in Z: Level(l, q, lv) && x = q + 1*lv by Im_read(t = l, k = 1, b = x, 4)
         8. false by some_elim(7)
-          9. q in Z && (some lv in Z: Level(l, q, lv) && a = q + 1*lv) by witness(7)
-          10. some lv in Z: Level(l, q, lv) && a = q + 1*lv by and_elim_r(9)
+          9. q in Z && (some lv in Z: Level(l, q, lv) && x = q + 1*lv) by witness(7)
+          10. some lv in Z: Level(l, q, lv) && x = q + 1*lv by and_elim_r(9)
           11. false by some_elim(10)
-            12. lv in Z && (Level(l, q, lv) && a = q + 1*lv) by witness(10)
-            13. Level(l, q, lv) && a = q + 1*lv by and_elim_r(12)
+            12. lv in Z && (Level(l, q, lv) && x = q + 1*lv) by witness(10)
+            13. Level(l, q, lv) && x = q + 1*lv by and_elim_r(12)
             14. Level(l, q, lv) by and_elim_l(13)
-            15. a = q + 1*lv by and_elim_r(13)
-            16. some b in Z: some N in Z: Level(r, b, N) && a = b + 2*N by Im_read_far(t = r, k = 2, x = a, 6)
+            15. x = q + 1*lv by and_elim_r(13)
+            16. some b in Z: some N in Z: Level(r, b, N) && x = b + 2*N by Im_read_far(t = r, k = 2, v = x, 6)
             17. false by some_elim(16)
-              18. b in Z && (some N in Z: Level(r, b, N) && a = b + 2*N) by witness(16)
-              19. some N in Z: Level(r, b, N) && a = b + 2*N by and_elim_r(18)
+              18. b in Z && (some N in Z: Level(r, b, N) && x = b + 2*N) by witness(16)
+              19. some N in Z: Level(r, b, N) && x = b + 2*N by and_elim_r(18)
               20. false by some_elim(19)
-                21. N in Z && (Level(r, b, N) && a = b + 2*N) by witness(19)
-                22. Level(r, b, N) && a = b + 2*N by and_elim_r(21)
+                21. N in Z && (Level(r, b, N) && x = b + 2*N) by witness(19)
+                22. Level(r, b, N) && x = b + 2*N by and_elim_r(21)
                 23. Level(r, b, N) by and_elim_l(22)
-                24. a = b + 2*N by and_elim_r(22)
-                25. false by Two_blocks_apart(l = l, r = r, q = q, L = lv, p = b, M = N, a = a, 1, 2, 14, 23, 15, 24)
+                24. x = b + 2*N by and_elim_r(22)
+                25. false by Two_blocks_apart(l = l, r = r, q = q, L = lv, p = b, M = N, a = x, 1, 2, 14, 23, 15, 24)
               end
             end
           end
@@ -3468,28 +3468,28 @@ lemma Im_apart(l, r):
 lemma Root_apart(t, c):
   given 1: Ok(t)
   given 2: 0 < c
-  prove: all a in {u in Z: u = 1}: !(a in Im(t, c))
+  prove: all x in {u in Z: u = 1}: !(x in Im(t, c))
   proof:
-    3. all a in {u in Z: u = 1}: !(a in Im(t, c)) by all_intro
-      4. a in {u in Z: u = 1} by intro
-      5. !(a in Im(t, c)) by not_intro
-        6. a in Im(t, c) by suppose
-        7. a in Z && a = 1 by comprehend_out(4)
-        8. a = 1 by and_elim_r(7)
-        9. some q in Z: some lv in Z: Level(t, q, lv) && a = q + c*lv by Im_read(t = t, k = c, b = a, 6)
+    3. all x in {u in Z: u = 1}: !(x in Im(t, c)) by all_intro
+      4. x in {u in Z: u = 1} by intro
+      5. !(x in Im(t, c)) by not_intro
+        6. x in Im(t, c) by suppose
+        7. x in Z && x = 1 by comprehend_out(4)
+        8. x = 1 by and_elim_r(7)
+        9. some q in Z: some lv in Z: Level(t, q, lv) && x = q + c*lv by Im_read(t = t, k = c, b = x, 6)
         10. false by some_elim(9)
-          11. q in Z && (some lv in Z: Level(t, q, lv) && a = q + c*lv) by witness(9)
-          12. some lv in Z: Level(t, q, lv) && a = q + c*lv by and_elim_r(11)
+          11. q in Z && (some lv in Z: Level(t, q, lv) && x = q + c*lv) by witness(9)
+          12. some lv in Z: Level(t, q, lv) && x = q + c*lv by and_elim_r(11)
           13. false by some_elim(12)
-            14. lv in Z && (Level(t, q, lv) && a = q + c*lv) by witness(12)
-            15. Level(t, q, lv) && a = q + c*lv by and_elim_r(14)
+            14. lv in Z && (Level(t, q, lv) && x = q + c*lv) by witness(12)
+            15. Level(t, q, lv) && x = q + c*lv by and_elim_r(14)
             16. Level(t, q, lv) by and_elim_l(15)
-            17. a = q + c*lv by and_elim_r(15)
+            17. x = q + c*lv by and_elim_r(15)
             18. 0 < q by Level_pos(t = t, a = q, L = lv, 1, 16)
             19. 0 < lv by Level_two_pos(t = t, a = q, L = lv, 1, 16)
             20. 0 < c*lv by nlinarith(2, 19)
             21. q < q + c*lv by ring(20)
-            22. q + c*lv = a by ring(17)
+            22. q + c*lv = x by ring(17)
             23. q + c*lv = 1 by eq_subst(22, 8)
             24. c*lv < 0 + 1 by ring(23, 18)
             25. false by No_gap(a = 0, b = c*lv, 20, 24)
@@ -3497,3 +3497,133 @@ lemma Root_apart(t, c):
         end
       end
     end
+
+# --- the node's rank: one address plus its two kids' counts ---
+
+# The root's own block holds one address.
+lemma Root_card_of:
+  prove: Card_of({u in Z: u = 1}, [1], 1)
+  proof:
+    1. 1 + 0 = 1 by ring
+    2. all k in Range(1): nth([1], k) in {u in Z: u = 1} by all_intro
+      3. k in Range(1) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 1 by and_elim_r(5)
+      8. 0 = k by arith(6, 7)
+      9. nth([1], k) = 1 by Nth_zero_guarded(t = 1, xs = nil, k = k, 8)
+      10. nth([1], k) in {u in Z: u = 1} by One_in(a = nth([1], k), 9)
+    end
+    11. all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x by all_intro
+      12. x in {u in Z: u = 1} by intro
+      13. x in Z && x = 1 by comprehend_out(12)
+      14. x = 1 by and_elim_r(13)
+      15. 0 = 0 by eq_refl
+      16. 0 < 0 || 0 = 0 by or_intro_r(15)
+      17. 0 < 1 by arith(15)
+      18. 0 in Range(1) by Range_in(s = 0, b = 1, 16, 17)
+      19. nth([1], 0) = x by ring(14)
+      20. some k in Range(1): nth([1], k) = x by some_intro(18, 19) [0]
+    end
+    21. all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
+      22. k in Range(1) by intro
+      23. all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
+        24. j in Range(1) by intro
+        25. nth([1], k) = nth([1], j) => k = j by imply_intro
+          26. nth([1], k) = nth([1], j) by suppose
+          27. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(22)
+          28. (0 < k || 0 = k) && k < 1 by and_elim_r(27)
+          29. 0 < k || 0 = k by and_elim_l(28)
+          30. k < 1 by and_elim_r(28)
+          31. k = 0 by arith(29, 30)
+          32. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(24)
+          33. (0 < j || 0 = j) && j < 1 by and_elim_r(32)
+          34. 0 < j || 0 = j by and_elim_l(33)
+          35. j < 1 by and_elim_r(33)
+          36. j = 0 by arith(34, 35)
+          37. k = j by ring(31, 36)
+        end
+      end
+    end
+    38. 1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1}) by and_intro(1, 2)
+    39. (1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1})) && (all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x) by and_intro(38, 11)
+    40. ((1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1})) && (all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x)) && (all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j) by and_intro(39, 21)
+
+# The root's own block is counted at one.
+lemma Root_card:
+  prove: Card(Seq Int, {u in Z: u = 1}, 1)
+  proof:
+    1. Card_of({u in Z: u = 1}, [1], 1) by Root_card_of()
+    2. [1] in Seq Int by z_in
+    3. some xs in Seq Int: Card_of({u in Z: u = 1}, xs, 1) by some_intro(2, 1) [[1]]
+    4. Card(Seq Int, {u in Z: u = 1}, 1) by hypothesis(3)
+
+# A child's block is counted at the child's own rank: `Shift_count` moves the enumeration.
+lemma Im_count(t, c, m):
+  given 1: Ok(t)
+  given 2: Tree_rank(t, m)
+  given 3: 0 < c
+  prove: Card(Seq Int, Im(t, c), m)
+  proof:
+    4. some xs in Seq Int: Card_of(Domain(t), xs, m) by hypothesis(2)
+    5. Card(Seq Int, Im(t, c), m) by some_elim(4)
+      6. xs in Seq Int && Card_of(Domain(t), xs, m) by witness(4)
+      7. Card_of(Domain(t), xs, m) by and_elim_r(6)
+      8. length(xs) = m by Card_length(A = Domain(t), xs = xs, n = m, 7)
+      9. all j in Range(length(xs)): nth(xs, j) in Domain(t) by all_intro
+        10. j in Range(length(xs)) by intro
+        11. j in Range(m) by eq_subst(8, 10)
+        12. nth(xs, j) in Domain(t) by Card_in(A = Domain(t), xs = xs, n = m, k = j, 7, 11)
+      end
+      13. some ls in Seq Int: length(ls) = length(xs) && (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by Level_seq(t = t, xs = xs, 9)
+      14. Card(Seq Int, Im(t, c), m) by some_elim(13)
+        15. ls in Seq Int && (length(ls) = length(xs) && (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)))) by witness(13)
+        16. length(ls) = length(xs) && (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by and_elim_r(15)
+        17. length(ls) = length(xs) by and_elim_l(16)
+        18. all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j)) by and_elim_r(16)
+        19. length(ls) = m by eq_subst(8, 17)
+        20. all j in Range(m): Level(t, nth(xs, j), nth(ls, j)) by all_intro
+          21. j in Range(m) by intro
+          22. j in Range(length(xs)) by eq_subst(8, 21)
+          23. Level(t, nth(xs, j), nth(ls, j)) by all_elim(18, 22) [j]
+        end
+        24. Card_of(Im(t, c), of_fn(m, h, nth(xs, h) + c*nth(ls, h)), m) by Shift_count(t = t, c = c, m = m, xs = xs, ls = ls, 1, 7, 19, 20, 3)
+        25. of_fn(m, h, nth(xs, h) + c*nth(ls, h)) in Seq Int by z_in
+        26. some ys in Seq Int: Card_of(Im(t, c), ys, m) by some_intro(25, 24) [of_fn(m, h, nth(xs, h) + c*nth(ls, h))]
+        27. Card(Seq Int, Im(t, c), m) by hypothesis(26)
+      end
+    end
+
+# A node's rank is its own address plus its two kids' ranks.
+lemma Tree_rank_c(l, x, r, m1 : Int, m2 : Int):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Tree_rank(l, m1)
+  given 4: Tree_rank(r, m2)
+  prove: Tree_rank(Tree_node(l, x, r), 1 + m1 + m2)
+  proof:
+    5. 0 < 1 by arith
+    6. 0 < 2 by arith
+    7. Card(Seq Int, {u in Z: u = 1}, 1) by Root_card()
+    8. Card(Seq Int, Im(l, 1), m1) by Im_count(t = l, c = 1, m = m1, 1, 3, 5)
+    9. Card(Seq Int, Im(r, 2), m2) by Im_count(t = r, c = 2, m = m2, 2, 4, 6)
+    10. all x in {u in Z: u = 1}: !(x in Im(l, 1)) by Root_apart(t = l, c = 1, 1, 5)
+    11. Card(Seq Int, {u in Z: u = 1} | Im(l, 1), 1 + m1) by Rank_append(P = {u in Z: u = 1}, Q = Im(l, 1), m = 1, n = m1, 7, 8, 10)
+    12. all x in {u in Z: u = 1}: !(x in Im(r, 2)) by Root_apart(t = r, c = 2, 2, 6)
+    13. all x in Im(l, 1): !(x in Im(r, 2)) by Im_apart(l = l, r = r, 1, 2)
+    14. all x in {u in Z: u = 1} | Im(l, 1): !(x in Im(r, 2)) by all_intro
+      15. x in {u in Z: u = 1} | Im(l, 1) by intro
+      16. x in {u in Z: u = 1} || x in Im(l, 1) by union_out(15)
+      17. !(x in Im(r, 2)) by or_elim(16)
+        18. x in {u in Z: u = 1} by suppose(16)
+        19. !(x in Im(r, 2)) by all_elim(12, 18) [x]
+      end
+        20. x in Im(l, 1) by suppose(16)
+        21. !(x in Im(r, 2)) by all_elim(13, 20) [x]
+      end
+    end
+    22. Card(Seq Int, ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2), (1 + m1) + m2) by Rank_append(P = {u in Z: u = 1} | Im(l, 1), Q = Im(r, 2), m = 1 + m1, n = m2, 11, 9, 14)
+    23. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
+    24. Card(Seq Int, Domain(Tree_node(l, x, r)), (1 + m1) + m2) by eq_subst(23, 22)
+    25. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by hypothesis(24)
