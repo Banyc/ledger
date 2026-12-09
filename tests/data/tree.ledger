@@ -4018,3 +4018,89 @@ lemma Ok_unshift_right(l, x, r):
   proof:
     3. Unshift(Tree_node(l, x, r), 2) = r by Unshift_right_eq(l = l, x = x, r = r, 1, 2)
     4. Ok(Unshift(Tree_node(l, x, r), 2)) by eq_subst(3, 2)
+
+# --- the constructor is injective: two node code sets name one payload and two children ---
+
+# An unshifted set is a set of records, so the set equality has a symmetric partner.
+lemma Unshift_in_power(l, x, r, k):
+  prove: Unshift(Tree_node(l, x, r), k) in power_set(Seq Int)
+  proof:
+    1. all w in Unshift(Tree_node(l, x, r), k): w in Seq Int by all_intro
+      2. w in Unshift(Tree_node(l, x, r), k) by intro
+      3. w in Seq Int && (length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: Label(Tree_node(l, x, r), q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y)) by comprehend_out(2)
+      4. w in Seq Int by and_elim_l(3)
+    end
+    5. Unshift(Tree_node(l, x, r), k) in power_set(Seq Int) by power_set_in(1)
+
+# Two node code sets name one payload: the root record reads back field four, and no shifted block
+# holds level one.
+lemma Node_payload(l, x, r, l2, x2, r2):
+  given 1: Tree_node(l, x, r) = Tree_node(l2, x2, r2)
+  prove: x = x2
+  proof:
+    2. [1, 1, 1, x] in Tree_node(l, x, r) by Node_root(l = l, x = x, r = r)
+    3. [1, 1, 1, x] in Tree_node(l2, x2, r2) by eq_subst(1, 2)
+    4. Label(Tree_node(l2, x2, r2), 1, 1, 1, x) by hypothesis(3)
+    5. (1 = 1 && 1 = 1 && 1 = 1 && x = x2) || [1, 1, 1, x] in Shift(l2, 1) || [1, 1, 1, x] in Shift(r2, 2) by Node_label_cases(l = l2, x = x2, r = r2, a = 1, L = 1, c = 1, d = x, 4)
+    6. x = x2 by or_elim(5)
+      7. (1 = 1 && 1 = 1 && 1 = 1 && x = x2) || [1, 1, 1, x] in Shift(l2, 1) by suppose(5)
+      8. x = x2 by or_elim(7)
+        9. 1 = 1 && 1 = 1 && 1 = 1 && x = x2 by suppose(7)
+        10. x = x2 by and_elim_r(9)
+      end
+        11. [1, 1, 1, x] in Shift(l2, 1) by suppose(7)
+        12. some b in Z: some N in Z: Label(l2, b, N, 1, x) && 1 = b + 1*N && 1 = 2*N by Shift_label(t = l2, k = 1, a = 1, L2 = 1, c = 1, d = x, 11)
+        13. x = x2 by some_elim(12)
+          14. b in Z && (some N in Z: Label(l2, b, N, 1, x) && 1 = b + 1*N && 1 = 2*N) by witness(12)
+          15. some N in Z: Label(l2, b, N, 1, x) && 1 = b + 1*N && 1 = 2*N by and_elim_r(14)
+          16. x = x2 by some_elim(15)
+            17. N in Z && (Label(l2, b, N, 1, x) && 1 = b + 1*N && 1 = 2*N) by witness(15)
+            18. Label(l2, b, N, 1, x) && 1 = b + 1*N && 1 = 2*N by and_elim_r(17)
+            19. Label(l2, b, N, 1, x) && 1 = b + 1*N by and_elim_l(18)
+            20. 1 = 2*N by and_elim_r(18)
+            21. false by arith(20)
+            22. x = x2 by ex_falso(21)
+          end
+        end
+      end
+      end
+      23. [1, 1, 1, x] in Shift(r2, 2) by suppose(5)
+      24. some b in Z: some N in Z: Label(r2, b, N, 1, x) && 1 = b + 2*N && 1 = 2*N by Shift_label(t = r2, k = 2, a = 1, L2 = 1, c = 1, d = x, 23)
+      25. x = x2 by some_elim(24)
+        26. b in Z && (some N in Z: Label(r2, b, N, 1, x) && 1 = b + 2*N && 1 = 2*N) by witness(24)
+        27. some N in Z: Label(r2, b, N, 1, x) && 1 = b + 2*N && 1 = 2*N by and_elim_r(26)
+        28. x = x2 by some_elim(27)
+          29. N in Z && (Label(r2, b, N, 1, x) && 1 = b + 2*N && 1 = 2*N) by witness(27)
+          30. Label(r2, b, N, 1, x) && 1 = b + 2*N && 1 = 2*N by and_elim_r(29)
+          31. Label(r2, b, N, 1, x) && 1 = b + 2*N by and_elim_l(30)
+          32. 1 = 2*N by and_elim_r(30)
+          33. false by arith(32)
+          34. x = x2 by ex_falso(33)
+        end
+      end
+    end
+
+# Two node code sets hold the same children.
+lemma Tree_inj(l, x, r, l2, x2, r2):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Ok(l2)
+  given 4: Ok(r2)
+  given 5: Tree_node(l, x, r) = Tree_node(l2, x2, r2)
+  prove: l = l2 && x = x2 && r = r2
+  proof:
+    6. Unshift(Tree_node(l2, x2, r2), 1) = l2 by Unshift_left_eq(l = l2, x = x2, r = r2, 3, 4)
+    7. Unshift(Tree_node(l, x, r), 1) = l2 by eq_subst(5, 6)
+    8. Unshift(Tree_node(l, x, r), 1) = l by Unshift_left_eq(l = l, x = x, r = r, 1, 2)
+    9. Unshift(Tree_node(l, x, r), 1) in power_set(Seq Int) by Unshift_in_power(l = l, x = x, r = r, k = 1)
+    10. l = Unshift(Tree_node(l, x, r), 1) by Eq_symm(A = power_set(Seq Int), a = Unshift(Tree_node(l, x, r), 1), b = l, 9, 8)
+    11. l = l2 by eq_subst(10, 7)
+    12. Unshift(Tree_node(l2, x2, r2), 2) = r2 by Unshift_right_eq(l = l2, x = x2, r = r2, 3, 4)
+    13. Unshift(Tree_node(l, x, r), 2) = r2 by eq_subst(5, 12)
+    14. Unshift(Tree_node(l, x, r), 2) = r by Unshift_right_eq(l = l, x = x, r = r, 1, 2)
+    15. Unshift(Tree_node(l, x, r), 2) in power_set(Seq Int) by Unshift_in_power(l = l, x = x, r = r, k = 2)
+    16. r = Unshift(Tree_node(l, x, r), 2) by Eq_symm(A = power_set(Seq Int), a = Unshift(Tree_node(l, x, r), 2), b = r, 15, 14)
+    17. r = r2 by eq_subst(16, 13)
+    18. x = x2 by Node_payload(l = l, x = x, r = r, l2 = l2, x2 = x2, r2 = r2, 5)
+    19. l = l2 && x = x2 by and_intro(11, 18)
+    20. (l = l2 && x = x2) && r = r2 by and_intro(19, 17)
