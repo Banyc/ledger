@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 218 checked, 0 refused")),
+        text.contains(&format!("{file}: 228 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
@@ -118,6 +118,12 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Pow_two_of_double"), "{text}");
     assert!(text.contains("ok   lemma Unshift_source_level"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_levels"), "{text}");
+    // The seventh conjunct: the block kid set is the source kid set moved by the level.
+    assert!(text.contains("ok   lemma Unshift_kid_in"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_kid_out"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_kids"), "{text}");
+    assert!(text.contains("ok   lemma Unshift_kids_card"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_arity"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
