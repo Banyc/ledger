@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 
 use harness::{Scratch, copy_tree, library, run, tree};
 
-/// The fixture: the definitions, the leaf's laws, the spine's read, the tiling, the shift's inverse,
-/// the counted block, the node's rank, the two laws the constructor's injectivity reads, the arity's
-/// two tags, and the nine `Ok` conjuncts the node's membership reads.
+/// The fixture: the definitions, the laws the encoding reads at each layer, and the case split
+/// the expansion's generated families are stated after.
 fn fixture() -> String {
     tree("data/tree.ledger")
 }
@@ -61,7 +60,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 257 checked, 0 refused")),
+        text.contains(&format!("{file}: 274 checked, 0 refused")),
         "{text}"
     );
     assert!(text.contains("ok   def   Level_of"), "{text}");
@@ -136,6 +135,14 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Ok_unshift_closure"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_root"), "{text}");
     assert!(text.contains("ok   lemma Root_tag_one"), "{text}");
+    assert!(text.contains("ok   lemma Card_zero_empty"), "{text}");
+    assert!(text.contains("ok   lemma Zero_kids"), "{text}");
+    assert!(text.contains("ok   lemma Root_only"), "{text}");
+    assert!(text.contains("ok   lemma Leaf_law"), "{text}");
+    assert!(text.contains("ok   lemma Block_case"), "{text}");
+    assert!(text.contains("ok   lemma Node_law"), "{text}");
+    assert!(text.contains("ok   lemma Node_branch"), "{text}");
+    assert!(text.contains("ok   lemma Tree_cases"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
@@ -176,6 +183,7 @@ fn the_tree_encoding_certifies() {
         "theorem Ok_unshift_unique",
         "theorem Ok_unshift_length",
         "theorem Tree_inj",
+        "theorem Tree_cases",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }

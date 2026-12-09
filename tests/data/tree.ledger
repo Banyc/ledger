@@ -120,20 +120,21 @@
 # and `Ok_unshift` the whole of `Ok` at a positive slot: the first conjunct from the source record at
 # `1 + k` and the other eight from `Ok_unshift_*`.
 #
-# Two laws are unwritten, and each stop names the fact it needs:
-# - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
-#   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
-#   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case reads `Ok(Unshift(t, k))` for an arbitrary `t in Tree`, which
-#   `Ok_unshift` supplies once the source record at `1 + k` at level two is in hand.
-# - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
-#   P(t)` reaches a node's children only through the case. A rank's uniqueness is `Tree_rank_unique`,
-#   which reads `Card_of_unique_at` at `Domain(t)` (`std/set/cardinality.ledger`). The cut
-#   `Tree_rank(t, m) => m < n + 1` is the one the step needs, since a node's children are ranked below
-#   it and `Q(n)` at the exact rank names them not at all. The two children's memberships read through
-#   the case's children, which is the fact `Tree_cases` is missing.
+# `Tree_cases` is proved: a well-formed tree is the leaf or a node of two well-formed trees, which is
+# the case split `docs/plan/datatype.md` §2's expansion is stated after. `Tree_induction` is the one
+# law left, and it needs this case and the cut `Tree_rank(t, m) => m < n + 1`.
 #
-
+# The split is on the root label's tag. At zero the address set is the root's alone: `Zero_kids` reads
+# a tag-zero arity row as a count of zero and `Card_zero_empty` reads that count as no member, so the
+# closure's parent chain from any address ends at the root, which `Induction` at the address bound
+# `u < n + 1` steps along and `Root_only` states. Every member is then the one record the leaf writes
+# (`Leaf_law`), its four fields read back by `Ok_unique`, `Level_root` and `Ok_payload_at`. At one the
+# node is the root record beside the two blocks: `Root_tag_one` names a level-two label at each kid
+# address, `Unshift_tree` reads each block as a tree, and `Node_law` is the union identity
+# `t = {[1,1,1,x]} ∪ Shift(Unshift(t,1),1) ∪ Shift(Unshift(t,2),2)`. A label above the root has a
+# parent whose level the label's halves, so the label's own relation to `3*lv` picks exactly one block
+# (`Block_case`, with `Bound_split` supplying the two halves of that cut).
+#
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;
@@ -2560,6 +2561,17 @@ lemma Unshift_out(t, k, q, lv, g, y):
         end
       end
 
+# An unshifted set is a set of records.
+lemma Unshift_power(t, k):
+  prove: Unshift(t, k) in power_set(Seq Int)
+  proof:
+    1. all w in Unshift(t, k): w in Seq Int by all_intro
+      2. w in Unshift(t, k) by intro
+      3. w in Seq Int && (length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y)) by comprehend_out(2)
+      4. w in Seq Int by and_elim_l(3)
+    end
+    5. Unshift(t, k) in power_set(Seq Int) by power_set_in(1)
+
 # No level lies strictly between a level and its double: both are powers of two by the tiling, so an
 # exponent would lie strictly between `d` and `d + 1`. This is the gap `Tree_node(l, x, r) in Tree`'s
 # sixth conjunct stopped at — the label of one block at level `lv` and the label of the other at level
@@ -4220,12 +4232,7 @@ lemma Ok_unshift_right(l, x, r):
 lemma Unshift_in_power(l, x, r, k):
   prove: Unshift(Tree_node(l, x, r), k) in power_set(Seq Int)
   proof:
-    1. all w in Unshift(Tree_node(l, x, r), k): w in Seq Int by all_intro
-      2. w in Unshift(Tree_node(l, x, r), k) by intro
-      3. w in Seq Int && (length(w) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z: Label(Tree_node(l, x, r), q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv && nth(w, 0) = q && nth(w, 1) = lv && nth(w, 2) = g && nth(w, 3) = y)) by comprehend_out(2)
-      4. w in Seq Int by and_elim_l(3)
-    end
-    5. Unshift(Tree_node(l, x, r), k) in power_set(Seq Int) by power_set_in(1)
+    1. Unshift(Tree_node(l, x, r), k) in power_set(Seq Int) by Unshift_power(t = Tree_node(l, x, r), k = k)
 
 # Two node code sets name one payload: the root record reads back field four, and no shifted block
 # holds level one.
@@ -7912,3 +7919,636 @@ lemma Ok_unshift(t, k, c, d):
           (some n in Z: some xs in Seq Int: Card_of(Domain(Unshift(t, k)), xs, n))) &&
           (all u in Unshift(t, k): length(u) = 4) by and_intro(19, 12)
     21. Ok(Unshift(t, k)) by hypothesis(20)
+
+
+# --- the last two laws: `Tree_cases` and `Tree_induction` ---
+
+# A count of zero covers nothing: the enumeration's range is empty, so no member is reached.
+lemma Card_zero_empty(D):
+  given 1: Card(Seq Int, D, 0)
+  prove: all p in D: false
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, 0) by hypothesis(1)
+    3. all p in D: false by all_intro
+      4. p in D by intro
+      5. false by some_elim(2)
+        6. xs in Seq Int && Card_of(D, xs, 0) by witness(2)
+        7. Card_of(D, xs, 0) by and_elim_r(6)
+        8. some k in Range(0): nth(xs, k) = p by Card_covers(A = D, xs = xs, n = 0, x = p, 7, 4)
+        9. false by some_elim(8)
+          10. k in Range(0) && nth(xs, k) = p by witness(8)
+          11. k in Range(0) by and_elim_l(10)
+          12. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(11)
+          13. (0 < k || 0 = k) && k < 0 by and_elim_r(12)
+          14. 0 < k || 0 = k by and_elim_l(13)
+          15. k < 0 by and_elim_r(13)
+          16. false by arith(14, 15)
+        end
+      end
+    end
+
+# A label of tag zero counts no kid: the arity row at the label is the leaf's, and a count of zero
+# leaves the kid set empty.
+lemma Zero_kids(t, q, lv, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, q, lv, g, y)
+  given 3: g = 0
+  prove: all p in Kids(t, q): false
+  proof:
+    4. q in Domain(t) by Domain_in(t = t, q = q, lv = lv, g = g, y = y, 2)
+    5. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by Ok_arity_at(t = t, q = q, lv = lv, g = g, y = y, 1, 4, 2)
+    6. all p in Kids(t, q): false by some_elim(5)
+      7. n in Z && (Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)) by witness(5)
+      8. Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by and_elim_r(7)
+      9. Arity_of(q, g, n) by and_elim_l(8)
+      10. Card(Seq Int, Kids(t, q), n) by and_elim_r(8)
+      11. (g = 0 && n = 0) || (g = 1 && n = 2) by Arity_tag(q = q, g = g, n = n, 9)
+      12. all p in Kids(t, q): false by or_elim(11)
+        13. g = 0 && n = 0 by suppose(11)
+        14. n = 0 by and_elim_r(13)
+        15. Card(Seq Int, Kids(t, q), 0) by eq_subst(14, 10)
+        16. all p in Kids(t, q): false by Card_zero_empty(D = Kids(t, q), 15)
+        end
+        17. g = 1 && n = 2 by suppose(11)
+        18. g = 1 by and_elim_l(17)
+        19. false by arith(3, 18)
+        20. all p in Kids(t, q): false by ex_falso(19)
+        end
+      end
+
+# The leaf's address set is the root's: a tag-zero root has no kid, so the closure's parent chain from
+# any address ends at the root. `Induction` at the bound `u < n + 1` is the chain the tiling reads,
+# and the parent a step reads is a kid of the root, which the kid set's emptiness refuses.
+def Rooted(t, n : Int) = all u in Domain(t): u < n + 1 => u = 1
+
+lemma Root_only(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 0, y)
+  prove: all q in Domain(t): q = 1
+  proof:
+    3. all u in Domain(t): u < 0 + 1 => u = 1 by all_intro
+      4. u in Domain(t) by intro
+      5. u < 0 + 1 => u = 1 by imply_intro
+        6. u < 0 + 1 by suppose
+        7. !(u < 1) by Level_address(t = t, q = u, 1, 4)
+        8. false by arith(6, 7)
+        9. u = 1 by ex_falso(8)
+      end
+    end
+    10. all n in Nonneg: (all u in Domain(t): u < n + 1 => u = 1) => (all u in Domain(t): u < n + 1 + 1 => u = 1) by all_intro
+      11. n in Nonneg by intro
+      12. (all u in Domain(t): u < n + 1 => u = 1) => (all u in Domain(t): u < n + 1 + 1 => u = 1) by imply_intro
+        13. all u in Domain(t): u < n + 1 => u = 1 by suppose
+        14. all u in Domain(t): u < n + 1 + 1 => u = 1 by all_intro
+          15. u in Domain(t) by intro
+          16. u < n + 1 + 1 => u = 1 by imply_intro
+            17. u < n + 1 + 1 by suppose
+            18. (u < n + 1 || n + 1 < u) || u = n + 1 by Lt_trichotomy(a = u, b = n + 1)
+            19. u = 1 by or_elim(18)
+              20. u < n + 1 || n + 1 < u by suppose(18)
+              21. u = 1 by or_elim(20)
+                22. u < n + 1 by suppose(20)
+                23. u < n + 1 => u = 1 by all_elim(13, 15) [u]
+                24. u = 1 by modus_ponens(22, 23)
+                end
+                25. n + 1 < u by suppose(20)
+                26. false by No_gap(a = n + 1, b = u, 25, 17)
+                27. u = 1 by ex_falso(26)
+                end
+              end
+              28. u = n + 1 by suppose(18)
+              29. (u < 1 || 1 < u) || u = 1 by Lt_trichotomy(a = u, b = 1)
+              30. u = 1 by or_elim(29)
+                31. u < 1 || 1 < u by suppose(29)
+                32. u = 1 by or_elim(31)
+                  33. u < 1 by suppose(31)
+                  34. !(u < 1) by Level_address(t = t, q = u, 1, 15)
+                  35. false by not_elim(33, 34)
+                  36. u = 1 by ex_falso(35)
+                  end
+                  37. 1 < u by suppose(31)
+                  38. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+                  39. 1 < u => some p in Domain(t): u = 2*p || u = 2*p + 1 by all_elim(38, 15) [u]
+                  40. some p in Domain(t): u = 2*p || u = 2*p + 1 by modus_ponens(37, 39)
+                  41. u = 1 by some_elim(40)
+                    42. p in Domain(t) && (u = 2*p || u = 2*p + 1) by witness(40)
+                    43. p in Domain(t) by and_elim_l(42)
+                    44. u = 2*p || u = 2*p + 1 by and_elim_r(42)
+                    45. 0 < p by Domain_pos(t = t, q = p, 1, 43)
+                    46. p < u by or_elim(44)
+                      47. u = 2*p by suppose(44)
+                      48. p < 2*p by arith(45)
+                      49. p < u by eq_subst(47, 48)
+                      end
+                      50. u = 2*p + 1 by suppose(44)
+                      51. p < 2*p + 1 by arith(45)
+                      52. p < u by eq_subst(50, 51)
+                      end
+                    53. p < n + 1 by eq_subst(28, 46)
+                    54. p < n + 1 => p = 1 by all_elim(13, 43) [p]
+                    55. p = 1 by modus_ponens(53, 54)
+                    56. u = 2*1 || u = 2*1 + 1 by eq_subst(55, 44)
+                    57. u in Domain(t) && (u = 2*1 || u = 2*1 + 1) by and_intro(15, 56)
+                    58. u in Z by z_in
+                    59. u in Kids(t, 1) by comprehend_in(58, 57)
+                    60. 0 = 0 by eq_refl
+                    61. all p in Kids(t, 1): false by Zero_kids(t = t, q = 1, lv = 1, g = 0, y = y, 1, 2, 60)
+                    62. false by all_elim(61, 59) [u]
+                    63. u = 1 by ex_falso(62)
+                  end
+                end
+              end
+                64. u = 1 by suppose(29)
+              end
+            end
+          end
+        end
+      end
+    end
+    65. all n in Nonneg: all u in Domain(t): u < n + 1 => u = 1 by Induction(3, 10, P = Rooted(t, z))
+    66. all q in Domain(t): q = 1 by all_intro
+      67. q in Domain(t) by intro
+      68. 0 < q by Domain_pos(t = t, q = q, 1, 67)
+      69. 0 < q || 0 = q by or_intro_l(68)
+      70. q in Z by z_in
+      71. q in Nonneg by comprehend_in(70, 69)
+      72. all u in Domain(t): u < q + 1 => u = 1 by all_elim(65, 71) [q]
+      73. q < q + 1 => q = 1 by all_elim(72, 67) [q]
+      74. q < q + 1 by arith
+      75. q = 1 by modus_ponens(74, 73)
+    end
+
+# The leaf case: every address is the root's, so every member is the one record the leaf writes, and
+# the root's tag zero and payload zero put that record in `t`.
+lemma Leaf_law(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 0, y)
+  prove: t = Tree_leaf
+  proof:
+    3. all q in Domain(t): q = 1 by Root_only(t = t, y = y, 1, 2)
+    4. 1 in Domain(t) && Level(t, 1, 1) by Ok_root(t = t, 1)
+    5. 1 in Domain(t) by and_elim_l(4)
+    6. 0 = 0 by eq_refl
+    7. y = 0 by Ok_payload_at(t = t, q = 1, lv = 1, g = 0, y = y, 1, 5, 2, 6)
+    8. y in Z by z_in
+    9. [1, 1, 0, y] in t by hypothesis(2)
+    10. [1, 1, 0, 0] in t by eq_subst(7, 9)
+    11. all u in Tree_leaf: u in t by all_intro
+      12. u in Tree_leaf by intro
+      13. u in Seq Int && (length(u) = 4 && (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 && nth(u, 3) = 0)) by comprehend_out(12)
+      14. length(u) = 4 && (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 && nth(u, 3) = 0) by and_elim_r(13)
+      15. length(u) = 4 by and_elim_l(14)
+      16. nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 && nth(u, 3) = 0 by and_elim_r(14)
+      17. nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 0 by and_elim_l(16)
+      18. nth(u, 0) = 1 && nth(u, 1) = 1 by and_elim_l(17)
+      19. nth(u, 0) = 1 by and_elim_l(18)
+      20. nth(u, 1) = 1 by and_elim_r(18)
+      21. nth(u, 2) = 0 by and_elim_r(17)
+      22. nth(u, 3) = 0 by and_elim_r(16)
+      23. u = [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] by Spine_read(xs = u, 15)
+      24. u = [1, nth(u, 1), nth(u, 2), nth(u, 3)] by eq_subst(19, 23)
+      25. u = [1, 1, nth(u, 2), nth(u, 3)] by eq_subst(20, 24)
+      26. u = [1, 1, 0, nth(u, 3)] by eq_subst(21, 25)
+      27. u = [1, 1, 0, 0] by eq_subst(22, 26)
+      28. u in Seq Int by z_in
+      29. [1, 1, 0, 0] = u by Eq_symm(A = Seq Int, a = u, b = [1, 1, 0, 0], 28, 27)
+      30. u in t by eq_subst(29, 10)
+    end
+    31. all u in t: u in Tree_leaf by all_intro
+      32. u in t by intro
+      33. length(u) = 4 by Ok_length(t = t, u = u, 1, 32)
+      34. u in Seq Int by z_in
+      35. u = [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] by Spine_read(xs = u, 33)
+      36. [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] in t by eq_subst(35, 32)
+      37. Label(t, nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)) by hypothesis(36)
+      38. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), lv = nth(u, 1), g = nth(u, 2), y = nth(u, 3), 37)
+      39. nth(u, 0) = 1 by all_elim(3, 38) [nth(u, 0)]
+      40. Level(t, nth(u, 0), nth(u, 1)) by Level_in(t = t, q = nth(u, 0), lv = nth(u, 1), a = nth(u, 2), b = nth(u, 3), 37)
+      41. Level(t, 1, nth(u, 1)) by eq_subst(39, 40)
+      42. nth(u, 1) = 1 by Level_root(t = t, lv = nth(u, 1), 1, 41)
+      43. Label(t, 1, nth(u, 1), nth(u, 2), nth(u, 3)) by eq_subst(39, 37)
+      44. Label(t, 1, 1, nth(u, 2), nth(u, 3)) by eq_subst(42, 43)
+      45. 1 in Z by z_in
+      46. nth(u, 2) in Z by z_in
+      47. nth(u, 3) in Z by z_in
+      48. 0 in Z by z_in
+      49. nth(u, 2) = 0 && nth(u, 3) = y by Ok_unique(t = t, q = 1, lv = 1, g = nth(u, 2), h = 0, y = nth(u, 3), z = y, 1, 45, 45, 46, 48, 47, 8, 44, 2)
+      50. nth(u, 2) = 0 by and_elim_l(49)
+      51. nth(u, 3) = y by and_elim_r(49)
+      52. u = [1, nth(u, 1), nth(u, 2), nth(u, 3)] by eq_subst(39, 35)
+      53. u = [1, 1, nth(u, 2), nth(u, 3)] by eq_subst(42, 52)
+      54. u = [1, 1, 0, nth(u, 3)] by eq_subst(50, 53)
+      55. u = [1, 1, 0, y] by eq_subst(51, 54)
+      56. u = [1, 1, 0, 0] by eq_subst(7, 55)
+      57. [1, 1, 0, 0] in Seq Int by z_in
+      58. 1 = 1 by eq_refl
+      59. 0 = 0 by eq_refl
+      60. 1 = 1 && 1 = 1 by and_intro(58, 58)
+      61. (1 = 1 && 1 = 1) && 0 = 0 by and_intro(60, 59)
+      62. ((1 = 1 && 1 = 1) && 0 = 0) && 0 = 0 by and_intro(61, 59)
+      63. length([1, 1, 0, 0]) = 4 by arith
+      64. length([1, 1, 0, 0]) = 4 && (((1 = 1 && 1 = 1) && 0 = 0) && 0 = 0) by and_intro(63, 62)
+      65. [1, 1, 0, 0] in Tree_leaf by comprehend_in(57, 64)
+      66. [1, 1, 0, 0] = u by Eq_symm(A = Seq Int, a = u, b = [1, 1, 0, 0], 34, 56)
+      67. u in Tree_leaf by eq_subst(66, 65)
+    end
+    68. t = Tree_leaf by set_ext(31, 11)
+
+# A record of a block is the node's: the block's own label at `(q, lv)` is the child's, and the shift
+# puts the node's address `q + k*lv` and level `2*lv` back on it.
+lemma Shift_hold(t, k, a, L, q, lv, c, d):
+  given 1: Label(t, a, L, c, d)
+  given 2: a = q + k*lv
+  given 3: L = 2*lv
+  given 4: lv < q + 1
+  given 5: q < 2*lv
+  prove: Label(Shift(Unshift(t, k), k), a, L, c, d)
+  proof:
+    6. Label(t, q + k*lv, L, c, d) by eq_subst(2, 1)
+    7. Label(t, q + k*lv, 2*lv, c, d) by eq_subst(3, 6)
+    8. Label(Unshift(t, k), q, lv, c, d) by Unshift_in(t = t, k = k, q = q, lv = lv, g = c, y = d, 7, 4, 5)
+    9. Label(Shift(Unshift(t, k), k), q + k*lv, 2*lv, c, d) by Shift_in(t = Unshift(t, k), k = k, q = q, lv = lv, g = c, y = d, 8)
+    10. a in Z by z_in
+    11. L in Z by z_in
+    12. q + k*lv = a by Eq_symm(A = Z, a = a, b = q + k*lv, 10, 2)
+    13. 2*lv = L by Eq_symm(A = Z, a = L, b = 2*lv, 11, 3)
+    14. Label(Shift(Unshift(t, k), k), a, 2*lv, c, d) by eq_subst(12, 9)
+    15. Label(Shift(Unshift(t, k), k), a, L, c, d) by eq_subst(13, 14)
+
+# A shifted label of an unshifted set is a label of the source.
+lemma Shift_out(t, k, u):
+  given 1: length(u) = 4
+  given 2: u in Shift(Unshift(t, k), k)
+  prove: u in t
+  proof:
+    3. u in Seq Int && (length(u) = 4 &&
+         (some q in Z: some lv in Z: some g in Z: some y in Z:
+           Label(Unshift(t, k), q, lv, g, y) &&
+           nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y)) by comprehend_out(2)
+    4. length(u) = 4 && (some q in Z: some lv in Z: some g in Z: some y in Z:
+         Label(Unshift(t, k), q, lv, g, y) &&
+         nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y) by and_elim_r(3)
+    5. some q in Z: some lv in Z: some g in Z: some y in Z:
+         Label(Unshift(t, k), q, lv, g, y) &&
+         nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y by and_elim_r(4)
+    6. u in t by some_elim(5)
+      7. q in Z && (some lv in Z: some g in Z: some y in Z:
+           Label(Unshift(t, k), q, lv, g, y) &&
+           nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y) by witness(5)
+      8. some lv in Z: some g in Z: some y in Z:
+           Label(Unshift(t, k), q, lv, g, y) &&
+           nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y by and_elim_r(7)
+      9. u in t by some_elim(8)
+        10. lv in Z && (some g in Z: some y in Z:
+            Label(Unshift(t, k), q, lv, g, y) &&
+            nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y) by witness(8)
+        11. some g in Z: some y in Z:
+            Label(Unshift(t, k), q, lv, g, y) &&
+            nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y by and_elim_r(10)
+        12. u in t by some_elim(11)
+          13. g in Z && (some y in Z:
+             Label(Unshift(t, k), q, lv, g, y) &&
+             nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y) by witness(11)
+          14. some y in Z:
+             Label(Unshift(t, k), q, lv, g, y) &&
+             nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y by and_elim_r(13)
+          15. u in t by some_elim(14)
+            16. y in Z && (Label(Unshift(t, k), q, lv, g, y) &&
+              nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y) by witness(14)
+            17. Label(Unshift(t, k), q, lv, g, y) &&
+              nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g && nth(u, 3) = y by and_elim_r(16)
+            18. nth(u, 3) = y by and_elim_r(17)
+            19. Label(Unshift(t, k), q, lv, g, y) &&
+              nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv && nth(u, 2) = g by and_elim_l(17)
+            20. nth(u, 2) = g by and_elim_r(19)
+            21. Label(Unshift(t, k), q, lv, g, y) &&
+              nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv by and_elim_l(19)
+            22. nth(u, 1) = 2*lv by and_elim_r(21)
+            23. Label(Unshift(t, k), q, lv, g, y) && nth(u, 0) = q + k*lv by and_elim_l(21)
+            24. nth(u, 0) = q + k*lv by and_elim_r(23)
+            25. Label(Unshift(t, k), q, lv, g, y) by and_elim_l(23)
+            26. Label(t, q + k*lv, 2*lv, g, y) by Unshift_out(t = t, k = k, q = q, lv = lv, g = g, y = y, 25)
+            27. [q + k*lv, 2*lv, g, y] in t by hypothesis(26)
+            28. u = [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] by Spine_read(xs = u, 1)
+            29. u = [q + k*lv, nth(u, 1), nth(u, 2), nth(u, 3)] by eq_subst(24, 28)
+            30. u = [q + k*lv, 2*lv, nth(u, 2), nth(u, 3)] by eq_subst(22, 29)
+            31. u = [q + k*lv, 2*lv, g, nth(u, 3)] by eq_subst(20, 30)
+            32. u = [q + k*lv, 2*lv, g, y] by eq_subst(18, 31)
+            33. u in t by eq_subst(32, 27)
+          end
+        end
+      end
+    end
+
+# The two halves of one cut: a strict bound is below the successor, and an equality is below it, so a
+# non-strict bound at the successor is the disjunction a block's range reads.
+lemma Bound_split(a : Int, b : Int):
+  prove: a < b || b < a + 1
+  proof:
+    1. (a < b || b < a) || a = b by Lt_trichotomy(a = a, b = b)
+    2. a < b || b < a + 1 by or_elim(1)
+      3. a < b || b < a by suppose(1)
+      4. a < b || b < a + 1 by or_elim(3)
+        5. a < b by suppose(3)
+        6. a < b || b < a + 1 by or_intro_l(5)
+        end
+        7. b < a by suppose(3)
+        8. b < a + 1 by Lt_one(a = b, b = a, 7)
+        9. a < b || b < a + 1 by or_intro_r(8)
+        end
+      end
+      10. a = b by suppose(1)
+      11. a in Z by z_in
+      12. b = a by Eq_symm(A = Z, a = a, b = b, 11, 10)
+      13. b < a + 1 by Eq_lt_one(a = b, b = a, 12)
+      14. a < b || b < a + 1 by or_intro_r(13)
+      end
+
+# The root record of a node is the record at address one, level one: the label's own level is one and
+# the root's tag and payload are the record's other two fields.
+lemma Root_record(t, y, a, L, c, d):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 1, y)
+  given 3: Label(t, a, L, c, d)
+  given 4: a = 1
+  prove: [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2))
+  proof:
+    5. Level(t, a, L) by Level_in(t = t, q = a, lv = L, a = c, b = d, 3)
+    6. Level(t, 1, L) by eq_subst(4, 5)
+    7. L = 1 by Level_root(t = t, lv = L, 1, 6)
+    8. Label(t, 1, L, c, d) by eq_subst(4, 3)
+    9. Label(t, 1, 1, c, d) by eq_subst(7, 8)
+    10. 1 in Z by z_in
+    11. c in Z by z_in
+    12. d in Z by z_in
+    13. y in Z by z_in
+    14. c = 1 && d = y by Ok_unique(t = t, q = 1, lv = 1, g = c, h = 1, y = d, z = y, 1, 10, 10, 11, 10, 12, 13, 9, 2)
+    15. c = 1 by and_elim_l(14)
+    16. d = y by and_elim_r(14)
+    17. a = 1 && L = 1 by and_intro(4, 7)
+    18. (a = 1 && L = 1) && c = 1 by and_intro(17, 15)
+    19. ((a = 1 && L = 1) && c = 1) && d = y by and_intro(18, 16)
+    20. ((a = 1 && L = 1) && c = 1) && d = y || [a, L, c, d] in Shift(Unshift(t, 1), 1) by or_intro_l(19)
+    21. (((a = 1 && L = 1) && c = 1) && d = y || [a, L, c, d] in Shift(Unshift(t, 1), 1)) || [a, L, c, d] in Shift(Unshift(t, 2), 2) by or_intro_l(20)
+    22. length([a, L, c, d]) = 4 by arith
+    23. length([a, L, c, d]) = 4 &&
+          ((((a = 1 && L = 1) && c = 1) && d = y) || [a, L, c, d] in Shift(Unshift(t, 1), 1) || [a, L, c, d] in Shift(Unshift(t, 2), 2)) by and_intro(22, 21)
+    24. [a, L, c, d] in Seq Int by z_in
+    25. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by comprehend_in(24, 23)
+
+# The block case: a label above the root has a parent, and the parent's level halves the label's, so
+# the label sits in exactly one of the two blocks `a` against `3*lp` decides. Both halves of each
+# block's range are the parent's range and the label's own.
+lemma Block_case(t, y, a, L, c, d):
+  given 1: Ok(t)
+  given 2: Label(t, a, L, c, d)
+  given 3: 1 < a
+  prove: [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2))
+  proof:
+    4. a in Domain(t) by Domain_in(t = t, q = a, lv = L, g = c, y = d, 2)
+    5. all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1 by Ok_closure(t = t, 1)
+    6. 1 < a => some p in Domain(t): a = 2*p || a = 2*p + 1 by all_elim(5, 4) [a]
+    7. some p in Domain(t): a = 2*p || a = 2*p + 1 by modus_ponens(3, 6)
+    8. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by some_elim(7)
+      9. p in Domain(t) && (a = 2*p || a = 2*p + 1) by witness(7)
+      10. p in Domain(t) by and_elim_l(9)
+      11. a = 2*p || a = 2*p + 1 by and_elim_r(9)
+      12. p in Z && (some lv in Z: Level(t, p, lv)) by comprehend_out(10)
+      13. some lv in Z: Level(t, p, lv) by and_elim_r(12)
+      14. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by some_elim(13)
+        15. lv in Z && Level(t, p, lv) by witness(13)
+        16. lv in Z by and_elim_l(15)
+        17. Level(t, p, lv) by and_elim_r(15)
+        18. Level(t, a, L) by Level_in(t = t, q = a, lv = L, a = c, b = d, 2)
+        19. all p in Domain(t): all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by Ok_levels(t = t, 1)
+        20. all lv in Z: Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(19, 10) [p]
+        21. Level(t, p, lv) =>
+              all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+                (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by all_elim(20, 16) [lv]
+        22. all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>
+              (q = 2*p || q = 2*p + 1) => lv2 = 2*lv by modus_ponens(17, 21)
+        23. all lv2 in Z: Level(t, a, lv2) => (a = 2*p || a = 2*p + 1) => lv2 = 2*lv by all_elim(22, 4) [a]
+        24. L in Z by z_in
+        25. Level(t, a, L) => (a = 2*p || a = 2*p + 1) => L = 2*lv by all_elim(23, 24) [L]
+        26. (a = 2*p || a = 2*p + 1) => L = 2*lv by modus_ponens(18, 25)
+        27. L = 2*lv by modus_ponens(11, 26)
+        28. L < a + 1 && a < 2*L by Level_range(t = t, a = a, L = L, 1, 18)
+        29. L < a + 1 by and_elim_l(28)
+        30. a < 2*L by and_elim_r(28)
+        31. 2*lv < a + 1 by ring(27, 29)
+        32. a < 4*lv by ring(27, 30)
+        33. a < 3*lv || 3*lv < a + 1 by Bound_split(a = a, b = 3*lv)
+        34. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by or_elim(33)
+          35. a < 3*lv by suppose(33)
+          36. lv < (a - lv) + 1 by ring(31)
+          37. a - lv < 2*lv by ring(35)
+          38. a = (a - lv) + 1*lv by ring
+          39. Label(Shift(Unshift(t, 1), 1), a, L, c, d) by Shift_hold(t = t, k = 1, a = a, L = L, q = a - lv, lv = lv, c = c, d = d, 2, 38, 27, 36, 37)
+          40. [a, L, c, d] in Shift(Unshift(t, 1), 1) by hypothesis(39)
+          41. ((a = 1 && L = 1) && c = 1) && d = y || [a, L, c, d] in Shift(Unshift(t, 1), 1) by or_intro_r(40)
+          42. (((a = 1 && L = 1) && c = 1) && d = y || [a, L, c, d] in Shift(Unshift(t, 1), 1)) || [a, L, c, d] in Shift(Unshift(t, 2), 2) by or_intro_l(41)
+          43. length([a, L, c, d]) = 4 by arith
+          44. length([a, L, c, d]) = 4 &&
+                ((((a = 1 && L = 1) && c = 1) && d = y) || [a, L, c, d] in Shift(Unshift(t, 1), 1) || [a, L, c, d] in Shift(Unshift(t, 2), 2)) by and_intro(43, 42)
+          45. [a, L, c, d] in Seq Int by z_in
+          46. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by comprehend_in(45, 44)
+          end
+          47. 3*lv < a + 1 by suppose(33)
+          48. lv < (a - 2*lv) + 1 by ring(47)
+          49. a - 2*lv < 2*lv by ring(32)
+          50. a = (a - 2*lv) + 2*lv by ring
+          51. Label(Shift(Unshift(t, 2), 2), a, L, c, d) by Shift_hold(t = t, k = 2, a = a, L = L, q = a - 2*lv, lv = lv, c = c, d = d, 2, 50, 27, 48, 49)
+          52. [a, L, c, d] in Shift(Unshift(t, 2), 2) by hypothesis(51)
+          53. (((a = 1 && L = 1) && c = 1) && d = y || [a, L, c, d] in Shift(Unshift(t, 1), 1)) || [a, L, c, d] in Shift(Unshift(t, 2), 2) by or_intro_r(52)
+          54. length([a, L, c, d]) = 4 by arith
+          55. length([a, L, c, d]) = 4 &&
+                ((((a = 1 && L = 1) && c = 1) && d = y) || [a, L, c, d] in Shift(Unshift(t, 1), 1) || [a, L, c, d] in Shift(Unshift(t, 2), 2)) by and_intro(54, 53)
+          56. [a, L, c, d] in Seq Int by z_in
+          57. [a, L, c, d] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by comprehend_in(56, 55)
+          end
+        end
+      end
+
+# A member of `t` is a member of the node set: at the root record by the root's own fields, and above
+# it by the block its level picks.
+lemma Node_law_in(t, y, u):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 1, y)
+  given 3: u in t
+  prove: u in Tree_node(Unshift(t, 1), y, Unshift(t, 2))
+  proof:
+    4. length(u) = 4 by Ok_length(t = t, u = u, 1, 3)
+    5. u in Seq Int by z_in
+    6. u = [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] by Spine_read(xs = u, 4)
+    7. [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] in t by eq_subst(6, 3)
+    8. Label(t, nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)) by hypothesis(7)
+    9. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), lv = nth(u, 1), g = nth(u, 2), y = nth(u, 3), 8)
+    10. (nth(u, 0) < 1 || 1 < nth(u, 0)) || nth(u, 0) = 1 by Lt_trichotomy(a = nth(u, 0), b = 1)
+    11. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by or_elim(10)
+      12. nth(u, 0) < 1 || 1 < nth(u, 0) by suppose(10)
+      13. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by or_elim(12)
+        14. nth(u, 0) < 1 by suppose(12)
+        15. !(nth(u, 0) < 1) by Level_address(t = t, q = nth(u, 0), 1, 9)
+        16. false by not_elim(14, 15)
+        17. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by ex_falso(16)
+        end
+        18. 1 < nth(u, 0) by suppose(12)
+        19. [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by Block_case(t = t, y = y, a = nth(u, 0), L = nth(u, 1), c = nth(u, 2), d = nth(u, 3), 1, 8, 18)
+        20. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by eq_subst(6, 19)
+      end
+      end
+      21. nth(u, 0) = 1 by suppose(10)
+      22. [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by Root_record(t = t, y = y, a = nth(u, 0), L = nth(u, 1), c = nth(u, 2), d = nth(u, 3), 1, 2, 8, 21)
+      23. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by eq_subst(6, 22)
+    end
+
+# A member of the node set is a member of `t`: the root record is the node's own, and a block's
+# record is its child's shifted, read back by `Unshift_out`.
+lemma Node_law_out(t, y, u):
+  given 1: Label(t, 1, 1, 1, y)
+  given 2: u in Tree_node(Unshift(t, 1), y, Unshift(t, 2))
+  prove: u in t
+  proof:
+    3. u in Seq Int && (length(u) = 4 && ((nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = y) ||
+         u in Shift(Unshift(t, 1), 1) || u in Shift(Unshift(t, 2), 2))) by comprehend_out(2)
+    4. length(u) = 4 && ((nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = y) ||
+         u in Shift(Unshift(t, 1), 1) || u in Shift(Unshift(t, 2), 2)) by and_elim_r(3)
+    5. u in Seq Int by and_elim_l(3)
+    6. length(u) = 4 by and_elim_l(4)
+    7. (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = y) ||
+         u in Shift(Unshift(t, 1), 1) || u in Shift(Unshift(t, 2), 2) by and_elim_r(4)
+    8. u in t by or_elim(7)
+      9. (nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = y) ||
+           u in Shift(Unshift(t, 1), 1) by suppose(7)
+      10. u in t by or_elim(9)
+        11. nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 && nth(u, 3) = y by suppose(9)
+        12. nth(u, 0) = 1 && nth(u, 1) = 1 && nth(u, 2) = 1 by and_elim_l(11)
+        13. nth(u, 0) = 1 && nth(u, 1) = 1 by and_elim_l(12)
+        14. nth(u, 0) = 1 by and_elim_l(13)
+        15. nth(u, 1) = 1 by and_elim_r(13)
+        16. nth(u, 2) = 1 by and_elim_r(12)
+        17. nth(u, 3) = y by and_elim_r(11)
+        18. u = [nth(u, 0), nth(u, 1), nth(u, 2), nth(u, 3)] by Spine_read(xs = u, 6)
+        19. u = [1, nth(u, 1), nth(u, 2), nth(u, 3)] by eq_subst(14, 18)
+        20. u = [1, 1, nth(u, 2), nth(u, 3)] by eq_subst(15, 19)
+        21. u = [1, 1, 1, nth(u, 3)] by eq_subst(16, 20)
+        22. u = [1, 1, 1, y] by eq_subst(17, 21)
+        23. [1, 1, 1, y] in t by hypothesis(1)
+        24. [1, 1, 1, y] = u by Eq_symm(A = Seq Int, a = u, b = [1, 1, 1, y], 5, 22)
+        25. u in t by eq_subst(24, 23)
+        end
+        26. u in Shift(Unshift(t, 1), 1) by suppose(9)
+        27. u in t by Shift_out(t = t, k = 1, u = u, 6, 26)
+        end
+      end
+      28. u in Shift(Unshift(t, 2), 2) by suppose(7)
+      29. u in t by Shift_out(t = t, k = 2, u = u, 6, 28)
+    end
+
+# The node case: the node's code set is the root record and the two blocks, and every label of the
+# tree is one of the three.
+lemma Node_law(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 1, y)
+  prove: t = Tree_node(Unshift(t, 1), y, Unshift(t, 2))
+  proof:
+    3. all u in t: u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by all_intro
+      4. u in t by intro
+      5. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by Node_law_in(t = t, y = y, u = u, 1, 2, 4)
+    end
+    6. all u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)): u in t by all_intro
+      7. u in Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by intro
+      8. u in t by Node_law_out(t = t, y = y, u = u, 2, 7)
+    end
+    9. t = Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by set_ext(3, 6)
+
+# An unshifted block at a positive slot is itself a well-formed tree.
+lemma Unshift_tree(t, k, j, c, d):
+  given 1: Ok(t)
+  given 2: 0 < k
+  given 3: j = 1 + k
+  given 4: Label(t, j, 2, c, d)
+  prove: Unshift(t, k) in Tree
+  proof:
+    5. Label(t, 1 + k, 2, c, d) by eq_subst(3, 4)
+    6. Ok(Unshift(t, k)) by Ok_unshift(t = t, k = k, c = c, d = d, 1, 2, 5)
+    7. Unshift(t, k) in power_set(Seq Int) by Unshift_power(t = t, k = k)
+    8. Unshift(t, k) in Tree by comprehend_in(7, 6)
+
+# The node branch of `Tree_cases`: a tag-one root puts a level-two label at either kid address, and
+# each block is a tree, so the node names two well-formed children.
+lemma Node_branch(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 1, 1, 1, y)
+  prove: some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r)
+  proof:
+    3. t = Tree_node(Unshift(t, 1), y, Unshift(t, 2)) by Node_law(t = t, y = y, 1, 2)
+    4. 1 = 1 by eq_refl
+    5. Level(t, 2, 2) && Level(t, 3, 2) by Root_tag_one(t = t, g = 1, y = y, 1, 2, 4)
+    6. Level(t, 2, 2) by and_elim_l(5)
+    7. Level(t, 3, 2) by and_elim_r(5)
+    8. some c in Z: some d in Z: Label(t, 2, 2, c, d) by hypothesis(6)
+    9. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(8)
+      10. c in Z && (some d in Z: Label(t, 2, 2, c, d)) by witness(8)
+      11. some d in Z: Label(t, 2, 2, c, d) by and_elim_r(10)
+      12. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(11)
+        13. d in Z && Label(t, 2, 2, c, d) by witness(11)
+        14. Label(t, 2, 2, c, d) by and_elim_r(13)
+        15. 0 < 1 by arith
+        16. 2 = 1 + 1 by arith
+        17. Unshift(t, 1) in Tree by Unshift_tree(t = t, k = 1, j = 2, c = c, d = d, 1, 15, 16, 14)
+        18. some c2 in Z: some d2 in Z: Label(t, 3, 2, c2, d2) by hypothesis(7)
+        19. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(18)
+          20. c2 in Z && (some d2 in Z: Label(t, 3, 2, c2, d2)) by witness(18)
+          21. some d2 in Z: Label(t, 3, 2, c2, d2) by and_elim_r(20)
+          22. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(21)
+            23. d2 in Z && Label(t, 3, 2, c2, d2) by witness(21)
+            24. Label(t, 3, 2, c2, d2) by and_elim_r(23)
+            25. 0 < 2 by arith
+            26. 3 = 1 + 2 by arith
+            27. Unshift(t, 2) in Tree by Unshift_tree(t = t, k = 2, j = 3, c = c2, d = d2, 1, 25, 26, 24)
+            28. some r in Tree: t = Tree_node(Unshift(t, 1), y, r) by some_intro(27, 3) [Unshift(t, 2)]
+            29. y in Z by z_in
+            30. some x in Z: some r in Tree: t = Tree_node(Unshift(t, 1), x, r) by some_intro(29, 28) [y]
+            31. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_intro(17, 30) [Unshift(t, 1)]
+          end
+        end
+      end
+    end
+
+# `Tree_cases`: a well-formed tree is the leaf or a node of two well-formed trees. The root label's
+# tag decides: at zero the address set is the root's alone (`Root_only`), at one the node is the root
+# record beside the two blocks (`Node_branch`).
+lemma Tree_cases(t):
+  given 1: t in Tree
+  prove: t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r)
+  proof:
+    2. t in power_set(Seq Int) && Ok(t) by comprehend_out(1)
+    3. Ok(t) by and_elim_r(2)
+    4. 1 in Domain(t) && Level(t, 1, 1) by Ok_root(t = t, 3)
+    5. Level(t, 1, 1) by and_elim_r(4)
+    6. some g in Z: some y in Z: Label(t, 1, 1, g, y) by hypothesis(5)
+    7. t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(6)
+      8. g in Z && (some y in Z: Label(t, 1, 1, g, y)) by witness(6)
+      9. some y in Z: Label(t, 1, 1, g, y) by and_elim_r(8)
+      10. t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by some_elim(9)
+        11. y in Z && Label(t, 1, 1, g, y) by witness(9)
+        12. Label(t, 1, 1, g, y) by and_elim_r(11)
+        13. g = 0 || g = 1 by Tag_zero_or_one(t = t, q = 1, lv = 1, g = g, y = y, 3, 12)
+        14. t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by or_elim(13)
+          15. g = 0 by suppose(13)
+          16. Label(t, 1, 1, 0, y) by eq_subst(15, 12)
+          17. t = Tree_leaf by Leaf_law(t = t, y = y, 3, 16)
+          18. t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by or_intro_l(17)
+          end
+          19. g = 1 by suppose(13)
+          20. Label(t, 1, 1, 1, y) by eq_subst(19, 12)
+          21. some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by Node_branch(t = t, y = y, 3, 20)
+          22. t = Tree_leaf || some l in Tree: some x in Z: some r in Tree: t = Tree_node(l, x, r) by or_intro_r(21)
+          end
+        end
+      end

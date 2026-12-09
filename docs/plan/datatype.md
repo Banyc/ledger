@@ -513,3 +513,22 @@ What that does not finish, and each stop names the fact it needs:
   needs, and the covering and distinctness conjuncts are not written.
 - `Tree_cases`' leaf case needs `Domain(t) = {1}`, an `Induction` at the address bound, and
   `Tree_induction` rests on `Tree_cases`; the level is no longer what stops either.
+
+## Measured: the case split
+
+`Tree_cases` is proved, and 274 declarations in `tests/data/tree.ledger` check and certify.
+`Tree_induction` is the one law left.
+
+- `Tree_cases` splits on the root label's tag. At zero a tag-zero arity row counts zero kids, a count
+  of zero covers nothing, so no address above the root has a parent and `Induction` at the address
+  bound `u < n + 1` walks every member down to the root; its four fields are the leaf's record. At
+  one `Root_tag_one` names a level-two label at each kid address, `Unshift_tree` reads each block as a
+  tree, and the union identity `t = {[1,1,1,x]} ∪ Shift(Unshift(t,1),1) ∪ Shift(Unshift(t,2),2)`
+  holds: a label above the root has a parent whose level halves its own, so `a` against `3*lv` picks
+  exactly one block.
+- `Tree_induction` is `Induction` at `Q(n) = all t in Tree: all m in Z: Tree_rank(t, m) => m < n + 1
+  => P(t)`, the cut `Tree_rank(t, m) => m < n + 1` rather than the exact rank: `Tree_rank_c` reads a
+  node's rank as `1 + m1 + m2` and `Tree_rank_unique` reads that as its own, so each child's rank is
+  under the cut's bound. The base is vacuous, since a tree's address set holds the root, and
+  `Tree_cases` bounds the children by `Tree`, which `P(l)` and `P(r)` need: `Tree_node` is not
+  injective on arbitrary arguments.
