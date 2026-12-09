@@ -95,20 +95,33 @@
 # label's address, against the block's range. `Kids_left_card` and `Kids_right_card` then move the
 # child's enumeration entry by entry, and `Arity_at` moves the row's address.
 #
+# The reverse is the unshifted block and not the pair the code set was built from. `Tree_node` is not
+# injective on arbitrary arguments: `Tree_node({[2, 1, 0, 0]}, 0, {[0, 1, 0, 0]})` is
+# `{[1, 1, 1, 0], [2, 2, 0, 0], [3, 2, 0, 0]}`, which is `Tree_node(Tree_leaf, 0, Tree_leaf)` as well,
+# so `Ok` of a node says nothing about an arbitrary `l` that names the same set, and `Tree_inj` states
+# its children law under four `Ok` premises for that reason. The canonical children are
+# `Unshift(Tree_node(l, x, r), 1)` and the same at `2`, whose own range conjunct is the unshift's
+# comprehension. Four of `Ok`'s nine conjuncts transfer to a block with no premise beyond the source's:
+# `Ok_unshift_unique` (the third), `Ok_unshift_range` (the fourth, from the comprehension alone),
+# `Ok_unshift_payload` (the fifth) and `Ok_unshift_length` (the ninth).
+#
 # Two laws are unwritten, and each stop names the fact it needs:
 # - `Tree_cases` holds under the two rows and failed under the loose one; `tests/refusals/`
 #   `tree_tag_gap.ledger` keeps that refutation. Its leaf case needs `Domain(t) = {1}` along the parent
 #   chain, whose length is no term, so the induction is at the address bound `u < n + 1` that
-#   `Level_tiling` reads. Its node case needs `Ok(Unshift(t, 1))` and `Ok(Unshift(t, 2))` from
-#   `Ok(t)`, the converse of the nine conjuncts above: every one of them reads the children's `Ok`
-#   into the node's, and none reads it back, so the case has no fact to name the two children with.
+#   `Level_tiling` reads. Its node case needs the five remaining conjuncts of `Ok(Unshift(t, k))` from
+#   `Ok(t)`: `Ok_root` at the block (the root record gives `Level(t, 2, 2)` only once the root's tag is
+#   read, which is the arity conjunct at address one), `Ok_closure` (a block label's kid at `2p` unshifts
+#   to `p` at half the level, so the block's own levels are the powers of two `Level_tiling` gives at
+#   twice them), `Ok_levels`, `Ok_arity` (the kid set is the source's moved by the level, which is where
+#   `Card_image` reads) and `Ok_finite` (the block's address set is the source's under a shift that
+#   varies with the label's level, which is no `Card_image` and is the one fact still unwritten).
 # - `Tree_induction` stops at `Tree_cases`: `Induction` at `Q(n) = all t in Tree: Tree_rank(t, n) =>
-#   P(t)` reaches a node's children only through the case, and three facts are missing behind it. A
-#   rank's uniqueness is stated nowhere at `Seq Int`: `Card_of_unique` and `Card_eq` both read
-#   `Set (Set Int)`, so `Tree_rank(t, n)` and `Tree_rank(t, m)` give no `n = m` at `Domain(t)`. The
-#   cut `Tree_rank(t, m) => m < n + 1` is the one the step needs, since a node's children are ranked
-#   below it and `Q(n)` at the exact rank names them not at all. And the two children's memberships
-#   read through the case's `l` and `r`, which is the fact `Tree_cases` is missing.
+#   P(t)` reaches a node's children only through the case. A rank's uniqueness is `Tree_rank_unique`,
+#   which reads `Card_of_unique_at` at `Domain(t)` (`std/set/cardinality.ledger`). The cut
+#   `Tree_rank(t, m) => m < n + 1` is the one the step needs, since a node's children are ranked below
+#   it and `Q(n)` at the exact rank names them not at all. The two children's memberships read through
+#   the case's children, which is the fact `Tree_cases` is missing.
 #
 
 use crate::int::modular::Range;
@@ -6337,4 +6350,147 @@ lemma Kids_left_card(l, x, r, b, N, m):
       89. of_fn(length(xs), h, nth(xs, h) + 2*N) in Seq Int by z_in
       90. some zs in Seq Int: Card_of(Kids(Tree_node(l, x, r), b + 1*N), zs, m) by some_intro(89, 88) [of_fn(length(xs), h, nth(xs, h) + 2*N)]
       91. Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m) by hypothesis(90)
+    end
+
+# --- the reverse: the `Ok` conjuncts an unshifted block inherits from its source ---
+#
+# `Tree_node(l, x, r)` reads `Ok(l)` and `Ok(r)` into the node and never back out, so the case's
+# children are the two unshifted blocks and not an arbitrary pair of sets naming the same code set:
+# `Tree_node({[2, 1, 0, 0]}, 0, {[0, 1, 0, 0]})` is the same three records as
+# `Tree_node(Tree_leaf, 0, Tree_leaf)`, so `Ok` of the code set says nothing about that `l`. The
+# unshifted block is the canonical child and its own range conjunct is the comprehension's, which is
+# why the four laws below need no `Tree_cases` premise.
+
+# `Ok`'s fifth conjunct at one label, so a caller instantiates it with a term rather than reading the
+# conjunction's three binders by hand.
+lemma Ok_payload_at(t, q, lv, g, y):
+  given 1: Ok(t)
+  given 2: q in Domain(t)
+  given 3: Label(t, q, lv, g, y)
+  given 4: g = 0
+  prove: y = 0
+  proof:
+    5. all q in Domain(t): all lv in Z: all g in Z: all y in Z:
+         Label(t, q, lv, g, y) && g = 0 => y = 0 by Ok_payload(t = t, 1)
+    6. all lv in Z: all g in Z: all y in Z: Label(t, q, lv, g, y) && g = 0 => y = 0 by all_elim(5, 2) [q]
+    7. lv in Z by z_in
+    8. all g in Z: all y in Z: Label(t, q, lv, g, y) && g = 0 => y = 0 by all_elim(6, 7) [lv]
+    9. g in Z by z_in
+    10. all y in Z: Label(t, q, lv, g, y) && g = 0 => y = 0 by all_elim(8, 9) [g]
+    11. y in Z by z_in
+    12. Label(t, q, lv, g, y) && g = 0 => y = 0 by all_elim(10, 11) [y]
+    13. Label(t, q, lv, g, y) && g = 0 by and_intro(3, 4)
+    14. y = 0 by modus_ponens(13, 12)
+
+# `Ok`'s fourth conjunct of an unshifted block: the address sits in its own level's half, which the
+# unshift's comprehension writes and no source law restates.
+lemma Ok_unshift_range(t, k):
+  prove: all q in Domain(Unshift(t, k)): all lv in Z:
+           Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv
+  proof:
+    1. all q in Domain(Unshift(t, k)): all lv in Z:
+         Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv by all_intro
+      2. q in Domain(Unshift(t, k)) by intro
+      3. all lv in Z: Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv by all_intro
+        4. lv in Z by intro
+        5. Level(Unshift(t, k), q, lv) => lv < q + 1 && q < 2*lv by imply_intro
+          6. Level(Unshift(t, k), q, lv) by suppose
+          7. some g in Z: some y in Z: Label(Unshift(t, k), q, lv, g, y) by hypothesis(6)
+          8. lv < q + 1 && q < 2*lv by some_elim(7)
+            9. g in Z && (some y in Z: Label(Unshift(t, k), q, lv, g, y)) by witness(7)
+            10. some y in Z: Label(Unshift(t, k), q, lv, g, y) by and_elim_r(9)
+            11. lv < q + 1 && q < 2*lv by some_elim(10)
+              12. y in Z && Label(Unshift(t, k), q, lv, g, y) by witness(10)
+              13. Label(Unshift(t, k), q, lv, g, y) by and_elim_r(12)
+              14. lv < q + 1 && q < 2*lv by Unshift_range(t = t, k = k, q = q, lv = lv, g = g, y = y, 13)
+            end
+          end
+        end
+      end
+    end
+
+# `Ok`'s fifth conjunct of an unshifted block: the source states it at the shifted address and the
+# doubled level, so the tag-zero payload law is the source's own.
+lemma Ok_unshift_payload(t, k):
+  given 1: Ok(t)
+  prove: all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+           Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0
+  proof:
+    2. all q in Domain(Unshift(t, k)): all lv in Z: all g in Z: all y in Z:
+         Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0 by all_intro
+      3. q in Domain(Unshift(t, k)) by intro
+      4. all lv in Z: all g in Z: all y in Z:
+           Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0 by all_intro
+        5. lv in Z by intro
+        6. all g in Z: all y in Z:
+             Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0 by all_intro
+          7. g in Z by intro
+          8. all y in Z: Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0 by all_intro
+            9. y in Z by intro
+            10. Label(Unshift(t, k), q, lv, g, y) && g = 0 => y = 0 by imply_intro
+              11. Label(Unshift(t, k), q, lv, g, y) && g = 0 by suppose
+              12. Label(Unshift(t, k), q, lv, g, y) by and_elim_l(11)
+              13. g = 0 by and_elim_r(11)
+              14. Label(t, q + k*lv, 2*lv, g, y) by Unshift_out(t = t, k = k, q = q, lv = lv, g = g, y = y, 12)
+              15. q + k*lv in Domain(t) by Domain_in(t = t, q = q + k*lv, lv = 2*lv, g = g, y = y, 14)
+              16. y = 0 by Ok_payload_at(t = t, q = q + k*lv, lv = 2*lv, g = g, y = y, 1, 15, 14, 13)
+            end
+          end
+        end
+      end
+    end
+
+# `Ok`'s third conjunct of an unshifted block: one label per address and level is the source's
+# uniqueness at the shifted address, so no block holds two payloads at one address.
+lemma Ok_unshift_unique(t, k):
+  given 1: Ok(t)
+  prove: all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z
+  proof:
+    2. all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+      3. q in Z by intro
+      4. all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+        5. lv in Z by intro
+        6. all g in Z: all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+          7. g in Z by intro
+          8. all h in Z: all y in Z: all z in Z:
+               Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+            9. h in Z by intro
+            10. all y in Z: all z in Z:
+                  Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+              11. y in Z by intro
+              12. all z in Z:
+                    Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by all_intro
+                13. z in Z by intro
+                14. Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) => g = h && y = z by imply_intro
+                  15. Label(Unshift(t, k), q, lv, g, y) && Label(Unshift(t, k), q, lv, h, z) by suppose
+                  16. Label(Unshift(t, k), q, lv, g, y) by and_elim_l(15)
+                  17. Label(Unshift(t, k), q, lv, h, z) by and_elim_r(15)
+                  18. Label(t, q + k*lv, 2*lv, g, y) by Unshift_out(t = t, k = k, q = q, lv = lv, g = g, y = y, 16)
+                  19. Label(t, q + k*lv, 2*lv, h, z) by Unshift_out(t = t, k = k, q = q, lv = lv, g = h, y = z, 17)
+                  20. q + k*lv in Z by z_in
+                  21. 2*lv in Z by z_in
+                  22. g = h && y = z by Ok_unique(t = t, q = q + k*lv, lv = 2*lv, g = g, h = h, y = y, z = z, 1, 20, 21, 7, 9, 11, 13, 18, 19)
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+lemma Ok_unshift_length(t, k):
+  prove: all u in Unshift(t, k): length(u) = 4
+  proof:
+    1. all u in Unshift(t, k): length(u) = 4 by all_intro
+      2. u in Unshift(t, k) by intro
+      3. u in Seq Int &&
+           (length(u) = 4 &&
+            (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && nth(u, 0) = p && nth(u, 1) = r && nth(u, 2) = s && nth(u, 3) = w)) by comprehend_out(2)
+      4. length(u) = 4 &&
+           (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && nth(u, 0) = p && nth(u, 1) = r && nth(u, 2) = s && nth(u, 3) = w) by and_elim_r(3)
+      5. length(u) = 4 by and_elim_l(4)
     end

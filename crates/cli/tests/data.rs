@@ -61,7 +61,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 205 checked, 0 refused")),
+        text.contains(&format!("{file}: 210 checked, 0 refused")),
         "{text}"
     );
     // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
@@ -106,6 +106,12 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma One_card"), "{text}");
     assert!(text.contains("ok   lemma Arity_at"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_arity"), "{text}");
+    assert!(text.contains("ok   lemma Ok_payload_at"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_range"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_payload"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_unique"), "{text}");
+    assert!(text.contains("ok   lemma Ok_unshift_length"), "{text}");
+    assert!(text.contains("ok   lemma Tree_rank_unique"), "{text}");
 }
 
 /// The same tree certifies: Lean's kernel takes the code set, the leaf's membership in it, the leaf's
@@ -135,12 +141,16 @@ fn the_tree_encoding_certifies() {
         "theorem Tree_leaf_mem",
         "theorem Leaf_node_apart",
         "theorem Rank_append",
-        "theorem Length_nonneg_int",
         "theorem Domain_node",
         "theorem Tree_rank_c",
+        "theorem Tree_rank_unique",
         "theorem Unshift_left_eq",
         "theorem Unshift_right_eq",
         "theorem Ok_unshift_left",
+        "theorem Ok_unshift_range",
+        "theorem Ok_unshift_payload",
+        "theorem Ok_unshift_unique",
+        "theorem Ok_unshift_length",
         "theorem Tree_inj",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
