@@ -14,9 +14,9 @@ prover could do.
 No file under `std/` carries a `source: lean:` pin and no term there cites a
 `from: lean:` name: 0 pins, 0 `from:`.
 
-`ledger rules` lists 64, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 951 declarations with 0 refused.
-`ledger report std/main.ledger` prints `809 proved, 0 attributed`.
+`ledger rules` lists 65, `ledger primitives` lists 5, and
+`ledger check std/main.ledger` checks 1529 declarations with 0 refused.
+`ledger report std/main.ledger` ends `tree: 1316 proved, 0 attributed`.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a

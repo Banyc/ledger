@@ -1,7 +1,7 @@
 # Finite sequences
 
 This is the plan as written, before its stages ran; the tree is the record of what
-landed. The tree holds 64 rules, 5 primitives and 951 declarations. `Perm` is a `def`
+landed. The tree holds 65 rules, 5 primitives and 1529 declarations. `Perm` is a `def`
 over `Count` (`std/seq/perm.ledger`) with its laws proved, and `Perm_sign` is a `def`,
 so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. `std/` carries no
 `source: lean:` law and no `from:` name, so `Card_partition` and `Card_subsets` in
@@ -38,7 +38,7 @@ term    := ... | "nil" | "cons" term "," term
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
-One new inference rule is added: `seq_induction`, the 28th of the 64. `Seq` itself is a
+One new inference rule is added: `seq_induction`, the 28th of the 65. `Seq` itself is a
 sort family, not a rule, and the five primitives stay five.
 
 ## 2. Kernel
@@ -119,7 +119,7 @@ theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
 A lemma attributed this way carries `source: lean:<Module>.<Name>`, and `certify` emits
 `theorem Name: <statement> := by exact <Module>.Name`, so the emitted statement is
 the cited theorem's own type and no `axiom` remains. The only new inference rule is
-`seq_induction`, the twenty-eighth of the 64 in `Rule::ALL`. The sequence laws of
+`seq_induction`, the twenty-eighth of the 65 in `Rule::ALL`. The sequence laws of
 `std/`'s base are ledger proofs: `Perm_refl`, `Perm_symm`, `Perm_trans` and
 `Perm_eq` in `std/seq/perm.ledger`, and `Nth_succ` and `All_irreducible_cons` from
 the guarded `nth` rules. `Perm_cons`, `Perm_split`, `Perm_preserves` and
@@ -206,7 +206,7 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is one of the 64 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `seq_induction` is one of the 65 rules in `Rule::ALL`; it is a rule, not an axiom.
 - `std/` declares no `axiom`. `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` of `docs/analysis/lean-minimality.md` §0 are ledger
   proofs; `well_ordering` is the only axiom of the built-in primitive

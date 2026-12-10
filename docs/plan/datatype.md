@@ -109,7 +109,7 @@ For `data X(A₁…Aₙ) = c₁(…) | … | cₘ(…)` the expansion emits one 
 | `def X_ok`, `def X_rank` | well-formedness and the rank relation |
 | `def X(A…)` | the code set, a comprehension over `power_set` at the label sort |
 | `def X_c₁` … `def X_cₘ` | each constructor, total: on arbitrary arguments it returns a code set, well-formed or not |
-| `lemma X_c_in` (one per constructor) | `X_c(…) in X(A…)` from the recursive arguments' memberships |
+| `lemma X_c₁_mem` (`Tree_leaf_mem` at `data Tree(A)`) | `X_c₁ in X(A…)`: the nullary constructor's membership, proved at the code set's conjuncts; a fielded constructor's membership is one of the proof script's 257 auxiliaries, not a generated citation |
 | `lemma X_inj` | per constructor, `X_c(a…) = X_c(b…) => a… = b…` on the payloads |
 | `lemma X_disjoint` | `!(X_cᵢ(…) = X_cⱼ(…))` for `i ≠ j` |
 | `lemma X_rank_c` | `X_rank(X_c(…), n)` from the recursive arguments' ranks and the sum |
@@ -121,7 +121,7 @@ for a recursive argument and `Payload(i)` for parameter `i` — plus an optional
 writes the surface line back.
 
 `Shape` states every row; the proofs are one script, `crates/kernel/src/data_script.ledger`. A
-row's proof is not a citation: `X_c_in` alone reads the code set's nine conjuncts at a constructed
+row's proof is not a citation: `X_c₁_mem` alone reads the code set's nine conjuncts at a constructed
 set, which is the 257 auxiliary declarations `tests/data/tree.ledger` writes between the encoding
 and the six laws. The script is that text, renamed to the declaration's own names, so the expansion
 of `Tree` is 276 declarations and not 19 (`Measured: the splice and the proofs`).
@@ -580,9 +580,9 @@ expansion of `Tree` is 276 declarations: 13 + 257 + 6.
 - The acceptance file checks and certifies: `the_generated_tree_checks` is 276 checked, 0 refused,
   and `the_generated_tree_certifies` passes under the pin in 329 s. The emitted module is 252
   theorems and no axiom.
-- §2's row "`X_c_in` … from the recursive arguments' memberships" is false: no citation gathers
-  `Ok`'s nine conjuncts at a constructed set, so the hand file's 263 auxiliaries are the proof and
-  the script carries them.
+- No citation gathers `Ok`'s nine conjuncts at a constructed set: the hand file's 263 auxiliaries
+  are the proof of a fielded constructor's membership and the script carries them, so the generated
+  lemma is the nullary constructor's alone (§2).
 
 Two acceptance lines are now measurements of the built thing:
 

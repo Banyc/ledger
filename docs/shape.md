@@ -560,6 +560,16 @@ refused — `Uses: Tree_leaf comes before its declaration: `data Tree(A) = …` 
 line` — because the block is what the order sorts and a source line is read as the file is written;
 a line below the declaration is the ordinary forward use and checks (`Measured: the forward use`).
 
+`check --audit` prints one line per generated lemma and none for a def: the primitives the lemma
+stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises it
+declares. The block's 252 lemmas print 252 lines and the library's `Tree_rooted` a 253rd, every one
+of them `backend: check`. The six laws are among them, and all six name `arith`, five name `ring`,
+and `Tree_rank_c` and `Tree_induction` name `nlinarith` with them:
+
+```text
+std/data/tree.ledger: audit lemma Tree_cases: arith, ring, backend: check, sorts: t: Set<Seq<Int>>, given: t in Tree
+```
+
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
 a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
 is the one whose shape reading was wider than its sort: replacing a term also rewrote its bound
@@ -615,7 +625,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 64.
+declaration kind and not a rule, so the rule count stays 65.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
