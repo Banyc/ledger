@@ -611,25 +611,29 @@ spells, so `Bin_tip_pow` and `Bin_fork_leaf_apart` are the script's `Tree_leaf_p
 `the_generated_bin_checks` runs it in the fast suite; `the_generated_bin_certifies` emits its 252
 theorems under those names.
 
-The two shapes the guard refuses, as measured:
+The three shapes the guard refuses, as measured:
 
-- `data Chain(A) = stop | step(Chain(A))`: `step has 1 recursive field and no payload: …`. A recursive
-  field carries the declaration's own parameters: `data Nat = zero | succ(Nat)` now parses and is
-  refused by this same line. What refuses the payload-free unary datatype is the record's third slot
-  written as a constant, and the unary script binds it.
+- `data D(A) = base | step(D(B))`: `step's field writes D(B) and the declaration's recursion is
+  D(A): …`, the decrease's refusal (`Measured: the decrease`), because a recursive field carries the
+  declaration's own arguments. A bare name is a field at no arguments, so `data Nat = zero |
+  succ(Nat)` parses and is the payload-free shape (`Measured: the payload-free shape`), and
+  `data Chain(A) = stop | step(Chain(A))` is refused by this same line: it writes no arguments where
+  the declaration's recursion is `Chain(A)`.
 - `data Tern(A) = tip | fork(Tern(A), A, Tern(A), Tern(A))`: `fork has 3 recursive fields: …`, and
   there the arithmetic is the whole reason: the binary `Kids(t, q)` holds `2*q` and `2*q + 1` and the
-  unary one holds `q + 1`, so a third recursive field has no address.
+  successor shapes hold `q + 1`, so a third recursive field has no address.
 
 A unary recursion is not refused: it is the second shape, and `Measured: the successor address` is
-its encoding. What the two shapes share is the nullary constructor at tag zero; what separates them is
-what the record spends on the address's level — four fields and a `Level` conjunct, or three fields and
-none, since a spine's level is its address.
+its encoding. What the three shapes share is the nullary constructor at tag zero; what separates them
+is what the record spends on the address's level and on the payload — four fields with a `Level`
+conjunct, three fields with no level, or two fields with neither, since a spine's level is its
+address and a declaration of no parameters has no payload to carry.
 
 A third measurement of the same boundary: the payload's position is the declaration's, so
 `data Pair(A) = tip | dup(A, Pair(A), Pair(A))` is refused with `2 constructors and fields are not one
-of the two shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a
-recursive field, the payload and a recursive field, or with the payload last`. The scripts read `l`
+of the three shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a
+recursive field, the payload and a recursive field, or with the payload last, or with the recursive
+field alone when the datatype takes no parameter`. The scripts read `l`
 before `x`, which is `cons(List(A), A)`'s order.
 
 ## Measured: the library
@@ -648,13 +652,11 @@ the six sections of `docs/shape.md` and this record.
   compares them declaration for declaration. The proofs differ in nothing either —
   `the_proof_script_states_what_the_hand_written_file_states` compares all 276 statements — so the
   generated file and the hand file are one block under two spellings.
-- The supported shapes are exactly two: `[Recur, Payload(0), Recur]` with one nullary constructor at
-  tag 0, and `[Recur, Payload(0)]` under the successor address, both with the nullary constructor
-  first. The boundaries are the ones `Measured: the shape boundary` names: a unary recursion with no
-  payload needs a third script, and a ternary one has `Kids`' two addresses and no slot for a third.
-  `std/data/nat.ledger` is not shipped for that reason: `zero | succ(Nat)` is one recursive field and
-  no payload, so the unary record's third slot is a constant and the payload's readbacks change
-  statement, and no library file needs a `Nat` — `Nonneg` is a set.
+- The supported shapes are exactly three: `[Recur, Payload(0), Recur]` with one nullary constructor
+  at tag 0, `[Recur, Payload(0)]` under the successor address, and `[Recur]` on a declaration of no
+  parameters, all with the nullary constructor first. The boundaries are the ones `Measured: the
+  shape boundary` names: a ternary recursion has `Kids`' two addresses and no slot for a third.
+  `std/data/nat.ledger` is the third shape and ships (`Measured: the payload-free shape`).
 - Two statements of §1 and §2 are measured false and this record keeps the measurement: `def Tree`
   takes no parameter (`Tree(A)`'s `A` is syntax the shape guard reads, and the code set is written at
   `Z`, so `Tree(Z)` is the one payload sort a declaration reaches), and the internals carry fixed
@@ -842,8 +844,10 @@ first as the second, and D_rank_c's step would count a child the field does not 
 does not decrease and D_induction has no measure to run on
 ```
 
-The wrong reason is not what fires: the refusal is asked before the record's width, so the same file
-with its payload-free field reports the decrease and not `step has 1 recursive field and no payload`.
+The wrong reason is not what fires: the refusal is asked before the record's width, so a
+payload-free field on a parametered declaration reports the decrease — `data Chain(A) = stop |
+step(Chain(A))` is that file — and the payload-free shape is the parameterless one
+(`Measured: the payload-free shape`).
 
 Why it is the shape layer's refusal and not the induction's failure, which is the one residual the
 acceptance line carries: a code set writes no parameter (`Measured: the library` — `Tree(A)`'s `A` is
@@ -857,3 +861,48 @@ the wrong child. A parameter that reached the record would make the induction th
 
 `arith` and `ring` are untouched: no term, no rule and no primitive moved, and the refusal is a
 `Result` the expansion returns before it parses a declaration.
+
+## Measured: the payload-free shape
+
+`data Nat = zero | succ(Nat)` ships. It is the third shape, and the surface half of what refused it is
+main's (`Measured: the decrease`): `Field::Recur` carries the arguments the field writes, a bare name
+is `Recur([])`, and `ast::decl::Data::constructor_text` writes that back as the bare name. What this
+record adds is the record itself and the shape, not the declaration.
+
+- **The record.** A nat's members are two-field records `[address, tag]`: the three-field unary record
+  minus the payload slot, with the same successor address (root at 0, the one kid at `q + 1`) and no
+  level field. `Label(t, q, g) = [q, g] in t`, `Shift(t)` and `Unshift(t)` carry an address and a tag,
+  `Ok_length` reads `length(u) = 2`, and `Ok` carries **seven** conjuncts: `Ok_payload` has no
+  statement, because there is no payload to zero. `Arity` keeps its three-slot row, which is a set of
+  its own and not a label.
+- **The shape.** `Shape::of` reads `[Recur([])]` as `Variant::Nullary` when the declaration takes no
+  parameter, which is the only form the decrease guard leaves: `data Chain(A) = stop | step(Chain(A))`
+  writes no arguments where the declaration's recursion is `Chain(A)`, so `Measured: the decrease`'s
+  refusal is asked first and names it. The payload-free shape is therefore the parameterless one, and
+  the guard's order is why it needs no refusal of its own.
+
+`tests/data/nat.ledger` is the encoding written by hand: 132 declarations — the nineteen definitions,
+the script's three auxiliaries and 110 proved lemmas — `check`ed at 0 refused, with every law of §2's
+table proved. `std/data/nat.ledger` is 133 checked, the expansion's 132 and `Nat_rooted`, proved by the
+generated `Nat_induction` at `some g in Z: Label(t, 0, g)`; `crates/cli/tests/tree.rs` pins the count
+and the lemma.
+
+What the statement set costs, which is the work and not a rename of the unary script:
+
+- `X_inj` is `Nat_inj(l, l2)` and concludes **one** equality, `l = l2`: the unary `List_inj(l, x, l2,
+  x2)` concludes `l = l2 && x = x2`, and the payload's half is a readback off the root record's third
+  slot, which no longer exists. The two `Ok` premises stay.
+- `X_cases` binds one child and no payload: `t = Nat_zero || some l in Nat: t = Nat_succ(l)`.
+- `X_induction`'s step takes one premise, `all l in Nat: P(l) => P(Nat_succ(l))`, and the branch that
+  reads a payload off the root has no statement.
+- `Zero_law` (the zero branch of `X_cases`) ends at `t = Nat_zero` without the `Ok_payload_at` step the
+  unary `Nil_law` needed to zero the root's payload; `Succ_law_in`'s root branch reads `nth(u, 1) = 1`
+  from `Ok_unique_at` and nothing else.
+- The remaining declarations are the unary script's, one label argument narrower.
+
+The generator's third variant is `Variant::Nullary`, read by the same `Shape::of` from the field list
+`[Recur([])]` — no name is spelled anywhere — with its own script,
+`crates/kernel/src/data_script_nullary.ledger`, and its own `nullary_encoding_text`. The deviation from
+`X_`-prefixing §2 records is the same one the other two shapes take: the internals keep fixed names.
+`tests/data/generated_nat.ledger` is `data Count = stop | step(Count)` and reports 132 checked under
+names the generator does not spell; `the_generated_nat_certifies` emits its 110 theorems under them.
