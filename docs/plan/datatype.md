@@ -743,35 +743,43 @@ A linear address is what makes both re-rootings a `Card_image`:
   `Im(t, k)`, `Block_level` and the `Pow` tiling have no unary statement, and the range conjunct
   alone gives `0 < p` at a shifted address.
 
-`tests/data/list.ledger` is that encoding written by hand: 80 declarations, `check`ed with 0 refused
+`tests/data/list.ledger` is that encoding written by hand: 138 declarations, `check`ed with 0 refused
 and pinned by `crates/cli/tests/list.rs`. Proved there, in the order the expansion reads them:
 
 | proved | statement |
 | --- | --- |
 | the definitions | `Label`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`, `Arity_of`, the eight `Ok_*` conjuncts, `Ok`, `List`, `List_nil`, `List_cons`, `List_rank` |
-| readback | a label of a nil, a label of a shifted tree at `q + 1`, a label of an unshifted tree at `q`, the arity rows, `Shift_range` |
+| readback | a label of a nil, a label of a shifted tree at `q + 1`, a label of an unshifted tree at `q`, the arity rows, `Shift_range`, `Spine_read3` |
 | the nil | all eight `Ok` conjuncts, `List_nil in List`, `List_nil_rank` |
 | the cons's address set | `Domain_cons` (`{1} | (Domain(l) + 1)`), `Domain_cons_in`, `Domain_cons_one`, `Domain_cons_shift`, `Domain_cons_card` (`Card(Domain(cons), 1 + m)`) |
 | the cons's kid sets | `Kids_cons_root`, `Kids_cons_step`, `Kids_cons_card_one`, `Kids_cons_card_step` |
 | the cons's `Ok` | `Ok_root_cons`, `Ok_range_cons`, `Ok_closure_cons`, `Ok_unique_cons`, `Ok_payload_cons`, `Ok_arity_cons`, `Ok_finite_cons`, `Ok_length_cons`, `Ok_cons`, `List_cons_mem` |
-| the counts | `Card_single`, `Card_one`, `Card_empty_e`, `Card_nonneg`, `Card_image_shift`, `Rank_append` |
+| the counts | `Card_single`, `Card_one`, `Card_empty_e`, `Card_nonneg`, `Card_image_shift`, `Rank_append`, `Card_member`, `Card_zero_empty` |
+| the child's `Ok` | `Ok_unshift`: the root, range, closure, uniqueness, payload, arity and length conjuncts at `Unshift(t)`, and the eighth from `Unshift_seq`'s filtered enumeration |
+| the five laws | `List_rank_c`, `List_cases`, `List_inj`, `List_disjoint`, `List_induction` |
 
-So both constructors are code sets and both constructors' parameter laws — the membership, the
-address set, the kid set, the count and the payer's coherence — are proved. What the file does not
-carry yet, with the statement each needs:
+So both constructors are code sets and every law of the expansion's table is proved. The shapes they
+measured:
 
-- `List_rank_c`: `List_rank(List_cons(l, x), 1 + m)` from `Ok(l)` and `List_rank(l, m)`, which
-  `Domain_cons_card` already states at the count.
-- `List_cases`: `t in List => t = List_nil || some l in List: some x in Z: t = List_cons(l, x)`. Its
-  cons branch needs `Ok(Unshift(t))` — eight conjuncts, each the shift image of one of `t`'s — and
-  the union identity `t = {[0, 1, x]} | Shift(Unshift(t))`; its nil branch reads a tag-zero arity row
-  as `Domain(t) = {}` by an `Induction` on the address.
-- `List_inj`: `List_cons(l, x) = List_cons(l', x')` gives `l = l' && x = x'` under four `Ok`
-  premises, by reading the payload off the root record and the children off `Unshift`'s labels.
-- `List_disjoint`: `!(List_nil = List_cons(l, x))`, which is one address and one tag.
-- `List_induction`: `Induction` at `Q(n) = all t in List: all m in Z: List_rank(t, m) => m < n + 1
-  => P(t)`, whose step is `List_cases` and `List_rank_c`.
+- `List_rank_c` is `Domain_cons_card` read at `List_rank`, with no auxiliary lemma.
+- `List_cases` splits on the root's arity row. Its nil branch is `Induction` at `all u in Domain(t): u
+  < n => false` over the address, not the bound `u < n + 1`: the gap between `n` and `n + 1` needs an
+  integrality `arith` does not decide. Its cons branch needs `Ok(Unshift(t))` and the identity `t =
+  List_cons(Unshift(t), y)`.
+- `List_inj` needs two `Ok` premises, not four: the unary record has no level, so one readback per
+  side suffices (`Unshift(List_cons(l, x)) = l`, `Cons_unshift`).
+- `List_disjoint` is the cons's root record read as a nil record: one address and one tag.
+- `List_induction` runs at `Q(n) = all t in {t in power_set(Seq Int): Ok(t)}: List_rank(t, n) => P(t)`,
+  not at the `m < n + 1` cut: `Ok_finite` gives every list a rank and `List_rank_unique` pins it, so
+  the step reads the child's rank off `List_rank_c` and the base splits a rank-zero list by
+  `List_cases`. The predicate hole counts a def's name as a free name, so the code set must be
+  spelled as the comprehension it is.
+- The eighth conjunct at `Unshift(t)` is the one that is not a translation: the address 1 leaves the
+  domain, so the source enumeration is kept to the addresses above it (`Above_keep`) before the entry
+  moves by `-1`.
+- `arith` and `ring` read an integer and refuse a term with a sequence under it, so the offsets on
+  `nth` entries are stated at the term: `Succ_pred`, `Pred_succ`, `Succ_pos`, `Pred_cancel`.
 
-The generator's second shape therefore starts from a proved base: the encoding, the constructor
-statements and the counts are the hand file above, and the three laws it has not reached are the ones
-this table names.
+The generator's second shape starts from a proved base: every declaration of the expansion's table is
+in the hand file, and the auxiliary declarations the generated proofs read are the ones the table
+above names.

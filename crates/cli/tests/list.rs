@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use harness::{copy_tree, library, run, tree};
 
-/// The fixture: the definitions, the label and address laws, and both constructors' `Ok` conjuncts.
+/// The fixture: the definitions, the label and address laws, both constructors' `Ok` conjuncts, and
+/// the five laws of the expansion's table.
 fn fixture() -> String {
     tree("data/list.ledger")
 }
@@ -44,7 +45,7 @@ fn the_list_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 80 checked, 0 refused")),
+        text.contains(&format!("{file}: 138 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -65,6 +66,12 @@ fn the_list_encoding_checks() {
         "ok   lemma Ok_finite_cons",
         "ok   lemma Ok_cons",
         "ok   lemma List_cons_mem",
+        "ok   lemma Ok_unshift",
+        "ok   lemma List_rank_c",
+        "ok   lemma List_cases",
+        "ok   lemma List_inj",
+        "ok   lemma List_disjoint",
+        "ok   lemma List_induction",
     ] {
         assert!(text.contains(line), "`{line}` is not reported: {text}");
     }
