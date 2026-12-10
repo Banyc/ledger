@@ -73,12 +73,16 @@ number`, and no primitive reads it.
 `data` is a declaration and not a sort (§5). Its name is an ordinary `def` whose body is a set, so
 `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes `def Tree = {t in power_set(Seq Int): Ok(t)}`
 — one set constant, no parameter, of sort `Set (Set (Seq Int))` — and every other name it writes is a
-`def` or a lemma of §2.2 and §2.3. A tree's members are four-field records of `Int`, so the code set
-is written at `Z` and `Tree(Z)` is the one payload sort a declaration reaches, whatever its parameter
+`def` or a lemma of §2.2 and §2.3. A tree's members are four-field records of `Int`: `[address,
+level, tag, payload]`, the root at address 1 and level 1, the kids at `2*q` and `2*q + 1`. A list's
+are three: `[address, tag, payload]`, the root at address 0 and the one kid at `q + 1`. The record is
+what separates the two shapes, and a spine's level is its address, so the unary record spends no field
+on one, `Shift` moves an address by the constant `+1` and `Unshift` by `-1`. In either shape the code
+set is written at `Z` and `X(Z)` is the one payload sort a declaration reaches, whatever its parameter
 is called: `A` is syntax the shape guard reads (one parameter, the one a constructor's payload field
-names, and a second is refused), and the payload a tree carries is an `Int`. No `Sort` variant, no
-`SortName` variant and no arm in `well_sorted` was added for it: every name it writes is read by the
-rows §2.2 and §2.3 already have.
+names, and a second is refused), and the payload a record carries is an `Int`. No `Sort` variant, no
+`SortName` variant and no arm in `well_sorted` was added for the second shape either: every name it
+writes is read by the rows §2.2 and §2.3 already have.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
@@ -321,14 +325,16 @@ A bare name in statement position is the nullary application of a definition, wh
 names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
 `data X(A) = c₁ | c₂(…) | …` writes no term and no formula of its own: every name it contributes is
-a `def` of the rows above or a lemma of §2.3 — 24 `def`s and 252 proved lemmas. Thirteen of the
-`def`s are the encoding's, `Label`, `Level`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`,
-`Arity_of`, `Ok`, the code set `X`, one `X_c` per constructor and the rank relation `X_rank`; the
-other eleven are the proof script's, and its 246 auxiliaries with the six laws are the rest. The
-internals carry fixed names and not `X_`-prefixed ones, so their names are the file's: a file that
-already spells `Ok` is refused rather than shadowed, and a second `data` in one file meets the first
-block's `Label` (§8). `X` is a set constant here rather than a former applied to a sort, which is why
-§2.1 reads `Tree(Z)` and not `Tree(A)`.
+a `def` of the rows above or a lemma of §2.3 — the binary shape's 24 `def`s and 252 proved lemmas,
+the unary shape's 23 and 115. The encoding's are `Label`, `Level`, `Domain`, `Kids`, `Shift`,
+`Unshift`, `Arity`, `Arity_of`, `Ok`, the code set `X`, one `X_c` per constructor and the rank
+relation `X_rank`; the unary shape writes the eight `Ok` conjuncts out as `Ok_root` through
+`Ok_length` and has no `Level`, so its encoding is eight definitions longer and one shorter. The rest are the proof
+script's, and its auxiliaries with the six laws are the remainder. The internals carry fixed names and
+not `X_`-prefixed ones, so their names are the file's: a file that already spells `Ok` is refused
+rather than shadowed, and a second `data` in one file meets the first block's `Label` (§8). `X` is a
+set constant here rather than a former applied to a sort, which is why §2.1 reads `Tree(Z)` and not
+`Tree(A)`.
 
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
@@ -538,7 +544,9 @@ block before it orders anything, so `Order.declarations` is the replay's list an
 above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank, and
 the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file does
 — `tests/data/tree.ledger` is the same 276 declarations written by hand, and the expansion reproduces
-it definition for definition. A refused expansion keeps the declaration in the block with its reason,
+it definition for definition. The unary shape works the same way one record narrower:
+`tests/data/list.ledger` is its 138 declarations, all six laws proved, `check`ed at 0 refused, and the
+expansion reproduces that block too. A refused expansion keeps the declaration in the block with its reason,
 so a report reads `FAIL data   X: …` and a use of one of its generated names reads
 `depends on X, which was refused`; a use of the datatype above its declaration is legal, because the
 order is dependency-based and the block sits where the declaration was.
@@ -908,12 +916,18 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 `std/algebra`, `std/mathlib` and `std/data`; one test checks the root and every file
 (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
 `std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
-declared in any file (see §2.5). `std/data/mod.ledger` reaches `std/data/tree.ledger`, which is one
-`data` line and the hand file's forty `use` lines: 277 declarations — the expansion's 276 and
-`Tree_rooted`, the one law the library reads off the datatype, proved by the generated
-`Tree_induction` at `1 in Domain(t)`. `std/data/nat.ledger` is not shipped: `zero | succ(Nat(A))` is
-one recursive field, which the shape's guard refuses (§8, `docs/plan/datatype.md`), and no library
-file needs a `Nat` — `Nonneg` is a set, not a datatype. The spine, `std/order/mod.ledger` and
+declared in any file (see §2.5). `std/data/mod.ledger` reaches `std/data/tree.ledger` and
+`std/data/list.ledger`, each one `data` line and the hand file's `use` lines. `tree.ledger` is 277
+declarations — the expansion's 276 and `Tree_rooted`, the one law the library reads off that datatype,
+proved by the generated `Tree_induction` at `1 in Domain(t)`; `list.ledger` is 139 — the expansion's
+138 and `List_rooted`, proved by the generated `List_induction` at
+`some g in Z: some y in Z: Label(t, 0, g, y)`. `std/data/list.ledger` declares
+`data List(A) = empty | cell(List(A), A)`: `nil` and `cons` are the sequence literal and constructor,
+so the surface spells this list's two constructors otherwise. `std/data/nat.ledger` is not shipped:
+`zero | succ(Nat)` is one recursive field and no payload, so the third slot of the unary record would
+be written as a constant and every readback that binds a payload would change statement — a third
+proof script, not a third shape (§8, `docs/plan/datatype.md`, `Measured: the successor address`) — and
+no library file needs a `Nat`: `Nonneg` is a set, not a datatype. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:
 
 | item | kind | derived from |
@@ -1266,10 +1280,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `data` declaration with no constructor | `a datatype has a constructor` |
 | a constructor field that is neither the datatype at the declaration's parameters nor one of them | `a declaration was expected` |
 | a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
-| a constructor with one recursive field | `<c> has 1 recursive field: the six laws the expansion emits read two recursive arguments, in `rank_c`'s `1 + m1 + m2`, `cases`' two binders, `induction`'s two premises and the arity relation's two-kid row, and a one-field shape pins the kid slot and drops the record's level as well, which is a second script and not a second shape (docs/plan/datatype.md, `Measured: the unary shape`)` |
-| a constructor with three recursive fields or more | `<c> has 3 recursive fields: the address arithmetic is the binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two recursive fields fit` |
-| two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation reads one tag as the two-kid row` |
-| a shape other than a nullary constructor first and `[Recur, Payload(0), Recur]` after it | `2 constructors and fields are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field` |
+| a constructor with one recursive field and no payload | `<c> has 1 recursive field and no payload: the unary record's third slot is then written as the constant zero, and the unary script binds it — the root record's readback, the label readback, `Ok_payload` and `X_inj`'s conclusion all name a payload off `nth(u, 2)` — so a payload-free unary datatype needs a third script, not this shape (docs/plan/datatype.md, `Measured: the successor address`)` |
+| a constructor with three recursive fields or more | `<c> has 3 recursive fields: the binary address arithmetic is a root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the unary one is a root at address 0 with one kid at q + 1, so at most two recursive fields fit` |
+| two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation writes one fielded row` |
+| a shape other than a nullary constructor at tag zero and `[Recur, Payload(0), Recur]` or `[Recur, Payload(0)]` after it | `2 constructors and fields are not one of the two shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field, or with the payload last` |
 | a generated name the file already spells | `the expansion writes Ok, which the file already spells` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in

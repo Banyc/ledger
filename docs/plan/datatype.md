@@ -611,29 +611,25 @@ theorems under those names.
 
 The two shapes the guard refuses, as measured:
 
-- `data Nat(A) = zero | succ(Nat(A))`: "succ has 1 recursive field: the address arithmetic is the
-  binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two
-  recursive fields fit, and the script's statements read exactly two, `l` and `r`". A recursive field
-  must carry the parameter list, because a field is the datatype's name applied to the declaration's
-  parameters and to nothing else: `data Nat = zero | succ(Nat)` parses as no declaration at all and
-  `check` reports `a declaration was expected`.
-- `data T3(A) = tip | fork(T3(A), A, T3(A), T3(A))`: `fork has 3 recursive fields: …`, the same
-  sentence, and there the arithmetic is the whole reason: `Kids(t, q)` holds `2*q` and `2*q + 1` and
-  no third address.
+- `data Chain(A) = stop | step(Chain(A))`: `step has 1 recursive field and no payload: …`. A recursive
+  field must carry the parameter list, because a field is the datatype's name applied to the
+  declaration's parameters and to nothing else: `data Nat = zero | succ(Nat)` parses as no declaration
+  at all and `check` reports `a declaration was expected`. The same line is what refuses a payload-free
+  unary datatype: the record's third slot is written as a constant, and the unary script binds it.
+- `data Tern(A) = tip | fork(Tern(A), A, Tern(A), Tern(A))`: `fork has 3 recursive fields: …`, and
+  there the arithmetic is the whole reason: the binary `Kids(t, q)` holds `2*q` and `2*q + 1` and the
+  unary one holds `q + 1`, so a third recursive field has no address.
 
-A unary constructor is not refused by the address arithmetic. Its spine fits the always-left slot —
-the root at 1, its child at 2, then 4, 8, …, each level doubled, and `q = lv` keeps both `lv < q + 1`
-and `q < 2*lv` — and a tag's arity row can count one kid, since the row is a literal per constructor
-and `Ok` ties `Kids(t, q)`'s cardinality to it. What refuses the unary recursion is the script: the
-six laws' statements are the generator's and they read two recursive arguments, `l` and `r`, in
-`X_rank_c`'s `1 + m1 + m2`, in `X_cases`' two `some` binders and in `X_induction`'s two premises, and
-`Arity` writes the fielded row's `nth(u, 2) = 2`. The supported shape is the two-field one, and
-widening it costs new statements and new proofs, not new arithmetic.
+A unary recursion is not refused: it is the second shape, and `Measured: the successor address` is
+its encoding. What the two shapes share is the nullary constructor at tag zero; what separates them is
+what the record spends on the address's level — four fields and a `Level` conjunct, or three fields and
+none, since a spine's level is its address.
 
-A third measurement of the same boundary: the payload's position is fixed as `[Recur, Payload(0),
-Recur]`, so `data Pair(A) = tip | dup(A, Pair(A), Pair(A))` is refused with `2 constructors and fields
-are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a
-recursive field, the payload and a recursive field`.
+A third measurement of the same boundary: the payload's position is the declaration's, so
+`data Pair(A) = tip | dup(A, Pair(A), Pair(A))` is refused with `2 constructors and fields are not one
+of the two shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a
+recursive field, the payload and a recursive field, or with the payload last`. The scripts read `l`
+before `x`, which is `cons(List(A), A)`'s order.
 
 ## Measured: the library
 
@@ -651,12 +647,13 @@ the six sections of `docs/shape.md` and this record.
   compares them declaration for declaration. The proofs differ in nothing either —
   `the_proof_script_states_what_the_hand_written_file_states` compares all 276 statements — so the
   generated file and the hand file are one block under two spellings.
-- The supported shape is exactly `[Recur, Payload(0), Recur]` with one nullary constructor at tag 0,
-  and the two boundaries are the ones `Measured: the shape boundary` names: a unary recursion is
-  refused by the *statements* (`X_rank_c`'s `1 + m1 + m2`, `X_cases`' two `some` binders,
-  `X_induction`'s two premises, `Arity`'s two-kid row), not by the address arithmetic, and a ternary
-  one by `Kids`' two addresses. `std/data/nat.ledger` is not shipped for that reason: `zero |
-  succ(Nat(A))` is one recursive field, and no library file needs a `Nat` — `Nonneg` is a set.
+- The supported shapes are exactly two: `[Recur, Payload(0), Recur]` with one nullary constructor at
+  tag 0, and `[Recur, Payload(0)]` under the successor address, both with the nullary constructor
+  first. The boundaries are the ones `Measured: the shape boundary` names: a unary recursion with no
+  payload needs a third script, and a ternary one has `Kids`' two addresses and no slot for a third.
+  `std/data/nat.ledger` is not shipped for that reason: `zero | succ(Nat)` is one recursive field and
+  no payload, so the unary record's third slot is a constant and the payload's readbacks change
+  statement, and no library file needs a `Nat` — `Nonneg` is a set.
 - Two statements of §1 and §2 are measured false and this record keeps the measurement: `def Tree`
   takes no parameter (`Tree(A)`'s `A` is syntax the shape guard reads, and the code set is written at
   `Z`, so `Tree(Z)` is the one payload sort a declaration reaches), and the internals carry fixed
@@ -780,6 +777,28 @@ measured:
 - `arith` and `ring` read an integer and refuse a term with a sequence under it, so the offsets on
   `nth` entries are stated at the term: `Succ_pred`, `Pred_succ`, `Succ_pos`, `Pred_cancel`.
 
-The generator's second shape starts from a proved base: every declaration of the expansion's table is
-in the hand file, and the auxiliary declarations the generated proofs read are the ones the table
-above names.
+The generator's second shape landed on that base, and it lands whole: `Shape::of` reads the field list
+and takes `Variant::Unary` for `[Recur, Payload(0)]`, `kernel::data::expand` splices the twenty
+definitions, `tests/data/list.ledger`'s 115 proofs, its three auxiliary definitions and the six laws,
+and `std/data/list.ledger` is 139 checked — the 138 and `List_rooted`, proved by the generated
+`List_induction`. No per-datatype-name branch was added: `data Chain(A) = stop | step(Chain(A), A)`
+in `tests/data/generated_list.ledger` reports 138 checked under names nothing in the generator spells.
+
+The four deviations the expansion's statements take from the sketch:
+
+- `X_inj` takes two `Ok` premises, not four: the three-field record has no level, so one readback per
+  side suffices (`Unshift(X_c(l, x)) = l`).
+- `X_cases`' nil branch is `Induction` at the cut `u < n`, not at the bound `u < n + 1`: the gap
+  between them needs an integrality no `arith` decides, and the rank is an address count.
+- `X_induction` runs at `Q(n) = all t in {t in power_set(Seq Int): Ok(t)}: X_rank(t, n) => P(t)`, not
+  at the `m < n + 1` cut: `Ok_finite` gives every value a rank and `X_rank_unique` pins it, so the step
+  reads the child's rank off `X_rank_c` and the base splits a rank-zero value by `X_cases`. The
+  predicate hole counts a def's name as a free name, so the code set is spelled as the comprehension
+  it is.
+- `Ok_finite(Unshift(t))` needs a filter, not a translation: the address 1 leaves the domain, so the
+  source enumeration is kept to the addresses above it (`Above_keep`) before the entry moves by `-1`.
+
+`X_inj`'s two premises and `X_cases`' split are the statements `tests/data/list.ledger` proves by hand
+and `the_generated_unary_lemmas_state_what_the_hand_written_ones_state` compares byte for byte, with
+the two constructor names the declaration gives; `the_generated_unary_encoding_is_the_hand_written_one`
+does the same for the twenty definitions.
