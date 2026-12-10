@@ -1,0 +1,2737 @@
+# `Nat` as a code set: a nat is a set of two-field records `[address, tag]`, both fields `Int`. The
+# datatype takes no parameter, so the record spends no field on a payload and the two fields are the
+# address and the tag.
+#
+# The root record sits at address 0 and `Domain(t)` holds the addresses strictly above it, so an
+# address's kid is its successor: `Kids(t, q)` holds `q + 1` and `Ok`'s closure reads `q = p + 1`.
+# A spine needs no level field, and the binary encoding's `Level`, `Im(t, k)` and the `Pow` tiling
+# have no statement here; the payload-free record needs no third slot, so `Ok_payload` has none
+# either and `Ok` carries seven conjuncts rather than eight.
+#
+# The address is linear rather than dyadic, and that is what makes the two re-rootings cheap: the
+# child of a successor is `Unshift(t)`, whose domain is `{p - 1: p in Domain(t)}` -- the shift image of
+# the whole domain, so `Card_image` at `c = -1` counts it -- and a successor's kid set at `q + 1` is
+# its child's kid set at `q` moved by `+1`, so `Card_image` at `c = 1` counts that.
+#
+# The kid relation has one kid per address and no second slot, so no address is stray: address 3 has
+# no integer parent, and `Nat_cases` splits on the root's tag with one branch per constructor.
+
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+
+def Label(t, q, g) = [q, g] in t
+
+# The addresses strictly above the root. A nat's root is at address 0, so no member is the root.
+def Domain(t) = {p in Z: 0 < p && some g in Z: Label(t, p, g)}
+
+# The kid slot is the successor: an address has the one kid one past it, so no second slot exists
+# and no stray address has a parent.
+def Kids(t, q) = {p in Z: p in Domain(t) && p = q + 1}
+
+def Shift(t) = {u in Seq Int: length(u) = 2 &&
+                  (some ar in Z: some tg in Z:
+                   Label(t, ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg)}
+
+# The labels above the root, one address down: a successor's child is this set.
+def Unshift(t) = {u in Seq Int: length(u) = 2 &&
+                   (some ar in Z: some tg in Z:
+                    0 < ar && Label(t, ar, tg) && nth(u, 0) = ar - 1 &&
+                    nth(u, 1) = tg)}
+
+# The arity carries the two tags the constructors write and no other: a zero's tag zero counts no kid
+# and a successor's tag one counts one. The row is a three-slot sequence of its own, so a label's two
+# fields do not constrain it.
+def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
+                           (nth(u, 1) = 1 && nth(u, 2) = 1)}
+
+def Arity_of(q, g, n) = [q, g, n] in Arity
+
+# A root record exists at address 0; every label is at 0 or above it; every address above the root
+# has a parent, one below it, in the address set or the root; one label per address; a label's kid
+# set counts as many as its tag says; the address set is finite; and every member is a two-field
+# record.
+def Ok_root(t) = some g in Z: Label(t, 0, g)
+
+def Ok_range(t) = all q in Z: all g in Z: Label(t, q, g) => 0 < q || q = 0
+
+def Ok_closure(t) = all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && q = p + 1
+
+def Ok_unique(t) = all q in Z: all g in Z: all h in Z:
+  Label(t, q, g) && Label(t, q, h) => g = h
+
+def Ok_arity(t) = all q in Z: all g in Z: Label(t, q, g) =>
+  some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+
+def Ok_finite(t) = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+
+def Ok_length(t) = all u in t: length(u) = 2
+
+def Ok(t) = Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+  Ok_arity(t) && Ok_finite(t) && Ok_length(t)
+
+def Nat = {t in power_set(Seq Int): Ok(t)}
+
+def Nat_zero = {u in Seq Int: length(u) = 2 &&
+                              (nth(u, 0) = 0 && nth(u, 1) = 0)}
+
+def Nat_succ(l) = {u in Seq Int: length(u) = 2 &&
+  ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(l))}
+
+def Nat_rank(t, n : Int) = some xs in Seq Int: Card_of(Domain(t), xs, n)
+
+# A record above the root puts its address in the address set.
+lemma Domain_in(t, q, g):
+  given 1: Label(t, q, g)
+  given 2: 0 < q
+  prove: q in Domain(t)
+  proof:
+    3. g in Z by z_in
+    4. some g in Z: Label(t, q, g) by some_intro(3, 1) [g]
+    5. 0 < q && (some g in Z: Label(t, q, g)) by and_intro(2, 4)
+    6. q in Z by z_in
+    7. q in Domain(t) by comprehend_in(6, 5)
+
+# A member of the address set is positive and carries a label.
+lemma Domain_out(t, q):
+  given 1: q in Domain(t)
+  prove: 0 < q && (some g in Z: Label(t, q, g))
+  proof:
+    2. q in Z && (0 < q && (some g in Z: Label(t, q, g))) by comprehend_out(1)
+    3. 0 < q && (some g in Z: Label(t, q, g)) by and_elim_r(2)
+
+lemma Domain_pos(t, q):
+  given 1: q in Domain(t)
+  prove: 0 < q
+  proof:
+    2. 0 < q && (some g in Z: Label(t, q, g)) by Domain_out(t = t, q = q, 1)
+    3. 0 < q by and_elim_l(2)
+
+lemma Domain_label(t, q):
+  given 1: q in Domain(t)
+  prove: some g in Z: Label(t, q, g)
+  proof:
+    2. 0 < q && (some g in Z: Label(t, q, g)) by Domain_out(t = t, q = q, 1)
+    3. some g in Z: Label(t, q, g) by and_elim_r(2)
+
+# A zero's record reads back to the two fields it is written with.
+lemma Zero_read(q, g):
+  given 1: Label(Nat_zero, q, g)
+  prove: q = 0 && g = 0
+  proof:
+    2. [q, g] in Seq Int && (length([q, g]) = 2 && (q = 0 && g = 0)) by comprehend_out(1)
+    3. length([q, g]) = 2 && (q = 0 && g = 0) by and_elim_r(2)
+    4. q = 0 && g = 0 by and_elim_r(3)
+
+# The address set of a zero is empty: its one label is the root, and the root is no address.
+lemma Zero_domain(q):
+  given 1: q in Domain(Nat_zero)
+  prove: false
+  proof:
+    2. 0 < q && (some g in Z: Label(Nat_zero, q, g)) by Domain_out(t = Nat_zero, q = q, 1)
+    3. some g in Z: Label(Nat_zero, q, g) by and_elim_r(2)
+    4. false by some_elim(3)
+      5. g in Z && Label(Nat_zero, q, g) by witness(3)
+      6. Label(Nat_zero, q, g) by and_elim_r(5)
+      7. q = 0 && g = 0 by Zero_read(q = q, g = g, 6)
+      8. q = 0 by and_elim_l(7)
+      9. 0 < q by and_elim_l(2)
+      10. false by arith(9, 8)
+      end
+
+# A label moves under a shift: the address gains one and the tag is carried.
+lemma Shift_label_in(t, q, g):
+  given 1: Label(t, q, g)
+  prove: Label(Shift(t), q + 1, g)
+  proof:
+    2. q + 1 in Z by z_in
+    3. g in Z by z_in
+    4. q in Z by z_in
+    5. q + 1 = q + 1 by eq_refl
+    6. g = g by eq_refl
+    7. Label(t, q, g) && q + 1 = q + 1 by and_intro(1, 5)
+    8. (Label(t, q, g) && q + 1 = q + 1) && g = g by and_intro(7, 6)
+    9. some tg in Z: ((Label(t, q, tg) && q + 1 = q + 1) && g = tg) by some_intro(3, 8) [g]
+    10. some ar in Z: some tg in Z: ((Label(t, ar, tg) && q + 1 = ar + 1) && g = tg) by some_intro(4, 9) [q]
+    11. length([q + 1, g]) = 2 by arith
+    12. length([q + 1, g]) = 2 &&
+          (some ar in Z: some tg in Z: ((Label(t, ar, tg) && q + 1 = ar + 1) && g = tg)) by and_intro(11, 10)
+    13. [q + 1, g] in Seq Int by z_in
+    14. [q + 1, g] in Shift(t) by comprehend_in(13, 12)
+
+# A label of a shifted tree at `q + 1` is a label of the source at `q`.
+lemma Shift_label_read(t, p, g, q):
+  given 1: Label(Shift(t), p, g)
+  given 2: p = q + 1
+  prove: Label(t, q, g)
+  proof:
+    3. [p, g] in Seq Int &&
+         (length([p, g]) = 2 &&
+          (some ar in Z: some tg in Z:
+           Label(t, ar, tg) && p = ar + 1 && g = tg)) by comprehend_out(1)
+    4. length([p, g]) = 2 &&
+         (some ar in Z: some tg in Z:
+          Label(t, ar, tg) && p = ar + 1 && g = tg) by and_elim_r(3)
+    5. some ar in Z: some tg in Z:
+         Label(t, ar, tg) && p = ar + 1 && g = tg by and_elim_r(4)
+    6. Label(t, q, g) by some_elim(5)
+      7. ar in Z && (some tg in Z:
+           Label(t, ar, tg) && p = ar + 1 && g = tg) by witness(5)
+      8. some tg in Z:
+           Label(t, ar, tg) && p = ar + 1 && g = tg by and_elim_r(7)
+      9. Label(t, q, g) by some_elim(8)
+        10. tg in Z && (Label(t, ar, tg) && p = ar + 1 && g = tg) by witness(8)
+        11. Label(t, ar, tg) && p = ar + 1 && g = tg by and_elim_r(10)
+        12. Label(t, ar, tg) && p = ar + 1 by and_elim_l(11)
+        13. g = tg by and_elim_r(11)
+        14. Label(t, ar, tg) by and_elim_l(12)
+        15. p = ar + 1 by and_elim_r(12)
+        16. q + 1 = ar + 1 by ring(2, 15)
+        17. q = ar by ring(16)
+        18. Label(t, q, tg) by eq_subst(17, 14)
+        19. Label(t, q, g) by eq_subst(13, 18)
+        end
+      end
+
+# A label above the root becomes a label of the unshifted tree one address down.
+lemma Unshift_label_in(t, ln, tg2):
+  given 1: 0 < ln
+  given 2: Label(t, ln, tg2)
+  prove: Label(Unshift(t), ln - 1, tg2)
+  proof:
+    3. ln - 1 in Z by z_in
+    4. tg2 in Z by z_in
+    5. ln in Z by z_in
+    6. ln - 1 = ln - 1 by eq_refl
+    7. tg2 = tg2 by eq_refl
+    8. 0 < ln && Label(t, ln, tg2) by and_intro(1, 2)
+    9. (0 < ln && Label(t, ln, tg2)) && ln - 1 = ln - 1 by and_intro(8, 6)
+    10. ((0 < ln && Label(t, ln, tg2)) && ln - 1 = ln - 1) && tg2 = tg2 by and_intro(9, 7)
+    11. some tg in Z: (((0 < ln && Label(t, ln, tg)) && ln - 1 = ln - 1) && tg2 = tg) by some_intro(4, 10) [tg2]
+    12. some ar in Z: some tg in Z: (((0 < ar && Label(t, ar, tg)) && ln - 1 = ar - 1) && tg2 = tg) by some_intro(5, 11) [ln]
+    13. length([ln - 1, tg2]) = 2 by arith
+    14. length([ln - 1, tg2]) = 2 &&
+          (some ar in Z: some tg in Z: (((0 < ar && Label(t, ar, tg)) && ln - 1 = ar - 1) && tg2 = tg)) by and_intro(13, 12)
+    15. [ln - 1, tg2] in Seq Int by z_in
+    16. [ln - 1, tg2] in Unshift(t) by comprehend_in(15, 14)
+
+# An unshifted label reads back to the source one address up.
+lemma Unshift_label_out(t, q, g):
+  given 1: Label(Unshift(t), q, g)
+  prove: 0 < q + 1 && Label(t, q + 1, g)
+  proof:
+    2. [q, g] in Seq Int &&
+         (length([q, g]) = 2 &&
+          (some ar in Z: some tg in Z:
+           0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg)) by comprehend_out(1)
+    3. length([q, g]) = 2 &&
+         (some ar in Z: some tg in Z:
+          0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg) by and_elim_r(2)
+    4. some ar in Z: some tg in Z:
+         0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg by and_elim_r(3)
+    5. 0 < q + 1 && Label(t, q + 1, g) by some_elim(4)
+      6. ar in Z && (some tg in Z:
+           0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg) by witness(4)
+      7. some tg in Z:
+           0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg by and_elim_r(6)
+      8. 0 < q + 1 && Label(t, q + 1, g) by some_elim(7)
+        9. tg in Z && (0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg) by witness(7)
+        10. 0 < ar && Label(t, ar, tg) && q = ar - 1 && g = tg by and_elim_r(9)
+        11. 0 < ar && Label(t, ar, tg) && q = ar - 1 by and_elim_l(10)
+        12. g = tg by and_elim_r(10)
+        13. 0 < ar && Label(t, ar, tg) by and_elim_l(11)
+        14. q = ar - 1 by and_elim_r(11)
+        15. Label(t, ar, tg) by and_elim_r(13)
+        16. q + 1 = ar by ring(14)
+        17. 0 < ar by and_elim_l(13)
+        18. 0 < q + 1 by eq_subst(16, 17)
+        19. Label(t, q + 1, tg) by eq_subst(16, 15)
+        20. Label(t, q + 1, g) by eq_subst(12, 19)
+        21. 0 < q + 1 && Label(t, q + 1, g) by and_intro(18, 20)
+        end
+      end
+
+# The arity relation's two rows.
+lemma Arity_zero(q):
+  prove: Arity_of(q, 0, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 = 0 && 0 = 0 by and_intro(1, 1)
+    3. (0 = 0 && 0 = 0) || (0 = 1 && 0 = 1) by or_intro_l(2)
+    4. [q, 0, 0] in Seq Int by z_in
+    5. [q, 0, 0] in Arity by comprehend_in(4, 3)
+
+lemma Arity_one(q):
+  prove: Arity_of(q, 1, 1)
+  proof:
+    1. 1 = 1 by eq_refl
+    2. 1 = 1 && 1 = 1 by and_intro(1, 1)
+    3. (1 = 0 && 1 = 0) || (1 = 1 && 1 = 1) by or_intro_r(2)
+    4. [q, 1, 1] in Seq Int by z_in
+    5. [q, 1, 1] in Arity by comprehend_in(4, 3)
+
+lemma Arity_tag(q, g, n):
+  given 1: Arity_of(q, g, n)
+  prove: (g = 0 && n = 0) || (g = 1 && n = 1)
+  proof:
+    2. [q, g, n] in Seq Int && ((g = 0 && n = 0) || (g = 1 && n = 1)) by comprehend_out(1)
+    3. (g = 0 && n = 0) || (g = 1 && n = 1) by and_elim_r(2)
+
+lemma Arity_zero_at(q, g):
+  given 1: g = 0
+  prove: Arity_of(q, g, 0)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. g = 0 && 0 = 0 by and_intro(1, 2)
+    4. (g = 0 && 0 = 0) || (g = 1 && 0 = 1) by or_intro_l(3)
+    5. [q, g, 0] in Seq Int by z_in
+    6. [q, g, 0] in Arity by comprehend_in(5, 4)
+
+lemma Arity_succ(q):
+  prove: Arity_of(q, 1, 1)
+  proof:
+    1. Arity_of(q, 1, 1) by Arity_one(q = q)
+
+# A one-element set counts one.
+lemma Card_single(a : Int):
+  prove: Card(Seq Int, {m in Z: m = a}, 1)
+  proof:
+    1. length([a]) = 1 by arith
+    2. all k in Range(1): nth([a], k) in {m in Z: m = a} by all_intro
+      3. k in Range(1) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 1 by and_elim_r(5)
+      8. 0 = k by arith(6, 7)
+      9. nth([a], k) = a by Nth_zero_guarded(t = a, xs = nil, k = k, 8)
+      10. nth([a], k) in Z by z_in
+      11. nth([a], k) in {m in Z: m = a} by comprehend_in(10, 9)
+      end
+    12. all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z by all_intro
+      13. z in {m in Z: m = a} by intro
+      14. z in Z && z = a by comprehend_out(13)
+      15. z = a by and_elim_r(14)
+      16. 0 = 0 by eq_refl
+      17. 0 < 0 || 0 = 0 by or_intro_r(16)
+      18. 0 < 1 by arith(16)
+      19. 0 in Range(1) by Range_in(s = 0, b = 1, 17, 18)
+      20. nth([a], 0) = z by ring(15)
+      21. some k in Range(1): nth([a], k) = z by some_intro(19, 20) [0]
+      end
+    22. all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
+      23. k in Range(1) by intro
+      24. all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
+        25. j in Range(1) by intro
+        26. nth([a], k) = nth([a], j) => k = j by imply_intro
+          27. nth([a], k) = nth([a], j) by suppose
+          28. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(23)
+          29. (0 < k || 0 = k) && k < 1 by and_elim_r(28)
+          30. 0 < k || 0 = k by and_elim_l(29)
+          31. k < 1 by and_elim_r(29)
+          32. 0 = k by arith(30, 31)
+          33. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(25)
+          34. (0 < j || 0 = j) && j < 1 by and_elim_r(33)
+          35. 0 < j || 0 = j by and_elim_l(34)
+          36. j < 1 by and_elim_r(34)
+          37. 0 = j by arith(35, 36)
+          38. k = j by ring(32, 37)
+          end
+        end
+      end
+    39. length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a}) by and_intro(1, 2)
+    40. (length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z) by and_intro(39, 12)
+    41. ((length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z)) && (all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j) by and_intro(40, 22)
+    42. [a] in Seq Int by z_in
+    43. some xs in Seq Int: Card_of({m in Z: m = a}, xs, 1) by some_intro(42, 41) [[a]]
+
+lemma Card_empty_e:
+  prove: Card(Seq Int, {x in Z: false}, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. all k in Range(0): nth(nil, k) in {x in Z: false} by all_intro
+      3. k in Range(0) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 0 by and_elim_r(5)
+      8. false by arith(6, 7)
+      9. nth(nil, k) in {x in Z: false} by ex_falso(8)
+      end
+    10. all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p by all_intro
+      11. p in {x in Z: false} by intro
+      12. p in Z && false by comprehend_out(11)
+      13. false by and_elim_r(12)
+      14. some k in Range(0): nth(nil, k) = p by ex_falso(13)
+      end
+    15. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      16. k in Range(0) by intro
+      17. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+        18. j in Range(0) by intro
+        19. nth(nil, k) = nth(nil, j) => k = j by imply_intro
+          20. nth(nil, k) = nth(nil, j) by suppose
+          21. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(16)
+          22. (0 < k || 0 = k) && k < 0 by and_elim_r(21)
+          23. 0 < k || 0 = k by and_elim_l(22)
+          24. k < 0 by and_elim_r(22)
+          25. false by arith(23, 24)
+          26. k = j by ex_falso(25)
+          end
+        end
+      end
+    27. 0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false}) by and_intro(1, 2)
+    28. (0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p) by and_intro(27, 10)
+    29. ((0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(28, 15)
+    30. nil in Seq Int by z_in
+    31. some xs in Seq Int: Card_of({x in Z: false}, xs, 0) by some_intro(30, 29) [nil]
+
+# A zero's kid set is empty: the root's kid is 1 and 1 is no address of a zero.
+lemma Zero_kids_one:
+  prove: Kids(Nat_zero, 0) = {x in Z: false}
+  proof:
+    1. all p in Kids(Nat_zero, 0): p in {x in Z: false} by all_intro
+      2. p in Kids(Nat_zero, 0) by intro
+      3. p in Z && (p in Domain(Nat_zero) && p = 0 + 1) by comprehend_out(2)
+      4. p in Z by and_elim_l(3)
+      5. p in Domain(Nat_zero) && p = 0 + 1 by and_elim_r(3)
+      6. p in Domain(Nat_zero) by and_elim_l(5)
+      7. false by Zero_domain(q = p, 6)
+      8. p in Z && false by and_intro(4, 7)
+      9. p in {x in Z: false} by comprehend_in(4, 7)
+      end
+    10. all p in {x in Z: false}: p in Kids(Nat_zero, 0) by all_intro
+      11. p in {x in Z: false} by intro
+      12. p in Z && false by comprehend_out(11)
+      13. false by and_elim_r(12)
+      14. p in Kids(Nat_zero, 0) by ex_falso(13)
+      end
+    15. Kids(Nat_zero, 0) = {x in Z: false} by set_ext(1, 10)
+
+# A zero is well formed: its seven conjuncts, each proved above.
+lemma Zero_root:
+  prove: [0, 0] in Nat_zero
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 = 0 && 0 = 0 by and_intro(1, 1)
+    3. length([0, 0]) = 2 by arith
+    4. length([0, 0]) = 2 && (0 = 0 && 0 = 0) by and_intro(3, 2)
+    5. [0, 0] in Seq Int by z_in
+    6. [0, 0] in Nat_zero by comprehend_in(5, 4)
+
+lemma Zero_root_label:
+  prove: some g in Z: Label(Nat_zero, 0, g)
+  proof:
+    1. [0, 0] in Nat_zero by Zero_root()
+    2. Label(Nat_zero, 0, 0) by hypothesis(1)
+    3. 0 in Z by z_in
+    4. some g in Z: Label(Nat_zero, 0, g) by some_intro(3, 2) [0]
+
+lemma Zero_range:
+  prove: all q in Z: all g in Z: Label(Nat_zero, q, g) => 0 < q || q = 0
+  proof:
+    1. all q in Z: all g in Z: Label(Nat_zero, q, g) => 0 < q || q = 0 by all_intro
+      2. q in Z by intro
+      3. all g in Z: Label(Nat_zero, q, g) => 0 < q || q = 0 by all_intro
+        4. g in Z by intro
+        5. Label(Nat_zero, q, g) => 0 < q || q = 0 by imply_intro
+          6. Label(Nat_zero, q, g) by suppose
+          7. q = 0 && g = 0 by Zero_read(q = q, g = g, 6)
+          8. q = 0 by and_elim_l(7)
+          9. 0 < q || q = 0 by or_intro_r(8)
+          end
+        end
+      end
+
+lemma Zero_closure:
+  prove: all q in Domain(Nat_zero): some p in Z: (p in Domain(Nat_zero) || p = 0) && q = p + 1
+  proof:
+    1. all q in Domain(Nat_zero): some p in Z: (p in Domain(Nat_zero) || p = 0) && q = p + 1 by all_intro
+      2. q in Domain(Nat_zero) by intro
+      3. false by Zero_domain(q = q, 2)
+      4. some p in Z: (p in Domain(Nat_zero) || p = 0) && q = p + 1 by ex_falso(3)
+      end
+
+lemma Zero_unique_label:
+  prove: all q in Z: all g in Z: all h in Z:
+    Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h
+  proof:
+    1. all q in Z: all g in Z: all h in Z:
+         Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h by all_intro
+      2. q in Z by intro
+      3. all g in Z: all h in Z:
+           Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h by all_intro
+        4. g in Z by intro
+        5. all h in Z:
+             Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h by all_intro
+          6. h in Z by intro
+          7. Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h by imply_intro
+            8. Label(Nat_zero, q, g) && Label(Nat_zero, q, h) by suppose
+            9. Label(Nat_zero, q, g) by and_elim_l(8)
+            10. Label(Nat_zero, q, h) by and_elim_r(8)
+            11. q = 0 && g = 0 by Zero_read(q = q, g = g, 9)
+            12. g = 0 by and_elim_r(11)
+            13. q = 0 && h = 0 by Zero_read(q = q, g = h, 10)
+            14. h = 0 by and_elim_r(13)
+            15. g = h by ring(12, 14)
+            end
+          end
+        end
+      end
+
+lemma Zero_arity:
+  prove: all q in Z: all g in Z: Label(Nat_zero, q, g) =>
+      some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n)
+  proof:
+    1. all q in Z: all g in Z: Label(Nat_zero, q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n) by all_intro
+      2. q in Z by intro
+      3. all g in Z: Label(Nat_zero, q, g) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n) by all_intro
+        4. g in Z by intro
+        5. Label(Nat_zero, q, g) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n) by imply_intro
+          6. Label(Nat_zero, q, g) by suppose
+          7. q = 0 && g = 0 by Zero_read(q = q, g = g, 6)
+          8. q = 0 by and_elim_l(7)
+          9. g = 0 by and_elim_r(7)
+          10. Arity_of(q, g, 0) by Arity_zero_at(q = q, g = g, 9)
+          11. Kids(Nat_zero, 0) = {x in Z: false} by Zero_kids_one()
+          12. Kids(Nat_zero, q) = {x in Z: false} by eq_subst(8, 11)
+          13. Card(Seq Int, {x in Z: false}, 0) by Card_empty_e()
+          14. Card(Seq Int, Kids(Nat_zero, q), 0) by eq_subst(12, 13)
+          15. Arity_of(q, g, 0) && Card(Seq Int, Kids(Nat_zero, q), 0) by and_intro(10, 14)
+          16. 0 in Z by z_in
+          17. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n) by some_intro(16, 15) [0]
+          end
+        end
+      end
+
+lemma Zero_length:
+  prove: all u in Nat_zero: length(u) = 2
+  proof:
+    1. all u in Nat_zero: length(u) = 2 by all_intro
+      2. u in Nat_zero by intro
+      3. u in Seq Int && (length(u) = 2 && (nth(u, 0) = 0 && nth(u, 1) = 0)) by comprehend_out(2)
+      4. length(u) = 2 && (nth(u, 0) = 0 && nth(u, 1) = 0) by and_elim_r(3)
+      5. length(u) = 2 by and_elim_l(4)
+      end
+
+lemma Zero_card_of:
+  prove: Card_of(Domain(Nat_zero), nil, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. all k in Range(0): nth(nil, k) in Domain(Nat_zero) by all_intro
+      3. k in Range(0) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 0 by and_elim_r(5)
+      8. false by arith(6, 7)
+      9. nth(nil, k) in Domain(Nat_zero) by ex_falso(8)
+      end
+    10. all p in Domain(Nat_zero): some k in Range(0): nth(nil, k) = p by all_intro
+      11. p in Domain(Nat_zero) by intro
+      12. false by Zero_domain(q = p, 11)
+      13. some k in Range(0): nth(nil, k) = p by ex_falso(12)
+      end
+    14. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      15. k in Range(0) by intro
+      16. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+        17. j in Range(0) by intro
+        18. nth(nil, k) = nth(nil, j) => k = j by imply_intro
+          19. nth(nil, k) = nth(nil, j) by suppose
+          20. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(15)
+          21. (0 < k || 0 = k) && k < 0 by and_elim_r(20)
+          22. 0 < k || 0 = k by and_elim_l(21)
+          23. k < 0 by and_elim_r(21)
+          24. false by arith(22, 23)
+          25. k = j by ex_falso(24)
+          end
+        end
+      end
+    26. 0 = 0 && (all k in Range(0): nth(nil, k) in Domain(Nat_zero)) by and_intro(1, 2)
+    27. (0 = 0 && (all k in Range(0): nth(nil, k) in Domain(Nat_zero))) && (all p in Domain(Nat_zero): some k in Range(0): nth(nil, k) = p) by and_intro(26, 10)
+    28. ((0 = 0 && (all k in Range(0): nth(nil, k) in Domain(Nat_zero))) && (all p in Domain(Nat_zero): some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(27, 14)
+    29. Card_of(Domain(Nat_zero), nil, 0) by hypothesis(28)
+
+lemma Zero_finite:
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(Nat_zero), xs, n)
+  proof:
+    1. Card_of(Domain(Nat_zero), nil, 0) by Zero_card_of()
+    2. nil in Seq Int by z_in
+    3. some xs in Seq Int: Card_of(Domain(Nat_zero), xs, 0) by some_intro(2, 1) [nil]
+    4. 0 in Z by z_in
+    5. some n in Z: some xs in Seq Int: Card_of(Domain(Nat_zero), xs, n) by some_intro(4, 3) [0]
+
+lemma Zero_ok:
+  prove: Ok(Nat_zero)
+  proof:
+    1. some g in Z: Label(Nat_zero, 0, g) by Zero_root_label()
+    2. all q in Z: all g in Z: Label(Nat_zero, q, g) => 0 < q || q = 0 by Zero_range()
+    3. all q in Domain(Nat_zero): some p in Z: (p in Domain(Nat_zero) || p = 0) && q = p + 1 by Zero_closure()
+    4. all q in Z: all g in Z: all h in Z:
+         Label(Nat_zero, q, g) && Label(Nat_zero, q, h) => g = h by Zero_unique_label()
+    5. all q in Z: all g in Z: Label(Nat_zero, q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_zero, q), n) by Zero_arity()
+    6. some n in Z: some xs in Seq Int: Card_of(Domain(Nat_zero), xs, n) by Zero_finite()
+    7. all u in Nat_zero: length(u) = 2 by Zero_length()
+    8. Ok_root(Nat_zero) && Ok_range(Nat_zero) by and_intro(1, 2)
+    9. Ok_root(Nat_zero) && Ok_range(Nat_zero) && Ok_closure(Nat_zero) by and_intro(8, 3)
+    10. Ok_root(Nat_zero) && Ok_range(Nat_zero) && Ok_closure(Nat_zero) && Ok_unique(Nat_zero) by and_intro(9, 4)
+    11. Ok_root(Nat_zero) && Ok_range(Nat_zero) && Ok_closure(Nat_zero) && Ok_unique(Nat_zero) &&
+          Ok_arity(Nat_zero) by and_intro(10, 5)
+    12. Ok_root(Nat_zero) && Ok_range(Nat_zero) && Ok_closure(Nat_zero) && Ok_unique(Nat_zero) &&
+          Ok_arity(Nat_zero) && Ok_finite(Nat_zero) by and_intro(11, 6)
+    13. Ok_root(Nat_zero) && Ok_range(Nat_zero) && Ok_closure(Nat_zero) && Ok_unique(Nat_zero) &&
+          Ok_arity(Nat_zero) && Ok_finite(Nat_zero) && Ok_length(Nat_zero) by and_intro(12, 7)
+    14. Ok(Nat_zero) by hypothesis(13)
+
+lemma Nat_zero_mem:
+  prove: Nat_zero in Nat
+  proof:
+    1. Ok(Nat_zero) by Zero_ok()
+    2. all u in Nat_zero: u in Seq Int by all_intro
+      3. u in Nat_zero by intro
+      4. u in Seq Int && (length(u) = 2 && (nth(u, 0) = 0 && nth(u, 1) = 0)) by comprehend_out(3)
+      5. u in Seq Int by and_elim_l(4)
+      end
+    6. Nat_zero in power_set(Seq Int) by power_set_in(2)
+    7. Nat_zero in Nat by comprehend_in(6, 1)
+
+lemma Nat_zero_rank:
+  prove: Nat_rank(Nat_zero, 0)
+  proof:
+    1. Card_of(Domain(Nat_zero), nil, 0) by Zero_card_of()
+    2. nil in Seq Int by z_in
+    3. Nat_rank(Nat_zero, 0) by some_intro(2, 1) [nil]
+
+# The successor's own record, written at once.
+lemma Succ_root(l):
+  prove: [0, 1] in Nat_succ(l)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 1 = 1 by eq_refl
+    3. 0 = 0 && 1 = 1 by and_intro(1, 2)
+    4. (0 = 0 && 1 = 1) || [0, 1] in Shift(l) by or_intro_l(3)
+    5. length([0, 1]) = 2 by arith
+    6. length([0, 1]) = 2 && ((0 = 0 && 1 = 1) || [0, 1] in Shift(l)) by and_intro(5, 4)
+    7. [0, 1] in Seq Int by z_in
+    8. [0, 1] in Nat_succ(l) by comprehend_in(7, 6)
+
+# A label of the child is a label of the successor, one address up.
+lemma Succ_label_in(l, q, g):
+  given 1: Label(l, q, g)
+  prove: Label(Nat_succ(l), q + 1, g)
+  proof:
+    2. Label(Shift(l), q + 1, g) by Shift_label_in(t = l, q = q, g = g, 1)
+    3. (q + 1 = 0 && g = 1) || [q + 1, g] in Shift(l) by or_intro_r(2)
+    4. length([q + 1, g]) = 2 by arith
+    5. length([q + 1, g]) = 2 && ((q + 1 = 0 && g = 1) || [q + 1, g] in Shift(l)) by and_intro(4, 3)
+    6. [q + 1, g] in Seq Int by z_in
+    7. [q + 1, g] in Nat_succ(l) by comprehend_in(6, 5)
+
+# A label of a successor is its root record, or a label of the shifted child.
+lemma Succ_label_out(l, p, g):
+  given 1: Label(Nat_succ(l), p, g)
+  prove: (p = 0 && g = 1) || Label(Shift(l), p, g)
+  proof:
+    2. [p, g] in Seq Int &&
+         (length([p, g]) = 2 &&
+          ((p = 0 && g = 1) || [p, g] in Shift(l))) by comprehend_out(1)
+    3. length([p, g]) = 2 &&
+         ((p = 0 && g = 1) || [p, g] in Shift(l)) by and_elim_r(2)
+    4. (p = 0 && g = 1) || [p, g] in Shift(l) by and_elim_r(3)
+
+# A shifted label of the child is the root's kid, or an address of the child one up.
+lemma Shift_domain_side(l, p, g):
+  given 1: Label(Shift(l), p, g)
+  given 2: Ok_range(l)
+  prove: p = 1 || some q in Z: q in Domain(l) && p = q + 1
+  proof:
+    3. p = (p - 1) + 1 by ring
+    4. Label(l, p - 1, g) by Shift_label_read(t = l, p = p, g = g, q = p - 1, 1, 3)
+    5. all q in Z: all g in Z: Label(l, q, g) => 0 < q || q = 0 by hypothesis(2)
+    6. p - 1 in Z by z_in
+    7. all g in Z: Label(l, p - 1, g) => 0 < (p - 1) || p - 1 = 0 by all_elim(5, 6) [p - 1]
+    8. g in Z by z_in
+    9. Label(l, p - 1, g) => 0 < (p - 1) || p - 1 = 0 by all_elim(7, 8) [g]
+    10. 0 < (p - 1) || p - 1 = 0 by modus_ponens(4, 9)
+    11. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_elim(10)
+      12. 0 < (p - 1) by suppose(10)
+      13. (p - 1) in Domain(l) by Domain_in(t = l, q = p - 1, g = g, 4, 12)
+      14. (p - 1) in Domain(l) && p = (p - 1) + 1 by and_intro(13, 3)
+      15. some q in Z: q in Domain(l) && p = q + 1 by some_intro(6, 14) [p - 1]
+      16. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_intro_r(15)
+      end
+      17. p - 1 = 0 by suppose(10)
+      18. p = 1 by ring(17)
+      19. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_intro_l(18)
+      end
+
+# A successor's address set is its root's kid, or its child's addresses one up.
+lemma Domain_succ_in(l, p):
+  given 1: p in Domain(Nat_succ(l))
+  given 2: Ok_range(l)
+  prove: p = 1 || some q in Z: q in Domain(l) && p = q + 1
+  proof:
+    3. 0 < p && (some g in Z: Label(Nat_succ(l), p, g)) by Domain_out(t = Nat_succ(l), q = p, 1)
+    4. 0 < p by and_elim_l(3)
+    5. some g in Z: Label(Nat_succ(l), p, g) by and_elim_r(3)
+    6. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by some_elim(5)
+      7. g in Z && Label(Nat_succ(l), p, g) by witness(5)
+      8. Label(Nat_succ(l), p, g) by and_elim_r(7)
+      9. (p = 0 && g = 1) || Label(Shift(l), p, g) by Succ_label_out(l = l, p = p, g = g, 8)
+      10. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_elim(9)
+        11. p = 0 && g = 1 by suppose(9)
+        12. p = 0 by and_elim_l(11)
+        13. false by arith(4, 12)
+        14. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by ex_falso(13)
+        end
+        15. Label(Shift(l), p, g) by suppose(9)
+        16. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by Shift_domain_side(l = l, p = p, g = g, 15, 2)
+        end
+      end
+
+lemma Domain_succ_one(l):
+  given 1: Ok_root(l)
+  prove: 1 in Domain(Nat_succ(l))
+  proof:
+    2. some g in Z: Label(l, 0, g) by hypothesis(1)
+    3. 1 in Domain(Nat_succ(l)) by some_elim(2)
+      4. g in Z && Label(l, 0, g) by witness(2)
+      5. Label(l, 0, g) by and_elim_r(4)
+      6. Label(Nat_succ(l), 0 + 1, g) by Succ_label_in(l = l, q = 0, g = g, 5)
+      7. 0 + 1 = 1 by arith
+      8. Label(Nat_succ(l), 1, g) by eq_subst(7, 6)
+      9. 0 < 1 by arith
+      10. 1 in Domain(Nat_succ(l)) by Domain_in(t = Nat_succ(l), q = 1, g = g, 8, 9)
+      end
+
+lemma Domain_succ_shift(l, q):
+  given 1: q in Domain(l)
+  prove: q + 1 in Domain(Nat_succ(l))
+  proof:
+    2. some g in Z: Label(l, q, g) by Domain_label(t = l, q = q, 1)
+    3. q + 1 in Domain(Nat_succ(l)) by some_elim(2)
+      4. g in Z && Label(l, q, g) by witness(2)
+      5. Label(l, q, g) by and_elim_r(4)
+      6. Label(Nat_succ(l), q + 1, g) by Succ_label_in(l = l, q = q, g = g, 5)
+      7. 0 < q by Domain_pos(t = l, q = q, 1)
+      8. 0 < q + 1 by arith(7)
+      9. q + 1 in Domain(Nat_succ(l)) by Domain_in(t = Nat_succ(l), q = q + 1, g = g, 6, 8)
+      end
+
+# The successor's address set is its child's, one up, beside the root's kid.
+lemma Domain_succ(l):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  prove: Domain(Nat_succ(l)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1}
+  proof:
+    let P = {p in Z: p = 1}
+    let Q = {p in Z: some q in Domain(l): p = q + 1}
+    3. all p in Domain(Nat_succ(l)): p in P | Q by all_intro
+      4. p in Domain(Nat_succ(l)) by intro
+      5. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by Domain_succ_in(l = l, p = p, 4, 2)
+      6. p in P | Q by or_elim(5)
+        7. p = 1 by suppose(5)
+        8. p in Z by z_in
+        9. p in P by comprehend_in(8, 7)
+        10. p in P || p in Q by or_intro_l(9)
+        11. p in P | Q by union_in(10)
+        end
+        12. some q in Z: q in Domain(l) && p = q + 1 by suppose(5)
+        13. p in P | Q by some_elim(12)
+          14. q in Z && (q in Domain(l) && p = q + 1) by witness(12)
+          15. q in Domain(l) && p = q + 1 by and_elim_r(14)
+          16. q in Domain(l) by and_elim_l(15)
+          17. p = q + 1 by and_elim_r(15)
+          18. p in Z by z_in
+          19. some q in Domain(l): p = q + 1 by some_intro(16, 17) [q]
+          20. p in Q by comprehend_in(18, 19)
+          21. p in P || p in Q by or_intro_r(20)
+          22. p in P | Q by union_in(21)
+          end
+        end
+      end
+    23. all p in (P | Q): p in Domain(Nat_succ(l)) by all_intro
+      24. p in P | Q by intro
+      25. p in P || p in Q by union_out(24)
+      26. p in Domain(Nat_succ(l)) by or_elim(25)
+        27. p in P by suppose(25)
+        28. p in Z && p = 1 by comprehend_out(27)
+        29. p = 1 by and_elim_r(28)
+        30. 1 in Domain(Nat_succ(l)) by Domain_succ_one(l = l, 1)
+        31. p in Domain(Nat_succ(l)) by eq_subst(29, 30)
+        end
+        32. p in Q by suppose(25)
+        33. p in Z && (some q in Domain(l): p = q + 1) by comprehend_out(32)
+        34. some q in Domain(l): p = q + 1 by and_elim_r(33)
+        35. p in Domain(Nat_succ(l)) by some_elim(34)
+          36. q in Domain(l) && p = q + 1 by witness(34)
+          37. q in Domain(l) by and_elim_l(36)
+          38. p = q + 1 by and_elim_r(36)
+          39. q + 1 in Domain(Nat_succ(l)) by Domain_succ_shift(l = l, q = q, 37)
+          40. p in Domain(Nat_succ(l)) by eq_subst(38, 39)
+          end
+        end
+      end
+    41. Domain(Nat_succ(l)) = P | Q by set_ext(3, 23)
+    42. Domain(Nat_succ(l)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by hypothesis(41)
+
+# Two counted sets with no common member count their union at the sum of the counts.
+lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
+  given 1: Card(Seq Int, P, m)
+  given 2: Card(Seq Int, Q, n)
+  given 3: all x in P: !(x in Q)
+  prove: Card(Seq Int, P | Q, m + n)
+  proof:
+    4. some ps in Seq Int: Card_of(P, ps, m) by hypothesis(1)
+    5. some qs in Seq Int: Card_of(Q, qs, n) by hypothesis(2)
+    6. Card(Seq Int, P | Q, m + n) by some_elim(4)
+      7. ps in Seq Int && Card_of(P, ps, m) by witness(4)
+      8. Card(Seq Int, P | Q, m + n) by some_elim(5)
+        9. qs in Seq Int && Card_of(Q, qs, n) by witness(5)
+        10. Card_of(P, ps, m) by and_elim_r(7)
+        11. Card_of(Q, qs, n) by and_elim_r(9)
+        12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
+        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
+        14. 0 < m || 0 = m by eq_subst(12, 13)
+        15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
+        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
+        17. 0 < n || 0 = n by eq_subst(15, 16)
+        18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
+        19. append(ps, qs) in Seq Int by z_in
+        20. some xs in Seq Int: Card_of(P | Q, xs, m + n) by some_intro(19, 18) [append(ps, qs)]
+        21. Card(Seq Int, P | Q, m + n) by hypothesis(20)
+        end
+      end
+
+# The root's kid is the one address above it.
+lemma Kids_succ_root(l):
+  given 1: Ok_root(l)
+  prove: Kids(Nat_succ(l), 0) = {m in Z: m = 1}
+  proof:
+    2. all z in Kids(Nat_succ(l), 0): z in {m in Z: m = 1} by all_intro
+      3. z in Kids(Nat_succ(l), 0) by intro
+      4. z in Z && (z in Domain(Nat_succ(l)) && z = 0 + 1) by comprehend_out(3)
+      5. z in Domain(Nat_succ(l)) && z = 0 + 1 by and_elim_r(4)
+      6. z = 0 + 1 by and_elim_r(5)
+      7. z = 1 by arith(6)
+      8. z in Z by and_elim_l(4)
+      9. z in {m in Z: m = 1} by comprehend_in(8, 7)
+      end
+    10. all z in {m in Z: m = 1}: z in Kids(Nat_succ(l), 0) by all_intro
+      11. z in {m in Z: m = 1} by intro
+      12. z in Z && z = 1 by comprehend_out(11)
+      13. z = 1 by and_elim_r(12)
+      14. z in Z by and_elim_l(12)
+      15. 1 in Domain(Nat_succ(l)) by Domain_succ_one(l = l, 1)
+      16. z in Domain(Nat_succ(l)) by eq_subst(13, 15)
+      17. z = 0 + 1 by arith(13)
+      18. z in Domain(Nat_succ(l)) && z = 0 + 1 by and_intro(16, 17)
+      19. z in Kids(Nat_succ(l), 0) by comprehend_in(14, 18)
+      end
+    20. Kids(Nat_succ(l), 0) = {m in Z: m = 1} by set_ext(2, 10)
+
+# The kid of an address of the child is the child's kid, one up.
+lemma Kids_succ_step(l, d):
+  given 1: d in Domain(l) || d = 0
+  given 2: Ok_range(l)
+  prove: Kids(Nat_succ(l), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1}
+  proof:
+    3. all z in Kids(Nat_succ(l), d + 1): z in {p in Z: some q in Kids(l, d): p = q + 1} by all_intro
+      4. z in Kids(Nat_succ(l), d + 1) by intro
+      5. z in Z && (z in Domain(Nat_succ(l)) && z = (d + 1) + 1) by comprehend_out(4)
+      6. z in Domain(Nat_succ(l)) && z = (d + 1) + 1 by and_elim_r(5)
+      7. z in Domain(Nat_succ(l)) by and_elim_l(6)
+      8. z = (d + 1) + 1 by and_elim_r(6)
+      9. z in Z by and_elim_l(5)
+      10. z = 1 || some q in Z: q in Domain(l) && z = q + 1 by Domain_succ_in(l = l, p = z, 7, 2)
+      11. z in {p in Z: some q in Kids(l, d): p = q + 1} by or_elim(10)
+        12. z = 1 by suppose(10)
+        13. (d + 1) + 1 = 1 by ring(8, 12)
+        14. false by or_elim(1)
+          15. d in Domain(l) by suppose(1)
+          16. 0 < d by Domain_pos(t = l, q = d, 15)
+          17. false by arith(13, 16)
+          end
+          18. d = 0 by suppose(1)
+          19. false by arith(13, 18)
+          end
+        20. z in {p in Z: some q in Kids(l, d): p = q + 1} by ex_falso(14)
+        end
+        21. some q in Z: q in Domain(l) && z = q + 1 by suppose(10)
+        22. z in {p in Z: some q in Kids(l, d): p = q + 1} by some_elim(21)
+          23. q in Z && (q in Domain(l) && z = q + 1) by witness(21)
+          24. q in Domain(l) && z = q + 1 by and_elim_r(23)
+          25. q in Domain(l) by and_elim_l(24)
+          26. z = q + 1 by and_elim_r(24)
+          27. q in Z by and_elim_l(23)
+          28. q = d + 1 by ring(8, 26)
+          29. q in Domain(l) && q = d + 1 by and_intro(25, 28)
+          30. q in Kids(l, d) by comprehend_in(27, 29)
+          31. some q in Kids(l, d): z = q + 1 by some_intro(30, 26) [q]
+          32. some q in Kids(l, d): z = q + 1 by hypothesis(31)
+          33. z in {p in Z: some q in Kids(l, d): p = q + 1} by comprehend_in(9, 32)
+          end
+        end
+      end
+    34. all z in {p in Z: some q in Kids(l, d): p = q + 1}: z in Kids(Nat_succ(l), d + 1) by all_intro
+      35. z in {p in Z: some q in Kids(l, d): p = q + 1} by intro
+      36. z in Z && (some q in Kids(l, d): z = q + 1) by comprehend_out(35)
+      37. z in Z by and_elim_l(36)
+      38. some q in Kids(l, d): z = q + 1 by and_elim_r(36)
+      39. z in Kids(Nat_succ(l), d + 1) by some_elim(38)
+        40. q in Kids(l, d) && z = q + 1 by witness(38)
+        41. q in Kids(l, d) by and_elim_l(40)
+        42. z = q + 1 by and_elim_r(40)
+        43. q in Z && (q in Domain(l) && q = d + 1) by comprehend_out(41)
+        44. q in Domain(l) && q = d + 1 by and_elim_r(43)
+        45. q in Domain(l) by and_elim_l(44)
+        46. q = d + 1 by and_elim_r(44)
+        47. z = d + 2 by ring(42, 46)
+        48. d + 2 = (d + 1) + 1 by arith
+        49. z = (d + 1) + 1 by eq_subst(48, 47)
+        50. q + 1 in Domain(Nat_succ(l)) by Domain_succ_shift(l = l, q = q, 45)
+        51. z in Domain(Nat_succ(l)) by eq_subst(42, 50)
+        52. z in Domain(Nat_succ(l)) && z = (d + 1) + 1 by and_intro(51, 49)
+        53. z in Kids(Nat_succ(l), d + 1) by comprehend_in(37, 52)
+        end
+      end
+    54. Kids(Nat_succ(l), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1} by set_ext(3, 34)
+
+# A counted set's count is not negative.
+lemma Card_nonneg(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  prove: 0 < m || 0 = m
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    3. 0 < m || 0 = m by some_elim(2)
+      4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
+      5. Card_of(D, xs, m) by and_elim_r(4)
+      6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
+      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      8. 0 < m || 0 = m by eq_subst(6, 7)
+      end
+
+lemma Kids_succ_card_one(l):
+  given 1: Ok_root(l)
+  prove: Card(Seq Int, Kids(Nat_succ(l), 0), 1)
+  proof:
+    2. Kids(Nat_succ(l), 0) = {m in Z: m = 1} by Kids_succ_root(l = l, 1)
+    3. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
+    4. Card(Seq Int, Kids(Nat_succ(l), 0), 1) by eq_subst(2, 3)
+
+lemma Kids_succ_card_step(l, d, n):
+  given 1: d in Domain(l) || d = 0
+  given 2: Ok_range(l)
+  given 3: Card(Seq Int, Kids(l, d), n)
+  prove: Card(Seq Int, Kids(Nat_succ(l), d + 1), n)
+  proof:
+    4. 0 < n || 0 = n by Card_nonneg(D = Kids(l, d), m = n, 3)
+    5. Card(Seq Int, {p in Z: some q in Kids(l, d): p = q + 1}, n) by Card_image_shift(D = Kids(l, d), m = n, 3, 4)
+    6. Kids(Nat_succ(l), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1} by Kids_succ_step(l = l, d = d, 1, 2)
+    7. Card(Seq Int, Kids(Nat_succ(l), d + 1), n) by eq_subst(6, 5)
+
+# The arity relation ignores the address, so a label's row reads at the address above it.
+lemma Arity_shift(a : Int, q : Int, g : Int, n : Int):
+  given 1: Arity_of(q, g, n)
+  prove: Arity_of(q + a, g, n)
+  proof:
+    2. (g = 0 && n = 0) || (g = 1 && n = 1) by Arity_tag(q = q, g = g, n = n, 1)
+    3. Arity_of(q + a, g, n) by or_elim(2)
+      4. g = 0 && n = 0 by suppose(2)
+      5. g = 0 by and_elim_l(4)
+      6. Arity_of(q + a, g, 0) by Arity_zero_at(q = q + a, g = g, 5)
+      7. n = 0 by and_elim_r(4)
+      8. Arity_of(q + a, g, n) by eq_subst(7, 6)
+      end
+      9. g = 1 && n = 1 by suppose(2)
+      10. Arity_of(q + a, 1, 1) by Arity_one(q = q + a)
+      11. g = 1 by and_elim_l(9)
+      12. n = 1 by and_elim_r(9)
+      13. Arity_of(q + a, g, 1) by eq_subst(11, 10)
+      14. Arity_of(q + a, g, n) by eq_subst(12, 13)
+      end
+
+# A label of the shifted child is at or above the root.
+lemma Shift_range(l, p, g):
+  given 1: Label(Shift(l), p, g)
+  given 2: Ok_range(l)
+  prove: 0 < p
+  proof:
+    3. p = (p - 1) + 1 by ring
+    4. Label(l, p - 1, g) by Shift_label_read(t = l, p = p, g = g, q = p - 1, 1, 3)
+    5. all q in Z: all g in Z: Label(l, q, g) => 0 < q || q = 0 by hypothesis(2)
+    6. p - 1 in Z by z_in
+    7. all g in Z: Label(l, p - 1, g) => 0 < (p - 1) || p - 1 = 0 by all_elim(5, 6) [p - 1]
+    8. g in Z by z_in
+    9. Label(l, p - 1, g) => 0 < (p - 1) || p - 1 = 0 by all_elim(7, 8) [g]
+    10. 0 < (p - 1) || p - 1 = 0 by modus_ponens(4, 9)
+    11. 0 < p by or_elim(10)
+      12. 0 < (p - 1) by suppose(10)
+      13. 0 < p by arith(12)
+      end
+      14. p - 1 = 0 by suppose(10)
+      15. p = 1 by ring(14)
+      16. 0 < 1 by arith
+      17. 0 < p by eq_subst(15, 16)
+      end
+
+lemma Ok_root_succ(l):
+  prove: Ok_root(Nat_succ(l))
+  proof:
+    1. [0, 1] in Nat_succ(l) by Succ_root(l = l)
+    2. Label(Nat_succ(l), 0, 1) by hypothesis(1)
+    3. 1 in Z by z_in
+    4. some g in Z: Label(Nat_succ(l), 0, g) by some_intro(3, 2) [1]
+
+lemma Ok_range_succ(l):
+  given 1: Ok_range(l)
+  prove: Ok_range(Nat_succ(l))
+  proof:
+    2. all q in Z: all g in Z: Label(Nat_succ(l), q, g) => 0 < q || q = 0 by all_intro
+      3. q in Z by intro
+      4. all g in Z: Label(Nat_succ(l), q, g) => 0 < q || q = 0 by all_intro
+        5. g in Z by intro
+        6. Label(Nat_succ(l), q, g) => 0 < q || q = 0 by imply_intro
+          7. Label(Nat_succ(l), q, g) by suppose
+          8. (q = 0 && g = 1) || Label(Shift(l), q, g) by Succ_label_out(l = l, p = q, g = g, 7)
+          9. 0 < q || q = 0 by or_elim(8)
+            10. q = 0 && g = 1 by suppose(8)
+            11. q = 0 by and_elim_l(10)
+            12. 0 < q || q = 0 by or_intro_r(11)
+            end
+            13. Label(Shift(l), q, g) by suppose(8)
+            14. 0 < q by Shift_range(l = l, p = q, g = g, 13, 1)
+            15. 0 < q || q = 0 by or_intro_l(14)
+            end
+          end
+        end
+      end
+
+lemma Ok_closure_succ(l):
+  given 1: Ok_closure(l)
+  given 2: Ok_range(l)
+  given 3: Ok_root(l)
+  prove: Ok_closure(Nat_succ(l))
+  proof:
+    4. all z in Domain(l): some p in Z: (p in Domain(l) || p = 0) && z = p + 1 by hypothesis(1)
+    5. all z in Domain(Nat_succ(l)): some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by all_intro
+      6. z in Domain(Nat_succ(l)) by intro
+      7. z = 1 || some q in Z: q in Domain(l) && z = q + 1 by Domain_succ_in(l = l, p = z, 6, 2)
+      8. some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by or_elim(7)
+        9. z = 1 by suppose(7)
+        10. z = 0 + 1 by ring(9)
+        11. 0 in Z by z_in
+        12. 0 = 0 by eq_refl
+        13. 0 in Domain(Nat_succ(l)) || 0 = 0 by or_intro_r(12)
+        14. (0 in Domain(Nat_succ(l)) || 0 = 0) && z = 0 + 1 by and_intro(13, 10)
+        15. some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by some_intro(11, 14) [0]
+        end
+        16. some q in Z: q in Domain(l) && z = q + 1 by suppose(7)
+        17. some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by some_elim(16)
+          18. q in Z && (q in Domain(l) && z = q + 1) by witness(16)
+          19. q in Domain(l) && z = q + 1 by and_elim_r(18)
+          20. q in Domain(l) by and_elim_l(19)
+          21. z = q + 1 by and_elim_r(19)
+          22. q in Z by and_elim_l(18)
+          23. some p in Z: (p in Domain(l) || p = 0) && q = p + 1 by all_elim(4, 20) [q]
+          24. some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by some_elim(23)
+            25. p in Z && ((p in Domain(l) || p = 0) && q = p + 1) by witness(23)
+            26. (p in Domain(l) || p = 0) && q = p + 1 by and_elim_r(25)
+            27. p in Domain(l) || p = 0 by and_elim_l(26)
+            28. q = p + 1 by and_elim_r(26)
+            29. q in Domain(Nat_succ(l)) by or_elim(27)
+              30. p in Domain(l) by suppose(27)
+              31. p + 1 in Domain(Nat_succ(l)) by Domain_succ_shift(l = l, q = p, 30)
+              32. q in Domain(Nat_succ(l)) by eq_subst(28, 31)
+              end
+              33. p = 0 by suppose(27)
+              34. q = 1 by ring(28, 33)
+              35. 1 in Domain(Nat_succ(l)) by Domain_succ_one(l = l, 3)
+              36. q in Domain(Nat_succ(l)) by eq_subst(34, 35)
+              end
+            37. q in Domain(Nat_succ(l)) || q = 0 by or_intro_l(29)
+            38. (q in Domain(Nat_succ(l)) || q = 0) && z = q + 1 by and_intro(37, 21)
+            39. some p in Z: (p in Domain(Nat_succ(l)) || p = 0) && z = p + 1 by some_intro(22, 38) [q]
+            end
+          end
+        end
+      end
+    40. Ok_closure(Nat_succ(l)) by hypothesis(5)
+
+lemma Card_image_shift(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {p in Z: some q in D: p = q + 1}, m)
+  proof:
+    3. Card(Seq Int, {x in Z: some p in D: x = p + 1}, m) by Card_image(D = D, m = m, c = 1, 1, 2)
+    4. Card(Seq Int, {p in Z: some q in D: p = q + 1}, m) by hypothesis(3)
+
+# One label per address: a successor's root record and its shifted child's labels are at distinct
+# addresses, and the child writes one label per address.
+lemma Ok_unique_succ(l):
+  given 1: Ok_unique(l)
+  given 2: Ok_range(l)
+  prove: Ok_unique(Nat_succ(l))
+  proof:
+    3. all q in Z: all g in Z: all h in Z:
+         Label(Nat_succ(l), q, g) && Label(Nat_succ(l), q, h) => g = h by all_intro
+      4. q in Z by intro
+      5. all g in Z: all h in Z:
+           Label(Nat_succ(l), q, g) && Label(Nat_succ(l), q, h) => g = h by all_intro
+        6. g in Z by intro
+        7. all h in Z:
+             Label(Nat_succ(l), q, g) && Label(Nat_succ(l), q, h) => g = h by all_intro
+          8. h in Z by intro
+          9. Label(Nat_succ(l), q, g) && Label(Nat_succ(l), q, h) => g = h by imply_intro
+            10. Label(Nat_succ(l), q, g) && Label(Nat_succ(l), q, h) by suppose
+            11. Label(Nat_succ(l), q, g) by and_elim_l(10)
+            12. Label(Nat_succ(l), q, h) by and_elim_r(10)
+            13. (q = 0 && g = 1) || Label(Shift(l), q, g) by Succ_label_out(l = l, p = q, g = g, 11)
+            14. (q = 0 && h = 1) || Label(Shift(l), q, h) by Succ_label_out(l = l, p = q, g = h, 12)
+            15. g = h by or_elim(13)
+              16. q = 0 && g = 1 by suppose(13)
+              17. g = 1 by and_elim_r(16)
+              18. g = h by or_elim(14)
+                19. q = 0 && h = 1 by suppose(14)
+                20. h = 1 by and_elim_r(19)
+                21. g = h by ring(17, 20)
+                end
+                22. Label(Shift(l), q, h) by suppose(14)
+                23. 0 < q by Shift_range(l = l, p = q, g = h, 22, 2)
+                24. q = 0 by and_elim_l(16)
+                25. false by arith(23, 24)
+                26. g = h by ex_falso(25)
+                end
+              end
+              27. Label(Shift(l), q, g) by suppose(13)
+              28. g = h by or_elim(14)
+                29. q = 0 && h = 1 by suppose(14)
+                30. 0 < q by Shift_range(l = l, p = q, g = g, 27, 2)
+                31. q = 0 by and_elim_l(29)
+                32. false by arith(30, 31)
+                33. g = h by ex_falso(32)
+                end
+                34. Label(Shift(l), q, h) by suppose(14)
+                35. all q2 in Z: all g2 in Z: all h2 in Z:
+                      Label(l, q2, g2) && Label(l, q2, h2) => g2 = h2 by hypothesis(1)
+                36. q = (q - 1) + 1 by ring
+                37. Label(l, q - 1, g) by Shift_label_read(t = l, p = q, g = g, q = q - 1, 27, 36)
+                38. Label(l, q - 1, h) by Shift_label_read(t = l, p = q, g = h, q = q - 1, 34, 36)
+                39. q - 1 in Z by z_in
+                40. all g2 in Z: all h2 in Z:
+                      Label(l, q - 1, g2) && Label(l, q - 1, h2) => g2 = h2 by all_elim(35, 39) [q - 1]
+                41. all h2 in Z:
+                      Label(l, q - 1, g) && Label(l, q - 1, h2) => g = h2 by all_elim(40, 6) [g]
+                42. Label(l, q - 1, g) && Label(l, q - 1, h) => g = h by all_elim(41, 8) [h]
+                43. Label(l, q - 1, g) && Label(l, q - 1, h) by and_intro(37, 38)
+                44. g = h by modus_ponens(43, 42)
+                end
+              end
+            end
+          end
+        end
+      end
+
+# A label's kid set counts as many as its tag says: the root's record counts one, and a shifted
+# label counts its child's kid set at the address below it.
+lemma Ok_arity_succ(l):
+  given 1: Ok_arity(l)
+  given 2: Ok_range(l)
+  given 3: Ok_root(l)
+  prove: Ok_arity(Nat_succ(l))
+  proof:
+    4. all q in Z: all g in Z: Label(Nat_succ(l), q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by all_intro
+      5. q in Z by intro
+      6. all g in Z: Label(Nat_succ(l), q, g) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by all_intro
+        7. g in Z by intro
+        8. Label(Nat_succ(l), q, g) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by imply_intro
+          9. Label(Nat_succ(l), q, g) by suppose
+          10. (q = 0 && g = 1) || Label(Shift(l), q, g) by Succ_label_out(l = l, p = q, g = g, 9)
+          11. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by or_elim(10)
+            12. q = 0 && g = 1 by suppose(10)
+            13. q = 0 by and_elim_l(12)
+            14. g = 1 by and_elim_r(12)
+            15. Arity_of(0, 1, 1) by Arity_one(q = 0)
+            16. Arity_of(q, 1, 1) by eq_subst(13, 15)
+            17. Arity_of(q, g, 1) by eq_subst(14, 16)
+            18. Card(Seq Int, Kids(Nat_succ(l), 0), 1) by Kids_succ_card_one(l = l, 3)
+            19. Card(Seq Int, Kids(Nat_succ(l), q), 1) by eq_subst(13, 18)
+            20. Arity_of(q, g, 1) && Card(Seq Int, Kids(Nat_succ(l), q), 1) by and_intro(17, 19)
+            21. 1 in Z by z_in
+            22. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by some_intro(21, 20) [1]
+            end
+            23. Label(Shift(l), q, g) by suppose(10)
+            24. q = (q - 1) + 1 by ring
+            25. Label(l, q - 1, g) by Shift_label_read(t = l, p = q, g = g, q = q - 1, 23, 24)
+            26. all q2 in Z: all g2 in Z: Label(l, q2, g2) =>
+                  some n2 in Z: Arity_of(q2, g2, n2) && Card(Seq Int, Kids(l, q2), n2) by hypothesis(1)
+            27. q - 1 in Z by z_in
+            28. all g2 in Z: Label(l, q - 1, g2) =>
+                  some n2 in Z: Arity_of(q - 1, g2, n2) && Card(Seq Int, Kids(l, q - 1), n2) by all_elim(26, 27) [q - 1]
+            29. Label(l, q - 1, g) =>
+                  some n2 in Z: Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by all_elim(28, 7) [g]
+            30. some n2 in Z: Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by modus_ponens(25, 29)
+            31. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by some_elim(30)
+              32. n2 in Z && (Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2)) by witness(30)
+              33. Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by and_elim_r(32)
+              34. Arity_of(q - 1, g, n2) by and_elim_l(33)
+              35. Card(Seq Int, Kids(l, q - 1), n2) by and_elim_r(33)
+              36. Arity_of(q - 1 + 1, g, n2) by Arity_shift(a = 1, q = q - 1, g = g, n = n2, 34)
+              37. Arity_of(q, g, n2) by eq_subst(24, 36)
+              38. all q2 in Z: all g2 in Z: Label(l, q2, g2) => 0 < q2 || q2 = 0 by hypothesis(2)
+              39. all g2 in Z: Label(l, q - 1, g2) => 0 < (q - 1) || q - 1 = 0 by all_elim(38, 27) [q - 1]
+              40. Label(l, q - 1, g) => 0 < (q - 1) || q - 1 = 0 by all_elim(39, 7) [g]
+              41. 0 < (q - 1) || q - 1 = 0 by modus_ponens(25, 40)
+              42. (q - 1) in Domain(l) || q - 1 = 0 by or_elim(41)
+                43. 0 < (q - 1) by suppose(41)
+                44. (q - 1) in Domain(l) by Domain_in(t = l, q = q - 1, g = g, 25, 43)
+                45. (q - 1) in Domain(l) || q - 1 = 0 by or_intro_l(44)
+                end
+                46. q - 1 = 0 by suppose(41)
+                47. (q - 1) in Domain(l) || q - 1 = 0 by or_intro_r(46)
+                end
+              48. Card(Seq Int, Kids(Nat_succ(l), q - 1 + 1), n2) by Kids_succ_card_step(l = l, d = q - 1, n = n2, 42, 2, 35)
+              49. Card(Seq Int, Kids(Nat_succ(l), q), n2) by eq_subst(24, 48)
+              50. n2 in Z by and_elim_l(32)
+              51. Arity_of(q, g, n2) && Card(Seq Int, Kids(Nat_succ(l), q), n2) by and_intro(37, 49)
+              52. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(Nat_succ(l), q), n) by some_intro(50, 51) [n2]
+              end
+            end
+          end
+        end
+      end
+
+lemma Ok_length_succ(l):
+  prove: Ok_length(Nat_succ(l))
+  proof:
+    1. all u in Nat_succ(l): length(u) = 2 by all_intro
+      2. u in Nat_succ(l) by intro
+      3. u in Seq Int && (length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(l))) by comprehend_out(2)
+      4. length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(l)) by and_elim_r(3)
+      5. length(u) = 2 by and_elim_l(4)
+      end
+
+# The successor's address set counts one more than its child's.
+lemma Domain_succ_card(l, m):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  given 3: Card(Seq Int, Domain(l), m)
+  prove: Card(Seq Int, Domain(Nat_succ(l)), 1 + m)
+  proof:
+    4. Domain(Nat_succ(l)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by Domain_succ(l = l, 1, 2)
+    5. 0 < m || 0 = m by Card_nonneg(D = Domain(l), m = m, 3)
+    6. Card(Seq Int, {p in Z: some q in Domain(l): p = q + 1}, m) by Card_image_shift(D = Domain(l), m = m, 3, 5)
+    7. Card(Seq Int, {p in Z: p = 1}, 1) by Card_one()
+    8. all x in {p in Z: p = 1}: !(x in {p in Z: some q in Domain(l): p = q + 1}) by all_intro
+      9. x in {p in Z: p = 1} by intro
+      10. x in Z && x = 1 by comprehend_out(9)
+      11. x = 1 by and_elim_r(10)
+      12. !(x in {p in Z: some q in Domain(l): p = q + 1}) by not_intro
+        13. x in {p in Z: some q in Domain(l): p = q + 1} by suppose
+        14. x in Z && (some q in Domain(l): x = q + 1) by comprehend_out(13)
+        15. some q in Domain(l): x = q + 1 by and_elim_r(14)
+        16. false by some_elim(15)
+          17. q in Domain(l) && x = q + 1 by witness(15)
+          18. q in Domain(l) by and_elim_l(17)
+          19. x = q + 1 by and_elim_r(17)
+          20. 0 < q by Domain_pos(t = l, q = q, 18)
+          21. x = 1 by hypothesis(11)
+          22. q = 0 by ring(19, 21)
+          23. false by arith(20, 22)
+          end
+        end
+      end
+    24. 0 < 1 by arith
+    25. 0 < 1 || 0 = 1 by or_intro_l(24)
+    26. Card(Seq Int, {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1}, 1 + m) by Rank_append(P = {p in Z: p = 1}, Q = {p in Z: some q in Domain(l): p = q + 1}, m = 1, n = m, 7, 6, 8)
+    27. Card(Seq Int, Domain(Nat_succ(l)), 1 + m) by eq_subst(4, 26)
+
+lemma Ok_finite_succ(l):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  given 3: Ok_finite(l)
+  prove: Ok_finite(Nat_succ(l))
+  proof:
+    4. some n in Z: some xs in Seq Int: Card_of(Domain(l), xs, n) by hypothesis(3)
+    5. Ok_finite(Nat_succ(l)) by some_elim(4)
+      6. n in Z && (some xs in Seq Int: Card_of(Domain(l), xs, n)) by witness(4)
+      7. n in Z by and_elim_l(6)
+      8. some xs in Seq Int: Card_of(Domain(l), xs, n) by and_elim_r(6)
+      9. Ok_finite(Nat_succ(l)) by some_elim(8)
+        10. xs in Seq Int && Card_of(Domain(l), xs, n) by witness(8)
+        11. Card_of(Domain(l), xs, n) by and_elim_r(10)
+        12. xs in Seq Int by and_elim_l(10)
+        13. some xs3 in Seq Int: Card_of(Domain(l), xs3, n) by some_intro(12, 11) [xs]
+        14. Card(Seq Int, Domain(l), n) by hypothesis(13)
+        15. Card(Seq Int, Domain(Nat_succ(l)), 1 + n) by Domain_succ_card(l = l, m = n, 1, 2, 14)
+        16. some xs4 in Seq Int: Card_of(Domain(Nat_succ(l)), xs4, 1 + n) by hypothesis(15)
+        17. 1 + n in Z by z_in
+        18. some n2 in Z: some xs4 in Seq Int: Card_of(Domain(Nat_succ(l)), xs4, n2) by some_intro(17, 16) [1 + n]
+        19. Ok_finite(Nat_succ(l)) by hypothesis(18)
+        end
+      end
+
+lemma Ok_succ(l):
+  given 1: Ok(l)
+  prove: Ok(Nat_succ(l))
+  proof:
+    2. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_arity(l) && Ok_finite(l) && Ok_length(l) by hypothesis(1)
+    3. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_arity(l) && Ok_finite(l) by and_elim_l(2)
+    4. Ok_length(l) by and_elim_r(2)
+    5. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_arity(l) by and_elim_l(3)
+    6. Ok_finite(l) by and_elim_r(3)
+    7. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) by and_elim_l(5)
+    8. Ok_arity(l) by and_elim_r(5)
+    9. Ok_root(l) && Ok_range(l) && Ok_closure(l) by and_elim_l(7)
+    10. Ok_unique(l) by and_elim_r(7)
+    11. Ok_root(l) && Ok_range(l) by and_elim_l(9)
+    12. Ok_closure(l) by and_elim_r(9)
+    13. Ok_root(l) by and_elim_l(11)
+    14. Ok_range(l) by and_elim_r(11)
+    15. Ok_root(Nat_succ(l)) by Ok_root_succ(l = l)
+    16. Ok_range(Nat_succ(l)) by Ok_range_succ(l = l, 14)
+    17. Ok_closure(Nat_succ(l)) by Ok_closure_succ(l = l, 12, 14, 13)
+    18. Ok_unique(Nat_succ(l)) by Ok_unique_succ(l = l, 10, 14)
+    19. Ok_arity(Nat_succ(l)) by Ok_arity_succ(l = l, 8, 14, 13)
+    20. Ok_finite(Nat_succ(l)) by Ok_finite_succ(l = l, 13, 14, 6)
+    21. Ok_length(Nat_succ(l)) by Ok_length_succ(l = l)
+    22. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) by and_intro(15, 16)
+    23. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) && Ok_closure(Nat_succ(l)) by and_intro(22, 17)
+    24. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) && Ok_closure(Nat_succ(l)) && Ok_unique(Nat_succ(l)) by and_intro(23, 18)
+    25. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) && Ok_closure(Nat_succ(l)) && Ok_unique(Nat_succ(l)) &&
+          Ok_arity(Nat_succ(l)) by and_intro(24, 19)
+    26. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) && Ok_closure(Nat_succ(l)) && Ok_unique(Nat_succ(l)) &&
+          Ok_arity(Nat_succ(l)) && Ok_finite(Nat_succ(l)) by and_intro(25, 20)
+    27. Ok_root(Nat_succ(l)) && Ok_range(Nat_succ(l)) && Ok_closure(Nat_succ(l)) && Ok_unique(Nat_succ(l)) &&
+          Ok_arity(Nat_succ(l)) && Ok_finite(Nat_succ(l)) && Ok_length(Nat_succ(l)) by and_intro(26, 21)
+    28. Ok(Nat_succ(l)) by hypothesis(27)
+
+lemma Nat_succ_mem(l):
+  given 1: l in Nat
+  prove: Nat_succ(l) in Nat
+  proof:
+    2. l in power_set(Seq Int) && Ok(l) by comprehend_out(1)
+    3. Ok(l) by and_elim_r(2)
+    4. Ok(Nat_succ(l)) by Ok_succ(l = l, 3)
+    5. all u in Nat_succ(l): u in Seq Int by all_intro
+      6. u in Nat_succ(l) by intro
+      7. u in Seq Int && (length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(l))) by comprehend_out(6)
+      8. u in Seq Int by and_elim_l(7)
+      end
+    9. Nat_succ(l) in power_set(Seq Int) by power_set_in(5)
+    10. Nat_succ(l) in Nat by comprehend_in(9, 4)
+
+# The one-element set at the binder the address lemmas write.
+lemma Card_one:
+  prove: Card(Seq Int, {p in Z: p = 1}, 1)
+  proof:
+    1. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
+    2. Card(Seq Int, {p in Z: p = 1}, 1) by hypothesis(1)
+
+# `Ok` is a chain of seven conjuncts; a law below reads one branch of the chain, so each branch is
+# named once rather than re-derived at every caller.
+lemma Ok_parts(t):
+  given 1: Ok(t)
+  prove: Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t) && Ok_length(t)
+  proof:
+    2. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t) && Ok_length(t) by hypothesis(1)
+
+lemma Ok_root_of(t):
+  given 1: Ok(t)
+  prove: Ok_root(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t)) && Ok_unique(t) by and_elim_l(4)
+    6. (Ok_root(t) && Ok_range(t)) && Ok_closure(t) by and_elim_l(5)
+    7. Ok_root(t) && Ok_range(t) by and_elim_l(6)
+    8. Ok_root(t) by and_elim_l(7)
+
+lemma Ok_range_of(t):
+  given 1: Ok(t)
+  prove: Ok_range(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t)) && Ok_unique(t) by and_elim_l(4)
+    6. (Ok_root(t) && Ok_range(t)) && Ok_closure(t) by and_elim_l(5)
+    7. Ok_root(t) && Ok_range(t) by and_elim_l(6)
+    8. Ok_range(t) by and_elim_r(7)
+
+lemma Ok_closure_of(t):
+  given 1: Ok(t)
+  prove: Ok_closure(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_arity(t) by and_elim_l(3)
+    5. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) by and_elim_l(4)
+    6. Ok_root(t) && Ok_range(t) && Ok_closure(t) by and_elim_l(5)
+    7. Ok_closure(t) by and_elim_r(6)
+
+lemma Ok_unique_of(t):
+  given 1: Ok(t)
+  prove: Ok_unique(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_arity(t) by and_elim_l(3)
+    5. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) by and_elim_l(4)
+    6. Ok_unique(t) by and_elim_r(5)
+
+lemma Ok_arity_of(t):
+  given 1: Ok(t)
+  prove: Ok_arity(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) by and_elim_l(3)
+    5. Ok_arity(t) by and_elim_r(4)
+
+lemma Ok_finite_of(t):
+  given 1: Ok(t)
+  prove: Ok_finite(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t) by and_elim_l(2)
+    4. Ok_finite(t) by and_elim_r(3)
+
+lemma Ok_length_of(t):
+  given 1: Ok(t)
+  prove: Ok_length(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. Ok_length(t) by and_elim_r(2)
+
+# The rank of a successor is one past its child's: the address count is `Domain_succ_card`'s, and
+# `Nat_rank` is `Card` at the enumeration's own sort.
+lemma Nat_rank_c(l, m : Int):
+  given 1: Ok(l)
+  given 2: Nat_rank(l, m)
+  prove: Nat_rank(Nat_succ(l), 1 + m)
+  proof:
+    3. Ok_root(l) by Ok_root_of(t = l, 1)
+    4. Ok_range(l) by Ok_range_of(t = l, 1)
+    5. Card(Seq Int, Domain(l), m) by hypothesis(2)
+    6. Card(Seq Int, Domain(Nat_succ(l)), 1 + m) by Domain_succ_card(l = l, m = m, 3, 4, 5)
+    7. Nat_rank(Nat_succ(l), 1 + m) by hypothesis(6)
+
+# A two-field record reads back off its two indices: `length(xs) = 2` is the sequence induction's
+# case, and each shorter length is the one below it. Only two lengths are needed, because every
+# member of a nat is a two-field record.
+def Spine2(z : Seq Int) =
+  (length(z) = 0 => cons(0, z) = [0]) &&
+  (length(z) = 1 => z = [nth(z, 0)]) &&
+  (length(z) = 2 => z = [nth(z, 0), nth(z, 1)])
+
+lemma Spine2_nil:
+  prove: Spine2(nil)
+  proof:
+    1. length(nil) = 0 => cons(0, nil) = [0] by imply_intro
+      2. length(nil) = 0 by suppose
+      3. cons(0, nil) = [0] by eq_refl
+      end
+    4. length(nil) = 1 => nil = [nth(nil, 0)] by imply_intro
+      5. length(nil) = 1 by suppose
+      6. 0 = 1 by hypothesis(5)
+      7. false by arith(6)
+      8. nil = [nth(nil, 0)] by ex_falso(7)
+      end
+    9. length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)] by imply_intro
+      10. length(nil) = 2 by suppose
+      11. 0 = 2 by hypothesis(10)
+      12. false by arith(11)
+      13. nil = [nth(nil, 0), nth(nil, 1)] by ex_falso(12)
+      end
+    14. (length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)]) by and_intro(1, 4)
+    15. ((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)]) by and_intro(14, 9)
+    16. Spine2(nil) by hypothesis(15)
+
+lemma Spine2_step(a, d : Int, xs : Seq Int):
+  given 1: Spine2(xs)
+  given 2: d = length(xs)
+  prove: Spine2(cons(a, xs))
+  proof:
+    3. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) by hypothesis(1)
+    4. length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)] by and_elim_r(3)
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) by and_elim_l(3)
+    6. length(xs) = 1 => xs = [nth(xs, 0)] by and_elim_r(5)
+    7. length(xs) = 0 => cons(0, xs) = [0] by and_elim_l(5)
+    8. length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0] by imply_intro
+      9. length(cons(a, xs)) = 0 by suppose
+      10. 1 + length(xs) = 0 by hypothesis(9)
+      11. 1 + d = 0 by eq_subst(2, 10)
+      12. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      13. 0 < d || 0 = d by eq_subst(2, 12)
+      14. false by arith(11, 13)
+      15. cons(0, cons(a, xs)) = [0] by ex_falso(14)
+      end
+    16. length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)] by imply_intro
+      17. length(cons(a, xs)) = 1 by suppose
+      18. 1 + length(xs) = 1 by hypothesis(17)
+      19. 1 + d = 1 by eq_subst(2, 18)
+      20. d = 0 by arith(19)
+      21. length(xs) = 0 by eq_subst(2, 20)
+      22. cons(0, xs) = [0] by modus_ponens(21, 7)
+      23. 0 = 0 && xs = nil by cons_inj(22)
+      24. xs = nil by and_elim_r(23)
+      25. cons(a, xs) = cons(a, xs) by eq_refl
+      26. cons(a, xs) = cons(a, nil) by eq_subst(24, 25)
+      27. cons(a, xs) = [nth(cons(a, xs), 0)] by hypothesis(26)
+      end
+    28. length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)] by imply_intro
+      29. length(cons(a, xs)) = 2 by suppose
+      30. 1 + length(xs) = 2 by hypothesis(29)
+      31. 1 + d = 2 by eq_subst(2, 30)
+      32. d = 1 by arith(31)
+      33. length(xs) = 1 by eq_subst(2, 32)
+      34. xs = [nth(xs, 0)] by modus_ponens(33, 6)
+      35. cons(a, xs) = cons(a, xs) by eq_refl
+      36. cons(a, xs) = cons(a, [nth(xs, 0)]) by eq_subst(34, 35)
+      37. cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)] by hypothesis(36)
+      end
+    38. (length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)]) by and_intro(8, 16)
+    39. ((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)]) by and_intro(38, 28)
+    40. Spine2(cons(a, xs)) by hypothesis(39)
+
+lemma Spine2_all:
+  prove: all xs in Seq Int: Spine2(xs)
+  proof:
+    1. Spine2(nil) by Spine2_nil()
+    2. all a in Z: all xs in Seq Int: Spine2(xs) => Spine2(cons(a, xs)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: Spine2(xs) => Spine2(cons(a, xs)) by all_intro
+        5. xs in Seq Int by intro
+        6. Spine2(xs) => Spine2(cons(a, xs)) by imply_intro
+          7. Spine2(xs) by suppose
+          8. length(xs) = length(xs) by eq_refl
+          9. Spine2(cons(a, xs)) by Spine2_step(a = a, d = length(xs), xs = xs, 7, 8)
+          end
+        end
+      end
+    10. all xs in Seq Int: Spine2(xs) by seq_induction(1, 2, P = Spine2(z))
+
+lemma Spine_read2(xs : Seq Int):
+  given 1: length(xs) = 2
+  prove: xs = [nth(xs, 0), nth(xs, 1)]
+  proof:
+    2. all xs in Seq Int: Spine2(xs) by Spine2_all()
+    3. xs in Seq Int by z_in
+    4. Spine2(xs) by all_elim(2, 3) [xs]
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) by hypothesis(4)
+    6. length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)] by and_elim_r(5)
+    7. xs = [nth(xs, 0), nth(xs, 1)] by modus_ponens(1, 6)
+
+# A count of zero covers nothing, and a positive count names a member.
+lemma Card_zero_empty(D : Set Int):
+  given 1: Card(Seq Int, D, 0)
+  prove: all p in D: false
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, 0) by hypothesis(1)
+    3. all p in D: false by all_intro
+      4. p in D by intro
+      5. false by some_elim(2)
+        6. xs in Seq Int && Card_of(D, xs, 0) by witness(2)
+        7. Card_of(D, xs, 0) by and_elim_r(6)
+        8. some k in Range(0): nth(xs, k) = p by Card_covers(A = D, xs = xs, n = 0, x = p, 7, 4)
+        9. false by some_elim(8)
+          10. k in Range(0) && nth(xs, k) = p by witness(8)
+          11. k in Range(0) by and_elim_l(10)
+          12. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(11)
+          13. (0 < k || 0 = k) && k < 0 by and_elim_r(12)
+          14. 0 < k || 0 = k by and_elim_l(13)
+          15. k < 0 by and_elim_r(13)
+          16. false by arith(14, 15)
+          end
+        end
+      end
+
+lemma Card_member(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m
+  prove: some x in Z: x in D
+  proof:
+    3. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    4. some x in Z: x in D by some_elim(3)
+      5. xs in Seq Int && Card_of(D, xs, m) by witness(3)
+      6. Card_of(D, xs, m) by and_elim_r(5)
+      7. 0 < 0 || 0 = 0 by arith
+      8. 0 < m || 0 = m by arith(2)
+      9. 0 in Range(m) by Range_in(s = 0, b = m, 7, 2)
+      10. nth(xs, 0) in D by Card_in(A = D, xs = xs, n = m, k = 0, 6, 9)
+      11. nth(xs, 0) in Z by z_in
+      12. some x in Z: x in D by some_intro(11, 10) [nth(xs, 0)]
+      end
+
+lemma Ok_unique_at(t, q, g, h):
+  given 1: Ok(t)
+  given 2: Label(t, q, g)
+  given 3: Label(t, q, h)
+  prove: g = h
+  proof:
+    4. all q in Z: all g in Z: all h in Z: Label(t, q, g) && Label(t, q, h) => g = h by Ok_unique_of(t = t, 1)
+    5. q in Z by z_in
+    6. all g in Z: all h in Z: Label(t, q, g) && Label(t, q, h) => g = h by all_elim(4, 5) [q]
+    7. g in Z by z_in
+    8. all h in Z: Label(t, q, g) && Label(t, q, h) => g = h by all_elim(6, 7) [g]
+    9. h in Z by z_in
+    10. Label(t, q, g) && Label(t, q, h) => g = h by all_elim(8, 9) [h]
+    11. Label(t, q, g) && Label(t, q, h) by and_intro(2, 3)
+    12. g = h by modus_ponens(11, 10)
+
+lemma Ok_arity_at(t, q, g):
+  given 1: Ok(t)
+  given 2: Label(t, q, g)
+  prove: some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+  proof:
+    3. all q in Z: all g in Z: Label(t, q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by Ok_arity_of(t = t, 1)
+    4. q in Z by z_in
+    5. all g in Z: Label(t, q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(3, 4) [q]
+    6. g in Z by z_in
+    7. Label(t, q, g) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(5, 6) [g]
+    8. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by modus_ponens(2, 7)
+
+lemma Ok_length_at(t, u):
+  given 1: Ok(t)
+  given 2: u in t
+  prove: length(u) = 2
+  proof:
+    3. all u in t: length(u) = 2 by Ok_length_of(t = t, 1)
+    4. length(u) = 2 by all_elim(3, 2) [u]
+
+# A successor's root carries tag one, so its arity row counts one kid and that kid is the address
+# above the root: the child's root record is there.
+lemma Succ_kid(t):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  prove: some g3 in Z: Label(t, 1, g3)
+  proof:
+    3. some n in Z: Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n) by Ok_arity_at(t = t, q = 0, g = 1, 1, 2)
+    4. some g3 in Z: Label(t, 1, g3) by some_elim(3)
+      5. n in Z && (Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n)) by witness(3)
+      6. Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n) by and_elim_r(5)
+      7. Arity_of(0, 1, n) by and_elim_l(6)
+      8. Card(Seq Int, Kids(t, 0), n) by and_elim_r(6)
+      9. (1 = 0 && n = 0) || (1 = 1 && n = 1) by Arity_tag(q = 0, g = 1, n = n, 7)
+      10. some g3 in Z: Label(t, 1, g3) by or_elim(9)
+        11. 1 = 0 && n = 0 by suppose(9)
+        12. 1 = 0 by and_elim_l(11)
+        13. false by arith(12)
+        14. some g3 in Z: Label(t, 1, g3) by ex_falso(13)
+        end
+        15. 1 = 1 && n = 1 by suppose(9)
+        16. n = 1 by and_elim_r(15)
+        17. Card(Seq Int, Kids(t, 0), 1) by eq_subst(16, 8)
+        18. 0 < 1 by arith
+        19. some x in Z: x in Kids(t, 0) by Card_member(D = Kids(t, 0), m = 1, 17, 18)
+        20. some g3 in Z: Label(t, 1, g3) by some_elim(19)
+          21. x in Z && x in Kids(t, 0) by witness(19)
+          22. x in Kids(t, 0) by and_elim_r(21)
+          23. x in Z && (x in Domain(t) && x = 0 + 1) by comprehend_out(22)
+          24. x in Domain(t) && x = 0 + 1 by and_elim_r(23)
+          25. x in Domain(t) by and_elim_l(24)
+          26. x = 0 + 1 by and_elim_r(24)
+          27. x = 1 by arith(26)
+          28. some g in Z: Label(t, x, g) by Domain_label(t = t, q = x, 25)
+          29. some g3 in Z: Label(t, 1, g3) by some_elim(28)
+            30. g in Z && Label(t, x, g) by witness(28)
+            31. g in Z by and_elim_l(30)
+            32. Label(t, x, g) by and_elim_r(30)
+            33. Label(t, 1, g) by eq_subst(27, 32)
+            34. some g3 in Z: Label(t, 1, g3) by some_intro(31, 33) [g]
+            end
+          end
+        end
+      end
+
+# --- `Ok` at the unshifted child: the seven conjuncts a successor's `Nat_succ` membership reads ---
+
+lemma Unshift_root(t):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  prove: Ok_root(Unshift(t))
+  proof:
+    3. some g3 in Z: Label(t, 1, g3) by Succ_kid(t = t, 1, 2)
+    4. Ok_root(Unshift(t)) by some_elim(3)
+      5. g3 in Z && Label(t, 1, g3) by witness(3)
+      6. g3 in Z by and_elim_l(5)
+      7. Label(t, 1, g3) by and_elim_r(5)
+      8. 0 < 1 by arith
+      9. 1 - 1 = 0 by ring
+      10. Label(Unshift(t), 1 - 1, g3) by Unshift_label_in(t = t, ln = 1, tg2 = g3, 8, 7)
+      11. Label(Unshift(t), 0, g3) by eq_subst(9, 10)
+      12. some g in Z: Label(Unshift(t), 0, g) by some_intro(6, 11) [g3]
+      13. Ok_root(Unshift(t)) by hypothesis(12)
+      end
+
+lemma Unshift_range(t):
+  prove: Ok_range(Unshift(t))
+  proof:
+    1. all q in Z: all g in Z: Label(Unshift(t), q, g) => 0 < q || q = 0 by all_intro
+      2. q in Z by intro
+      3. all g in Z: Label(Unshift(t), q, g) => 0 < q || q = 0 by all_intro
+        4. g in Z by intro
+        5. Label(Unshift(t), q, g) => 0 < q || q = 0 by imply_intro
+          6. Label(Unshift(t), q, g) by suppose
+          7. 0 < q + 1 && Label(t, q + 1, g) by Unshift_label_out(t = t, q = q, g = g, 6)
+          8. 0 < q + 1 by and_elim_l(7)
+          9. 0 < q || q = 0 by arith(8)
+          end
+        end
+      end
+    10. Ok_range(Unshift(t)) by hypothesis(1)
+
+lemma Unshift_closure(t):
+  given 1: Ok(t)
+  prove: Ok_closure(Unshift(t))
+  proof:
+    2. Ok_closure(t) by Ok_closure_of(t = t, 1)
+    3. all q in Domain(Unshift(t)): some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by all_intro
+      4. q in Domain(Unshift(t)) by intro
+      5. 0 < q && (some g in Z: Label(Unshift(t), q, g)) by Domain_out(t = Unshift(t), q = q, 4)
+      6. 0 < q by and_elim_l(5)
+      7. some gu in Z: Label(Unshift(t), q, gu) by and_elim_r(5)
+      8. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(7)
+        9. gu in Z && Label(Unshift(t), q, gu) by witness(7)
+        10. Label(Unshift(t), q, gu) by and_elim_r(9)
+        11. 0 < q + 1 && Label(t, q + 1, gu) by Unshift_label_out(t = t, q = q, g = gu, 10)
+        12. 0 < q + 1 by and_elim_l(11)
+        13. Label(t, q + 1, gu) by and_elim_r(11)
+        14. q + 1 in Domain(t) by Domain_in(t = t, q = q + 1, g = gu, 13, 12)
+        15. all q5 in Domain(t): some p5 in Z: (p5 in Domain(t) || p5 = 0) && q5 = p5 + 1 by hypothesis(2)
+        16. some p5 in Z: (p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1 by all_elim(15, 14) [q + 1]
+        17. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(16)
+          18. p5 in Z && ((p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1) by witness(16)
+          19. p5 in Z by and_elim_l(18)
+          20. (p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1 by and_elim_r(18)
+          21. p5 in Domain(t) || p5 = 0 by and_elim_l(20)
+          22. q + 1 = p5 + 1 by and_elim_r(20)
+          23. p5 = q by ring(22)
+          24. 0 < q by hypothesis(6)
+          25. p5 in Domain(t) by or_elim(21)
+            26. p5 in Domain(t) by suppose(21)
+            end
+            27. p5 = 0 by suppose(21)
+            28. false by ring(27, 23, 24)
+            29. p5 in Domain(t) by ex_falso(28)
+            end
+          30. some g in Z: Label(t, p5, g) by Domain_label(t = t, q = p5, 25)
+          31. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(30)
+            32. g in Z && Label(t, p5, g) by witness(30)
+            33. Label(t, p5, g) by and_elim_r(32)
+            34. Label(t, q, g) by eq_subst(23, 33)
+            35. q = (q - 1) + 1 by ring
+            36. Label(Unshift(t), q - 1, g) by Unshift_label_in(t = t, ln = q, tg2 = g, 24, 34)
+            37. q - 1 in Z by z_in
+            38. 0 < q - 1 || q - 1 = 0 by arith(24)
+            39. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_elim(38)
+              40. 0 < q - 1 by suppose(38)
+              41. q - 1 in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = q - 1, g = g, 36, 40)
+              42. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_intro_l(41)
+              end
+              43. q - 1 = 0 by suppose(38)
+              44. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_intro_r(43)
+              end
+            45. (q - 1 in Domain(Unshift(t)) || q - 1 = 0) && q = (q - 1) + 1 by and_intro(39, 35)
+            46. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_intro(37, 45) [q - 1]
+            end
+          end
+        end
+      end
+    47. Ok_closure(Unshift(t)) by hypothesis(3)
+
+lemma Unshift_unique(t):
+  given 1: Ok(t)
+  prove: Ok_unique(Unshift(t))
+  proof:
+    2. all q in Z: all g in Z: all h in Z:
+         Label(Unshift(t), q, g) && Label(Unshift(t), q, h) => g = h by all_intro
+      3. q in Z by intro
+      4. all g in Z: all h in Z:
+           Label(Unshift(t), q, g) && Label(Unshift(t), q, h) => g = h by all_intro
+        5. g in Z by intro
+        6. all h in Z:
+             Label(Unshift(t), q, g) && Label(Unshift(t), q, h) => g = h by all_intro
+          7. h in Z by intro
+          8. Label(Unshift(t), q, g) && Label(Unshift(t), q, h) => g = h by imply_intro
+            9. Label(Unshift(t), q, g) && Label(Unshift(t), q, h) by suppose
+            10. Label(Unshift(t), q, g) by and_elim_l(9)
+            11. Label(Unshift(t), q, h) by and_elim_r(9)
+            12. 0 < q + 1 && Label(t, q + 1, g) by Unshift_label_out(t = t, q = q, g = g, 10)
+            13. 0 < q + 1 && Label(t, q + 1, h) by Unshift_label_out(t = t, q = q, g = h, 11)
+            14. Label(t, q + 1, g) by and_elim_r(12)
+            15. Label(t, q + 1, h) by and_elim_r(13)
+            16. g = h by Ok_unique_at(t = t, q = q + 1, g = g, h = h, 1, 14, 15)
+            end
+          end
+        end
+      end
+    17. Ok_unique(Unshift(t)) by hypothesis(2)
+
+# The kid set of an unshifted tree at `q` is the kid set of the source at `q + 1`, one address down.
+lemma Unshift_kids(t, q):
+  given 1: 0 < q + 1
+  prove: Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)}
+  proof:
+    2. all z in Kids(Unshift(t), q): z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by all_intro
+      3. z in Kids(Unshift(t), q) by intro
+      4. z in Z && (z in Domain(Unshift(t)) && z = q + 1) by comprehend_out(3)
+      5. z in Z by and_elim_l(4)
+      6. z in Domain(Unshift(t)) && z = q + 1 by and_elim_r(4)
+      7. z in Domain(Unshift(t)) by and_elim_l(6)
+      8. z = q + 1 by and_elim_r(6)
+      9. 0 < z && (some g in Z: Label(Unshift(t), z, g)) by Domain_out(t = Unshift(t), q = z, 7)
+      10. 0 < z by and_elim_l(9)
+      11. some g in Z: Label(Unshift(t), z, g) by and_elim_r(9)
+      12. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by some_elim(11)
+        13. g in Z && Label(Unshift(t), z, g) by witness(11)
+        14. Label(Unshift(t), z, g) by and_elim_r(13)
+        15. 0 < z + 1 && Label(t, z + 1, g) by Unshift_label_out(t = t, q = z, g = g, 14)
+        16. 0 < z + 1 by and_elim_l(15)
+        17. Label(t, z + 1, g) by and_elim_r(15)
+        18. z + 1 in Domain(t) by Domain_in(t = t, q = z + 1, g = g, 17, 16)
+        19. z + 1 = (q + 1) + 1 by ring(8)
+        20. z + 1 in Z by z_in
+        21. z + 1 in Domain(t) && z + 1 = (q + 1) + 1 by and_intro(18, 19)
+        22. z + 1 in Kids(t, q + 1) by comprehend_in(20, 21)
+        23. z = (z + 1) + (-1) by ring
+        24. some r in Kids(t, q + 1): z = r + (-1) by some_intro(22, 23) [z + 1]
+        25. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by comprehend_in(5, 24)
+        end
+      end
+    26. all z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)}: z in Kids(Unshift(t), q) by all_intro
+      27. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by intro
+      28. z in Z && (some r in Kids(t, q + 1): z = r + (-1)) by comprehend_out(27)
+      29. z in Z by and_elim_l(28)
+      30. some r in Kids(t, q + 1): z = r + (-1) by and_elim_r(28)
+      31. z in Kids(Unshift(t), q) by some_elim(30)
+        32. r in Kids(t, q + 1) && z = r + (-1) by witness(30)
+        33. r in Kids(t, q + 1) by and_elim_l(32)
+        34. z = r + (-1) by and_elim_r(32)
+        35. r in Z && (r in Domain(t) && r = (q + 1) + 1) by comprehend_out(33)
+        36. r in Z by and_elim_l(35)
+        37. r in Domain(t) && r = (q + 1) + 1 by and_elim_r(35)
+        38. r in Domain(t) by and_elim_l(37)
+        39. r = (q + 1) + 1 by and_elim_r(37)
+        40. some g in Z: Label(t, r, g) by Domain_label(t = t, q = r, 38)
+        41. z in Kids(Unshift(t), q) by some_elim(40)
+          42. g in Z && Label(t, r, g) by witness(40)
+          43. g in Z by and_elim_l(42)
+          44. Label(t, r, g) by and_elim_r(42)
+          45. 0 < r by Domain_pos(t = t, q = r, 38)
+          46. Label(Unshift(t), r - 1, g) by Unshift_label_in(t = t, ln = r, tg2 = g, 45, 44)
+          47. z = q + 1 by ring(34, 39)
+          48. z = r - 1 by ring(34)
+          49. Label(Unshift(t), z, g) by eq_subst(48, 46)
+          50. 0 < z by eq_subst(47, 1)
+          51. z in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = z, g = g, 49, 50)
+          52. z in Domain(Unshift(t)) && z = q + 1 by and_intro(51, 47)
+          53. z in Kids(Unshift(t), q) by comprehend_in(29, 52)
+          end
+        end
+      end
+    54. Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by set_ext(2, 26)
+
+# A translated set is counted at the count it came from, at the address offset the unshift subtracts.
+lemma Unshift_card(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m)
+  proof:
+    3. Card(Seq Int, {x in Z: some p in D: x = p + (-1)}, m) by Card_image(D = D, m = m, c = -1, 1, 2)
+    4. Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m) by hypothesis(3)
+
+lemma Unshift_arity(t):
+  given 1: Ok(t)
+  prove: Ok_arity(Unshift(t))
+  proof:
+    2. all q in Z: all g in Z: Label(Unshift(t), q, g) =>
+         some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by all_intro
+      3. q in Z by intro
+      4. all g in Z: Label(Unshift(t), q, g) =>
+           some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by all_intro
+        5. g in Z by intro
+        6. Label(Unshift(t), q, g) =>
+             some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by imply_intro
+          7. Label(Unshift(t), q, g) by suppose
+          8. 0 < q + 1 && Label(t, q + 1, g) by Unshift_label_out(t = t, q = q, g = g, 7)
+          9. 0 < q + 1 by and_elim_l(8)
+          10. Label(t, q + 1, g) by and_elim_r(8)
+          11. some n in Z: Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n) by Ok_arity_at(t = t, q = q + 1, g = g, 1, 10)
+          12. some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by some_elim(11)
+            13. n in Z && (Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n)) by witness(11)
+            14. n in Z by and_elim_l(13)
+            15. Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n) by and_elim_r(13)
+            16. Arity_of(q + 1, g, n) by and_elim_l(15)
+            17. Card(Seq Int, Kids(t, q + 1), n) by and_elim_r(15)
+            18. Arity_of((q + 1) + (-1), g, n) by Arity_shift(a = -1, q = q + 1, g = g, n = n, 16)
+            19. (q + 1) + (-1) = q by ring
+            20. Arity_of(q, g, n) by eq_subst(19, 18)
+            21. 0 < n || 0 = n by Card_nonneg(D = Kids(t, q + 1), m = n, 17)
+            22. Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by Unshift_kids(t = t, q = q, 9)
+            23. Card(Seq Int, {p in Z: some r in Kids(t, q + 1): p = r + (-1)}, n) by Unshift_card(D = Kids(t, q + 1), m = n, 17, 21)
+            24. Card(Seq Int, Kids(Unshift(t), q), n) by eq_subst(22, 23)
+            25. Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t), q), n) by and_intro(20, 24)
+            26. some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by some_intro(14, 25) [n]
+            end
+          end
+        end
+      end
+    27. Ok_arity(Unshift(t)) by hypothesis(2)
+
+lemma Unshift_length(t):
+  prove: all u in Unshift(t): length(u) = 2
+  proof:
+    1. all u in Unshift(t): length(u) = 2 by all_intro
+      2. u in Unshift(t) by intro
+      3. u in Seq Int && (length(u) = 2 &&
+           (some ar in Z: some tg in Z:
+             0 < ar && Label(t, ar, tg) && nth(u, 0) = ar - 1 &&
+             nth(u, 1) = tg)) by comprehend_out(2)
+      4. length(u) = 2 && (some ar in Z: some tg in Z:
+           0 < ar && Label(t, ar, tg) && nth(u, 0) = ar - 1 &&
+           nth(u, 1) = tg) by and_elim_r(3)
+      5. length(u) = 2 by and_elim_l(4)
+      end
+    6. Ok_length(Unshift(t)) by hypothesis(1)
+
+# The unshifted address set is the source's, kept to the addresses above the child's root, one down:
+# the filter keeps `1 < j` and the entry moves by `-1`.
+def Above_keep(ys : Seq Int) = filter(ys, j, 1 < j)
+
+def Unshift_seq(t, ys : Seq Int) = of_fn(length(Above_keep(ys)), h, nth(Above_keep(ys), h) - 1)
+
+# A term past one is positive, and so is one less it: `arith` reads an integer and not a sequence
+# under one, so the two facts an offset entry needs are stated at the term that carries them.
+lemma Pos_of_one(a : Int):
+  given 1: 1 < a
+  prove: 0 < a
+  proof:
+    2. 0 < a by arith(1)
+
+lemma Pos_pred_of_one(a : Int):
+  given 1: 1 < a
+  prove: 0 < a - 1
+  proof:
+    2. 0 < a - 1 by arith(1)
+
+lemma Unshift_seq_in(t, ys : Seq Int, m : Int, h : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  given 3: h in Range(length(Above_keep(ys)))
+  prove: nth(Unshift_seq(t, ys), h) in Domain(Unshift(t))
+  proof:
+    4. nth(Above_keep(ys), h) = nth(Above_keep(ys), h) by eq_refl
+    5. some k in Range(length(Above_keep(ys))): nth(Above_keep(ys), k) = nth(Above_keep(ys), h) by some_intro(3, 4) [h]
+    6. some j in Range(length(ys)): nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h) by filter_out(5)
+    7. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by some_elim(6)
+      8. j in Range(length(ys)) && (nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h)) by witness(6)
+      9. j in Range(length(ys)) by and_elim_l(8)
+      10. nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h) by and_elim_r(8)
+      11. nth(ys, j) = nth(Above_keep(ys), h) by and_elim_l(10)
+      12. 1 < nth(Above_keep(ys), h) by and_elim_r(10)
+      13. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+      14. j in Range(m) by eq_subst(13, 9)
+      15. nth(ys, j) in Domain(t) by Card_in(A = Domain(t), xs = ys, n = m, k = j, 2, 14)
+      16. some g in Z: Label(t, nth(ys, j), g) by Domain_label(t = t, q = nth(ys, j), 15)
+      17. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by some_elim(16)
+        18. g in Z && Label(t, nth(ys, j), g) by witness(16)
+        19. g in Z by and_elim_l(18)
+        20. Label(t, nth(ys, j), g) by and_elim_r(18)
+        21. 1 < nth(ys, j) by eq_subst(11, 12)
+        22. 0 < nth(ys, j) by Pos_of_one(a = nth(ys, j), 21)
+        23. Label(Unshift(t), nth(ys, j) - 1, g) by Unshift_label_in(t = t, ln = nth(ys, j), tg2 = g, 22, 20)
+        24. 0 < nth(ys, j) - 1 by Pos_pred_of_one(a = nth(ys, j), 21)
+        25. nth(ys, j) - 1 in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = nth(ys, j) - 1, g = g, 23, 24)
+        26. nth(Unshift_seq(t, ys), h) = nth(Above_keep(ys), h) - 1 by of_fn_nth(3)
+        27. nth(Unshift_seq(t, ys), h) = nth(ys, j) - 1 by eq_subst(11, 26)
+        28. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by eq_subst(27, 25)
+        end
+      end
+
+lemma Unshift_seq_covers(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p
+  proof:
+    3. all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by all_intro
+      4. p in Domain(Unshift(t)) by intro
+      5. 0 < p && (some g in Z: Label(Unshift(t), p, g)) by Domain_out(t = Unshift(t), q = p, 4)
+      6. 0 < p by and_elim_l(5)
+      7. some g in Z: Label(Unshift(t), p, g) by and_elim_r(5)
+      8. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(7)
+        9. g in Z && Label(Unshift(t), p, g) by witness(7)
+        10. g in Z by and_elim_l(9)
+        11. Label(Unshift(t), p, g) by and_elim_r(9)
+        12. 0 < p + 1 && Label(t, p + 1, g) by Unshift_label_out(t = t, q = p, g = g, 11)
+        13. 0 < p + 1 by and_elim_l(12)
+        14. Label(t, p + 1, g) by and_elim_r(12)
+        15. p + 1 in Domain(t) by Domain_in(t = t, q = p + 1, g = g, 14, 13)
+        16. some k in Range(m): nth(ys, k) = p + 1 by Card_covers(A = Domain(t), xs = ys, n = m, x = p + 1, 2, 15)
+        17. some j in Range(m): nth(ys, j) = p + 1 by hypothesis(16)
+        18. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+        19. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(17)
+          20. j in Range(m) && nth(ys, j) = p + 1 by witness(17)
+          21. j in Range(m) by and_elim_l(20)
+          22. nth(ys, j) = p + 1 by and_elim_r(20)
+          23. j in Range(length(ys)) by eq_subst(18, 21)
+          24. 1 < p + 1 by arith(6)
+          25. nth(ys, j) = p + 1 && 1 < p + 1 by and_intro(22, 24)
+          26. some j2 in Range(length(ys)): nth(ys, j2) = p + 1 && 1 < p + 1 by some_intro(23, 25) [j]
+          27. some k in Range(length(Above_keep(ys))): nth(Above_keep(ys), k) = p + 1 by filter_in(26)
+          28. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(27)
+            29. k in Range(length(Above_keep(ys))) && nth(Above_keep(ys), k) = p + 1 by witness(27)
+            30. k in Range(length(Above_keep(ys))) by and_elim_l(29)
+            31. nth(Above_keep(ys), k) = p + 1 by and_elim_r(29)
+            32. nth(Unshift_seq(t, ys), k) = nth(Above_keep(ys), k) - 1 by of_fn_nth(30)
+            33. nth(Unshift_seq(t, ys), k) = (p + 1) - 1 by eq_subst(31, 32)
+            34. (p + 1) - 1 = p by ring
+            35. nth(Unshift_seq(t, ys), k) = p by eq_subst(34, 33)
+            36. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_intro(30, 35) [k]
+            end
+          end
+        end
+      end
+
+# An offset cancels on an integer term under a sequence, which `ring` refuses to see through.
+lemma Pred_cancel(a : Int, b : Int):
+  given 1: a - 1 = b - 1
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+lemma Unshift_seq_distinct(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b
+  proof:
+    3. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+    4. length(ys) = m && (all k in Range(m): nth(ys, k) in Domain(t)) && (all x in Domain(t): some k in Range(m): nth(ys, k) = x) && (all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j) by hypothesis(2)
+    5. all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j by and_elim_r(4)
+    6. all k in Range(length(ys)): all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+      7. k in Range(length(ys)) by intro
+      8. all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+        9. j in Range(length(ys)) by intro
+        10. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+          11. nth(ys, k) = nth(ys, j) by suppose
+          12. k in Range(m) by eq_subst(3, 7)
+          13. j in Range(m) by eq_subst(3, 9)
+          14. all j2 in Range(m): nth(ys, k) = nth(ys, j2) => k = j2 by all_elim(5, 12) [k]
+          15. nth(ys, k) = nth(ys, j) => k = j by all_elim(14, 13) [j]
+          16. k = j by modus_ponens(11, 15)
+          end
+        end
+      end
+    17. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Above_keep(ys), a) = nth(Above_keep(ys), b) => a = b by filter_distinct(6)
+    18. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by all_intro
+      19. a in Range(length(Above_keep(ys))) by intro
+      20. all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by all_intro
+        21. b in Range(length(Above_keep(ys))) by intro
+        22. nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by imply_intro
+          23. nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) by suppose
+          24. nth(Unshift_seq(t, ys), a) = nth(Above_keep(ys), a) - 1 by of_fn_nth(19)
+          25. nth(Unshift_seq(t, ys), b) = nth(Above_keep(ys), b) - 1 by of_fn_nth(21)
+          26. nth(Above_keep(ys), a) - 1 = nth(Unshift_seq(t, ys), b) by eq_subst(24, 23)
+          27. nth(Above_keep(ys), a) - 1 = nth(Above_keep(ys), b) - 1 by eq_subst(25, 26)
+          28. nth(Above_keep(ys), a) = nth(Above_keep(ys), b) by Pred_cancel(a = nth(Above_keep(ys), a), b = nth(Above_keep(ys), b), 27)
+          29. all b2 in Range(length(Above_keep(ys))): nth(Above_keep(ys), a) = nth(Above_keep(ys), b2) => a = b2 by all_elim(17, 19) [a]
+          30. nth(Above_keep(ys), a) = nth(Above_keep(ys), b) => a = b by all_elim(29, 21) [b]
+          31. a = b by modus_ponens(28, 30)
+          end
+        end
+      end
+
+lemma Unshift_seq_card_of(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: Card_of(Domain(Unshift(t)), Unshift_seq(t, ys), length(Above_keep(ys)))
+  proof:
+    3. 0 < length(Above_keep(ys)) || 0 = length(Above_keep(ys)) by Length_nonneg_int(ws = Above_keep(ys))
+    4. length(Unshift_seq(t, ys)) = length(Above_keep(ys)) by of_fn_length(3)
+    5. all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by all_intro
+      6. h in Range(length(Above_keep(ys))) by intro
+      7. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by Unshift_seq_in(t = t, ys = ys, m = m, h = h, 1, 2, 6)
+      end
+    8. all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by Unshift_seq_covers(t = t, ys = ys, m = m, 1, 2)
+    9. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by Unshift_seq_distinct(t = t, ys = ys, m = m, 1, 2)
+    10. length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t))) by and_intro(4, 5)
+    11. (length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)))) && (all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p) by and_intro(10, 8)
+    12. ((length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)))) && (all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p)) && (all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b) by and_intro(11, 9)
+    13. Card_of(Domain(Unshift(t)), Unshift_seq(t, ys), length(Above_keep(ys))) by hypothesis(12)
+
+lemma Unshift_finite(t):
+  given 1: Ok(t)
+  prove: Ok_finite(Unshift(t))
+  proof:
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n) by Ok_finite_of(t = t, 1)
+    3. Ok_finite(Unshift(t)) by some_elim(2)
+      4. n in Z && (some xs in Seq Int: Card_of(Domain(t), xs, n)) by witness(2)
+      5. some xs in Seq Int: Card_of(Domain(t), xs, n) by and_elim_r(4)
+      6. Ok_finite(Unshift(t)) by some_elim(5)
+        7. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(5)
+        8. Card_of(Domain(t), xs, n) by and_elim_r(7)
+        9. Card_of(Domain(Unshift(t)), Unshift_seq(t, xs), length(Above_keep(xs))) by Unshift_seq_card_of(t = t, ys = xs, m = n, 1, 8)
+        10. Unshift_seq(t, xs) in Seq Int by z_in
+        11. length(Above_keep(xs)) in Z by z_in
+        12. some xs2 in Seq Int: Card_of(Domain(Unshift(t)), xs2, length(Above_keep(xs))) by some_intro(10, 9) [Unshift_seq(t, xs)]
+        13. some n2 in Z: some xs2 in Seq Int: Card_of(Domain(Unshift(t)), xs2, n2) by some_intro(11, 12) [length(Above_keep(xs))]
+        14. Ok_finite(Unshift(t)) by hypothesis(13)
+        end
+      15. Ok_finite(Unshift(t)) by hypothesis(6)
+      end
+
+# The child of a successor is well formed: `Ok`'s seven conjuncts at `Unshift(t)`.
+lemma Ok_unshift(t):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  prove: Ok(Unshift(t))
+  proof:
+    let A = Ok_root(Unshift(t))
+    let B = Ok_range(Unshift(t))
+    let C = Ok_closure(Unshift(t))
+    let D = Ok_unique(Unshift(t))
+    let E = Ok_arity(Unshift(t))
+    let F = Ok_finite(Unshift(t))
+    let G = Ok_length(Unshift(t))
+    3. A by Unshift_root(t = t, 1, 2)
+    4. B by Unshift_range(t = t)
+    5. C by Unshift_closure(t = t, 1)
+    6. D by Unshift_unique(t = t, 1)
+    7. E by Unshift_arity(t = t, 1)
+    8. F by Unshift_finite(t = t, 1)
+    9. G by Unshift_length(t = t)
+    10. A && B by and_intro(3, 4)
+    11. A && B && C by and_intro(10, 5)
+    12. A && B && C && D by and_intro(11, 6)
+    13. A && B && C && D && E by and_intro(12, 7)
+    14. A && B && C && D && E && F by and_intro(13, 8)
+    15. A && B && C && D && E && F && G by and_intro(14, 9)
+    16. Ok(Unshift(t)) by hypothesis(15)
+
+# --- the case split: a tag-zero root is a zero, a tag-one root is a successor ---
+
+# The zero's address set is empty: the root's kid set counts zero, and the closure's chain from any
+# address ends at a parent whose kid the root's empty kid set refuses. `Induction` runs at the bound
+# `u < n`, so no gap between `n` and `n + 1` is read.
+lemma Zero_law(t, g):
+  given 1: Ok(t)
+  given 2: Label(t, 0, g)
+  given 3: g = 0
+  given 4: Card(Seq Int, Kids(t, 0), 0)
+  prove: t = Nat_zero
+  proof:
+    5. all p in Kids(t, 0): false by Card_zero_empty(D = Kids(t, 0), 4)
+    6. all u in Domain(t): u < 0 => false by all_intro
+      7. u in Domain(t) by intro
+      8. u < 0 => false by imply_intro
+        9. u < 0 by suppose
+        10. 0 < u by Domain_pos(t = t, q = u, 7)
+        11. false by arith(9, 10)
+        end
+      end
+    12. all n in Nonneg: (all u in Domain(t): u < n => false) => (all u in Domain(t): u < n + 1 => false) by all_intro
+      13. n in Nonneg by intro
+      14. (all u in Domain(t): u < n => false) => (all u in Domain(t): u < n + 1 => false) by imply_intro
+        15. all u in Domain(t): u < n => false by suppose
+        16. all u in Domain(t): u < n + 1 => false by all_intro
+          17. u in Domain(t) by intro
+          18. u < n + 1 => false by imply_intro
+            19. u < n + 1 by suppose
+            20. u < n || u = n by Lt_succ_inv(a = u, b = n, 19)
+            21. false by or_elim(20)
+              22. u < n by suppose(20)
+              23. u < n => false by all_elim(15, 17) [u]
+              24. false by modus_ponens(22, 23)
+              end
+              25. u = n by suppose(20)
+              26. Ok_closure(t) by Ok_closure_of(t = t, 1)
+              27. all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && q = p + 1 by hypothesis(26)
+              28. some p in Z: (p in Domain(t) || p = 0) && u = p + 1 by all_elim(27, 17) [u]
+              29. false by some_elim(28)
+                30. p in Z && ((p in Domain(t) || p = 0) && u = p + 1) by witness(28)
+                31. p in Z by and_elim_l(30)
+                32. (p in Domain(t) || p = 0) && u = p + 1 by and_elim_r(30)
+                33. p in Domain(t) || p = 0 by and_elim_l(32)
+                34. u = p + 1 by and_elim_r(32)
+                35. false by or_elim(33)
+                  36. p in Domain(t) by suppose(33)
+                  37. p + 1 = n by ring(25, 34)
+                  38. p < p + 1 by arith
+                  39. p < n by eq_subst(37, 38)
+                  40. p < n => false by all_elim(15, 36) [p]
+                  41. false by modus_ponens(39, 40)
+                  end
+                  42. p = 0 by suppose(33)
+                  43. u = 1 by ring(42, 34)
+                  44. u in Z by z_in
+                  45. u = 0 + 1 by ring(43)
+                  46. u in Domain(t) && u = 0 + 1 by and_intro(17, 45)
+                  47. u in Kids(t, 0) by comprehend_in(44, 46)
+                  48. false by all_elim(5, 47) [u]
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    49. all n in Nonneg: all u in Domain(t): u < n => false by Induction(6, 12, P = all u in Domain(t): u < z => false)
+    50. all u in Domain(t): false by all_intro
+      51. u in Domain(t) by intro
+      52. 0 < u by Domain_pos(t = t, q = u, 51)
+      53. 0 < u + 1 || 0 = u + 1 by arith(52)
+      54. u + 1 in Z by z_in
+      55. u + 1 in Nonneg by comprehend_in(54, 53)
+      56. all u2 in Domain(t): u2 < u + 1 => false by all_elim(49, 55) [u + 1]
+      57. u < u + 1 by arith
+      58. u < u + 1 => false by all_elim(56, 51) [u]
+      59. false by modus_ponens(57, 58)
+      end
+    60. Label(t, 0, 0) by eq_subst(3, 2)
+    61. all u in Nat_zero: u in t by all_intro
+      62. u in Nat_zero by intro
+      63. u in Seq Int && (length(u) = 2 && (nth(u, 0) = 0 && nth(u, 1) = 0)) by comprehend_out(62)
+      64. length(u) = 2 && (nth(u, 0) = 0 && nth(u, 1) = 0) by and_elim_r(63)
+      65. length(u) = 2 by and_elim_l(64)
+      66. nth(u, 0) = 0 && nth(u, 1) = 0 by and_elim_r(64)
+      67. nth(u, 0) = 0 by and_elim_l(66)
+      68. nth(u, 1) = 0 by and_elim_r(66)
+      69. u in Seq Int by and_elim_l(63)
+      70. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 65)
+      71. u = [0, nth(u, 1)] by eq_subst(67, 70)
+      72. u = [0, 0] by eq_subst(68, 71)
+      73. [0, 0] = u by Eq_symm(A = Seq Int, a = u, b = [0, 0], 69, 72)
+      74. [0, 0] in t by hypothesis(60)
+      75. u in t by eq_subst(73, 74)
+      end
+    76. all u in t: u in Nat_zero by all_intro
+      77. u in t by intro
+      78. length(u) = 2 by Ok_length_at(t = t, u = u, 1, 77)
+      79. u in Seq Int by z_in
+      80. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 78)
+      81. [nth(u, 0), nth(u, 1)] in t by eq_subst(80, 77)
+      82. Label(t, nth(u, 0), nth(u, 1)) by hypothesis(81)
+      83. Ok_range(t) by Ok_range_of(t = t, 1)
+      84. all q in Z: all g2 in Z: Label(t, q, g2) => 0 < q || q = 0 by hypothesis(83)
+      85. nth(u, 0) in Z by z_in
+      86. all g2 in Z: Label(t, nth(u, 0), g2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(84, 85) [nth(u, 0)]
+      87. nth(u, 1) in Z by z_in
+      88. Label(t, nth(u, 0), nth(u, 1)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(86, 87) [nth(u, 1)]
+      89. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(82, 88)
+      90. u in Nat_zero by or_elim(89)
+        91. 0 < nth(u, 0) by suppose(89)
+        92. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), g = nth(u, 1), 82, 91)
+        93. false by all_elim(50, 92) [nth(u, 0)]
+        94. u in Nat_zero by ex_falso(93)
+        end
+        95. nth(u, 0) = 0 by suppose(89)
+        96. Label(t, 0, nth(u, 1)) by eq_subst(95, 82)
+        97. nth(u, 1) = g by Ok_unique_at(t = t, q = 0, g = nth(u, 1), h = g, 1, 96, 2)
+        98. nth(u, 1) = 0 by eq_subst(3, 97)
+        99. u = [0, nth(u, 1)] by eq_subst(95, 80)
+        100. u = [0, 0] by eq_subst(98, 99)
+        101. 0 = 0 by eq_refl
+        102. 0 = 0 && 0 = 0 by and_intro(101, 101)
+        103. length([0, 0]) = 2 by arith
+        104. length([0, 0]) = 2 && (0 = 0 && 0 = 0) by and_intro(103, 102)
+        105. [0, 0] in Seq Int by z_in
+        106. [0, 0] in Nat_zero by comprehend_in(105, 104)
+        107. u in Nat_zero by eq_subst(100, 106)
+        end
+      end
+    108. t = Nat_zero by set_ext(76, 61)
+
+# A successor written at a term a sequence sits under: `ring` reads an integer, so the offset one
+# address up is stated at the address itself.
+lemma Succ_pred(a : Int):
+  prove: a = (a - 1) + 1
+  proof:
+    1. a = (a - 1) + 1 by ring
+
+# A member of a tag-one tree is the successor's root record or a shifted child label.
+lemma Succ_law_in(t, u):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  given 3: u in t
+  prove: u in Nat_succ(Unshift(t))
+  proof:
+    4. length(u) = 2 by Ok_length_at(t = t, u = u, 1, 3)
+    5. u in Seq Int by z_in
+    6. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 4)
+    7. [nth(u, 0), nth(u, 1)] in t by eq_subst(6, 3)
+    8. Label(t, nth(u, 0), nth(u, 1)) by hypothesis(7)
+    9. Ok_range(t) by Ok_range_of(t = t, 1)
+    10. all q in Z: all g2 in Z: Label(t, q, g2) => 0 < q || q = 0 by hypothesis(9)
+    11. nth(u, 0) in Z by z_in
+    12. all g2 in Z: Label(t, nth(u, 0), g2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(10, 11) [nth(u, 0)]
+    13. nth(u, 1) in Z by z_in
+    14. Label(t, nth(u, 0), nth(u, 1)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(12, 13) [nth(u, 1)]
+    15. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(8, 14)
+    16. nth(u, 0) = 0 || 0 < nth(u, 0) by or_elim(15)
+      17. 0 < nth(u, 0) by suppose(15)
+      18. nth(u, 0) = 0 || 0 < nth(u, 0) by or_intro_r(17)
+      end
+      19. nth(u, 0) = 0 by suppose(15)
+      20. nth(u, 0) = 0 || 0 < nth(u, 0) by or_intro_l(19)
+      end
+    21. u in Nat_succ(Unshift(t)) by or_elim(16)
+      22. nth(u, 0) = 0 by suppose(16)
+      23. Label(t, 0, nth(u, 1)) by eq_subst(22, 8)
+      24. nth(u, 1) = 1 by Ok_unique_at(t = t, q = 0, g = nth(u, 1), h = 1, 1, 23, 2)
+      25. u = [0, nth(u, 1)] by eq_subst(22, 6)
+      26. u = [0, 1] by eq_subst(24, 25)
+      27. [0, 1] in Nat_succ(Unshift(t)) by Succ_root(l = Unshift(t))
+      28. [0, 1] = u by Eq_symm(A = Seq Int, a = u, b = [0, 1], 5, 26)
+      29. u in Nat_succ(Unshift(t)) by eq_subst(28, 27)
+      end
+      30. 0 < nth(u, 0) by suppose(16)
+      31. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), g = nth(u, 1), 8, 30)
+      32. Label(Unshift(t), nth(u, 0) - 1, nth(u, 1)) by Unshift_label_in(t = t, ln = nth(u, 0), tg2 = nth(u, 1), 30, 8)
+      33. Label(Shift(Unshift(t)), (nth(u, 0) - 1) + 1, nth(u, 1)) by Shift_label_in(t = Unshift(t), q = nth(u, 0) - 1, g = nth(u, 1), 32)
+      34. nth(u, 0) = (nth(u, 0) - 1) + 1 by Succ_pred(a = nth(u, 0))
+      35. Label(Shift(Unshift(t)), nth(u, 0), nth(u, 1)) by eq_subst(34, 33)
+      36. [nth(u, 0), nth(u, 1)] in Shift(Unshift(t)) by hypothesis(35)
+      37. u in Shift(Unshift(t)) by eq_subst(6, 36)
+      38. (nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(Unshift(t)) by or_intro_r(37)
+      39. length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(Unshift(t))) by and_intro(4, 38)
+      40. u in Nat_succ(Unshift(t)) by comprehend_in(5, 39)
+      end
+
+# A member of the successor set is a member of `t`: the root record is the successor's own, and a
+# shifted child label reads back as the source label one address up.
+lemma Succ_law_out(t, u):
+  given 1: Label(t, 0, 1)
+  given 2: u in Nat_succ(Unshift(t))
+  prove: u in t
+  proof:
+    3. u in Seq Int && (length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(Unshift(t)))) by comprehend_out(2)
+    4. u in Seq Int by and_elim_l(3)
+    5. length(u) = 2 && ((nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(Unshift(t))) by and_elim_r(3)
+    6. length(u) = 2 by and_elim_l(5)
+    7. (nth(u, 0) = 0 && nth(u, 1) = 1) || u in Shift(Unshift(t)) by and_elim_r(5)
+    8. u in t by or_elim(7)
+      9. nth(u, 0) = 0 && nth(u, 1) = 1 by suppose(7)
+      10. nth(u, 0) = 0 by and_elim_l(9)
+      11. nth(u, 1) = 1 by and_elim_r(9)
+      12. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 6)
+      13. u = [0, nth(u, 1)] by eq_subst(10, 12)
+      14. u = [0, 1] by eq_subst(11, 13)
+      15. [0, 1] in t by hypothesis(1)
+      16. [0, 1] = u by Eq_symm(A = Seq Int, a = u, b = [0, 1], 4, 14)
+      17. u in t by eq_subst(16, 15)
+      end
+      18. u in Shift(Unshift(t)) by suppose(7)
+      19. u in Seq Int && (length(u) = 2 && (some ar in Z: some tg in Z: Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg)) by comprehend_out(18)
+      20. length(u) = 2 && (some ar in Z: some tg in Z: Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg) by and_elim_r(19)
+      21. some ar in Z: some tg in Z: Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg by and_elim_r(20)
+      22. u in t by some_elim(21)
+        23. ar in Z && (some tg in Z: Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg) by witness(21)
+        24. ar in Z by and_elim_l(23)
+        25. some tg in Z: Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg by and_elim_r(23)
+        26. u in t by some_elim(25)
+          27. tg in Z && (Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg) by witness(25)
+          28. tg in Z by and_elim_l(27)
+          29. Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg by and_elim_r(27)
+          30. Label(Unshift(t), ar, tg) && nth(u, 0) = ar + 1 by and_elim_l(29)
+          31. nth(u, 1) = tg by and_elim_r(29)
+          32. Label(Unshift(t), ar, tg) by and_elim_l(30)
+          33. nth(u, 0) = ar + 1 by and_elim_r(30)
+          34. 0 < ar + 1 && Label(t, ar + 1, tg) by Unshift_label_out(t = t, q = ar, g = tg, 32)
+          35. Label(t, ar + 1, tg) by and_elim_r(34)
+          36. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 6)
+          37. u = [ar + 1, nth(u, 1)] by eq_subst(33, 36)
+          38. u = [ar + 1, tg] by eq_subst(31, 37)
+          39. [ar + 1, tg] in t by hypothesis(35)
+          40. [ar + 1, tg] = u by Eq_symm(A = Seq Int, a = u, b = [ar + 1, tg], 4, 38)
+          41. u in t by eq_subst(40, 39)
+          end
+        end
+      end
+
+# The successor case: the successor set is the root record beside the shifted child, and every label
+# of the tree is one of the two.
+lemma Succ_law(t):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  prove: t = Nat_succ(Unshift(t))
+  proof:
+    3. all u in t: u in Nat_succ(Unshift(t)) by all_intro
+      4. u in t by intro
+      5. u in Nat_succ(Unshift(t)) by Succ_law_in(t = t, u = u, 1, 2, 4)
+      end
+    6. all u in Nat_succ(Unshift(t)): u in t by all_intro
+      7. u in Nat_succ(Unshift(t)) by intro
+      8. u in t by Succ_law_out(t = t, u = u, 2, 7)
+      end
+    9. t = Nat_succ(Unshift(t)) by set_ext(3, 6)
+
+# The successor branch of `Nat_cases`: the unshifted child is a well-formed nat and the tree is its
+# successor.
+lemma Succ_branch(t):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1)
+  prove: some l in Nat: t = Nat_succ(l)
+  proof:
+    3. Ok(Unshift(t)) by Ok_unshift(t = t, 1, 2)
+    4. all u in Unshift(t): u in Seq Int by all_intro
+      5. u in Unshift(t) by intro
+      6. u in Seq Int && (length(u) = 2 && (some ar in Z: some tg in Z: 0 < ar && Label(t, ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg)) by comprehend_out(5)
+      7. u in Seq Int by and_elim_l(6)
+      end
+    8. Unshift(t) in power_set(Seq Int) by power_set_in(4)
+    9. Unshift(t) in Nat by comprehend_in(8, 3)
+    10. t = Nat_succ(Unshift(t)) by Succ_law(t = t, 1, 2)
+    11. some l in Nat: t = Nat_succ(l) by some_intro(9, 10) [Unshift(t)]
+
+# The case split: every member of the code set is the zero or a successor of a member.
+lemma Nat_cases(t):
+  given 1: t in Nat
+  prove: t = Nat_zero || some l in Nat: t = Nat_succ(l)
+  proof:
+    2. t in power_set(Seq Int) && Ok(t) by comprehend_out(1)
+    3. Ok(t) by and_elim_r(2)
+    4. Ok_root(t) by Ok_root_of(t = t, 3)
+    5. some g in Z: Label(t, 0, g) by hypothesis(4)
+    6. t = Nat_zero || some l in Nat: t = Nat_succ(l) by some_elim(5)
+      7. g in Z && Label(t, 0, g) by witness(5)
+      8. g in Z by and_elim_l(7)
+      9. Label(t, 0, g) by and_elim_r(7)
+      10. some n in Z: Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n) by Ok_arity_at(t = t, q = 0, g = g, 3, 9)
+      11. t = Nat_zero || some l in Nat: t = Nat_succ(l) by some_elim(10)
+        12. n in Z && (Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n)) by witness(10)
+        13. Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n) by and_elim_r(12)
+        14. Arity_of(0, g, n) by and_elim_l(13)
+        15. Card(Seq Int, Kids(t, 0), n) by and_elim_r(13)
+        16. (g = 0 && n = 0) || (g = 1 && n = 1) by Arity_tag(q = 0, g = g, n = n, 14)
+        17. t = Nat_zero || some l in Nat: t = Nat_succ(l) by or_elim(16)
+          18. g = 0 && n = 0 by suppose(16)
+          19. g = 0 by and_elim_l(18)
+          20. n = 0 by and_elim_r(18)
+          21. Card(Seq Int, Kids(t, 0), 0) by eq_subst(20, 15)
+          22. t = Nat_zero by Zero_law(t = t, g = g, 3, 9, 19, 21)
+          23. t = Nat_zero || some l in Nat: t = Nat_succ(l) by or_intro_l(22)
+          end
+          24. g = 1 && n = 1 by suppose(16)
+          25. g = 1 by and_elim_l(24)
+          26. Label(t, 0, 1) by eq_subst(25, 9)
+          27. some l in Nat: t = Nat_succ(l) by Succ_branch(t = t, 3, 26)
+          28. t = Nat_zero || some l in Nat: t = Nat_succ(l) by or_intro_r(27)
+          end
+        end
+      end
+
+# --- the two uniqueness laws: the child is the constructor's, and the zero is apart from every
+# successor ---
+
+lemma Succ_pos(a : Int):
+  given 1: 0 < a || a = 0
+  prove: 0 < a + 1
+  proof:
+    2. 0 < a + 1 by arith(1)
+
+lemma Pred_succ(a : Int):
+  prove: (a + 1) - 1 = a
+  proof:
+    1. (a + 1) - 1 = a by ring
+
+# The successor's child is read back off its set: the labels above the root, one address down, are the
+# child's own labels.
+lemma Succ_unshift(l):
+  given 1: Ok(l)
+  prove: Unshift(Nat_succ(l)) = l
+  proof:
+    2. all u in Unshift(Nat_succ(l)): u in l by all_intro
+      3. u in Unshift(Nat_succ(l)) by intro
+      4. u in Seq Int && (length(u) = 2 && (some ar in Z: some tg in Z: 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg)) by comprehend_out(3)
+      5. u in Seq Int by and_elim_l(4)
+      6. length(u) = 2 && (some ar in Z: some tg in Z: 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg) by and_elim_r(4)
+      7. length(u) = 2 by and_elim_l(6)
+      8. some ar in Z: some tg in Z: 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg by and_elim_r(6)
+      9. u in l by some_elim(8)
+        10. ar in Z && (some tg in Z: 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg) by witness(8)
+        11. ar in Z by and_elim_l(10)
+        12. some tg in Z: 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg by and_elim_r(10)
+        13. u in l by some_elim(12)
+          14. tg in Z && (0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg) by witness(12)
+          15. tg in Z by and_elim_l(14)
+          16. 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 && nth(u, 1) = tg by and_elim_r(14)
+          17. 0 < ar && Label(Nat_succ(l), ar, tg) && nth(u, 0) = ar - 1 by and_elim_l(16)
+          18. nth(u, 1) = tg by and_elim_r(16)
+          19. 0 < ar && Label(Nat_succ(l), ar, tg) by and_elim_l(17)
+          20. nth(u, 0) = ar - 1 by and_elim_r(17)
+          21. 0 < ar by and_elim_l(19)
+          22. Label(Nat_succ(l), ar, tg) by and_elim_r(19)
+          23. (ar = 0 && tg = 1) || Label(Shift(l), ar, tg) by Succ_label_out(l = l, p = ar, g = tg, 22)
+          24. u in l by or_elim(23)
+            25. ar = 0 && tg = 1 by suppose(23)
+            26. ar = 0 by and_elim_l(25)
+            27. false by arith(21, 26)
+            28. u in l by ex_falso(27)
+            end
+            29. Label(Shift(l), ar, tg) by suppose(23)
+            30. ar = (ar - 1) + 1 by Succ_pred(a = ar)
+            31. Label(l, ar - 1, tg) by Shift_label_read(t = l, p = ar, g = tg, q = ar - 1, 29, 30)
+            32. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 7)
+            33. u = [ar - 1, nth(u, 1)] by eq_subst(20, 32)
+            34. u = [ar - 1, tg] by eq_subst(18, 33)
+            35. [ar - 1, tg] in l by hypothesis(31)
+            36. [ar - 1, tg] = u by Eq_symm(A = Seq Int, a = u, b = [ar - 1, tg], 5, 34)
+            37. u in l by eq_subst(36, 35)
+            end
+          end
+        end
+      end
+    38. all u in l: u in Unshift(Nat_succ(l)) by all_intro
+      39. u in l by intro
+      40. length(u) = 2 by Ok_length_at(t = l, u = u, 1, 39)
+      41. u = [nth(u, 0), nth(u, 1)] by Spine_read2(xs = u, 40)
+      42. [nth(u, 0), nth(u, 1)] in l by eq_subst(41, 39)
+      43. Label(l, nth(u, 0), nth(u, 1)) by hypothesis(42)
+      44. Label(Nat_succ(l), nth(u, 0) + 1, nth(u, 1)) by Succ_label_in(l = l, q = nth(u, 0), g = nth(u, 1), 43)
+      45. Ok_range(l) by Ok_range_of(t = l, 1)
+      46. all q in Z: all g2 in Z: Label(l, q, g2) => 0 < q || q = 0 by hypothesis(45)
+      47. nth(u, 0) in Z by z_in
+      48. all g2 in Z: Label(l, nth(u, 0), g2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(46, 47) [nth(u, 0)]
+      49. nth(u, 1) in Z by z_in
+      50. Label(l, nth(u, 0), nth(u, 1)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(48, 49) [nth(u, 1)]
+      51. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(43, 50)
+      52. 0 < nth(u, 0) + 1 by Succ_pos(a = nth(u, 0), 51)
+      53. Label(Unshift(Nat_succ(l)), (nth(u, 0) + 1) - 1, nth(u, 1)) by Unshift_label_in(t = Nat_succ(l), ln = nth(u, 0) + 1, tg2 = nth(u, 1), 52, 44)
+      54. (nth(u, 0) + 1) - 1 = nth(u, 0) by Pred_succ(a = nth(u, 0))
+      55. Label(Unshift(Nat_succ(l)), nth(u, 0), nth(u, 1)) by eq_subst(54, 53)
+      56. [nth(u, 0), nth(u, 1)] in Unshift(Nat_succ(l)) by hypothesis(55)
+      57. u in Unshift(Nat_succ(l)) by eq_subst(41, 56)
+      end
+    58. Unshift(Nat_succ(l)) = l by set_ext(2, 38)
+
+
+# Two successor sets are one only field-wise: the child is `Unshift`'s, which `Succ_unshift` reads
+# back to the child itself.
+lemma Nat_inj(l, l2):
+  given 1: Ok(l)
+  given 2: Ok(l2)
+  given 3: Nat_succ(l) = Nat_succ(l2)
+  prove: l = l2
+  proof:
+    4. Unshift(Nat_succ(l)) = Unshift(Nat_succ(l)) by eq_refl
+    5. Unshift(Nat_succ(l)) = Unshift(Nat_succ(l2)) by eq_subst(3, 4)
+    6. Unshift(Nat_succ(l)) = l by Succ_unshift(l = l, 1)
+    7. Unshift(Nat_succ(l2)) = l2 by Succ_unshift(l = l2, 2)
+    8. l = Unshift(Nat_succ(l2)) by eq_subst(6, 5)
+    9. l = l2 by eq_subst(7, 8)
+
+# The zero is apart from every successor: the successor's root record is no zero record.
+lemma Nat_disjoint(l):
+  prove: !(Nat_zero = Nat_succ(l))
+  proof:
+    1. !(Nat_zero = Nat_succ(l)) by not_intro
+      2. Nat_zero = Nat_succ(l) by suppose
+      3. [0, 1] in Nat_succ(l) by Succ_root(l = l)
+      4. [0, 1] in Nat_zero by eq_subst(2, 3)
+      5. 0 = 0 && 1 = 0 by Zero_read(q = 0, g = 1, 4)
+      6. 1 = 0 by and_elim_r(5)
+      7. false by arith(6)
+      end
+
+# --- the principle: `Induction` at the rank ---
+
+# A rank is one number: two enumerations of one address set agree on the count.
+lemma Nat_rank_unique(t, n : Int, m : Int):
+  given 1: Nat_rank(t, n)
+  given 2: Nat_rank(t, m)
+  prove: n = m
+  proof:
+    3. some xs in Seq Int: Card_of(Domain(t), xs, n) by hypothesis(1)
+    4. n = m by some_elim(3)
+      5. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(3)
+      6. Card_of(Domain(t), xs, n) by and_elim_r(5)
+      7. some ys in Seq Int: Card_of(Domain(t), ys, m) by hypothesis(2)
+      8. n = m by some_elim(7)
+        9. ys in Seq Int && Card_of(Domain(t), ys, m) by witness(7)
+        10. Card_of(Domain(t), ys, m) by and_elim_r(9)
+        11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
+        end
+      end
+
+lemma Nat_rank_nonneg(t, n : Int):
+  given 1: Nat_rank(t, n)
+  prove: 0 < n || 0 = n
+  proof:
+    2. Card(Seq Int, Domain(t), n) by hypothesis(1)
+    3. 0 < n || 0 = n by Card_nonneg(D = Domain(t), m = n, 2)
+
+lemma Nat_rank_exists(t):
+  given 1: Ok(t)
+  prove: some n2 in Z: Nat_rank(t, n2)
+  proof:
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n) by Ok_finite_of(t = t, 1)
+    3. some n2 in Z: Nat_rank(t, n2) by some_elim(2)
+      4. n in Z && (some xs in Seq Int: Card_of(Domain(t), xs, n)) by witness(2)
+      5. n in Z by and_elim_l(4)
+      6. some xs in Seq Int: Card_of(Domain(t), xs, n) by and_elim_r(4)
+      7. Nat_rank(t, n) by hypothesis(6)
+      8. some n2 in Z: Nat_rank(t, n2) by some_intro(5, 7) [n]
+      end
+
+# The principle: `Induction` at `Q(n) = all t in Nat: Nat_rank(t, n) => P(t)`. The base splits a
+# rank-zero tree: the zero is the hypothesis, and a successor's rank is one past its child's, which
+# no zero rank is. The step reads the child's rank off the successor's and hands it the hypothesis.
+lemma Nat_induction(P/1):
+  given 1: P(Nat_zero)
+  given 2: all l in Nat: P(l) => P(Nat_succ(l))
+  prove: all t in Nat: P(t)
+  proof:
+    3. all t in Nat: Nat_rank(t, 0) => P(t) by all_intro
+      4. t in Nat by intro
+      5. Nat_rank(t, 0) => P(t) by imply_intro
+        6. Nat_rank(t, 0) by suppose
+        7. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 4)
+        8. P(t) by or_elim(7)
+          9. t = Nat_zero by suppose(7)
+          10. t in power_set(Seq Int) && Ok(t) by comprehend_out(4)
+          11. t in power_set(Seq Int) by and_elim_l(10)
+          12. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 11, 9)
+          13. P(t) by eq_subst(12, 1)
+          end
+          14. some l in Nat: t = Nat_succ(l) by suppose(7)
+          15. P(t) by some_elim(14)
+            16. l in Nat && t = Nat_succ(l) by witness(14)
+            17. l in Nat by and_elim_l(16)
+            18. t = Nat_succ(l) by and_elim_r(16)
+            19. l in power_set(Seq Int) && Ok(l) by comprehend_out(17)
+            20. Ok(l) by and_elim_r(19)
+            21. some n2 in Z: Nat_rank(l, n2) by Nat_rank_exists(t = l, 20)
+            22. P(t) by some_elim(21)
+              23. n2 in Z && Nat_rank(l, n2) by witness(21)
+              24. Nat_rank(l, n2) by and_elim_r(23)
+              25. Nat_rank(Nat_succ(l), 1 + n2) by Nat_rank_c(l = l, m = n2, 20, 24)
+              26. Nat_rank(t, 1 + n2) by eq_subst(18, 25)
+              27. 0 = 1 + n2 by Nat_rank_unique(t = t, n = 0, m = 1 + n2, 6, 26)
+              28. 0 < n2 || 0 = n2 by Nat_rank_nonneg(t = l, n = n2, 24)
+              29. false by arith(27, 28)
+              30. P(t) by ex_falso(29)
+              end
+            end
+          end
+        end
+      end
+    31. all n in Nonneg: (all t in Nat: Nat_rank(t, n) => P(t)) => (all t in Nat: Nat_rank(t, n + 1) => P(t)) by all_intro
+      32. n in Nonneg by intro
+      33. (all t in Nat: Nat_rank(t, n) => P(t)) => (all t in Nat: Nat_rank(t, n + 1) => P(t)) by imply_intro
+        34. all t in Nat: Nat_rank(t, n) => P(t) by suppose
+        35. all t in Nat: Nat_rank(t, n + 1) => P(t) by all_intro
+          36. t in Nat by intro
+          37. Nat_rank(t, n + 1) => P(t) by imply_intro
+            38. Nat_rank(t, n + 1) by suppose
+            39. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 36)
+            40. P(t) by or_elim(39)
+              41. t = Nat_zero by suppose(39)
+              42. t in power_set(Seq Int) && Ok(t) by comprehend_out(36)
+              43. t in power_set(Seq Int) by and_elim_l(42)
+              44. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 43, 41)
+              45. P(t) by eq_subst(44, 1)
+              end
+              46. some l in Nat: t = Nat_succ(l) by suppose(39)
+              47. P(t) by some_elim(46)
+                48. l in Nat && t = Nat_succ(l) by witness(46)
+                49. l in Nat by and_elim_l(48)
+                50. t = Nat_succ(l) by and_elim_r(48)
+                51. l in power_set(Seq Int) && Ok(l) by comprehend_out(49)
+                52. Ok(l) by and_elim_r(51)
+                53. some n2 in Z: Nat_rank(l, n2) by Nat_rank_exists(t = l, 52)
+                54. P(t) by some_elim(53)
+                  55. n2 in Z && Nat_rank(l, n2) by witness(53)
+                  56. n2 in Z by and_elim_l(55)
+                  57. Nat_rank(l, n2) by and_elim_r(55)
+                  58. Nat_rank(Nat_succ(l), 1 + n2) by Nat_rank_c(l = l, m = n2, 52, 57)
+                  59. Nat_rank(t, 1 + n2) by eq_subst(50, 58)
+                  60. n + 1 = 1 + n2 by Nat_rank_unique(t = t, n = n + 1, m = 1 + n2, 38, 59)
+                  61. n2 = n by ring(60)
+                  62. Nat_rank(l, n) by eq_subst(61, 57)
+                  63. Nat_rank(l, n) => P(l) by all_elim(34, 49) [l]
+                  64. P(l) by modus_ponens(62, 63)
+                  65. P(l) => P(Nat_succ(l)) by all_elim(2, 49) [l]
+                  66. P(Nat_succ(l)) by modus_ponens(64, 65)
+                  67. P(t) by eq_subst(50, 66)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    68. all n in Nonneg: all t in Nat: Nat_rank(t, n) => P(t) by Induction(3, 31, P = all t in {t in power_set(Seq Int): Ok(t)}: Nat_rank(t, z) => P(t))
+    69. all t in Nat: P(t) by all_intro
+      70. t in Nat by intro
+      71. t in power_set(Seq Int) && Ok(t) by comprehend_out(70)
+      72. Ok(t) by and_elim_r(71)
+      73. some n2 in Z: Nat_rank(t, n2) by Nat_rank_exists(t = t, 72)
+      74. P(t) by some_elim(73)
+        75. n2 in Z && Nat_rank(t, n2) by witness(73)
+        76. n2 in Z by and_elim_l(75)
+        77. Nat_rank(t, n2) by and_elim_r(75)
+        78. 0 < n2 || 0 = n2 by Nat_rank_nonneg(t = t, n = n2, 77)
+        79. n2 in Nonneg by comprehend_in(76, 78)
+        80. all t2 in Nat: Nat_rank(t2, n2) => P(t2) by all_elim(68, 79) [n2]
+        81. Nat_rank(t, n2) => P(t) by all_elim(80, 70) [t]
+        82. P(t) by modus_ponens(77, 81)
+        end
+      end
