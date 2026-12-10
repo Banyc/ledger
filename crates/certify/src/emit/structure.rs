@@ -937,13 +937,13 @@ impl Walk<'_> {
                 let substituted_back = self
                     .env
                     .normalize(&replace_term(&goal, right, left, &mut fresh))?;
-                if forwards == goal {
+                if same_rewrite(&forwards, &goal) {
                     lines_at(depth, &equality::eq_subst_forward(&held, &content))
-                } else if backwards == goal {
+                } else if same_rewrite(&backwards, &goal) {
                     lines_at(depth, &equality::eq_subst_back(&held, &content))
-                } else if substituted_forwards == subject {
+                } else if same_rewrite(&substituted_forwards, &subject) {
                     lines_at(depth, &equality::eq_subst_goal_forward(&held, &content))
-                } else if substituted_back == subject {
+                } else if same_rewrite(&substituted_back, &subject) {
                     lines_at(depth, &equality::eq_subst_goal_back(&held, &content))
                 } else {
                     return Err(format!(
@@ -2082,6 +2082,12 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
         | ast::Term::Seq(_)
         | ast::Term::Nil => {}
     }
+}
+
+/// Two formulas are one rewrite's two ends when they agree up to the names a binder renames to: the
+/// comparison the kernel's `eq_subst` makes, since a capture-avoiding rename is the rewrite read.
+fn same_rewrite(left: &Formula, right: &Formula) -> bool {
+    kernel::subst::canonical_formula(left) == kernel::subst::canonical_formula(right)
 }
 
 #[cfg(test)]
