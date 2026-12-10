@@ -1,0 +1,1533 @@
+# `List(Z)` as a code set: a list is a set of three-field records `[address, tag, payload]`, every
+# field an `Int`. The address is the depth, so the record spends no field on it.
+#
+# The root record sits at address 0 and `Domain(t)` holds the addresses strictly above it, so an
+# address's kid is its successor: `Kids(t, q)` holds `q + 1` and `Ok`'s closure reads `q = p + 1`.
+# A spine needs no level field, and the binary encoding's `Level`, `Im(t, k)` and the `Pow` tiling
+# have no statement here.
+#
+# The address is linear rather than dyadic, and that is what makes the two re-rootings cheap: the
+# child of a cons is `Unshift(t)`, whose domain is `{p - 1: p in Domain(t)}` -- the shift image of the
+# whole domain, so `Card_image` at `c = -1` counts it -- and a cons's kid set at `q + 1` is its
+# child's kid set at `q` moved by `+1`, so `Card_image` at `c = 1` counts that. A dyadic address
+# halves where the level field used to say how, and the count stops being an image.
+#
+# The unpinned dyadic kid relation admits a stray chain: address 3 is `2*1 + 1`, so a tag-one root
+# also carries 3, 6, 12, ..., each writing its own arity row, and `List_cases` fails. The successor
+# relation has one kid per address and no second slot, so no address is stray.
+
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+
+def Label(t, q, g, y) = [q, g, y] in t
+
+# The addresses strictly above the root. A list's root is at address 0, so no member is the root.
+def Domain(t) = {p in Z: 0 < p && some g in Z: some y in Z: Label(t, p, g, y)}
+
+# The kid slot is the successor: an address has the one kid one past it, so no second slot exists
+# and no stray address has a parent.
+def Kids(t, q) = {p in Z: p in Domain(t) && p = q + 1}
+
+def Shift(t) = {u in Seq Int: length(u) = 3 &&
+                  (some ar in Z: some tg in Z: some py in Z:
+                   Label(t, ar, tg, py) && nth(u, 0) = ar + 1 &&
+                   nth(u, 1) = tg && nth(u, 2) = py)}
+
+# The labels above the root, one address down: a cons's child is this set.
+def Unshift(t) = {u in Seq Int: length(u) = 3 &&
+                   (some ar in Z: some tg in Z: some py in Z:
+                    0 < ar && Label(t, ar, tg, py) && nth(u, 0) = ar - 1 &&
+                    nth(u, 1) = tg && nth(u, 2) = py)}
+
+# The arity carries the two tags the constructors write and no other: a nil's tag zero counts no kid
+# and a cons's tag one counts one.
+def Arity = {u in Seq Int: (nth(u, 1) = 0 && nth(u, 2) = 0) ||
+                           (nth(u, 1) = 1 && nth(u, 2) = 1)}
+
+def Arity_of(q, g, n) = [q, g, n] in Arity
+
+# A root record exists at address 0; every label is at 0 or above it; every address above the root
+# has a parent, one below it, in the address set or the root; one label per address; a nil's payload
+# is zero; a label's kid set counts as many as its tag says; the address set is finite; and every
+# member is a three-field record.
+def Ok_root(t) = some g in Z: some y in Z: Label(t, 0, g, y)
+
+def Ok_range(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) => 0 < q || q = 0
+
+def Ok_closure(t) = all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && q = p + 1
+
+def Ok_unique(t) = all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+  Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z
+
+def Ok_payload(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) && g = 0 => y = 0
+
+def Ok_arity(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) =>
+  some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+
+def Ok_finite(t) = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)
+
+def Ok_length(t) = all u in t: length(u) = 3
+
+def Ok(t) = Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+  Ok_payload(t) && Ok_arity(t) && Ok_finite(t) && Ok_length(t)
+
+def List = {t in power_set(Seq Int): Ok(t)}
+
+def List_nil = {u in Seq Int: length(u) = 3 &&
+                               (nth(u, 0) = 0 && nth(u, 1) = 0 && nth(u, 2) = 0)}
+
+def List_cons(l, x) = {u in Seq Int: length(u) = 3 &&
+  ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = x) || u in Shift(l))}
+
+def List_rank(t, n : Int) = some xs in Seq Int: Card_of(Domain(t), xs, n)
+
+# A record above the root puts its address in the address set.
+lemma Domain_in(t, q, g, y):
+  given 1: Label(t, q, g, y)
+  given 2: 0 < q
+  prove: q in Domain(t)
+  proof:
+    3. y in Z by z_in
+    4. some y in Z: Label(t, q, g, y) by some_intro(3, 1) [y]
+    5. g in Z by z_in
+    6. some g in Z: some y in Z: Label(t, q, g, y) by some_intro(5, 4) [g]
+    7. 0 < q && (some g in Z: some y in Z: Label(t, q, g, y)) by and_intro(2, 6)
+    8. q in Z by z_in
+    9. q in Domain(t) by comprehend_in(8, 7)
+
+# A member of the address set is positive and carries a label.
+lemma Domain_out(t, q):
+  given 1: q in Domain(t)
+  prove: 0 < q && (some g in Z: some y in Z: Label(t, q, g, y))
+  proof:
+    2. q in Z && (0 < q && (some g in Z: some y in Z: Label(t, q, g, y))) by comprehend_out(1)
+    3. 0 < q && (some g in Z: some y in Z: Label(t, q, g, y)) by and_elim_r(2)
+
+lemma Domain_pos(t, q):
+  given 1: q in Domain(t)
+  prove: 0 < q
+  proof:
+    2. 0 < q && (some g in Z: some y in Z: Label(t, q, g, y)) by Domain_out(t = t, q = q, 1)
+    3. 0 < q by and_elim_l(2)
+
+lemma Domain_label(t, q):
+  given 1: q in Domain(t)
+  prove: some g in Z: some y in Z: Label(t, q, g, y)
+  proof:
+    2. 0 < q && (some g in Z: some y in Z: Label(t, q, g, y)) by Domain_out(t = t, q = q, 1)
+    3. some g in Z: some y in Z: Label(t, q, g, y) by and_elim_r(2)
+
+# A nil's record reads back to the three fields it is written with.
+lemma Nil_read(q, g, y):
+  given 1: Label(List_nil, q, g, y)
+  prove: q = 0 && g = 0 && y = 0
+  proof:
+    2. [q, g, y] in Seq Int &&
+         (length([q, g, y]) = 3 && (q = 0 && g = 0 && y = 0)) by comprehend_out(1)
+    3. length([q, g, y]) = 3 && (q = 0 && g = 0 && y = 0) by and_elim_r(2)
+    4. q = 0 && g = 0 && y = 0 by and_elim_r(3)
+
+# The address set of a nil is empty: its one label is the root, and the root is no address.
+lemma Nil_domain(q):
+  given 1: q in Domain(List_nil)
+  prove: false
+  proof:
+    2. 0 < q && (some g in Z: some y in Z: Label(List_nil, q, g, y)) by Domain_out(t = List_nil, q = q, 1)
+    3. some g in Z: some y in Z: Label(List_nil, q, g, y) by and_elim_r(2)
+    4. false by some_elim(3)
+      5. g in Z && (some y in Z: Label(List_nil, q, g, y)) by witness(3)
+      6. some y in Z: Label(List_nil, q, g, y) by and_elim_r(5)
+      7. false by some_elim(6)
+        8. y in Z && Label(List_nil, q, g, y) by witness(6)
+        9. Label(List_nil, q, g, y) by and_elim_r(8)
+        10. q = 0 && g = 0 && y = 0 by Nil_read(q = q, g = g, y = y, 9)
+        11. q = 0 && g = 0 by and_elim_l(10)
+        12. q = 0 by and_elim_l(11)
+        13. 0 < q by and_elim_l(2)
+        14. false by arith(13, 12)
+        end
+      end
+
+# A label moves under a shift: the address gains one and the tag and payload are carried.
+lemma Shift_label_in(t, q, g, y):
+  given 1: Label(t, q, g, y)
+  prove: Label(Shift(t), q + 1, g, y)
+  proof:
+    2. q + 1 in Z by z_in
+    3. g in Z by z_in
+    4. y in Z by z_in
+    5. q in Z by z_in
+    6. q + 1 = q + 1 by eq_refl
+    7. g = g by eq_refl
+    8. y = y by eq_refl
+    9. Label(t, q, g, y) && q + 1 = q + 1 by and_intro(1, 6)
+    10. (Label(t, q, g, y) && q + 1 = q + 1) && g = g by and_intro(9, 7)
+    11. ((Label(t, q, g, y) && q + 1 = q + 1) && g = g) && y = y by and_intro(10, 8)
+    12. some py in Z: ((Label(t, q, g, py) && q + 1 = q + 1) && g = g) && y = py by some_intro(4, 11) [y]
+    13. some tg in Z: some py in Z: ((Label(t, q, tg, py) && q + 1 = q + 1) && g = tg) && y = py by some_intro(3, 12) [g]
+    14. some ar in Z: some tg in Z: some py in Z: ((Label(t, ar, tg, py) && q + 1 = ar + 1) && g = tg) && y = py by some_intro(5, 13) [q]
+    15. length([q + 1, g, y]) = 3 by arith
+    16. length([q + 1, g, y]) = 3 &&
+          (some ar in Z: some tg in Z: some py in Z: ((Label(t, ar, tg, py) && q + 1 = ar + 1) && g = tg) && y = py) by and_intro(15, 14)
+    17. [q + 1, g, y] in Seq Int by z_in
+    18. [q + 1, g, y] in Shift(t) by comprehend_in(17, 16)
+
+# A label of a shifted tree at `q + 1` is a label of the source at `q`.
+lemma Shift_label_read(t, p, g, y, q):
+  given 1: Label(Shift(t), p, g, y)
+  given 2: p = q + 1
+  prove: Label(t, q, g, y)
+  proof:
+    3. [p, g, y] in Seq Int &&
+         (length([p, g, y]) = 3 &&
+          (some ar in Z: some tg in Z: some py in Z:
+           Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py)) by comprehend_out(1)
+    4. length([p, g, y]) = 3 &&
+         (some ar in Z: some tg in Z: some py in Z:
+          Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py) by and_elim_r(3)
+    5. some ar in Z: some tg in Z: some py in Z:
+         Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py by and_elim_r(4)
+    6. Label(t, q, g, y) by some_elim(5)
+      7. ar in Z && (some tg in Z: some py in Z:
+           Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py) by witness(5)
+      8. some tg in Z: some py in Z:
+           Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py by and_elim_r(7)
+      9. Label(t, q, g, y) by some_elim(8)
+        10. tg in Z && (some py in Z: Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py) by witness(8)
+        11. some py in Z: Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py by and_elim_r(10)
+        12. Label(t, q, g, y) by some_elim(11)
+          13. py in Z && (Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py) by witness(11)
+          14. Label(t, ar, tg, py) && p = ar + 1 && g = tg && y = py by and_elim_r(13)
+          15. Label(t, ar, tg, py) && p = ar + 1 && g = tg by and_elim_l(14)
+          16. y = py by and_elim_r(14)
+          17. Label(t, ar, tg, py) && p = ar + 1 by and_elim_l(15)
+          18. g = tg by and_elim_r(15)
+          19. Label(t, ar, tg, py) by and_elim_l(17)
+          20. p = ar + 1 by and_elim_r(17)
+          21. q + 1 = ar + 1 by ring(2, 20)
+          22. q = ar by ring(21)
+          23. Label(t, q, tg, py) by eq_subst(22, 19)
+          24. Label(t, q, g, py) by eq_subst(18, 23)
+          25. Label(t, q, g, y) by eq_subst(16, 24)
+          end
+        end
+      end
+
+# A label above the root becomes a label of the unshifted tree one address down.
+lemma Unshift_label_in(t, ln, tg2, py2):
+  given 1: 0 < ln
+  given 2: Label(t, ln, tg2, py2)
+  prove: Label(Unshift(t), ln - 1, tg2, py2)
+  proof:
+    3. ln - 1 in Z by z_in
+    4. tg2 in Z by z_in
+    5. py2 in Z by z_in
+    6. ln in Z by z_in
+    7. ln - 1 = ln - 1 by eq_refl
+    8. tg2 = tg2 by eq_refl
+    9. py2 = py2 by eq_refl
+    10. 0 < ln && Label(t, ln, tg2, py2) by and_intro(1, 2)
+    11. (0 < ln && Label(t, ln, tg2, py2)) && ln - 1 = ln - 1 by and_intro(10, 7)
+    12. ((0 < ln && Label(t, ln, tg2, py2)) && ln - 1 = ln - 1) && tg2 = tg2 by and_intro(11, 8)
+    13. (((0 < ln && Label(t, ln, tg2, py2)) && ln - 1 = ln - 1) && tg2 = tg2) && py2 = py2 by and_intro(12, 9)
+    14. some py in Z: (((0 < ln && Label(t, ln, tg2, py)) && ln - 1 = ln - 1) && tg2 = tg2) && py2 = py by some_intro(5, 13) [py2]
+    15. some tg in Z: some py in Z: (((0 < ln && Label(t, ln, tg, py)) && ln - 1 = ln - 1) && tg2 = tg) && py2 = py by some_intro(4, 14) [tg2]
+    16. some ar in Z: some tg in Z: some py in Z: (((0 < ar && Label(t, ar, tg, py)) && ln - 1 = ar - 1) && tg2 = tg) && py2 = py by some_intro(6, 15) [ln]
+    17. length([ln - 1, tg2, py2]) = 3 by arith
+    18. length([ln - 1, tg2, py2]) = 3 &&
+          (some ar in Z: some tg in Z: some py in Z: (((0 < ar && Label(t, ar, tg, py)) && ln - 1 = ar - 1) && tg2 = tg) && py2 = py) by and_intro(17, 16)
+    19. [ln - 1, tg2, py2] in Seq Int by z_in
+    20. [ln - 1, tg2, py2] in Unshift(t) by comprehend_in(19, 18)
+
+# An unshifted label reads back to the source one address up.
+lemma Unshift_label_out(t, q, g, y):
+  given 1: Label(Unshift(t), q, g, y)
+  prove: 0 < q + 1 && Label(t, q + 1, g, y)
+  proof:
+    2. [q, g, y] in Seq Int &&
+         (length([q, g, y]) = 3 &&
+          (some ar in Z: some tg in Z: some py in Z:
+           0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py)) by comprehend_out(1)
+    3. length([q, g, y]) = 3 &&
+         (some ar in Z: some tg in Z: some py in Z:
+          0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py) by and_elim_r(2)
+    4. some ar in Z: some tg in Z: some py in Z:
+         0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py by and_elim_r(3)
+    5. 0 < q + 1 && Label(t, q + 1, g, y) by some_elim(4)
+      6. ar in Z && (some tg in Z: some py in Z:
+           0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py) by witness(4)
+      7. some tg in Z: some py in Z:
+           0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py by and_elim_r(6)
+      8. 0 < q + 1 && Label(t, q + 1, g, y) by some_elim(7)
+        9. tg in Z && (some py in Z:
+             0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py) by witness(7)
+        10. some py in Z: 0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py by and_elim_r(9)
+        11. 0 < q + 1 && Label(t, q + 1, g, y) by some_elim(10)
+          12. py in Z && (0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py) by witness(10)
+          13. 0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg && y = py by and_elim_r(12)
+          14. 0 < ar && Label(t, ar, tg, py) && q = ar - 1 && g = tg by and_elim_l(13)
+          15. y = py by and_elim_r(13)
+          16. 0 < ar && Label(t, ar, tg, py) && q = ar - 1 by and_elim_l(14)
+          17. g = tg by and_elim_r(14)
+          18. 0 < ar && Label(t, ar, tg, py) by and_elim_l(16)
+          19. q = ar - 1 by and_elim_r(16)
+          20. Label(t, ar, tg, py) by and_elim_r(18)
+          21. q + 1 = ar by ring(19)
+          22. 0 < ar by and_elim_l(18)
+          23. 0 < q + 1 by eq_subst(21, 22)
+          24. Label(t, q + 1, tg, py) by eq_subst(21, 20)
+          25. Label(t, q + 1, g, py) by eq_subst(17, 24)
+          26. Label(t, q + 1, g, y) by eq_subst(15, 25)
+          27. 0 < q + 1 && Label(t, q + 1, g, y) by and_intro(23, 26)
+          end
+        end
+      end
+
+# The arity relation's two rows.
+lemma Arity_zero(q):
+  prove: Arity_of(q, 0, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 = 0 && 0 = 0 by and_intro(1, 1)
+    3. (0 = 0 && 0 = 0) || (0 = 1 && 0 = 1) by or_intro_l(2)
+    4. [q, 0, 0] in Seq Int by z_in
+    5. [q, 0, 0] in Arity by comprehend_in(4, 3)
+
+lemma Arity_one(q):
+  prove: Arity_of(q, 1, 1)
+  proof:
+    1. 1 = 1 by eq_refl
+    2. 1 = 1 && 1 = 1 by and_intro(1, 1)
+    3. (1 = 0 && 1 = 0) || (1 = 1 && 1 = 1) by or_intro_r(2)
+    4. [q, 1, 1] in Seq Int by z_in
+    5. [q, 1, 1] in Arity by comprehend_in(4, 3)
+
+lemma Arity_tag(q, g, n):
+  given 1: Arity_of(q, g, n)
+  prove: (g = 0 && n = 0) || (g = 1 && n = 1)
+  proof:
+    2. [q, g, n] in Seq Int && ((g = 0 && n = 0) || (g = 1 && n = 1)) by comprehend_out(1)
+    3. (g = 0 && n = 0) || (g = 1 && n = 1) by and_elim_r(2)
+
+lemma Arity_nil(q, g):
+  given 1: g = 0
+  prove: Arity_of(q, g, 0)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. g = 0 && 0 = 0 by and_intro(1, 2)
+    4. (g = 0 && 0 = 0) || (g = 1 && 0 = 1) by or_intro_l(3)
+    5. [q, g, 0] in Seq Int by z_in
+    6. [q, g, 0] in Arity by comprehend_in(5, 4)
+
+lemma Arity_cons(q):
+  prove: Arity_of(q, 1, 1)
+  proof:
+    1. Arity_of(q, 1, 1) by Arity_one(q = q)
+
+# A one-element set counts one.
+lemma Card_single(a : Int):
+  prove: Card(Seq Int, {m in Z: m = a}, 1)
+  proof:
+    1. length([a]) = 1 by arith
+    2. all k in Range(1): nth([a], k) in {m in Z: m = a} by all_intro
+      3. k in Range(1) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 1 by and_elim_r(5)
+      8. 0 = k by arith(6, 7)
+      9. nth([a], k) = a by Nth_zero_guarded(t = a, xs = nil, k = k, 8)
+      10. nth([a], k) in Z by z_in
+      11. nth([a], k) in {m in Z: m = a} by comprehend_in(10, 9)
+      end
+    12. all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z by all_intro
+      13. z in {m in Z: m = a} by intro
+      14. z in Z && z = a by comprehend_out(13)
+      15. z = a by and_elim_r(14)
+      16. 0 = 0 by eq_refl
+      17. 0 < 0 || 0 = 0 by or_intro_r(16)
+      18. 0 < 1 by arith(16)
+      19. 0 in Range(1) by Range_in(s = 0, b = 1, 17, 18)
+      20. nth([a], 0) = z by ring(15)
+      21. some k in Range(1): nth([a], k) = z by some_intro(19, 20) [0]
+      end
+    22. all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
+      23. k in Range(1) by intro
+      24. all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
+        25. j in Range(1) by intro
+        26. nth([a], k) = nth([a], j) => k = j by imply_intro
+          27. nth([a], k) = nth([a], j) by suppose
+          28. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(23)
+          29. (0 < k || 0 = k) && k < 1 by and_elim_r(28)
+          30. 0 < k || 0 = k by and_elim_l(29)
+          31. k < 1 by and_elim_r(29)
+          32. 0 = k by arith(30, 31)
+          33. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(25)
+          34. (0 < j || 0 = j) && j < 1 by and_elim_r(33)
+          35. 0 < j || 0 = j by and_elim_l(34)
+          36. j < 1 by and_elim_r(34)
+          37. 0 = j by arith(35, 36)
+          38. k = j by ring(32, 37)
+          end
+        end
+      end
+    39. length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a}) by and_intro(1, 2)
+    40. (length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z) by and_intro(39, 12)
+    41. ((length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z)) && (all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j) by and_intro(40, 22)
+    42. [a] in Seq Int by z_in
+    43. some xs in Seq Int: Card_of({m in Z: m = a}, xs, 1) by some_intro(42, 41) [[a]]
+
+lemma Card_empty_e:
+  prove: Card(Seq Int, {x in Z: false}, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. all k in Range(0): nth(nil, k) in {x in Z: false} by all_intro
+      3. k in Range(0) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 0 by and_elim_r(5)
+      8. false by arith(6, 7)
+      9. nth(nil, k) in {x in Z: false} by ex_falso(8)
+      end
+    10. all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p by all_intro
+      11. p in {x in Z: false} by intro
+      12. p in Z && false by comprehend_out(11)
+      13. false by and_elim_r(12)
+      14. some k in Range(0): nth(nil, k) = p by ex_falso(13)
+      end
+    15. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      16. k in Range(0) by intro
+      17. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+        18. j in Range(0) by intro
+        19. nth(nil, k) = nth(nil, j) => k = j by imply_intro
+          20. nth(nil, k) = nth(nil, j) by suppose
+          21. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(16)
+          22. (0 < k || 0 = k) && k < 0 by and_elim_r(21)
+          23. 0 < k || 0 = k by and_elim_l(22)
+          24. k < 0 by and_elim_r(22)
+          25. false by arith(23, 24)
+          26. k = j by ex_falso(25)
+          end
+        end
+      end
+    27. 0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false}) by and_intro(1, 2)
+    28. (0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p) by and_intro(27, 10)
+    29. ((0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(28, 15)
+    30. nil in Seq Int by z_in
+    31. some xs in Seq Int: Card_of({x in Z: false}, xs, 0) by some_intro(30, 29) [nil]
+
+# A nil's kid set is empty: the root's kid is 1 and 1 is no address of a nil.
+lemma Nil_kids_one:
+  prove: Kids(List_nil, 0) = {x in Z: false}
+  proof:
+    1. all p in Kids(List_nil, 0): p in {x in Z: false} by all_intro
+      2. p in Kids(List_nil, 0) by intro
+      3. p in Z && (p in Domain(List_nil) && p = 0 + 1) by comprehend_out(2)
+      4. p in Z by and_elim_l(3)
+      5. p in Domain(List_nil) && p = 0 + 1 by and_elim_r(3)
+      6. p in Domain(List_nil) by and_elim_l(5)
+      7. false by Nil_domain(q = p, 6)
+      8. p in Z && false by and_intro(4, 7)
+      9. p in {x in Z: false} by comprehend_in(4, 7)
+      end
+    10. all p in {x in Z: false}: p in Kids(List_nil, 0) by all_intro
+      11. p in {x in Z: false} by intro
+      12. p in Z && false by comprehend_out(11)
+      13. false by and_elim_r(12)
+      14. p in Kids(List_nil, 0) by ex_falso(13)
+      end
+    15. Kids(List_nil, 0) = {x in Z: false} by set_ext(1, 10)
+
+# A nil is well formed: its eight conjuncts, each proved above.
+lemma Nil_root:
+  prove: [0, 0, 0] in List_nil
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 = 0 && 0 = 0 by and_intro(1, 1)
+    3. (0 = 0 && 0 = 0) && 0 = 0 by and_intro(2, 1)
+    4. length([0, 0, 0]) = 3 by arith
+    5. length([0, 0, 0]) = 3 && ((0 = 0 && 0 = 0) && 0 = 0) by and_intro(4, 3)
+    6. [0, 0, 0] in Seq Int by z_in
+    7. [0, 0, 0] in List_nil by comprehend_in(6, 5)
+
+lemma Nil_root_label:
+  prove: some g in Z: some y in Z: Label(List_nil, 0, g, y)
+  proof:
+    1. [0, 0, 0] in List_nil by Nil_root()
+    2. Label(List_nil, 0, 0, 0) by hypothesis(1)
+    3. 0 in Z by z_in
+    4. some y in Z: Label(List_nil, 0, 0, y) by some_intro(3, 2) [0]
+    5. some g in Z: some y in Z: Label(List_nil, 0, g, y) by some_intro(3, 4) [0]
+
+lemma Nil_range:
+  prove: all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) => 0 < q || q = 0
+  proof:
+    1. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) => 0 < q || q = 0 by all_intro
+      2. q in Z by intro
+      3. all g in Z: all y in Z: Label(List_nil, q, g, y) => 0 < q || q = 0 by all_intro
+        4. g in Z by intro
+        5. all y in Z: Label(List_nil, q, g, y) => 0 < q || q = 0 by all_intro
+          6. y in Z by intro
+          7. Label(List_nil, q, g, y) => 0 < q || q = 0 by imply_intro
+            8. Label(List_nil, q, g, y) by suppose
+            9. q = 0 && g = 0 && y = 0 by Nil_read(q = q, g = g, y = y, 8)
+            10. q = 0 && g = 0 by and_elim_l(9)
+            11. q = 0 by and_elim_l(10)
+            12. 0 < q || q = 0 by or_intro_r(11)
+            end
+          end
+        end
+      end
+
+lemma Nil_closure:
+  prove: all q in Domain(List_nil): some p in Z: (p in Domain(List_nil) || p = 0) && q = p + 1
+  proof:
+    1. all q in Domain(List_nil): some p in Z: (p in Domain(List_nil) || p = 0) && q = p + 1 by all_intro
+      2. q in Domain(List_nil) by intro
+      3. false by Nil_domain(q = q, 2)
+      4. some p in Z: (p in Domain(List_nil) || p = 0) && q = p + 1 by ex_falso(3)
+      end
+
+lemma Nil_unique_label:
+  prove: all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+    Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z
+  proof:
+    1. all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by all_intro
+      2. q in Z by intro
+      3. all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by all_intro
+        4. g in Z by intro
+        5. all h in Z: all y in Z: all z in Z:
+             Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by all_intro
+          6. h in Z by intro
+          7. all y in Z: all z in Z:
+               Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by all_intro
+            8. y in Z by intro
+            9. all z in Z:
+                 Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by all_intro
+              10. z in Z by intro
+              11. Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by imply_intro
+                12. Label(List_nil, q, g, y) && Label(List_nil, q, h, z) by suppose
+                13. Label(List_nil, q, g, y) by and_elim_l(12)
+                14. Label(List_nil, q, h, z) by and_elim_r(12)
+                15. q = 0 && g = 0 && y = 0 by Nil_read(q = q, g = g, y = y, 13)
+                16. q = 0 && g = 0 by and_elim_l(15)
+                17. y = 0 by and_elim_r(15)
+                18. g = 0 by and_elim_r(16)
+                19. q = 0 && h = 0 && z = 0 by Nil_read(q = q, g = h, y = z, 14)
+                20. q = 0 && h = 0 by and_elim_l(19)
+                21. h = 0 by and_elim_r(20)
+                22. z = 0 by and_elim_r(19)
+                23. g = h by ring(18, 21)
+                24. y = z by ring(17, 22)
+                25. g = h && y = z by and_intro(23, 24)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Nil_payload:
+  prove: all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) && g = 0 => y = 0
+  proof:
+    1. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) && g = 0 => y = 0 by all_intro
+      2. q in Z by intro
+      3. all g in Z: all y in Z: Label(List_nil, q, g, y) && g = 0 => y = 0 by all_intro
+        4. g in Z by intro
+        5. all y in Z: Label(List_nil, q, g, y) && g = 0 => y = 0 by all_intro
+          6. y in Z by intro
+          7. Label(List_nil, q, g, y) && g = 0 => y = 0 by imply_intro
+            8. Label(List_nil, q, g, y) && g = 0 by suppose
+            9. Label(List_nil, q, g, y) by and_elim_l(8)
+            10. q = 0 && g = 0 && y = 0 by Nil_read(q = q, g = g, y = y, 9)
+            11. y = 0 by and_elim_r(10)
+            end
+          end
+        end
+      end
+
+lemma Nil_arity:
+  prove: all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) =>
+      some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n)
+  proof:
+    1. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by all_intro
+      2. q in Z by intro
+      3. all g in Z: all y in Z: Label(List_nil, q, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by all_intro
+        4. g in Z by intro
+        5. all y in Z: Label(List_nil, q, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by all_intro
+          6. y in Z by intro
+          7. Label(List_nil, q, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by imply_intro
+            8. Label(List_nil, q, g, y) by suppose
+            9. q = 0 && g = 0 && y = 0 by Nil_read(q = q, g = g, y = y, 8)
+            10. q = 0 && g = 0 by and_elim_l(9)
+            11. q = 0 by and_elim_l(10)
+            12. g = 0 by and_elim_r(10)
+            13. Arity_of(q, g, 0) by Arity_nil(q = q, g = g, 12)
+            14. Kids(List_nil, 0) = {x in Z: false} by Nil_kids_one()
+            15. Kids(List_nil, q) = {x in Z: false} by eq_subst(11, 14)
+            16. Card(Seq Int, {x in Z: false}, 0) by Card_empty_e()
+            17. Card(Seq Int, Kids(List_nil, q), 0) by eq_subst(15, 16)
+            18. Arity_of(q, g, 0) && Card(Seq Int, Kids(List_nil, q), 0) by and_intro(13, 17)
+            19. 0 in Z by z_in
+            20. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by some_intro(19, 18) [0]
+            end
+          end
+        end
+      end
+
+lemma Nil_length:
+  prove: all u in List_nil: length(u) = 3
+  proof:
+    1. all u in List_nil: length(u) = 3 by all_intro
+      2. u in List_nil by intro
+      3. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0)) by comprehend_out(2)
+      4. length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0) by and_elim_r(3)
+      5. length(u) = 3 by and_elim_l(4)
+      end
+
+lemma Nil_card_of:
+  prove: Card_of(Domain(List_nil), nil, 0)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. all k in Range(0): nth(nil, k) in Domain(List_nil) by all_intro
+      3. k in Range(0) by intro
+      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
+      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
+      6. 0 < k || 0 = k by and_elim_l(5)
+      7. k < 0 by and_elim_r(5)
+      8. false by arith(6, 7)
+      9. nth(nil, k) in Domain(List_nil) by ex_falso(8)
+      end
+    10. all p in Domain(List_nil): some k in Range(0): nth(nil, k) = p by all_intro
+      11. p in Domain(List_nil) by intro
+      12. false by Nil_domain(q = p, 11)
+      13. some k in Range(0): nth(nil, k) = p by ex_falso(12)
+      end
+    14. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+      15. k in Range(0) by intro
+      16. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
+        17. j in Range(0) by intro
+        18. nth(nil, k) = nth(nil, j) => k = j by imply_intro
+          19. nth(nil, k) = nth(nil, j) by suppose
+          20. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(15)
+          21. (0 < k || 0 = k) && k < 0 by and_elim_r(20)
+          22. 0 < k || 0 = k by and_elim_l(21)
+          23. k < 0 by and_elim_r(21)
+          24. false by arith(22, 23)
+          25. k = j by ex_falso(24)
+          end
+        end
+      end
+    26. 0 = 0 && (all k in Range(0): nth(nil, k) in Domain(List_nil)) by and_intro(1, 2)
+    27. (0 = 0 && (all k in Range(0): nth(nil, k) in Domain(List_nil))) && (all p in Domain(List_nil): some k in Range(0): nth(nil, k) = p) by and_intro(26, 10)
+    28. ((0 = 0 && (all k in Range(0): nth(nil, k) in Domain(List_nil))) && (all p in Domain(List_nil): some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(27, 14)
+    29. Card_of(Domain(List_nil), nil, 0) by hypothesis(28)
+
+lemma Nil_finite:
+  prove: some n in Z: some xs in Seq Int: Card_of(Domain(List_nil), xs, n)
+  proof:
+    1. Card_of(Domain(List_nil), nil, 0) by Nil_card_of()
+    2. nil in Seq Int by z_in
+    3. some xs in Seq Int: Card_of(Domain(List_nil), xs, 0) by some_intro(2, 1) [nil]
+    4. 0 in Z by z_in
+    5. some n in Z: some xs in Seq Int: Card_of(Domain(List_nil), xs, n) by some_intro(4, 3) [0]
+
+lemma Nil_ok:
+  prove: Ok(List_nil)
+  proof:
+    1. some g in Z: some y in Z: Label(List_nil, 0, g, y) by Nil_root_label()
+    2. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) => 0 < q || q = 0 by Nil_range()
+    3. all q in Domain(List_nil): some p in Z: (p in Domain(List_nil) || p = 0) && q = p + 1 by Nil_closure()
+    4. all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(List_nil, q, g, y) && Label(List_nil, q, h, z) => g = h && y = z by Nil_unique_label()
+    5. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) && g = 0 => y = 0 by Nil_payload()
+    6. all q in Z: all g in Z: all y in Z: Label(List_nil, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_nil, q), n) by Nil_arity()
+    7. some n in Z: some xs in Seq Int: Card_of(Domain(List_nil), xs, n) by Nil_finite()
+    8. all u in List_nil: length(u) = 3 by Nil_length()
+    9. Ok_root(List_nil) && Ok_range(List_nil) by and_intro(1, 2)
+    10. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) by and_intro(9, 3)
+    11. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) && Ok_unique(List_nil) by and_intro(10, 4)
+    12. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) && Ok_unique(List_nil) &&
+          Ok_payload(List_nil) by and_intro(11, 5)
+    13. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) && Ok_unique(List_nil) &&
+          Ok_payload(List_nil) && Ok_arity(List_nil) by and_intro(12, 6)
+    14. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) && Ok_unique(List_nil) &&
+          Ok_payload(List_nil) && Ok_arity(List_nil) && Ok_finite(List_nil) by and_intro(13, 7)
+    15. Ok_root(List_nil) && Ok_range(List_nil) && Ok_closure(List_nil) && Ok_unique(List_nil) &&
+          Ok_payload(List_nil) && Ok_arity(List_nil) && Ok_finite(List_nil) && Ok_length(List_nil) by and_intro(14, 8)
+    16. Ok(List_nil) by hypothesis(15)
+
+lemma List_nil_mem:
+  prove: List_nil in List
+  proof:
+    1. Ok(List_nil) by Nil_ok()
+    2. all u in List_nil: u in Seq Int by all_intro
+      3. u in List_nil by intro
+      4. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0)) by comprehend_out(3)
+      5. u in Seq Int by and_elim_l(4)
+      end
+    6. List_nil in power_set(Seq Int) by power_set_in(2)
+    7. List_nil in List by comprehend_in(6, 1)
+
+lemma List_nil_rank:
+  prove: List_rank(List_nil, 0)
+  proof:
+    1. Card_of(Domain(List_nil), nil, 0) by Nil_card_of()
+    2. nil in Seq Int by z_in
+    3. List_rank(List_nil, 0) by some_intro(2, 1) [nil]
+
+# The cons's own record, written at once.
+lemma Cons_root(l, x):
+  prove: [0, 1, x] in List_cons(l, x)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 1 = 1 by eq_refl
+    3. x = x by eq_refl
+    4. 0 = 0 && 1 = 1 by and_intro(1, 2)
+    5. (0 = 0 && 1 = 1) && x = x by and_intro(4, 3)
+    6. ((0 = 0 && 1 = 1) && x = x) || [0, 1, x] in Shift(l) by or_intro_l(5)
+    7. length([0, 1, x]) = 3 by arith
+    8. length([0, 1, x]) = 3 && (((0 = 0 && 1 = 1) && x = x) || [0, 1, x] in Shift(l)) by and_intro(7, 6)
+    9. [0, 1, x] in Seq Int by z_in
+    10. [0, 1, x] in List_cons(l, x) by comprehend_in(9, 8)
+
+# A label of the child is a label of the cons, one address up.
+lemma Cons_label_in(l, x, q, g, y):
+  given 1: Label(l, q, g, y)
+  prove: Label(List_cons(l, x), q + 1, g, y)
+  proof:
+    2. Label(Shift(l), q + 1, g, y) by Shift_label_in(t = l, q = q, g = g, y = y, 1)
+    3. (q + 1 = 0 && g = 1 && y = x) || [q + 1, g, y] in Shift(l) by or_intro_r(2)
+    4. length([q + 1, g, y]) = 3 by arith
+    5. length([q + 1, g, y]) = 3 && ((q + 1 = 0 && g = 1 && y = x) || [q + 1, g, y] in Shift(l)) by and_intro(4, 3)
+    6. [q + 1, g, y] in Seq Int by z_in
+    7. [q + 1, g, y] in List_cons(l, x) by comprehend_in(6, 5)
+
+# A label of a cons is its root record, or a label of the shifted child.
+lemma Cons_label_out(l, x, p, g, y):
+  given 1: Label(List_cons(l, x), p, g, y)
+  prove: (p = 0 && g = 1 && y = x) || Label(Shift(l), p, g, y)
+  proof:
+    2. [p, g, y] in Seq Int &&
+         (length([p, g, y]) = 3 &&
+          ((p = 0 && g = 1 && y = x) || [p, g, y] in Shift(l))) by comprehend_out(1)
+    3. length([p, g, y]) = 3 &&
+         ((p = 0 && g = 1 && y = x) || [p, g, y] in Shift(l)) by and_elim_r(2)
+    4. (p = 0 && g = 1 && y = x) || [p, g, y] in Shift(l) by and_elim_r(3)
+# A shifted label of the child is the root's kid, or an address of the child one up.
+lemma Shift_domain_side(l, p, g, y):
+  given 1: Label(Shift(l), p, g, y)
+  given 2: Ok_range(l)
+  prove: p = 1 || some q in Z: q in Domain(l) && p = q + 1
+  proof:
+    3. p = (p - 1) + 1 by ring
+    4. Label(l, p - 1, g, y) by Shift_label_read(t = l, p = p, g = g, y = y, q = p - 1, 1, 3)
+    5. all q in Z: all g in Z: all y in Z: Label(l, q, g, y) => 0 < q || q = 0 by hypothesis(2)
+    6. p - 1 in Z by z_in
+    7. all g in Z: all y in Z: Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(5, 6) [p - 1]
+    8. g in Z by z_in
+    9. all y in Z: Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(7, 8) [g]
+    10. y in Z by z_in
+    11. Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(9, 10) [y]
+    12. 0 < (p - 1) || p - 1 = 0 by modus_ponens(4, 11)
+    13. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_elim(12)
+      14. 0 < (p - 1) by suppose(12)
+      15. (p - 1) in Domain(l) by Domain_in(t = l, q = p - 1, g = g, y = y, 4, 14)
+      16. (p - 1) in Domain(l) && p = (p - 1) + 1 by and_intro(15, 3)
+      17. some q in Z: q in Domain(l) && p = q + 1 by some_intro(6, 16) [p - 1]
+      18. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_intro_r(17)
+      end
+      19. p - 1 = 0 by suppose(12)
+      20. p = 1 by ring(19)
+      21. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_intro_l(20)
+      end
+
+# A cons's address set is its root's kid, or its child's addresses one up.
+lemma Domain_cons_in(l, x, p):
+  given 1: p in Domain(List_cons(l, x))
+  given 2: Ok_range(l)
+  prove: p = 1 || some q in Z: q in Domain(l) && p = q + 1
+  proof:
+    3. 0 < p && (some g in Z: some y in Z: Label(List_cons(l, x), p, g, y)) by Domain_out(t = List_cons(l, x), q = p, 1)
+    4. 0 < p by and_elim_l(3)
+    5. some g in Z: some y in Z: Label(List_cons(l, x), p, g, y) by and_elim_r(3)
+    6. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by some_elim(5)
+      7. g in Z && (some y in Z: Label(List_cons(l, x), p, g, y)) by witness(5)
+      8. some y in Z: Label(List_cons(l, x), p, g, y) by and_elim_r(7)
+      9. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by some_elim(8)
+        10. y in Z && Label(List_cons(l, x), p, g, y) by witness(8)
+        11. Label(List_cons(l, x), p, g, y) by and_elim_r(10)
+        12. (p = 0 && g = 1 && y = x) || Label(Shift(l), p, g, y) by Cons_label_out(l = l, x = x, p = p, g = g, y = y, 11)
+        13. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by or_elim(12)
+          14. p = 0 && g = 1 && y = x by suppose(12)
+          15. p = 0 && g = 1 by and_elim_l(14)
+          16. p = 0 by and_elim_l(15)
+          17. false by arith(4, 16)
+          18. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by ex_falso(17)
+          end
+          19. Label(Shift(l), p, g, y) by suppose(12)
+          20. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by Shift_domain_side(l = l, p = p, g = g, y = y, 19, 2)
+          end
+        end
+      end
+
+lemma Domain_cons_one(l, x):
+  given 1: Ok_root(l)
+  prove: 1 in Domain(List_cons(l, x))
+  proof:
+    2. some g in Z: some y in Z: Label(l, 0, g, y) by hypothesis(1)
+    3. 1 in Domain(List_cons(l, x)) by some_elim(2)
+      4. g in Z && (some y in Z: Label(l, 0, g, y)) by witness(2)
+      5. some y in Z: Label(l, 0, g, y) by and_elim_r(4)
+      6. 1 in Domain(List_cons(l, x)) by some_elim(5)
+        7. y in Z && Label(l, 0, g, y) by witness(5)
+        8. Label(l, 0, g, y) by and_elim_r(7)
+        9. Label(List_cons(l, x), 0 + 1, g, y) by Cons_label_in(l = l, x = x, q = 0, g = g, y = y, 8)
+        10. 0 + 1 = 1 by arith
+        11. Label(List_cons(l, x), 1, g, y) by eq_subst(10, 9)
+        12. 0 < 1 by arith
+        13. 1 in Domain(List_cons(l, x)) by Domain_in(t = List_cons(l, x), q = 1, g = g, y = y, 11, 12)
+        end
+      end
+
+lemma Domain_cons_shift(l, x, q):
+  given 1: q in Domain(l)
+  prove: q + 1 in Domain(List_cons(l, x))
+  proof:
+    2. some g in Z: some y in Z: Label(l, q, g, y) by Domain_label(t = l, q = q, 1)
+    3. q + 1 in Domain(List_cons(l, x)) by some_elim(2)
+      4. g in Z && (some y in Z: Label(l, q, g, y)) by witness(2)
+      5. some y in Z: Label(l, q, g, y) by and_elim_r(4)
+      6. q + 1 in Domain(List_cons(l, x)) by some_elim(5)
+        7. y in Z && Label(l, q, g, y) by witness(5)
+        8. Label(l, q, g, y) by and_elim_r(7)
+        9. Label(List_cons(l, x), q + 1, g, y) by Cons_label_in(l = l, x = x, q = q, g = g, y = y, 8)
+        10. 0 < q by Domain_pos(t = l, q = q, 1)
+        11. 0 < q + 1 by arith(10)
+        12. q + 1 in Domain(List_cons(l, x)) by Domain_in(t = List_cons(l, x), q = q + 1, g = g, y = y, 9, 11)
+        end
+      end
+
+# The cons's address set is its child's, one up, beside the root's kid.
+lemma Domain_cons(l, x):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  prove: Domain(List_cons(l, x)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1}
+  proof:
+    let P = {p in Z: p = 1}
+    let Q = {p in Z: some q in Domain(l): p = q + 1}
+    3. all p in Domain(List_cons(l, x)): p in P | Q by all_intro
+      4. p in Domain(List_cons(l, x)) by intro
+      5. p = 1 || some q in Z: q in Domain(l) && p = q + 1 by Domain_cons_in(l = l, x = x, p = p, 4, 2)
+      6. p in P | Q by or_elim(5)
+        7. p = 1 by suppose(5)
+        8. p in Z by z_in
+        9. p in Z && p = 1 by and_intro(8, 7)
+        10. p in P by comprehend_in(8, 7)
+        11. p in P || p in Q by or_intro_l(10)
+        12. p in P | Q by union_in(11)
+        end
+        13. some q in Z: q in Domain(l) && p = q + 1 by suppose(5)
+        14. p in P | Q by some_elim(13)
+          15. q in Z && (q in Domain(l) && p = q + 1) by witness(13)
+          16. q in Domain(l) && p = q + 1 by and_elim_r(15)
+          17. q in Domain(l) by and_elim_l(16)
+          18. p = q + 1 by and_elim_r(16)
+          19. p in Z by z_in
+          20. some q in Domain(l): p = q + 1 by some_intro(17, 18) [q]
+          21. p in Z && (some q in Domain(l): p = q + 1) by and_intro(19, 20)
+          22. p in Q by comprehend_in(19, 20)
+          23. p in P || p in Q by or_intro_r(22)
+          24. p in P | Q by union_in(23)
+          end
+        end
+      end
+    25. all p in (P | Q): p in Domain(List_cons(l, x)) by all_intro
+      26. p in P | Q by intro
+      27. p in P || p in Q by union_out(26)
+      28. p in Domain(List_cons(l, x)) by or_elim(27)
+        29. p in P by suppose(27)
+        30. p in Z && p = 1 by comprehend_out(29)
+        31. p = 1 by and_elim_r(30)
+        32. 1 in Domain(List_cons(l, x)) by Domain_cons_one(l = l, x = x, 1)
+        33. p in Domain(List_cons(l, x)) by eq_subst(31, 32)
+        end
+        34. p in Q by suppose(27)
+        35. p in Z && (some q in Domain(l): p = q + 1) by comprehend_out(34)
+        36. some q in Domain(l): p = q + 1 by and_elim_r(35)
+        37. p in Domain(List_cons(l, x)) by some_elim(36)
+          38. q in Domain(l) && p = q + 1 by witness(36)
+          39. q in Domain(l) by and_elim_l(38)
+          40. p = q + 1 by and_elim_r(38)
+          41. q + 1 in Domain(List_cons(l, x)) by Domain_cons_shift(l = l, x = x, q = q, 39)
+          42. p in Domain(List_cons(l, x)) by eq_subst(40, 41)
+          end
+        end
+      end
+    43. Domain(List_cons(l, x)) = P | Q by set_ext(3, 25)
+    44. Domain(List_cons(l, x)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by hypothesis(43)
+
+# Two counted sets with no common member count their union at the sum of the counts.
+lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
+  given 1: Card(Seq Int, P, m)
+  given 2: Card(Seq Int, Q, n)
+  given 3: all x in P: !(x in Q)
+  prove: Card(Seq Int, P | Q, m + n)
+  proof:
+    4. some ps in Seq Int: Card_of(P, ps, m) by hypothesis(1)
+    5. some qs in Seq Int: Card_of(Q, qs, n) by hypothesis(2)
+    6. Card(Seq Int, P | Q, m + n) by some_elim(4)
+      7. ps in Seq Int && Card_of(P, ps, m) by witness(4)
+      8. Card(Seq Int, P | Q, m + n) by some_elim(5)
+        9. qs in Seq Int && Card_of(Q, qs, n) by witness(5)
+        10. Card_of(P, ps, m) by and_elim_r(7)
+        11. Card_of(Q, qs, n) by and_elim_r(9)
+        12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
+        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
+        14. 0 < m || 0 = m by eq_subst(12, 13)
+        15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
+        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
+        17. 0 < n || 0 = n by eq_subst(15, 16)
+        18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
+        19. append(ps, qs) in Seq Int by z_in
+        20. some xs in Seq Int: Card_of(P | Q, xs, m + n) by some_intro(19, 18) [append(ps, qs)]
+        21. Card(Seq Int, P | Q, m + n) by hypothesis(20)
+        end
+      end
+
+# The root's kid is the one address above it.
+lemma Kids_cons_root(l, x):
+  given 1: Ok_root(l)
+  prove: Kids(List_cons(l, x), 0) = {m in Z: m = 1}
+  proof:
+    2. all z in Kids(List_cons(l, x), 0): z in {m in Z: m = 1} by all_intro
+      3. z in Kids(List_cons(l, x), 0) by intro
+      4. z in Z && (z in Domain(List_cons(l, x)) && z = 0 + 1) by comprehend_out(3)
+      5. z in Domain(List_cons(l, x)) && z = 0 + 1 by and_elim_r(4)
+      6. z = 0 + 1 by and_elim_r(5)
+      7. z = 1 by arith(6)
+      8. z in Z by and_elim_l(4)
+      9. z in {m in Z: m = 1} by comprehend_in(8, 7)
+      end
+    10. all z in {m in Z: m = 1}: z in Kids(List_cons(l, x), 0) by all_intro
+      11. z in {m in Z: m = 1} by intro
+      12. z in Z && z = 1 by comprehend_out(11)
+      13. z = 1 by and_elim_r(12)
+      14. z in Z by and_elim_l(12)
+      15. 1 in Domain(List_cons(l, x)) by Domain_cons_one(l = l, x = x, 1)
+      16. z in Domain(List_cons(l, x)) by eq_subst(13, 15)
+      17. z = 0 + 1 by arith(13)
+      18. z in Domain(List_cons(l, x)) && z = 0 + 1 by and_intro(16, 17)
+      19. z in Kids(List_cons(l, x), 0) by comprehend_in(14, 18)
+      end
+    20. Kids(List_cons(l, x), 0) = {m in Z: m = 1} by set_ext(2, 10)
+
+# The kid of an address of the child is the child's kid, one up.
+lemma Kids_cons_step(l, x, d):
+  given 1: d in Domain(l) || d = 0
+  given 2: Ok_range(l)
+  prove: Kids(List_cons(l, x), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1}
+  proof:
+    3. all z in Kids(List_cons(l, x), d + 1): z in {p in Z: some q in Kids(l, d): p = q + 1} by all_intro
+      4. z in Kids(List_cons(l, x), d + 1) by intro
+      5. z in Z && (z in Domain(List_cons(l, x)) && z = (d + 1) + 1) by comprehend_out(4)
+      6. z in Domain(List_cons(l, x)) && z = (d + 1) + 1 by and_elim_r(5)
+      7. z in Domain(List_cons(l, x)) by and_elim_l(6)
+      8. z = (d + 1) + 1 by and_elim_r(6)
+      9. z in Z by and_elim_l(5)
+      10. z = 1 || some q in Z: q in Domain(l) && z = q + 1 by Domain_cons_in(l = l, x = x, p = z, 7, 2)
+      11. z in {p in Z: some q in Kids(l, d): p = q + 1} by or_elim(10)
+        12. z = 1 by suppose(10)
+        13. (d + 1) + 1 = 1 by ring(8, 12)
+        14. false by or_elim(1)
+          15. d in Domain(l) by suppose(1)
+          16. 0 < d by Domain_pos(t = l, q = d, 15)
+          17. false by arith(13, 16)
+          end
+          18. d = 0 by suppose(1)
+          19. false by arith(13, 18)
+          end
+        20. z in {p in Z: some q in Kids(l, d): p = q + 1} by ex_falso(14)
+        end
+        21. some q in Z: q in Domain(l) && z = q + 1 by suppose(10)
+        22. z in {p in Z: some q in Kids(l, d): p = q + 1} by some_elim(21)
+          23. q in Z && (q in Domain(l) && z = q + 1) by witness(21)
+          24. q in Domain(l) && z = q + 1 by and_elim_r(23)
+          25. q in Domain(l) by and_elim_l(24)
+          26. z = q + 1 by and_elim_r(24)
+          27. q in Z by and_elim_l(23)
+          28. q = d + 1 by ring(8, 26)
+          29. q in Domain(l) && q = d + 1 by and_intro(25, 28)
+          30. q in Kids(l, d) by comprehend_in(27, 29)
+          31. some q in Kids(l, d): z = q + 1 by some_intro(30, 26) [q]
+          32. some q in Kids(l, d): z = q + 1 by hypothesis(31)
+          33. z in {p in Z: some q in Kids(l, d): p = q + 1} by comprehend_in(9, 32)
+          end
+        end
+      end
+    34. all z in {p in Z: some q in Kids(l, d): p = q + 1}: z in Kids(List_cons(l, x), d + 1) by all_intro
+      35. z in {p in Z: some q in Kids(l, d): p = q + 1} by intro
+      36. z in Z && (some q in Kids(l, d): z = q + 1) by comprehend_out(35)
+      37. z in Z by and_elim_l(36)
+      38. some q in Kids(l, d): z = q + 1 by and_elim_r(36)
+      39. z in Kids(List_cons(l, x), d + 1) by some_elim(38)
+        40. q in Kids(l, d) && z = q + 1 by witness(38)
+        41. q in Kids(l, d) by and_elim_l(40)
+        42. z = q + 1 by and_elim_r(40)
+        43. q in Z && (q in Domain(l) && q = d + 1) by comprehend_out(41)
+        44. q in Domain(l) && q = d + 1 by and_elim_r(43)
+        45. q in Domain(l) by and_elim_l(44)
+        46. q = d + 1 by and_elim_r(44)
+        47. z = d + 2 by ring(42, 46)
+        48. d + 2 = (d + 1) + 1 by arith
+        49. z = (d + 1) + 1 by eq_subst(48, 47)
+        50. q + 1 in Domain(List_cons(l, x)) by Domain_cons_shift(l = l, x = x, q = q, 45)
+        51. z in Domain(List_cons(l, x)) by eq_subst(42, 50)
+        52. z in Domain(List_cons(l, x)) && z = (d + 1) + 1 by and_intro(51, 49)
+        53. z in Kids(List_cons(l, x), d + 1) by comprehend_in(37, 52)
+        end
+      end
+    54. Kids(List_cons(l, x), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1} by set_ext(3, 34)
+
+# A counted set's count is not negative.
+lemma Card_nonneg(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  prove: 0 < m || 0 = m
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    3. 0 < m || 0 = m by some_elim(2)
+      4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
+      5. Card_of(D, xs, m) by and_elim_r(4)
+      6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
+      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      8. 0 < m || 0 = m by eq_subst(6, 7)
+      end
+
+lemma Kids_cons_card_one(l, x):
+  given 1: Ok_root(l)
+  prove: Card(Seq Int, Kids(List_cons(l, x), 0), 1)
+  proof:
+    2. Kids(List_cons(l, x), 0) = {m in Z: m = 1} by Kids_cons_root(l = l, x = x, 1)
+    3. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
+    4. Card(Seq Int, Kids(List_cons(l, x), 0), 1) by eq_subst(2, 3)
+
+lemma Kids_cons_card_step(l, x, d, n):
+  given 1: d in Domain(l) || d = 0
+  given 2: Ok_range(l)
+  given 3: Card(Seq Int, Kids(l, d), n)
+  prove: Card(Seq Int, Kids(List_cons(l, x), d + 1), n)
+  proof:
+    4. 0 < n || 0 = n by Card_nonneg(D = Kids(l, d), m = n, 3)
+    5. Card(Seq Int, {p in Z: some q in Kids(l, d): p = q + 1}, n) by Card_image_shift(D = Kids(l, d), m = n, 3, 4)
+    6. Kids(List_cons(l, x), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1} by Kids_cons_step(l = l, x = x, d = d, 1, 2)
+    7. Card(Seq Int, Kids(List_cons(l, x), d + 1), n) by eq_subst(6, 5)
+
+# The arity relation ignores the address, so a label's row reads at the address above it.
+lemma Arity_shift(a : Int, q : Int, g : Int, n : Int):
+  given 1: Arity_of(q, g, n)
+  prove: Arity_of(q + a, g, n)
+  proof:
+    2. (g = 0 && n = 0) || (g = 1 && n = 1) by Arity_tag(q = q, g = g, n = n, 1)
+    3. Arity_of(q + a, g, n) by or_elim(2)
+      4. g = 0 && n = 0 by suppose(2)
+      5. g = 0 by and_elim_l(4)
+      6. Arity_of(q + a, g, 0) by Arity_nil(q = q + a, g = g, 5)
+      7. n = 0 by and_elim_r(4)
+      8. Arity_of(q + a, g, n) by eq_subst(7, 6)
+      end
+      9. g = 1 && n = 1 by suppose(2)
+      10. Arity_of(q + a, 1, 1) by Arity_one(q = q + a)
+      11. g = 1 by and_elim_l(9)
+      12. n = 1 by and_elim_r(9)
+      13. Arity_of(q + a, g, 1) by eq_subst(11, 10)
+      14. Arity_of(q + a, g, n) by eq_subst(12, 13)
+      end
+
+# A label of the shifted child is at or above the root.
+lemma Shift_range(l, p, g, y):
+  given 1: Label(Shift(l), p, g, y)
+  given 2: Ok_range(l)
+  prove: 0 < p
+  proof:
+    3. p = (p - 1) + 1 by ring
+    4. Label(l, p - 1, g, y) by Shift_label_read(t = l, p = p, g = g, y = y, q = p - 1, 1, 3)
+    5. all q in Z: all g in Z: all y in Z: Label(l, q, g, y) => 0 < q || q = 0 by hypothesis(2)
+    6. p - 1 in Z by z_in
+    7. all g in Z: all y in Z: Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(5, 6) [p - 1]
+    8. g in Z by z_in
+    9. all y in Z: Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(7, 8) [g]
+    10. y in Z by z_in
+    11. Label(l, p - 1, g, y) => 0 < (p - 1) || p - 1 = 0 by all_elim(9, 10) [y]
+    12. 0 < (p - 1) || p - 1 = 0 by modus_ponens(4, 11)
+    13. 0 < p by or_elim(12)
+      14. 0 < (p - 1) by suppose(12)
+      15. 0 < p by arith(14)
+      end
+      16. p - 1 = 0 by suppose(12)
+      17. p = 1 by ring(16)
+      18. 0 < 1 by arith
+      19. 0 < p by eq_subst(17, 18)
+      end
+
+lemma Ok_root_cons(l, x):
+  prove: Ok_root(List_cons(l, x))
+  proof:
+    1. [0, 1, x] in List_cons(l, x) by Cons_root(l = l, x = x)
+    2. Label(List_cons(l, x), 0, 1, x) by hypothesis(1)
+    3. x in Z by z_in
+    4. some y in Z: Label(List_cons(l, x), 0, 1, y) by some_intro(3, 2) [x]
+    5. 1 in Z by z_in
+    6. some g in Z: some y in Z: Label(List_cons(l, x), 0, g, y) by some_intro(5, 4) [1]
+
+lemma Ok_range_cons(l, x):
+  given 1: Ok_range(l)
+  prove: Ok_range(List_cons(l, x))
+  proof:
+    2. all q in Z: all g in Z: all y in Z: Label(List_cons(l, x), q, g, y) => 0 < q || q = 0 by all_intro
+      3. q in Z by intro
+      4. all g in Z: all y in Z: Label(List_cons(l, x), q, g, y) => 0 < q || q = 0 by all_intro
+        5. g in Z by intro
+        6. all y in Z: Label(List_cons(l, x), q, g, y) => 0 < q || q = 0 by all_intro
+          7. y in Z by intro
+          8. Label(List_cons(l, x), q, g, y) => 0 < q || q = 0 by imply_intro
+            9. Label(List_cons(l, x), q, g, y) by suppose
+            10. (q = 0 && g = 1 && y = x) || Label(Shift(l), q, g, y) by Cons_label_out(l = l, x = x, p = q, g = g, y = y, 9)
+            11. 0 < q || q = 0 by or_elim(10)
+              12. q = 0 && g = 1 && y = x by suppose(10)
+              13. q = 0 && g = 1 by and_elim_l(12)
+              14. q = 0 by and_elim_l(13)
+              15. 0 < q || q = 0 by or_intro_r(14)
+              end
+              16. Label(Shift(l), q, g, y) by suppose(10)
+              17. 0 < q by Shift_range(l = l, p = q, g = g, y = y, 16, 1)
+              18. 0 < q || q = 0 by or_intro_l(17)
+              end
+            end
+          end
+        end
+      end
+
+lemma Ok_closure_cons(l, x):
+  given 1: Ok_closure(l)
+  given 2: Ok_range(l)
+  given 3: Ok_root(l)
+  prove: Ok_closure(List_cons(l, x))
+  proof:
+    4. all z in Domain(l): some p in Z: (p in Domain(l) || p = 0) && z = p + 1 by hypothesis(1)
+    5. all z in Domain(List_cons(l, x)): some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by all_intro
+      6. z in Domain(List_cons(l, x)) by intro
+      7. z = 1 || some q in Z: q in Domain(l) && z = q + 1 by Domain_cons_in(l = l, x = x, p = z, 6, 2)
+      8. some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by or_elim(7)
+        9. z = 1 by suppose(7)
+        10. z = 0 + 1 by ring(9)
+        11. 0 in Z by z_in
+        12. 0 = 0 by eq_refl
+        13. 0 in Domain(List_cons(l, x)) || 0 = 0 by or_intro_r(12)
+        14. (0 in Domain(List_cons(l, x)) || 0 = 0) && z = 0 + 1 by and_intro(13, 10)
+        15. some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by some_intro(11, 14) [0]
+        end
+        16. some q in Z: q in Domain(l) && z = q + 1 by suppose(7)
+        17. some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by some_elim(16)
+          18. q in Z && (q in Domain(l) && z = q + 1) by witness(16)
+          19. q in Domain(l) && z = q + 1 by and_elim_r(18)
+          20. q in Domain(l) by and_elim_l(19)
+          21. z = q + 1 by and_elim_r(19)
+          22. q in Z by and_elim_l(18)
+          23. some p in Z: (p in Domain(l) || p = 0) && q = p + 1 by all_elim(4, 20) [q]
+          24. some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by some_elim(23)
+            25. p in Z && ((p in Domain(l) || p = 0) && q = p + 1) by witness(23)
+            26. (p in Domain(l) || p = 0) && q = p + 1 by and_elim_r(25)
+            27. p in Domain(l) || p = 0 by and_elim_l(26)
+            28. q = p + 1 by and_elim_r(26)
+            29. q in Domain(List_cons(l, x)) by or_elim(27)
+              30. p in Domain(l) by suppose(27)
+              31. p + 1 in Domain(List_cons(l, x)) by Domain_cons_shift(l = l, x = x, q = p, 30)
+              32. q in Domain(List_cons(l, x)) by eq_subst(28, 31)
+              end
+              33. p = 0 by suppose(27)
+              34. q = 1 by ring(28, 33)
+              35. 1 in Domain(List_cons(l, x)) by Domain_cons_one(l = l, x = x, 3)
+              36. q in Domain(List_cons(l, x)) by eq_subst(34, 35)
+              end
+            37. q in Domain(List_cons(l, x)) || q = 0 by or_intro_l(29)
+            38. (q in Domain(List_cons(l, x)) || q = 0) && z = q + 1 by and_intro(37, 21)
+            39. some p in Z: (p in Domain(List_cons(l, x)) || p = 0) && z = p + 1 by some_intro(22, 38) [q]
+            end
+          end
+        end
+      end
+    40. Ok_closure(List_cons(l, x)) by hypothesis(5)
+
+lemma Card_image_shift(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {p in Z: some q in D: p = q + 1}, m)
+  proof:
+    3. Card(Seq Int, {x in Z: some p in D: x = p + 1}, m) by Card_image(D = D, m = m, c = 1, 1, 2)
+    4. Card(Seq Int, {p in Z: some q in D: p = q + 1}, m) by hypothesis(3)
+
+# One label per address: a cons's root record and its shifted child's labels are at distinct
+# addresses, and the child writes one label per address.
+lemma Ok_unique_cons(l, x):
+  given 1: Ok_unique(l)
+  given 2: Ok_range(l)
+  prove: Ok_unique(List_cons(l, x))
+  proof:
+    3. all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by all_intro
+      4. q in Z by intro
+      5. all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by all_intro
+        6. g in Z by intro
+        7. all h in Z: all y in Z: all z in Z:
+             Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by all_intro
+          8. h in Z by intro
+          9. all y in Z: all z in Z:
+               Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by all_intro
+            10. y in Z by intro
+            11. all z in Z:
+                 Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by all_intro
+              12. z in Z by intro
+              13. Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) => g = h && y = z by imply_intro
+                14. Label(List_cons(l, x), q, g, y) && Label(List_cons(l, x), q, h, z) by suppose
+                15. Label(List_cons(l, x), q, g, y) by and_elim_l(14)
+                16. Label(List_cons(l, x), q, h, z) by and_elim_r(14)
+                17. (q = 0 && g = 1 && y = x) || Label(Shift(l), q, g, y) by Cons_label_out(l = l, x = x, p = q, g = g, y = y, 15)
+                18. (q = 0 && h = 1 && z = x) || Label(Shift(l), q, h, z) by Cons_label_out(l = l, x = x, p = q, g = h, y = z, 16)
+                19. g = h && y = z by or_elim(17)
+                  20. q = 0 && g = 1 && y = x by suppose(17)
+                  21. q = 0 && g = 1 by and_elim_l(20)
+                  22. g = 1 by and_elim_r(21)
+                  23. y = x by and_elim_r(20)
+                  24. g = h && y = z by or_elim(18)
+                    25. q = 0 && h = 1 && z = x by suppose(18)
+                    26. q = 0 && h = 1 by and_elim_l(25)
+                    27. h = 1 by and_elim_r(26)
+                    28. g = h by ring(22, 27)
+                    29. z = x by and_elim_r(25)
+                    30. y = z by ring(23, 29)
+                    31. g = h && y = z by and_intro(28, 30)
+                    end
+                    32. Label(Shift(l), q, h, z) by suppose(18)
+                    33. 0 < q by Shift_range(l = l, p = q, g = h, y = z, 32, 2)
+                    34. q = 0 by and_elim_l(21)
+                    35. false by arith(33, 34)
+                    36. g = h && y = z by ex_falso(35)
+                    end
+                  end
+                  37. Label(Shift(l), q, g, y) by suppose(17)
+                  38. g = h && y = z by or_elim(18)
+                    39. q = 0 && h = 1 && z = x by suppose(18)
+                    40. 0 < q by Shift_range(l = l, p = q, g = g, y = y, 37, 2)
+                    41. q = 0 && h = 1 by and_elim_l(39)
+                    42. q = 0 by and_elim_l(41)
+                    43. false by arith(40, 42)
+                    44. g = h && y = z by ex_falso(43)
+                    end
+                    45. Label(Shift(l), q, h, z) by suppose(18)
+                    46. all q2 in Z: all g2 in Z: all h2 in Z: all y2 in Z: all z2 in Z:
+                          Label(l, q2, g2, y2) && Label(l, q2, h2, z2) => g2 = h2 && y2 = z2 by hypothesis(1)
+                    47. q = (q - 1) + 1 by ring
+                    48. Label(l, q - 1, g, y) by Shift_label_read(t = l, p = q, g = g, y = y, q = q - 1, 37, 47)
+                    49. Label(l, q - 1, h, z) by Shift_label_read(t = l, p = q, g = h, y = z, q = q - 1, 45, 47)
+                    50. q - 1 in Z by z_in
+                    51. all g2 in Z: all h2 in Z: all y2 in Z: all z2 in Z:
+                          Label(l, q - 1, g2, y2) && Label(l, q - 1, h2, z2) => g2 = h2 && y2 = z2 by all_elim(46, 50) [q - 1]
+                    52. all h2 in Z: all y2 in Z: all z2 in Z:
+                          Label(l, q - 1, g, y2) && Label(l, q - 1, h2, z2) => g = h2 && y2 = z2 by all_elim(51, 6) [g]
+                    53. all y2 in Z: all z2 in Z:
+                          Label(l, q - 1, g, y2) && Label(l, q - 1, h, z2) => g = h && y2 = z2 by all_elim(52, 8) [h]
+                    54. all z2 in Z:
+                          Label(l, q - 1, g, y) && Label(l, q - 1, h, z2) => g = h && y = z2 by all_elim(53, 10) [y]
+                    55. Label(l, q - 1, g, y) && Label(l, q - 1, h, z) => g = h && y = z by all_elim(54, 12) [z]
+                    56. Label(l, q - 1, g, y) && Label(l, q - 1, h, z) by and_intro(48, 49)
+                    57. g = h && y = z by modus_ponens(56, 55)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Ok_payload_cons(l, x):
+  given 1: Ok_payload(l)
+  given 2: Ok_range(l)
+  prove: Ok_payload(List_cons(l, x))
+  proof:
+    3. all q in Z: all g in Z: all y in Z:
+         Label(List_cons(l, x), q, g, y) && g = 0 => y = 0 by all_intro
+      4. q in Z by intro
+      5. all g in Z: all y in Z: Label(List_cons(l, x), q, g, y) && g = 0 => y = 0 by all_intro
+        6. g in Z by intro
+        7. all y in Z: Label(List_cons(l, x), q, g, y) && g = 0 => y = 0 by all_intro
+          8. y in Z by intro
+          9. Label(List_cons(l, x), q, g, y) && g = 0 => y = 0 by imply_intro
+            10. Label(List_cons(l, x), q, g, y) && g = 0 by suppose
+            11. Label(List_cons(l, x), q, g, y) by and_elim_l(10)
+            12. g = 0 by and_elim_r(10)
+            13. (q = 0 && g = 1 && y = x) || Label(Shift(l), q, g, y) by Cons_label_out(l = l, x = x, p = q, g = g, y = y, 11)
+            14. y = 0 by or_elim(13)
+              15. q = 0 && g = 1 && y = x by suppose(13)
+              16. q = 0 && g = 1 by and_elim_l(15)
+              17. g = 1 by and_elim_r(16)
+              18. false by arith(12, 17)
+              19. y = 0 by ex_falso(18)
+              end
+              20. Label(Shift(l), q, g, y) by suppose(13)
+              21. all q2 in Z: all g2 in Z: all y2 in Z: Label(l, q2, g2, y2) && g2 = 0 => y2 = 0 by hypothesis(1)
+              22. q = (q - 1) + 1 by ring
+              23. Label(l, q - 1, g, y) by Shift_label_read(t = l, p = q, g = g, y = y, q = q - 1, 20, 22)
+              24. q - 1 in Z by z_in
+              25. all g2 in Z: all y2 in Z: Label(l, q - 1, g2, y2) && g2 = 0 => y2 = 0 by all_elim(21, 24) [q - 1]
+              26. all y2 in Z: Label(l, q - 1, g, y2) && g = 0 => y2 = 0 by all_elim(25, 6) [g]
+              27. Label(l, q - 1, g, y) && g = 0 => y = 0 by all_elim(26, 8) [y]
+              28. Label(l, q - 1, g, y) && g = 0 by and_intro(23, 12)
+              29. y = 0 by modus_ponens(28, 27)
+              end
+            end
+          end
+        end
+      end
+
+# A label's kid set counts as many as its tag says: the root's record counts one, and a shifted
+# label counts its child's kid set at the address below it.
+lemma Ok_arity_cons(l, x):
+  given 1: Ok_arity(l)
+  given 2: Ok_range(l)
+  given 3: Ok_root(l)
+  prove: Ok_arity(List_cons(l, x))
+  proof:
+    4. all q in Z: all g in Z: all y in Z: Label(List_cons(l, x), q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by all_intro
+      5. q in Z by intro
+      6. all g in Z: all y in Z: Label(List_cons(l, x), q, g, y) =>
+           some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by all_intro
+        7. g in Z by intro
+        8. all y in Z: Label(List_cons(l, x), q, g, y) =>
+             some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by all_intro
+          9. y in Z by intro
+          10. Label(List_cons(l, x), q, g, y) =>
+               some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by imply_intro
+            11. Label(List_cons(l, x), q, g, y) by suppose
+            12. (q = 0 && g = 1 && y = x) || Label(Shift(l), q, g, y) by Cons_label_out(l = l, x = x, p = q, g = g, y = y, 11)
+            13. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by or_elim(12)
+              14. q = 0 && g = 1 && y = x by suppose(12)
+              15. q = 0 && g = 1 by and_elim_l(14)
+              16. q = 0 by and_elim_l(15)
+              17. g = 1 by and_elim_r(15)
+              18. Arity_of(0, 1, 1) by Arity_one(q = 0)
+              19. Arity_of(q, 1, 1) by eq_subst(16, 18)
+              20. Arity_of(q, g, 1) by eq_subst(17, 19)
+              21. Card(Seq Int, Kids(List_cons(l, x), 0), 1) by Kids_cons_card_one(l = l, x = x, 3)
+              22. Card(Seq Int, Kids(List_cons(l, x), q), 1) by eq_subst(16, 21)
+              23. Arity_of(q, g, 1) && Card(Seq Int, Kids(List_cons(l, x), q), 1) by and_intro(20, 22)
+              24. 1 in Z by z_in
+              25. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by some_intro(24, 23) [1]
+              end
+              26. Label(Shift(l), q, g, y) by suppose(12)
+              27. q = (q - 1) + 1 by ring
+              28. Label(l, q - 1, g, y) by Shift_label_read(t = l, p = q, g = g, y = y, q = q - 1, 26, 27)
+              29. all q2 in Z: all g2 in Z: all y2 in Z: Label(l, q2, g2, y2) =>
+                    some n2 in Z: Arity_of(q2, g2, n2) && Card(Seq Int, Kids(l, q2), n2) by hypothesis(1)
+              30. q - 1 in Z by z_in
+              31. all g2 in Z: all y2 in Z: Label(l, q - 1, g2, y2) =>
+                    some n2 in Z: Arity_of(q - 1, g2, n2) && Card(Seq Int, Kids(l, q - 1), n2) by all_elim(29, 30) [q - 1]
+              32. all y2 in Z: Label(l, q - 1, g, y2) =>
+                    some n2 in Z: Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by all_elim(31, 7) [g]
+              33. Label(l, q - 1, g, y) =>
+                    some n2 in Z: Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by all_elim(32, 9) [y]
+              34. some n2 in Z: Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by modus_ponens(28, 33)
+              35. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by some_elim(34)
+                36. n2 in Z && (Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2)) by witness(34)
+                37. Arity_of(q - 1, g, n2) && Card(Seq Int, Kids(l, q - 1), n2) by and_elim_r(36)
+                38. Arity_of(q - 1, g, n2) by and_elim_l(37)
+                39. Card(Seq Int, Kids(l, q - 1), n2) by and_elim_r(37)
+                40. Arity_of(q - 1 + 1, g, n2) by Arity_shift(a = 1, q = q - 1, g = g, n = n2, 38)
+                41. Arity_of(q, g, n2) by eq_subst(27, 40)
+                42. all q2 in Z: all g2 in Z: all y2 in Z: Label(l, q2, g2, y2) => 0 < q2 || q2 = 0 by hypothesis(2)
+                43. all g2 in Z: all y2 in Z: Label(l, q - 1, g2, y2) => 0 < (q - 1) || q - 1 = 0 by all_elim(42, 30) [q - 1]
+                44. all y2 in Z: Label(l, q - 1, g, y2) => 0 < (q - 1) || q - 1 = 0 by all_elim(43, 7) [g]
+                45. Label(l, q - 1, g, y) => 0 < (q - 1) || q - 1 = 0 by all_elim(44, 9) [y]
+                46. 0 < (q - 1) || q - 1 = 0 by modus_ponens(28, 45)
+                47. (q - 1) in Domain(l) || q - 1 = 0 by or_elim(46)
+                  48. 0 < (q - 1) by suppose(46)
+                  49. (q - 1) in Domain(l) by Domain_in(t = l, q = q - 1, g = g, y = y, 28, 48)
+                  50. (q - 1) in Domain(l) || q - 1 = 0 by or_intro_l(49)
+                  end
+                  51. q - 1 = 0 by suppose(46)
+                  52. (q - 1) in Domain(l) || q - 1 = 0 by or_intro_r(51)
+                  end
+                53. Card(Seq Int, Kids(List_cons(l, x), q - 1 + 1), n2) by Kids_cons_card_step(l = l, x = x, d = q - 1, n = n2, 47, 2, 39)
+                54. Card(Seq Int, Kids(List_cons(l, x), q), n2) by eq_subst(27, 53)
+                55. n2 in Z by and_elim_l(36)
+                56. Arity_of(q, g, n2) && Card(Seq Int, Kids(List_cons(l, x), q), n2) by and_intro(41, 54)
+                57. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(List_cons(l, x), q), n) by some_intro(55, 56) [n2]
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Ok_length_cons(l, x):
+  prove: Ok_length(List_cons(l, x))
+  proof:
+    1. all u in List_cons(l, x): length(u) = 3 by all_intro
+      2. u in List_cons(l, x) by intro
+      3. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = x) || u in Shift(l))) by comprehend_out(2)
+      4. length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = x) || u in Shift(l)) by and_elim_r(3)
+      5. length(u) = 3 by and_elim_l(4)
+      end
+
+# The cons's address set counts one more than its child's.
+lemma Domain_cons_card(l, a, m):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  given 3: Card(Seq Int, Domain(l), m)
+  prove: Card(Seq Int, Domain(List_cons(l, a)), 1 + m)
+  proof:
+    4. Domain(List_cons(l, a)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by Domain_cons(l = l, x = a, 1, 2)
+    5. 0 < m || 0 = m by Card_nonneg(D = Domain(l), m = m, 3)
+    6. Card(Seq Int, {p in Z: some q in Domain(l): p = q + 1}, m) by Card_image_shift(D = Domain(l), m = m, 3, 5)
+    7. Card(Seq Int, {p in Z: p = 1}, 1) by Card_one()
+    8. all x in {p in Z: p = 1}: !(x in {p in Z: some q in Domain(l): p = q + 1}) by all_intro
+      9. x in {p in Z: p = 1} by intro
+      10. x in Z && x = 1 by comprehend_out(9)
+      11. x = 1 by and_elim_r(10)
+      12. !(x in {p in Z: some q in Domain(l): p = q + 1}) by not_intro
+        13. x in {p in Z: some q in Domain(l): p = q + 1} by suppose
+        14. x in Z && (some q in Domain(l): x = q + 1) by comprehend_out(13)
+          15. some q in Domain(l): x = q + 1 by and_elim_r(14)
+          16. false by some_elim(15)
+            17. q in Domain(l) && x = q + 1 by witness(15)
+            18. q in Domain(l) by and_elim_l(17)
+            19. x = q + 1 by and_elim_r(17)
+            20. 0 < q by Domain_pos(t = l, q = q, 18)
+            21. x = 1 by hypothesis(11)
+            22. q = 0 by ring(19, 21)
+            23. false by arith(20, 22)
+            end
+          end
+        end
+    24. 0 < 1 by arith
+    25. 0 < 1 || 0 = 1 by or_intro_l(24)
+    26. Card(Seq Int, {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1}, 1 + m) by Rank_append(P = {p in Z: p = 1}, Q = {p in Z: some q in Domain(l): p = q + 1}, m = 1, n = m, 7, 6, 8)
+    27. Card(Seq Int, Domain(List_cons(l, a)), 1 + m) by eq_subst(4, 26)
+
+lemma Ok_finite_cons(l, a):
+  given 1: Ok_root(l)
+  given 2: Ok_range(l)
+  given 3: Ok_finite(l)
+  prove: Ok_finite(List_cons(l, a))
+  proof:
+    4. some n in Z: some xs in Seq Int: Card_of(Domain(l), xs, n) by hypothesis(3)
+    5. Ok_finite(List_cons(l, a)) by some_elim(4)
+      6. n in Z && (some xs in Seq Int: Card_of(Domain(l), xs, n)) by witness(4)
+      7. n in Z by and_elim_l(6)
+      8. some xs in Seq Int: Card_of(Domain(l), xs, n) by and_elim_r(6)
+      9. Ok_finite(List_cons(l, a)) by some_elim(8)
+        10. xs in Seq Int && Card_of(Domain(l), xs, n) by witness(8)
+        11. Card_of(Domain(l), xs, n) by and_elim_r(10)
+        12. xs in Seq Int by and_elim_l(10)
+        13. some xs3 in Seq Int: Card_of(Domain(l), xs3, n) by some_intro(12, 11) [xs]
+        14. Card(Seq Int, Domain(l), n) by hypothesis(13)
+        15. Card(Seq Int, Domain(List_cons(l, a)), 1 + n) by Domain_cons_card(l = l, a = a, m = n, 1, 2, 14)
+        16. some xs4 in Seq Int: Card_of(Domain(List_cons(l, a)), xs4, 1 + n) by hypothesis(15)
+        17. 1 + n in Z by z_in
+        18. some n2 in Z: some xs4 in Seq Int: Card_of(Domain(List_cons(l, a)), xs4, n2) by some_intro(17, 16) [1 + n]
+        19. Ok_finite(List_cons(l, a)) by hypothesis(18)
+        end
+      end
+
+lemma Ok_cons(l, a):
+  given 1: Ok(l)
+  prove: Ok(List_cons(l, a))
+  proof:
+    2. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_payload(l) && Ok_arity(l) && Ok_finite(l) && Ok_length(l) by hypothesis(1)
+    3. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_payload(l) && Ok_arity(l) && Ok_finite(l) by and_elim_l(2)
+    4. Ok_length(l) by and_elim_r(2)
+    5. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) &&
+         Ok_payload(l) && Ok_arity(l) by and_elim_l(3)
+    6. Ok_finite(l) by and_elim_r(3)
+    7. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) && Ok_payload(l) by and_elim_l(5)
+    8. Ok_arity(l) by and_elim_r(5)
+    9. Ok_root(l) && Ok_range(l) && Ok_closure(l) && Ok_unique(l) by and_elim_l(7)
+    10. Ok_payload(l) by and_elim_r(7)
+    11. Ok_root(l) && Ok_range(l) && Ok_closure(l) by and_elim_l(9)
+    12. Ok_unique(l) by and_elim_r(9)
+    13. Ok_root(l) && Ok_range(l) by and_elim_l(11)
+    14. Ok_closure(l) by and_elim_r(11)
+    15. Ok_root(l) by and_elim_l(13)
+    16. Ok_range(l) by and_elim_r(13)
+    17. Ok_root(List_cons(l, a)) by Ok_root_cons(l = l, x = a)
+    18. Ok_range(List_cons(l, a)) by Ok_range_cons(l = l, x = a, 16)
+    19. Ok_closure(List_cons(l, a)) by Ok_closure_cons(l = l, x = a, 14, 16, 15)
+    20. Ok_unique(List_cons(l, a)) by Ok_unique_cons(l = l, x = a, 12, 16)
+    21. Ok_payload(List_cons(l, a)) by Ok_payload_cons(l = l, x = a, 10, 16)
+    22. Ok_arity(List_cons(l, a)) by Ok_arity_cons(l = l, x = a, 8, 16, 15)
+    23. Ok_finite(List_cons(l, a)) by Ok_finite_cons(l = l, a = a, 15, 16, 6)
+    24. Ok_length(List_cons(l, a)) by Ok_length_cons(l = l, x = a)
+    25. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) by and_intro(17, 18)
+    26. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) by and_intro(25, 19)
+    27. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) && Ok_unique(List_cons(l, a)) by and_intro(26, 20)
+    28. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) && Ok_unique(List_cons(l, a)) &&
+          Ok_payload(List_cons(l, a)) by and_intro(27, 21)
+    29. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) && Ok_unique(List_cons(l, a)) &&
+          Ok_payload(List_cons(l, a)) && Ok_arity(List_cons(l, a)) by and_intro(28, 22)
+    30. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) && Ok_unique(List_cons(l, a)) &&
+          Ok_payload(List_cons(l, a)) && Ok_arity(List_cons(l, a)) && Ok_finite(List_cons(l, a)) by and_intro(29, 23)
+    31. Ok_root(List_cons(l, a)) && Ok_range(List_cons(l, a)) && Ok_closure(List_cons(l, a)) && Ok_unique(List_cons(l, a)) &&
+          Ok_payload(List_cons(l, a)) && Ok_arity(List_cons(l, a)) && Ok_finite(List_cons(l, a)) && Ok_length(List_cons(l, a)) by and_intro(30, 24)
+    32. Ok(List_cons(l, a)) by hypothesis(31)
+
+lemma List_cons_mem(l, a):
+  given 1: l in List
+  prove: List_cons(l, a) in List
+  proof:
+    2. l in power_set(Seq Int) && Ok(l) by comprehend_out(1)
+    3. Ok(l) by and_elim_r(2)
+    4. Ok(List_cons(l, a)) by Ok_cons(l = l, a = a, 3)
+    5. all u in List_cons(l, a): u in Seq Int by all_intro
+      6. u in List_cons(l, a) by intro
+      7. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = a) || u in Shift(l))) by comprehend_out(6)
+      8. u in Seq Int by and_elim_l(7)
+      end
+    9. List_cons(l, a) in power_set(Seq Int) by power_set_in(5)
+    10. List_cons(l, a) in List by comprehend_in(9, 4)
+
+# The one-element set at the binder the address lemmas write.
+lemma Card_one:
+  prove: Card(Seq Int, {p in Z: p = 1}, 1)
+  proof:
+    1. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
+    2. Card(Seq Int, {p in Z: p = 1}, 1) by hypothesis(1)
