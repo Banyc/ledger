@@ -1,0 +1,54 @@
+# `Nat` as a code set, of the payload-free shape: a nat is a set of two-field records
+# `[address, tag]`, both fields `Int`. The declaration takes no parameter, so the record spends no
+# field on a payload and there is no `Ok_payload` conjunct to read.
+#
+# The declaration is the whole file: `kernel::data::expand` replaces it with nineteen definitions,
+# the 113 declarations `tests/data/nat.ledger` proves them with and the six laws, so every name below
+# `data` is generated (`docs/plan/datatype.md` §2). The `use` lines are the hand file's, because the
+# expansion's proofs cite what it cites: `Card_image`, `Card_of`, `Induction`, the order lemmas and
+# the rest.
+#
+# The library reads one law off the datatype: `Nat_rooted` below, proved by the generated
+# `Nat_induction` at the predicate `some g in Z: Label(t, 0, g)`.
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+
+data Nat = zero | succ(Nat)
+
+# Every well-formed nat holds a root record at address 0 — the `Ok_root` conjunct, read here through
+# the generated principle rather than through the code set's comprehension. The base is the zero's own
+# root; the step needs neither the child's membership nor its rank, since a successor's root record is
+# written by the constructor's code set alone.
+lemma Nat_rooted:
+  prove: all t in Nat: some g in Z: Label(t, 0, g)
+  proof:
+    1. some g in Z: Label(Nat_zero, 0, g) by Zero_root_label()
+    2. all l in Nat: (some g in Z: Label(l, 0, g)) => (some g in Z: Label(Nat_succ(l), 0, g)) by all_intro
+      3. l in Nat by intro
+      4. (some g in Z: Label(l, 0, g)) => (some g in Z: Label(Nat_succ(l), 0, g)) by imply_intro
+        5. some g in Z: Label(l, 0, g) by suppose
+        6. Ok_root(Nat_succ(l)) by Ok_root_succ(l = l)
+        7. some g in Z: Label(Nat_succ(l), 0, g) by hypothesis(6)
+        end
+      end
+    8. all t in Nat: some g in Z: Label(t, 0, g) by Nat_induction(1, 2, P = some g in Z: Label(t, 0, g))

@@ -106,6 +106,7 @@ fn the_library_tree_checks() {
         "std/data/mod.ledger: 0 checked",
         "std/data/tree.ledger: 277 checked",
         "std/data/list.ledger: 139 checked",
+        "std/data/nat.ledger: 133 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -113,6 +114,7 @@ fn the_library_tree_checks() {
     // The datatypes: the library cites each generated principle at one predicate of its own.
     assert!(text.contains("ok   lemma Tree_rooted"), "{text}");
     assert!(text.contains("ok   lemma List_rooted"), "{text}");
+    assert!(text.contains("ok   lemma Nat_rooted"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
