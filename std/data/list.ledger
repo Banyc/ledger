@@ -1,0 +1,56 @@
+# `List(A)` as a code set: a list is a set of three-field records `[address, tag, payload]`, every
+# field an `Int`, so a record is one `Seq Int` and the payload is the one sort `A`, read at `Z`.
+#
+# The declaration is the whole file: `kernel::data::expand` replaces it with twenty definitions, the
+# 112 declarations `tests/data/list.ledger` proves them with and the six laws, so every name below
+# `data` is generated (`docs/plan/datatype.md` §2). The twenty-one `use` lines are the hand file's,
+# because the expansion's proofs cite what it cites: `Card_image`, `Card_of`, `Induction`, the order
+# lemmas and the rest.
+#
+# The library reads one law off the datatype: `List_rooted` below, proved by the generated
+# `List_induction` at the predicate `some g in Z: some y in Z: Label(t, 0, g, y)`.
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+
+data List(A) = empty | cell(List(A), A)
+
+# Every well-formed list holds a root record at address 0 — the `Ok_root` conjunct, read here through
+# the generated principle rather than through the code set's comprehension. The base is the empty
+# list's own root; the step needs neither the child's membership nor its rank, since a cell's root
+# record is written by the constructor's code set alone.
+lemma List_rooted:
+  prove: all t in List: some g in Z: some y in Z: Label(t, 0, g, y)
+  proof:
+    1. some g in Z: some y in Z: Label(List_empty, 0, g, y) by Nil_root_label()
+    2. all l in List: all x in Z: (some g in Z: some y in Z: Label(l, 0, g, y)) => (some g in Z: some y in Z: Label(List_cell(l, x), 0, g, y)) by all_intro
+      3. l in List by intro
+      4. all x in Z: (some g in Z: some y in Z: Label(l, 0, g, y)) => (some g in Z: some y in Z: Label(List_cell(l, x), 0, g, y)) by all_intro
+        5. x in Z by intro
+        6. (some g in Z: some y in Z: Label(l, 0, g, y)) => (some g in Z: some y in Z: Label(List_cell(l, x), 0, g, y)) by imply_intro
+          7. some g in Z: some y in Z: Label(l, 0, g, y) by suppose
+          8. Ok_root(List_cell(l, x)) by Ok_root_cons(l = l, x = x)
+          9. some g in Z: some y in Z: Label(List_cell(l, x), 0, g, y) by hypothesis(8)
+        end
+      end
+    end
+    10. all t in List: some g in Z: some y in Z: Label(t, 0, g, y) by List_induction(1, 2, P = some g in Z: some y in Z: Label(t, 0, g, y))
