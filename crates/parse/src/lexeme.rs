@@ -127,6 +127,17 @@ pub fn ident(input: &mut &str) -> ModalResult<String> {
     Ok(taken)
 }
 
+/// A module component: an identifier, or the one keyword a path may name. `data` is a declaration
+/// keyword and a module name at once, and after `mod` or a `::` it names no declaration, so the
+/// library's own directory is reachable (`std/data/mod.ledger`).
+pub fn component(input: &mut &str) -> ModalResult<String> {
+    ws(input)?;
+    if keyword(input, "data").is_ok() {
+        return Ok("data".to_owned());
+    }
+    ident(input)
+}
+
 pub fn decimal(input: &mut &str) -> ModalResult<u32> {
     ws(input)?;
     let digits: String = input.chars().take_while(char::is_ascii_digit).collect();

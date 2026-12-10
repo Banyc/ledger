@@ -1,0 +1,81 @@
+# `Tree(A)` as a code set: a tree is a set of four-field records `[address, level, tag, payload]`,
+# every field an `Int`, so a record is one `Seq Int` and the payload is the one sort `A`, read at `Z`.
+#
+# The declaration is the whole file: `kernel::data::expand` replaces it with thirteen definitions,
+# the 257 declarations the hand file proves them with and the six laws, so every name below `data`
+# is generated (`docs/plan/datatype.md` §2). The forty `use` lines are the hand file's, because the
+# expansion's proofs cite what it cites: `Card`, `Card_of`, `Induction`, `Pow` and the rest.
+#
+# The library reads one law off the datatype: `Tree_rooted` below, proved by the generated
+# `Tree_induction` at the predicate `1 in Domain(t)`.
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Nonneg;
+use crate::int::order::Nonneg_add;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_one;
+use crate::int::order::Eq_lt_one;
+use crate::int::order::Kid_address;
+use crate::int::order::Kid_above;
+use crate::int::order::Kid_under;
+use crate::int::order::Kid_below;
+use crate::int::order::Lt_trichotomy;
+use crate::int::induction::Induction;
+use crate::int::binary::Pow_two_pos_at;
+use crate::int::binary::Pow_two_succ_at;
+use crate::int::binary::Pow_two_lt_at;
+use crate::int::binary::Pow_two_lt_inv;
+use crate::int::binary::Pow_two_between_four;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_zero_at;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::int::modular::Range_split;
+use crate::int::modular::Range_add_right;
+use crate::int::order::Nonneg_one_lt;
+use crate::int::order::Lt_lt;
+use crate::int::order::Product_pos;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Add_cancel;
+use crate::set::cardinality::Card_image;
+use crate::set::cardinality::Card_of_unique_at;
+
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+# Every well-formed tree holds the root address at level 1 — the `Ok` conjunct `Ok_root` states, read
+# here through the generated principle rather than through the code set's comprehension. The base is
+# the leaf's own root; the step needs neither the children's memberships nor their ranks, since a
+# node's root record is written by the constructor's code set alone.
+lemma Tree_rooted:
+  prove: all t in Tree: 1 in Domain(t)
+  proof:
+    1. Ok(Tree_leaf) by Leaf_ok()
+    2. 1 in Domain(Tree_leaf) && Level(Tree_leaf, 1, 1) by Ok_root(t = Tree_leaf, 1)
+    3. 1 in Domain(Tree_leaf) by and_elim_l(2)
+    4. all l in Tree: all x in Z: all r in Tree: 1 in Domain(l) => 1 in Domain(r) => 1 in Domain(Tree_node(l, x, r)) by all_intro
+      5. l in Tree by intro
+      6. all x in Z: all r in Tree: 1 in Domain(l) => 1 in Domain(r) => 1 in Domain(Tree_node(l, x, r)) by all_intro
+        7. x in Z by intro
+        8. all r in Tree: 1 in Domain(l) => 1 in Domain(r) => 1 in Domain(Tree_node(l, x, r)) by all_intro
+          9. r in Tree by intro
+          10. 1 in Domain(l) => 1 in Domain(r) => 1 in Domain(Tree_node(l, x, r)) by imply_intro
+            11. 1 in Domain(l) by suppose
+            12. 1 in Domain(r) => 1 in Domain(Tree_node(l, x, r)) by imply_intro
+              13. 1 in Domain(r) by suppose
+              14. 1 in Domain(Tree_node(l, x, r)) && Level(Tree_node(l, x, r), 1, 1) by Node_ok_root(l = l, x = x, r = r)
+              15. 1 in Domain(Tree_node(l, x, r)) by and_elim_l(14)
+            end
+          end
+        end
+      end
+    end
+    16. all t in Tree: 1 in Domain(t) by Tree_induction(3, 4, P = 1 in Domain(t))

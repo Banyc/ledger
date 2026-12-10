@@ -45,9 +45,11 @@ impl Totals {
 }
 
 /// A file's totals from its declarations: the lemmas with a `proof:` block are proved here, and
-/// `rests_on` names the imports the file reaches, so the report and `check --audit` share one walk.
+/// `rests_on` names the imports it reaches, so the report and `check --audit` share one walk. `data`
+/// counts as its expansion, the splice `check` reads, so one authority counts both views of it.
 fn totals(declarations: &[Decl]) -> Totals {
-    let lemmas = output::lemmas(declarations);
+    let expanded = kernel::schedule::build(declarations).declarations;
+    let lemmas = output::lemmas(&expanded);
     let proved = lemmas
         .values()
         .filter(|lemma| matches!(lemma.body, LemmaBody::Proof(_) | LemmaBody::Both { .. }))

@@ -8,7 +8,9 @@ use winnow::error::{ContextError, ErrMode};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
-use crate::lexeme::{consumed, decimal, ident, keyword, refuse, source, symbol, word, ws};
+use crate::lexeme::{
+    component, consumed, decimal, ident, keyword, refuse, source, symbol, word, ws,
+};
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
@@ -51,7 +53,7 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
         return Ok(Decl::Def(definition(input)?));
     }
     if keyword(input, "mod").is_ok() {
-        let name = ident(input)?;
+        let name = component(input)?;
         symbol(input, ";")?;
         return Ok(Decl::Module(name));
     }
@@ -572,9 +574,9 @@ fn use_path(input: &mut &str) -> ModalResult<Path> {
         }
         Start::Up(times)
     };
-    let mut segments = vec![ident(input)?];
+    let mut segments = vec![component(input)?];
     while symbol(input, "::").is_ok() {
-        segments.push(ident(input)?);
+        segments.push(component(input)?);
     }
     Ok(Path { start, segments })
 }
