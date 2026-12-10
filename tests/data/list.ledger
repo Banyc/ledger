@@ -21,10 +21,12 @@ use crate::int::modular::Range_in;
 use crate::int::order::Lt_succ;
 use crate::int::order::Lt_succ_inv;
 use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
 use crate::int::induction::Induction;
 use crate::seq::Nth_zero_guarded;
 use crate::seq::Length_cons;
 use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
 use crate::algebra::ring_basic::Eq_symm;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
@@ -1658,3 +1660,1193 @@ lemma List_rank_c(l, x, m : Int):
     5. Card(Seq Int, Domain(l), m) by hypothesis(2)
     6. Card(Seq Int, Domain(List_cons(l, x)), 1 + m) by Domain_cons_card(l = l, a = x, m = m, 3, 4, 5)
     7. List_rank(List_cons(l, x), 1 + m) by hypothesis(6)
+
+# A three-field record reads back off its three indices: `length(xs) = 3` is the sequence induction's
+# case, and each shorter length is the one below it. Only three lengths are needed, because every
+# member of a list is a three-field record.
+def Spine3(z : Seq Int) =
+  (length(z) = 0 => cons(0, z) = [0]) &&
+  (length(z) = 1 => z = [nth(z, 0)]) &&
+  (length(z) = 2 => z = [nth(z, 0), nth(z, 1)]) &&
+  (length(z) = 3 => z = [nth(z, 0), nth(z, 1), nth(z, 2)])
+
+lemma Spine3_nil:
+  prove: Spine3(nil)
+  proof:
+    1. length(nil) = 0 => cons(0, nil) = [0] by imply_intro
+      2. length(nil) = 0 by suppose
+      3. cons(0, nil) = [0] by eq_refl
+      end
+    4. length(nil) = 1 => nil = [nth(nil, 0)] by imply_intro
+      5. length(nil) = 1 by suppose
+      6. 0 = 1 by hypothesis(5)
+      7. false by arith(6)
+      8. nil = [nth(nil, 0)] by ex_falso(7)
+      end
+    9. length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)] by imply_intro
+      10. length(nil) = 2 by suppose
+      11. 0 = 2 by hypothesis(10)
+      12. false by arith(11)
+      13. nil = [nth(nil, 0), nth(nil, 1)] by ex_falso(12)
+      end
+    14. length(nil) = 3 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)] by imply_intro
+      15. length(nil) = 3 by suppose
+      16. 0 = 3 by hypothesis(15)
+      17. false by arith(16)
+      18. nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)] by ex_falso(17)
+      end
+    19. (length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)]) by and_intro(1, 4)
+    20. ((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)]) by and_intro(19, 9)
+    21. (((length(nil) = 0 => cons(0, nil) = [0]) && (length(nil) = 1 => nil = [nth(nil, 0)])) &&
+          (length(nil) = 2 => nil = [nth(nil, 0), nth(nil, 1)])) &&
+          (length(nil) = 3 => nil = [nth(nil, 0), nth(nil, 1), nth(nil, 2)]) by and_intro(20, 14)
+    22. Spine3(nil) by hypothesis(21)
+
+lemma Spine3_step(a, d : Int, xs : Seq Int):
+  given 1: Spine3(xs)
+  given 2: d = length(xs)
+  prove: Spine3(cons(a, xs))
+  proof:
+    3. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) &&
+         (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) by hypothesis(1)
+    4. length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by and_elim_r(3)
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) by and_elim_l(3)
+    6. length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)] by and_elim_r(5)
+    7. (length(xs) = 0 => cons(0, xs) = [0]) && (length(xs) = 1 => xs = [nth(xs, 0)]) by and_elim_l(5)
+    8. length(xs) = 1 => xs = [nth(xs, 0)] by and_elim_r(7)
+    9. length(xs) = 0 => cons(0, xs) = [0] by and_elim_l(7)
+    10. length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0] by imply_intro
+      11. length(cons(a, xs)) = 0 by suppose
+      12. 1 + length(xs) = 0 by hypothesis(11)
+      13. 1 + d = 0 by eq_subst(2, 12)
+      14. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      15. 0 < d || 0 = d by eq_subst(2, 14)
+      16. false by arith(13, 15)
+      17. cons(0, cons(a, xs)) = [0] by ex_falso(16)
+      end
+    18. length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)] by imply_intro
+      19. length(cons(a, xs)) = 1 by suppose
+      20. 1 + length(xs) = 1 by hypothesis(19)
+      21. 1 + d = 1 by eq_subst(2, 20)
+      22. d = 0 by arith(21)
+      23. length(xs) = 0 by eq_subst(2, 22)
+      24. cons(0, xs) = [0] by modus_ponens(23, 9)
+      25. 0 = 0 && xs = nil by cons_inj(24)
+      26. xs = nil by and_elim_r(25)
+      27. cons(a, xs) = cons(a, xs) by eq_refl
+      28. cons(a, xs) = cons(a, nil) by eq_subst(26, 27)
+      29. cons(a, xs) = [nth(cons(a, xs), 0)] by hypothesis(28)
+      end
+    30. length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)] by imply_intro
+      31. length(cons(a, xs)) = 2 by suppose
+      32. 1 + length(xs) = 2 by hypothesis(31)
+      33. 1 + d = 2 by eq_subst(2, 32)
+      34. d = 1 by arith(33)
+      35. length(xs) = 1 by eq_subst(2, 34)
+      36. xs = [nth(xs, 0)] by modus_ponens(35, 8)
+      37. cons(a, xs) = cons(a, xs) by eq_refl
+      38. cons(a, xs) = cons(a, [nth(xs, 0)]) by eq_subst(36, 37)
+      39. cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)] by hypothesis(38)
+      end
+    40. length(cons(a, xs)) = 3 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)] by imply_intro
+      41. length(cons(a, xs)) = 3 by suppose
+      42. 1 + length(xs) = 3 by hypothesis(41)
+      43. 1 + d = 3 by eq_subst(2, 42)
+      44. d = 2 by arith(43)
+      45. length(xs) = 2 by eq_subst(2, 44)
+      46. xs = [nth(xs, 0), nth(xs, 1)] by modus_ponens(45, 6)
+      47. cons(a, xs) = cons(a, xs) by eq_refl
+      48. cons(a, xs) = cons(a, [nth(xs, 0), nth(xs, 1)]) by eq_subst(46, 47)
+      49. cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)] by hypothesis(48)
+      end
+    50. (length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)]) by and_intro(10, 18)
+    51. ((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)]) by and_intro(50, 30)
+    52. (((length(cons(a, xs)) = 0 => cons(0, cons(a, xs)) = [0]) &&
+          (length(cons(a, xs)) = 1 => cons(a, xs) = [nth(cons(a, xs), 0)])) &&
+          (length(cons(a, xs)) = 2 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1)])) &&
+          (length(cons(a, xs)) = 3 => cons(a, xs) = [nth(cons(a, xs), 0), nth(cons(a, xs), 1), nth(cons(a, xs), 2)]) by and_intro(51, 40)
+    53. Spine3(cons(a, xs)) by hypothesis(52)
+
+lemma Spine3_all:
+  prove: all xs in Seq Int: Spine3(xs)
+  proof:
+    1. Spine3(nil) by Spine3_nil()
+    2. all a in Z: all xs in Seq Int: Spine3(xs) => Spine3(cons(a, xs)) by all_intro
+      3. a in Z by intro
+      4. all xs in Seq Int: Spine3(xs) => Spine3(cons(a, xs)) by all_intro
+        5. xs in Seq Int by intro
+        6. Spine3(xs) => Spine3(cons(a, xs)) by imply_intro
+          7. Spine3(xs) by suppose
+          8. length(xs) = length(xs) by eq_refl
+          9. Spine3(cons(a, xs)) by Spine3_step(a = a, d = length(xs), xs = xs, 7, 8)
+          end
+        end
+      end
+    10. all xs in Seq Int: Spine3(xs) by seq_induction(1, 2, P = Spine3(z))
+
+lemma Spine_read3(xs : Seq Int):
+  given 1: length(xs) = 3
+  prove: xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]
+  proof:
+    2. all xs in Seq Int: Spine3(xs) by Spine3_all()
+    3. xs in Seq Int by z_in
+    4. Spine3(xs) by all_elim(2, 3) [xs]
+    5. (length(xs) = 0 => cons(0, xs) = [0]) &&
+         (length(xs) = 1 => xs = [nth(xs, 0)]) &&
+         (length(xs) = 2 => xs = [nth(xs, 0), nth(xs, 1)]) &&
+         (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) by hypothesis(4)
+    6. length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by and_elim_r(5)
+    7. xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by modus_ponens(1, 6)
+
+# A count of zero covers nothing, and a positive count names a member.
+lemma Card_zero_empty(D : Set Int):
+  given 1: Card(Seq Int, D, 0)
+  prove: all p in D: false
+  proof:
+    2. some xs in Seq Int: Card_of(D, xs, 0) by hypothesis(1)
+    3. all p in D: false by all_intro
+      4. p in D by intro
+      5. false by some_elim(2)
+        6. xs in Seq Int && Card_of(D, xs, 0) by witness(2)
+        7. Card_of(D, xs, 0) by and_elim_r(6)
+        8. some k in Range(0): nth(xs, k) = p by Card_covers(A = D, xs = xs, n = 0, x = p, 7, 4)
+        9. false by some_elim(8)
+          10. k in Range(0) && nth(xs, k) = p by witness(8)
+          11. k in Range(0) by and_elim_l(10)
+          12. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(11)
+          13. (0 < k || 0 = k) && k < 0 by and_elim_r(12)
+          14. 0 < k || 0 = k by and_elim_l(13)
+          15. k < 0 by and_elim_r(13)
+          16. false by arith(14, 15)
+          end
+        end
+      end
+
+lemma Card_member(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m
+  prove: some x in Z: x in D
+  proof:
+    3. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
+    4. some x in Z: x in D by some_elim(3)
+      5. xs in Seq Int && Card_of(D, xs, m) by witness(3)
+      6. Card_of(D, xs, m) by and_elim_r(5)
+      7. 0 < 0 || 0 = 0 by arith
+      8. 0 < m || 0 = m by arith(2)
+      9. 0 in Range(m) by Range_in(s = 0, b = m, 7, 2)
+      10. nth(xs, 0) in D by Card_in(A = D, xs = xs, n = m, k = 0, 6, 9)
+      11. nth(xs, 0) in Z by z_in
+      12. some x in Z: x in D by some_intro(11, 10) [nth(xs, 0)]
+      end
+
+lemma Ok_unique_at(t, q, g, h, y, z):
+  given 1: Ok(t)
+  given 2: Label(t, q, g, y)
+  given 3: Label(t, q, h, z)
+  prove: g = h && y = z
+  proof:
+    4. all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by Ok_unique_of(t = t, 1)
+    5. q in Z by z_in
+    6. all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by all_elim(4, 5) [q]
+    7. g in Z by z_in
+    8. all h in Z: all y in Z: all z in Z:
+         Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by all_elim(6, 7) [g]
+    9. h in Z by z_in
+    10. all y in Z: all z in Z:
+         Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by all_elim(8, 9) [h]
+    11. y in Z by z_in
+    12. all z in Z: Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by all_elim(10, 11) [y]
+    13. z in Z by z_in
+    14. Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z by all_elim(12, 13) [z]
+    15. Label(t, q, g, y) && Label(t, q, h, z) by and_intro(2, 3)
+    16. g = h && y = z by modus_ponens(15, 14)
+
+lemma Ok_payload_at(t, q, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, q, g, y)
+  given 3: g = 0
+  prove: y = 0
+  proof:
+    4. all q in Z: all g in Z: all y in Z: Label(t, q, g, y) && g = 0 => y = 0 by Ok_payload_of(t = t, 1)
+    5. q in Z by z_in
+    6. all g in Z: all y in Z: Label(t, q, g, y) && g = 0 => y = 0 by all_elim(4, 5) [q]
+    7. g in Z by z_in
+    8. all y in Z: Label(t, q, g, y) && g = 0 => y = 0 by all_elim(6, 7) [g]
+    9. y in Z by z_in
+    10. Label(t, q, g, y) && g = 0 => y = 0 by all_elim(8, 9) [y]
+    11. Label(t, q, g, y) && g = 0 by and_intro(2, 3)
+    12. y = 0 by modus_ponens(11, 10)
+
+lemma Ok_arity_at(t, q, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, q, g, y)
+  prove: some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)
+  proof:
+    3. all q in Z: all g in Z: all y in Z: Label(t, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by Ok_arity_of(t = t, 1)
+    4. q in Z by z_in
+    5. all g in Z: all y in Z: Label(t, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(3, 4) [q]
+    6. g in Z by z_in
+    7. all y in Z: Label(t, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(5, 6) [g]
+    8. y in Z by z_in
+    9. Label(t, q, g, y) =>
+         some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by all_elim(7, 8) [y]
+    10. some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n) by modus_ponens(2, 9)
+
+lemma Ok_length_at(t, u):
+  given 1: Ok(t)
+  given 2: u in t
+  prove: length(u) = 3
+  proof:
+    3. all u in t: length(u) = 3 by Ok_length_of(t = t, 1)
+    4. length(u) = 3 by all_elim(3, 2) [u]
+
+# A cons's root carries tag one, so its arity row counts one kid and that kid is the address above the
+# root: the child's root record is there.
+lemma Cons_kid(t, py):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, py)
+  prove: some g3 in Z: some y2 in Z: Label(t, 1, g3, y2)
+  proof:
+    3. some n in Z: Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n) by Ok_arity_at(t = t, q = 0, g = 1, y = py, 1, 2)
+    4. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by some_elim(3)
+      5. n in Z && (Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n)) by witness(3)
+      6. Arity_of(0, 1, n) && Card(Seq Int, Kids(t, 0), n) by and_elim_r(5)
+      7. Arity_of(0, 1, n) by and_elim_l(6)
+      8. Card(Seq Int, Kids(t, 0), n) by and_elim_r(6)
+      9. (1 = 0 && n = 0) || (1 = 1 && n = 1) by Arity_tag(q = 0, g = 1, n = n, 7)
+      10. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by or_elim(9)
+        11. 1 = 0 && n = 0 by suppose(9)
+        12. 1 = 0 by and_elim_l(11)
+        13. false by arith(12)
+        14. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by ex_falso(13)
+        end
+        15. 1 = 1 && n = 1 by suppose(9)
+        16. n = 1 by and_elim_r(15)
+        17. Card(Seq Int, Kids(t, 0), 1) by eq_subst(16, 8)
+        18. 0 < 1 by arith
+        19. some x in Z: x in Kids(t, 0) by Card_member(D = Kids(t, 0), m = 1, 17, 18)
+        20. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by some_elim(19)
+          21. x in Z && x in Kids(t, 0) by witness(19)
+          22. x in Kids(t, 0) by and_elim_r(21)
+          23. x in Z by and_elim_l(21)
+          24. x in Z && (x in Domain(t) && x = 0 + 1) by comprehend_out(22)
+          25. x in Domain(t) && x = 0 + 1 by and_elim_r(24)
+          26. x in Domain(t) by and_elim_l(25)
+          27. x = 0 + 1 by and_elim_r(25)
+          28. x = 1 by arith(27)
+          29. some g in Z: some y in Z: Label(t, x, g, y) by Domain_label(t = t, q = x, 26)
+          30. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by some_elim(29)
+            31. g in Z && (some y in Z: Label(t, x, g, y)) by witness(29)
+            32. some y in Z: Label(t, x, g, y) by and_elim_r(31)
+            33. some y2 in Z: Label(t, 1, g, y2) by some_elim(32)
+              34. y in Z && Label(t, x, g, y) by witness(32)
+              35. y in Z by and_elim_l(34)
+              36. Label(t, x, g, y) by and_elim_r(34)
+              37. Label(t, 1, g, y) by eq_subst(28, 36)
+              38. some y2 in Z: Label(t, 1, g, y2) by some_intro(35, 37) [y]
+              end
+            39. g in Z by and_elim_l(31)
+            40. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by some_intro(39, 33) [g]
+            end
+          end
+        end
+      end
+
+# --- `Ok` at the unshifted child: the eight conjuncts a cons's `List_cons` membership reads ---
+
+lemma Unshift_root(t, py):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, py)
+  prove: Ok_root(Unshift(t))
+  proof:
+    3. some g3 in Z: some y2 in Z: Label(t, 1, g3, y2) by Cons_kid(t = t, py = py, 1, 2)
+    4. Ok_root(Unshift(t)) by some_elim(3)
+      5. g3 in Z && (some y2 in Z: Label(t, 1, g3, y2)) by witness(3)
+      6. some y2 in Z: Label(t, 1, g3, y2) by and_elim_r(5)
+      7. Ok_root(Unshift(t)) by some_elim(6)
+        8. y2 in Z && Label(t, 1, g3, y2) by witness(6)
+        9. y2 in Z by and_elim_l(8)
+        10. Label(t, 1, g3, y2) by and_elim_r(8)
+        11. 0 < 1 by arith
+        12. 1 - 1 = 0 by ring
+        13. Label(Unshift(t), 1 - 1, g3, y2) by Unshift_label_in(t = t, ln = 1, tg2 = g3, py2 = y2, 11, 10)
+        14. Label(Unshift(t), 0, g3, y2) by eq_subst(12, 13)
+        15. some y in Z: Label(Unshift(t), 0, g3, y) by some_intro(9, 14) [y2]
+        16. g3 in Z by and_elim_l(5)
+        17. some g in Z: some y in Z: Label(Unshift(t), 0, g, y) by some_intro(16, 15) [g3]
+        18. Ok_root(Unshift(t)) by hypothesis(17)
+        end
+      19. Ok_root(Unshift(t)) by hypothesis(7)
+      end
+
+lemma Unshift_range(t):
+  prove: Ok_range(Unshift(t))
+  proof:
+    1. all q in Z: all g in Z: all y in Z: Label(Unshift(t), q, g, y) => 0 < q || q = 0 by all_intro
+      2. q in Z by intro
+      3. all g in Z: all y in Z: Label(Unshift(t), q, g, y) => 0 < q || q = 0 by all_intro
+        4. g in Z by intro
+        5. all y in Z: Label(Unshift(t), q, g, y) => 0 < q || q = 0 by all_intro
+          6. y in Z by intro
+          7. Label(Unshift(t), q, g, y) => 0 < q || q = 0 by imply_intro
+            8. Label(Unshift(t), q, g, y) by suppose
+            9. 0 < q + 1 && Label(t, q + 1, g, y) by Unshift_label_out(t = t, q = q, g = g, y = y, 8)
+            10. 0 < q + 1 by and_elim_l(9)
+            11. 0 < q || q = 0 by arith(10)
+            end
+          end
+        end
+      end
+    12. Ok_range(Unshift(t)) by hypothesis(1)
+
+lemma Unshift_closure(t):
+  given 1: Ok(t)
+  prove: Ok_closure(Unshift(t))
+  proof:
+    2. Ok_closure(t) by Ok_closure_of(t = t, 1)
+    3. all q in Domain(Unshift(t)): some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by all_intro
+      4. q in Domain(Unshift(t)) by intro
+      5. 0 < q && (some g in Z: some y in Z: Label(Unshift(t), q, g, y)) by Domain_out(t = Unshift(t), q = q, 4)
+      6. 0 < q by and_elim_l(5)
+      7. some gu in Z: some yu in Z: Label(Unshift(t), q, gu, yu) by and_elim_r(5)
+      8. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(7)
+        9. gu in Z && (some yu in Z: Label(Unshift(t), q, gu, yu)) by witness(7)
+        10. some yu in Z: Label(Unshift(t), q, gu, yu) by and_elim_r(9)
+        11. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(10)
+          12. yu in Z && Label(Unshift(t), q, gu, yu) by witness(10)
+          13. Label(Unshift(t), q, gu, yu) by and_elim_r(12)
+          14. 0 < q + 1 && Label(t, q + 1, gu, yu) by Unshift_label_out(t = t, q = q, g = gu, y = yu, 13)
+          15. 0 < q + 1 by and_elim_l(14)
+          16. Label(t, q + 1, gu, yu) by and_elim_r(14)
+          17. q + 1 in Domain(t) by Domain_in(t = t, q = q + 1, g = gu, y = yu, 16, 15)
+          18. all q5 in Domain(t): some p5 in Z: (p5 in Domain(t) || p5 = 0) && q5 = p5 + 1 by hypothesis(2)
+          19. some p5 in Z: (p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1 by all_elim(18, 17) [q + 1]
+          20. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(19)
+            21. p5 in Z && ((p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1) by witness(19)
+            22. p5 in Z by and_elim_l(21)
+            23. (p5 in Domain(t) || p5 = 0) && q + 1 = p5 + 1 by and_elim_r(21)
+            24. p5 in Domain(t) || p5 = 0 by and_elim_l(23)
+            25. q + 1 = p5 + 1 by and_elim_r(23)
+            26. p5 = q by ring(25)
+            27. 0 < q by hypothesis(6)
+            28. p5 in Domain(t) by or_elim(24)
+              29. p5 in Domain(t) by suppose(24)
+              end
+              30. p5 = 0 by suppose(24)
+              31. false by ring(30, 26, 27)
+              32. p5 in Domain(t) by ex_falso(31)
+              end
+            33. some g in Z: some y in Z: Label(t, p5, g, y) by Domain_label(t = t, q = p5, 28)
+            34. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(33)
+              35. g in Z && (some y in Z: Label(t, p5, g, y)) by witness(33)
+              36. g in Z by and_elim_l(35)
+              37. some y in Z: Label(t, p5, g, y) by and_elim_r(35)
+              38. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_elim(37)
+                39. y in Z && Label(t, p5, g, y) by witness(37)
+                40. y in Z by and_elim_l(39)
+                41. Label(t, p5, g, y) by and_elim_r(39)
+                42. Label(t, q, g, y) by eq_subst(26, 41)
+                43. q = (q - 1) + 1 by ring
+                44. Label(Unshift(t), q - 1, g, y) by Unshift_label_in(t = t, ln = q, tg2 = g, py2 = y, 27, 42)
+                45. q - 1 in Z by z_in
+                46. 0 < q - 1 || q - 1 = 0 by arith(27)
+                47. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_elim(46)
+                  48. 0 < q - 1 by suppose(46)
+                  49. q - 1 in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = q - 1, g = g, y = y, 44, 48)
+                  50. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_intro_l(49)
+                  end
+                  51. q - 1 = 0 by suppose(46)
+                  52. q - 1 in Domain(Unshift(t)) || q - 1 = 0 by or_intro_r(51)
+                  end
+                53. (q - 1 in Domain(Unshift(t)) || q - 1 = 0) && q = (q - 1) + 1 by and_intro(47, 43)
+                54. some p in Z: (p in Domain(Unshift(t)) || p = 0) && q = p + 1 by some_intro(45, 53) [q - 1]
+                end
+              end
+            end
+          end
+        end
+      end
+    55. Ok_closure(Unshift(t)) by hypothesis(3)
+
+lemma Unshift_unique(t):
+  given 1: Ok(t)
+  prove: Ok_unique(Unshift(t))
+  proof:
+    2. all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:
+         Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by all_intro
+      3. q in Z by intro
+      4. all g in Z: all h in Z: all y in Z: all z in Z:
+           Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by all_intro
+        5. g in Z by intro
+        6. all h in Z: all y in Z: all z in Z:
+             Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by all_intro
+          7. h in Z by intro
+          8. all y in Z: all z in Z:
+               Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by all_intro
+            9. y in Z by intro
+            10. all z in Z:
+                 Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by all_intro
+              11. z in Z by intro
+              12. Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) => g = h && y = z by imply_intro
+                13. Label(Unshift(t), q, g, y) && Label(Unshift(t), q, h, z) by suppose
+                14. Label(Unshift(t), q, g, y) by and_elim_l(13)
+                15. Label(Unshift(t), q, h, z) by and_elim_r(13)
+                16. 0 < q + 1 && Label(t, q + 1, g, y) by Unshift_label_out(t = t, q = q, g = g, y = y, 14)
+                17. 0 < q + 1 && Label(t, q + 1, h, z) by Unshift_label_out(t = t, q = q, g = h, y = z, 15)
+                18. Label(t, q + 1, g, y) by and_elim_r(16)
+                19. Label(t, q + 1, h, z) by and_elim_r(17)
+                20. g = h && y = z by Ok_unique_at(t = t, q = q + 1, g = g, h = h, y = y, z = z, 1, 18, 19)
+                end
+              end
+            end
+          end
+        end
+      end
+    21. Ok_unique(Unshift(t)) by hypothesis(2)
+
+lemma Unshift_payload(t):
+  given 1: Ok(t)
+  prove: Ok_payload(Unshift(t))
+  proof:
+    2. all q in Z: all g in Z: all y in Z: Label(Unshift(t), q, g, y) && g = 0 => y = 0 by all_intro
+      3. q in Z by intro
+      4. all g in Z: all y in Z: Label(Unshift(t), q, g, y) && g = 0 => y = 0 by all_intro
+        5. g in Z by intro
+        6. all y in Z: Label(Unshift(t), q, g, y) && g = 0 => y = 0 by all_intro
+          7. y in Z by intro
+          8. Label(Unshift(t), q, g, y) && g = 0 => y = 0 by imply_intro
+            9. Label(Unshift(t), q, g, y) && g = 0 by suppose
+            10. Label(Unshift(t), q, g, y) by and_elim_l(9)
+            11. g = 0 by and_elim_r(9)
+            12. 0 < q + 1 && Label(t, q + 1, g, y) by Unshift_label_out(t = t, q = q, g = g, y = y, 10)
+            13. Label(t, q + 1, g, y) by and_elim_r(12)
+            14. y = 0 by Ok_payload_at(t = t, q = q + 1, g = g, y = y, 1, 13, 11)
+            end
+          end
+        end
+      end
+    15. Ok_payload(Unshift(t)) by hypothesis(2)
+
+# The kid set of an unshifted tree at `q` is the kid set of the source at `q + 1`, one address down.
+lemma Unshift_kids(t, q):
+  given 1: 0 < q + 1
+  prove: Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)}
+  proof:
+    2. all z in Kids(Unshift(t), q): z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by all_intro
+      3. z in Kids(Unshift(t), q) by intro
+      4. z in Z && (z in Domain(Unshift(t)) && z = q + 1) by comprehend_out(3)
+      5. z in Z by and_elim_l(4)
+      6. z in Domain(Unshift(t)) && z = q + 1 by and_elim_r(4)
+      7. z in Domain(Unshift(t)) by and_elim_l(6)
+      8. z = q + 1 by and_elim_r(6)
+      9. 0 < z && (some g in Z: some y in Z: Label(Unshift(t), z, g, y)) by Domain_out(t = Unshift(t), q = z, 7)
+      10. 0 < z by and_elim_l(9)
+      11. some g in Z: some y in Z: Label(Unshift(t), z, g, y) by and_elim_r(9)
+      12. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by some_elim(11)
+        13. g in Z && (some y in Z: Label(Unshift(t), z, g, y)) by witness(11)
+        14. some y in Z: Label(Unshift(t), z, g, y) by and_elim_r(13)
+        15. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by some_elim(14)
+          16. y in Z && Label(Unshift(t), z, g, y) by witness(14)
+          17. Label(Unshift(t), z, g, y) by and_elim_r(16)
+          18. 0 < z + 1 && Label(t, z + 1, g, y) by Unshift_label_out(t = t, q = z, g = g, y = y, 17)
+          19. 0 < z + 1 by and_elim_l(18)
+          20. Label(t, z + 1, g, y) by and_elim_r(18)
+          21. z + 1 in Domain(t) by Domain_in(t = t, q = z + 1, g = g, y = y, 20, 19)
+          22. z + 1 = (q + 1) + 1 by ring(8)
+          23. z + 1 in Z by z_in
+          24. z + 1 in Domain(t) && z + 1 = (q + 1) + 1 by and_intro(21, 22)
+          25. z + 1 in Kids(t, q + 1) by comprehend_in(23, 24)
+          26. z = (z + 1) + (-1) by ring
+          27. some r in Kids(t, q + 1): z = r + (-1) by some_intro(25, 26) [z + 1]
+          28. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by comprehend_in(5, 27)
+          end
+        end
+      end
+    29. all z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)}: z in Kids(Unshift(t), q) by all_intro
+      30. z in {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by intro
+      31. z in Z && (some r in Kids(t, q + 1): z = r + (-1)) by comprehend_out(30)
+      32. z in Z by and_elim_l(31)
+      33. some r in Kids(t, q + 1): z = r + (-1) by and_elim_r(31)
+      34. z in Kids(Unshift(t), q) by some_elim(33)
+        35. r in Kids(t, q + 1) && z = r + (-1) by witness(33)
+        36. r in Kids(t, q + 1) by and_elim_l(35)
+        37. z = r + (-1) by and_elim_r(35)
+        38. r in Z && (r in Domain(t) && r = (q + 1) + 1) by comprehend_out(36)
+        39. r in Z by and_elim_l(38)
+        40. r in Domain(t) && r = (q + 1) + 1 by and_elim_r(38)
+        41. r in Domain(t) by and_elim_l(40)
+        42. r = (q + 1) + 1 by and_elim_r(40)
+        43. some g in Z: some y in Z: Label(t, r, g, y) by Domain_label(t = t, q = r, 41)
+        44. z in Kids(Unshift(t), q) by some_elim(43)
+          45. g in Z && (some y in Z: Label(t, r, g, y)) by witness(43)
+          46. g in Z by and_elim_l(45)
+          47. some y in Z: Label(t, r, g, y) by and_elim_r(45)
+          48. z in Kids(Unshift(t), q) by some_elim(47)
+            49. y in Z && Label(t, r, g, y) by witness(47)
+            50. y in Z by and_elim_l(49)
+            51. Label(t, r, g, y) by and_elim_r(49)
+            52. 0 < r by Domain_pos(t = t, q = r, 41)
+            53. Label(Unshift(t), r - 1, g, y) by Unshift_label_in(t = t, ln = r, tg2 = g, py2 = y, 52, 51)
+            54. z = q + 1 by ring(37, 42)
+            55. z = r - 1 by ring(37)
+            56. Label(Unshift(t), z, g, y) by eq_subst(55, 53)
+            57. 0 < z by eq_subst(54, 1)
+            58. z in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = z, g = g, y = y, 56, 57)
+            59. z in Domain(Unshift(t)) && z = q + 1 by and_intro(58, 54)
+            60. z in Kids(Unshift(t), q) by comprehend_in(32, 59)
+            end
+          end
+        end
+      end
+    61. Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by set_ext(2, 29)
+
+# A translated set is counted at the count it came from, at the address offset the unshift subtracts.
+lemma Unshift_card(D : Set Int, m : Int):
+  given 1: Card(Seq Int, D, m)
+  given 2: 0 < m || 0 = m
+  prove: Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m)
+  proof:
+    3. Card(Seq Int, {x in Z: some p in D: x = p + (-1)}, m) by Card_image(D = D, m = m, c = -1, 1, 2)
+    4. Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m) by hypothesis(3)
+
+lemma Unshift_arity(t):
+  given 1: Ok(t)
+  prove: Ok_arity(Unshift(t))
+  proof:
+    2. all q in Z: all g in Z: all y in Z: Label(Unshift(t), q, g, y) =>
+         some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by all_intro
+      3. q in Z by intro
+      4. all g in Z: all y in Z: Label(Unshift(t), q, g, y) =>
+           some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by all_intro
+        5. g in Z by intro
+        6. all y in Z: Label(Unshift(t), q, g, y) =>
+             some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by all_intro
+          7. y in Z by intro
+          8. Label(Unshift(t), q, g, y) =>
+               some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by imply_intro
+            9. Label(Unshift(t), q, g, y) by suppose
+            10. 0 < q + 1 && Label(t, q + 1, g, y) by Unshift_label_out(t = t, q = q, g = g, y = y, 9)
+            11. 0 < q + 1 by and_elim_l(10)
+            12. Label(t, q + 1, g, y) by and_elim_r(10)
+            13. some n in Z: Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n) by Ok_arity_at(t = t, q = q + 1, g = g, y = y, 1, 12)
+            14. some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by some_elim(13)
+              15. n in Z && (Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n)) by witness(13)
+              16. n in Z by and_elim_l(15)
+              17. Arity_of(q + 1, g, n) && Card(Seq Int, Kids(t, q + 1), n) by and_elim_r(15)
+              18. Arity_of(q + 1, g, n) by and_elim_l(17)
+              19. Card(Seq Int, Kids(t, q + 1), n) by and_elim_r(17)
+              20. Arity_of((q + 1) + (-1), g, n) by Arity_shift(a = -1, q = q + 1, g = g, n = n, 18)
+              21. (q + 1) + (-1) = q by ring
+              22. Arity_of(q, g, n) by eq_subst(21, 20)
+              23. 0 < n || 0 = n by Card_nonneg(D = Kids(t, q + 1), m = n, 19)
+              24. Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by Unshift_kids(t = t, q = q, 11)
+              25. Card(Seq Int, {p in Z: some r in Kids(t, q + 1): p = r + (-1)}, n) by Unshift_card(D = Kids(t, q + 1), m = n, 19, 23)
+              26. Card(Seq Int, Kids(Unshift(t), q), n) by eq_subst(24, 25)
+              27. Arity_of(q, g, n) && Card(Seq Int, Kids(Unshift(t), q), n) by and_intro(22, 26)
+              28. some n2 in Z: Arity_of(q, g, n2) && Card(Seq Int, Kids(Unshift(t), q), n2) by some_intro(16, 27) [n]
+              end
+            end
+          end
+        end
+      end
+    29. Ok_arity(Unshift(t)) by hypothesis(2)
+
+lemma Unshift_length(t):
+  prove: all u in Unshift(t): length(u) = 3
+  proof:
+    1. all u in Unshift(t): length(u) = 3 by all_intro
+      2. u in Unshift(t) by intro
+      3. u in Seq Int && (length(u) = 3 &&
+           (some ar in Z: some tg in Z: some py in Z:
+             0 < ar && Label(t, ar, tg, py) && nth(u, 0) = ar - 1 &&
+             nth(u, 1) = tg && nth(u, 2) = py)) by comprehend_out(2)
+      4. length(u) = 3 && (some ar in Z: some tg in Z: some py in Z:
+           0 < ar && Label(t, ar, tg, py) && nth(u, 0) = ar - 1 &&
+           nth(u, 1) = tg && nth(u, 2) = py) by and_elim_r(3)
+      5. length(u) = 3 by and_elim_l(4)
+      end
+    6. Ok_length(Unshift(t)) by hypothesis(1)
+
+# The unshifted address set is the source's, kept to the addresses above the child's root, one down:
+# the filter keeps `1 < j` and the entry moves by `-1`.
+def Above_keep(ys : Seq Int) = filter(ys, j, 1 < j)
+
+def Unshift_seq(t, ys : Seq Int) = of_fn(length(Above_keep(ys)), h, nth(Above_keep(ys), h) - 1)
+
+# A term past one is positive, and so is one less it: `arith` reads an integer and not a sequence
+# under one, so the two facts an offset entry needs are stated at the term that carries them.
+lemma Pos_of_one(a : Int):
+  given 1: 1 < a
+  prove: 0 < a
+  proof:
+    2. 0 < a by arith(1)
+
+lemma Pos_pred_of_one(a : Int):
+  given 1: 1 < a
+  prove: 0 < a - 1
+  proof:
+    2. 0 < a - 1 by arith(1)
+
+lemma Unshift_seq_in(t, ys : Seq Int, m : Int, h : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  given 3: h in Range(length(Above_keep(ys)))
+  prove: nth(Unshift_seq(t, ys), h) in Domain(Unshift(t))
+  proof:
+    4. nth(Above_keep(ys), h) = nth(Above_keep(ys), h) by eq_refl
+    5. some k in Range(length(Above_keep(ys))): nth(Above_keep(ys), k) = nth(Above_keep(ys), h) by some_intro(3, 4) [h]
+    6. some j in Range(length(ys)): nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h) by filter_out(5)
+    7. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by some_elim(6)
+      8. j in Range(length(ys)) && (nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h)) by witness(6)
+      9. j in Range(length(ys)) by and_elim_l(8)
+      10. nth(ys, j) = nth(Above_keep(ys), h) && 1 < nth(Above_keep(ys), h) by and_elim_r(8)
+      11. nth(ys, j) = nth(Above_keep(ys), h) by and_elim_l(10)
+      12. 1 < nth(Above_keep(ys), h) by and_elim_r(10)
+      13. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+      14. j in Range(m) by eq_subst(13, 9)
+      15. nth(ys, j) in Domain(t) by Card_in(A = Domain(t), xs = ys, n = m, k = j, 2, 14)
+      16. some g in Z: some y in Z: Label(t, nth(ys, j), g, y) by Domain_label(t = t, q = nth(ys, j), 15)
+      17. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by some_elim(16)
+        18. g in Z && (some y in Z: Label(t, nth(ys, j), g, y)) by witness(16)
+        19. g in Z by and_elim_l(18)
+        20. some y in Z: Label(t, nth(ys, j), g, y) by and_elim_r(18)
+        21. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by some_elim(20)
+          22. y in Z && Label(t, nth(ys, j), g, y) by witness(20)
+          23. y in Z by and_elim_l(22)
+          24. Label(t, nth(ys, j), g, y) by and_elim_r(22)
+          25. 1 < nth(ys, j) by eq_subst(11, 12)
+          26. 0 < nth(ys, j) by Pos_of_one(a = nth(ys, j), 25)
+          27. Label(Unshift(t), nth(ys, j) - 1, g, y) by Unshift_label_in(t = t, ln = nth(ys, j), tg2 = g, py2 = y, 26, 24)
+          28. 0 < nth(ys, j) - 1 by Pos_pred_of_one(a = nth(ys, j), 25)
+          29. nth(ys, j) - 1 in Domain(Unshift(t)) by Domain_in(t = Unshift(t), q = nth(ys, j) - 1, g = g, y = y, 27, 28)
+          30. nth(Unshift_seq(t, ys), h) = nth(Above_keep(ys), h) - 1 by of_fn_nth(3)
+          31. nth(Unshift_seq(t, ys), h) = nth(ys, j) - 1 by eq_subst(11, 30)
+          32. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by eq_subst(31, 29)
+          end
+        end
+      end
+
+lemma Unshift_seq_covers(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p
+  proof:
+    3. all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by all_intro
+      4. p in Domain(Unshift(t)) by intro
+      5. 0 < p && (some g in Z: some y in Z: Label(Unshift(t), p, g, y)) by Domain_out(t = Unshift(t), q = p, 4)
+      6. 0 < p by and_elim_l(5)
+      7. some g in Z: some y in Z: Label(Unshift(t), p, g, y) by and_elim_r(5)
+      8. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(7)
+        9. g in Z && (some y in Z: Label(Unshift(t), p, g, y)) by witness(7)
+        10. g in Z by and_elim_l(9)
+        11. some y in Z: Label(Unshift(t), p, g, y) by and_elim_r(9)
+        12. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(11)
+          13. y in Z && Label(Unshift(t), p, g, y) by witness(11)
+          14. y in Z by and_elim_l(13)
+          15. Label(Unshift(t), p, g, y) by and_elim_r(13)
+          16. 0 < p + 1 && Label(t, p + 1, g, y) by Unshift_label_out(t = t, q = p, g = g, y = y, 15)
+          17. 0 < p + 1 by and_elim_l(16)
+          18. Label(t, p + 1, g, y) by and_elim_r(16)
+          19. p + 1 in Domain(t) by Domain_in(t = t, q = p + 1, g = g, y = y, 18, 17)
+          20. some k in Range(m): nth(ys, k) = p + 1 by Card_covers(A = Domain(t), xs = ys, n = m, x = p + 1, 2, 19)
+          21. some j in Range(m): nth(ys, j) = p + 1 by hypothesis(20)
+          22. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+          23. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(21)
+            24. j in Range(m) && nth(ys, j) = p + 1 by witness(21)
+            25. j in Range(m) by and_elim_l(24)
+            26. nth(ys, j) = p + 1 by and_elim_r(24)
+            27. j in Range(length(ys)) by eq_subst(22, 25)
+            28. 1 < p + 1 by arith(6)
+            29. nth(ys, j) = p + 1 && 1 < p + 1 by and_intro(26, 28)
+            30. some j2 in Range(length(ys)): nth(ys, j2) = p + 1 && 1 < p + 1 by some_intro(27, 29) [j]
+            31. some k in Range(length(Above_keep(ys))): nth(Above_keep(ys), k) = p + 1 by filter_in(30)
+            32. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_elim(31)
+              33. k in Range(length(Above_keep(ys))) && nth(Above_keep(ys), k) = p + 1 by witness(31)
+              34. k in Range(length(Above_keep(ys))) by and_elim_l(33)
+              35. nth(Above_keep(ys), k) = p + 1 by and_elim_r(33)
+              36. nth(Unshift_seq(t, ys), k) = nth(Above_keep(ys), k) - 1 by of_fn_nth(34)
+              37. nth(Unshift_seq(t, ys), k) = (p + 1) - 1 by eq_subst(35, 36)
+              38. (p + 1) - 1 = p by ring
+              39. nth(Unshift_seq(t, ys), k) = p by eq_subst(38, 37)
+              40. some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by some_intro(34, 39) [k]
+              end
+            end
+          end
+        end
+      end
+
+# An offset cancels on an integer term under a sequence, which `ring` refuses to see through.
+lemma Pred_cancel(a : Int, b : Int):
+  given 1: a - 1 = b - 1
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+lemma Unshift_seq_distinct(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b
+  proof:
+    3. length(ys) = m by Card_length(A = Domain(t), xs = ys, n = m, 2)
+    4. length(ys) = m && (all k in Range(m): nth(ys, k) in Domain(t)) && (all x in Domain(t): some k in Range(m): nth(ys, k) = x) && (all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j) by hypothesis(2)
+    5. all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j by and_elim_r(4)
+    6. all k in Range(length(ys)): all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+      7. k in Range(length(ys)) by intro
+      8. all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by all_intro
+        9. j in Range(length(ys)) by intro
+        10. nth(ys, k) = nth(ys, j) => k = j by imply_intro
+          11. nth(ys, k) = nth(ys, j) by suppose
+          12. k in Range(m) by eq_subst(3, 7)
+          13. j in Range(m) by eq_subst(3, 9)
+          14. all j2 in Range(m): nth(ys, k) = nth(ys, j2) => k = j2 by all_elim(5, 12) [k]
+          15. nth(ys, k) = nth(ys, j) => k = j by all_elim(14, 13) [j]
+          16. k = j by modus_ponens(11, 15)
+          end
+        end
+      end
+    17. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Above_keep(ys), a) = nth(Above_keep(ys), b) => a = b by filter_distinct(6)
+    18. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by all_intro
+      19. a in Range(length(Above_keep(ys))) by intro
+      20. all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by all_intro
+        21. b in Range(length(Above_keep(ys))) by intro
+        22. nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by imply_intro
+          23. nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) by suppose
+          24. nth(Unshift_seq(t, ys), a) = nth(Above_keep(ys), a) - 1 by of_fn_nth(19)
+          25. nth(Unshift_seq(t, ys), b) = nth(Above_keep(ys), b) - 1 by of_fn_nth(21)
+          26. nth(Above_keep(ys), a) - 1 = nth(Unshift_seq(t, ys), b) by eq_subst(24, 23)
+          27. nth(Above_keep(ys), a) - 1 = nth(Above_keep(ys), b) - 1 by eq_subst(25, 26)
+          28. nth(Above_keep(ys), a) = nth(Above_keep(ys), b) by Pred_cancel(a = nth(Above_keep(ys), a), b = nth(Above_keep(ys), b), 27)
+          29. all b2 in Range(length(Above_keep(ys))): nth(Above_keep(ys), a) = nth(Above_keep(ys), b2) => a = b2 by all_elim(17, 19) [a]
+          30. nth(Above_keep(ys), a) = nth(Above_keep(ys), b) => a = b by all_elim(29, 21) [b]
+          31. a = b by modus_ponens(28, 30)
+          end
+        end
+      end
+
+lemma Unshift_seq_card_of(t, ys : Seq Int, m : Int):
+  given 1: Ok(t)
+  given 2: Card_of(Domain(t), ys, m)
+  prove: Card_of(Domain(Unshift(t)), Unshift_seq(t, ys), length(Above_keep(ys)))
+  proof:
+    3. 0 < length(Above_keep(ys)) || 0 = length(Above_keep(ys)) by Length_nonneg_int(ws = Above_keep(ys))
+    4. length(Unshift_seq(t, ys)) = length(Above_keep(ys)) by of_fn_length(3)
+    5. all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by all_intro
+      6. h in Range(length(Above_keep(ys))) by intro
+      7. nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)) by Unshift_seq_in(t = t, ys = ys, m = m, h = h, 1, 2, 6)
+      end
+    8. all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p by Unshift_seq_covers(t = t, ys = ys, m = m, 1, 2)
+    9. all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b by Unshift_seq_distinct(t = t, ys = ys, m = m, 1, 2)
+    10. length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t))) by and_intro(4, 5)
+    11. (length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)))) && (all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p) by and_intro(10, 8)
+    12. ((length(Unshift_seq(t, ys)) = length(Above_keep(ys)) && (all h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) in Domain(Unshift(t)))) && (all p in Domain(Unshift(t)): some h in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), h) = p)) && (all a in Range(length(Above_keep(ys))): all b in Range(length(Above_keep(ys))): nth(Unshift_seq(t, ys), a) = nth(Unshift_seq(t, ys), b) => a = b) by and_intro(11, 9)
+    13. Card_of(Domain(Unshift(t)), Unshift_seq(t, ys), length(Above_keep(ys))) by hypothesis(12)
+
+lemma Unshift_finite(t):
+  given 1: Ok(t)
+  prove: Ok_finite(Unshift(t))
+  proof:
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n) by Ok_finite_of(t = t, 1)
+    3. Ok_finite(Unshift(t)) by some_elim(2)
+      4. n in Z && (some xs in Seq Int: Card_of(Domain(t), xs, n)) by witness(2)
+      5. some xs in Seq Int: Card_of(Domain(t), xs, n) by and_elim_r(4)
+      6. Ok_finite(Unshift(t)) by some_elim(5)
+        7. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(5)
+        8. Card_of(Domain(t), xs, n) by and_elim_r(7)
+        9. Card_of(Domain(Unshift(t)), Unshift_seq(t, xs), length(Above_keep(xs))) by Unshift_seq_card_of(t = t, ys = xs, m = n, 1, 8)
+        10. Unshift_seq(t, xs) in Seq Int by z_in
+        11. length(Above_keep(xs)) in Z by z_in
+        12. some xs2 in Seq Int: Card_of(Domain(Unshift(t)), xs2, length(Above_keep(xs))) by some_intro(10, 9) [Unshift_seq(t, xs)]
+        13. some n2 in Z: some xs2 in Seq Int: Card_of(Domain(Unshift(t)), xs2, n2) by some_intro(11, 12) [length(Above_keep(xs))]
+        14. Ok_finite(Unshift(t)) by hypothesis(13)
+        end
+      15. Ok_finite(Unshift(t)) by hypothesis(6)
+      end
+
+# The child of a cons is well formed: `Ok`'s eight conjuncts at `Unshift(t)`.
+lemma Ok_unshift(t, py):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, py)
+  prove: Ok(Unshift(t))
+  proof:
+    let A = Ok_root(Unshift(t))
+    let B = Ok_range(Unshift(t))
+    let C = Ok_closure(Unshift(t))
+    let D = Ok_unique(Unshift(t))
+    let E = Ok_payload(Unshift(t))
+    let F = Ok_arity(Unshift(t))
+    let G = Ok_finite(Unshift(t))
+    let H = Ok_length(Unshift(t))
+    3. A by Unshift_root(t = t, py = py, 1, 2)
+    4. B by Unshift_range(t = t)
+    5. C by Unshift_closure(t = t, 1)
+    6. D by Unshift_unique(t = t, 1)
+    7. E by Unshift_payload(t = t, 1)
+    8. F by Unshift_arity(t = t, 1)
+    9. G by Unshift_finite(t = t, 1)
+    10. H by Unshift_length(t = t)
+    11. A && B by and_intro(3, 4)
+    12. A && B && C by and_intro(11, 5)
+    13. A && B && C && D by and_intro(12, 6)
+    14. A && B && C && D && E by and_intro(13, 7)
+    15. A && B && C && D && E && F by and_intro(14, 8)
+    16. A && B && C && D && E && F && G by and_intro(15, 9)
+    17. A && B && C && D && E && F && G && H by and_intro(16, 10)
+    18. Ok(Unshift(t)) by hypothesis(17)
+
+
+# --- the case split: a tag-zero root is a nil, a tag-one root is a cons ---
+
+# The nil's address set is empty: the root's kid set counts zero, and the closure's chain from any
+# address ends at a parent whose kid the root's empty kid set refuses. `Induction` runs at the bound
+# `u < n`, so no gap between `n` and `n + 1` is read.
+lemma Nil_law(t, g, y):
+  given 1: Ok(t)
+  given 2: Label(t, 0, g, y)
+  given 3: g = 0
+  given 4: Card(Seq Int, Kids(t, 0), 0)
+  prove: t = List_nil
+  proof:
+    5. all p in Kids(t, 0): false by Card_zero_empty(D = Kids(t, 0), 4)
+    6. all u in Domain(t): u < 0 => false by all_intro
+      7. u in Domain(t) by intro
+      8. u < 0 => false by imply_intro
+        9. u < 0 by suppose
+        10. 0 < u by Domain_pos(t = t, q = u, 7)
+        11. false by arith(9, 10)
+        end
+      end
+    12. all n in Nonneg: (all u in Domain(t): u < n => false) => (all u in Domain(t): u < n + 1 => false) by all_intro
+      13. n in Nonneg by intro
+      14. (all u in Domain(t): u < n => false) => (all u in Domain(t): u < n + 1 => false) by imply_intro
+        15. all u in Domain(t): u < n => false by suppose
+        16. all u in Domain(t): u < n + 1 => false by all_intro
+          17. u in Domain(t) by intro
+          18. u < n + 1 => false by imply_intro
+            19. u < n + 1 by suppose
+            20. u < n || u = n by Lt_succ_inv(a = u, b = n, 19)
+            21. false by or_elim(20)
+              22. u < n by suppose(20)
+              23. u < n => false by all_elim(15, 17) [u]
+              24. false by modus_ponens(22, 23)
+              end
+              25. u = n by suppose(20)
+              26. Ok_closure(t) by Ok_closure_of(t = t, 1)
+              27. all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && q = p + 1 by hypothesis(26)
+              28. some p in Z: (p in Domain(t) || p = 0) && u = p + 1 by all_elim(27, 17) [u]
+              29. false by some_elim(28)
+                30. p in Z && ((p in Domain(t) || p = 0) && u = p + 1) by witness(28)
+                31. p in Z by and_elim_l(30)
+                32. (p in Domain(t) || p = 0) && u = p + 1 by and_elim_r(30)
+                33. p in Domain(t) || p = 0 by and_elim_l(32)
+                34. u = p + 1 by and_elim_r(32)
+                35. false by or_elim(33)
+                  36. p in Domain(t) by suppose(33)
+                  37. p + 1 = n by ring(25, 34)
+                  38. p < p + 1 by arith
+                  39. p < n by eq_subst(37, 38)
+                  40. p < n => false by all_elim(15, 36) [p]
+                  41. false by modus_ponens(39, 40)
+                  end
+                  42. p = 0 by suppose(33)
+                  43. u = 1 by ring(42, 34)
+                  44. u in Z by z_in
+                  45. u = 0 + 1 by ring(43)
+                  46. u in Domain(t) && u = 0 + 1 by and_intro(17, 45)
+                  47. u in Kids(t, 0) by comprehend_in(44, 46)
+                  48. false by all_elim(5, 47) [u]
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    49. all n in Nonneg: all u in Domain(t): u < n => false by Induction(6, 12, P = all u in Domain(t): u < z => false)
+    50. all u in Domain(t): false by all_intro
+      51. u in Domain(t) by intro
+      52. 0 < u by Domain_pos(t = t, q = u, 51)
+      53. 0 < u + 1 || 0 = u + 1 by arith(52)
+      54. u + 1 in Z by z_in
+      55. u + 1 in Nonneg by comprehend_in(54, 53)
+      56. all u2 in Domain(t): u2 < u + 1 => false by all_elim(49, 55) [u + 1]
+      57. u < u + 1 by arith
+      58. u < u + 1 => false by all_elim(56, 51) [u]
+      59. false by modus_ponens(57, 58)
+      end
+    60. y = 0 by Ok_payload_at(t = t, q = 0, g = g, y = y, 1, 2, 3)
+    61. Label(t, 0, 0, y) by eq_subst(3, 2)
+    62. Label(t, 0, 0, 0) by eq_subst(60, 61)
+    63. all u in List_nil: u in t by all_intro
+      64. u in List_nil by intro
+      65. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0)) by comprehend_out(64)
+      66. length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0) by and_elim_r(65)
+      67. length(u) = 3 by and_elim_l(66)
+      68. (nth(u, 0) = 0 && nth(u, 1) = 0) && nth(u, 2) = 0 by and_elim_r(66)
+      69. nth(u, 0) = 0 && nth(u, 1) = 0 by and_elim_l(68)
+      70. nth(u, 0) = 0 by and_elim_l(69)
+      71. nth(u, 1) = 0 by and_elim_r(69)
+      72. nth(u, 2) = 0 by and_elim_r(68)
+      73. u in Seq Int by and_elim_l(65)
+      74. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 67)
+      75. u = [0, nth(u, 1), nth(u, 2)] by eq_subst(70, 74)
+      76. u = [0, 0, nth(u, 2)] by eq_subst(71, 75)
+      77. u = [0, 0, 0] by eq_subst(72, 76)
+      78. [0, 0, 0] = u by Eq_symm(A = Seq Int, a = u, b = [0, 0, 0], 73, 77)
+      79. [0, 0, 0] in t by hypothesis(62)
+      80. u in t by eq_subst(78, 79)
+      end
+    81. all u in t: u in List_nil by all_intro
+      82. u in t by intro
+      83. length(u) = 3 by Ok_length_at(t = t, u = u, 1, 82)
+      84. u in Seq Int by z_in
+      85. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 83)
+      86. [nth(u, 0), nth(u, 1), nth(u, 2)] in t by eq_subst(85, 82)
+      87. Label(t, nth(u, 0), nth(u, 1), nth(u, 2)) by hypothesis(86)
+      88. Ok_range(t) by Ok_range_of(t = t, 1)
+      89. all q in Z: all g2 in Z: all y2 in Z: Label(t, q, g2, y2) => 0 < q || q = 0 by hypothesis(88)
+      90. nth(u, 0) in Z by z_in
+      91. all g2 in Z: all y2 in Z: Label(t, nth(u, 0), g2, y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(89, 90) [nth(u, 0)]
+      92. nth(u, 1) in Z by z_in
+      93. all y2 in Z: Label(t, nth(u, 0), nth(u, 1), y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(91, 92) [nth(u, 1)]
+      94. nth(u, 2) in Z by z_in
+      95. Label(t, nth(u, 0), nth(u, 1), nth(u, 2)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(93, 94) [nth(u, 2)]
+      96. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(87, 95)
+      97. u in List_nil by or_elim(96)
+        98. 0 < nth(u, 0) by suppose(96)
+        99. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), g = nth(u, 1), y = nth(u, 2), 87, 98)
+        100. false by all_elim(50, 99) [nth(u, 0)]
+        101. u in List_nil by ex_falso(100)
+        end
+        102. nth(u, 0) = 0 by suppose(96)
+        103. Label(t, 0, nth(u, 1), nth(u, 2)) by eq_subst(102, 87)
+        104. nth(u, 1) = 0 && nth(u, 2) = y by Ok_unique_at(t = t, q = 0, g = nth(u, 1), h = 0, y = nth(u, 2), z = y, 1, 103, 61)
+        105. nth(u, 1) = 0 by and_elim_l(104)
+        106. nth(u, 2) = y by and_elim_r(104)
+        107. nth(u, 2) = 0 by eq_subst(60, 106)
+        108. u = [0, nth(u, 1), nth(u, 2)] by eq_subst(102, 85)
+        109. u = [0, 0, nth(u, 2)] by eq_subst(105, 108)
+        110. u = [0, 0, 0] by eq_subst(107, 109)
+        111. 0 = 0 by eq_refl
+        112. 0 = 0 && 0 = 0 by and_intro(111, 111)
+        113. (0 = 0 && 0 = 0) && 0 = 0 by and_intro(112, 111)
+        114. length([0, 0, 0]) = 3 by arith
+        115. length([0, 0, 0]) = 3 && ((0 = 0 && 0 = 0) && 0 = 0) by and_intro(114, 113)
+        116. [0, 0, 0] in Seq Int by z_in
+        117. [0, 0, 0] in List_nil by comprehend_in(116, 115)
+        118. u in List_nil by eq_subst(110, 117)
+        end
+      end
+    119. t = List_nil by set_ext(81, 63)
+
+# A successor written at a term a sequence sits under: `ring` reads an integer, so the offset one
+# address up is stated at the address itself.
+lemma Succ_pred(a : Int):
+  prove: a = (a - 1) + 1
+  proof:
+    1. a = (a - 1) + 1 by ring
+
+# A member of a tag-one tree is the cons's root record or a shifted child label.
+lemma Cons_law_in(t, y, u):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, y)
+  given 3: u in t
+  prove: u in List_cons(Unshift(t), y)
+  proof:
+    4. length(u) = 3 by Ok_length_at(t = t, u = u, 1, 3)
+    5. u in Seq Int by z_in
+    6. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 4)
+    7. [nth(u, 0), nth(u, 1), nth(u, 2)] in t by eq_subst(6, 3)
+    8. Label(t, nth(u, 0), nth(u, 1), nth(u, 2)) by hypothesis(7)
+    9. Ok_range(t) by Ok_range_of(t = t, 1)
+    10. all q in Z: all g2 in Z: all y2 in Z: Label(t, q, g2, y2) => 0 < q || q = 0 by hypothesis(9)
+    11. nth(u, 0) in Z by z_in
+    12. all g2 in Z: all y2 in Z: Label(t, nth(u, 0), g2, y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(10, 11) [nth(u, 0)]
+    13. nth(u, 1) in Z by z_in
+    14. all y2 in Z: Label(t, nth(u, 0), nth(u, 1), y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(12, 13) [nth(u, 1)]
+    15. nth(u, 2) in Z by z_in
+    16. Label(t, nth(u, 0), nth(u, 1), nth(u, 2)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(14, 15) [nth(u, 2)]
+    17. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(8, 16)
+    18. nth(u, 0) = 0 || 0 < nth(u, 0) by or_elim(17)
+      19. 0 < nth(u, 0) by suppose(17)
+      20. nth(u, 0) = 0 || 0 < nth(u, 0) by or_intro_r(19)
+      end
+      21. nth(u, 0) = 0 by suppose(17)
+      22. nth(u, 0) = 0 || 0 < nth(u, 0) by or_intro_l(21)
+      end
+    23. u in List_cons(Unshift(t), y) by or_elim(18)
+      24. nth(u, 0) = 0 by suppose(18)
+      25. Label(t, 0, nth(u, 1), nth(u, 2)) by eq_subst(24, 8)
+      26. nth(u, 1) = 1 && nth(u, 2) = y by Ok_unique_at(t = t, q = 0, g = nth(u, 1), h = 1, y = nth(u, 2), z = y, 1, 25, 2)
+      27. nth(u, 1) = 1 by and_elim_l(26)
+      28. nth(u, 2) = y by and_elim_r(26)
+      29. u = [0, nth(u, 1), nth(u, 2)] by eq_subst(24, 6)
+      30. u = [0, 1, nth(u, 2)] by eq_subst(27, 29)
+      31. u = [0, 1, y] by eq_subst(28, 30)
+      32. [0, 1, y] in List_cons(Unshift(t), y) by Cons_root(l = Unshift(t), x = y)
+      33. [0, 1, y] = u by Eq_symm(A = Seq Int, a = u, b = [0, 1, y], 5, 31)
+      34. u in List_cons(Unshift(t), y) by eq_subst(33, 32)
+      end
+      35. 0 < nth(u, 0) by suppose(18)
+      36. nth(u, 0) in Domain(t) by Domain_in(t = t, q = nth(u, 0), g = nth(u, 1), y = nth(u, 2), 8, 35)
+      37. Label(Unshift(t), nth(u, 0) - 1, nth(u, 1), nth(u, 2)) by Unshift_label_in(t = t, ln = nth(u, 0), tg2 = nth(u, 1), py2 = nth(u, 2), 35, 8)
+      38. Label(Shift(Unshift(t)), (nth(u, 0) - 1) + 1, nth(u, 1), nth(u, 2)) by Shift_label_in(t = Unshift(t), q = nth(u, 0) - 1, g = nth(u, 1), y = nth(u, 2), 37)
+      39. nth(u, 0) = (nth(u, 0) - 1) + 1 by Succ_pred(a = nth(u, 0))
+      40. Label(Shift(Unshift(t)), nth(u, 0), nth(u, 1), nth(u, 2)) by eq_subst(39, 38)
+      41. [nth(u, 0), nth(u, 1), nth(u, 2)] in Shift(Unshift(t)) by hypothesis(40)
+      42. u in Shift(Unshift(t)) by eq_subst(6, 41)
+      43. (nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y) || u in Shift(Unshift(t)) by or_intro_r(42)
+      44. length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y) || u in Shift(Unshift(t))) by and_intro(4, 43)
+      45. u in List_cons(Unshift(t), y) by comprehend_in(5, 44)
+      end
+# A member of the cons set is a member of `t`: the root record is the cons's own, and a shifted
+# child label reads back as the source label one address up.
+lemma Cons_law_out(t, y, u):
+  given 1: Label(t, 0, 1, y)
+  given 2: u in List_cons(Unshift(t), y)
+  prove: u in t
+  proof:
+    3. u in Seq Int && (length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y) || u in Shift(Unshift(t)))) by comprehend_out(2)
+    4. u in Seq Int by and_elim_l(3)
+    5. length(u) = 3 && ((nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y) || u in Shift(Unshift(t))) by and_elim_r(3)
+    6. length(u) = 3 by and_elim_l(5)
+    7. (nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y) || u in Shift(Unshift(t)) by and_elim_r(5)
+    8. u in t by or_elim(7)
+      9. nth(u, 0) = 0 && nth(u, 1) = 1 && nth(u, 2) = y by suppose(7)
+      10. nth(u, 0) = 0 && nth(u, 1) = 1 by and_elim_l(9)
+      11. nth(u, 0) = 0 by and_elim_l(10)
+      12. nth(u, 1) = 1 by and_elim_r(10)
+      13. nth(u, 2) = y by and_elim_r(9)
+      14. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 6)
+      15. u = [0, nth(u, 1), nth(u, 2)] by eq_subst(11, 14)
+      16. u = [0, 1, nth(u, 2)] by eq_subst(12, 15)
+      17. u = [0, 1, y] by eq_subst(13, 16)
+      18. [0, 1, y] in t by hypothesis(1)
+      19. [0, 1, y] = u by Eq_symm(A = Seq Int, a = u, b = [0, 1, y], 4, 17)
+      20. u in t by eq_subst(19, 18)
+      end
+      21. u in Shift(Unshift(t)) by suppose(7)
+      22. u in Seq Int && (length(u) = 3 && (some ar in Z: some tg in Z: some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py)) by comprehend_out(21)
+      23. length(u) = 3 && (some ar in Z: some tg in Z: some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py) by and_elim_r(22)
+      24. some ar in Z: some tg in Z: some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(23)
+      25. u in t by some_elim(24)
+        26. ar in Z && (some tg in Z: some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(24)
+        27. ar in Z by and_elim_l(26)
+        28. some tg in Z: some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(26)
+        29. u in t by some_elim(28)
+          30. tg in Z && (some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(28)
+          31. tg in Z by and_elim_l(30)
+          32. some py in Z: Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(30)
+          33. u in t by some_elim(32)
+            34. py in Z && (Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(32)
+            35. py in Z by and_elim_l(34)
+            36. Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(34)
+            37. Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 && nth(u, 1) = tg by and_elim_l(36)
+            38. nth(u, 2) = py by and_elim_r(36)
+            39. Label(Unshift(t), ar, tg, py) && nth(u, 0) = ar + 1 by and_elim_l(37)
+            40. nth(u, 1) = tg by and_elim_r(37)
+            41. Label(Unshift(t), ar, tg, py) by and_elim_l(39)
+            42. nth(u, 0) = ar + 1 by and_elim_r(39)
+            43. 0 < ar + 1 && Label(t, ar + 1, tg, py) by Unshift_label_out(t = t, q = ar, g = tg, y = py, 41)
+            44. Label(t, ar + 1, tg, py) by and_elim_r(43)
+            45. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 6)
+            46. u = [ar + 1, nth(u, 1), nth(u, 2)] by eq_subst(42, 45)
+            47. u = [ar + 1, tg, nth(u, 2)] by eq_subst(40, 46)
+            48. u = [ar + 1, tg, py] by eq_subst(38, 47)
+            49. [ar + 1, tg, py] in t by hypothesis(44)
+            50. [ar + 1, tg, py] = u by Eq_symm(A = Seq Int, a = u, b = [ar + 1, tg, py], 4, 48)
+            51. u in t by eq_subst(50, 49)
+            end
+          end
+        end
+      end
+
+# The cons case: the cons set is the root record beside the shifted child, and every label of the
+# tree is one of the two.
+lemma Cons_law(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, y)
+  prove: t = List_cons(Unshift(t), y)
+  proof:
+    3. all u in t: u in List_cons(Unshift(t), y) by all_intro
+      4. u in t by intro
+      5. u in List_cons(Unshift(t), y) by Cons_law_in(t = t, y = y, u = u, 1, 2, 4)
+      end
+    6. all u in List_cons(Unshift(t), y): u in t by all_intro
+      7. u in List_cons(Unshift(t), y) by intro
+      8. u in t by Cons_law_out(t = t, y = y, u = u, 2, 7)
+      end
+    9. t = List_cons(Unshift(t), y) by set_ext(3, 6)
+
+# The cons branch of `List_cases`: the unshifted child is a well-formed list and the tree is its cons.
+lemma Cons_branch(t, y):
+  given 1: Ok(t)
+  given 2: Label(t, 0, 1, y)
+  prove: some l in List: some x in Z: t = List_cons(l, x)
+  proof:
+    3. Ok(Unshift(t)) by Ok_unshift(t = t, py = y, 1, 2)
+    4. all u in Unshift(t): u in Seq Int by all_intro
+      5. u in Unshift(t) by intro
+      6. u in Seq Int && (length(u) = 3 && (some ar in Z: some tg in Z: some py in Z: 0 < ar && Label(t, ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py)) by comprehend_out(5)
+      7. u in Seq Int by and_elim_l(6)
+      end
+    8. Unshift(t) in power_set(Seq Int) by power_set_in(4)
+    9. Unshift(t) in List by comprehend_in(8, 3)
+    10. y in Z by z_in
+    11. t = List_cons(Unshift(t), y) by Cons_law(t = t, y = y, 1, 2)
+    12. some x in Z: t = List_cons(Unshift(t), x) by some_intro(10, 11) [y]
+    13. some l in List: some x in Z: t = List_cons(l, x) by some_intro(9, 12) [Unshift(t)]
+
+# The case split: every member of the code set is the nil or a cons of a member.
+lemma List_cases(t):
+  given 1: t in List
+  prove: t = List_nil || some l in List: some x in Z: t = List_cons(l, x)
+  proof:
+    2. t in power_set(Seq Int) && Ok(t) by comprehend_out(1)
+    3. Ok(t) by and_elim_r(2)
+    4. Ok_root(t) by Ok_root_of(t = t, 3)
+    5. some g in Z: some y in Z: Label(t, 0, g, y) by hypothesis(4)
+    6. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by some_elim(5)
+      7. g in Z && (some y in Z: Label(t, 0, g, y)) by witness(5)
+      8. g in Z by and_elim_l(7)
+      9. some y in Z: Label(t, 0, g, y) by and_elim_r(7)
+      10. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by some_elim(9)
+        11. y in Z && Label(t, 0, g, y) by witness(9)
+        12. y in Z by and_elim_l(11)
+        13. Label(t, 0, g, y) by and_elim_r(11)
+        14. some n in Z: Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n) by Ok_arity_at(t = t, q = 0, g = g, y = y, 3, 13)
+        15. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by some_elim(14)
+          16. n in Z && (Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n)) by witness(14)
+          17. Arity_of(0, g, n) && Card(Seq Int, Kids(t, 0), n) by and_elim_r(16)
+          18. Arity_of(0, g, n) by and_elim_l(17)
+          19. Card(Seq Int, Kids(t, 0), n) by and_elim_r(17)
+          20. (g = 0 && n = 0) || (g = 1 && n = 1) by Arity_tag(q = 0, g = g, n = n, 18)
+          21. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by or_elim(20)
+            22. g = 0 && n = 0 by suppose(20)
+            23. g = 0 by and_elim_l(22)
+            24. n = 0 by and_elim_r(22)
+            25. Card(Seq Int, Kids(t, 0), 0) by eq_subst(24, 19)
+            26. t = List_nil by Nil_law(t = t, g = g, y = y, 3, 13, 23, 25)
+            27. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by or_intro_l(26)
+            end
+            28. g = 1 && n = 1 by suppose(20)
+            29. g = 1 by and_elim_l(28)
+            30. Label(t, 0, 1, y) by eq_subst(29, 13)
+            31. some l in List: some x in Z: t = List_cons(l, x) by Cons_branch(t = t, y = y, 3, 30)
+            32. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by or_intro_r(31)
+            end
+          end
+        end
+      end
