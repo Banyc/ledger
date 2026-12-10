@@ -57,7 +57,9 @@ induction principle cannot prove no-junk.
   `certify` read defs and lemmas only.
 - The expansion refuses a generated name the file already spells, by the invented-name rule a `def`
   and a citation already obey (`base?index`), and refuses a declaration whose recursion does not
-  decrease — which it discovers by failing to prove the induction lemma, not by a guard.
+  decrease — by the generated block failing to check, not by a guard: the block is instantiated at the
+  set the field writes, the script is written for the declaration's own parameter, and the kernel
+  refuses the first step that reads a payload at the other one (`Measured: the decrease`).
 - `certify` emits the expansion as it stands, so Lean's kernel checks the same statements the replay
   checks and the two backends agree by construction. A `from: lean:Tree` clause writes the Lean
   `inductive` beside it, so a file may cite the type's own lemmas, and an encoding that disagrees
@@ -178,8 +180,9 @@ beside D4; D6 needs D3 and D5; D7 is last.
 - D3: `--audit` on the tree file names the rules the generated lemmas read and prints no `unbacked`
   line; `opaque` plus one `axiom` prints one, so the two are distinguishable in the output.
 - D4: each refusal prints its message and names the declaration; `data X(A, B) = c(A, B)` is refused
-  for two payload sorts, and so is a declaration whose recursion does not decrease — by the rank
-  lemma's statement, which the code set's parameter cannot carry (`Measured: the decrease`).
+  for two payload sorts, and so is a declaration whose recursion does not decrease — by the block the
+  field's argument instantiates, which the script's proofs at the declaration's own parameter do not
+  discharge (`Measured: the decrease`).
 - D5: `certify` of the tree file passes under the pin, and a `from: lean:` file cites `Tree.rec` and
   certifies.
 - D6: `std/data/tree.ledger` is reached from `std/main.ledger`; `check` green.
@@ -590,11 +593,11 @@ Two acceptance lines are now measurements of the built thing:
   order is dependency-based and the splice makes the block the declaration a use site names, so
   `def Uses = Tree_leaf` above `data Tree(A) = …` checked, at 277 declarations. `Measured: the
   forward use` makes the line true; only a use below the declaration is a use site now.
-- D4's non-decrease refusal had no instance: `data Chain(A) = stop | step(Chain(A))` is refused by
-  the shape's guard, and the two-field shape is structurally decreasing by construction, so the
-  induction lemma had nothing to fail on. Positivity is the same: a field is the datatype itself or
-  the one payload sort. `Measured: the decrease` admits the declaration that is not the structurally
-  smaller one and records what refuses it.
+- D4's non-decrease refusal had no instance: `data Chain(A) = stop | step(Chain(A))` was refused by
+  the shape's decrease guard, and the two-field shape is structurally decreasing by construction, so
+  the induction lemma had nothing to fail on. Positivity is the same: a field is the datatype itself
+  or the one payload sort. `Measured: the decrease` admits the declaration that is not the
+  structurally smaller one, removes the guard, and records what refuses it.
 
 D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and this record
 (D7) land what the two sections below measure.
@@ -613,12 +616,12 @@ theorems under those names.
 
 The three shapes the guard refuses, as measured:
 
-- `data D(A) = base | step(D(B))`: `step's field writes D(B) and the declaration's recursion is
-  D(A): …`, the decrease's refusal (`Measured: the decrease`), because a recursive field carries the
-  declaration's own arguments. A bare name is a field at no arguments, so `data Nat = zero |
-  succ(Nat)` parses and is the payload-free shape (`Measured: the payload-free shape`), and
-  `data Chain(A) = stop | step(Chain(A))` is refused by this same line: it writes no arguments where
-  the declaration's recursion is `Chain(A)`.
+- `data D(A) = base | step(D(B))`: the record has no payload slot, so
+  `2 constructors and fields are not one of the three shapes the expansion's proofs cover: …` — the
+  width's refusal, not the decrease's (`Measured: the decrease` measures that one). A bare name is a
+  field at no arguments, so `data Nat = zero | succ(Nat)` parses and is the payload-free shape
+  (`Measured: the payload-free shape`), and `data Chain(A) = stop | step(Chain(A))` is refused by the
+  same line for the same reason: a payload field where the record has none.
 - `data Tern(A) = tip | fork(Tern(A), A, Tern(A), Tern(A))`: `fork has 3 recursive fields: …`, and
   there the arithmetic is the whole reason: the binary `Kids(t, q)` holds `2*q` and `2*q + 1` and the
   successor shapes hold `q + 1`, so a third recursive field has no address.
@@ -831,36 +834,71 @@ Tree(A) = leaf | node(Tree(A), A, Tree(A))` introduces it below this line
 
 ## Measured: the decrease
 
-D4 promised a recursion that does not decrease, refused by the generated induction failing to check
-rather than by a guard, and recorded that no instance existed. `data D(A) = base | step(D(B))` is one:
-the field applies `D` to a name that is not the declaration's parameter. It parses now —
-`Field::Recur` carries the arguments the datatype is applied to, so the declaration prints and
-round-trips as written — and the expansion refuses it:
+D4 promised a recursion that does not decrease, refused by the generated block failing to check
+rather than by a guard. The guard is gone: `Shape::of` no longer compares a field's arguments with the
+declaration's parameters, and `tests/refusals/data_non_decreasing.ledger` is
+`data Deck(A) = base | step(Deck(S), A)` with `def S = {n in Z: 0 < n}` above it — a shape the
+expansion accepts, refused by its own block.
+
+The expansion reads the declaration's parameter in exactly one place: the payload slot's set
+constant, which is `Z`, because a record's payload is an `Int`. A field that writes another name
+therefore instantiates the whole block at that name — `Domain`, `Ok` and the `_cases`/`_induction`
+payload binders read `S` — and the script, which is the hand file's and is written at the
+declaration's own parameter, does not discharge it. `expand` no longer compares a script statement
+with the generated one: the statement is the generator's, the script supplies the steps, and a step
+that does not discharge it is the kernel's refusal. As measured, in a copy of the library:
 
 ```
-tests/refusals/data_non_decreasing.ledger: FAIL data   D: step's field writes D(B) and the
-declaration's recursion is D(A): the code set takes no parameter, so the expansion can only read the
-first as the second, and D_rank_c's step would count a child the field does not name — the recursion
-does not decrease and D_induction has no measure to run on
+tests/refusals/data_non_decreasing.ledger: FAIL lemma Domain_in step 9: the expansion of Deck: the
+condition is `0 < q && (some g in Z: some y in {n in Z: 0 < n}: [q, g, y] in t)`, and the step says
+`0 < q && (some g in Z: some y in Z: [q, g, y] in t)`
 ```
 
-The wrong reason is not what fires: the refusal is asked before the record's width, so a
-payload-free field on a parametered declaration reports the decrease — `data Chain(A) = stop |
-step(Chain(A))` is that file — and the payload-free shape is the parameterless one
+`a_recursion_that_does_not_decrease_is_refused_by_the_proof` pins that line and the two that follow
+it — `Deck_rank_c` and `Deck_cases` refused through it, `Deck_induction` through `Deck_rank_c` — and
+pins that no `FAIL data` line is printed, since the shape accepted the declaration. The refusal names
+the declaration, the lemma and the step: `Order.expansions` marks every position of a block, and a
+refused member's reason is prefixed `the expansion of <X>: `.
+
+Three counts, from the same fixture with the declaration's field varied:
+
+- `step(Deck(A), A)`: 138 checked, 0 refused — the unary hand file's block, unchanged.
+- `step(Deck(S), A)` with `def S = Z`: 139 checked, 0 refused. The block is the same block, and the
+  139th is `def S`; `a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter`
+  pins it. The proof therefore distinguishes the set the block is at, not the name a field writes.
+- `step(Deck(S), A)` with `def S` a proper subset of `Z`: 74 checked, 65 refused, from `Domain_in`
+  step 9.
+
+The residual is the one `Measured: the library` records and this passes on: the code set carries no
+parameter, so `Deck(S)` and `Deck(A)` denote one set and no statement can say the child is at another
+set than the parent. What the field's argument moves is which set the *block* is at, and the
+declaration's own payload field reads `Z`, so a block instantiated anywhere else contradicts it and
+the kernel says so at the first payload read. A parameter that reached the record — `Seq A` — would
+put the argument in the `_rank_c` and `_induction` statements themselves; that is
+`docs/plan/product-sort.md`'s sum sort, not this generator.
+
+The criterion is therefore met for the set a field writes and not for its spelling: the shape accepts
+the declaration and the block refuses it, and a field writing another name for `Z` is accepted because
+the block it instantiates is the same block. The first refusal is a script lemma's step — `Domain_in`
+step 9 — and `Deck_induction` is refused through the chain `Ok` → `Deck_rank_c`, so the induction is
+refused rather than reached: the statement it was generated at is one the script does not prove.
+
+Two refusals the arguments need now that they are read, both at the expansion and before any proof:
+
+- a field writing two names where the declaration takes one (`data Deck(A) = base | step(Deck(A, A),
+  A)`): `the block is one instantiation, so a recursive field writes the declaration's own arguments
+  or the one set the block is instantiated at` — `tests/refusals/data_field_arguments.ledger`;
+- two recursive fields writing different names (`data Two(A) = tip | fork(Two(S), A, Two(T))`):
+  `the block is one instantiation, and the parameter is instantiated at one set` —
+  `tests/refusals/data_two_instantiations.ledger`.
+
+A payload-free field on a parametered declaration is neither: `data Chain(A) = stop | step(Chain(A))`
+writes a payload field where a two-field record has no payload slot, so the shape refuses it, and
+`[Recur([])]` is `Variant::Nullary` only when the declaration takes no parameter
 (`Measured: the payload-free shape`).
 
-Why it is the shape layer's refusal and not the induction's failure, which is the one residual the
-acceptance line carries: a code set writes no parameter (`Measured: the library` — `Tree(A)`'s `A` is
-syntax the guard reads, and `def Tree` is `{t in power_set(Seq Int): Ok(t)}`). `D(B)` and `D(A)`
-therefore name one set, the six lemmas state the same thing either way, and a generated induction over
-them would *check* — the encoding has no second argument to give the child, so it cannot state that
-the child is anything but the code set the parent is. Refusing the field is the only place left that
-knows the arguments differ, and it names the two lemmas whose statements would otherwise be read at
-the wrong child. A parameter that reached the record would make the induction the authority; that is
-`docs/plan/product-sort.md`'s sum sort and the payload sort this declaration pins, not this generator.
-
 `arith` and `ring` are untouched: no term, no rule and no primitive moved, and the refusal is a
-`Result` the expansion returns before it parses a declaration.
+`Result` the expansion returns, or a step the replay refuses, before it parses a declaration.
 
 ## Measured: the payload-free shape
 
@@ -876,10 +914,10 @@ record adds is the record itself and the shape, not the declaration.
   statement, because there is no payload to zero. `Arity` keeps its three-slot row, which is a set of
   its own and not a label.
 - **The shape.** `Shape::of` reads `[Recur([])]` as `Variant::Nullary` when the declaration takes no
-  parameter, which is the only form the decrease guard leaves: `data Chain(A) = stop | step(Chain(A))`
-  writes no arguments where the declaration's recursion is `Chain(A)`, so `Measured: the decrease`'s
-  refusal is asked first and names it. The payload-free shape is therefore the parameterless one, and
-  the guard's order is why it needs no refusal of its own.
+  parameter: a record with no payload slot at all is the parameterless shape, and
+  `data Chain(A) = stop | step(Chain(A))` writes a payload field on a record that has none, so it is
+  refused by the shape (`Measured: the decrease` measures it). The payload-free shape is therefore the
+  parameterless one, and the record's width is why it needs no refusal of its own.
 
 `tests/data/nat.ledger` is the encoding written by hand: 132 declarations — the nineteen definitions,
 the script's three auxiliaries and 110 proved lemmas — `check`ed at 0 refused, with every law of §2's

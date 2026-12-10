@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Data, Decl, Field, Lemma, Name};
+use ast::{Constructor, Data, Decl, Field, Lemma, Name};
 
 /// The binary shape's proofs, as `tests/data/tree.ledger` writes them: the auxiliary definitions and
 /// lemmas the six laws read, with the hand file's names. Every declaration is a statement the hand
@@ -73,13 +73,6 @@ pub fn expand(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, String
             ));
         };
         // The statement is the generator's; the script supplies the steps that discharge it.
-        if held.params != stated.params || held.given != stated.given || held.prove != stated.prove
-        {
-            return Err(format!(
-                "{}: the proof script states another statement than the one this declaration gives",
-                stated.name
-            ));
-        }
         block.push(Decl::Lemma(Lemma {
             body: held.body,
             ..stated
@@ -111,10 +104,43 @@ enum Variant {
 struct Shape<'a> {
     data: &'a Data,
     variant: Variant,
-    /// The constructor that carries the recursive field, by declaration order.
+    /// The constructor that carries the recursive field, and the constructors of no fields.
     fielded: usize,
-    /// The constructors of no fields.
     plain: Vec<usize>,
+    /// The set the block is instantiated at, when a recursive field writes another name.
+    instantiation: Option<Name>,
+}
+
+/// The datatype applied to the names a field writes, as the surface spells it.
+fn applied(data: &Data, names: &[Name]) -> String {
+    if names.is_empty() {
+        data.name.clone()
+    } else {
+        format!("{}({})", data.name, names.join(", "))
+    }
+}
+
+/// The set one recursive field instantiates the block at: `None` while it writes the declaration's
+/// own parameter or no arguments, and the one name it writes otherwise. Two names are refused,
+/// because the block is one instantiation and the argument it cannot carry must not be dropped.
+fn written(
+    data: &Data,
+    constructor: &Constructor,
+    arguments: &[Name],
+) -> Result<Option<Name>, String> {
+    match (arguments, data.params.as_slice()) {
+        ([], _) => Ok(None),
+        ([name], [parameter]) if name == parameter => Ok(None),
+        ([name], [_]) => Ok(Some(name.clone())),
+        _ => Err(format!(
+            "{}'s field writes {} and the declaration's recursion is {}: the block is one \
+             instantiation, so a recursive field writes the declaration's own arguments or the one \
+             set the block is instantiated at",
+            constructor.name,
+            applied(data, arguments),
+            applied(data, &data.params),
+        )),
+    }
 }
 
 impl<'a> Shape<'a> {
@@ -130,30 +156,32 @@ impl<'a> Shape<'a> {
         if data.constructors.is_empty() {
             return Err("a datatype has a constructor".to_owned());
         }
+        let mut instantiation: Option<Name> = None;
+        let mut instanced: Option<(Name, Vec<Name>)> = None;
         for constructor in &data.constructors {
             for field in &constructor.fields {
-                if let Field::Recur(arguments) = field
-                    && *arguments != data.params
-                {
-                    let applied = |names: &[Name]| {
-                        if names.is_empty() {
-                            data.name.clone()
-                        } else {
-                            format!("{}({})", data.name, names.join(", "))
-                        }
-                    };
-                    return Err(format!(
-                        "{}'s field writes {} and the declaration's recursion is {}: the code set \
-                         takes no parameter, so the expansion can only read the first as the second, \
-                         and {}_rank_c's step would count a child the field does not name — the \
-                         recursion does not decrease and {}_induction has no measure to run on \
-                         (docs/plan/datatype.md, `Measured: the decrease`)",
-                        constructor.name,
-                        applied(arguments),
-                        applied(&data.params),
-                        data.name,
-                        data.name,
-                    ));
+                let Field::Recur(arguments) = field else {
+                    continue;
+                };
+                let Some(name) = written(data, constructor, arguments)? else {
+                    continue;
+                };
+                match &instanced {
+                    None => {
+                        instantiation = Some(name);
+                        instanced = Some((constructor.name.clone(), arguments.clone()));
+                    }
+                    Some((_, first)) if *first == *arguments => {}
+                    Some((holder, first)) => {
+                        return Err(format!(
+                            "{}'s field writes {} and {}'s field writes {}: the block is one \
+                             instantiation, and the parameter is instantiated at one set",
+                            holder,
+                            applied(data, first),
+                            constructor.name,
+                            applied(data, arguments),
+                        ));
+                    }
                 }
             }
         }
@@ -240,6 +268,7 @@ impl<'a> Shape<'a> {
             variant,
             fielded: fielded[0],
             plain,
+            instantiation,
         })
     }
 
@@ -384,6 +413,12 @@ impl<'a> Shape<'a> {
         }
     }
 
+    /// The set the block reads the declaration's parameter as: the payload slot's set constant,
+    /// which is `Z` — the record's payload is an `Int` — unless a recursive field names another one.
+    fn payload(&self) -> &str {
+        self.instantiation.as_deref().unwrap_or("Z")
+    }
+
     /// The two-field record's definitions, as `tests/data/nat.ledger` writes them: no level field and
     /// no payload slot, the root at address 0, the one kid a successor, and seven `Ok` conjuncts —
     /// `Ok_payload` has no statement where there is no payload to zero.
@@ -454,24 +489,26 @@ impl<'a> Shape<'a> {
     /// the root at address 0, the one kid a successor, and eight `Ok` conjuncts named not inlined.
     fn unary_encoding_text(&self) -> String {
         let name = &self.data.name;
+        let payload = self.payload();
         let mut text = String::new();
         text.push_str("def Label(t, q, g, y) = [q, g, y] in t\n\n");
-        text.push_str(
-            "def Domain(t) = {p in Z: 0 < p && some g in Z: some y in Z: Label(t, p, g, y)}\n\n",
-        );
+        text.push_str(&format!(
+            "def Domain(t) = {{p in Z: 0 < p && some g in Z: some y in {payload}: \
+             Label(t, p, g, y)}}\n\n"
+        ));
         text.push_str("def Kids(t, q) = {p in Z: p in Domain(t) && p = q + 1}\n\n");
-        text.push_str(
-            "def Shift(t) = {u in Seq Int: length(u) = 3 &&\n\
-             \x20                  (some ar in Z: some tg in Z: some py in Z:\n\
+        text.push_str(&format!(
+            "def Shift(t) = {{u in Seq Int: length(u) = 3 &&\n\
+             \x20                  (some ar in Z: some tg in Z: some py in {payload}:\n\
              \x20                   Label(t, ar, tg, py) && nth(u, 0) = ar + 1 &&\n\
-             \x20                   nth(u, 1) = tg && nth(u, 2) = py)}\n\n",
-        );
-        text.push_str(
-            "def Unshift(t) = {u in Seq Int: length(u) = 3 &&\n\
-             \x20                   (some ar in Z: some tg in Z: some py in Z:\n\
+             \x20                   nth(u, 1) = tg && nth(u, 2) = py)}}\n\n"
+        ));
+        text.push_str(&format!(
+            "def Unshift(t) = {{u in Seq Int: length(u) = 3 &&\n\
+             \x20                   (some ar in Z: some tg in Z: some py in {payload}:\n\
              \x20                    0 < ar && Label(t, ar, tg, py) && nth(u, 0) = ar - 1 &&\n\
-             \x20                    nth(u, 1) = tg && nth(u, 2) = py)}\n\n",
-        );
+             \x20                    nth(u, 1) = tg && nth(u, 2) = py)}}\n\n"
+        ));
         // One row per constructor, so a set rooted at a tag no constructor writes is no code set.
         let mut rows = Vec::new();
         for index in 0..self.data.constructors.len() {
@@ -483,27 +520,30 @@ impl<'a> Shape<'a> {
             rows.join(" ||\n                           ")
         ));
         text.push_str("def Arity_of(q, g, n) = [q, g, n] in Arity\n\n");
-        text.push_str("def Ok_root(t) = some g in Z: some y in Z: Label(t, 0, g, y)\n\n");
-        text.push_str(
-            "def Ok_range(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) => \
-             0 < q || q = 0\n\n",
-        );
+        text.push_str(&format!(
+            "def Ok_root(t) = some g in Z: some y in {payload}: Label(t, 0, g, y)\n\n"
+        ));
+        text.push_str(&format!(
+            "def Ok_range(t) = all q in Z: all g in Z: all y in {payload}: Label(t, q, g, y) => \
+             0 < q || q = 0\n\n"
+        ));
         text.push_str(
             "def Ok_closure(t) = all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && \
              q = p + 1\n\n",
         );
-        text.push_str(
-            "def Ok_unique(t) = all q in Z: all g in Z: all h in Z: all y in Z: all z in Z:\n\
-             \x20 Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z\n\n",
-        );
-        text.push_str(
-            "def Ok_payload(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) && g = 0 => \
-             y = 0\n\n",
-        );
-        text.push_str(
-            "def Ok_arity(t) = all q in Z: all g in Z: all y in Z: Label(t, q, g, y) =>\n\
-             \x20 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)\n\n",
-        );
+        text.push_str(&format!(
+            "def Ok_unique(t) = all q in Z: all g in Z: all h in Z: all y in {payload}: all z in \
+             {payload}:\n\
+             \x20 Label(t, q, g, y) && Label(t, q, h, z) => g = h && y = z\n\n"
+        ));
+        text.push_str(&format!(
+            "def Ok_payload(t) = all q in Z: all g in Z: all y in {payload}: Label(t, q, g, y) && \
+             g = 0 => y = 0\n\n"
+        ));
+        text.push_str(&format!(
+            "def Ok_arity(t) = all q in Z: all g in Z: all y in {payload}: Label(t, q, g, y) =>\n\
+             \x20 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)\n\n"
+        ));
         text.push_str(
             "def Ok_finite(t) = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)\n\n",
         );
@@ -527,26 +567,29 @@ impl<'a> Shape<'a> {
 
     fn binary_encoding_text(&self) -> String {
         let name = &self.data.name;
+        let payload = self.payload();
         let mut text = String::new();
         // A record is a membership: a field reads by `nth` at a literal index, never by inverting `cons`.
         text.push_str("def Label(t, q, lv, g, y) = [q, lv, g, y] in t\n\n");
-        text.push_str("def Level(t, q, lv) = some g in Z: some y in Z: Label(t, q, lv, g, y)\n\n");
+        text.push_str(&format!(
+            "def Level(t, q, lv) = some g in Z: some y in {payload}: Label(t, q, lv, g, y)\n\n"
+        ));
         text.push_str("def Domain(t) = {q in Z: some lv in Z: Level(t, q, lv)}\n\n");
         text.push_str("def Kids(t, q) = {p in Z: p in Domain(t) && (p = 2*q || p = 2*q + 1)}\n\n");
-        text.push_str(
-            "def Shift(t, k) = {u in Seq Int: length(u) = 4 &&\n\
-             \x20                   (some q in Z: some lv in Z: some g in Z: some y in Z:\n\
+        text.push_str(&format!(
+            "def Shift(t, k) = {{u in Seq Int: length(u) = 4 &&\n\
+             \x20                   (some q in Z: some lv in Z: some g in Z: some y in {payload}:\n\
              \x20                   Label(t, q, lv, g, y) &&\n\
              \x20                   nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&\n\
-             \x20                   nth(u, 2) = g && nth(u, 3) = y)}\n\n",
-        );
-        text.push_str(
-            "def Unshift(t, k) = {u in Seq Int: length(u) = 4 &&\n\
-             \x20                   (some q in Z: some lv in Z: some g in Z: some y in Z:\n\
+             \x20                   nth(u, 2) = g && nth(u, 3) = y)}}\n\n"
+        ));
+        text.push_str(&format!(
+            "def Unshift(t, k) = {{u in Seq Int: length(u) = 4 &&\n\
+             \x20                   (some q in Z: some lv in Z: some g in Z: some y in {payload}:\n\
              \x20                   Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv &&\n\
              \x20                   nth(u, 0) = q && nth(u, 1) = lv &&\n\
-             \x20                   nth(u, 2) = g && nth(u, 3) = y)}\n\n",
-        );
+             \x20                   nth(u, 2) = g && nth(u, 3) = y)}}\n\n"
+        ));
         // One row per constructor, so a set rooted at a tag no constructor writes is no code set.
         let mut rows = Vec::new();
         for index in 0..self.data.constructors.len() {
@@ -562,16 +605,18 @@ impl<'a> Shape<'a> {
         let mut conjuncts: Vec<String> = vec![
             "1 in Domain(t) && Level(t, 1, 1)".to_owned(),
             "(all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1)".to_owned(),
-            "(all q in Z: all lv in Z: all g in Z: all h in Z: all y in Z: all z in Z:\n\
-             \x20    Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z)"
-                .to_owned(),
+            format!(
+                "(all q in Z: all lv in Z: all g in Z: all h in Z: all y in {payload}: all z in \
+                 {payload}:\n\
+                 \x20    Label(t, q, lv, g, y) && Label(t, q, lv, h, z) => g = h && y = z)"
+            ),
             "(all q in Domain(t): all lv in Z: Level(t, q, lv) => lv < q + 1 && q < 2*lv)"
                 .to_owned(),
         ];
         // A constructor of no payload writes a zeroed payload, so a label with its tag is zeroed too.
         for index in &self.plain {
             conjuncts.push(format!(
-                "(all q in Domain(t): all lv in Z: all g in Z: all y in Z:\n\
+                "(all q in Domain(t): all lv in Z: all g in Z: all y in {payload}:\n\
                  \x20    Label(t, q, lv, g, y) && g = {index} => y = 0)"
             ));
         }
@@ -581,12 +626,11 @@ impl<'a> Shape<'a> {
              \x20      (q = 2*p || q = 2*p + 1) => lv2 = 2*lv)"
                 .to_owned(),
         );
-        conjuncts.push(
-            "(all q in Domain(t): all lv in Z: all g in Z: all y in Z:\n\
+        conjuncts.push(format!(
+            "(all q in Domain(t): all lv in Z: all g in Z: all y in {payload}:\n\
              \x20    Label(t, q, lv, g, y) =>\n\
              \x20      some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n))"
-                .to_owned(),
-        );
+        ));
         conjuncts.push("(some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n))".to_owned());
         conjuncts.push("(all u in t: length(u) = 4)".to_owned());
         text.push_str(&format!("def Ok(t) =\n  {}\n\n", conjuncts.join(" &&\n  ")));
@@ -845,7 +889,9 @@ impl<'a> Shape<'a> {
                     Field::Recur(_) => {
                         binders.push(format!("some {name} in {}:", self.data.name));
                     }
-                    Field::Payload(_) => binders.push(format!("some {name} in Z:")),
+                    Field::Payload(_) => {
+                        binders.push(format!("some {name} in {}:", self.payload()))
+                    }
                 }
             }
             clauses.push(format!(
@@ -887,7 +933,9 @@ impl<'a> Shape<'a> {
                     Field::Recur(_) => {
                         binders.push_str(&format!("all {name} in {}: ", self.data.name))
                     }
-                    Field::Payload(_) => binders.push_str(&format!("all {name} in Z: ")),
+                    Field::Payload(_) => {
+                        binders.push_str(&format!("all {name} in {}: ", self.payload()))
+                    }
                 }
             }
             givens.push(format!("{binders}{body}"));

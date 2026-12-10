@@ -1,0 +1,9 @@
+# A recursive field is one set to instantiate the block at, so it writes the declaration's own
+# arguments or one name: `Deck(A, A)` applies a one-parameter datatype to two, and the block has one
+# slot for the set it is instantiated at. Reading the first argument and dropping the second would
+# state a block the declaration does not write, so the field is refused rather than narrowed.
+#
+# The same line refuses a name where the declaration takes no parameter — `data Count = stop |
+# step(Count(S))` — because there is no parameter for `S` to instantiate.
+
+data Deck(A) = base | step(Deck(A, A), A)

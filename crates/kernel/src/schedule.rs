@@ -18,12 +18,13 @@ pub enum Kind {
     Data,
 }
 
-/// A file's declarations as the replay sees them: a `data` declaration replaced by its expansion
-/// block in the declaration's place, so no rule and no replay ever meets one.
+/// A file's declarations as the replay sees them: each `data` declaration spliced into its expansion
+/// block, so no rule and no replay ever meets one.
 pub struct Order {
     pub declarations: Vec<Decl>,
-    /// The datatype whose block begins at this position.
     pub blocks: Vec<Option<Name>>,
+    /// The datatype whose expansion wrote this declaration, at every position of a block.
+    pub expansions: Vec<Option<Name>>,
     pub names: Vec<Name>,
     pub kinds: Vec<Kind>,
     pub uses: Vec<BTreeSet<usize>>,
@@ -40,6 +41,7 @@ pub fn build(file: &[Decl]) -> Order {
         .collect();
     let mut declarations: Vec<Decl> = Vec::new();
     let mut blocks: Vec<Option<Name>> = Vec::new();
+    let mut expansions: Vec<Option<Name>> = Vec::new();
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut withheld: Vec<(Name, usize)> = Vec::new();
     for declaration in file {
@@ -49,6 +51,7 @@ pub fn build(file: &[Decl]) -> Order {
         let Decl::Data(data) = declaration else {
             declarations.push(declaration.clone());
             blocks.push(None);
+            expansions.push(None);
             refused.push(None);
             continue;
         };
@@ -77,6 +80,7 @@ pub fn build(file: &[Decl]) -> Order {
                 for (position, expanded) in block.into_iter().enumerate() {
                     declarations.push(expanded);
                     blocks.push((position == 0).then(|| name.clone()));
+                    expansions.push(Some(name.clone()));
                     refused.push(None);
                 }
             }
@@ -87,6 +91,7 @@ pub fn build(file: &[Decl]) -> Order {
                 }
                 declarations.push(declaration.clone());
                 blocks.push(Some(name));
+                expansions.push(None);
                 refused.push(Some(reason));
             }
         }
@@ -125,6 +130,7 @@ pub fn build(file: &[Decl]) -> Order {
     Order {
         declarations,
         blocks,
+        expansions,
         names,
         kinds,
         uses,

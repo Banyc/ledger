@@ -1137,10 +1137,12 @@ on it (§2.5).
 A `data` declaration is a name, its set parameters, and its constructors with their fields. A field
 is the datatype applied to a list of names — a recursive argument — or one of those parameters — the
 payload it carries; any other name is no field and the declaration does not parse. The applied list is
-the surface's, and the expansion refuses one that is not the declaration's own parameters (a recursion
-that does not decrease, §8). It parses, prints and round-trips like the
-other declarations, and `kernel::data::expand` replaces it with its block before the replay reads the
-file (§2.4), so what `check` and `certify` see is the expansion and never the declaration. A `mod`
+the surface's, and the expansion reads it: the block is one instantiation, and a field that writes a
+name other than the declaration's parameter instantiates it at that name, which the script's proofs —
+written at the declaration's own parameter — do not discharge (§8). It parses, prints and round-trips
+like the other declarations, and `kernel::data::expand` replaces it with its block before the replay
+reads the file (§2.4), so what `check` and `certify` see is the expansion and never the declaration. A
+`mod`
 name and a `use` path's components are the one place `data` is read as a name rather than as a
 keyword, which is what makes `std/data/mod.ledger` reachable (`crates/parse/src/lexeme.rs`).
 
@@ -1302,7 +1304,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a `data` declaration with two parameters | `the payload sort is one parameter, and Pair carries 2 — a sum sort is out of scope` |
 | a `data` declaration with no constructor | `a datatype has a constructor` |
 | a constructor field that is neither the datatype nor one of the declaration's parameters | `a declaration was expected` |
-| a constructor field that applies the datatype to other names than the declaration's parameters | `<c>'s field writes D(B) and the declaration's recursion is D(A): the code set takes no parameter, so the expansion can only read the first as the second, and `<X>_rank_c`'s step would count a child the field does not name — the recursion does not decrease and `<X>_induction` has no measure to run on (docs/plan/datatype.md, `Measured: the decrease`)` |
+| a constructor field that writes two names where the declaration takes one, or a name where it takes none | `<c>'s field writes Deck(A, A) and the declaration's recursion is Deck(A): the block is one instantiation, so a recursive field writes the declaration's own arguments or the one set the block is instantiated at` |
+| two recursive fields writing different names | `<c>'s field writes Two(S) and <c>'s field writes Two(T): the block is one instantiation, and the parameter is instantiated at one set` |
+| a recursive field writing a name other than the declaration's parameter | the block the expansion instantiates at that name: ``FAIL lemma Domain_in step 9: the expansion of Deck: the condition is `0 < q && (some g in Z: some y in {n in Z: 0 < n}: [q, g, y] in t)`, and the step says `0 < q && (some g in Z: some y in Z: [q, g, y] in t)` `` (docs/plan/datatype.md, `Measured: the decrease`) |
 | a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
 | a constructor with three recursive fields or more | `<c> has 3 recursive fields: the binary address arithmetic is a root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the successor shapes are a root at address 0 with one kid at q + 1, so at most two recursive fields fit` |
 | two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation writes one fielded row` |

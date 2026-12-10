@@ -4,9 +4,9 @@
 
 mod harness;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use harness::{Scratch, copy_tree, library, run, tree};
+use harness::{Scratch, installed_file, run, tree};
 
 /// The fixture: the definitions, the laws the encoding reads at each layer, and the two the
 /// expansion's generated families are stated after, the case split and the induction principle.
@@ -50,22 +50,6 @@ fn at(path: &str) -> String {
         .join(path)
         .display()
         .to_string()
-}
-
-/// A file installed as `std/<module>.ledger` in a copy of the library, so its `use` lines resolve.
-fn installed_file(scratch: &Scratch, file: &str, module: &str) -> PathBuf {
-    let root = scratch.join("std");
-    let source = Path::new(&library("main.ledger"))
-        .parent()
-        .expect("the library has a directory")
-        .to_path_buf();
-    copy_tree(&source, &root);
-    std::fs::copy(file, root.join(format!("{module}.ledger"))).expect("the file is installed");
-    let main = root.join("main.ledger");
-    let mut text = std::fs::read_to_string(&main).expect("the root is read");
-    text.push_str(&format!("\nmod {module};\n"));
-    std::fs::write(&main, text).expect("the root is written");
-    main
 }
 
 /// The provisioned pin the release gate runs Lean in: `crates/certify/lean` unless `LEDGER_LEAN`
@@ -661,6 +645,34 @@ fn the_generated_list_checks() {
         assert!(text.contains(line), "`{line}` is not reported: {text}");
     }
     assert!(!text.contains("FAIL"), "{text}");
+}
+
+/// The block reads the declaration's parameter in one place: the payload slot's set constant. A field
+/// writing `Z` under another name is that parameter written differently, so `S = Z` in front of
+/// `Chain(A) = stop | step(Chain(S), A)` is the hand file's 138 declarations plus `def S`.
+#[test]
+fn a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter() {
+    let scratch = Scratch::new("data-alias");
+    let text = std::fs::read_to_string(generated_list())
+        .expect("the fixture is in the tree")
+        .replace(
+            "data Chain(A) = stop | step(Chain(A), A)",
+            "def S = Z\n\ndata Chain(A) = stop | step(Chain(S), A)",
+        );
+    let file = scratch.write("alias.ledger", &text);
+    let main = installed_file(&scratch, &file.display().to_string(), "alias");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("alias.ledger")
+        .display()
+        .to_string();
+    assert!(
+        text.contains(&format!("{file}: 139 checked, 0 refused")),
+        "{text}"
+    );
 }
 
 /// The unary acceptance file certifies: Lean takes the same 115 theorems under the other names, so

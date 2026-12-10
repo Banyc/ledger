@@ -132,3 +132,19 @@ pub fn copy_tree(from: &Path, to: &Path) {
         }
     }
 }
+
+/// A file installed as `std/<module>.ledger` in a copy of the library, so its `use` lines resolve.
+pub fn installed_file(scratch: &Scratch, file: &str, module: &str) -> PathBuf {
+    let root = scratch.join("std");
+    let source = Path::new(&library("main.ledger"))
+        .parent()
+        .expect("the library has a directory")
+        .to_path_buf();
+    copy_tree(&source, &root);
+    std::fs::copy(file, root.join(format!("{module}.ledger"))).expect("the file is installed");
+    let main = root.join("main.ledger");
+    let mut text = std::fs::read_to_string(&main).expect("the root is read");
+    text.push_str(&format!("\nmod {module};\n"));
+    std::fs::write(&main, text).expect("the root is written");
+    main
+}

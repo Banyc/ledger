@@ -1,0 +1,5 @@
+# The block is one instantiation, so the recursive fields of one declaration name one set: `fork`
+# writes `Two(S)` and `Two(T)`, and `Two`'s parameter would have to be both. Two blocks are two
+# declarations, and choosing one of the two would state a block the declaration does not write.
+
+data Two(A) = tip | fork(Two(S), A, Two(T))

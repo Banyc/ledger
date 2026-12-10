@@ -86,6 +86,7 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         uses,
         mut refused,
         sequence,
+        expansions,
         ..
     } = ordered;
     for (position, gateway) in gated.iter().enumerate() {
@@ -147,13 +148,26 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         .map(|position| Report {
             name: names[position].clone(),
             kind: kinds[position],
-            result: results[position].clone().unwrap_or(Ok(())),
+            result: named(&expansions[position], &results[position]),
             parameters: checker.resolved.remove(&position).unwrap_or_default(),
         })
         .collect();
     Replayed {
         declarations: checked,
         reports,
+    }
+}
+
+/// One declaration's result, naming the datatype whose expansion wrote it: a generated lemma's
+/// failure names the declaration, the lemma and the step, and the declaration is not the lemma's
+/// own name.
+fn named(expansion: &Option<Name>, result: &Option<Result<(), Refusal>>) -> Result<(), Refusal> {
+    match (expansion, result) {
+        (Some(data), Some(Err(refusal))) => Err(Refusal {
+            site: refusal.site.clone(),
+            reason: format!("the expansion of {data}: {}", refusal.reason),
+        }),
+        (_, held) => held.clone().unwrap_or(Ok(())),
     }
 }
 
