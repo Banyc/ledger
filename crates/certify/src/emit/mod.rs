@@ -14,7 +14,7 @@ mod repeat;
 mod sets;
 mod structure;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ast::{Decl, Name, Predicate, SortName, Symbol};
@@ -831,9 +831,9 @@ fn module_text(
     let declarations: Vec<&Decl> = used.iter().map(|entry| entry.declaration).collect();
     check::import(&mut env, &mut sorts, &declarations)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
-    let gated = kernel::check::gate(&read.declarations, &mut env);
     let ordered = schedule::build(&read.declarations);
-    let refused = refusals(read, &ordered, &gated);
+    let gated = kernel::check::gate(&ordered.declarations, &mut env);
+    let refused = refusals(&ordered, &gated);
 
     let mut body = String::new();
     let mut refusals = Vec::new();
@@ -845,15 +845,13 @@ fn module_text(
         .iter()
         .map(|entry| (entry.short.clone(), entry.qualified.clone()))
         .collect();
-    let spelled = spelled(read);
     let file = structure::File {
         path: &read.path,
         lines: &read.lines,
         named: &named,
         citations: &references.citations,
     };
-    // A declaration the schedule dropped sits at no sequence position, so its reason is reported here;
-    // without this the run would write a tree the declaration is silently missing from.
+    // A declaration the schedule dropped sits at no sequence position, so its reason is reported here.
     for (position, reason) in refused.iter().enumerate() {
         if let Some(reason) = reason
             && !ordered.sequence.contains(&position)
@@ -862,12 +860,30 @@ fn module_text(
         }
     }
     for position in &ordered.sequence {
-        let index = ordered.declarations[*position];
         if let Some(reason) = &refused[*position] {
             refusals.push(refusal(&ordered.names[*position], reason));
             continue;
         }
-        let emitted = match &read.declarations[index] {
+        // A datatype's `from:` clause writes the `inductive` at the head of its block.
+        let mut head = String::new();
+        if let Some(name) = &ordered.blocks[*position]
+            && let Some(Decl::Data(data)) = read
+                .declarations
+                .iter()
+                .find(|declaration| declaration.name() == Some(name.as_str()))
+            && let Some(source) = &data.from
+        {
+            head.push_str(&header_marker(read, name));
+            match inductive_text(data, source) {
+                Ok(text) => head.push_str(&text),
+                Err(reason) => {
+                    refusals.push(refusal(&ordered.names[*position], &reason));
+                    continue;
+                }
+            }
+            head.push('\n');
+        }
+        let emitted = match &ordered.declarations[*position] {
             Decl::Def(def) => {
                 kernel::check::define(&mut env, def, &Scope::default(), &mut sorts, &mut Quiet)
                     .map(|()| String::new())
@@ -894,20 +910,13 @@ fn module_text(
                 references.backings.get(&opaque.name),
             )),
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
-            Decl::Data(data) => kernel::data::expand(data, &spelled).and_then(|block| {
-                data_text(
-                    &mut env,
-                    &mut sorts,
-                    data,
-                    &block,
-                    read,
-                    file,
-                    &mut signatures,
-                )
-            }),
+            Decl::Data(_) => Ok(String::new()),
         };
         match emitted {
-            Ok(text) => body.push_str(&text),
+            Ok(text) => {
+                body.push_str(&head);
+                body.push_str(&text);
+            }
             Err(reason) => refusals.push(refusal(&ordered.names[*position], &reason)),
         }
     }
@@ -934,67 +943,15 @@ fn module_text(
     Ok((text, own))
 }
 
-/// Each declaration's refusal, by the position the schedule gave it: its own or the gate's, and a
-/// datatype's left to the arm that writes its block, which reaches the expansion's same message.
-fn refusals(
-    read: &Read,
-    ordered: &schedule::Order,
-    gated: &[Option<String>],
-) -> Vec<Option<String>> {
-    let mut refused = ordered.refused.clone();
-    for (position, index) in ordered.declarations.iter().enumerate() {
-        if matches!(read.declarations[*index], Decl::Data(_)) {
-            refused[position] = None;
-        } else if refused[position].is_none() {
-            refused[position] = gated[*index].clone();
-        }
-    }
-    refused
-}
-
-/// Every name the file spells, so an expansion writing one of them is refused rather than shadowing it.
-fn spelled(read: &Read) -> BTreeSet<Name> {
-    read.declarations
-        .iter()
-        .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
+/// Each declaration's refusal, by the position the schedule gave it: its own, or the gate's.
+fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<String>> {
+    (0..ordered.declarations.len())
+        .map(|position| {
+            ordered.refused[position]
+                .clone()
+                .or_else(|| gated[position].clone())
+        })
         .collect()
-}
-
-/// A datatype's Lean side: the `inductive` its `from:` clause names, then the expansion's block as the
-/// replay reads it — the definitions are macros and write no text, the lemmas are theorems like any
-/// other file's.
-fn data_text(
-    env: &mut Env,
-    sorts: &mut Sorts,
-    data: &ast::Data,
-    block: &[Decl],
-    read: &Read,
-    file: structure::File<'_>,
-    signatures: &mut Signatures,
-) -> Result<String, String> {
-    let mut text = String::new();
-    if let Some(source) = &data.from {
-        text.push_str(&header_marker(read, &data.name));
-        text.push_str(&inductive_text(data, source)?);
-        text.push('\n');
-    }
-    for declaration in block {
-        match declaration {
-            Decl::Def(def) => {
-                kernel::check::define(env, def, &Scope::default(), sorts, &mut Quiet)?
-            }
-            Decl::Lemma(lemma) => {
-                text.push_str(&structure::lemma_text(env, sorts, lemma, file, signatures)?)
-            }
-            _ => {
-                return Err(format!(
-                    "the expansion of {} writes a declaration that is neither a def nor a lemma",
-                    data.name
-                ));
-            }
-        }
-    }
-    Ok(text)
 }
 
 /// The Lean inductive a `from:` clause names: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
@@ -1193,6 +1150,7 @@ mod tests {
     use ast::{Atom, Formula, Given, Justification, Lemma, LemmaBody, Proof, Rule, Step, Term};
     use kernel::env::Recorded;
     use kernel::sort::{Scope, Sorts};
+    use std::collections::BTreeSet;
 
     fn sequence() -> Term {
         Term::Seq(Box::new(SortName::Int))
@@ -1710,11 +1668,10 @@ mod tests {
         assert!(reason.contains("`from: coq:Tree`"), "{reason}");
     }
 
-    /// The block a datatype writes: the expansion's thirteen definitions, which are macros and write
-    /// no text, and its six lemmas, whose statements translate while the proofs the generator does
-    /// not write are what refuses.
+    /// The statements of the six families translate, and a statement with no proof is what a
+    /// generator without one refuses at.
     #[test]
-    fn a_datatype_states_its_six_lemmas_and_refuses_the_first_proof() {
+    fn a_datatype_states_its_six_lemmas_and_refuses_a_proof_it_does_not_write() {
         let data = datatype("data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree\n");
         let mut env = Env::default();
         let mut sorts = Sorts::default();
@@ -1735,12 +1692,17 @@ mod tests {
             .collect();
         kernel::check::import(&mut env, &mut sorts, &imported)
             .expect("the counting definitions import");
-        let mut block = kernel::data::encoding(&data, &BTreeSet::new()).expect("the shape expands");
+        for declaration in
+            kernel::data::encoding(&data, &BTreeSet::new()).expect("the shape expands")
+        {
+            let Decl::Def(def) = &declaration else {
+                panic!("the encoding writes a definition")
+            };
+            kernel::check::define(&mut env, def, &Scope::default(), &mut sorts, &mut Quiet)
+                .expect("the encoding's definitions elaborate");
+        }
         let statements =
             kernel::data::statements(&data, &BTreeSet::new()).expect("the shape states");
-        for generated in &statements {
-            block.push(Decl::Lemma(generated.lemma.clone()));
-        }
         let lines = SourceLines::default();
         let named = BTreeMap::new();
         let citations = BTreeMap::new();
@@ -1755,17 +1717,6 @@ mod tests {
             named: &named,
             citations: &citations,
         };
-        let reason = data_text(
-            &mut env,
-            &mut sorts,
-            &data,
-            &block,
-            &read,
-            file,
-            &mut Signatures::default(),
-        )
-        .expect_err("the first generated lemma has no proof");
-        assert_eq!(reason, "the proof has no steps", "{reason}");
         for generated in &statements {
             let reason = structure::lemma_text(
                 &mut env,

@@ -13,14 +13,17 @@ pub enum Kind {
     Lemma,
     Symbol,
     Opaque,
-    /// A `data` declaration: checked by being expanded, never by being replayed.
+    /// A `data` declaration whose expansion was refused: the report names the declaration and the
+    /// mechanism, and nothing replays it. An accepted one is spliced into its block.
     Data,
 }
 
-/// A file's declarations, ordered: the replay's view of what to check, and the certificate's view of
-/// what to write first.
+/// A file's declarations as the replay sees them: a `data` declaration replaced by its expansion
+/// block in the declaration's place, so no rule and no replay ever meets one.
 pub struct Order {
-    pub declarations: Vec<usize>,
+    pub declarations: Vec<Decl>,
+    /// The datatype whose block begins at this position.
+    pub blocks: Vec<Option<Name>>,
     pub names: Vec<Name>,
     pub kinds: Vec<Kind>,
     pub uses: Vec<BTreeSet<usize>>,
@@ -28,71 +31,73 @@ pub struct Order {
     pub sequence: Vec<usize>,
 }
 
-/// Order a file's declarations by what each one names, and refuse the ones that sit on a cycle.
-/// `mod` and `use` are not replayed, so they are not here; everything else is.
+/// Order a file's declarations by what each one names, refusing the ones that sit on a cycle. A
+/// `data` declaration is spliced into its expansion block first.
 pub fn build(file: &[Decl]) -> Order {
-    let indices: Vec<usize> = file
+    let mut spelled: BTreeSet<Name> = file
         .iter()
-        .enumerate()
-        .filter(|(_, declaration)| {
-            matches!(
-                declaration,
-                Decl::Def(_)
-                    | Decl::Lemma(_)
-                    | Decl::Symbol(_)
-                    | Decl::Predicate(_)
-                    | Decl::Opaque(_)
-                    | Decl::Data(_)
-            )
-        })
-        .map(|(index, _)| index)
+        .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
         .collect();
-    let names: Vec<Name> = indices
-        .iter()
-        .map(|index| declaration_name(&file[*index]))
-        .collect();
-    let mut known: BTreeMap<Name, usize> = names
-        .iter()
-        .enumerate()
-        .map(|(position, name)| (name.clone(), position))
-        .collect();
-    let mut refused = vec![None; indices.len()];
-    let mut spelled: BTreeSet<Name> = names.iter().cloned().collect();
-    for (position, index) in indices.iter().enumerate() {
-        let Decl::Data(data) = &file[*index] else {
+    let mut declarations: Vec<Decl> = Vec::new();
+    let mut blocks: Vec<Option<Name>> = Vec::new();
+    let mut refused: Vec<Option<String>> = Vec::new();
+    let mut withheld: Vec<(Name, usize)> = Vec::new();
+    for declaration in file {
+        if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
+            continue;
+        }
+        let Decl::Data(data) = declaration else {
+            declarations.push(declaration.clone());
+            blocks.push(None);
+            refused.push(None);
             continue;
         };
-        let generated = match crate::data::names(data) {
-            Ok(generated) => generated,
-            Err(reason) => {
-                refused[position] = Some(reason);
-                continue;
-            }
-        };
+        let name = data.name.clone();
         // A use of a generated name depends on this declaration, so a refusal refuses its uses.
-        let emitted = crate::data::expand(data, &spelled);
-        refused[position] = emitted.as_ref().err().cloned();
-        for name in generated {
-            known.entry(name.clone()).or_insert(position);
-            if emitted.is_ok() {
-                spelled.insert(name);
+        match crate::data::expand(data, &spelled) {
+            Ok(block) => {
+                if let Ok(generated) = crate::data::names(data) {
+                    spelled.extend(generated);
+                }
+                for (position, expanded) in block.into_iter().enumerate() {
+                    declarations.push(expanded);
+                    blocks.push((position == 0).then(|| name.clone()));
+                    refused.push(None);
+                }
+            }
+            Err(reason) => {
+                let position = declarations.len();
+                if let Ok(generated) = crate::data::names(data) {
+                    withheld.extend(generated.into_iter().map(|name| (name, position)));
+                }
+                declarations.push(declaration.clone());
+                blocks.push(Some(name));
+                refused.push(Some(reason));
             }
         }
     }
-    let uses: Vec<BTreeSet<usize>> = indices
+    let names: Vec<Name> = declarations.iter().map(declaration_name).collect();
+    let mut known: BTreeMap<Name, usize> = BTreeMap::new();
+    for (position, name) in names.iter().enumerate() {
+        known.entry(name.clone()).or_insert(position);
+    }
+    for (name, position) in withheld {
+        known.entry(name).or_insert(position);
+    }
+    let uses: Vec<BTreeSet<usize>> = declarations
         .iter()
-        .map(|index| {
+        .map(|declaration| {
             let mut named = BTreeSet::new();
-            collect_names(&file[*index], &mut named);
+            collect_names(declaration, &mut named);
             named
                 .iter()
                 .filter_map(|name| known.get(name).copied())
                 .collect()
         })
         .collect();
-    let kinds: Vec<Kind> = indices
+    let kinds: Vec<Kind> = declarations
         .iter()
-        .map(|index| match &file[*index] {
+        .map(|declaration| match declaration {
             Decl::Def(_) => Kind::Def,
             Decl::Lemma(_) => Kind::Lemma,
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
@@ -103,7 +108,8 @@ pub fn build(file: &[Decl]) -> Order {
         .collect();
     let sequence = schedule(&uses, &names, &kinds, &mut refused);
     Order {
-        declarations: indices,
+        declarations,
+        blocks,
         names,
         kinds,
         uses,

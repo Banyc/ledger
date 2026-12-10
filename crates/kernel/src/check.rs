@@ -61,22 +61,23 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
         nils: Nils::default(),
         resolved: BTreeMap::new(),
     };
-    let gated = match checker.import(imported) {
-        Ok(()) => gate(declarations, &mut checker.env),
-        Err(reason) => vec![Some(reason); declarations.len()],
-    };
     let ordered = schedule::build(declarations);
+    let gated = match checker.import(imported) {
+        Ok(()) => gate(&ordered.declarations, &mut checker.env),
+        Err(reason) => vec![Some(reason); ordered.declarations.len()],
+    };
     let Order {
-        declarations: indices,
+        declarations: checked,
         names,
         kinds,
         uses,
         mut refused,
         sequence,
+        ..
     } = ordered;
-    for (position, index) in indices.iter().enumerate() {
+    for (position, gateway) in gated.iter().enumerate() {
         if refused[position].is_none() {
-            refused[position] = gated[*index].clone();
+            refused[position] = gateway.clone();
         }
     }
     let mut results: Vec<Option<Result<(), Refusal>>> = refused
@@ -126,13 +127,11 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
             unit: names[index].clone(),
             path: Vec::new(),
         };
-        results[index] = Some(checker.declaration(index, &declarations[indices[index]], &site));
+        results[index] = Some(checker.declaration(index, &checked[index], &site));
     }
 
-    indices
-        .iter()
-        .enumerate()
-        .map(|(position, _index)| Report {
+    (0..checked.len())
+        .map(|position| Report {
             name: names[position].clone(),
             kind: kinds[position],
             result: results[position].clone().unwrap_or(Ok(())),
