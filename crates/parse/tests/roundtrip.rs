@@ -123,8 +123,8 @@ symbol swap : Group -> Group -> Group
 }
 
 /// A `data` declaration prints the line it was written as: its parameters, every constructor's
-/// fields in order, and the `from:` clause. A field prints as the datatype applied to its parameters
-/// when it recurs and as the parameter's own name when it is that parameter's payload.
+/// fields in order, and the `from:` clause. A recursion prints as the datatype applied to its
+/// parameters, or as the bare name when it takes none; a payload as the parameter's own name.
 #[test]
 fn a_data_declaration_prints_the_line_it_was_written_as() {
     let source = "\
@@ -133,6 +133,8 @@ data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 data Colour = red | green | blue from: lean:New.Colour
 
 data Pair(A) = both(A, A, Pair(A))
+
+data Nat = zero | succ(Nat)
 ";
     round(source).expect("the data declarations round trip");
     let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
@@ -140,6 +142,7 @@ data Pair(A) = both(A, A, Pair(A))
         "data Tree(A) = leaf | node(Tree(A), A, Tree(A))",
         "data Colour = red | green | blue from: lean:New.Colour",
         "data Pair(A) = both(A, A, Pair(A))",
+        "data Nat = zero | succ(Nat)",
     ] {
         assert!(printed.contains(line), "{line} is missing from {printed}");
     }
