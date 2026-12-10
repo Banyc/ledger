@@ -722,3 +722,56 @@ three fields `[address, tag, payload]`, `Level`, `Unshift(t, k)`, `Im(t, k)`, `B
 `List_induction` is `Induction` at the rank. That script is the fifty-odd declarations `Card`,
 `Shift`, `Unshift`, `Ok` and `List_cases` need — smaller than the adaptation above, and it is the
 one that would let the generator emit a unary shape without a second copy of the block machinery.
+
+## Measured: the successor address
+
+The pin above costs the dyadic arithmetic more than the levels. A record is `[address, tag, payload]`,
+the root record sits at address 0, `Domain(t)` holds the addresses strictly above it,
+`Kids(t, q) = {p in Domain(t): p = q + 1}`, `Ok`'s closure conjunct reads `q = p + 1`, and the arity
+row counts one kid for the fielded tag. Address 3 has no integer parent, so the stray chain that
+refutes `X_cases` under `{2q, 2q + 1}` has no member and the pin needs no second slot.
+
+A linear address is what makes both re-rootings a `Card_image`:
+
+- The child of a cons is `Unshift(t)`, the labels above the root one address down, whose address set
+  is `{p - 1: p in Domain(t)}` — the whole domain's image under one constant, so `Card_image` at
+  `c = -1` counts it. The cons's address set is `{1} | (Domain(l) + 1)`, counted at `1 + m`.
+- A cons's kid set at `q + 1` is its child's kid set at `q` moved by `+1`:
+  `Kids(List_cons(l, x), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1}`, so `Card_image` at
+  `c = 1` counts it.
+- The level is the address, so there is no level field: `Level`, `Unshift(t, k)` for positive `k`,
+  `Im(t, k)`, `Block_level` and the `Pow` tiling have no unary statement, and the range conjunct
+  alone gives `0 < p` at a shifted address.
+
+`tests/data/list.ledger` is that encoding written by hand: 80 declarations, `check`ed with 0 refused
+and pinned by `crates/cli/tests/list.rs`. Proved there, in the order the expansion reads them:
+
+| proved | statement |
+| --- | --- |
+| the definitions | `Label`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`, `Arity_of`, the eight `Ok_*` conjuncts, `Ok`, `List`, `List_nil`, `List_cons`, `List_rank` |
+| readback | a label of a nil, a label of a shifted tree at `q + 1`, a label of an unshifted tree at `q`, the arity rows, `Shift_range` |
+| the nil | all eight `Ok` conjuncts, `List_nil in List`, `List_nil_rank` |
+| the cons's address set | `Domain_cons` (`{1} | (Domain(l) + 1)`), `Domain_cons_in`, `Domain_cons_one`, `Domain_cons_shift`, `Domain_cons_card` (`Card(Domain(cons), 1 + m)`) |
+| the cons's kid sets | `Kids_cons_root`, `Kids_cons_step`, `Kids_cons_card_one`, `Kids_cons_card_step` |
+| the cons's `Ok` | `Ok_root_cons`, `Ok_range_cons`, `Ok_closure_cons`, `Ok_unique_cons`, `Ok_payload_cons`, `Ok_arity_cons`, `Ok_finite_cons`, `Ok_length_cons`, `Ok_cons`, `List_cons_mem` |
+| the counts | `Card_single`, `Card_one`, `Card_empty_e`, `Card_nonneg`, `Card_image_shift`, `Rank_append` |
+
+So both constructors are code sets and both constructors' parameter laws — the membership, the
+address set, the kid set, the count and the payer's coherence — are proved. What the file does not
+carry yet, with the statement each needs:
+
+- `List_rank_c`: `List_rank(List_cons(l, x), 1 + m)` from `Ok(l)` and `List_rank(l, m)`, which
+  `Domain_cons_card` already states at the count.
+- `List_cases`: `t in List => t = List_nil || some l in List: some x in Z: t = List_cons(l, x)`. Its
+  cons branch needs `Ok(Unshift(t))` — eight conjuncts, each the shift image of one of `t`'s — and
+  the union identity `t = {[0, 1, x]} | Shift(Unshift(t))`; its nil branch reads a tag-zero arity row
+  as `Domain(t) = {}` by an `Induction` on the address.
+- `List_inj`: `List_cons(l, x) = List_cons(l', x')` gives `l = l' && x = x'` under four `Ok`
+  premises, by reading the payload off the root record and the children off `Unshift`'s labels.
+- `List_disjoint`: `!(List_nil = List_cons(l, x))`, which is one address and one tag.
+- `List_induction`: `Induction` at `Q(n) = all t in List: all m in Z: List_rank(t, m) => m < n + 1
+  => P(t)`, whose step is `List_cases` and `List_rank_c`.
+
+The generator's second shape therefore starts from a proved base: the encoding, the constructor
+statements and the counts are the hand file above, and the three laws it has not reached are the ones
+this table names.
