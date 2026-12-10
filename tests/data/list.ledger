@@ -1531,3 +1531,130 @@ lemma Card_one:
   proof:
     1. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
     2. Card(Seq Int, {p in Z: p = 1}, 1) by hypothesis(1)
+
+# `Ok` is a chain of eight conjuncts; a law below reads one branch of the chain, so each branch is
+# named once rather than re-derived at every caller.
+lemma Ok_parts(t):
+  given 1: Ok(t)
+  prove: Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t) && Ok_length(t)
+  proof:
+    2. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t) && Ok_length(t) by hypothesis(1)
+
+lemma Ok_root_of(t):
+  given 1: Ok(t)
+  prove: Ok_root(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_payload(t) by and_elim_l(4)
+    6. (Ok_root(t) && Ok_range(t) && Ok_closure(t)) && Ok_unique(t) by and_elim_l(5)
+    7. (Ok_root(t) && Ok_range(t)) && Ok_closure(t) by and_elim_l(6)
+    8. Ok_root(t) && Ok_range(t) by and_elim_l(7)
+    9. Ok_root(t) by and_elim_l(8)
+
+lemma Ok_range_of(t):
+  given 1: Ok(t)
+  prove: Ok_range(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_payload(t) by and_elim_l(4)
+    6. (Ok_root(t) && Ok_range(t) && Ok_closure(t)) && Ok_unique(t) by and_elim_l(5)
+    7. (Ok_root(t) && Ok_range(t)) && Ok_closure(t) by and_elim_l(6)
+    8. Ok_root(t) && Ok_range(t) by and_elim_l(7)
+    9. Ok_range(t) by and_elim_r(8)
+
+lemma Ok_closure_of(t):
+  given 1: Ok(t)
+  prove: Ok_closure(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_payload(t) by and_elim_l(4)
+    6. (Ok_root(t) && Ok_range(t) && Ok_closure(t)) && Ok_unique(t) by and_elim_l(5)
+    7. Ok_root(t) && Ok_range(t) && Ok_closure(t) by and_elim_l(6)
+    8. Ok_closure(t) by and_elim_r(7)
+
+lemma Ok_unique_of(t):
+  given 1: Ok(t)
+  prove: Ok_unique(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t)) && Ok_arity(t) by and_elim_l(3)
+    5. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t)) && Ok_payload(t) by and_elim_l(4)
+    6. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) by and_elim_l(5)
+    7. Ok_unique(t) by and_elim_r(6)
+
+lemma Ok_payload_of(t):
+  given 1: Ok(t)
+  prove: Ok_payload(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t)) && Ok_arity(t) by and_elim_l(3)
+    5. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) && Ok_payload(t) by and_elim_l(4)
+    6. Ok_payload(t) by and_elim_r(5)
+
+lemma Ok_arity_of(t):
+  given 1: Ok(t)
+  prove: Ok_arity(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t)) && Ok_finite(t) by and_elim_l(2)
+    4. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) by and_elim_l(3)
+    5. Ok_arity(t) by and_elim_r(4)
+
+lemma Ok_finite_of(t):
+  given 1: Ok(t)
+  prove: Ok_finite(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t) by and_elim_l(2)
+    4. Ok_finite(t) by and_elim_r(3)
+
+lemma Ok_length_of(t):
+  given 1: Ok(t)
+  prove: Ok_length(t)
+  proof:
+    2. (Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&
+         Ok_payload(t) && Ok_arity(t) && Ok_finite(t)) && Ok_length(t) by Ok_parts(t = t, 1)
+    3. Ok_length(t) by and_elim_r(2)
+
+# The rank of a cons is one past its child's: the address count is `Domain_cons_card`'s, and
+# `List_rank` is `Card` at the enumeration's own sort.
+lemma List_rank_c(l, x, m : Int):
+  given 1: Ok(l)
+  given 2: List_rank(l, m)
+  prove: List_rank(List_cons(l, x), 1 + m)
+  proof:
+    3. Ok_root(l) by Ok_root_of(t = l, 1)
+    4. Ok_range(l) by Ok_range_of(t = l, 1)
+    5. Card(Seq Int, Domain(l), m) by hypothesis(2)
+    6. Card(Seq Int, Domain(List_cons(l, x)), 1 + m) by Domain_cons_card(l = l, a = x, m = m, 3, 4, 5)
+    7. List_rank(List_cons(l, x), 1 + m) by hypothesis(6)
