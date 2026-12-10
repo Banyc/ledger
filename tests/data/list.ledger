@@ -2850,3 +2850,152 @@ lemma List_cases(t):
           end
         end
       end
+
+# --- the two uniqueness laws: the child and the payload are the constructor's, and the nil is
+# apart from every cons ---
+
+lemma Succ_pos(a : Int):
+  given 1: 0 < a || a = 0
+  prove: 0 < a + 1
+  proof:
+    2. 0 < a + 1 by arith(1)
+
+lemma Pred_succ(a : Int):
+  prove: (a + 1) - 1 = a
+  proof:
+    1. (a + 1) - 1 = a by ring
+
+# The cons's child is read back off its set: the labels above the root, one address down, are the
+# child's own labels.
+lemma Cons_unshift(l, x):
+  given 1: Ok(l)
+  prove: Unshift(List_cons(l, x)) = l
+  proof:
+    2. all u in Unshift(List_cons(l, x)): u in l by all_intro
+      3. u in Unshift(List_cons(l, x)) by intro
+      4. u in Seq Int && (length(u) = 3 && (some ar in Z: some tg in Z: some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py)) by comprehend_out(3)
+      5. u in Seq Int by and_elim_l(4)
+      6. length(u) = 3 && (some ar in Z: some tg in Z: some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py) by and_elim_r(4)
+      7. length(u) = 3 by and_elim_l(6)
+      8. some ar in Z: some tg in Z: some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(6)
+      9. u in l by some_elim(8)
+        10. ar in Z && (some tg in Z: some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(8)
+        11. ar in Z by and_elim_l(10)
+        12. some tg in Z: some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(10)
+        13. u in l by some_elim(12)
+          14. tg in Z && (some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(12)
+          15. tg in Z by and_elim_l(14)
+          16. some py in Z: 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(14)
+          17. u in l by some_elim(16)
+            18. py in Z && (0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py) by witness(16)
+            19. py in Z by and_elim_l(18)
+            20. 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg && nth(u, 2) = py by and_elim_r(18)
+            21. 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 && nth(u, 1) = tg by and_elim_l(20)
+            22. nth(u, 2) = py by and_elim_r(20)
+            23. 0 < ar && Label(List_cons(l, x), ar, tg, py) && nth(u, 0) = ar - 1 by and_elim_l(21)
+            24. nth(u, 1) = tg by and_elim_r(21)
+            25. 0 < ar && Label(List_cons(l, x), ar, tg, py) by and_elim_l(23)
+            26. nth(u, 0) = ar - 1 by and_elim_r(23)
+            27. 0 < ar by and_elim_l(25)
+            28. Label(List_cons(l, x), ar, tg, py) by and_elim_r(25)
+            29. (ar = 0 && tg = 1 && py = x) || Label(Shift(l), ar, tg, py) by Cons_label_out(l = l, x = x, p = ar, g = tg, y = py, 28)
+            30. u in l by or_elim(29)
+              31. ar = 0 && tg = 1 && py = x by suppose(29)
+              32. ar = 0 && tg = 1 by and_elim_l(31)
+              33. ar = 0 by and_elim_l(32)
+              34. false by arith(27, 33)
+              35. u in l by ex_falso(34)
+              end
+              36. Label(Shift(l), ar, tg, py) by suppose(29)
+              37. ar = (ar - 1) + 1 by Succ_pred(a = ar)
+              38. Label(l, ar - 1, tg, py) by Shift_label_read(t = l, p = ar, g = tg, y = py, q = ar - 1, 36, 37)
+              39. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 7)
+              40. u = [ar - 1, nth(u, 1), nth(u, 2)] by eq_subst(26, 39)
+              41. u = [ar - 1, tg, nth(u, 2)] by eq_subst(24, 40)
+              42. u = [ar - 1, tg, py] by eq_subst(22, 41)
+              43. [ar - 1, tg, py] in l by hypothesis(38)
+              44. [ar - 1, tg, py] = u by Eq_symm(A = Seq Int, a = u, b = [ar - 1, tg, py], 5, 42)
+              45. u in l by eq_subst(44, 43)
+              end
+            end
+          end
+        end
+      end
+    46. all u in l: u in Unshift(List_cons(l, x)) by all_intro
+      47. u in l by intro
+      48. length(u) = 3 by Ok_length_at(t = l, u = u, 1, 47)
+      49. u = [nth(u, 0), nth(u, 1), nth(u, 2)] by Spine_read3(xs = u, 48)
+      50. [nth(u, 0), nth(u, 1), nth(u, 2)] in l by eq_subst(49, 47)
+      51. Label(l, nth(u, 0), nth(u, 1), nth(u, 2)) by hypothesis(50)
+      52. Label(List_cons(l, x), nth(u, 0) + 1, nth(u, 1), nth(u, 2)) by Cons_label_in(l = l, x = x, q = nth(u, 0), g = nth(u, 1), y = nth(u, 2), 51)
+      53. Ok_range(l) by Ok_range_of(t = l, 1)
+      54. all q in Z: all g2 in Z: all y2 in Z: Label(l, q, g2, y2) => 0 < q || q = 0 by hypothesis(53)
+      55. nth(u, 0) in Z by z_in
+      56. all g2 in Z: all y2 in Z: Label(l, nth(u, 0), g2, y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(54, 55) [nth(u, 0)]
+      57. nth(u, 1) in Z by z_in
+      58. all y2 in Z: Label(l, nth(u, 0), nth(u, 1), y2) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(56, 57) [nth(u, 1)]
+      59. nth(u, 2) in Z by z_in
+      60. Label(l, nth(u, 0), nth(u, 1), nth(u, 2)) => 0 < nth(u, 0) || nth(u, 0) = 0 by all_elim(58, 59) [nth(u, 2)]
+      61. 0 < nth(u, 0) || nth(u, 0) = 0 by modus_ponens(51, 60)
+      62. 0 < nth(u, 0) + 1 by Succ_pos(a = nth(u, 0), 61)
+      63. Label(Unshift(List_cons(l, x)), (nth(u, 0) + 1) - 1, nth(u, 1), nth(u, 2)) by Unshift_label_in(t = List_cons(l, x), ln = nth(u, 0) + 1, tg2 = nth(u, 1), py2 = nth(u, 2), 62, 52)
+      64. (nth(u, 0) + 1) - 1 = nth(u, 0) by Pred_succ(a = nth(u, 0))
+      65. Label(Unshift(List_cons(l, x)), nth(u, 0), nth(u, 1), nth(u, 2)) by eq_subst(64, 63)
+      66. [nth(u, 0), nth(u, 1), nth(u, 2)] in Unshift(List_cons(l, x)) by hypothesis(65)
+      67. u in Unshift(List_cons(l, x)) by eq_subst(49, 66)
+      end
+    68. Unshift(List_cons(l, x)) = l by set_ext(2, 46)
+
+
+# Two cons sets are one only field-wise: the payload is the root record's and the child is
+# `Unshift`'s, which `Cons_unshift` reads back to the child itself.
+lemma List_inj(l, x, l2, x2):
+  given 1: Ok(l)
+  given 2: Ok(l2)
+  given 3: List_cons(l, x) = List_cons(l2, x2)
+  prove: l = l2 && x = x2
+  proof:
+    4. [0, 1, x] in List_cons(l, x) by Cons_root(l = l, x = x)
+    5. [0, 1, x] in List_cons(l2, x2) by eq_subst(3, 4)
+    6. Label(List_cons(l2, x2), 0, 1, x) by hypothesis(5)
+    7. (0 = 0 && 1 = 1 && x = x2) || Label(Shift(l2), 0, 1, x) by Cons_label_out(l = l2, x = x2, p = 0, g = 1, y = x, 6)
+    8. x = x2 by or_elim(7)
+      9. 0 = 0 && 1 = 1 && x = x2 by suppose(7)
+      10. x = x2 by and_elim_r(9)
+      end
+      11. Label(Shift(l2), 0, 1, x) by suppose(7)
+      12. 0 = (0 - 1) + 1 by ring
+      13. Label(l2, 0 - 1, 1, x) by Shift_label_read(t = l2, p = 0, g = 1, y = x, q = 0 - 1, 11, 12)
+      14. Ok_range(l2) by Ok_range_of(t = l2, 2)
+      15. all q in Z: all g2 in Z: all y2 in Z: Label(l2, q, g2, y2) => 0 < q || q = 0 by hypothesis(14)
+      16. 0 - 1 in Z by z_in
+      17. all g2 in Z: all y2 in Z: Label(l2, 0 - 1, g2, y2) => 0 < (0 - 1) || 0 - 1 = 0 by all_elim(15, 16) [0 - 1]
+      18. 1 in Z by z_in
+      19. all y2 in Z: Label(l2, 0 - 1, 1, y2) => 0 < (0 - 1) || 0 - 1 = 0 by all_elim(17, 18) [1]
+      20. x in Z by z_in
+      21. Label(l2, 0 - 1, 1, x) => 0 < (0 - 1) || 0 - 1 = 0 by all_elim(19, 20) [x]
+      22. 0 < (0 - 1) || 0 - 1 = 0 by modus_ponens(13, 21)
+      23. false by arith(22)
+      24. x = x2 by ex_falso(23)
+      end
+    25. Unshift(List_cons(l, x)) = Unshift(List_cons(l, x)) by eq_refl
+    26. Unshift(List_cons(l, x)) = Unshift(List_cons(l2, x2)) by eq_subst(3, 25)
+    27. Unshift(List_cons(l, x)) = l by Cons_unshift(l = l, x = x, 1)
+    28. Unshift(List_cons(l2, x2)) = l2 by Cons_unshift(l = l2, x = x2, 2)
+    29. l = Unshift(List_cons(l2, x2)) by eq_subst(27, 26)
+    30. l = l2 by eq_subst(28, 29)
+    31. l = l2 && x = x2 by and_intro(30, 8)
+
+# The nil is apart from every cons: the cons's root record is no nil record.
+lemma List_disjoint(l, x):
+  prove: !(List_nil = List_cons(l, x))
+  proof:
+    1. !(List_nil = List_cons(l, x)) by not_intro
+      2. List_nil = List_cons(l, x) by suppose
+      3. [0, 1, x] in List_cons(l, x) by Cons_root(l = l, x = x)
+      4. [0, 1, x] in List_nil by eq_subst(2, 3)
+      5. 0 = 0 && 1 = 0 && x = 0 by Nil_read(q = 0, g = 1, y = x, 4)
+      6. 0 = 0 && 1 = 0 by and_elim_l(5)
+      7. 1 = 0 by and_elim_r(6)
+      8. false by arith(7)
+      end
