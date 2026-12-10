@@ -755,10 +755,11 @@ fn the_generated_bin_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
-/// A use site is ordered around the block it names whether it is written below the declaration or
-/// above it: the splice is what the order reads, so a forward use is the ordinary forward use.
+/// A generated name is introduced where its `data` declaration stands, so a line above the
+/// declaration that names one is refused, naming the name and the declaration. A use below the
+/// declaration is the ordinary forward use: the block is spliced before the order reads it.
 #[test]
-fn a_use_of_a_generated_name_may_come_before_the_declaration() {
+fn a_use_of_a_generated_name_above_the_declaration_is_refused() {
     let scratch = Scratch::new("data-forward");
     let file = scratch.join("tree.ledger");
     let text = std::fs::read_to_string(generated()).expect("the acceptance file is in the tree");
@@ -770,6 +771,27 @@ fn a_use_of_a_generated_name_may_come_before_the_declaration() {
         ),
     )
     .expect("the file is written");
+    let main = installed_file(&scratch, &file.display().to_string(), "tree");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "FAIL def   Uses: Tree_leaf comes before its declaration: `data Tree(A) = leaf | \
+             node(Tree(A), A, Tree(A))` introduces it below this line"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("276 checked, 1 refused"), "{text}");
+}
+
+/// The same line below the declaration is a forward use of a declaration already written, and the
+/// expansion's block sits where the declaration stood, so it checks.
+#[test]
+fn a_use_of_a_generated_name_below_the_declaration_checks() {
+    let scratch = Scratch::new("data-forward-below");
+    let file = scratch.join("tree.ledger");
+    let text = std::fs::read_to_string(generated()).expect("the acceptance file is in the tree");
+    std::fs::write(&file, format!("{text}\ndef Uses = Tree_leaf\n")).expect("the file is written");
     let main = installed_file(&scratch, &file.display().to_string(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");

@@ -1,6 +1,6 @@
-//! The order a file's declarations take: a use site may come before what it uses, and only a
-//! declaration that reaches itself is refused for the order. One authority, because Lean has no
-//! forward reference, so a certificate writes the file in the order the replay checks it.
+//! The order a file's declarations take: a use site may come before what it uses, a source line may
+//! not name a generated name above the declaration that writes it, and only a declaration that
+//! reaches itself is refused. One authority, because Lean has no forward reference either.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,12 +53,27 @@ pub fn build(file: &[Decl]) -> Order {
             continue;
         };
         let name = data.name.clone();
-        // A use of a generated name depends on this declaration, so a refusal refuses its uses.
+        // A refusal refuses its uses, and a source line above the declaration may not name its block.
         match crate::data::expand(data, &spelled) {
             Ok(block) => {
-                if let Ok(generated) = crate::data::names(data) {
-                    spelled.extend(generated);
+                let generated: BTreeSet<Name> = block
+                    .iter()
+                    .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
+                    .collect();
+                for (earlier, held) in declarations.iter().enumerate() {
+                    if refused[earlier].is_some() {
+                        continue;
+                    }
+                    let mut named = BTreeSet::new();
+                    collect_names(held, &mut named);
+                    if let Some(introduced) = named.iter().find(|name| generated.contains(*name)) {
+                        refused[earlier] = Some(format!(
+                            "{introduced} comes before its declaration: `{data}` introduces it \
+                             below this line"
+                        ));
+                    }
                 }
+                spelled.extend(generated);
                 for (position, expanded) in block.into_iter().enumerate() {
                     declarations.push(expanded);
                     blocks.push((position == 0).then(|| name.clone()));

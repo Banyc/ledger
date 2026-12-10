@@ -317,6 +317,11 @@ fn each_refusal_names_its_reason() {
             "data_generated_name",
             "the expansion writes Ok, which the file already spells",
         ),
+        (
+            "data_forward_use",
+            "Tree_leaf comes before its declaration: `data Tree(A) = leaf | node(Tree(A), A, \
+               Tree(A))` introduces it below this line",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

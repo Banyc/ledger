@@ -1,0 +1,7 @@
+# A datatype's code set, constructors, internals and lemmas are introduced where the `data` line
+# stands, and a source line is read as the file is written, so a line above the declaration that names
+# one is refused. A use below it is the ordinary forward use, which `crates/cli/tests/data.rs` pins.
+
+def Uses = Tree_leaf
+
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))

@@ -170,8 +170,8 @@ beside D4; D6 needs D3 and D5; D7 is last.
 - D1: `tests/data/tree.ledger` checks and certifies by hand — the code set, `Tree_leaf`, `Tree_node`
   and every generated shape for `Tree(Z)`, with no `axiom` and no rule beyond the sixty.
 - D2: the declaration parses, prints identically and round-trips; a file that spells `Ok` is
-  refused. (The second half of this line, that a use of `Tree` before its declaration is refused, is
-  measured false: `Measured: the splice and the proofs`.)
+  refused, and so is a source line above the declaration that names a generated name
+  (`Measured: the forward use`).
 - D3: the same file with the declaration and no hand-written definitions checks, and each generated
   lemma states what D1's hand-written lemma states — the expansion and the hand proof differ only in
   how they are written.
@@ -586,9 +586,10 @@ expansion of `Tree` is 276 declarations: 13 + 257 + 6.
 
 Two acceptance lines are now measurements of the built thing:
 
-- D2's "a use of `Tree` before its declaration is refused" is false: the order is dependency-based
-  and the splice makes the block the declaration a use site names, so `def Uses = Tree_leaf` above
-  `data Tree(A) = …` checks, at 277 declarations. Only a refused expansion refuses its uses.
+- D2's "a use of `Tree` before its declaration is refused" was false when the splice landed: the
+  order is dependency-based and the splice makes the block the declaration a use site names, so
+  `def Uses = Tree_leaf` above `data Tree(A) = …` checked, at 277 declarations. `Measured: the
+  forward use` makes the line true; only a use below the declaration is a use site now.
 - D4's non-decrease refusal has no instance: `data Chain(A) = stop | step(Chain(A))` is refused by
   the shape's guard, and the two-field shape is structurally decreasing by construction, so the
   induction lemma has nothing to fail on. Positivity is the same: a field is the datatype itself or
@@ -802,3 +803,26 @@ The four deviations the expansion's statements take from the sketch:
 and `the_generated_unary_lemmas_state_what_the_hand_written_ones_state` compares byte for byte, with
 the two constructor names the declaration gives; `the_generated_unary_encoding_is_the_hand_written_one`
 does the same for the twenty definitions.
+
+## Measured: the forward use
+
+`docs/shape.md` §3 stated order was free and §2.2 read the splice as the whole of the reading, so a
+source line above the declaration that named a generated name checked. The order sorts the block; a
+source line is read as the file is written, and the two are not the same question. `schedule::build`
+reads each `data` declaration's block for the names it writes, and a declaration already spliced above
+it that names one is refused in place:
+
+```
+tests/refusals/data_forward_use.ledger: FAIL def   Uses: Tree_leaf comes before its declaration: `data
+Tree(A) = leaf | node(Tree(A), A, Tree(A))` introduces it below this line
+```
+
+- The message names the generated name and the declaration that introduces it, which is the
+  declaration's own surface line.
+- The names are the block's, so `Tree`, `Tree_leaf`, `Tree_rank_c` and the 276's internals are one
+  set: no list of generated names is written a second time, and `data::names` is not called here.
+- A use below the declaration still checks: `a_use_of_a_generated_name_below_the_declaration_checks`
+  appends `def Uses = Tree_leaf` to the acceptance file and reads 277 checked, 0 refused, and the
+  above-declaration copy reads 276 checked, 1 refused with `FAIL def   Uses`.
+- The general order is unchanged: `tests/refusals/{forward_ref,self_ref,sibling}.ledger` and the rest
+  of §3's order tests read what they read.

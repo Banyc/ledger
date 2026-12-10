@@ -548,8 +548,10 @@ it definition for definition. The unary shape works the same way one record narr
 `tests/data/list.ledger` is its 138 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion reproduces that block too. A refused expansion keeps the declaration in the block with its reason,
 so a report reads `FAIL data   X: …` and a use of one of its generated names reads
-`depends on X, which was refused`; a use of the datatype above its declaration is legal, because the
-order is dependency-based and the block sits where the declaration was.
+`depends on X, which was refused`. A line above the declaration that names a generated name is
+refused — `Uses: Tree_leaf comes before its declaration: `data Tree(A) = …` introduces it below this
+line` — because the block is what the order sorts and a source line is read as the file is written;
+a line below the declaration is the ordinary forward use and checks (`Measured: the forward use`).
 
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
 a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
@@ -892,11 +894,13 @@ the propositional rules statable: `Modus_tollens(P/0, Q/0)` is the form
 `P => Q, !Q ⊢ !P`, cited as `Modus_tollens(P = E(0), Q = S(0))`.
 
 Order is free: a use site may come before the declaration it uses, so a file reads from the claim a
-reader wants first and the machinery sits below it. The checker establishes declarations in
-dependency order, which a file never shows: it refuses a declaration that reaches itself
-(`P refers to itself through another declaration`), and every declaration that depends on a refused
-one (`C depends on a declaration that refers to itself`). Recursion is therefore refused rather than
-analysed, and a citation cannot launder a proof that was never accepted.
+reader wants first and the machinery sits below it. The one name that is not free is a generated one:
+a datatype's block is written where the declaration stands, so a line above the declaration that
+names the code set, a constructor, an internal or a lemma is refused (§2.2). The checker establishes
+declarations in dependency order, which a file never shows: it refuses a declaration that reaches
+itself (`P refers to itself through another declaration`), and every declaration that depends on a
+refused one (`C depends on a declaration that refers to itself`). Recursion is therefore refused
+rather than analysed, and a citation cannot launder a proof that was never accepted.
 
 Every construct here is the general case of one already in the language: `of_fn` writes an entry
 per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. `filter`
