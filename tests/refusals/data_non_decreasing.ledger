@@ -1,0 +1,14 @@
+# A recursion that does not decrease is refused, and the refusal names the rank lemma the generated
+# induction would run on: `step` writes `D(B)`, the declaration's recursion is `D(A)`, and the code
+# set is written over the declaration's own parameter, so a child at another argument has no rank
+# below its parent's. `Z` cannot be written here — it is the integers' set constant, not a name.
+#
+# The refusal is the expansion's and not the proof's: a code set writes no parameter
+# (`docs/plan/datatype.md`, `Measured: the library`), so `D(B)` and `D(A)` are one set and the six
+# lemmas would state the same thing. The decrease is therefore the shape layer's question, and it
+# refuses the field rather than reading it as the decreasing one.
+#
+# The field is payload-free too, which its own message would refuse; the decrease is asked first,
+# because it is a property of the declaration and not of the record's width.
+
+data D(A) = base | step(D(B))

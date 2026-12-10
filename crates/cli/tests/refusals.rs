@@ -322,6 +322,13 @@ fn each_refusal_names_its_reason() {
             "Tree_leaf comes before its declaration: `data Tree(A) = leaf | node(Tree(A), A, \
                Tree(A))` introduces it below this line",
         ),
+        (
+            "data_non_decreasing",
+            "step's field writes D(B) and the declaration's recursion is D(A): the code set takes no \
+             parameter, so the expansion can only read the first as the second, and D_rank_c's step \
+             would count a child the field does not name — the recursion does not decrease and \
+             D_induction has no measure to run on",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
@@ -345,6 +352,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_payload_free", "Chain"),
         ("data_three_recursive_fields", "Tern"),
         ("data_generated_name", "Tree"),
+        ("data_non_decreasing", "D"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");

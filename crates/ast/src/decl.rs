@@ -51,11 +51,12 @@ pub struct Constructor {
     pub fields: Vec<Field>,
 }
 
-/// One field of a constructor: an argument of the datatype itself, or the payload the parameter at
-/// this index carries. Nothing else: a second payload sort is the one shape a code set refuses.
+/// One field of a constructor: the datatype applied to the names it writes, or the payload the
+/// parameter at this index carries. The arguments are kept, because a recursion at other arguments is
+/// the one shape the expansion refuses and the refusal names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Field {
-    Recur,
+    Recur(Vec<Name>),
     Payload(usize),
 }
 
@@ -80,9 +81,9 @@ impl Display for Data {
 }
 
 impl Data {
-    /// One constructor as the surface writes it: a recursive field is the datatype applied to its
-    /// parameters and a payload field is the parameter's own name, so the line reads back to the same
-    /// declaration.
+    /// One constructor as the surface writes it: a recursive field is the datatype applied to the
+    /// arguments it writes and a payload field is the parameter's own name, so the line reads back to
+    /// the same declaration.
     pub fn constructor_text(&self, constructor: &Constructor) -> String {
         if constructor.fields.is_empty() {
             return constructor.name.clone();
@@ -91,8 +92,8 @@ impl Data {
             .fields
             .iter()
             .map(|field| match field {
-                Field::Recur if self.params.is_empty() => self.name.clone(),
-                Field::Recur => format!("{}({})", self.name, self.params.join(", ")),
+                Field::Recur(arguments) if arguments.is_empty() => self.name.clone(),
+                Field::Recur(arguments) => format!("{}({})", self.name, arguments.join(", ")),
                 Field::Payload(index) => self
                     .params
                     .get(*index)

@@ -9,9 +9,8 @@
 # a `data` declaration with no proof below it, so a payload-carrying unary datatype is a shape the
 # generator carries.
 #
-# Nor is it refused as a recursion that does not decrease, and that refusal has no instance yet. The
-# plan's rule is that non-decrease is discovered by the generated induction failing to check rather
-# than by a guard; this expansion emits its own proof, so a recursion that does not decrease refuses
-# at the emitted induction, and no step of the kernel asks whether the recursion decreases.
+# Nor is the width the whole guard: a field that applies the datatype to other names than the
+# declaration's parameters is refused before the record is measured, as
+# `tests/refusals/data_non_decreasing.ledger` writes it.
 
 data Chain(A) = stop | step(Chain(A))

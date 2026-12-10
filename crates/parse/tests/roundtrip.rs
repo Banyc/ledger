@@ -145,14 +145,14 @@ data Pair(A) = both(A, A, Pair(A))
     }
 }
 
-/// A field is a recursive argument or a parameter's payload and nothing else, and the surface keeps
-/// the two apart: a name that is neither is no field, and the datatype applied to other arguments is
-/// not the recursion it names.
+/// A field is the datatype applied to argument names or a parameter's payload, and nothing else. The
+/// arguments are the surface's and print back; whether they are the declaration's own is the
+/// expansion's question, and it refuses the ones that are not.
 #[test]
 fn a_field_is_a_recursion_or_a_payload() {
+    round("data Tree(A) = node(Tree(B))\n").expect("a recursion at other arguments prints back");
+    round("data Tree(A) = node(Tree)\n").expect("a recursion at no arguments prints back");
     for source in [
-        "data Tree(A) = node(Tree(B))\n",
-        "data Tree(A) = node(Tree)\n",
         "data Tree(A) = node(Int)\n",
         "data Tree(A) = node(A, )\n",
         "data Tree(A) = node(\n",

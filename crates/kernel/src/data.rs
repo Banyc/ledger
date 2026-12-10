@@ -124,13 +124,40 @@ impl<'a> Shape<'a> {
         if data.constructors.is_empty() {
             return Err("a datatype has a constructor".to_owned());
         }
+        for constructor in &data.constructors {
+            for field in &constructor.fields {
+                if let Field::Recur(arguments) = field
+                    && *arguments != data.params
+                {
+                    let applied = |names: &[Name]| {
+                        if names.is_empty() {
+                            data.name.clone()
+                        } else {
+                            format!("{}({})", data.name, names.join(", "))
+                        }
+                    };
+                    return Err(format!(
+                        "{}'s field writes {} and the declaration's recursion is {}: the code set \
+                         takes no parameter, so the expansion can only read the first as the second, \
+                         and {}_rank_c's step would count a child the field does not name — the \
+                         recursion does not decrease and {}_induction has no measure to run on \
+                         (docs/plan/datatype.md, `Measured: the decrease`)",
+                        constructor.name,
+                        applied(arguments),
+                        applied(&data.params),
+                        data.name,
+                        data.name,
+                    ));
+                }
+            }
+        }
         let mut fielded = Vec::new();
         let mut plain = Vec::new();
         for (index, constructor) in data.constructors.iter().enumerate() {
             let recursive = constructor
                 .fields
                 .iter()
-                .filter(|field| matches!(field, Field::Recur))
+                .filter(|field| matches!(field, Field::Recur(_)))
                 .count();
             let payload = constructor
                 .fields
@@ -154,7 +181,7 @@ impl<'a> Shape<'a> {
                     _ => {}
                 }
             }
-            // The shape's guard, not a decrease check.
+            // The shape's guard: the field count and the payload, not the decrease.
             match (recursive, payload) {
                 (0, _) => plain.push(index),
                 (1, 0) => {
@@ -191,8 +218,8 @@ impl<'a> Shape<'a> {
         }
         let fields = &data.constructors[fielded[0]].fields;
         let variant = match fields.as_slice() {
-            [Field::Recur, Field::Payload(0), Field::Recur] => Variant::Binary,
-            [Field::Recur, Field::Payload(0)] => Variant::Unary,
+            [Field::Recur(_), Field::Payload(0), Field::Recur(_)] => Variant::Binary,
+            [Field::Recur(_), Field::Payload(0)] => Variant::Unary,
             _ => {
                 return Err(format!(
                     "{} constructors and fields are not one of the two shapes the expansion's \
@@ -322,7 +349,7 @@ impl<'a> Shape<'a> {
         let mut named = Vec::new();
         for field in &self.data.constructors[index].fields {
             let name = match field {
-                Field::Recur => {
+                Field::Recur(_) => {
                     recursive += 1;
                     match recursive {
                         1 => "l".to_owned(),
@@ -533,7 +560,7 @@ impl<'a> Shape<'a> {
         };
         let mut members = vec![record];
         for (field, name) in &fields {
-            if matches!(field, Field::Recur) {
+            if matches!(field, Field::Recur(_)) {
                 slot += 1;
                 members.push(match self.variant {
                     Variant::Binary => format!("u in Shift({name}, {slot})"),
@@ -614,12 +641,12 @@ impl<'a> Shape<'a> {
         params.extend(fields.iter().map(|(_, name)| Shape::second(name)));
         let mut givens = Vec::new();
         for (field, name) in &fields {
-            if matches!(field, Field::Recur) {
+            if matches!(field, Field::Recur(_)) {
                 givens.push(self.ok_of(name));
             }
         }
         for (field, name) in &fields {
-            if matches!(field, Field::Recur) {
+            if matches!(field, Field::Recur(_)) {
                 givens.push(self.ok_of(&Shape::second(name)));
             }
         }
@@ -694,7 +721,7 @@ impl<'a> Shape<'a> {
         let mut params: Vec<String> = fields.iter().map(|(_, name)| name.clone()).collect();
         let recursive: Vec<String> = fields
             .iter()
-            .filter(|(field, _)| matches!(field, Field::Recur))
+            .filter(|(field, _)| matches!(field, Field::Recur(_)))
             .map(|(_, name)| name.clone())
             .collect();
         for (position, _) in recursive.iter().enumerate() {
@@ -745,7 +772,7 @@ impl<'a> Shape<'a> {
             let mut binders = Vec::new();
             for (field, name) in &fields {
                 match field {
-                    Field::Recur => {
+                    Field::Recur(_) => {
                         binders.push(format!("some {name} in {}:", self.data.name));
                     }
                     Field::Payload(_) => binders.push(format!("some {name} in Z:")),
@@ -777,7 +804,7 @@ impl<'a> Shape<'a> {
             }
             let mut premises = Vec::new();
             for (field, name) in &fields {
-                if matches!(field, Field::Recur) {
+                if matches!(field, Field::Recur(_)) {
                     premises.push(format!("P({name})"));
                 }
             }
@@ -787,7 +814,7 @@ impl<'a> Shape<'a> {
             let mut binders = String::new();
             for (field, name) in &fields {
                 match field {
-                    Field::Recur => {
+                    Field::Recur(_) => {
                         binders.push_str(&format!("all {name} in {}: ", self.data.name))
                     }
                     Field::Payload(_) => binders.push_str(&format!("all {name} in Z: ")),

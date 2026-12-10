@@ -4,7 +4,6 @@ use ast::{
     Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
-use winnow::error::{ContextError, ErrMode};
 use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, term};
@@ -186,25 +185,19 @@ fn constructor(input: &mut &str, name: &str, params: &[String]) -> ModalResult<C
     })
 }
 
-/// One field: the datatype's own name, applied to the declaration's parameters and to nothing else,
-/// is a recursive argument; a parameter's name is the payload that parameter carries.
+/// One field: the datatype's own name, applied to the argument names it writes or to none, is a
+/// recursive argument; a parameter's name is the payload that parameter carries. Whether the
+/// arguments are the declaration's own is the expansion's question, not the surface's.
 fn field(input: &mut &str, name: &str, params: &[String]) -> ModalResult<Field> {
     let before = *input;
     let written = ident(input)?;
     if written == name {
-        let parsed = (|| {
-            symbol(input, "(")?;
-            let repeated = comma_list(ident)(input)?;
-            symbol(input, ")")?;
-            Ok::<Vec<String>, ErrMode<ContextError>>(repeated)
-        })();
-        match parsed {
-            Ok(repeated) if repeated == params => return Ok(Field::Recur),
-            _ => {
-                *input = before;
-                return refuse();
-            }
+        if symbol(input, "(").is_err() {
+            return Ok(Field::Recur(Vec::new()));
         }
+        let arguments = comma_list(ident)(input)?;
+        symbol(input, ")")?;
+        return Ok(Field::Recur(arguments));
     }
     match params.iter().position(|param| *param == written) {
         Some(index) => Ok(Field::Payload(index)),

@@ -1055,7 +1055,7 @@ decl          := "def" name params? "=" (formula | term)
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 constructor   := name ("(" field ("," field)* ")")?   -- no parentheses is a constructor of no fields
-field         := name "(" name ("," name)* ")"      -- the datatype applied to its parameters
+field         := name ("(" name ("," name)* ")")?   -- the datatype applied to what it writes
                | name                 -- one of the declaration's parameters: the payload it carries
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
@@ -1117,9 +1117,10 @@ over a predicate parameter. Its statement is `axiom Name: <formula>`, and a proo
 on it (§2.5).
 
 A `data` declaration is a name, its set parameters, and its constructors with their fields. A field
-is the datatype applied to the declaration's parameters and to nothing else — a recursive argument —
-or one of those parameters — the payload it carries; any other field, or the name applied to another
-list, is no field and the declaration does not parse. It parses, prints and round-trips like the
+is the datatype applied to a list of names — a recursive argument — or one of those parameters — the
+payload it carries; any other name is no field and the declaration does not parse. The applied list is
+the surface's, and the expansion refuses one that is not the declaration's own parameters (a recursion
+that does not decrease, §8). It parses, prints and round-trips like the
 other declarations, and `kernel::data::expand` replaces it with its block before the replay reads the
 file (§2.4), so what `check` and `certify` see is the expansion and never the declaration. A `mod`
 name and a `use` path's components are the one place `data` is read as a name rather than as a
@@ -1282,7 +1283,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 | a `data` declaration with two parameters | `the payload sort is one parameter, and Pair carries 2 — a sum sort is out of scope` |
 | a `data` declaration with no constructor | `a datatype has a constructor` |
-| a constructor field that is neither the datatype at the declaration's parameters nor one of them | `a declaration was expected` |
+| a constructor field that is neither the datatype nor one of the declaration's parameters | `a declaration was expected` |
+| a constructor field that applies the datatype to other names than the declaration's parameters | `<c>'s field writes D(B) and the declaration's recursion is D(A): the code set takes no parameter, so the expansion can only read the first as the second, and `<X>_rank_c`'s step would count a child the field does not name — the recursion does not decrease and `<X>_induction` has no measure to run on (docs/plan/datatype.md, `Measured: the decrease`)` |
 | a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
 | a constructor with one recursive field and no payload | `<c> has 1 recursive field and no payload: the unary record's third slot is then written as the constant zero, and the unary script binds it — the root record's readback, the label readback, `Ok_payload` and `X_inj`'s conclusion all name a payload off `nth(u, 2)` — so a payload-free unary datatype needs a third script, not this shape (docs/plan/datatype.md, `Measured: the successor address`)` |
 | a constructor with three recursive fields or more | `<c> has 3 recursive fields: the binary address arithmetic is a root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the unary one is a root at address 0 with one kid at q + 1, so at most two recursive fields fit` |

@@ -178,8 +178,8 @@ beside D4; D6 needs D3 and D5; D7 is last.
 - D3: `--audit` on the tree file names the rules the generated lemmas read and prints no `unbacked`
   line; `opaque` plus one `axiom` prints one, so the two are distinguishable in the output.
 - D4: each refusal prints its message and names the declaration; `data X(A, B) = c(A, B)` is refused
-  for two payload sorts, and so is a declaration whose recursion does not decrease, by the induction
-  lemma failing to check.
+  for two payload sorts, and so is a declaration whose recursion does not decrease — by the rank
+  lemma's statement, which the code set's parameter cannot carry (`Measured: the decrease`).
 - D5: `certify` of the tree file passes under the pin, and a `from: lean:` file cites `Tree.rec` and
   certifies.
 - D6: `std/data/tree.ledger` is reached from `std/main.ledger`; `check` green.
@@ -590,10 +590,11 @@ Two acceptance lines are now measurements of the built thing:
   order is dependency-based and the splice makes the block the declaration a use site names, so
   `def Uses = Tree_leaf` above `data Tree(A) = …` checked, at 277 declarations. `Measured: the
   forward use` makes the line true; only a use below the declaration is a use site now.
-- D4's non-decrease refusal has no instance: `data Chain(A) = stop | step(Chain(A))` is refused by
+- D4's non-decrease refusal had no instance: `data Chain(A) = stop | step(Chain(A))` is refused by
   the shape's guard, and the two-field shape is structurally decreasing by construction, so the
-  induction lemma has nothing to fail on. Positivity is the same: a field is the datatype itself or
-  the one payload sort.
+  induction lemma had nothing to fail on. Positivity is the same: a field is the datatype itself or
+  the one payload sort. `Measured: the decrease` admits the declaration that is not the structurally
+  smaller one and records what refuses it.
 
 D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and this record
 (D7) land what the two sections below measure.
@@ -613,10 +614,9 @@ theorems under those names.
 The two shapes the guard refuses, as measured:
 
 - `data Chain(A) = stop | step(Chain(A))`: `step has 1 recursive field and no payload: …`. A recursive
-  field must carry the parameter list, because a field is the datatype's name applied to the
-  declaration's parameters and to nothing else: `data Nat = zero | succ(Nat)` parses as no declaration
-  at all and `check` reports `a declaration was expected`. The same line is what refuses a payload-free
-  unary datatype: the record's third slot is written as a constant, and the unary script binds it.
+  field carries the declaration's own parameters: `data Nat = zero | succ(Nat)` now parses and is
+  refused by this same line. What refuses the payload-free unary datatype is the record's third slot
+  written as a constant, and the unary script binds it.
 - `data Tern(A) = tip | fork(Tern(A), A, Tern(A), Tern(A))`: `fork has 3 recursive fields: …`, and
   there the arithmetic is the whole reason: the binary `Kids(t, q)` holds `2*q` and `2*q + 1` and the
   unary one holds `q + 1`, so a third recursive field has no address.
@@ -826,3 +826,34 @@ Tree(A) = leaf | node(Tree(A), A, Tree(A))` introduces it below this line
   above-declaration copy reads 276 checked, 1 refused with `FAIL def   Uses`.
 - The general order is unchanged: `tests/refusals/{forward_ref,self_ref,sibling}.ledger` and the rest
   of §3's order tests read what they read.
+
+## Measured: the decrease
+
+D4 promised a recursion that does not decrease, refused by the generated induction failing to check
+rather than by a guard, and recorded that no instance existed. `data D(A) = base | step(D(B))` is one:
+the field applies `D` to a name that is not the declaration's parameter. It parses now —
+`Field::Recur` carries the arguments the datatype is applied to, so the declaration prints and
+round-trips as written — and the expansion refuses it:
+
+```
+tests/refusals/data_non_decreasing.ledger: FAIL data   D: step's field writes D(B) and the
+declaration's recursion is D(A): the code set takes no parameter, so the expansion can only read the
+first as the second, and D_rank_c's step would count a child the field does not name — the recursion
+does not decrease and D_induction has no measure to run on
+```
+
+The wrong reason is not what fires: the refusal is asked before the record's width, so the same file
+with its payload-free field reports the decrease and not `step has 1 recursive field and no payload`.
+
+Why it is the shape layer's refusal and not the induction's failure, which is the one residual the
+acceptance line carries: a code set writes no parameter (`Measured: the library` — `Tree(A)`'s `A` is
+syntax the guard reads, and `def Tree` is `{t in power_set(Seq Int): Ok(t)}`). `D(B)` and `D(A)`
+therefore name one set, the six lemmas state the same thing either way, and a generated induction over
+them would *check* — the encoding has no second argument to give the child, so it cannot state that
+the child is anything but the code set the parent is. Refusing the field is the only place left that
+knows the arguments differ, and it names the two lemmas whose statements would otherwise be read at
+the wrong child. A parameter that reached the record would make the induction the authority; that is
+`docs/plan/product-sort.md`'s sum sort and the payload sort this declaration pins, not this generator.
+
+`arith` and `ring` are untouched: no term, no rule and no primitive moved, and the refusal is a
+`Result` the expansion returns before it parses a declaration.
