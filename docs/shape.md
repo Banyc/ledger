@@ -70,6 +70,16 @@ name is both the sort a signature may take and the set constant `G` a quantifier
 reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a
 number`, and no primitive reads it.
 
+`data` is a declaration and not a sort (§5). Its name is an ordinary `def` whose body is a set, so
+`data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes `def Tree = {t in power_set(Seq Int): Ok(t)}`
+— one set constant, no parameter, of sort `Set (Set (Seq Int))` — and every other name it writes is a
+`def` or a lemma of §2.2 and §2.3. A tree's members are four-field records of `Int`, so the code set
+is written at `Z` and `Tree(Z)` is the one payload sort a declaration reaches, whatever its parameter
+is called: `A` is syntax the shape guard reads (one parameter, the one a constructor's payload field
+names, and a second is refused), and the payload a tree carries is an `Int`. No `Sort` variant, no
+`SortName` variant and no arm in `well_sorted` was added for it: every name it writes is read by the
+rows §2.2 and §2.3 already have.
+
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
 what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
@@ -310,6 +320,16 @@ use. A `def` body is a statement, a set, or an integer; the parser tries the sta
 A bare name in statement position is the nullary application of a definition, which is how a proof
 names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
+`data X(A) = c₁ | c₂(…) | …` writes no term and no formula of its own: every name it contributes is
+a `def` of the rows above or a lemma of §2.3 — 24 `def`s and 252 proved lemmas. Thirteen of the
+`def`s are the encoding's, `Label`, `Level`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`,
+`Arity_of`, `Ok`, the code set `X`, one `X_c` per constructor and the rank relation `X_rank`; the
+other eleven are the proof script's, and its 246 auxiliaries with the six laws are the rest. The
+internals carry fixed names and not `X_`-prefixed ones, so their names are the file's: a file that
+already spells `Ok` is refused rather than shadowed, and a second `data` in one file meets the first
+block's `Label` (§8). `X` is a set constant here rather than a former applied to a sort, which is why
+§2.1 reads `Tree(Z)` and not `Tree(A)`.
+
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
 the last are the arguments and the last is the result, and every one of them is a number sort,
@@ -509,6 +529,19 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over `Z` whose body is `P` conjoint with `all lv2 in Z: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; a `some` over another sort would read one sort's witness as another's; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
+
+A `data` declaration adds no rule, and the count above is where it stays: its expansion is
+declarations, not inferences. `schedule::build` replaces the declaration with `kernel::data::expand`'s
+block before it orders anything, so `Order.declarations` is the replay's list and not the file's,
+`check` prints one line per generated declaration, and neither `check` nor `certify` ever meets
+`Decl::Data` — the splice is the whole of the reading. What the six generated laws cite is the table
+above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank, and
+the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file does
+— `tests/data/tree.ledger` is the same 276 declarations written by hand, and the expansion reproduces
+it definition for definition. A refused expansion keeps the declaration in the block with its reason,
+so a report reads `FAIL data   X: …` and a use of one of its generated names reads
+`depends on X, which was refused`; a use of the datatype above its declaration is legal, because the
+order is dependency-based and the block sits where the declaration was.
 
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
 a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
@@ -872,10 +905,16 @@ or an exception in the emitter is a defect of the construct, and the fix is the 
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
 `std/rational`, `std/complex`, `std/real`, `std/seq`, `std/zeta`, `std/int`, `std/set`,
-`std/algebra` and `std/mathlib`; one test checks the root and every file
+`std/algebra`, `std/mathlib` and `std/data`; one test checks the root and every file
 (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
 `std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
-declared in any file (see §2.5). The spine, `std/order/mod.ledger` and `std/int/induction.ledger`:
+declared in any file (see §2.5). `std/data/mod.ledger` reaches `std/data/tree.ledger`, which is one
+`data` line and the hand file's forty `use` lines: 277 declarations — the expansion's 276 and
+`Tree_rooted`, the one law the library reads off the datatype, proved by the generated
+`Tree_induction` at `1 in Domain(t)`. `std/data/nat.ledger` is not shipped: `zero | succ(Nat(A))` is
+one recursive field, which the shape's guard refuses (§8, `docs/plan/datatype.md`), and no library
+file needs a `Nat` — `Nonneg` is a set, not a datatype. The spine, `std/order/mod.ledger` and
+`std/int/induction.ledger`:
 
 | item | kind | derived from |
 | --- | --- | --- |
@@ -992,9 +1031,14 @@ decl          := "def" name params? "=" (formula | term)
                | "predicate" name (":" sort ("->" sort)*)? ("from" ":" source)?
                  -- every sort an argument; no result
                | "opaque" name ":" "Type" ("from" ":" source)?
+               | "data" name params? "=" constructor ("|" constructor)*
+                 ("from" ":" source)?
                | "mod" name ";"
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
+constructor   := name ("(" field ("," field)* ")")?   -- no parentheses is a constructor of no fields
+field         := name "(" name ("," name)* ")"      -- the datatype applied to its parameters
+               | name                 -- one of the declaration's parameters: the payload it carries
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
                | "Seq" ("(" sort ")")? | "Set" ("(" sort ")")?
@@ -1054,6 +1098,15 @@ are a citation's arguments, as a proved lemma's are, which is what lets `Seq_ind
 over a predicate parameter. Its statement is `axiom Name: <formula>`, and a proof that cites it rests
 on it (§2.5).
 
+A `data` declaration is a name, its set parameters, and its constructors with their fields. A field
+is the datatype applied to the declaration's parameters and to nothing else — a recursive argument —
+or one of those parameters — the payload it carries; any other field, or the name applied to another
+list, is no field and the declaration does not parse. It parses, prints and round-trips like the
+other declarations, and `kernel::data::expand` replaces it with its block before the replay reads the
+file (§2.4), so what `check` and `certify` see is the expansion and never the declaration. A `mod`
+name and a `use` path's components are the one place `data` is read as a name rather than as a
+keyword, which is what makes `std/data/mod.ledger` reachable (`crates/parse/src/lexeme.rs`).
+
 Three statements about the addressing, which is where a proof script is easy to get wrong:
 
 - One counter runs over the whole lemma: the premises take `1..=k`, and every statement, at any
@@ -1105,7 +1158,10 @@ crate::order::integer = order/integer.ledger
 ```
 
 A `use` path starts at `crate::`, `self::`, or `super::` (repeated for each step up), and ends at a
-symbol its module declares. The last segment is the symbol; the rest is the module. The tree refuses
+symbol its module declares. The last segment is the symbol; the rest is the module. A component is an
+identifier, or the one keyword a path may name: `data` is a declaration keyword and a module
+component at once, so `std/data/mod.ledger` and `crate::data::tree::Tree_rooted` are names the language
+reads, and after `mod` or a `::` it names no declaration. The tree refuses
 what cannot be a tree: a `mod` whose file is missing, a file no `mod` reaches, two files for one
 module, a `use` that names nothing, one that walks above the root, and one that binds a name the file
 already has.
@@ -1206,6 +1262,14 @@ Each of these is a refusal with a message, not a silent pass:
 | a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
 | `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
+| a `data` declaration with two parameters | `the payload sort is one parameter, and Pair carries 2 — a sum sort is out of scope` |
+| a `data` declaration with no constructor | `a datatype has a constructor` |
+| a constructor field that is neither the datatype at the declaration's parameters nor one of them | `a declaration was expected` |
+| a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
+| a constructor with one recursive field, or with three | `<c> has 2 recursive fields: the address arithmetic is the binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two recursive fields fit, and the script's statements read exactly two, `l` and `r`` |
+| two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation reads one tag as the two-kid row` |
+| a shape other than a nullary constructor first and `[Recur, Payload(0), Recur]` after it | `2 constructors and fields are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field` |
+| a generated name the file already spells | `the expansion writes Ok, which the file already spells` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the

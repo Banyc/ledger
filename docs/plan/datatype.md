@@ -1,9 +1,9 @@
 # Datatypes as code sets: one elaboration, no new rule
 
-This plan is not built beyond D1. `tests/data/tree.ledger` is the encoding written by hand: 92
-`check`ed declarations, `Record_inj` and `Spine_read` proved, and the generated families blocked on
-four laws that stop at the level's tiling (`Measured: the level's tiling`). `Decl::Data`, the kernel
-expansion and the emit are the shape below.
+This plan is built. `tests/data/tree.ledger` is the encoding written by hand — 276 checked
+declarations, all certified by Lean — and `Decl::Data`, the kernel expansion, the three refusals, the
+emit and `std/data` are the mechanism below. Every section headed `Measured:` is a defect the plan
+carried and the build corrected; the last one records what shipped.
 
 `docs/plan/structural.md` gives a file a carrier and imported laws, so a group's first-order
 consequences are statable. It does not give it a datatype: a `symbol` is trusted and never unfolded,
@@ -158,8 +158,8 @@ constructors, so an encoding that disagrees with the named type is refused at th
 | D3 | the expansion: the code set, the constructors, the generated lemmas | `crates/kernel/src/data.rs` new, `crates/kernel/src/lib.rs`, `crates/kernel/src/schedule.rs` | kernel |
 | D4 | refusals: two payload sorts, a recursion that does not decrease, a generated name the file spells | `crates/kernel/src/data.rs`, `tests/refusals/data_*.ledger` new, `crates/cli/tests/refusals.rs` | kernel |
 | D5 | the emit: the expansion, plus the `from:` `inductive` | `crates/certify/src/emit/structure.rs`, `crates/certify/src/translate.rs`, `crates/certify/tests/data.rs` new | certify |
-| D6 | the library: `Nat` and `Tree` as the worked datatypes | `std/data/{mod,nat,tree}.ledger` new, `std/main.ledger`, `crates/cli/tests/tree.rs` | library |
-| D7 | the design records the declaration, the encoding, the generated laws and the audit line | `docs/shape.md` §2.1, §2.5, §10 | docs |
+| D6 | the library: `Tree` as the worked datatype | `std/data/{mod,tree}.ledger` new, `std/main.ledger`, `crates/cli/tests/tree.rs` | library |
+| D7 | the design records the declaration, the encoding, the generated laws and the audit line | `docs/shape.md` §2.1, §2.2, §2.4, §4, §5, §6, §8 | docs |
 
 D1 is first and alone. It is the falsification test: if the generated shapes cannot be written by
 hand for one datatype over `Z` with the sixty rules, the mechanism is wrong and D2–D7 are not built. D2 and D3 are serial on `schedule.rs`; D4 follows D3; D5 is disjoint from D3 after D2 and runs
@@ -169,8 +169,9 @@ beside D4; D6 needs D3 and D5; D7 is last.
 
 - D1: `tests/data/tree.ledger` checks and certifies by hand — the code set, `Tree_leaf`, `Tree_node`
   and every generated shape for `Tree(Z)`, with no `axiom` and no rule beyond the sixty.
-- D2: the declaration parses, prints identically and round-trips; a file that spells `Tree_ok` is
-  refused, and so is a use of `Tree` before its declaration.
+- D2: the declaration parses, prints identically and round-trips; a file that spells `Ok` is
+  refused. (The second half of this line, that a use of `Tree` before its declaration is refused, is
+  measured false: `Measured: the splice and the proofs`.)
 - D3: the same file with the declaration and no hand-written definitions checks, and each generated
   lemma states what D1's hand-written lemma states — the expansion and the hand proof differ only in
   how they are written.
@@ -593,8 +594,8 @@ Two acceptance lines are now measurements of the built thing:
   induction lemma has nothing to fail on. Positivity is the same: a field is the datatype itself or
   the one payload sort.
 
-D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and the design
-record (D7) are unbuilt.
+D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and this record
+(D7) land what the two sections below measure.
 
 ## Measured: the shape boundary
 
@@ -633,3 +634,36 @@ A third measurement of the same boundary: the payload's position is fixed as `[R
 Recur]`, so `data Pair(A) = tip | dup(A, Pair(A), Pair(A))` is refused with `2 constructors and fields
 are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a
 recursive field, the payload and a recursive field`.
+
+## Measured: the library
+
+D6 and D7 landed as `std/data/mod.ledger`, `std/data/tree.ledger`, `mod data;` in `std/main.ledger`,
+the six sections of `docs/shape.md` and this record.
+
+- `std/data/tree.ledger` is the hand file's forty `use` lines and one `data` line, and the expansion
+  splices 276 declarations in its place: 24 `def`s and 252 proved lemmas, the thirteen definitions of
+  §1, the script's eleven further definitions, and the six laws. `check std/main.ledger` reports
+  `std/data/tree.ledger: 277 checked, 0 refused` — the 276 and `Tree_rooted`, the one law the library
+  reads off the datatype, proved by the generated `Tree_induction` at the predicate
+  `1 in Domain(t)`. `crates/cli/tests/tree.rs` pins the count and the lemma.
+- The byte identity to the hand file holds where §2 claims it: the thirteen definitions the expansion
+  writes print the same text as `tests/data/tree.ledger`'s, and `the_generated_encoding_is_the_hand_written_one`
+  compares them declaration for declaration. The proofs differ in nothing either —
+  `the_proof_script_states_what_the_hand_written_file_states` compares all 276 statements — so the
+  generated file and the hand file are one block under two spellings.
+- The supported shape is exactly `[Recur, Payload(0), Recur]` with one nullary constructor at tag 0,
+  and the two boundaries are the ones `Measured: the shape boundary` names: a unary recursion is
+  refused by the *statements* (`X_rank_c`'s `1 + m1 + m2`, `X_cases`' two `some` binders,
+  `X_induction`'s two premises, `Arity`'s two-kid row), not by the address arithmetic, and a ternary
+  one by `Kids`' two addresses. `std/data/nat.ledger` is not shipped for that reason: `zero |
+  succ(Nat(A))` is one recursive field, and no library file needs a `Nat` — `Nonneg` is a set.
+- Two statements of §1 and §2 are measured false and this record keeps the measurement: `def Tree`
+  takes no parameter (`Tree(A)`'s `A` is syntax the shape guard reads, and the code set is written at
+  `Z`, so `Tree(Z)` is the one payload sort a declaration reaches), and the internals carry fixed
+  names (`Label`, `Level`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`, `Arity_of`, `Ok`) rather
+  than `X_`-prefixed ones — so a second `data` in one file is refused on the first block's `Label`,
+  not on an arithmetic collision.
+- One defect D6 found: `data` is a keyword, and `lexeme::ident` refused it as a module component, so
+  `mod data;` and `use crate::data::tree::…` were both no declaration at all. `lexeme::component`
+  reads the one keyword a path may name, after `mod` and after a `::`, and the library's own
+  directory is nameable again.
