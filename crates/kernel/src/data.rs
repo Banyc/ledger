@@ -146,9 +146,10 @@ impl<'a> Shape<'a> {
                 (recursive, _) => {
                     let field = if recursive == 1 { "field" } else { "fields" };
                     return Err(format!(
-                        "{} has {recursive} recursive {field}: the encoding's address arithmetic is \
-                         the binary node's, a root at address 1 and level 1 with kids at 2*q and \
-                         2*q + 1, so a constructor has two recursive fields or none",
+                        "{} has {recursive} recursive {field}: the address arithmetic is the binary \
+                         node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at \
+                         most two recursive fields fit, and the script's statements read exactly \
+                         two, `l` and `r`",
                         constructor.name
                     ));
                 }

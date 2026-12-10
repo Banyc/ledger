@@ -20,6 +20,12 @@ fn generated() -> String {
     tree("data/generated_tree.ledger")
 }
 
+/// A second datatype of the shape, with other names: nothing below its one `data` line is written
+/// for `Tree`, so a file that checks is a shape the generator expands and no name it was tuned to.
+fn generated_bin() -> String {
+    tree("data/generated_bin.ledger")
+}
+
 /// A path of the repository, for the pin.
 fn at(path: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,18 +35,18 @@ fn at(path: &str) -> String {
         .to_string()
 }
 
-/// A file installed as `std/tree.ledger` in a copy of the library, so its `use` lines resolve.
-fn installed_file(scratch: &Scratch, file: &str) -> PathBuf {
+/// A file installed as `std/<module>.ledger` in a copy of the library, so its `use` lines resolve.
+fn installed_file(scratch: &Scratch, file: &str, module: &str) -> PathBuf {
     let root = scratch.join("std");
     let source = Path::new(&library("main.ledger"))
         .parent()
         .expect("the library has a directory")
         .to_path_buf();
     copy_tree(&source, &root);
-    std::fs::copy(file, root.join("tree.ledger")).expect("the file is installed");
+    std::fs::copy(file, root.join(format!("{module}.ledger"))).expect("the file is installed");
     let main = root.join("main.ledger");
     let mut text = std::fs::read_to_string(&main).expect("the root is read");
-    text.push_str("\nmod tree;\n");
+    text.push_str(&format!("\nmod {module};\n"));
     std::fs::write(&main, text).expect("the root is written");
     main
 }
@@ -55,7 +61,7 @@ fn pin() -> String {
 #[test]
 fn the_tree_encoding_checks() {
     let scratch = Scratch::new("data");
-    let main = installed_file(&scratch, &fixture());
+    let main = installed_file(&scratch, &fixture(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     let file = main
@@ -159,7 +165,7 @@ fn the_tree_encoding_checks() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_tree_encoding_certifies() {
     let scratch = Scratch::new("data-certify");
-    let main = installed_file(&scratch, &fixture());
+    let main = installed_file(&scratch, &fixture(), "tree");
     let out = scratch.join("lean");
     let pin = pin();
     let (code, text) = run(&[
@@ -203,7 +209,7 @@ fn the_tree_encoding_certifies() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_generated_tree_certifies() {
     let scratch = Scratch::new("data-generated-certify");
-    let main = installed_file(&scratch, &generated());
+    let main = installed_file(&scratch, &generated(), "tree");
     let out = scratch.join("lean");
     let pin = pin();
     let (code, text) = run(&[
@@ -224,6 +230,38 @@ fn the_generated_tree_certifies() {
         "theorem Tree_rank_c",
         "theorem Tree_cases",
         "theorem Tree_induction",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+}
+
+/// The second datatype certifies: Lean takes the same 252 theorems under the other names, so the
+/// module is the shape's and not a transcription of `tests/data/tree.lean`.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_generated_bin_certifies() {
+    let scratch = Scratch::new("data-generated-bin-certify");
+    let main = installed_file(&scratch, &generated_bin(), "bin");
+    let out = scratch.join("lean");
+    let pin = pin();
+    let (code, text) = run(&[
+        "certify",
+        &main.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+        "--lean-root",
+        &pin,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("bin.lean"))
+        .unwrap_or_else(|error| panic!("the fixture writes bin.lean: {error}: {text}"));
+    for law in [
+        "theorem Bin_tip_mem",
+        "theorem Bin_inj",
+        "theorem Bin_disjoint",
+        "theorem Bin_rank_c",
+        "theorem Bin_cases",
+        "theorem Bin_induction",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
@@ -439,7 +477,7 @@ fn statement(declaration: &ast::Decl) -> String {
 #[test]
 fn the_generated_tree_checks() {
     let scratch = Scratch::new("data-generated");
-    let main = installed_file(&scratch, &generated());
+    let main = installed_file(&scratch, &generated(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     let file = main
@@ -470,6 +508,42 @@ fn the_generated_tree_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
+/// The second datatype of the shape checks too, at the same 276 declarations and with the generator
+/// unchanged: only `tip` and `fork` differ from `leaf` and `node`, so the expansion reads the shape
+/// and not the hand file's names. The laws' own names follow the declaration's, as `Tree`'s do.
+#[test]
+fn the_generated_bin_checks() {
+    let scratch = Scratch::new("data-generated-bin");
+    let main = installed_file(&scratch, &generated_bin(), "bin");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("bin.ledger")
+        .display()
+        .to_string();
+    assert!(
+        text.contains(&format!("{file}: 276 checked, 0 refused")),
+        "{text}"
+    );
+    for line in [
+        "ok   def   Bin",
+        "ok   def   Bin_tip",
+        "ok   def   Bin_fork",
+        "ok   def   Bin_rank",
+        "ok   lemma Bin_tip_mem",
+        "ok   lemma Bin_inj",
+        "ok   lemma Bin_disjoint",
+        "ok   lemma Bin_rank_c",
+        "ok   lemma Bin_cases",
+        "ok   lemma Bin_induction",
+    ] {
+        assert!(text.contains(line), "`{line}` is not reported: {text}");
+    }
+    assert!(!text.contains("FAIL"), "{text}");
+}
+
 /// A use site is ordered around the block it names whether it is written below the declaration or
 /// above it: the splice is what the order reads, so a forward use is the ordinary forward use.
 #[test]
@@ -485,7 +559,7 @@ fn a_use_of_a_generated_name_may_come_before_the_declaration() {
         ),
     )
     .expect("the file is written");
-    let main = installed_file(&scratch, &file.display().to_string());
+    let main = installed_file(&scratch, &file.display().to_string(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("277 checked, 0 refused"), "{text}");

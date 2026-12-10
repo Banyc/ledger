@@ -574,7 +574,7 @@ expansion of `Tree` is 276 declarations: 13 + 257 + 6.
   that does not apply, and a second datatype in one file is refused on a name the first block wrote.
 - A file `use`s what the block cites: the encoding names `Card_of` and the proofs name `Card`,
   `Induction`, `Lt_succ`, `Pow` and the rest, so `tests/data/generated_tree.ledger` carries the hand
-  file's 26 `use` lines and one `data` line. A datatype file that imports nothing refuses with
+  file's forty `use` lines and one `data` line. A datatype file that imports nothing refuses with
   `Card is in no table`.
 - The acceptance file checks and certifies: `the_generated_tree_checks` is 276 checked, 0 refused,
   and `the_generated_tree_certifies` passes under the pin in 329 s. The emitted module is 252
@@ -595,3 +595,41 @@ Two acceptance lines are now measurements of the built thing:
 
 D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and the design
 record (D7) are unbuilt.
+
+## Measured: the shape boundary
+
+`tests/data/generated_bin.ledger` is the same forty `use` lines and one `data Bin(A) = tip |
+fork(Bin(A), A, Bin(A))` — `tip` and `fork` in place of `leaf` and `node`, the payload between two
+recursive fields as the shape reads it. It reports 276 checked, 0 refused, and no line of the
+generator moved to accept it: `Shape::of` reads constructors and fields, never names, and
+`Shape::script` renames `Tree` and the hand file's three other names onto whatever the declaration
+spells, so `Bin_tip_pow` and `Bin_fork_leaf_apart` are the script's `Tree_leaf_pow` and
+`Tree_node_leaf_apart`.
+`the_generated_bin_checks` runs it in the fast suite; `the_generated_bin_certifies` emits its 252
+theorems under those names.
+
+The two shapes the guard refuses, as measured:
+
+- `data Nat(A) = zero | succ(Nat(A))`: "succ has 1 recursive field: the address arithmetic is the
+  binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two
+  recursive fields fit, and the script's statements read exactly two, `l` and `r`". A recursive field
+  must carry the parameter list, because a field is the datatype's name applied to the declaration's
+  parameters and to nothing else: `data Nat = zero | succ(Nat)` parses as no declaration at all and
+  `check` reports `a declaration was expected`.
+- `data T3(A) = tip | fork(T3(A), A, T3(A), T3(A))`: `fork has 3 recursive fields: …`, the same
+  sentence, and there the arithmetic is the whole reason: `Kids(t, q)` holds `2*q` and `2*q + 1` and
+  no third address.
+
+A unary constructor is not refused by the address arithmetic. Its spine fits the always-left slot —
+the root at 1, its child at 2, then 4, 8, …, each level doubled, and `q = lv` keeps both `lv < q + 1`
+and `q < 2*lv` — and a tag's arity row can count one kid, since the row is a literal per constructor
+and `Ok` ties `Kids(t, q)`'s cardinality to it. What refuses the unary recursion is the script: the
+six laws' statements are the generator's and they read two recursive arguments, `l` and `r`, in
+`X_rank_c`'s `1 + m1 + m2`, in `X_cases`' two `some` binders and in `X_induction`'s two premises, and
+`Arity` writes the fielded row's `nth(u, 2) = 2`. The supported shape is the two-field one, and
+widening it costs new statements and new proofs, not new arithmetic.
+
+A third measurement of the same boundary: the payload's position is fixed as `[Recur, Payload(0),
+Recur]`, so `data Pair(A) = tip | dup(A, Pair(A), Pair(A))` is refused with `2 constructors and fields
+are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a
+recursive field, the payload and a recursive field`.

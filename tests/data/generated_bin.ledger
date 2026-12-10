@@ -1,0 +1,45 @@
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Nonneg;
+use crate::int::order::Nonneg_add;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_one;
+use crate::int::order::Eq_lt_one;
+use crate::int::order::Kid_address;
+use crate::int::order::Kid_above;
+use crate::int::order::Kid_under;
+use crate::int::order::Kid_below;
+use crate::int::order::Lt_trichotomy;
+use crate::int::induction::Induction;
+use crate::int::binary::Pow_two_pos_at;
+use crate::int::binary::Pow_two_succ_at;
+use crate::int::binary::Pow_two_lt_at;
+use crate::int::binary::Pow_two_lt_inv;
+use crate::int::binary::Pow_two_between_four;
+use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_zero_at;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::int::modular::Range_split;
+use crate::int::modular::Range_add_right;
+use crate::int::order::Nonneg_one_lt;
+use crate::int::order::Lt_lt;
+use crate::int::order::Product_pos;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Add_cancel;
+use crate::set::cardinality::Card_image;
+use crate::set::cardinality::Card_of_unique_at;
+
+# `Bin(A)` declared and nothing else: the same 40 imports and one `data` line, so every
+# definition and every proof the 276 declarations hold is the expansion of the shape, not of
+# `Tree`.
+data Bin(A) = tip | fork(Bin(A), A, Bin(A))
