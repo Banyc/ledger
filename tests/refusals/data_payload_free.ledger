@@ -1,0 +1,17 @@
+# A unary recursion with no payload field is refused as a shape, and the message says which: `step`
+# carries one recursive field and no payload, so the record's third slot would be written as the
+# constant zero, and every readback that binds a payload — the root record's, the label's,
+# `Ok_payload` and `X_inj`'s conclusion — would change statement. `docs/plan/datatype.md`,
+# `Measured: the successor address`, records the shape the hand file proves.
+#
+# The one-field recursion is not what is refused: `tests/data/list.ledger` proves the unary shape's
+# six laws by hand, and `std/data/list.ledger` expands `data List(A) = empty | cell(List(A), A)` from
+# a `data` declaration with no proof below it, so a payload-carrying unary datatype is a shape the
+# generator carries.
+#
+# Nor is it refused as a recursion that does not decrease, and that refusal has no instance yet. The
+# plan's rule is that non-decrease is discovered by the generated induction failing to check rather
+# than by a guard; this expansion emits its own proof, so a recursion that does not decrease refuses
+# at the emitted induction, and no step of the kernel asks whether the recursion decreases.
+
+data Chain(A) = stop | step(Chain(A))

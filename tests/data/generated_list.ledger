@@ -1,0 +1,28 @@
+# A second datatype of the unary shape, with other names: nothing below the one `data` line is
+# written for `List`, so a file that checks is the shape the generator expands and not the names
+# `tests/data/list.ledger` was tuned to. The `use` lines are that hand file's, because the expansion's
+# proofs cite what it cites.
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+
+data Chain(A) = stop | step(Chain(A), A)

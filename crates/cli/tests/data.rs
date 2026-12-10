@@ -26,6 +26,12 @@ fn generated_bin() -> String {
     tree("data/generated_bin.ledger")
 }
 
+/// A second datatype of the other shape, with other names: `Chain(A) = stop | step(Chain(A), A)`,
+/// whose record has three fields and whose kid is its successor.
+fn generated_list() -> String {
+    tree("data/generated_list.ledger")
+}
+
 /// A path of the repository, for the pin.
 fn at(path: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -270,7 +276,16 @@ fn the_generated_bin_certifies() {
 /// The declaration `docs/plan/datatype.md` §1 gives and this file hand-encodes: one constructor of no
 /// fields and one of two recursive fields, with the payload in the field between them.
 fn declaration() -> ast::Data {
-    let source = "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n";
+    declaration_of("data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n")
+}
+
+/// The unary shape's declaration, as `std/data/list.ledger` writes it. `nil` and `cons` are the
+/// sequence literal and constructor, so the surface spells this list's constructors otherwise.
+fn unary_declaration() -> ast::Data {
+    declaration_of("data List(A) = empty | cell(List(A), A)\n")
+}
+
+fn declaration_of(source: &str) -> ast::Data {
     let mut declarations = parse::parse_file(source).expect("the declaration parses");
     match declarations.pop() {
         Some(ast::Decl::Data(data)) => data,
@@ -284,6 +299,13 @@ fn hand() -> Vec<ast::Decl> {
     let text =
         std::fs::read_to_string(tree("data/tree.ledger")).expect("the fixture is in the tree");
     parse::parse_file(&text).expect("the hand-written encoding parses")
+}
+
+/// The unary shape's hand-written file, the one whose 138 declarations prove all six laws.
+fn hand_unary() -> Vec<ast::Decl> {
+    let text =
+        std::fs::read_to_string(tree("data/list.ledger")).expect("the fixture is in the tree");
+    parse::parse_file(&text).expect("the hand-written unary encoding parses")
 }
 
 fn hand_named(name: &str) -> ast::Decl {
@@ -461,6 +483,195 @@ fn the_proof_script_states_what_the_hand_written_file_states() {
     }
 }
 
+/// The unary shape's encoding is the hand-written three-field one: twenty definitions, formula for
+/// formula, with the record's level field gone and the arity relation's fielded row counting one kid.
+#[test]
+fn the_generated_unary_encoding_is_the_hand_written_one() {
+    let generated =
+        kernel::data::encoding(&unary_declaration(), &std::collections::BTreeSet::new())
+            .expect("the unary shape expands");
+    let hand = hand_unary();
+    // `nil` and `cons` are keywords, so the hand file's two names are read at the declaration's.
+    let names = [
+        ("Label", "Label"),
+        ("Domain", "Domain"),
+        ("Kids", "Kids"),
+        ("Shift", "Shift"),
+        ("Unshift", "Unshift"),
+        ("Arity", "Arity"),
+        ("Arity_of", "Arity_of"),
+        ("Ok_root", "Ok_root"),
+        ("Ok_range", "Ok_range"),
+        ("Ok_closure", "Ok_closure"),
+        ("Ok_unique", "Ok_unique"),
+        ("Ok_payload", "Ok_payload"),
+        ("Ok_arity", "Ok_arity"),
+        ("Ok_finite", "Ok_finite"),
+        ("Ok_length", "Ok_length"),
+        ("Ok", "Ok"),
+        ("List", "List"),
+        ("List_empty", "List_nil"),
+        ("List_cell", "List_cons"),
+        ("List_rank", "List_rank"),
+    ];
+    assert_eq!(
+        generated.len(),
+        names.len(),
+        "the encoding is {} declarations: {:?}",
+        names.len(),
+        generated.iter().map(ast::Decl::name).collect::<Vec<_>>()
+    );
+    for (name, hand_name) in names {
+        let ours = generated
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the expansion writes {name}"));
+        let theirs = hand
+            .iter()
+            .find(|declaration| declaration.name() == Some(hand_name))
+            .unwrap_or_else(|| panic!("the hand-written file declares {hand_name}"));
+        assert_eq!(
+            ours.to_string(),
+            theirs
+                .to_string()
+                .replace("List_nil", "List_empty")
+                .replace("List_cons", "List_cell"),
+            "{name} is not the hand-written declaration"
+        );
+    }
+}
+
+/// The unary shape's six laws are the hand-written file's six, statement for statement: the text
+/// below the declaration differs only where a constructor's name does, which the declaration gives.
+#[test]
+fn the_generated_unary_lemmas_state_what_the_hand_written_ones_state() {
+    let generated =
+        kernel::data::statements(&unary_declaration(), &std::collections::BTreeSet::new())
+            .expect("the unary shape states its lemmas");
+    assert_eq!(
+        generated.len(),
+        6,
+        "the six families are memberships, injectivity, disjointness, rank, cases and the principle"
+    );
+    let hand = hand_unary();
+    for (name, hand_name) in [
+        ("List_empty_mem", "List_nil_mem"),
+        ("List_inj", "List_inj"),
+        ("List_disjoint", "List_disjoint"),
+        ("List_rank_c", "List_rank_c"),
+        ("List_cases", "List_cases"),
+        ("List_induction", "List_induction"),
+    ] {
+        let ours = generated
+            .iter()
+            .find(|generated| generated.name == name)
+            .unwrap_or_else(|| panic!("the expansion states {name}"));
+        let stated = statement(&ast::Decl::Lemma(ours.clone()));
+        let line = format!("lemma {hand_name}");
+        let theirs = hand
+            .iter()
+            .find(|declaration| statement(declaration).starts_with(&line))
+            .unwrap_or_else(|| panic!("the hand-written file states {hand_name}"));
+        let theirs = statement(theirs)
+            .replace("List_nil", "List_empty")
+            .replace("List_cons", "List_cell");
+        assert_eq!(
+            stated.as_str(),
+            theirs.as_str(),
+            "{name} is not the hand-written statement"
+        );
+    }
+}
+
+/// The unary shape's expansion is the whole hand file and nothing else: twenty definitions, the
+/// script's proofs and the six laws, so a file declaring the datatype alone holds every declaration
+/// `tests/data/list.ledger` writes.
+#[test]
+fn the_unary_expansion_writes_the_whole_hand_written_block() {
+    let block = kernel::data::expand(&unary_declaration(), &std::collections::BTreeSet::new())
+        .expect("the unary shape expands with its proofs");
+    assert_eq!(block.len(), 138, "the hand file's declaration count");
+    let proved = block
+        .iter()
+        .filter(|declaration| {
+            matches!(declaration, ast::Decl::Lemma(lemma) if matches!(lemma.body, ast::LemmaBody::Proof(_)))
+        })
+        .count();
+    assert_eq!(
+        proved, 115,
+        "every lemma the hand file proves is proved here, and its three defs are carried"
+    );
+}
+
+/// The unary acceptance file checks: one `data` declaration and nothing else, and the expansion
+/// splices 138 declarations in its place — the twenty definitions, the hand file's 115 proofs, its
+/// three auxiliary definitions and the six laws, each reported under its own name.
+#[test]
+fn the_generated_list_checks() {
+    let scratch = Scratch::new("data-generated-list");
+    let main = installed_file(&scratch, &generated_list(), "list");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("list.ledger")
+        .display()
+        .to_string();
+    assert!(
+        text.contains(&format!("{file}: 138 checked, 0 refused")),
+        "{text}"
+    );
+    for line in [
+        "ok   def   Kids",
+        "ok   def   Chain",
+        "ok   def   Chain_stop",
+        "ok   def   Chain_step",
+        "ok   def   Chain_rank",
+        "ok   lemma Chain_stop_mem",
+        "ok   lemma Chain_step_mem",
+        "ok   lemma Chain_disjoint",
+        "ok   lemma Chain_rank_c",
+        "ok   lemma Chain_inj",
+        "ok   lemma Chain_cases",
+        "ok   lemma Chain_induction",
+    ] {
+        assert!(text.contains(line), "`{line}` is not reported: {text}");
+    }
+    assert!(!text.contains("FAIL"), "{text}");
+}
+
+/// The unary acceptance file certifies: Lean takes the same 115 theorems under the other names, so
+/// the module is the shape's and not a transcription of `tests/data/list.ledger`.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_generated_list_certifies() {
+    let scratch = Scratch::new("data-generated-list-certify");
+    let main = installed_file(&scratch, &generated_list(), "list");
+    let out = scratch.join("lean");
+    let pin = pin();
+    let (code, text) = run(&[
+        "certify",
+        &main.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+        "--lean-root",
+        &pin,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("list.lean"))
+        .unwrap_or_else(|error| panic!("the fixture writes list.lean: {error}: {text}"));
+    for law in [
+        "theorem Chain_stop_mem",
+        "theorem Chain_inj",
+        "theorem Chain_disjoint",
+        "theorem Chain_rank_c",
+        "theorem Chain_cases",
+        "theorem Chain_induction",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+}
 /// A declaration's text up to its proof, so two proofs are compared by what they prove.
 fn statement(declaration: &ast::Decl) -> String {
     declaration

@@ -305,7 +305,14 @@ fn each_refusal_names_its_reason() {
             "data_two_payload_sorts",
             "the payload sort is one parameter, and Pair carries 2",
         ),
-        ("data_recursion", "step has 1 recursive field:"),
+        (
+            "data_payload_free",
+            "step has 1 recursive field and no payload:",
+        ),
+        (
+            "data_three_recursive_fields",
+            "fork has 3 recursive fields:",
+        ),
         (
             "data_generated_name",
             "the expansion writes Ok, which the file already spells",
@@ -330,7 +337,8 @@ fn each_refusal_names_its_reason() {
 fn a_data_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
         ("data_two_payload_sorts", "Pair"),
-        ("data_recursion", "Chain"),
+        ("data_payload_free", "Chain"),
+        ("data_three_recursive_fields", "Tern"),
         ("data_generated_name", "Tree"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
