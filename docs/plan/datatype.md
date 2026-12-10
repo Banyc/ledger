@@ -667,3 +667,58 @@ the six sections of `docs/shape.md` and this record.
   `mod data;` and `use crate::data::tree::…` were both no declaration at all. `lexeme::component`
   reads the one keyword a path may name, after `mod` and after a `::`, and the library's own
   directory is nameable again.
+
+## Measured: the unary shape
+
+`data List(A) = nil | cons(List(A), A)` was carried as the shape above `Tree`'s, and the measurement
+is that the four statements are not what refuses it. They cost what the shape boundary says, and
+nothing more: `List_rank_c` reads `1 + m1`, `List_cases` one recursive binder, `List_induction` one
+premise, and `Arity`'s fielded row `nth(u, 2) = 1`. 147 of `tests/data/tree.ledger`'s 276
+declarations replay under them before the shape changes statement — `Label` through `Cons_left_label`,
+which is the leaf and its nine conjuncts, the junk refusal, `Ok_*`, `Level_*`, `Unshift_*`, the arity
+rows, `Block_*` and `Cons_left_label`'s block readback.
+
+What refuses the unary recursion is the kid relation, and that is a statement defect no arithmetic
+shows. `Kids(t, q) = {p in Domain(t): p = 2*q || p = 2*q + 1}` with `Ok`'s closure
+`q = 2*p || q = 2*p + 1` admits a set whose root stands at tag one with its left kid at 2 — the arity
+row counts one kid, so `Card(Kids(t, 1), 1)` forces 2 — and whose right slot carries a stray chain
+3, 6, 12, …: address 3 is `2*1 + 1`, so the closure gives it the parent 1, the sixth conjunct gives
+it the level 2, and each of its labels writes its own arity row. No conjunct refuses it, and it is no
+`List_cons(l, x)`, whose address set is `{1} | Im(l, 1)`. `X_cases` is false on it and `X_induction`
+with it. So the unary shape pins the slot in two definitions, not in the six laws:
+
+    def Kids(t, q) = {p in Z: p in Domain(t) && p = 2*q}
+    Ok's second and sixth conjuncts read `q = 2*p` and nothing else.
+
+The pin costs the record's level field. A label's address doubles with its level and both start at
+one, so `lv = q` at every label, `Level` is a function of the address, and `Shift(t, k)`'s
+`q + k*lv` is `(1 + k)*q`. The binary script's hardest quarter reads that field and not the shape:
+`Level_tiling`, `Level_between`, `Two_blocks_apart`, `Shift_count`, `Block_apart`, `Block_seq_card_of`
+and `Ok_unshift_*` are 170 of the 276 declarations, and under the pin each is either an identity or
+has no unary statement at all. So the unary script is a new proof rather than the binary one renamed,
+and the substitution attempt measures where:
+
+- 65 of the 276 declarations name a right child in their header and 275 lines read `x = 2*p ||
+  x = 2*p + 1`, which the pin rewrites to `x = 2*p`. `Kids`, `Ok`, `Domain_node`, `List_rank_c` and
+  every lemma that unfolds `Kids`'s comprehension therefore change statement as well as proof, and
+  each `or_elim` on the disjunction loses a branch — so the work is a rewrite of the statement layer,
+  not of the steps under it.
+- 16 declarations are the right block's alone and are dropped: `Cons_right_label`,
+  `Cons_right_domain`, `Cons_right_mem`, `Unshift_right_in`, `Unshift_right_out`, `Unshift_right_eq`,
+  `Ok_unshift_right`, `Two_blocks_apart`, `Im_apart`, `Cross_apart`, `Right_half_unique`,
+  `Kids_right_card`, `Kid_shift_in_r`, `Kid_shift_out_r`, `Cons_right_level`, `Kid_three_in`.
+  `Two_three_card`, `Root_tag_one`, `Kids_root`, `Kids_left_card`, `List_rank_c` and the fourteen
+  `Cons_ok_*` conjunct lemmas keep a declaration and lose a half.
+- The adaptation stops inside `Cons_ok_closure`. Its sixth conjunct reads a label's parent block, and
+  under `q = 2*p` a parent *is* the block: the 91-line three-way split at `3*lv` collapses to one
+  case, and the steps it names — `Block_parent`, `Cross_apart`, `Two_is_a_slot`'s second slot — are
+  lemmas the shape no longer states. `Cons_ok_closure` is where a rename becomes a proof, and
+  `Cons_law_out`, `Block_case` and `List_cases` follow it.
+
+The next attempt should not reuse the binary script. A spine needs no level, so the unary record is
+three fields `[address, tag, payload]`, `Level`, `Unshift(t, k)`, `Im(t, k)`, `Block_level`,
+`Block_seq` and the `Pow` tiling all disappear, `Shift(t)` is `q ↦ 2*q`, `List_cons(l, x)` is
+`{[1, 1, x]} | Shift(l)`, `List_rank_c` is `1 + m1` by `Card_image` at the doubling, and
+`List_induction` is `Induction` at the rank. That script is the fifty-odd declarations `Card`,
+`Shift`, `Unshift`, `Ok` and `List_cases` need — smaller than the adaptation above, and it is the
+one that would let the generator emit a unary shape without a second copy of the block machinery.

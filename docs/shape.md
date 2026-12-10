@@ -1266,7 +1266,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a `data` declaration with no constructor | `a datatype has a constructor` |
 | a constructor field that is neither the datatype at the declaration's parameters nor one of them | `a declaration was expected` |
 | a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
-| a constructor with one recursive field, or with three | `<c> has 2 recursive fields: the address arithmetic is the binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two recursive fields fit, and the script's statements read exactly two, `l` and `r`` |
+| a constructor with one recursive field | `<c> has 1 recursive field: the six laws the expansion emits read two recursive arguments, in `rank_c`'s `1 + m1 + m2`, `cases`' two binders, `induction`'s two premises and the arity relation's two-kid row, and a one-field shape pins the kid slot and drops the record's level as well, which is a second script and not a second shape (docs/plan/datatype.md, `Measured: the unary shape`)` |
+| a constructor with three recursive fields or more | `<c> has 3 recursive fields: the address arithmetic is the binary node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at most two recursive fields fit` |
 | two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation reads one tag as the two-kid row` |
 | a shape other than a nullary constructor first and `[Recur, Payload(0), Recur]` after it | `2 constructors and fields are not the one shape the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field` |
 | a generated name the file already spells | `the expansion writes Ok, which the file already spells` |

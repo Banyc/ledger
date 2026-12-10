@@ -1,10 +1,13 @@
-# A one-field recursion is refused as a shape, and the message says which: the address arithmetic is
-# the binary node's — a root at address 1 and level 1, kids at `2*q` and `2*q + 1` — so at most two
-# recursive fields fit, and the proof script's statements read exactly two, `l` and `r`.
+# A one-field recursion is refused as a shape, and the message says which: the six laws the expansion
+# emits read two recursive arguments, in `rank_c`'s `1 + m1 + m2`, `cases`' two binders, `induction`'s
+# two premises and the arity relation's two-kid row.
 #
 # The arithmetic alone does not refuse this one: a unary spine fits it at the always-left slot, the
 # root at 1, its child at 2, then 4, 8, …, each level doubled, with `q = lv` satisfying `q < 2*lv`.
-# What refuses it is the script, whose 252 lemmas and six laws are stated over two recursive fields.
+# Nor is the four statements' pair of children the whole of it: a one-field shape also pins the kid
+# slot (`Kids(t, q)` holds `2*q` alone, or a tag-one root admits a stray subtree in the unused right
+# slot) and drops the record's level, since a spine's level is its address. That is a second script
+# and not a second shape — `docs/plan/datatype.md`, `Measured: the unary shape`.
 #
 # It is not refused as a recursion that does not decrease, and that refusal has no instance yet. The
 # plan's rule is that non-decrease is discovered by the generated induction failing to check rather

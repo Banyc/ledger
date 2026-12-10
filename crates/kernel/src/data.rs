@@ -139,17 +139,26 @@ impl<'a> Shape<'a> {
                     _ => {}
                 }
             }
-            // The shape's guard, not a decrease check: the induction has nothing to fail on.
+            // The shape's guard, not a decrease check.
             match (recursive, payload) {
                 (0, 0) => plain.push(index),
                 (2, _) => fielded.push(index),
-                (recursive, _) => {
-                    let field = if recursive == 1 { "field" } else { "fields" };
+                (1, _) => {
                     return Err(format!(
-                        "{} has {recursive} recursive {field}: the address arithmetic is the binary \
+                        "{} has 1 recursive field: the six laws the expansion emits read two \
+                         recursive arguments, in `rank_c`'s `1 + m1 + m2`, `cases`' two binders, \
+                         `induction`'s two premises and the arity relation's two-kid row, and a \
+                         one-field shape pins the kid slot and drops the record's level as well, \
+                         which is a second script and not a second shape \
+                         (docs/plan/datatype.md, `Measured: the unary shape`)",
+                        constructor.name
+                    ));
+                }
+                (recursive, _) => {
+                    return Err(format!(
+                        "{} has {recursive} recursive fields: the address arithmetic is the binary \
                          node's, a root at address 1 and level 1 with kids at 2*q and 2*q + 1, so at \
-                         most two recursive fields fit, and the script's statements read exactly \
-                         two, `l` and `r`",
+                         most two recursive fields fit",
                         constructor.name
                     ));
                 }
