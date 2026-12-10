@@ -306,10 +306,6 @@ fn each_refusal_names_its_reason() {
             "the payload sort is one parameter, and Pair carries 2",
         ),
         (
-            "data_payload_free",
-            "step has 1 recursive field and no payload:",
-        ),
-        (
             "data_three_recursive_fields",
             "fork has 3 recursive fields:",
         ),
@@ -349,7 +345,6 @@ fn each_refusal_names_its_reason() {
 fn a_data_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
         ("data_two_payload_sorts", "Pair"),
-        ("data_payload_free", "Chain"),
         ("data_three_recursive_fields", "Tern"),
         ("data_generated_name", "Tree"),
         ("data_non_decreasing", "D"),

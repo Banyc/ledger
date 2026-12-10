@@ -8,7 +8,9 @@
 # lemmas would state the same thing. The decrease is therefore the shape layer's question, and it
 # refuses the field rather than reading it as the decreasing one.
 #
-# The field is payload-free too, which its own message would refuse; the decrease is asked first,
-# because it is a property of the declaration and not of the record's width.
+# The field is payload-free too, and the decrease is asked first, because it is a property of the
+# declaration and not of the record's width: the payload-free shape is `data Nat = zero |
+# succ(Nat)`, whose recursion writes no arguments because the declaration takes none
+# (`docs/plan/datatype.md`, `Measured: the payload-free shape`).
 
 data D(A) = base | step(D(B))

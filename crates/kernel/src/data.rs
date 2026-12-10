@@ -1,6 +1,6 @@
 //! A `data` declaration's expansion: its constructors are total `def`s over a code set and its
 //! laws are generated lemmas, so nothing it emits adds a rule. `docs/plan/datatype.md` §2 gives the
-//! block and the two hand files the two shapes, whose proofs are the scripts below.
+//! block and the three hand files the three shapes, whose proofs are the scripts below.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +15,11 @@ const SCRIPT: &str = include_str!("data_script.ledger");
 /// successor address and the three-field record. The two scripts state different laws because the
 /// two shapes do, so neither is a rename of the other.
 const SCRIPT_UNARY: &str = include_str!("data_script_unary.ledger");
+
+/// The payload-free shape's proofs, as `tests/data/nat.ledger` writes them: the successor address
+/// over the two-field record, which carries no payload at all. It is a third statement set, not the
+/// unary script with a slot erased: `X_inj` concludes one equality and there is no `Ok_payload`.
+const SCRIPT_NULLARY: &str = include_str!("data_script_nullary.ledger");
 
 /// The code set and the constructors: the definitions a `data` declaration contributes, in the order
 /// §2 gives them. `spelled` holds every name the file already holds, so a generated name it cannot
@@ -92,13 +97,14 @@ fn parse(text: &str, what: &str) -> Result<Vec<Decl>, String> {
     })
 }
 
-/// The shapes the encoding supports, read once so the defs, the constructors and the lemmas agree.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Variant {
     /// `[address, level, tag, payload]`, root at 1 and level 1, kids at `2*q` and `2*q + 1`.
     Binary,
     /// `[address, tag, payload]`, root at 0, the one kid at `q + 1`, and no level field.
     Unary,
+    /// `[address, tag]`: the successor address and no payload slot at all.
+    Nullary,
 }
 
 /// The shape the encoding supports, read once so the defs, the constructors and the lemmas agree.
@@ -184,24 +190,13 @@ impl<'a> Shape<'a> {
             // The shape's guard: the field count and the payload, not the decrease.
             match (recursive, payload) {
                 (0, _) => plain.push(index),
-                (1, 0) => {
-                    return Err(format!(
-                        "{} has 1 recursive field and no payload: the unary record's third slot is \
-                         then written as the constant zero, and the unary script binds it — the \
-                         root record's readback, the label readback, `Ok_payload` and `X_inj`'s \
-                         conclusion all name a payload off `nth(u, 2)` — so a payload-free unary \
-                         datatype needs a third script, not this shape \
-                         (docs/plan/datatype.md, `Measured: the successor address`)",
-                        constructor.name
-                    ));
-                }
                 (1, _) | (2, _) => fielded.push(index),
                 (recursive, _) => {
                     return Err(format!(
                         "{} has {recursive} recursive fields: the binary address arithmetic is a \
-                         root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the unary \
-                         one is a root at address 0 with one kid at q + 1, so at most two recursive \
-                         fields fit",
+                         root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the \
+                         successor shapes are a root at address 0 with one kid at q + 1, so at \
+                         most two recursive fields fit",
                         constructor.name
                     ));
                 }
@@ -220,11 +215,13 @@ impl<'a> Shape<'a> {
         let variant = match fields.as_slice() {
             [Field::Recur(_), Field::Payload(0), Field::Recur(_)] => Variant::Binary,
             [Field::Recur(_), Field::Payload(0)] => Variant::Unary,
+            [Field::Recur(_)] if data.params.is_empty() => Variant::Nullary,
             _ => {
                 return Err(format!(
-                    "{} constructors and fields are not one of the two shapes the expansion's \
+                    "{} constructors and fields are not one of the three shapes the expansion's \
                      proofs cover: a nullary constructor first, then `{}` with a recursive field, \
-                     the payload and a recursive field, or with the payload last",
+                     the payload and a recursive field, or with the payload last, or with the \
+                     recursive field alone when the datatype takes no parameter",
                     data.constructors.len(),
                     data.constructors[fielded[0]].name
                 ));
@@ -232,7 +229,7 @@ impl<'a> Shape<'a> {
         };
         if fielded[0] != 1 || plain != [0] {
             return Err(format!(
-                "{} constructors and fields are not one of the two shapes the expansion's proofs \
+                "{} constructors and fields are not one of the three shapes the expansion's proofs \
                  cover: the nullary constructor is the tag-zero root and `{}` is the tag-one one",
                 data.constructors.len(),
                 data.constructors[fielded[0]].name
@@ -248,7 +245,7 @@ impl<'a> Shape<'a> {
 
     /// The proofs the expansion carries, renamed to the declaration's own names.
     fn script(&self) -> Result<Vec<Decl>, String> {
-        // The code set's name is replaced last, so `X_step` and `X_rank` are renamed whole first.
+        // The code set's name is replaced last, so `X_zero` and `X_rank` are renamed whole first.
         let text = match self.variant {
             Variant::Binary => SCRIPT
                 .replace("Tree_leaf", &self.code(self.plain[0]))
@@ -260,6 +257,11 @@ impl<'a> Shape<'a> {
                 .replace("List_cons", &self.code(self.fielded))
                 .replace("List_rank", &self.rank())
                 .replace("List", &self.data.name),
+            Variant::Nullary => SCRIPT_NULLARY
+                .replace("Nat_zero", &self.code(self.plain[0]))
+                .replace("Nat_succ", &self.code(self.fielded))
+                .replace("Nat_rank", &self.rank())
+                .replace("Nat", &self.data.name),
         };
         parse(&text, "the expansion's proof script")
     }
@@ -378,7 +380,74 @@ impl<'a> Shape<'a> {
         match self.variant {
             Variant::Binary => self.binary_encoding_text(),
             Variant::Unary => self.unary_encoding_text(),
+            Variant::Nullary => self.nullary_encoding_text(),
         }
+    }
+
+    /// The two-field record's definitions, as `tests/data/nat.ledger` writes them: no level field and
+    /// no payload slot, the root at address 0, the one kid a successor, and seven `Ok` conjuncts —
+    /// `Ok_payload` has no statement where there is no payload to zero.
+    fn nullary_encoding_text(&self) -> String {
+        let name = &self.data.name;
+        let mut text = String::new();
+        text.push_str("def Label(t, q, g) = [q, g] in t\n\n");
+        text.push_str("def Domain(t) = {p in Z: 0 < p && some g in Z: Label(t, p, g)}\n\n");
+        text.push_str("def Kids(t, q) = {p in Z: p in Domain(t) && p = q + 1}\n\n");
+        text.push_str(
+            "def Shift(t) = {u in Seq Int: length(u) = 2 &&\n\
+             \x20                  (some ar in Z: some tg in Z:\n\
+             \x20                   Label(t, ar, tg) && nth(u, 0) = ar + 1 && nth(u, 1) = tg)}\n\n",
+        );
+        text.push_str(
+            "def Unshift(t) = {u in Seq Int: length(u) = 2 &&\n\
+             \x20                   (some ar in Z: some tg in Z:\n\
+             \x20                    0 < ar && Label(t, ar, tg) && nth(u, 0) = ar - 1 &&\n\
+             \x20                    nth(u, 1) = tg)}\n\n",
+        );
+        text.push_str("def Arity = {u in Seq Int: ");
+        let mut rows = Vec::new();
+        for index in 0..self.data.constructors.len() {
+            let kids = if index == self.fielded { 1 } else { 0 };
+            rows.push(format!("(nth(u, 1) = {index} && nth(u, 2) = {kids})"));
+        }
+        text.push_str(&rows.join(" ||\n                           "));
+        text.push_str("}\n\n");
+        text.push_str("def Arity_of(q, g, n) = [q, g, n] in Arity\n\n");
+        text.push_str("def Ok_root(t) = some g in Z: Label(t, 0, g)\n\n");
+        text.push_str(
+            "def Ok_range(t) = all q in Z: all g in Z: Label(t, q, g) => 0 < q || q = 0\n\n",
+        );
+        text.push_str(
+            "def Ok_closure(t) = all q in Domain(t): some p in Z: (p in Domain(t) || p = 0) && \
+             q = p + 1\n\n",
+        );
+        text.push_str(
+            "def Ok_unique(t) = all q in Z: all g in Z: all h in Z:\n\
+             \x20 Label(t, q, g) && Label(t, q, h) => g = h\n\n",
+        );
+        text.push_str(
+            "def Ok_arity(t) = all q in Z: all g in Z: Label(t, q, g) =>\n\
+             \x20 some n in Z: Arity_of(q, g, n) && Card(Seq Int, Kids(t, q), n)\n\n",
+        );
+        text.push_str(
+            "def Ok_finite(t) = some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n)\n\n",
+        );
+        text.push_str("def Ok_length(t) = all u in t: length(u) = 2\n\n");
+        text.push_str(
+            "def Ok(t) = Ok_root(t) && Ok_range(t) && Ok_closure(t) && Ok_unique(t) &&\n\
+             \x20 Ok_arity(t) && Ok_finite(t) && Ok_length(t)\n\n",
+        );
+        text.push_str(&format!(
+            "def {name} = {{t in power_set(Seq Int): Ok(t)}}\n\n"
+        ));
+        for index in 0..self.data.constructors.len() {
+            text.push_str(&self.constructor_text(index));
+        }
+        text.push_str(&format!(
+            "def {}(t, n : Int) = some xs in Seq Int: Card_of(Domain(t), xs, n)\n\n",
+            self.rank()
+        ));
+        text
     }
 
     /// The three-field record's definitions, as `tests/data/list.ledger` writes them: no level field,
@@ -557,6 +626,7 @@ impl<'a> Shape<'a> {
                 format!("(nth(u, 0) = 0 && nth(u, 1) = {index} && nth(u, 2) = {payload})"),
                 3,
             ),
+            Variant::Nullary => (format!("(nth(u, 0) = 0 && nth(u, 1) = {index})"), 2),
         };
         let mut members = vec![record];
         for (field, name) in &fields {
@@ -564,7 +634,7 @@ impl<'a> Shape<'a> {
                 slot += 1;
                 members.push(match self.variant {
                     Variant::Binary => format!("u in Shift({name}, {slot})"),
-                    Variant::Unary => format!("u in Shift({name})"),
+                    Variant::Unary | Variant::Nullary => format!("u in Shift({name})"),
                 });
             }
         }
@@ -683,9 +753,9 @@ impl<'a> Shape<'a> {
                     continue;
                 }
                 // The binary shape states both orders because its root carries a level and a payload
-                // the second readback reads; the unary shape's one readback is the cons's root record
-                // read as a nil record — one address and one tag — so it states the one direction.
-                if self.variant == Variant::Unary && left != self.plain[0] {
+                // the second readback reads; the other two state the fielded constructor's root
+                // record read as a nullary one — one address and one tag — so one direction.
+                if self.variant != Variant::Binary && left != self.plain[0] {
                     continue;
                 }
                 conjuncts.push(format!(
@@ -706,12 +776,12 @@ impl<'a> Shape<'a> {
     }
 
     /// The rank of a recursive field, as the hand file names it: the binary shape numbers its two
-    /// `m1` and `m2`, and the unary shape's one rank is `m`, which is `List_rank_c`'s header in
-    /// `tests/data/list.ledger`.
+    /// `m1` and `m2`, and the one-recursion shapes' one rank is `m`, which is `List_rank_c`'s and
+    /// `Nat_rank_c`'s header.
     fn rank_variable(&self, position: usize) -> String {
         match self.variant {
             Variant::Binary => format!("m{}", position + 1),
-            Variant::Unary => "m".to_owned(),
+            Variant::Unary | Variant::Nullary => "m".to_owned(),
         }
     }
 

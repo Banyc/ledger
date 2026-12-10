@@ -32,6 +32,17 @@ fn generated_list() -> String {
     tree("data/generated_list.ledger")
 }
 
+/// A third datatype of the third shape, with other names: `Count = stop | step(Count)`, whose record
+/// has two fields and no payload slot at all.
+fn generated_nat() -> String {
+    tree("data/generated_nat.ledger")
+}
+
+/// The payload-free fixture: the two-field record, the successor address, and the six laws.
+fn fixture_nat() -> String {
+    tree("data/nat.ledger")
+}
+
 /// A path of the repository, for the pin.
 fn at(path: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -306,6 +317,17 @@ fn hand_unary() -> Vec<ast::Decl> {
     let text =
         std::fs::read_to_string(tree("data/list.ledger")).expect("the fixture is in the tree");
     parse::parse_file(&text).expect("the hand-written unary encoding parses")
+}
+
+/// The payload-free shape's hand-written file, the one whose 132 declarations prove all six laws.
+fn hand_nullary() -> Vec<ast::Decl> {
+    let text =
+        std::fs::read_to_string(tree("data/nat.ledger")).expect("the fixture is in the tree");
+    parse::parse_file(&text).expect("the hand-written payload-free encoding parses")
+}
+
+fn nullary_declaration() -> ast::Data {
+    declaration_of("data Nat = zero | succ(Nat)\n")
 }
 
 fn hand_named(name: &str) -> ast::Decl {
@@ -672,6 +694,240 @@ fn the_generated_list_certifies() {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
 }
+/// The payload-free fixture checks: 132 declarations, the two-field record's definitions, and every
+/// law of the expansion's table proved at them.
+#[test]
+fn the_nat_encoding_checks() {
+    let scratch = Scratch::new("data-nat");
+    let main = installed_file(&scratch, &fixture_nat(), "nat");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("nat.ledger")
+        .display()
+        .to_string();
+    assert!(
+        text.contains(&format!("{file}: 132 checked, 0 refused")),
+        "{text}"
+    );
+    for line in [
+        "ok   def   Label",
+        "ok   def   Kids",
+        "ok   def   Shift",
+        "ok   def   Unshift",
+        "ok   def   Ok",
+        "ok   def   Nat",
+        "ok   def   Nat_zero",
+        "ok   def   Nat_succ",
+        "ok   def   Nat_rank",
+        "ok   lemma Zero_read",
+        "ok   lemma Domain_succ",
+        "ok   lemma Kids_succ_step",
+        "ok   lemma Ok_succ",
+        "ok   lemma Ok_unshift",
+        "ok   lemma Nat_zero_mem",
+        "ok   lemma Nat_rank_c",
+        "ok   lemma Nat_cases",
+        "ok   lemma Nat_inj",
+        "ok   lemma Nat_disjoint",
+        "ok   lemma Nat_induction",
+    ] {
+        assert!(text.contains(line), "`{line}` is not reported: {text}");
+    }
+    assert!(!text.contains("FAIL"), "{text}");
+    // No declaration of this file names `Ok_payload`: there is no payload to zero.
+    let own: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with(&file) && line.contains("ok   "))
+        .collect();
+    assert_eq!(own.len(), 132, "{text}");
+    assert!(
+        !own.iter().any(|line| line.contains("Ok_payload")),
+        "{text}"
+    );
+}
+
+/// The payload-free shape's encoding is the hand-written two-field one: nineteen definitions, formula
+/// for formula, with no payload slot in the record and no `Ok_payload` among the conjuncts.
+#[test]
+fn the_generated_nullary_encoding_is_the_hand_written_one() {
+    let generated =
+        kernel::data::encoding(&nullary_declaration(), &std::collections::BTreeSet::new())
+            .expect("the payload-free shape expands");
+    let hand = hand_nullary();
+    let names = [
+        "Label",
+        "Domain",
+        "Kids",
+        "Shift",
+        "Unshift",
+        "Arity",
+        "Arity_of",
+        "Ok_root",
+        "Ok_range",
+        "Ok_closure",
+        "Ok_unique",
+        "Ok_arity",
+        "Ok_finite",
+        "Ok_length",
+        "Ok",
+        "Nat",
+        "Nat_zero",
+        "Nat_succ",
+        "Nat_rank",
+    ];
+    assert_eq!(
+        generated.len(),
+        names.len(),
+        "the encoding is {} declarations: {:?}",
+        names.len(),
+        generated.iter().map(ast::Decl::name).collect::<Vec<_>>()
+    );
+    for name in names {
+        let ours = generated
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the expansion writes {name}"));
+        let theirs = hand
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the hand-written file declares {name}"));
+        assert_eq!(
+            ours.to_string(),
+            theirs.to_string(),
+            "{name} is not the hand-written declaration"
+        );
+    }
+}
+
+/// The payload-free shape's six laws are the hand-written file's six, statement for statement: the
+/// record has two fields, so `Nat_inj` concludes one equality and `Nat_cases` binds one child.
+#[test]
+fn the_generated_nullary_lemmas_state_what_the_hand_written_ones_state() {
+    let generated =
+        kernel::data::statements(&nullary_declaration(), &std::collections::BTreeSet::new())
+            .expect("the payload-free shape states its lemmas");
+    assert_eq!(
+        generated.len(),
+        6,
+        "the six families are memberships, injectivity, disjointness, rank, cases and the principle"
+    );
+    let hand = hand_nullary();
+    for name in [
+        "Nat_zero_mem",
+        "Nat_inj",
+        "Nat_disjoint",
+        "Nat_rank_c",
+        "Nat_cases",
+        "Nat_induction",
+    ] {
+        let ours = generated
+            .iter()
+            .find(|generated| generated.name == name)
+            .unwrap_or_else(|| panic!("the expansion states {name}"));
+        let stated = statement(&ast::Decl::Lemma(ours.clone()));
+        let line = format!("lemma {name}");
+        let theirs = hand
+            .iter()
+            .find(|declaration| statement(declaration).starts_with(&line))
+            .unwrap_or_else(|| panic!("the hand-written file states {name}"));
+        assert_eq!(
+            stated,
+            statement(theirs),
+            "{name} is not the hand-written statement"
+        );
+    }
+}
+
+/// The payload-free expansion is the whole hand file and nothing else: nineteen definitions, the
+/// script's proofs and the six laws.
+#[test]
+fn the_nullary_expansion_writes_the_whole_hand_written_block() {
+    let block = kernel::data::expand(&nullary_declaration(), &std::collections::BTreeSet::new())
+        .expect("the payload-free shape expands with its proofs");
+    assert_eq!(block.len(), 132, "the hand file's declaration count");
+    let proved = block
+        .iter()
+        .filter(|declaration| {
+            matches!(declaration, ast::Decl::Lemma(lemma) if matches!(lemma.body, ast::LemmaBody::Proof(_)))
+        })
+        .count();
+    assert_eq!(
+        proved, 110,
+        "every lemma the hand file proves is proved here, and its three defs are carried"
+    );
+}
+
+/// The payload-free acceptance file checks: one `data` declaration of no parameters and nothing
+/// else, and the expansion splices 132 declarations in its place under names nothing in the
+/// generator spells.
+#[test]
+fn the_generated_nat_checks() {
+    let scratch = Scratch::new("data-generated-nat");
+    let main = installed_file(&scratch, &generated_nat(), "nat");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("nat.ledger")
+        .display()
+        .to_string();
+    assert!(
+        text.contains(&format!("{file}: 132 checked, 0 refused")),
+        "{text}"
+    );
+    for line in [
+        "ok   def   Count",
+        "ok   def   Count_stop",
+        "ok   def   Count_step",
+        "ok   def   Count_rank",
+        "ok   lemma Count_stop_mem",
+        "ok   lemma Count_inj",
+        "ok   lemma Count_disjoint",
+        "ok   lemma Count_rank_c",
+        "ok   lemma Count_cases",
+        "ok   lemma Count_induction",
+    ] {
+        assert!(text.contains(line), "`{line}` is not reported: {text}");
+    }
+    assert!(!text.contains("FAIL"), "{text}");
+}
+
+/// The payload-free acceptance file certifies: Lean takes the same 110 theorems under the other
+/// names, so the module is the shape's and not a transcription of `tests/data/nat.ledger`.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_generated_nat_certifies() {
+    let scratch = Scratch::new("data-generated-nat-certify");
+    let main = installed_file(&scratch, &generated_nat(), "nat");
+    let out = scratch.join("lean");
+    let pin = pin();
+    let (code, text) = run(&[
+        "certify",
+        &main.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+        "--lean-root",
+        &pin,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("nat.lean"))
+        .unwrap_or_else(|error| panic!("the fixture writes nat.lean: {error}: {text}"));
+    for law in [
+        "theorem Count_stop_mem",
+        "theorem Count_inj",
+        "theorem Count_disjoint",
+        "theorem Count_rank_c",
+        "theorem Count_cases",
+        "theorem Count_induction",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+}
+
 /// A declaration's text up to its proof, so two proofs are compared by what they prove.
 fn statement(declaration: &ast::Decl) -> String {
     declaration
