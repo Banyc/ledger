@@ -14,6 +14,12 @@ fn fixture() -> String {
     tree("data/tree.ledger")
 }
 
+/// The acceptance file: the same `use` lines and one `data` declaration, so every definition and
+/// every proof below it is the expansion's.
+fn generated() -> String {
+    tree("data/generated_tree.ledger")
+}
+
 /// A path of the repository, for the pin.
 fn at(path: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -23,16 +29,15 @@ fn at(path: &str) -> String {
         .to_string()
 }
 
-/// The fixture installed as `std/tree.ledger`, so `crate::set::cardinality` and `crate::seq` are the
-/// modules its `use` lines name.
-fn installed(scratch: &Scratch) -> PathBuf {
+/// A file installed as `std/tree.ledger` in a copy of the library, so its `use` lines resolve.
+fn installed_file(scratch: &Scratch, file: &str) -> PathBuf {
     let root = scratch.join("std");
     let source = Path::new(&library("main.ledger"))
         .parent()
         .expect("the library has a directory")
         .to_path_buf();
     copy_tree(&source, &root);
-    std::fs::copy(fixture(), root.join("tree.ledger")).expect("the fixture is installed");
+    std::fs::copy(file, root.join("tree.ledger")).expect("the file is installed");
     let main = root.join("main.ledger");
     let mut text = std::fs::read_to_string(&main).expect("the root is read");
     text.push_str("\nmod tree;\n");
@@ -50,7 +55,7 @@ fn pin() -> String {
 #[test]
 fn the_tree_encoding_checks() {
     let scratch = Scratch::new("data");
-    let main = installed(&scratch);
+    let main = installed_file(&scratch, &fixture());
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     let file = main
@@ -154,7 +159,7 @@ fn the_tree_encoding_checks() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_tree_encoding_certifies() {
     let scratch = Scratch::new("data-certify");
-    let main = installed(&scratch);
+    let main = installed_file(&scratch, &fixture());
     let out = scratch.join("lean");
     let pin = pin();
     let (code, text) = run(&[
@@ -185,6 +190,38 @@ fn the_tree_encoding_certifies() {
         "theorem Ok_unshift_unique",
         "theorem Ok_unshift_length",
         "theorem Tree_inj",
+        "theorem Tree_cases",
+        "theorem Tree_induction",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+}
+
+/// The acceptance file certifies: the expansion is emitted as it stands, so Lean checks the same
+/// statements the replay checks and the six laws are theorems about the same code set.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_generated_tree_certifies() {
+    let scratch = Scratch::new("data-generated-certify");
+    let main = installed_file(&scratch, &generated());
+    let out = scratch.join("lean");
+    let pin = pin();
+    let (code, text) = run(&[
+        "certify",
+        &main.display().to_string(),
+        "--emit-lean",
+        &out.display().to_string(),
+        "--lean-root",
+        &pin,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("tree.lean"))
+        .unwrap_or_else(|error| panic!("the fixture writes tree.lean: {error}: {text}"));
+    for law in [
+        "theorem Tree_leaf_mem",
+        "theorem Tree_inj",
+        "theorem Tree_disjoint",
+        "theorem Tree_rank_c",
         "theorem Tree_cases",
         "theorem Tree_induction",
     ] {
@@ -275,7 +312,7 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
     let stated: Vec<String> = generated
         .iter()
         .map(|generated| {
-            let text = ast::Decl::Lemma(generated.lemma.clone()).to_string();
+            let text = ast::Decl::Lemma(generated.clone()).to_string();
             text.split("\n  proof:")
                 .next()
                 .expect("a statement precedes the proof")
@@ -297,9 +334,9 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
     ] {
         let ours = generated
             .iter()
-            .find(|generated| generated.lemma.name == name)
+            .find(|generated| generated.name == name)
             .unwrap_or_else(|| panic!("the expansion states {name}"));
-        let text = ast::Decl::Lemma(ours.lemma.clone()).to_string();
+        let text = ast::Decl::Lemma(ours.clone()).to_string();
         let statement = text
             .split("\n  proof:")
             .next()
@@ -316,35 +353,141 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
     }
 }
 
-/// The block is not emitted, and the refusal names the lemma whose proof the table's sketch does not
-/// supply: a generated statement is generated, a generated proof is not.
+/// The expansion is the whole hand file and nothing else: thirteen definitions, the script's proofs
+/// and the six laws, so a file declaring the datatype alone holds every law the hand file proves.
 #[test]
-fn the_expansion_refuses_the_first_lemma_without_a_proof() {
-    let reason = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
-        .expect_err("no generated lemma has a generated proof");
-    assert!(reason.starts_with("Tree_leaf_mem:"), "{reason}");
-    assert!(reason.contains("no generated proof"), "{reason}");
+fn the_expansion_writes_the_whole_hand_written_block() {
+    let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape expands with its proofs");
+    assert_eq!(block.len(), 276, "the hand file's declaration count");
+    let proofs = block
+        .iter()
+        .filter(|declaration| {
+            matches!(declaration, ast::Decl::Lemma(lemma) if matches!(lemma.body, ast::LemmaBody::Proof(_)))
+        })
+        .count();
+    assert_eq!(
+        proofs, 252,
+        "every lemma the hand file proves is proved here"
+    );
+    for name in [
+        "Tree_leaf_mem",
+        "Tree_inj",
+        "Tree_disjoint",
+        "Tree_rank_c",
+        "Tree_cases",
+        "Tree_induction",
+    ] {
+        let ours = block
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the expansion writes {name}"));
+        assert_eq!(
+            statement(ours),
+            statement(&ast::Decl::Lemma(stated(name))),
+            "{name} states the generator's statement, and then proves it"
+        );
+    }
 }
 
-/// A file that declares a datatype and uses it: the declaration is refused with the mechanism its
-/// first lemma needs, and every use of it is refused as depending on the refusal rather than as an
-/// unknown name.
+/// The statement the generator emits for one of the six laws, with its proof left out.
+fn stated(name: &str) -> ast::Lemma {
+    let stated = kernel::data::statements(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape states its lemmas");
+    stated
+        .into_iter()
+        .find(|lemma| lemma.name == name)
+        .unwrap_or_else(|| panic!("the generator states {name}"))
+}
+
+/// The script is the hand file's proofs, so a declaration it carries states what the hand file's
+/// declaration states: the two texts differ in no name, and in no step.
 #[test]
-fn a_data_declaration_refuses_its_use_sites_with_the_mechanism() {
-    let scratch = Scratch::new("data-refusal");
-    let root = scratch.join("std");
-    std::fs::create_dir_all(&root).expect("the scratch root is made");
-    let file = root.join("main.ledger");
-    std::fs::write(
-        &file,
-        "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n\ndef Uses = Tree_leaf\n",
-    )
-    .expect("the file is written");
-    let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(text.contains("FAIL data   Tree: Tree_leaf_mem:"), "{text}");
+fn the_proof_script_states_what_the_hand_written_file_states() {
+    let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape expands");
+    let hand = hand();
+    for declaration in &block {
+        let Some(name) = declaration.name() else {
+            continue;
+        };
+        let theirs = hand
+            .iter()
+            .find(|theirs| theirs.name() == Some(name))
+            .unwrap_or_else(|| panic!("the hand-written file declares {name}"));
+        assert_eq!(
+            statement(declaration),
+            statement(theirs),
+            "{name} is not the hand-written declaration"
+        );
+    }
+}
+
+/// A declaration's text up to its proof, so two proofs are compared by what they prove.
+fn statement(declaration: &ast::Decl) -> String {
+    declaration
+        .to_string()
+        .split("\n  proof:")
+        .next()
+        .expect("a declaration precedes its proof")
+        .to_owned()
+}
+
+/// The acceptance file checks: one `data` declaration and nothing else, and the expansion splices
+/// 276 declarations in its place — the thirteen definitions, the hand file's 257 proofs and the six
+/// laws, each reported under its own name.
+#[test]
+fn the_generated_tree_checks() {
+    let scratch = Scratch::new("data-generated");
+    let main = installed_file(&scratch, &generated());
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let file = main
+        .parent()
+        .expect("the root has a directory")
+        .join("tree.ledger")
+        .display()
+        .to_string();
     assert!(
-        text.contains("depends on Tree, which was refused"),
+        text.contains(&format!("{file}: 276 checked, 0 refused")),
         "{text}"
     );
+    for line in [
+        "ok   def   Label",
+        "ok   def   Tree",
+        "ok   def   Tree_leaf",
+        "ok   def   Tree_node",
+        "ok   def   Tree_rank",
+        "ok   lemma Tree_leaf_mem",
+        "ok   lemma Leaf_ok",
+        "ok   lemma Tree_rank_c",
+        "ok   lemma Tree_inj",
+        "ok   lemma Tree_cases",
+        "ok   lemma Tree_induction",
+    ] {
+        assert!(text.contains(line), "`{line}` is not reported: {text}");
+    }
+    assert!(!text.contains("FAIL"), "{text}");
+}
+
+/// A use site is ordered around the block it names whether it is written below the declaration or
+/// above it: the splice is what the order reads, so a forward use is the ordinary forward use.
+#[test]
+fn a_use_of_a_generated_name_may_come_before_the_declaration() {
+    let scratch = Scratch::new("data-forward");
+    let file = scratch.join("tree.ledger");
+    let text = std::fs::read_to_string(generated()).expect("the acceptance file is in the tree");
+    std::fs::write(
+        &file,
+        text.replace(
+            "data Tree(A) = leaf | node(Tree(A), A, Tree(A))",
+            "def Uses = Tree_leaf\n\ndata Tree(A) = leaf | node(Tree(A), A, Tree(A))",
+        ),
+    )
+    .expect("the file is written");
+    let main = installed_file(&scratch, &file.display().to_string());
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("277 checked, 0 refused"), "{text}");
+    assert!(text.contains("ok   def   Uses"), "{text}");
 }

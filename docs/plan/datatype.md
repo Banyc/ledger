@@ -120,6 +120,12 @@ For `data X(A₁…Aₙ) = c₁(…) | … | cₘ(…)` the expansion emits one 
 for a recursive argument and `Payload(i)` for parameter `i` — plus an optional `from`. `Display`
 writes the surface line back.
 
+`Shape` states every row; the proofs are one script, `crates/kernel/src/data_script.ledger`. A
+row's proof is not a citation: `X_c_in` alone reads the code set's nine conjuncts at a constructed
+set, which is the 257 auxiliary declarations `tests/data/tree.ledger` writes between the encoding
+and the six laws. The script is that text, renamed to the declaration's own names, so the expansion
+of `Tree` is 276 declarations and not 19 (`Measured: the splice and the proofs`).
+
 ## 3. The induction lemma
 
 ```
@@ -543,22 +549,49 @@ Two kernel facts the step cost, both recorded here because D3's generated proof 
   binds, so the spelled-out comprehension's binder must be that name for the citation to compare.
   `docs/plan/lcf.md`'s predicate-argument reading is the one that decides it; no rule changed.
 
-## Measured: the declaration and the statements, not yet the proofs
+## Measured: the splice and the proofs
 
-`Decl::Data` landed: `data X(A, B) = c | d(X(A, B), A) from: lean:X` parses, prints canonically and
-round-trips, the malformed fields refuse, and every non-exhaustive match over the declaration kind
-is closed. `kernel::data::encoding` and `kernel::data::statements` emit the plan's §2 block for the
-one shape the hand-written file proves — thirteen definitions and six lemma statements — and both
-are **byte-identical** to `tests/data/tree.ledger`'s, which is the equivalence the plan asked for.
+The block is spliced: `schedule::build` replaces a `data` declaration with `kernel::data::expand`'s
+declarations before it orders anything, so `Order.declarations` is the replay's list and not the
+file's, and `check` prints one line per generated declaration. `tests/data/tree.ledger` and
+`tests/data/generated_tree.ledger` both report 276 checked, 0 refused. A refused expansion keeps the
+declaration in the block with its reason, so the report still reads `FAIL data   Tree: …` and a use
+of it reads `depends on Tree, which was refused`.
 
-What is missing is the proofs. The expansion emits no lemma with a proof, so a file that declares
-`data Tree(A) = …` and relies on the generated laws refuses at the first one: the hand-written
-`Tree_leaf in Tree` costs `Tree_leaf_pow`, `Leaf_ok` and ten auxiliary lemmas, and the node's
-membership costs the nine `Ok` conjuncts the hand file proves one at a time. The plan's §2 row
-"`X_c_in` … from the recursive arguments' memberships" is not what the hand file does: 263 auxiliary
-declarations carry those proofs.
+The proofs are a script and not a derivation. `crates/kernel/src/data_script.ledger` is
+`tests/data/tree.ledger`'s declarations below the thirteen definitions — 11 definitions and 252
+lemmas — with the hand file's names; `Shape::script` renames `Tree_leaf`, `Tree_node`, `Tree_rank`
+and `Tree` to the declaration's own. `expand` emits the thirteen definitions, the script's
+definitions and other 246 lemmas, then the six laws with `Shape`'s statements and the script's
+proofs, refusing when the script's statement for one of them disagrees with the generator's. The
+expansion of `Tree` is 276 declarations: 13 + 257 + 6.
 
-So the generator is a *statement* generator with a refusal at the proof, not a wrong generator; the
-splice in `schedule::build` is not built because a block whose first lemma refuses would refuse the
-whole file. D4 (refusals) and D5 (emit) are unaffected by this and can land on the statements; D6
-(`std/data`) waits for the proofs.
+- The statements stay the generator's authority: one test pins the six to the hand file's, and
+  another pins all 276, so the script cannot drift from the fixture by a name or a step.
+- The shape's guard is the hand file's: a nullary constructor at index 0, then one constructor whose
+  fields are `[Recur, Payload(0), Recur]`. The script reads the tag literals 0 and 1, the field order
+  `(l, x, r)` and the slots 1 and 2, so another order is refused rather than checked against a proof
+  that does not apply, and a second datatype in one file is refused on a name the first block wrote.
+- A file `use`s what the block cites: the encoding names `Card_of` and the proofs name `Card`,
+  `Induction`, `Lt_succ`, `Pow` and the rest, so `tests/data/generated_tree.ledger` carries the hand
+  file's 26 `use` lines and one `data` line. A datatype file that imports nothing refuses with
+  `Card is in no table`.
+- The acceptance file checks and certifies: `the_generated_tree_checks` is 276 checked, 0 refused,
+  and `the_generated_tree_certifies` passes under the pin in 329 s. The emitted module is 252
+  theorems and no axiom.
+- §2's row "`X_c_in` … from the recursive arguments' memberships" is false: no citation gathers
+  `Ok`'s nine conjuncts at a constructed set, so the hand file's 263 auxiliaries are the proof and
+  the script carries them.
+
+Two acceptance lines are now measurements of the built thing:
+
+- D2's "a use of `Tree` before its declaration is refused" is false: the order is dependency-based
+  and the splice makes the block the declaration a use site names, so `def Uses = Tree_leaf` above
+  `data Tree(A) = …` checks, at 277 declarations. Only a refused expansion refuses its uses.
+- D4's non-decrease refusal has no instance: `data Chain(A) = stop | step(Chain(A))` is refused by
+  the shape's guard, and the two-field shape is structurally decreasing by construction, so the
+  induction lemma has nothing to fail on. Positivity is the same: a field is the datatype itself or
+  the one payload sort.
+
+D5's `from:` inductive is written at the head of an accepted block; `std/data` (D6) and the design
+record (D7) are unbuilt.

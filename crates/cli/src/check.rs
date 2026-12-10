@@ -18,13 +18,13 @@ pub fn root(file: &Path) -> bool {
 /// Check every module the root reaches and print them in the tree's order; the return value says
 /// whether anything was refused.
 pub fn tree(root: &Path, quiet: bool, audit: Option<Audit>) -> Result<bool, Failure> {
-    let (tree, replayed) = replay(root)?;
+    let replayed = replay(root)?;
     let mut refused = false;
     for replayed in &replayed {
         refused |= output::print(
             &replayed.file,
             &replayed.reports,
-            tree.declarations(&replayed.module),
+            &replayed.declarations,
             quiet,
             audit,
             Backend::Check,
@@ -40,23 +40,23 @@ pub fn certified(root: &Path, level: Audit) -> Result<(), Failure> {
     if !self::root(&file) {
         let text = crate::read_text(&file).map_err(Failure::Unreadable)?;
         let declarations = crate::parse_text(&file, &text).map_err(Failure::Unreadable)?;
-        let reports = kernel::check_file(&declarations, &file);
+        let checked = kernel::replayed(&declarations, &file, &[]);
         output::print(
             &file.display().to_string(),
-            &reports,
-            &declarations,
+            &checked.reports,
+            &checked.declarations,
             true,
             Some(level),
             Backend::Certify,
         );
         return Ok(());
     }
-    let (tree, replayed) = replay(root)?;
+    let replayed = replay(root)?;
     for replayed in &replayed {
         output::print(
             &replayed.file,
             &replayed.reports,
-            tree.declarations(&replayed.module),
+            &replayed.declarations,
             true,
             Some(level),
             Backend::Certify,
@@ -65,34 +65,34 @@ pub fn certified(root: &Path, level: Audit) -> Result<(), Failure> {
     Ok(())
 }
 
-/// One module's file and its replay: the module the tree names, the path the audit prints, and the
-/// reports the kernel wrote.
+/// One module's file and its replay: the path the audit prints, and the declarations and reports the
+/// kernel wrote.
 struct Replayed {
-    module: Module,
     file: String,
+    declarations: Vec<Decl>,
     reports: Vec<kernel::Report>,
 }
 
 /// Every module's file and its replay, in the tree's order. One walk, so the audit a `check` prints
 /// and the `backend:` field a `certify` prints read the same reports.
-fn replay(root: &Path) -> Result<(Tree, Vec<Replayed>), Failure> {
+fn replay(root: &Path) -> Result<Vec<Replayed>, Failure> {
     let tree = structure::tree(root)?;
     let directory = directory(root);
     let mut replayed = Vec::new();
     for (module, file) in tree.modules() {
         let imported = bindings(&tree, module)?;
-        let reports = kernel::check_file_with(
+        let checked = kernel::replayed(
             tree.declarations(module),
             Path::new(&display(directory.as_deref(), file)),
             &imported,
         );
         replayed.push(Replayed {
-            module: module.clone(),
             file: display(directory.as_deref(), file),
-            reports,
+            declarations: checked.declarations,
+            reports: checked.reports,
         });
     }
-    Ok((tree, replayed))
+    Ok(replayed)
 }
 
 /// The directory the root's file names are relative to, and `None` for a root named without one.

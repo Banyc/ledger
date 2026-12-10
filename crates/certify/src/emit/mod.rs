@@ -1721,7 +1721,7 @@ mod tests {
             let reason = structure::lemma_text(
                 &mut env,
                 &mut sorts,
-                &generated.lemma,
+                generated,
                 file,
                 &mut Signatures::default(),
             )
@@ -1729,7 +1729,7 @@ mod tests {
             assert_eq!(
                 reason, "the proof has no steps",
                 "{}: {reason}",
-                generated.lemma.name
+                generated.name
             );
         }
     }

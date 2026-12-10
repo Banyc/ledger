@@ -44,6 +44,13 @@ pub struct Parameter {
     pub resolved: Resolved,
 }
 
+/// A file replayed: the declarations the replay read, with every `data` declaration replaced by its
+/// expansion block, and one report for each.
+pub struct Replayed {
+    pub declarations: Vec<Decl>,
+    pub reports: Vec<Report>,
+}
+
 /// Replay every declaration in dependency order: a use site may come before what it uses, and only a
 /// declaration that reaches itself is refused for the order. `origin` is the file, where a symbol,
 /// being trusted, may be declared; `mod` and `use` are not replayed, so the loop skips them.
@@ -54,7 +61,13 @@ pub fn check_file(declarations: &[Decl], origin: &Path) -> Vec<Report> {
 /// Replay the declarations of one file with what its `use` lines name already bound, so a citation
 /// reaches the file the module tree gives it and no other. `imported` holds the declarations the
 /// caller resolved, so a name no `use` reaches is as absent here as it is in the file.
-pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Vec<Report> {
+pub fn check_file_with(declarations: &[Decl], origin: &Path, imported: &[&Decl]) -> Vec<Report> {
+    replayed(declarations, origin, imported).reports
+}
+
+/// The replay with the declarations it read: a caller that prints one line per declaration reads the
+/// spliced list, since a `data` declaration is one block and not one line.
+pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Replayed {
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
@@ -130,14 +143,18 @@ pub fn check_file_with(declarations: &[Decl], _origin: &Path, imported: &[&Decl]
         results[index] = Some(checker.declaration(index, &checked[index], &site));
     }
 
-    (0..checked.len())
+    let reports = (0..checked.len())
         .map(|position| Report {
             name: names[position].clone(),
             kind: kinds[position],
             result: results[position].clone().unwrap_or(Ok(())),
             parameters: checker.resolved.remove(&position).unwrap_or_default(),
         })
-        .collect()
+        .collect();
+    Replayed {
+        declarations: checked,
+        reports,
+    }
 }
 
 /// The declaration gate: every symbol and predicate declared, every lemma registered, so a use

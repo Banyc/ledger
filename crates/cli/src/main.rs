@@ -350,11 +350,11 @@ fn main() -> ExitCode {
                                 }
                             }
                         } else {
-                            let reports = kernel::check_file(&declarations, file);
+                            let checked = kernel::replayed(&declarations, file, &[]);
                             refused |= output::print(
                                 &file.display().to_string(),
-                                &reports,
-                                &declarations,
+                                &checked.reports,
+                                &checked.declarations,
                                 quiet,
                                 audit,
                                 output::Backend::Check,

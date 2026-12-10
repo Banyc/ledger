@@ -1,6 +1,6 @@
 //! A datatype's Lean side: the block its declaration expands to, and the `inductive` a `from:` clause
-//! names. The six generated lemmas have no proof yet, so a file that declares a datatype is refused at
-//! the first of them and no Lean tree is written.
+//! names. The block's thirteen definitions are macros and write no text; its 252 lemmas are theorems,
+//! so a `data` declaration and its imports alone emit a module Lean can check.
 
 use std::path::{Path, PathBuf};
 
@@ -48,26 +48,93 @@ fn emit(roots: &[PathBuf], out: &Path) -> Result<certify::Report, Failure> {
     })
 }
 
-/// The tree's declaration with the `from:` clause a file writes when it wants Lean's own type beside
-/// the encoding.
-const TREE: &str = "data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree\n";
+/// The library, so a fixture installed as `std/tree.ledger` resolves the `use` lines the expansion's
+/// proofs cite through.
+fn library() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../std")
+        .display()
+        .to_string()
+}
 
-/// The block's first lemma is the membership, and the generator writes its statement without a proof:
-/// `certify` refuses there, so no Lean file carries a law the ledger has not checked.
+/// Every `.ledger` file below a directory, so a copy of the library is one call.
+fn copy_tree(source: &Path, target: &Path) {
+    std::fs::create_dir_all(target).expect("a scratch directory");
+    for entry in std::fs::read_dir(source).expect("the library is read") {
+        let entry = entry.expect("a readable entry").path();
+        let destination = target.join(entry.file_name().expect("a file name"));
+        if entry.is_dir() {
+            copy_tree(&entry, &destination);
+        } else {
+            std::fs::copy(&entry, &destination).expect("a library file copies");
+        }
+    }
+}
+
+/// The acceptance file, installed as `std/tree.ledger` beside a copy of the library: its own
+/// declarations are the `use` lines and the one `data` line.
+fn installed(scratch: &Scratch) -> PathBuf {
+    let root = scratch.join("std");
+    copy_tree(Path::new(&library()), &root);
+    let acceptance = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/generated_tree.ledger")
+        .display()
+        .to_string();
+    std::fs::copy(acceptance, root.join("tree.ledger")).expect("the acceptance file is installed");
+    let main = root.join("main.ledger");
+    let mut text = std::fs::read_to_string(&main).expect("the root is read");
+    text.push_str("\nmod tree;\n");
+    std::fs::write(&main, text).expect("the root is written");
+    main
+}
+
+/// The expansion emits: the definitions are macros and write nothing, and each of the block's 252
+/// lemmas is a theorem, so the six laws Lean checks are the six the replay checked.
 #[test]
-fn a_datatype_is_refused_at_its_first_generated_proof() {
-    let scratch = Scratch::new("datatype");
-    let file = scratch.write("tree.ledger", TREE);
+fn the_expansion_is_emitted_with_every_proof() {
+    let scratch = Scratch::new("expansion");
+    let main = installed(&scratch);
     let out = scratch.join("lean");
-    let failure = emit(&[file], &out).expect_err("the block has no generated proofs");
+    emit(&[main], &out).expect("the acceptance file emits");
+    let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
+    assert_eq!(
+        module.matches("\ntheorem ").count(),
+        252,
+        "every lemma the hand file proves is a theorem: {module}"
+    );
+    for law in [
+        "theorem Tree_leaf_mem",
+        "theorem Tree_inj",
+        "theorem Tree_disjoint",
+        "theorem Tree_rank_c",
+        "theorem Tree_cases",
+        "theorem Tree_induction",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// A datatype whose file imports nothing refuses, and the reason names the library the expansion's
+/// proofs read: the block is a block of citations, so its file `use`s what it cites.
+#[test]
+fn a_datatype_without_the_library_it_cites_is_refused_by_name() {
+    let scratch = Scratch::new("bare");
+    let file = scratch.write(
+        "tree.ledger",
+        "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n",
+    );
+    let out = scratch.join("lean");
+    let failure =
+        emit(&[file], &out).expect_err("the block cites the library and the file imports no");
     let reason = failure.message();
-    assert!(reason.contains("Tree_leaf_mem:"), "{reason}");
-    assert!(reason.contains("no generated proof"), "{reason}");
+    assert!(reason.contains("Card is in no table"), "{reason}");
+    assert!(reason.contains("Lt_succ is not a lemma"), "{reason}");
     assert!(!out.exists(), "a refused declaration writes no Lean tree");
 }
 
 /// A `from:` clause naming another system is no inductive this emission can write, and it refuses
-/// before the block does: the clause is read first, so the reason names the clause and not the proof.
+/// before the block does: the clause is read first, so the reason names the clause and not a citation.
 #[test]
 fn a_from_clause_of_another_system_is_refused_before_the_block() {
     let scratch = Scratch::new("from");

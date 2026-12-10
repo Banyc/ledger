@@ -1,17 +1,15 @@
 //! A `data` declaration's expansion: its constructors are total `def`s over a code set and its
 //! laws are generated lemmas, so nothing it emits adds a rule. `docs/plan/datatype.md` §2 gives the
-//! block's order and `tests/data/tree.ledger` the shape written by hand, which this transcribes.
+//! block and `tests/data/tree.ledger` the shape, whose proofs are the script below.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Data, Decl, Field, Lemma, Name};
 
-/// One generated lemma: the statement the file would hold, and what its proof needs that no citation
-/// the table names supplies.
-pub struct Generated {
-    pub lemma: Lemma,
-    pub mechanism: &'static str,
-}
+/// The proofs of the one shape `Shape::of` admits, as `tests/data/tree.ledger` writes them: the
+/// auxiliary definitions and lemmas the six laws read, with the hand file's names. Every declaration
+/// is a statement the hand file proves, so a name the expansion mints is the only difference.
+const SCRIPT: &str = include_str!("data_script.ledger");
 
 /// The code set and the constructors: the definitions a `data` declaration contributes, in the order
 /// §2 gives them. `spelled` holds every name the file already holds, so a generated name it cannot
@@ -25,8 +23,8 @@ pub fn encoding(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, Stri
     )
 }
 
-/// The generated lemmas, in the order §2 gives them, each with the mechanism its proof needs.
-pub fn statements(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Generated>, String> {
+/// The generated lemmas, in the order §2 gives them, each a statement the script proves.
+pub fn statements(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Lemma>, String> {
     let shape = Shape::of(data)?;
     shape.unclaimed(spelled)?;
     Ok(shape.statements())
@@ -36,36 +34,48 @@ pub fn statements(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Generated
 /// can place a use of it after the declaration.
 pub fn names(data: &Data) -> Result<Vec<Name>, String> {
     let shape = Shape::of(data)?;
-    Ok(shape.names())
+    shape.names()
 }
 
-/// The expansion as one block: the encoding, then the lemmas. `schedule::build` splices this in the
-/// declaration's place, so no rule and no replay ever sees a `data` declaration.
+/// The expansion as one block: the encoding, the script, then the six laws the script proves.
+/// `schedule::build` splices this in the declaration's place.
 pub fn expand(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, String> {
+    let shape = Shape::of(data)?;
+    shape.unclaimed(spelled)?;
     let mut block = encoding(data, spelled)?;
-    for generated in statements(data, spelled)? {
-        match proof(&generated) {
-            Some(proof) => block.push(Decl::Lemma(Lemma {
-                body: ast::LemmaBody::Proof(proof),
-                ..generated.lemma
-            })),
-            None => {
-                return Err(format!(
-                    "{}: the expansion's lemma has no generated proof, so the block is not emitted \
-                     — {}",
-                    generated.lemma.name, generated.mechanism
-                ));
+    let script = shape.script()?;
+    let laws = shape.statements();
+    let named: BTreeSet<Name> = laws.iter().map(|lemma| lemma.name.clone()).collect();
+    let mut proofs: BTreeMap<Name, Lemma> = BTreeMap::new();
+    for declaration in script {
+        match declaration {
+            Decl::Lemma(held) if named.contains(&held.name) => {
+                proofs.insert(held.name.clone(), held);
             }
+            other => block.push(other),
         }
     }
+    for stated in laws {
+        let Some(held) = proofs.remove(&stated.name) else {
+            return Err(format!(
+                "{}: the proof script holds no proof for it, so the block is not emitted",
+                stated.name
+            ));
+        };
+        // The statement is the generator's; the script supplies the steps that discharge it.
+        if held.params != stated.params || held.given != stated.given || held.prove != stated.prove
+        {
+            return Err(format!(
+                "{}: the proof script states another statement than the one this declaration gives",
+                stated.name
+            ));
+        }
+        block.push(Decl::Lemma(Lemma {
+            body: held.body,
+            ..stated
+        }));
+    }
     Ok(block)
-}
-
-/// The proof a generated lemma is discharged with. A statement the encoding proves by one citation
-/// of a rule the table names is a proof here; every one of §2's six families reads the code set's
-/// nine conjuncts at a constructed set, and no citation gathers them.
-fn proof(_generated: &Generated) -> Option<ast::Proof> {
-    None
 }
 
 fn parse(text: &str, what: &str) -> Result<Vec<Decl>, String> {
@@ -129,7 +139,7 @@ impl<'a> Shape<'a> {
                     _ => {}
                 }
             }
-            // The shape's guard, not a decrease check: non-decrease is the generated induction's to find.
+            // The shape's guard, not a decrease check: the induction has nothing to fail on.
             match (recursive, payload) {
                 (0, 0) => plain.push(index),
                 (2, _) => fielded.push(index),
@@ -144,8 +154,8 @@ impl<'a> Shape<'a> {
                 }
             }
         }
-        // The record is `[address, level, tag, payload]`, so the tag names the constructor and one
-        // fielded constructor is the tag the arity relation gives two kids.
+        // The record is `[address, level, tag, payload]`. The script proves one shape and no other:
+        // the nullary constructor at tag zero, then `Tree_node(l, x, r)`'s fields in that order.
         if fielded.len() != 1 {
             return Err(format!(
                 "{} constructors carry recursive fields, and the arity relation reads one tag as the \
@@ -153,11 +163,38 @@ impl<'a> Shape<'a> {
                 fielded.len()
             ));
         }
+        let fields = &data.constructors[fielded[0]].fields;
+        let node = fielded[0] == 1
+            && plain == [0]
+            && matches!(
+                fields.as_slice(),
+                [Field::Recur, Field::Payload(0), Field::Recur]
+            );
+        if !node {
+            return Err(format!(
+                "{} constructors and fields are not the one shape the expansion's proofs cover: a \
+                 nullary constructor first, then `{}` with a recursive field, the payload and a \
+                 recursive field",
+                data.constructors.len(),
+                data.constructors[fielded[0]].name
+            ));
+        }
         Ok(Shape {
             data,
             fielded: fielded[0],
             plain,
         })
+    }
+
+    /// The proofs the expansion carries, renamed to the declaration's own names: `Tree_leaf`,
+    /// `Tree_node`, `Tree_rank` and `Tree` are the hand file's, and every other name is the script's.
+    fn script(&self) -> Result<Vec<Decl>, String> {
+        let text = SCRIPT
+            .replace("Tree_leaf", &self.code(self.plain[0]))
+            .replace("Tree_node", &self.code(self.fielded))
+            .replace("Tree_rank", &self.rank())
+            .replace("Tree", &self.data.name);
+        parse(&text, "the expansion's proof script")
     }
 
     fn fielded_name(&self) -> String {
@@ -177,7 +214,7 @@ impl<'a> Shape<'a> {
     }
 
     /// The names the expansion writes, in the order it writes them.
-    fn names(&self) -> Vec<Name> {
+    fn names(&self) -> Result<Vec<Name>, String> {
         let mut names: Vec<Name> = [
             "Label".to_owned(),
             "Level".to_owned(),
@@ -202,7 +239,12 @@ impl<'a> Shape<'a> {
         names.push(format!("{}_rank_c", self.data.name));
         names.push(format!("{}_cases", self.data.name));
         names.push(format!("{}_induction", self.data.name));
-        names
+        names.extend(
+            self.script()?
+                .iter()
+                .filter_map(|declaration| declaration.name().map(ToOwned::to_owned)),
+        );
+        Ok(names)
     }
 
     /// The membership lemma's name: the hand file spells the leaf's `Tree_leaf_mem`, and a
@@ -230,7 +272,7 @@ impl<'a> Shape<'a> {
     }
 
     fn unclaimed(&self, spelled: &BTreeSet<Name>) -> Result<(), String> {
-        for name in self.names() {
+        for name in self.names()? {
             if name == self.data.name {
                 continue;
             }
@@ -386,7 +428,7 @@ impl<'a> Shape<'a> {
         )
     }
 
-    fn statements(&self) -> Vec<Generated> {
+    fn statements(&self) -> Vec<Lemma> {
         vec![
             self.membership_statement(),
             self.injectivity_statement(),
@@ -431,24 +473,17 @@ impl<'a> Shape<'a> {
         }
     }
 
-    fn membership_statement(&self) -> Generated {
+    fn membership_statement(&self) -> Lemma {
         let index = self.plain[0];
-        let lemma = self.lemma(&format!(
+        self.lemma(&format!(
             "lemma {}:\n  prove: {} in {}\n  proof:\n",
             self.membership(),
             self.code(index),
             self.data.name
-        ));
-        Generated {
-            lemma,
-            mechanism: "the code set's nine conjuncts at a constructed set: a root record, an empty \
-                        kid count, the arity row, the counted domain and the length conjunct, each \
-                        an auxiliary lemma in tests/data/tree.ledger (`Tree_leaf_pow`, `Leaf_ok` and \
-                        the ten that close `Leaf_ok`'s conjuncts)",
-        }
+        ))
     }
 
-    fn injectivity_statement(&self) -> Generated {
+    fn injectivity_statement(&self) -> Lemma {
         let index = self.fielded;
         let fields = self.fields(index);
         let mut params: Vec<String> = fields.iter().map(|(_, name)| name.clone()).collect();
@@ -480,16 +515,10 @@ impl<'a> Shape<'a> {
             text.push_str(&format!("  given {}: {given}\n", number + 1));
         }
         text.push_str(&format!("  prove: {}\n  proof:\n", equalities.join(" && ")));
-        Generated {
-            lemma: self.lemma(&text),
-            mechanism: "the children are not fields: a proof reads them back down as \
-                        `Unshift(Tree_node(l, x, r), k)`, which needs `Ok` of the unshifted set's nine \
-                        conjuncts (`Unshift_left_eq`, `Ok_unshift_left` and the block's count in \
-                        tests/data/tree.ledger)",
-        }
+        self.lemma(&text)
     }
 
-    fn disjointness_statement(&self) -> Generated {
+    fn disjointness_statement(&self) -> Lemma {
         let index = self.fielded;
         let params: Vec<String> = self
             .fields(index)
@@ -516,16 +545,10 @@ impl<'a> Shape<'a> {
             text.push_str(&format!("({}):\n", params.join(", ")));
         }
         text.push_str(&format!("  prove: {}\n  proof:\n", conjuncts.join(" && ")));
-        Generated {
-            lemma: self.lemma(&text),
-            mechanism: "both constructors hold a root record at address 1 and level 1 and their tags \
-                        differ, so a proof reads the record back (`Leaf_fields`) and `arith` refuses \
-                        `1 = 0`; the hand file's `Leaf_node_apart` and `Tree_node_leaf_apart` are the \
-                        two instances",
-        }
+        self.lemma(&text)
     }
 
-    fn rank_statement(&self) -> Generated {
+    fn rank_statement(&self) -> Lemma {
         let index = self.fielded;
         let fields = self.fields(index);
         let mut params: Vec<String> = fields.iter().map(|(_, name)| name.clone()).collect();
@@ -564,15 +587,10 @@ impl<'a> Shape<'a> {
             self.rank(),
             self.application(index, "")
         ));
-        Generated {
-            lemma: self.lemma(&text),
-            mechanism: "the node's rank is its three address blocks summed: a proof needs \
-                        `Domain_node`, the three disjointness instances and three `Rank_append`s \
-                        (`Tree_rank_c` in tests/data/tree.ledger)",
-        }
+        self.lemma(&text)
     }
 
-    fn cases_statement(&self) -> Generated {
+    fn cases_statement(&self) -> Lemma {
         let mut clauses = Vec::new();
         for index in 0..self.data.constructors.len() {
             let fields = self.fields(index);
@@ -601,16 +619,10 @@ impl<'a> Shape<'a> {
             self.data.name,
             clauses.join(" || ")
         );
-        Generated {
-            lemma: self.lemma(&text),
-            mechanism: "no junk needs the level's tiling: at tag zero the address set is the root's \
-                        alone (`Zero_kids`, `Card_zero_empty`, `Root_only`) and at one the node is the \
-                        root record beside the two unshifted blocks (`Root_tag_one`, `Unshift_tree`, \
-                        `Node_law`), which is `Tree_cases`'s ~150 steps in tests/data/tree.ledger",
-        }
+        self.lemma(&text)
     }
 
-    fn induction_statement(&self) -> Generated {
+    fn induction_statement(&self) -> Lemma {
         let mut givens = Vec::new();
         for index in 0..self.data.constructors.len() {
             let fields = self.fields(index);
@@ -647,12 +659,6 @@ impl<'a> Shape<'a> {
             "  prove: all t in {}: P(t)\n  proof:\n",
             self.data.name
         ));
-        Generated {
-            lemma: self.lemma(&text),
-            mechanism: "`Induction` at the cut `Tree_rank(t, m) => m < n + 1`: the exact rank names \
-                        the children not at all (`Tree_rank_c` reads `1 + m1 + m2`), so a proof needs \
-                        `Tree_rank_unique`, `Kids_rank` and the children `Tree_cases` bounds \
-                        (`Tree_induction` in tests/data/tree.ledger)",
-        }
+        self.lemma(&text)
     }
 }
