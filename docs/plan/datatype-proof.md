@@ -168,3 +168,274 @@ S1 is a day's measurement and decides S2's size. S3 is the largest single piece:
 unified encoding, with the tree's 8,118 lines as the reference. S4 is a proof edit against measured
 fixtures and is what lifts the arity guard — the one acceptance criterion today met by refusal. S5 is
 only worth starting if S1 separates the law mass from the bridge. S6 is small once S5 lands.
+
+## Measured: the 494 declarations
+
+The three scripts hold 494 declarations, each a `lemma` or a `def` at column 0: 263, 118 and 113. Every
+one of them is assigned exactly one of the five classes, and each script's counts sum to its total.
+
+| script | (a) library fact | (b) definitional read | (c) proof vocabulary | (d) law | (e) measure | sum |
+|---|---|---|---|---|---|---|
+| `data_script.ledger` (arity 2) | 36 | 157 | 61 | 6 | 3 | **263** |
+| `data_script_unary.ledger` (arity 1) | 16 | 82 | 10 | 6 | 4 | **118** |
+| `data_script_nullary.ledger` (arity 0) | 16 | 77 | 10 | 6 | 4 | **113** |
+
+The totals: 263 = 36 + 157 + 61 + 6 + 3, 118 = 16 + 82 + 10 + 6 + 4, 113 = 16 + 77 + 10 + 6 + 4, and
+`rg -c '^(lemma|def) ' crates/kernel/src/data_script*.ledger` prints 263, 118 and 113.
+
+The five classes, as the rule below reads them:
+
+- (a) a library fact: the statement names no generated name and no `def` of the script, so the
+  declaration is about `Seq`, `Card`, `Range` or `Int` and would move to `std/seq`, `std/set` or
+  `std/int` unchanged. 36 / 16 / 16.
+- (b) a definitional read: the statement names a generated name — `Ok`, `Label`, `Domain`, `Kids`,
+  `Shift`, `Unshift`, `Level`, `Arity`, `Arity_of` or the declaration's own `X`, `X_leaf`, `X_node`,
+  `X_rank` — and no `def` of the script, so the declaration states what the encoding means. 157 / 82 /
+  77.
+- (c) the proof's vocabulary: the 11 / 3 / 3 `def` lines (`Extra`, `Junk`, `Spine_le4`, `Tiled`, `Im`,
+  `Level_of`, `Block_level`, `Block_in`, `Block_keep`, `Block_seq`, `Rooted`; `Spine3`, `Above_keep`,
+  `Unshift_seq`; `Spine2`, `Above_keep`, `Unshift_seq`) and every lemma whose statement names one, with
+  `filter` counted as vocabulary: 50 of the tree's lemmas and 7 of each successor script's. 61 / 10 /
+  10.
+- (d) a law: the six the generator states, 6 in each script (`Tree_leaf_mem`, `Tree_inj`,
+  `Tree_disjoint`, `Tree_rank_c`, `Tree_cases`, `Tree_induction`; `List_nil_mem`, `List_inj`,
+  `List_disjoint`, `List_rank_c`, `List_cases`, `List_induction`; `Nat_zero_mem`, `Nat_inj`,
+  `Nat_disjoint`, `Nat_rank_c`, `Nat_cases`, `Nat_induction`).
+- (e) the measure: `Leaf_rank`, `Kids_rank`, `Tree_rank_unique`; `List_nil_rank`, `List_rank_exists`,
+  `List_rank_nonneg`, `List_rank_unique`; `Nat_zero_rank`, `Nat_rank_exists`, `Nat_rank_nonneg`,
+  `Nat_rank_unique`. 3 / 4 / 4.
+
+Laws and measure lemmas are named rather than matched on their text, because their statements look like
+their neighbours': `Tree_rank_c` is (d) and `Kids_rank` is (e), and what separates the two is that the
+generator emits the first and the proof invents the second.
+
+### The method
+
+Two awk programs and one `rg` for the totals. The first splits a script at `/^(lemma|def) /`, keeps
+the text up to `  proof:` as the statement, and assigns the class in this order: the declaration is a
+law (d); it is in the measure list (e); it is a `def` (c); its statement names a `def` of the script or
+`filter` (c); its statement names a generated name (b); otherwise (a). The `def` names, the six law
+names and the measure names are the only per-script inputs.
+
+```awk
+# classify.awk: -v X='Tree|Tree_leaf|Tree_node|Tree_rank'
+#   -v laws='Tree_leaf_mem=d Tree_inj=d ...'  -v meas='Leaf_rank Kids_rank Tree_rank_unique'
+#   -v defs='Extra Junk Spine_le4 Tiled Im Level_of Block_level Block_in Block_keep Block_seq Rooted'
+# prints: name <TAB> kind <TAB> class
+BEGIN {
+  n = split(laws, l, " ")
+  for (i = 1; i <= n; i++) { p = index(l[i], "="); law[substr(l[i], 1, p - 1)] = substr(l[i], p + 1) }
+  nmeas = split(meas, ml, " ")
+  gen = "(^|[^A-Za-z0-9_])(Ok|Label|Domain|Kids|Shift|Unshift|Level|Arity|Arity_of|" X ")([^A-Za-z0-9_]|$)"
+}
+/^(lemma|def) / {
+  if (name != "") emit()
+  kind = ($0 ~ /^lemma /) ? "lemma" : "def"
+  rest = (kind == "lemma") ? substr($0, 7) : substr($0, 5)
+  name = rest
+  if (match(rest, /[(: =]/)) name = substr(rest, 1, RSTART - 1)
+  gsub(/ /, "", name); stmt = ""; body = 0
+  next
+}
+/^  proof:/ { body = 1; next }
+{ if (name != "" && !body) stmt = stmt " " $0 }
+END { if (name != "") emit() }
+function emit() { printf "%s\t%s\t%s\n", name, kind, class() }
+function class(   i, nd, d) {
+  if (name in law) return law[name]
+  for (i = 1; i <= nmeas; i++) if (ml[i] == name) return "e"
+  if (kind == "def") return "c"
+  nd = split(defs, d, " ")
+  for (i = 1; i <= nd; i++) if (word(stmt, d[i])) return "c"
+  if (word(stmt, "filter")) return "c"
+  if (stmt ~ gen) return "b"
+  return "a"
+}
+function word(text, w,   s, k, p, b, a) {
+  s = text; k = length(w)
+  while (k > 0 && (p = index(s, w)) > 0) {
+    b = (p == 1) ? "" : substr(s, p - 1, 1)
+    a = substr(s, p + k, 1)
+    if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) return 1
+    s = substr(s, p + k)
+  }
+  return 0
+}
+```
+
+```sh
+s=crates/kernel/src
+awk -v X='Tree|Tree_leaf|Tree_node|Tree_rank' \
+    -v laws='Tree_leaf_mem=d Tree_inj=d Tree_disjoint=d Tree_rank_c=d Tree_cases=d Tree_induction=d' \
+    -v meas='Leaf_rank Kids_rank Tree_rank_unique' \
+    -v defs='Extra Junk Spine_le4 Tiled Im Level_of Block_level Block_in Block_keep Block_seq Rooted' \
+    -f classify.awk $s/data_script.ledger > tree.cls
+awk -v X='List|List_nil|List_cons|List_rank' \
+    -v laws='List_nil_mem=d List_inj=d List_disjoint=d List_rank_c=d List_cases=d List_induction=d' \
+    -v meas='List_nil_rank List_rank_exists List_rank_nonneg List_rank_unique' \
+    -v defs='Spine3 Above_keep Unshift_seq' \
+    -f classify.awk $s/data_script_unary.ledger > unary.cls
+awk -v X='Nat|Nat_zero|Nat_succ|Nat_rank' \
+    -v laws='Nat_zero_mem=d Nat_inj=d Nat_disjoint=d Nat_rank_c=d Nat_cases=d Nat_induction=d' \
+    -v meas='Nat_zero_rank Nat_rank_exists Nat_rank_nonneg Nat_rank_unique' \
+    -v defs='Spine2 Above_keep Unshift_seq' \
+    -f classify.awk $s/data_script_nullary.ledger > nullary.cls
+```
+
+A **citation** is a whole-token occurrence of another declaration's name in a declaration's statement or
+proof: `Name(` for a proof step or an applied `def`, and bare `Name` for a `def` of no parameters. Each
+occurrence is one call site, so a lemma cited twice in one proof supplies two. The second program reads
+the class file and the script, and counts both directions.
+
+```awk
+# cite.awk class.tsv crates/kernel/src/<script>.ledger
+BEGIN { FS = "\t" }
+FNR == NR { cls[$1] = $3; next }
+/^(lemma|def) / {
+  if (name != "") { n++; nm[n] = name; tx[n] = text }
+  kind = ($0 ~ /^lemma /) ? "lemma" : "def"
+  rest = (kind == "lemma") ? substr($0, 7) : substr($0, 5)
+  name = rest
+  if (match(rest, /[(: =]/)) name = substr(rest, 1, RSTART - 1)
+  gsub(/ /, "", name); text = ""
+  next
+}
+{ if (name != "") text = text " " $0 }
+END {
+  if (name != "") { n++; nm[n] = name; tx[n] = text }
+  for (i = 1; i <= n; i++) {
+    for (j = 1; j <= n; j++) {
+      if (i == j) continue
+      c = count(tx[j], nm[i])
+      if (c) { indeg[nm[i]] += c; sites[cls[nm[i]]] += c; pair[cls[nm[j]] "->" cls[nm[i]]] += c }
+    }
+    k = cls[nm[i]]
+    decls[k]++; if (indeg[nm[i]] <= 1) once[k]++
+  }
+  split("a b c d e", o, " ")
+  for (i = 1; i <= 5; i++) {
+    printf "class %s\t%d\t%d\t%d\n", o[i], decls[o[i]], sites[o[i]] + 0, once[o[i]]
+    d += decls[o[i]]; s += sites[o[i]]; w += once[o[i]]
+  }
+  printf "total\t%d\t%d\t%d\n", d, s, w
+  for (k in pair) printf "edge %s\t%d\n", k, pair[k]
+}
+function count(hay, needle,   s, k, p, c, b, a) {
+  c = 0; s = hay; k = length(needle)
+  while (k > 0 && (p = index(s, needle)) > 0) {
+    b = (p == 1) ? "" : substr(s, p - 1, 1)
+    a = substr(s, p + k, 1)
+    if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) c++
+    s = substr(s, p + k)
+  }
+  return c
+}
+```
+
+### Citations per class
+
+Declarations, the call sites the whole script makes into them, and how many of them are cited at most
+once:
+
+| script | class | declarations | call sites | cited at most once |
+|---|---|---|---|---|
+| arity 2 | (a) | 36 | 84 | 18 |
+| | (b) | 157 | 428 | 83 |
+| | (c) | 61 | 964 | 33 |
+| | (d) | 6 | 3 | 5 |
+| | (e) | 3 | 2 | 3 |
+| | **total** | **263** | **1481** | **142** |
+| arity 1 | (a) | 16 | 28 | 11 |
+| | (b) | 82 | 185 | 49 |
+| | (c) | 10 | 156 | 7 |
+| | (d) | 6 | 5 | 4 |
+| | (e) | 4 | 7 | 1 |
+| | **total** | **118** | **381** | **72** |
+| arity 0 | (a) | 16 | 28 | 11 |
+| | (b) | 77 | 170 | 45 |
+| | (c) | 10 | 153 | 7 |
+| | (d) | 6 | 5 | 4 |
+| | (e) | 4 | 7 | 1 |
+| | **total** | **113** | **363** | **68** |
+
+The mass is (c): 964 of the tree's 1481 call sites, 156 of 381 and 153 of 363 in the successor scripts,
+in 61, 10 and 10 declarations — `Junk` (292 sites), `Block_keep` (213) and `Im` (159) carry 664 of the
+tree's 1481 between them. The library facts are thin and used once: 84 call sites over 36
+declarations, half of them cited at most once. §2's "51 of the 263 declarations are cited at most
+once" does not reproduce under this rule: whole-token mentions give 142, and a mention inside a `by`
+clause 148. The count this measurement stands on is 142.
+
+The class-to-class edges, as call sites from the row's class into the column's:
+
+| into | (a) | (b) | (c) | (d) | (e) |
+|---|---|---|---|---|---|
+| from (a), arity 2 | 18 | 0 | 3 | 0 | 0 |
+| from (b), arity 2 | 47 | 362 | 59 | 1 | 0 |
+| from (c), arity 2 | 11 | 46 | 874 | 0 | 0 |
+| from (d), arity 2 | 8 | 17 | 28 | 2 | 2 |
+| from (e), arity 2 | 0 | 3 | 0 | 0 | 0 |
+| from (a), arity 1 | 1 | 0 | 3 | 0 | 0 |
+| from (b), arity 1 | 23 | 160 | 8 | 1 | 0 |
+| from (c), arity 1 | 3 | 6 | 145 | 0 | 0 |
+| from (d), arity 1 | 0 | 17 | 0 | 4 | 7 |
+| from (e), arity 1 | 1 | 2 | 0 | 0 | 0 |
+| from (a), arity 0 | 1 | 0 | 3 | 0 | 0 |
+| from (b), arity 0 | 23 | 149 | 8 | 1 | 0 |
+| from (c), arity 0 | 3 | 6 | 142 | 0 | 0 |
+| from (d), arity 0 | 0 | 13 | 0 | 4 | 7 |
+| from (e), arity 0 | 1 | 2 | 0 | 0 | 0 |
+
+### The measure is separable
+
+**Class (e) is separable from (a)–(c), and the number is 0.** No declaration in (a), (b) or (c) of any
+of the three scripts cites one of the 11 declarations of (e): the (e) column is 0 in the six rows from
+(a), (b) and (c). The 16 call sites into (e) — 2, 7 and 7 — are all inside the induction law. The
+dependency runs the other way: (e) cites (b) or (a) at 3 call sites in each script (`Leaf_rank` into
+`Leaf_card_of`, `Kids_rank` into `Ok_finite`; `List_nil_rank` into `Nil_card_of`, `List_rank_exists`
+into `Ok_finite_of`, `List_rank_nonneg` into `Card_nonneg`; `Nat_zero_rank` into `Zero_card_of`,
+`Nat_rank_exists` into `Ok_finite_of`, `Nat_rank_nonneg` into `Card_nonneg`). A measure lemma consumes
+the encoding's facts and supplies the induction alone. `Leaf_rank`, `List_nil_rank` and
+`Nat_zero_rank` are cited by nothing at all.
+
+**The induction's step cites the sum.** `Tree_induction` calls `Tree_rank_c` at
+`data_script.ledger:8046`, then `Tree_rank_unique` at `:8049` turns it into `m = 1 + m1 + m2`, and
+`Card_nonneg` at `:8051` and `:8065` with `ring` at `:8054`, `:8057`, `:8068` and `:8071` gives
+`m1 < m` and `m2 < m`. The decrease the induction consumes is the sum and the nonnegativity of each
+kid's rank, not a subset of `Domain(t)`: no declaration in the three scripts states
+`Domain(Unshift(t, k)) ⊂ Domain(t)`. The successor scripts have the same step — `List_rank_c` at
+`data_script_unary.ledger:2979` and `:3023`, `Nat_rank_c` at `data_script_nullary.ledger:2569` and
+`:2608`, each discharged by that script's `X_rank_unique` and `ring`.
+
+That is the answer S4 is gated on: (e) can be replaced without touching (a)–(c), and the edit is
+`X_induction`'s step — one site in the tree script, two in each successor script — plus
+`Node_ok_finite` at `data_script.ledger:4131`, the tree script's only (b) → (d) edge (the successor
+scripts' are `Cons_law` into `List_cases` and `Succ_law` into `Nat_cases`). Deleting the 11 measure
+declarations and rewriting those 4 leaves 479 of the 494 with their statement and proof unchanged.
+
+### Spot check
+
+Fourteen borderline declarations, read by hand rather than matched by the rule's first hit:
+
+- `Spine_read` (a, arity 2) — `length(xs) = 4 => xs = [nth(xs, 0..3)]`, a `Seq` fact with no generated
+  name in its statement, although its proof cites `Spine_le4` (c) and its name spells the vocabulary.
+  Class from the statement, which is what the class definition reads.
+- `Spine_four` and `Spine_five` (a) — `length([q, lv, g, y]) = 4` and `= 5`, `Seq` facts.
+- `Kid_low` and `Kid_high` (a) — `Int` inequalities over `d = 2*b || d = 2*b + 1`; the dyadic kid
+  relation is not a name in the statement, so the fact is a library one.
+- `Two_is_a_slot` (a) — `2 = 1 || 2 = 2`, arithmetic.
+- `Block_apart` (a) — a contradiction from five `Int` hypotheses; it exists only for `Block_seq`'s
+  distinctness, and its statement names no `def`.
+- `Im_low_one` (a) — `a = q + 1*L`, `L < q + 1` implies `2*L < a + 1`: a bound named for `Im` that
+  does not mention it.
+- `Rank_append` (a) — `Card(P, m) && Card(Q, n) && P, Q apart => Card(P | Q, m + n)`, which serves
+  `Tree_rank_c` and is still a `Card` fact by its statement.
+- `Level_tiling` (b) — the tiling property stated pointwise over `Domain` and `Level`, so it is about
+  the encoding; the `Tiled` `def` it unfolds is (c).
+- `Domain_node` (c) — `Domain(Tree_node(l, x, r)) = {1} | Im(l, 1) | Im(r, 2)`: a generated name read
+  through the proof's `Im`, which the (c) rule takes over (b).
+- `Node_root_mem` (c) — membership in a union built from `Im`, although the statement is otherwise a
+  `Node` fact.
+- `Unshift_card` (a) — `Card` commutes with the `-1` image; library-shaped under both successor
+  scripts.
+- `Node_ok_finite` (b) — an `Ok` fact that cites `Tree_rank_c`, and the tree script's one (b) → (d)
+  edge, as `Cons_law` into `List_cases` and `Succ_law` into `Nat_cases` are the other two.
