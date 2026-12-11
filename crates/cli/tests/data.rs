@@ -72,7 +72,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 244 checked, 0 refused")),
+        text.contains(&format!("{file}: 254 checked, 0 refused")),
         "{text}"
     );
     assert!(text.contains("ok   def   Level_of"), "{text}");
@@ -429,7 +429,7 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
 fn the_expansion_writes_the_whole_hand_written_block() {
     let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
         .expect("the tree shape expands with its proofs");
-    assert_eq!(block.len(), 244, "the hand file's declaration count");
+    assert_eq!(block.len(), 254, "the hand file's declaration count");
     let proofs = block
         .iter()
         .filter(|declaration| {
@@ -437,7 +437,7 @@ fn the_expansion_writes_the_whole_hand_written_block() {
         })
         .count();
     assert_eq!(
-        proofs, 220,
+        proofs, 228,
         "every lemma the hand file proves is proved here"
     );
     for name in [
@@ -955,7 +955,7 @@ fn statement(declaration: &ast::Decl) -> String {
 }
 
 /// The acceptance file checks: one `data` declaration and nothing else, and the expansion splices
-/// 244 declarations in its place — the thirteen definitions, the hand file's 223 proofs and the six
+/// 254 declarations in its place — the thirteen definitions, the hand file's 228 proofs and the six
 /// laws, each reported under its own name.
 #[test]
 fn the_generated_tree_checks() {
@@ -970,7 +970,7 @@ fn the_generated_tree_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 244 checked, 0 refused")),
+        text.contains(&format!("{file}: 254 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -991,7 +991,7 @@ fn the_generated_tree_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
-/// The second datatype of the shape checks too, at the same 244 declarations and with the generator
+/// The second datatype of the shape checks too, at the same 254 declarations and with the generator
 /// unchanged: only `tip` and `fork` differ from `leaf` and `node`, so the expansion reads the shape
 /// and not the hand file's names. The laws' own names follow the declaration's, as `Tree`'s do.
 #[test]
@@ -1007,7 +1007,7 @@ fn the_generated_bin_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 244 checked, 0 refused")),
+        text.contains(&format!("{file}: 254 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -1053,7 +1053,7 @@ fn a_use_of_a_generated_name_above_the_declaration_is_refused() {
         ),
         "{text}"
     );
-    assert!(text.contains("244 checked, 1 refused"), "{text}");
+    assert!(text.contains("254 checked, 1 refused"), "{text}");
 }
 
 /// The same line below the declaration is a forward use of a declaration already written, and the
@@ -1067,6 +1067,6 @@ fn a_use_of_a_generated_name_below_the_declaration_checks() {
     let main = installed_file(&scratch, &file.display().to_string(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("245 checked, 0 refused"), "{text}");
+    assert!(text.contains("255 checked, 0 refused"), "{text}");
     assert!(text.contains("ok   def   Uses"), "{text}");
 }

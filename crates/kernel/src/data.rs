@@ -92,7 +92,7 @@ fn parse(text: &str, what: &str) -> Result<Vec<Decl>, String> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Variant {
-    /// `[address, level, tag, payload]`, root at 1 and level 1, kids at `2*q` and `2*q + 1`.
+    /// `[address, level, tag, payload]`, root at 1 and level 1, kids at `4*q + 1` and `4*q + 2`.
     Binary,
     /// `[address, tag, payload]`, root at 0, the one kid at `q + 1`, and no level field.
     Unary,
@@ -222,9 +222,8 @@ impl<'a> Shape<'a> {
                 (recursive, _) => {
                     return Err(format!(
                         "{} has {recursive} recursive fields: the binary address arithmetic is a \
-                         root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the \
-                         successor shapes are a root at address 0 with one kid at q + 1, so at \
-                         most two recursive fields fit",
+                         root at address 1 and level 1 with kids at 4*q + 1 and 4*q + 2, so \
+                         at most two recursive fields fit",
                         constructor.name
                     ));
                 }
@@ -301,6 +300,16 @@ impl<'a> Shape<'a> {
 
     fn constructor(&self, index: usize) -> String {
         self.data.constructors[index].name.clone()
+    }
+
+    /// The recursive fields one constructor declares: the arity table's kid count, read from the
+    /// declaration rather than from the shape.
+    fn recursive_fields(&self, index: usize) -> usize {
+        self.data.constructors[index]
+            .fields
+            .iter()
+            .filter(|field| matches!(field, Field::Recur(_)))
+            .count()
     }
 
     fn code(&self, index: usize) -> String {
@@ -569,31 +578,32 @@ impl<'a> Shape<'a> {
         let name = &self.data.name;
         let payload = self.payload();
         let mut text = String::new();
-        // A record is a membership: a field reads by `nth` at a literal index, never by inverting `cons`.
         text.push_str("def Label(t, q, lv, g, y) = [q, lv, g, y] in t\n\n");
         text.push_str(&format!(
             "def Level(t, q, lv) = some g in Z: some y in {payload}: Label(t, q, lv, g, y)\n\n"
         ));
         text.push_str("def Domain(t) = {q in Z: some lv in Z: Level(t, q, lv)}\n\n");
-        text.push_str("def Kids(t, q) = {p in Z: p in Domain(t) && (p = 2*q || p = 2*q + 1)}\n\n");
+        text.push_str(
+            "def Kids(t, q) = {p in Z: p in Domain(t) && (p = 4*q + 1 || p = 4*q + 2 || p = 4*q + 3)}\n\n",
+        );
         text.push_str(&format!(
             "def Shift(t, k) = {{u in Seq Int: length(u) = 4 &&\n\
              \x20                   (some q in Z: some lv in Z: some g in Z: some y in {payload}:\n\
              \x20                   Label(t, q, lv, g, y) &&\n\
-             \x20                   nth(u, 0) = q + k*lv && nth(u, 1) = 2*lv &&\n\
+             \x20                   nth(u, 0) = q + k*lv && nth(u, 1) = 4*lv &&\n\
              \x20                   nth(u, 2) = g && nth(u, 3) = y)}}\n\n"
         ));
         text.push_str(&format!(
             "def Unshift(t, k) = {{u in Seq Int: length(u) = 4 &&\n\
              \x20                   (some q in Z: some lv in Z: some g in Z: some y in {payload}:\n\
-             \x20                   Label(t, q + k*lv, 2*lv, g, y) && lv < q + 1 && q < 2*lv &&\n\
+             \x20                   Label(t, q + k*lv, 4*lv, g, y) && lv < q + 1 && q < 2*lv &&\n\
              \x20                   nth(u, 0) = q && nth(u, 1) = lv &&\n\
              \x20                   nth(u, 2) = g && nth(u, 3) = y)}}\n\n"
         ));
         // One row per constructor, so a set rooted at a tag no constructor writes is no code set.
         let mut rows = Vec::new();
         for index in 0..self.data.constructors.len() {
-            let kids = if index == self.fielded { 2 } else { 0 };
+            let kids = self.recursive_fields(index);
             rows.push(format!("(nth(u, 1) = {index} && nth(u, 2) = {kids})"));
         }
         text.push_str(&format!(
@@ -604,7 +614,9 @@ impl<'a> Shape<'a> {
 
         let mut conjuncts: Vec<String> = vec![
             "1 in Domain(t) && Level(t, 1, 1)".to_owned(),
-            "(all q in Domain(t): 1 < q => some p in Domain(t): q = 2*p || q = 2*p + 1)".to_owned(),
+            "(all q in Domain(t): 1 < q => some p in Domain(t): \
+             q = 4*p + 1 || q = 4*p + 2 || q = 4*p + 3)"
+                .to_owned(),
             format!(
                 "(all q in Z: all lv in Z: all g in Z: all h in Z: all y in {payload}: all z in \
                  {payload}:\n\
@@ -623,7 +635,7 @@ impl<'a> Shape<'a> {
         conjuncts.push(
             "(all p in Domain(t): all lv in Z: Level(t, p, lv) =>\n\
              \x20    all q in Domain(t): all lv2 in Z: Level(t, q, lv2) =>\n\
-             \x20      (q = 2*p || q = 2*p + 1) => lv2 = 2*lv)"
+             \x20      (q = 4*p + 1 || q = 4*p + 2 || q = 4*p + 3) => lv2 = 4*lv)"
                 .to_owned(),
         );
         conjuncts.push(format!(
@@ -633,6 +645,12 @@ impl<'a> Shape<'a> {
         ));
         conjuncts.push("(some n in Z: some xs in Seq Int: Card_of(Domain(t), xs, n))".to_owned());
         conjuncts.push("(all u in t: length(u) = 4)".to_owned());
+        // The kid slots: a shift sends `4*p + s` to `4*(p + k*lv) + s`, so a kid sits in slot one or two.
+        conjuncts.push(
+            "(all p in Domain(t): all q in Kids(t, p):\n\
+             \x20    q = 4*p + 1 || q = 4*p + 2)"
+                .to_owned(),
+        );
         text.push_str(&format!("def Ok(t) =\n  {}\n\n", conjuncts.join(" &&\n  ")));
         text.push_str(&format!(
             "def {name} = {{t in power_set(Seq Int): Ok(t)}}\n\n"
@@ -677,7 +695,7 @@ impl<'a> Shape<'a> {
             if matches!(field, Field::Recur(_)) {
                 slot += 1;
                 members.push(match self.variant {
-                    Variant::Binary => format!("u in Shift({name}, {slot})"),
+                    Variant::Binary => format!("u in Shift({name}, {})", 3 + slot),
                     Variant::Unary | Variant::Nullary => format!("u in Shift({name})"),
                 });
             }

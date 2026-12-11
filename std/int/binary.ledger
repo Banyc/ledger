@@ -965,6 +965,63 @@ lemma Pow_four_unique(a, x, y, d, e):
       41. x = y by suppose(9)
       end
 
+# The only power of four strictly between twice a power of four and its eightfold is its quadruple:
+# the exponent is above `d` and below `d + 2`, which is `d + 1`. `Pow` unfolds to `repeat`, so no
+# oracle reads a formula naming it: the comparisons are at the two values and `eq_subst` moves between
+# them and the exponents' form, the eightfold being `2 * Pow(4, d + 1)`.
+lemma Pow_four_between(x, y, e, d):
+  given 1: x = Pow(4, d)
+  given 2: y = Pow(4, e)
+  given 3: d in Nonneg
+  given 4: e in Nonneg
+  given 5: 2*x < y
+  given 6: y < 8*x
+  prove: y = 4*x
+  proof:
+    7. 0 < Pow(4, d) by Pow_four_pos_at(n = d, 3)
+    8. 0 < x by eq_subst(1, 7)
+    9. x < 2*x by ring(8)
+    10. x < y by ring(9, 5)
+    11. Pow(4, d) < y by eq_subst(1, 10)
+    12. Pow(4, d) < Pow(4, e) by eq_subst(2, 11)
+    13. d < e by Pow_four_lt_inv(j = d, k = e, 12, 3, 4)
+    14. Pow(4, d + 1) = 4 * Pow(4, d) by Pow_four_succ_at(k = d, 3)
+    15. Pow(4, d + 1) = 4*x by eq_subst(1, 14)
+    16. 0 < 1 by arith
+    17. 0 < 1 || 0 = 1 by or_intro_l(16)
+    18. 1 in Z by z_in
+    19. 1 in Nonneg by comprehend_in(18, 17)
+    20. d + 1 in Nonneg by Nonneg_add(3, 19, x = d, y = 1)
+    21. Pow(4, (d + 1) + 1) = 4 * Pow(4, d + 1) by Pow_four_succ_at(k = d + 1, 20)
+    22. (d + 1) + 1 = d + 2 by ring
+    23. Pow(4, d + 2) = 4 * Pow(4, d + 1) by eq_subst(22, 21)
+    24. Pow(4, d + 2) = 4 * (4*x) by eq_subst(15, 23)
+    25. 4 * (4*x) = 16*x by ring
+    26. Pow(4, d + 2) = 16*x by eq_subst(25, 24)
+    27. 8*x < 16*x by ring(8)
+    28. y < 16*x by ring(6, 27)
+    29. y < Pow(4, d + 2) by eq_subst(26, 28)
+    30. Pow(4, e) < Pow(4, d + 2) by eq_subst(2, 29)
+    31. (d + 1) + 1 in Nonneg by Nonneg_add(20, 19, x = d + 1, y = 1)
+    32. d + 2 in Nonneg by eq_subst(22, 31)
+    33. e < d + 2 by Pow_four_lt_inv(j = e, k = d + 2, 30, 4, 32)
+    34. d + 2 = (d + 1) + 1 by ring
+    35. e < (d + 1) + 1 by eq_subst(34, 33)
+    36. e < d + 1 || e = d + 1 by Lt_succ_inv(a = e, b = d + 1, 35)
+    37. e = d + 1 by or_elim(36)
+      38. e < d + 1 by suppose(36)
+      39. d < e + 1 by ring(13)
+      40. d = e by Lt_add_one_eq(a = d, b = e, 39, 38)
+      41. e < e by eq_subst(40, 13)
+      42. !(e < e) by Lt_irrefl(a = e)
+      43. false by not_elim(41, 42)
+      44. e = d + 1 by ex_falso(43)
+      end
+      45. e = d + 1 by suppose(36)
+      end
+    46. y = Pow(4, d + 1) by eq_subst(37, 2)
+    47. y = 4*x by eq_subst(15, 46)
+
 # A quarter of a positive power of four is a power of four: the exponent is positive, so it has a
 # predecessor.
 lemma Pow_four_of_quad(x, d):

@@ -35,3 +35,15 @@ test-group = 'lean'
 [[profile.certify.overrides]]
 filter = 'all()'
 test-group = 'lean'
+
+[[profile.default.overrides]]
+# The `cli` tests re-check the whole library, 135 s alone and up to 190 s with fifty in flight; the
+# three-period cap stays, at a period that fits the contention.
+filter = 'binary_id(/cli::/)'
+slow-timeout = { period = "120s", terminate-after = 3 }
+
+[[profile.certify.overrides]]
+# The certify profile inherits the default's overrides; the Lean tests keep the 900 s period, so the
+# `cli` cap above is restored here and the two never mix.
+filter = 'binary_id(/cli::/)'
+slow-timeout = { period = "900s", terminate-after = 1 }

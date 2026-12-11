@@ -10,7 +10,7 @@ logic.
 | carried by the generator | carried as text |
 |---|---|
 | the record encoding, `1`/`2q`/`2q+1` | 13 definitions (`Ok`, `Label`, `Domain`, `Kids`, `Shift`, `Unshift`, `Arity`, `Arity_of`, `Level`, `X`, `X_leaf`, `X_node`, `X_rank`) |
-| the six law statements, from the constructors | `data_script.ledger` 8,118 lines / 263 declarations (arity 2) |
+| the six law statements, from the constructors | `data_script.ledger` 8,343 lines / 241 declarations (arity 2) |
 | the names, the splice, the refusals, the printer | `data_script_unary.ledger` 3,058 lines / 118 declarations (arity 1) |
 | | `data_script_nullary.ledger` 2,641 lines / 113 declarations (arity 0) |
 
@@ -519,9 +519,9 @@ in, so it is strictly below the parent's.
   `Nat_zero_rank`, `Nat_rank_unique`, `Nat_rank_nonneg`. `List_rank_exists` and `Nat_rank_exists`
   survive because the inductions still cite them for a kid's rank, and `X_rank_c` survives because it
   is one of the six statements and its proof cites nothing of (e).
-- **Counts.** The scripts hold 231, 101 and 96 declarations (`rg -c '^(lemma|def) '`), against 229, 103
+- **Counts.** The scripts hold 241, 101 and 96 declarations (`rg -c '^(lemma|def) '`), against 229, 103
   and 98 before. `std/main.ledger` checks 0 refused, `report` prints 0 attributed, the rule and
-  primitive lists are 65 and 5, and the six law statements are unchanged. `std/data/tree` reports 245
+  primitive lists are 65 and 5, and the six law statements are unchanged. `std/data/tree` reports 255
   checked, `list` 122 and `nat` 116; the hand files `tests/data/{tree,list,nat}.ledger` are the same
   blocks and moved with them, so the fixture cross-check compares the statements it compared before.
 - **What the width guard waits for.** `Shape::of` still refuses a third recursive field:

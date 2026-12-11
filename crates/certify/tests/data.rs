@@ -99,7 +99,7 @@ fn the_expansion_is_emitted_with_every_proof() {
     let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        220,
+        228,
         "every lemma the hand file proves is a theorem: {module}"
     );
     for law in [
@@ -129,7 +129,10 @@ fn a_datatype_without_the_library_it_cites_is_refused_by_name() {
         emit(&[file], &out).expect_err("the block cites the library and the file imports no");
     let reason = failure.message();
     assert!(reason.contains("Card is in no table"), "{reason}");
-    assert!(reason.contains("Add_one is not a lemma"), "{reason}");
+    assert!(
+        reason.contains("Length_nonneg_int is not a lemma"),
+        "{reason}"
+    );
     assert!(!out.exists(), "a refused declaration writes no Lean tree");
 }
 
