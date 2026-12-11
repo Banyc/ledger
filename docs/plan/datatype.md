@@ -952,5 +952,6 @@ hand-written scripts (263, 118 and 113 declarations) are spliced in and renamed,
 because `X_rank_c` writes `1 + m1 + m2` or `1 + m` by listing summands and the language has no fold to
 write it arity-generically. A `data` line is therefore self-contained up to the statement, not up to
 the proof. `docs/plan/datatype-proof.md` is the plan for closing that: one encoding for every shape,
-the six laws stated once over an interface of relations, and only then — because it is the one piece
-that needs a definitional form the language does not have — a fold.
+the measure re-founded on `Card(Domain)` so a kid's subtree being strictly smaller needs no summand
+list, and the six laws stated once over relations — first-order throughout, with the fold only if a
+stated sum identity for arbitrary arity is ever required.
