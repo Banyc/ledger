@@ -944,3 +944,13 @@ The generator's third variant is `Variant::Nullary`, read by the same `Shape::of
 `X_`-prefixing §2 records is the same one the other two shapes take: the internals keep fixed names.
 `tests/data/generated_nat.ledger` is `data Count = stop | step(Count)` and reports 132 checked under
 names the generator does not spell; `the_generated_nat_certifies` emits its 110 theorems under them.
+
+## The proof's own text, which is still Rust
+
+A declaration generates its encoding, its six statements and its names, but not their proofs: three
+hand-written scripts (263, 118 and 113 declarations) are spliced in and renamed, chosen by shape,
+because `X_rank_c` writes `1 + m1 + m2` or `1 + m` by listing summands and the language has no fold to
+write it arity-generically. A `data` line is therefore self-contained up to the statement, not up to
+the proof. `docs/plan/datatype-proof.md` is the plan for closing that: one encoding for every shape,
+the six laws stated once over an interface of relations, and only then — because it is the one piece
+that needs a definitional form the language does not have — a fold.
