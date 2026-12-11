@@ -76,7 +76,7 @@ fn the_library_tree_checks() {
         "std/set/image.ledger: 29 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
-        "std/int/binary.ledger: 29 checked",
+        "std/int/binary.ledger: 45 checked",
         "std/int/division.ledger: 9 checked",
         "std/int/gcd.ledger: 16 checked",
         "std/int/euclid.ledger: 7 checked",

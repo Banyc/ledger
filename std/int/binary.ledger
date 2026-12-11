@@ -678,3 +678,347 @@ lemma Pow_two_half_at(x, d):
     23. 2*Pow(2, d - 1) = x by eq_subst(20, 22)
     24. Pow(2, d - 1) in Z by z_in
     25. some h in Z: 2*h = x by some_intro(24, 23) [Pow(2, d - 1)]
+
+# The base-four powers: the level of a datatype's address is a power of four, since a kid's level is
+# its parent's quadrupled and a kid's address is the parent's quadrupled plus a slot. The facts below
+# are the base-two ones at four, stated and proved beside them rather than generalized: the base-two
+# statements are cited elsewhere as they stand, and `Pow(4, ·)` is the term the levels read.
+#
+# `Pow` unfolds to `repeat`, so no oracle reads a formula naming it: every comparison is at the two
+# values and `eq_subst` moves between them and the exponents' form.
+
+# A positive value's fourfold is positive: the step a quadrupling of a power reads, stated at a
+# variable because no oracle reads a term containing `Pow`.
+lemma Quad_pos(x : Int):
+  given 1: 0 < x
+  prove: 0 < 4 * x
+  proof:
+    2. 0 < 4 * x by ring(1)
+
+# Two integers with equal fourfolds are equal, stated at two variables so `ring` sees no `Pow` term.
+lemma Quad_cancel(a, b):
+  given 1: 4*a = 4*b
+  prove: a = b
+  proof:
+    2. a = b by ring(1)
+
+# `Pow(4, n)` is positive at a non-negative exponent: no copies is `1`, and one more copy multiplies a
+# positive value by `4`.
+lemma Pow_four_pos:
+  prove: all n in Nonneg: 0 < Pow(4, n)
+  proof:
+    1. Pow(4, 0) = 1 by Pow_zero_at(a = 4)
+    2. 0 < 1 by arith
+    3. 0 < Pow(4, 0) by eq_subst(1, 2)
+    4. all n in Nonneg: 0 < Pow(4, n) => 0 < Pow(4, n + 1) by all_intro
+      5. n in Nonneg by intro
+      6. 0 < Pow(4, n) => 0 < Pow(4, n + 1) by imply_intro
+        7. 0 < Pow(4, n) by suppose
+        8. n in Z && (0 < n || 0 = n) by comprehend_out(5)
+        9. 0 < n || 0 = n by and_elim_r(8)
+        10. Pow(4, n + 1) = 4 * Pow(4, n) by Pow_succ_at(a = 4, k = n, 9)
+        11. 0 < 4 by arith
+        12. 0 < 4 * Pow(4, n) by Quad_pos(7, x = nth([Pow(4, n)], 0))
+        13. 0 < Pow(4, n + 1) by eq_subst(10, 12)
+        end
+      end
+    14. all n in Nonneg: 0 < Pow(4, n) by Induction(3, 4, P = 0 < Pow(4, z))
+
+lemma Pow_four_pos_at(n : Int):
+  given 1: n in Nonneg
+  prove: 0 < Pow(4, n)
+  proof:
+    2. all n in Nonneg: 0 < Pow(4, n) by Pow_four_pos()
+    3. 0 < Pow(4, n) by all_elim(2, 1) [n]
+
+# The successor exponent is one quadrupling, which is the width of an address four slots wide.
+lemma Pow_four_succ_at(k : Int):
+  given 1: k in Nonneg
+  prove: Pow(4, k + 1) = 4 * Pow(4, k)
+  proof:
+    2. k in Z && (0 < k || 0 = k) by comprehend_out(1)
+    3. 0 < k || 0 = k by and_elim_r(2)
+    4. Pow(4, k + 1) = 4 * Pow(4, k) by Pow_succ_at(a = 4, k = k, 3)
+
+# A non-negative exponent's power is below the next one's: one more copy quadruples the value and the
+# value is positive, so the fourfold is the one above it.
+lemma Pow_four_lt_step(k : Int):
+  given 1: k in Nonneg
+  prove: Pow(4, k) < Pow(4, k + 1)
+  proof:
+    2. Pow(4, k + 1) = 4 * Pow(4, k) by Pow_four_succ_at(k = k, 1)
+    3. 0 < Pow(4, k) by Pow_four_pos_at(n = k, 1)
+    4. Pow(4, k) in Z by z_in
+    5. Pow(4, k) = Pow(4, k) by eq_refl
+    6. some u in Z: u = Pow(4, k) by some_intro(4, 5) [Pow(4, k)]
+    7. Pow(4, k) < Pow(4, k + 1) by some_elim(6)
+      8. u in Z && u = Pow(4, k) by witness(6)
+      9. u = Pow(4, k) by and_elim_r(8)
+      10. 0 < u by eq_subst(9, 3)
+      11. u < 4 * u by arith(10)
+      12. Pow(4, k) < 4 * Pow(4, k) by eq_subst(9, 11)
+      13. Pow(4, k) < Pow(4, k + 1) by eq_subst(2, 12)
+      end
+
+# The induction's hypothesis: every non-negative `j` below the exponent is below its power.
+def Pow_four_below(k : Int) = all j in Nonneg: j < k => Pow(4, j) < Pow(4, k)
+
+lemma Pow_four_below_zero:
+  prove: Pow_four_below(0)
+  proof:
+    1. all j in Nonneg: j < 0 => Pow(4, j) < Pow(4, 0) by all_intro
+      2. j in Nonneg by intro
+      3. j < 0 => Pow(4, j) < Pow(4, 0) by imply_intro
+        4. j < 0 by suppose
+        5. j in Z && (0 < j || 0 = j) by comprehend_out(2)
+        6. 0 < j || 0 = j by and_elim_r(5)
+        7. false by or_elim(6)
+          8. 0 < j by suppose(6)
+          9. false by arith(8, 4)
+          end
+          10. 0 = j by suppose(6)
+          11. false by arith(10, 4)
+          end
+        12. Pow(4, j) < Pow(4, 0) by ex_falso(7)
+        end
+      end
+    13. Pow_four_below(0) by hypothesis(1)
+
+lemma Pow_four_below_step:
+  prove: all n in Nonneg: Pow_four_below(n) => Pow_four_below(n + 1)
+  proof:
+    1. all n in Nonneg: Pow_four_below(n) => Pow_four_below(n + 1) by all_intro
+      2. n in Nonneg by intro
+      3. Pow_four_below(n) => Pow_four_below(n + 1) by imply_intro
+        4. Pow_four_below(n) by suppose
+        5. all j in Nonneg: j < n => Pow(4, j) < Pow(4, n) by hypothesis(4)
+        6. all j in Nonneg: j < n + 1 => Pow(4, j) < Pow(4, n + 1) by all_intro
+          7. j in Nonneg by intro
+          8. j < n + 1 => Pow(4, j) < Pow(4, n + 1) by imply_intro
+            9. j < n + 1 by suppose
+            10. j < n || n < j || j = n by Lt_trichotomy(a = j, b = n)
+            11. Pow(4, j) < Pow(4, n + 1) by or_elim(10)
+              12. j < n || n < j by suppose(10)
+              13. Pow(4, j) < Pow(4, n + 1) by or_elim(12)
+                14. j < n by suppose(12)
+                15. j < n => Pow(4, j) < Pow(4, n) by all_elim(5, 7) [j]
+                16. Pow(4, j) < Pow(4, n) by modus_ponens(14, 15)
+                17. Pow(4, n) < Pow(4, n + 1) by Pow_four_lt_step(k = n, 2)
+                18. Pow(4, j) < Pow(4, n + 1) by Lt_lt(a = Pow(4, j), b = Pow(4, n), c = Pow(4, n + 1), 16, 17)
+                end
+                19. n < j by suppose(12)
+                20. n < j + 1 by ring(19)
+                21. j = n by Lt_add_one_eq(a = j, b = n, 9, 20)
+                22. false by ring(19, 21)
+                23. Pow(4, j) < Pow(4, n + 1) by ex_falso(22)
+                end
+              end
+              24. j = n by suppose(10)
+              25. Pow(4, j) < Pow(4, j + 1) by Pow_four_lt_step(k = j, 7)
+              26. j + 1 = n + 1 by ring(24)
+              27. Pow(4, j) < Pow(4, n + 1) by eq_subst(26, 25)
+              end
+            end
+          end
+        28. Pow_four_below(n + 1) by hypothesis(6)
+        end
+      end
+
+lemma Pow_four_below_all:
+  prove: all n in Nonneg: Pow_four_below(n)
+  proof:
+    1. Pow_four_below(0) by Pow_four_below_zero()
+    2. all n in Nonneg: Pow_four_below(n) => Pow_four_below(n + 1) by Pow_four_below_step()
+    3. all n in Nonneg: Pow_four_below(n) by Induction(1, 2, P = Pow_four_below(z))
+
+# `Pow(4, ·)` is strictly increasing at non-negative exponents.
+lemma Pow_four_lt_at(j : Int, k : Int):
+  given 1: j in Nonneg
+  given 2: k in Nonneg
+  given 3: j < k
+  prove: Pow(4, j) < Pow(4, k)
+  proof:
+    4. all n in Nonneg: Pow_four_below(n) by Pow_four_below_all()
+    5. Pow_four_below(k) by all_elim(4, 2) [k]
+    6. all j in Nonneg: j < k => Pow(4, j) < Pow(4, k) by hypothesis(5)
+    7. j < k => Pow(4, j) < Pow(4, k) by all_elim(6, 1) [j]
+    8. Pow(4, j) < Pow(4, k) by modus_ponens(3, 7)
+
+# The increase read backwards: a smaller power of four has the smaller exponent, so the two orders of
+# the two exponents that are not `j < k` are none.
+lemma Pow_four_lt_inv(j : Int, k : Int):
+  given 1: Pow(4, j) < Pow(4, k)
+  given 2: j in Nonneg
+  given 3: k in Nonneg
+  prove: j < k
+  proof:
+    4. j < k || k < j || j = k by Lt_trichotomy(a = j, b = k)
+    5. j < k by or_elim(4)
+      6. j < k || k < j by suppose(4)
+      7. j < k by or_elim(6)
+        8. j < k by suppose(6)
+        end
+        9. k < j by suppose(6)
+        10. Pow(4, k) < Pow(4, j) by Pow_four_lt_at(j = k, k = j, 3, 2, 9)
+        11. false by Lt_asym(a = Pow(4, j), b = Pow(4, k), 1, 10)
+        12. j < k by ex_falso(11)
+        end
+      end
+      13. j = k by suppose(4)
+      14. Pow(4, k) < Pow(4, k) by eq_subst(13, 1)
+      15. !(Pow(4, k) < Pow(4, k)) by Lt_irrefl(a = Pow(4, k))
+      16. false by not_elim(14, 15)
+      17. j < k by ex_falso(16)
+      end
+
+# Two powers of four are more than a quadrupling apart: the smaller one's fourfold is below the larger,
+# which is the window an address at one level and the level below it span.
+lemma Pow_four_half(x, y, e, d):
+  given 1: x = Pow(4, e)
+  given 2: y = Pow(4, d)
+  given 3: e in Nonneg
+  given 4: d in Nonneg
+  given 5: x < y
+  prove: 4*x < y + 1
+  proof:
+    6. Pow(4, e) < y by eq_subst(1, 5)
+    7. Pow(4, e) < Pow(4, d) by eq_subst(2, 6)
+    8. e < d by Pow_four_lt_inv(j = e, k = d, 7, 3, 4)
+    9. e + 1 < d || e + 1 = d by Lt_succ(a = e, b = d, 8)
+    10. 4*x < y + 1 by or_elim(9)
+      11. e + 1 < d by suppose(9)
+      12. 0 < 1 by arith
+      13. 0 < 1 || 0 = 1 by or_intro_l(12)
+      14. 1 in Z by z_in
+      15. 1 in Nonneg by comprehend_in(14, 13)
+      16. e + 1 in Nonneg by Nonneg_add(3, 15, x = e, y = 1)
+      17. Pow(4, e + 1) < Pow(4, d) by Pow_four_lt_at(j = e + 1, k = d, 16, 4, 11)
+      18. Pow(4, e + 1) = 4 * Pow(4, e) by Pow_four_succ_at(k = e, 3)
+      19. 4 * Pow(4, e) < Pow(4, d) by eq_subst(18, 17)
+      20. 4*x < Pow(4, d) by eq_subst(1, 19)
+      21. 4*x < y by eq_subst(2, 20)
+      22. 4*x < y + 1 by Lt_one(a = 4*x, b = y, 21)
+    end
+      23. e + 1 = d by suppose(9)
+      24. d = e + 1 by ring(23)
+      25. 4*Pow(4, e) = 4*Pow(4, e) by eq_refl
+      26. 4*x = 4*Pow(4, e) by eq_subst(1, 25)
+      27. Pow(4, e + 1) = 4 * Pow(4, e) by Pow_four_succ_at(k = e, 3)
+      28. 4*x = Pow(4, e + 1) by eq_subst(27, 26)
+      29. 4*x = Pow(4, d) by eq_subst(24, 28)
+      30. 4*x = y by eq_subst(2, 29)
+      31. 4*x < y + 1 by Eq_lt_one(a = 4*x, b = y, 30)
+    end
+
+# At most one power of four lies in `(a, 4*a + 4)`, which is the slot's own block: the two values are
+# two levels of one address, so the block reads one.
+lemma Pow_four_unique(a, x, y, d, e):
+  given 1: x = Pow(4, d)
+  given 2: y = Pow(4, e)
+  given 3: d in Nonneg
+  given 4: e in Nonneg
+  given 5: a < x
+  given 6: x < 4*a + 4
+  given 7: a < y
+  given 8: y < 4*a + 4
+  prove: x = y
+  proof:
+    9. (x < y || y < x) || x = y by Lt_trichotomy(a = x, b = y)
+    10. x = y by or_elim(9)
+      11. x < y || y < x by suppose(9)
+      12. x = y by or_elim(11)
+        13. x < y by suppose(11)
+        14. 4*x < y + 1 by Pow_four_half(x = x, y = y, e = d, d = e, 1, 2, 3, 4, 13)
+        15. y < (4*a + 3) + 1 by ring(8)
+        16. y < 4*a + 3 || y = 4*a + 3 by Lt_succ_inv(a = y, b = 4*a + 3, 15)
+        17. false by or_elim(16)
+          18. y < 4*a + 3 by suppose(16)
+          19. 4*x < 4*a + 4 by ring(14, 18)
+          20. x < a + 1 by ring(19)
+          21. false by No_gap(a = a, b = x, 5, 20)
+          end
+          22. y = 4*a + 3 by suppose(16)
+          23. 4*x < 4*a + 4 by ring(14, 22)
+          24. x < a + 1 by ring(23)
+          25. false by No_gap(a = a, b = x, 5, 24)
+          end
+        26. x = y by ex_falso(17)
+        end
+        27. y < x by suppose(11)
+        28. 4*y < x + 1 by Pow_four_half(x = y, y = x, e = e, d = d, 2, 1, 4, 3, 27)
+        29. x < (4*a + 3) + 1 by ring(6)
+        30. x < 4*a + 3 || x = 4*a + 3 by Lt_succ_inv(a = x, b = 4*a + 3, 29)
+        31. false by or_elim(30)
+          32. x < 4*a + 3 by suppose(30)
+          33. 4*y < 4*a + 4 by ring(28, 32)
+          34. y < a + 1 by ring(33)
+          35. false by No_gap(a = a, b = y, 7, 34)
+          end
+          36. x = 4*a + 3 by suppose(30)
+          37. 4*y < 4*a + 4 by ring(28, 36)
+          38. y < a + 1 by ring(37)
+          39. false by No_gap(a = a, b = y, 7, 38)
+          end
+        40. x = y by ex_falso(31)
+        end
+      end
+      41. x = y by suppose(9)
+      end
+
+# A quarter of a positive power of four is a power of four: the exponent is positive, so it has a
+# predecessor.
+lemma Pow_four_of_quad(x, d):
+  given 1: 0 < x
+  given 2: 4*x = Pow(4, d)
+  given 3: d in Nonneg
+  prove: some e in Nonneg: x = Pow(4, e)
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(4, 0) = 1 by Pow_zero_at(a = 4)
+    9. 1 < 4*x by arith(1)
+    10. Pow(4, 0) < 4*x by eq_subst(8, 9)
+    11. Pow(4, 0) < Pow(4, d) by eq_subst(2, 10)
+    12. 0 < d by Pow_four_lt_inv(j = 0, k = d, 11, 7, 3)
+    13. 0 < (d - 1) + 1 by ring(12)
+    14. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 13)
+    15. d - 1 in Z by z_in
+    16. d - 1 in Nonneg by comprehend_in(15, 14)
+    17. Pow(4, (d - 1) + 1) = 4*Pow(4, d - 1) by Pow_four_succ_at(k = d - 1, 16)
+    18. (d - 1) + 1 = d by ring
+    19. Pow(4, d) = 4*Pow(4, d - 1) by eq_subst(18, 17)
+    20. 4*x = 4*Pow(4, d - 1) by eq_subst(19, 2)
+    21. x = Pow(4, d - 1) by Quad_cancel(a = x, b = Pow(4, d - 1), 20)
+    22. some e in Nonneg: x = Pow(4, e) by some_intro(16, 21) [d - 1]
+
+# A power of four above one is four times an integer.
+lemma Pow_four_quarter(x, d):
+  given 1: x = Pow(4, d)
+  given 2: d in Nonneg
+  given 3: 1 < x
+  prove: some h in Z: 4*h = x
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(4, 0) = 1 by Pow_zero_at(a = 4)
+    9. Pow(4, 0) < x by eq_subst(8, 3)
+    10. Pow(4, 0) < Pow(4, d) by eq_subst(1, 9)
+    11. 0 < d by Pow_four_lt_inv(j = 0, k = d, 10, 7, 2)
+    12. 0 < (d - 1) + 1 by ring(11)
+    13. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 12)
+    14. d - 1 in Z by z_in
+    15. d - 1 in Nonneg by comprehend_in(14, 13)
+    16. Pow(4, (d - 1) + 1) = 4*Pow(4, d - 1) by Pow_four_succ_at(k = d - 1, 15)
+    17. (d - 1) + 1 = d by ring
+    18. Pow(4, d) = 4*Pow(4, d - 1) by eq_subst(17, 16)
+    19. Pow(4, d) in Z by z_in
+    20. 4*Pow(4, d - 1) = Pow(4, d) by Eq_symm(A = Z, a = Pow(4, d), b = 4*Pow(4, d - 1), 19, 18)
+    21. x in Z by z_in
+    22. Pow(4, d) = x by Eq_symm(A = Z, a = x, b = Pow(4, d), 21, 1)
+    23. 4*Pow(4, d - 1) = x by eq_subst(20, 22)
+    24. Pow(4, d - 1) in Z by z_in
+    25. some h in Z: 4*h = x by some_intro(24, 23) [Pow(4, d - 1)]
