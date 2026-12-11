@@ -36,6 +36,7 @@ use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_nothing;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_single;
@@ -618,13 +619,6 @@ lemma List_nil_mem:
       end
     6. List_nil in power_set(Seq Int) by power_set_in(2)
     7. List_nil in List by comprehend_in(6, 1)
-
-lemma List_nil_rank:
-  prove: List_rank(List_nil, 0)
-  proof:
-    1. Card_of(Domain(List_nil), nil, 0) by Nil_card_of()
-    2. nil in Seq Int by z_in
-    3. List_rank(List_nil, 0) by some_intro(2, 1) [nil]
 
 # The cons's own record, written at once.
 lemma Cons_root(l, x):
@@ -2775,32 +2769,52 @@ lemma List_disjoint(l, x):
       end
 
 # --- the principle: `Induction` at the rank ---
-
-# A rank is one number: two enumerations of one address set agree on the count.
-lemma List_rank_unique(t, n : Int, m : Int):
-  given 1: List_rank(t, n)
-  given 2: List_rank(t, m)
-  prove: n = m
+# The measure the induction runs on is the child's own count, and one count is not another: the
+# child's address set sits in the cons's domain one up from the root, which no child address is.
+lemma Kid_rank_cons(l, v, m, m1 : Int):
+  given 1: Ok(l)
+  given 2: List_rank(l, m1)
+  given 3: List_rank(List_cons(l, v), m)
+  prove: m1 < m
   proof:
-    3. some xs in Seq Int: Card_of(Domain(t), xs, n) by hypothesis(1)
-    4. n = m by some_elim(3)
-      5. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(3)
-      6. Card_of(Domain(t), xs, n) by and_elim_r(5)
-      7. some ys in Seq Int: Card_of(Domain(t), ys, m) by hypothesis(2)
-      8. n = m by some_elim(7)
-        9. ys in Seq Int && Card_of(Domain(t), ys, m) by witness(7)
-        10. Card_of(Domain(t), ys, m) by and_elim_r(9)
-        11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
+    4. Ok_root(l) by Ok_root_of(t = l, 1)
+    5. Ok_range(l) by Ok_range_of(t = l, 1)
+    6. 0 < m1 || 0 = m1 by Card_nonneg(D = Domain(l), m = m1, 2)
+    7. Card(Seq Int, {p in Z: some q in Domain(l): p = q + 1}, m1) by Card_image_shift(D = Domain(l), m = m1, 2, 6)
+    8. all x in {p in Z: some q in Domain(l): p = q + 1}: x in Domain(List_cons(l, v)) by all_intro
+      9. x in {p in Z: some q in Domain(l): p = q + 1} by intro
+      10. x in {p in Z: p = 1} || x in {p in Z: some q in Domain(l): p = q + 1} by or_intro_r(9)
+      11. x in {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by union_in(10)
+      12. Domain(List_cons(l, v)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by Domain_cons(l = l, x = v, 4, 5)
+      13. x in Domain(List_cons(l, v)) by eq_subst(12, 11)
+      end
+    14. 1 in Domain(List_cons(l, v)) by Domain_cons_one(l = l, x = v, 4)
+    15. 1 in Z by z_in
+    16. 1 = 1 by eq_refl
+    17. 1 in {p in Z: p = 1} by comprehend_in(15, 16)
+    18. all x in {p in Z: p = 1}: !(x in {p in Z: some q in Domain(l): p = q + 1}) by all_intro
+      19. x in {p in Z: p = 1} by intro
+      20. !(x in {p in Z: some q in Domain(l): p = q + 1}) by not_intro
+        21. x in {p in Z: some q in Domain(l): p = q + 1} by suppose
+        22. x in Z && x = 1 by comprehend_out(19)
+        23. x = 1 by and_elim_r(22)
+        24. x in Z && (some q in Domain(l): x = q + 1) by comprehend_out(21)
+        25. some q in Domain(l): x = q + 1 by and_elim_r(24)
+        26. false by some_elim(25)
+          27. q in Domain(l) && x = q + 1 by witness(25)
+          28. q in Domain(l) by and_elim_l(27)
+          29. x = q + 1 by and_elim_r(27)
+          30. 0 < q by Domain_pos(t = l, q = q, 28)
+          31. 1 = q + 1 by eq_subst(23, 29)
+          32. false by arith(30, 31)
+          end
         end
       end
+    33. !(1 in {p in Z: some q in Domain(l): p = q + 1}) by all_elim(18, 17) [1]
+    34. m1 < m by Card_proper_subset(D = Domain(List_cons(l, v)), C = {p in Z: some q in Domain(l): p = q + 1}, n = m, m = m1, c = 1, 3, 7, 8, 14, 33)
 
-lemma List_rank_nonneg(t, n : Int):
-  given 1: List_rank(t, n)
-  prove: 0 < n || 0 = n
-  proof:
-    2. Card(Seq Int, Domain(t), n) by hypothesis(1)
-    3. 0 < n || 0 = n by Card_nonneg(D = Domain(t), m = n, 2)
 
+# A rank is one number: two enumerations of one address set agree on the count.
 lemma List_rank_exists(t):
   given 1: Ok(t)
   prove: some n2 in Z: List_rank(t, n2)
@@ -2814,96 +2828,71 @@ lemma List_rank_exists(t):
       8. some n2 in Z: List_rank(t, n2) by some_intro(5, 7) [n]
       end
 
-# The principle: `Induction` at `Q(n) = all t in List: List_rank(t, n) => P(t)`. The base splits a
-# rank-zero tree: the nil is the hypothesis, and a cons's rank is one past its child's, which no
-# zero rank is. The step reads the child's rank off the cons's and hands it the hypothesis.
+# The principle: `Induction` at the bound `Q(n) = all t in List: all m in Z: List_rank(t, m) => m < n + 1
+# => P(t)`. The base is a rank below one: the nil's own rank is zero, and a cons's domain holds the
+# root, so no cons is counted at zero. The step reads the child's rank off `Kid_rank_cons`, which puts
+# it strictly below the cons's, and hands the child the hypothesis at the bound `n`.
 lemma List_induction(P/1):
   given 1: P(List_nil)
   given 2: all l in List: all x in Z: P(l) => P(List_cons(l, x))
   prove: all t in List: P(t)
   proof:
-    3. all t in List: List_rank(t, 0) => P(t) by all_intro
-      4. t in List by intro
-      5. List_rank(t, 0) => P(t) by imply_intro
-        6. List_rank(t, 0) by suppose
-        7. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by List_cases(t = t, 4)
-        8. P(t) by or_elim(7)
-          9. t = List_nil by suppose(7)
-          10. t in power_set(Seq Int) && Ok(t) by comprehend_out(4)
-          11. t in power_set(Seq Int) by and_elim_l(10)
-          12. List_nil = t by Eq_symm(A = power_set(Seq Int), a = t, b = List_nil, 11, 9)
-          13. P(t) by eq_subst(12, 1)
-          end
-          14. some l in List: some x in Z: t = List_cons(l, x) by suppose(7)
-          15. P(t) by some_elim(14)
-            16. l in List && (some x in Z: t = List_cons(l, x)) by witness(14)
-            17. l in List by and_elim_l(16)
-            18. some x in Z: t = List_cons(l, x) by and_elim_r(16)
-            19. P(t) by some_elim(18)
-              20. x in Z && t = List_cons(l, x) by witness(18)
-              21. x in Z by and_elim_l(20)
-              22. t = List_cons(l, x) by and_elim_r(20)
-              23. l in power_set(Seq Int) && Ok(l) by comprehend_out(17)
-              24. Ok(l) by and_elim_r(23)
-              25. some n2 in Z: List_rank(l, n2) by List_rank_exists(t = l, 24)
-              26. P(t) by some_elim(25)
-                27. n2 in Z && List_rank(l, n2) by witness(25)
-                28. List_rank(l, n2) by and_elim_r(27)
-                29. List_rank(List_cons(l, x), 1 + n2) by List_rank_c(l = l, x = x, m = n2, 24, 28)
-                30. List_rank(t, 1 + n2) by eq_subst(22, 29)
-                31. 0 = 1 + n2 by List_rank_unique(t = t, n = 0, m = 1 + n2, 6, 30)
-                32. 0 < n2 || 0 = n2 by List_rank_nonneg(t = l, n = n2, 28)
-                33. false by arith(31, 32)
-                34. P(t) by ex_falso(33)
+    3. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < 0 + 1 => P(t) by all_intro
+      4. t in {t in power_set(Seq Int): Ok(t)} by intro
+      5. all m in Z: List_rank(t, m) => m < 0 + 1 => P(t) by all_intro
+        6. m in Z by intro
+        7. List_rank(t, m) => m < 0 + 1 => P(t) by imply_intro
+          8. List_rank(t, m) by suppose
+          9. m < 0 + 1 => P(t) by imply_intro
+            10. m < 0 + 1 by suppose
+            11. t in power_set(Seq Int) && Ok(t) by comprehend_out(4)
+            12. Ok(t) by and_elim_r(11)
+            13. some xs in Seq Int: Card_of(Domain(t), xs, m) by hypothesis(8)
+            14. P(t) by some_elim(13)
+              15. xs in Seq Int && Card_of(Domain(t), xs, m) by witness(13)
+              16. Card_of(Domain(t), xs, m) by and_elim_r(15)
+              17. length(xs) = m by Card_length(A = Domain(t), xs = xs, n = m, 16)
+              18. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+              19. 0 < m || 0 = m by eq_subst(17, 18)
+              20. m = 0 by or_elim(19)
+                21. 0 < m by suppose(19)
+                22. m < 0 || m = 0 by Lt_succ_inv(a = m, b = 0, 10)
+                23. m = 0 by or_elim(22)
+                  24. m < 0 by suppose(22)
+                  25. false by arith(21, 24)
+                  26. m = 0 by ex_falso(25)
+                  end
+                  27. m = 0 by suppose(22)
                 end
-              end
-            end
-          end
-        end
-      end
-    35. all n in Nonneg: (all t in List: List_rank(t, n) => P(t)) => (all t in List: List_rank(t, n + 1) => P(t)) by all_intro
-      36. n in Nonneg by intro
-      37. (all t in List: List_rank(t, n) => P(t)) => (all t in List: List_rank(t, n + 1) => P(t)) by imply_intro
-        38. all t in List: List_rank(t, n) => P(t) by suppose
-        39. all t in List: List_rank(t, n + 1) => P(t) by all_intro
-          40. t in List by intro
-          41. List_rank(t, n + 1) => P(t) by imply_intro
-            42. List_rank(t, n + 1) by suppose
-            43. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by List_cases(t = t, 40)
-            44. P(t) by or_elim(43)
-              45. t = List_nil by suppose(43)
-              46. t in power_set(Seq Int) && Ok(t) by comprehend_out(40)
-              47. t in power_set(Seq Int) by and_elim_l(46)
-              48. List_nil = t by Eq_symm(A = power_set(Seq Int), a = t, b = List_nil, 47, 45)
-              49. P(t) by eq_subst(48, 1)
-              end
-              50. some l in List: some x in Z: t = List_cons(l, x) by suppose(43)
-              51. P(t) by some_elim(50)
-                52. l in List && (some x in Z: t = List_cons(l, x)) by witness(50)
-                53. l in List by and_elim_l(52)
-                54. some x in Z: t = List_cons(l, x) by and_elim_r(52)
-                55. P(t) by some_elim(54)
-                  56. x in Z && t = List_cons(l, x) by witness(54)
-                  57. x in Z by and_elim_l(56)
-                  58. t = List_cons(l, x) by and_elim_r(56)
-                  59. l in power_set(Seq Int) && Ok(l) by comprehend_out(53)
-                  60. Ok(l) by and_elim_r(59)
-                  61. some n2 in Z: List_rank(l, n2) by List_rank_exists(t = l, 60)
-                  62. P(t) by some_elim(61)
-                    63. n2 in Z && List_rank(l, n2) by witness(61)
-                    64. n2 in Z by and_elim_l(63)
-                    65. List_rank(l, n2) by and_elim_r(63)
-                    66. List_rank(List_cons(l, x), 1 + n2) by List_rank_c(l = l, x = x, m = n2, 60, 65)
-                    67. List_rank(t, 1 + n2) by eq_subst(58, 66)
-                    68. n + 1 = 1 + n2 by List_rank_unique(t = t, n = n + 1, m = 1 + n2, 42, 67)
-                    69. n2 = n by ring(68)
-                    70. List_rank(l, n) by eq_subst(69, 65)
-                    71. List_rank(l, n) => P(l) by all_elim(38, 53) [l]
-                    72. P(l) by modus_ponens(70, 71)
-                    73. all x2 in Z: P(l) => P(List_cons(l, x2)) by all_elim(2, 53) [l]
-                    74. P(l) => P(List_cons(l, x)) by all_elim(73, 57) [x]
-                    75. P(List_cons(l, x)) by modus_ponens(72, 74)
-                    76. P(t) by eq_subst(58, 75)
+                end
+                28. 0 = m by suppose(19)
+                29. m = 0 by ring(28)
+                end
+              30. Card(Seq Int, Domain(t), 0) by eq_subst(20, 8)
+              31. all p in Domain(t): false by Card_zero_empty(D = Domain(t), 30)
+              32. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by List_cases(t = t, 4)
+              33. P(t) by or_elim(32)
+                34. t = List_nil by suppose(32)
+                35. t in power_set(Seq Int) by z_in
+                36. List_nil = t by Eq_symm(A = power_set(Seq Int), a = t, b = List_nil, 35, 34)
+                37. P(t) by eq_subst(36, 1)
+                end
+                38. some l in List: some x in Z: t = List_cons(l, x) by suppose(32)
+                39. P(t) by some_elim(38)
+                  40. l in List && (some x in Z: t = List_cons(l, x)) by witness(38)
+                  41. l in List by and_elim_l(40)
+                  42. some x in Z: t = List_cons(l, x) by and_elim_r(40)
+                  43. P(t) by some_elim(42)
+                    44. x in Z && t = List_cons(l, x) by witness(42)
+                    45. t = List_cons(l, x) by and_elim_r(44)
+                    46. l in power_set(Seq Int) && Ok(l) by comprehend_out(41)
+                    47. Ok(l) by and_elim_r(46)
+                    48. Card(Seq Int, Domain(List_cons(l, x)), 0) by eq_subst(45, 30)
+                    49. all p in Domain(List_cons(l, x)): false by Card_zero_empty(D = Domain(List_cons(l, x)), 48)
+                    50. Ok_root(l) by Ok_root_of(t = l, 47)
+                    51. 1 in Domain(List_cons(l, x)) by Domain_cons_one(l = l, x = x, 50)
+                    52. false by all_elim(49, 51) [1]
+                    53. P(t) by ex_falso(52)
                     end
                   end
                 end
@@ -2912,20 +2901,91 @@ lemma List_induction(P/1):
           end
         end
       end
-    77. all n in Nonneg: all t in List: List_rank(t, n) => P(t) by Induction(3, 35, P = all t in {t in power_set(Seq Int): Ok(t)}: List_rank(t, z) => P(t))
-    78. all t in List: P(t) by all_intro
-      79. t in List by intro
-      80. t in power_set(Seq Int) && Ok(t) by comprehend_out(79)
-      81. Ok(t) by and_elim_r(80)
-      82. some n2 in Z: List_rank(t, n2) by List_rank_exists(t = t, 81)
-      83. P(t) by some_elim(82)
-        84. n2 in Z && List_rank(t, n2) by witness(82)
-        85. n2 in Z by and_elim_l(84)
-        86. List_rank(t, n2) by and_elim_r(84)
-        87. 0 < n2 || 0 = n2 by List_rank_nonneg(t = t, n = n2, 86)
-        88. n2 in Nonneg by comprehend_in(85, 87)
-        89. all t2 in List: List_rank(t2, n2) => P(t2) by all_elim(77, 88) [n2]
-        90. List_rank(t, n2) => P(t) by all_elim(89, 79) [t]
-        91. P(t) by modus_ponens(86, 90)
+    54. all n in Nonneg: (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 => P(t)) => (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 + 1 => P(t)) by all_intro
+      55. n in Nonneg by intro
+      56. (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 => P(t)) => (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 + 1 => P(t)) by imply_intro
+        57. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 => P(t) by suppose
+        58. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 + 1 => P(t) by all_intro
+          59. t in {t in power_set(Seq Int): Ok(t)} by intro
+          60. all m in Z: List_rank(t, m) => m < n + 1 + 1 => P(t) by all_intro
+            61. m in Z by intro
+            62. List_rank(t, m) => m < n + 1 + 1 => P(t) by imply_intro
+              63. List_rank(t, m) by suppose
+              64. m < n + 1 + 1 => P(t) by imply_intro
+                65. m < n + 1 + 1 by suppose
+                66. m < n + 1 || m = n + 1 by Lt_succ_inv(a = m, b = n + 1, 65)
+                67. P(t) by or_elim(66)
+                  68. m < n + 1 by suppose(66)
+                  69. all m2 in Z: List_rank(t, m2) => m2 < n + 1 => P(t) by all_elim(57, 59) [t]
+                  70. List_rank(t, m) => m < n + 1 => P(t) by all_elim(69, 61) [m]
+                  71. m < n + 1 => P(t) by modus_ponens(63, 70)
+                  72. P(t) by modus_ponens(68, 71)
+                  end
+                  73. m = n + 1 by suppose(66)
+                  74. t = List_nil || some l in List: some x in Z: t = List_cons(l, x) by List_cases(t = t, 59)
+                  75. P(t) by or_elim(74)
+                    76. t = List_nil by suppose(74)
+                    77. t in power_set(Seq Int) by z_in
+                    78. List_nil = t by Eq_symm(A = power_set(Seq Int), a = t, b = List_nil, 77, 76)
+                    79. P(t) by eq_subst(78, 1)
+                    end
+                    80. some l in List: some x in Z: t = List_cons(l, x) by suppose(74)
+                    81. P(t) by some_elim(80)
+                      82. l in List && (some x in Z: t = List_cons(l, x)) by witness(80)
+                      83. l in List by and_elim_l(82)
+                      84. some x in Z: t = List_cons(l, x) by and_elim_r(82)
+                      85. P(t) by some_elim(84)
+                        86. x in Z && t = List_cons(l, x) by witness(84)
+                        87. x in Z by and_elim_l(86)
+                        88. t = List_cons(l, x) by and_elim_r(86)
+                        89. l in power_set(Seq Int) && Ok(l) by comprehend_out(83)
+                        90. Ok(l) by and_elim_r(89)
+                        91. some n2 in Z: List_rank(l, n2) by List_rank_exists(t = l, 90)
+                        92. P(t) by some_elim(91)
+                          93. n2 in Z && List_rank(l, n2) by witness(91)
+                          94. n2 in Z by and_elim_l(93)
+                          95. List_rank(l, n2) by and_elim_r(93)
+                          96. List_rank(List_cons(l, x), m) by eq_subst(88, 63)
+                          97. n2 < m by Kid_rank_cons(l = l, v = x, m = m, m1 = n2, 90, 95, 96)
+                          98. n2 < n + 1 by eq_subst(73, 97)
+                          99. all m3 in Z: List_rank(l, m3) => m3 < n + 1 => P(l) by all_elim(57, 83) [l]
+                          100. List_rank(l, n2) => n2 < n + 1 => P(l) by all_elim(99, 94) [n2]
+                          101. n2 < n + 1 => P(l) by modus_ponens(95, 100)
+                          102. P(l) by modus_ponens(98, 101)
+                          103. all x2 in Z: P(l) => P(List_cons(l, x2)) by all_elim(2, 83) [l]
+                          104. P(l) => P(List_cons(l, x)) by all_elim(103, 87) [x]
+                          105. P(List_cons(l, x)) by modus_ponens(102, 104)
+                          106. P(t) by eq_subst(88, 105)
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    107. all n in Nonneg: all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n + 1 => P(t) by Induction(3, 54, P = all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < z + 1 => P(t))
+    108. all t in List: P(t) by all_intro
+      109. t in List by intro
+      110. t in {t in power_set(Seq Int): Ok(t)} by hypothesis(109)
+      111. t in power_set(Seq Int) && Ok(t) by comprehend_out(109)
+      112. Ok(t) by and_elim_r(111)
+      113. some n2 in Z: List_rank(t, n2) by List_rank_exists(t = t, 112)
+      114. P(t) by some_elim(113)
+        115. n2 in Z && List_rank(t, n2) by witness(113)
+        116. n2 in Z by and_elim_l(115)
+        117. List_rank(t, n2) by and_elim_r(115)
+        118. Card(Seq Int, Domain(t), n2) by hypothesis(117)
+        119. 0 < n2 || 0 = n2 by Card_nonneg(D = Domain(t), m = n2, 118)
+        120. n2 in Nonneg by comprehend_in(116, 119)
+        121. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: List_rank(t, m) => m < n2 + 1 => P(t) by all_elim(107, 120) [n2]
+        122. all m in Z: List_rank(t, m) => m < n2 + 1 => P(t) by all_elim(121, 110) [t]
+        123. List_rank(t, n2) => n2 < n2 + 1 => P(t) by all_elim(122, 116) [n2]
+        124. n2 < n2 + 1 => P(t) by modus_ponens(117, 123)
+        125. n2 < n2 + 1 by arith
+        126. P(t) by modus_ponens(125, 124)
         end
       end

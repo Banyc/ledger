@@ -4,7 +4,7 @@
 # block is instantiated at `S`: `Domain`, `Ok` and the `_cases`/`_induction` payload binders read
 # `S`. The script's proofs are the hand file's, written at the declaration's own parameter, so the
 # first step that reads a payload at `Z` does not discharge the block's statement and the kernel
-# refuses it: `FAIL lemma Domain_in step 9: the expansion of Deck: …`, and `Deck_rank_c`,
+# refuses it: `FAIL lemma Domain_in step 9: the expansion of Deck: …`, and `Domain_cons_one`,
 # `Deck_cases` and `Deck_induction` are refused with it.
 #
 # The declaration is the unary shape — a nullary constructor, then a recursive field and the payload

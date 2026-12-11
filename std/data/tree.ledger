@@ -2,7 +2,7 @@
 # every field an `Int`, so a record is one `Seq Int` and the payload is the one sort `A`, read at `Z`.
 #
 # The declaration is the whole file: `kernel::data::expand` replaces it with thirteen definitions,
-# the 223 declarations the hand file proves them with and the six laws, so every name below `data`
+# the 225 declarations the hand file proves them with and the six laws, so every name below `data`
 # is generated (`docs/plan/datatype.md` §2). The sixty-seven `use` lines are the hand file's, because the
 # expansion's proofs cite what it cites: `Card`, `Card_of`, `Induction`, `Pow` and the rest.
 #
@@ -48,6 +48,7 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
 use crate::set::cardinality::Rank_append;
 use crate::set::cardinality::Card_nonneg;
 use crate::set::cardinality::Card_zero_empty;

@@ -388,7 +388,7 @@ fn a_recursion_that_does_not_decrease_is_refused_by_the_proof() {
     );
     assert!(
         text.contains(&format!(
-            "{file}: FAIL lemma Deck_induction: the expansion of Deck: depends on Deck_rank_c, \
+            "{file}: FAIL lemma Deck_induction: the expansion of Deck: depends on Domain_cons_one, \
              which was refused"
         )),
         "{text}"

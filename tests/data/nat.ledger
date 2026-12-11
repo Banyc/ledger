@@ -36,6 +36,7 @@ use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_nothing;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_single;
@@ -538,13 +539,6 @@ lemma Nat_zero_mem:
       end
     6. Nat_zero in power_set(Seq Int) by power_set_in(2)
     7. Nat_zero in Nat by comprehend_in(6, 1)
-
-lemma Nat_zero_rank:
-  prove: Nat_rank(Nat_zero, 0)
-  proof:
-    1. Card_of(Domain(Nat_zero), nil, 0) by Zero_card_of()
-    2. nil in Seq Int by z_in
-    3. Nat_rank(Nat_zero, 0) by some_intro(2, 1) [nil]
 
 # The successor's own record, written at once.
 lemma Succ_root(l):
@@ -2367,32 +2361,52 @@ lemma Nat_disjoint(l):
       end
 
 # --- the principle: `Induction` at the rank ---
-
-# A rank is one number: two enumerations of one address set agree on the count.
-lemma Nat_rank_unique(t, n : Int, m : Int):
-  given 1: Nat_rank(t, n)
-  given 2: Nat_rank(t, m)
-  prove: n = m
+# The measure the induction runs on is the child's own count, and one count is not another: the
+# child's address set sits in the successor's domain one up from the root, which no child address is.
+lemma Kid_rank_succ(l, m, m1 : Int):
+  given 1: Ok(l)
+  given 2: Nat_rank(l, m1)
+  given 3: Nat_rank(Nat_succ(l), m)
+  prove: m1 < m
   proof:
-    3. some xs in Seq Int: Card_of(Domain(t), xs, n) by hypothesis(1)
-    4. n = m by some_elim(3)
-      5. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(3)
-      6. Card_of(Domain(t), xs, n) by and_elim_r(5)
-      7. some ys in Seq Int: Card_of(Domain(t), ys, m) by hypothesis(2)
-      8. n = m by some_elim(7)
-        9. ys in Seq Int && Card_of(Domain(t), ys, m) by witness(7)
-        10. Card_of(Domain(t), ys, m) by and_elim_r(9)
-        11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
+    4. Ok_root(l) by Ok_root_of(t = l, 1)
+    5. Ok_range(l) by Ok_range_of(t = l, 1)
+    6. 0 < m1 || 0 = m1 by Card_nonneg(D = Domain(l), m = m1, 2)
+    7. Card(Seq Int, {p in Z: some q in Domain(l): p = q + 1}, m1) by Card_image_shift(D = Domain(l), m = m1, 2, 6)
+    8. all x in {p in Z: some q in Domain(l): p = q + 1}: x in Domain(Nat_succ(l)) by all_intro
+      9. x in {p in Z: some q in Domain(l): p = q + 1} by intro
+      10. x in {p in Z: p = 1} || x in {p in Z: some q in Domain(l): p = q + 1} by or_intro_r(9)
+      11. x in {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by union_in(10)
+      12. Domain(Nat_succ(l)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by Domain_succ(l = l, 4, 5)
+      13. x in Domain(Nat_succ(l)) by eq_subst(12, 11)
+      end
+    14. 1 in Domain(Nat_succ(l)) by Domain_succ_one(l = l, 4)
+    15. 1 in Z by z_in
+    16. 1 = 1 by eq_refl
+    17. 1 in {p in Z: p = 1} by comprehend_in(15, 16)
+    18. all x in {p in Z: p = 1}: !(x in {p in Z: some q in Domain(l): p = q + 1}) by all_intro
+      19. x in {p in Z: p = 1} by intro
+      20. !(x in {p in Z: some q in Domain(l): p = q + 1}) by not_intro
+        21. x in {p in Z: some q in Domain(l): p = q + 1} by suppose
+        22. x in Z && x = 1 by comprehend_out(19)
+        23. x = 1 by and_elim_r(22)
+        24. x in Z && (some q in Domain(l): x = q + 1) by comprehend_out(21)
+        25. some q in Domain(l): x = q + 1 by and_elim_r(24)
+        26. false by some_elim(25)
+          27. q in Domain(l) && x = q + 1 by witness(25)
+          28. q in Domain(l) by and_elim_l(27)
+          29. x = q + 1 by and_elim_r(27)
+          30. 0 < q by Domain_pos(t = l, q = q, 28)
+          31. 1 = q + 1 by eq_subst(23, 29)
+          32. false by arith(30, 31)
+          end
         end
       end
+    33. !(1 in {p in Z: some q in Domain(l): p = q + 1}) by all_elim(18, 17) [1]
+    34. m1 < m by Card_proper_subset(D = Domain(Nat_succ(l)), C = {p in Z: some q in Domain(l): p = q + 1}, n = m, m = m1, c = 1, 3, 7, 8, 14, 33)
 
-lemma Nat_rank_nonneg(t, n : Int):
-  given 1: Nat_rank(t, n)
-  prove: 0 < n || 0 = n
-  proof:
-    2. Card(Seq Int, Domain(t), n) by hypothesis(1)
-    3. 0 < n || 0 = n by Card_nonneg(D = Domain(t), m = n, 2)
 
+# A rank is one number: two enumerations of one address set agree on the count.
 lemma Nat_rank_exists(t):
   given 1: Ok(t)
   prove: some n2 in Z: Nat_rank(t, n2)
@@ -2406,86 +2420,68 @@ lemma Nat_rank_exists(t):
       8. some n2 in Z: Nat_rank(t, n2) by some_intro(5, 7) [n]
       end
 
-# The principle: `Induction` at `Q(n) = all t in Nat: Nat_rank(t, n) => P(t)`. The base splits a
-# rank-zero tree: the zero is the hypothesis, and a successor's rank is one past its child's, which
-# no zero rank is. The step reads the child's rank off the successor's and hands it the hypothesis.
+# The principle: `Induction` at the bound `Q(n) = all t in Nat: all m in Z: Nat_rank(t, m) => m < n + 1
+# => P(t)`. The base is a rank below one: the zero's own rank is zero, and a successor's domain holds
+# the root, so no successor is counted at zero. The step reads the child's rank off `Kid_rank_succ`,
+# which puts it strictly below the successor's, and hands the child the hypothesis at the bound `n`.
 lemma Nat_induction(P/1):
   given 1: P(Nat_zero)
   given 2: all l in Nat: P(l) => P(Nat_succ(l))
   prove: all t in Nat: P(t)
   proof:
-    3. all t in Nat: Nat_rank(t, 0) => P(t) by all_intro
-      4. t in Nat by intro
-      5. Nat_rank(t, 0) => P(t) by imply_intro
-        6. Nat_rank(t, 0) by suppose
-        7. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 4)
-        8. P(t) by or_elim(7)
-          9. t = Nat_zero by suppose(7)
-          10. t in power_set(Seq Int) && Ok(t) by comprehend_out(4)
-          11. t in power_set(Seq Int) by and_elim_l(10)
-          12. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 11, 9)
-          13. P(t) by eq_subst(12, 1)
-          end
-          14. some l in Nat: t = Nat_succ(l) by suppose(7)
-          15. P(t) by some_elim(14)
-            16. l in Nat && t = Nat_succ(l) by witness(14)
-            17. l in Nat by and_elim_l(16)
-            18. t = Nat_succ(l) by and_elim_r(16)
-            19. l in power_set(Seq Int) && Ok(l) by comprehend_out(17)
-            20. Ok(l) by and_elim_r(19)
-            21. some n2 in Z: Nat_rank(l, n2) by Nat_rank_exists(t = l, 20)
-            22. P(t) by some_elim(21)
-              23. n2 in Z && Nat_rank(l, n2) by witness(21)
-              24. Nat_rank(l, n2) by and_elim_r(23)
-              25. Nat_rank(Nat_succ(l), 1 + n2) by Nat_rank_c(l = l, m = n2, 20, 24)
-              26. Nat_rank(t, 1 + n2) by eq_subst(18, 25)
-              27. 0 = 1 + n2 by Nat_rank_unique(t = t, n = 0, m = 1 + n2, 6, 26)
-              28. 0 < n2 || 0 = n2 by Nat_rank_nonneg(t = l, n = n2, 24)
-              29. false by arith(27, 28)
-              30. P(t) by ex_falso(29)
-              end
-            end
-          end
-        end
-      end
-    31. all n in Nonneg: (all t in Nat: Nat_rank(t, n) => P(t)) => (all t in Nat: Nat_rank(t, n + 1) => P(t)) by all_intro
-      32. n in Nonneg by intro
-      33. (all t in Nat: Nat_rank(t, n) => P(t)) => (all t in Nat: Nat_rank(t, n + 1) => P(t)) by imply_intro
-        34. all t in Nat: Nat_rank(t, n) => P(t) by suppose
-        35. all t in Nat: Nat_rank(t, n + 1) => P(t) by all_intro
-          36. t in Nat by intro
-          37. Nat_rank(t, n + 1) => P(t) by imply_intro
-            38. Nat_rank(t, n + 1) by suppose
-            39. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 36)
-            40. P(t) by or_elim(39)
-              41. t = Nat_zero by suppose(39)
-              42. t in power_set(Seq Int) && Ok(t) by comprehend_out(36)
-              43. t in power_set(Seq Int) by and_elim_l(42)
-              44. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 43, 41)
-              45. P(t) by eq_subst(44, 1)
-              end
-              46. some l in Nat: t = Nat_succ(l) by suppose(39)
-              47. P(t) by some_elim(46)
-                48. l in Nat && t = Nat_succ(l) by witness(46)
-                49. l in Nat by and_elim_l(48)
-                50. t = Nat_succ(l) by and_elim_r(48)
-                51. l in power_set(Seq Int) && Ok(l) by comprehend_out(49)
-                52. Ok(l) by and_elim_r(51)
-                53. some n2 in Z: Nat_rank(l, n2) by Nat_rank_exists(t = l, 52)
-                54. P(t) by some_elim(53)
-                  55. n2 in Z && Nat_rank(l, n2) by witness(53)
-                  56. n2 in Z by and_elim_l(55)
-                  57. Nat_rank(l, n2) by and_elim_r(55)
-                  58. Nat_rank(Nat_succ(l), 1 + n2) by Nat_rank_c(l = l, m = n2, 52, 57)
-                  59. Nat_rank(t, 1 + n2) by eq_subst(50, 58)
-                  60. n + 1 = 1 + n2 by Nat_rank_unique(t = t, n = n + 1, m = 1 + n2, 38, 59)
-                  61. n2 = n by ring(60)
-                  62. Nat_rank(l, n) by eq_subst(61, 57)
-                  63. Nat_rank(l, n) => P(l) by all_elim(34, 49) [l]
-                  64. P(l) by modus_ponens(62, 63)
-                  65. P(l) => P(Nat_succ(l)) by all_elim(2, 49) [l]
-                  66. P(Nat_succ(l)) by modus_ponens(64, 65)
-                  67. P(t) by eq_subst(50, 66)
+    3. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < 0 + 1 => P(t) by all_intro
+      4. t in {t in power_set(Seq Int): Ok(t)} by intro
+      5. all m in Z: Nat_rank(t, m) => m < 0 + 1 => P(t) by all_intro
+        6. m in Z by intro
+        7. Nat_rank(t, m) => m < 0 + 1 => P(t) by imply_intro
+          8. Nat_rank(t, m) by suppose
+          9. m < 0 + 1 => P(t) by imply_intro
+            10. m < 0 + 1 by suppose
+            11. t in power_set(Seq Int) && Ok(t) by comprehend_out(4)
+            12. Ok(t) by and_elim_r(11)
+            13. some xs in Seq Int: Card_of(Domain(t), xs, m) by hypothesis(8)
+            14. P(t) by some_elim(13)
+              15. xs in Seq Int && Card_of(Domain(t), xs, m) by witness(13)
+              16. Card_of(Domain(t), xs, m) by and_elim_r(15)
+              17. length(xs) = m by Card_length(A = Domain(t), xs = xs, n = m, 16)
+              18. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+              19. 0 < m || 0 = m by eq_subst(17, 18)
+              20. m = 0 by or_elim(19)
+                21. 0 < m by suppose(19)
+                22. m < 0 || m = 0 by Lt_succ_inv(a = m, b = 0, 10)
+                23. m = 0 by or_elim(22)
+                  24. m < 0 by suppose(22)
+                  25. false by arith(21, 24)
+                  26. m = 0 by ex_falso(25)
+                  end
+                  27. m = 0 by suppose(22)
+                end
+                end
+                28. 0 = m by suppose(19)
+                29. m = 0 by ring(28)
+                end
+              30. Card(Seq Int, Domain(t), 0) by eq_subst(20, 8)
+              31. all p in Domain(t): false by Card_zero_empty(D = Domain(t), 30)
+              32. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 4)
+              33. P(t) by or_elim(32)
+                34. t = Nat_zero by suppose(32)
+                35. t in power_set(Seq Int) by z_in
+                36. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 35, 34)
+                37. P(t) by eq_subst(36, 1)
+                end
+                38. some l in Nat: t = Nat_succ(l) by suppose(32)
+                39. P(t) by some_elim(38)
+                  40. l in Nat && t = Nat_succ(l) by witness(38)
+                  41. l in Nat by and_elim_l(40)
+                  42. t = Nat_succ(l) by and_elim_r(40)
+                  43. l in power_set(Seq Int) && Ok(l) by comprehend_out(41)
+                  44. Ok(l) by and_elim_r(43)
+                  45. Card(Seq Int, Domain(Nat_succ(l)), 0) by eq_subst(42, 30)
+                  46. all p in Domain(Nat_succ(l)): false by Card_zero_empty(D = Domain(Nat_succ(l)), 45)
+                  47. Ok_root(l) by Ok_root_of(t = l, 44)
+                  48. 1 in Domain(Nat_succ(l)) by Domain_succ_one(l = l, 47)
+                  49. false by all_elim(46, 48) [1]
+                  50. P(t) by ex_falso(49)
                   end
                 end
               end
@@ -2493,20 +2489,85 @@ lemma Nat_induction(P/1):
           end
         end
       end
-    68. all n in Nonneg: all t in Nat: Nat_rank(t, n) => P(t) by Induction(3, 31, P = all t in {t in power_set(Seq Int): Ok(t)}: Nat_rank(t, z) => P(t))
-    69. all t in Nat: P(t) by all_intro
-      70. t in Nat by intro
-      71. t in power_set(Seq Int) && Ok(t) by comprehend_out(70)
-      72. Ok(t) by and_elim_r(71)
-      73. some n2 in Z: Nat_rank(t, n2) by Nat_rank_exists(t = t, 72)
-      74. P(t) by some_elim(73)
-        75. n2 in Z && Nat_rank(t, n2) by witness(73)
-        76. n2 in Z by and_elim_l(75)
-        77. Nat_rank(t, n2) by and_elim_r(75)
-        78. 0 < n2 || 0 = n2 by Nat_rank_nonneg(t = t, n = n2, 77)
-        79. n2 in Nonneg by comprehend_in(76, 78)
-        80. all t2 in Nat: Nat_rank(t2, n2) => P(t2) by all_elim(68, 79) [n2]
-        81. Nat_rank(t, n2) => P(t) by all_elim(80, 70) [t]
-        82. P(t) by modus_ponens(77, 81)
+    51. all n in Nonneg: (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 => P(t)) => (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 + 1 => P(t)) by all_intro
+      52. n in Nonneg by intro
+      53. (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 => P(t)) => (all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 + 1 => P(t)) by imply_intro
+        54. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 => P(t) by suppose
+        55. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 + 1 => P(t) by all_intro
+          56. t in {t in power_set(Seq Int): Ok(t)} by intro
+          57. all m in Z: Nat_rank(t, m) => m < n + 1 + 1 => P(t) by all_intro
+            58. m in Z by intro
+            59. Nat_rank(t, m) => m < n + 1 + 1 => P(t) by imply_intro
+              60. Nat_rank(t, m) by suppose
+              61. m < n + 1 + 1 => P(t) by imply_intro
+                62. m < n + 1 + 1 by suppose
+                63. m < n + 1 || m = n + 1 by Lt_succ_inv(a = m, b = n + 1, 62)
+                64. P(t) by or_elim(63)
+                  65. m < n + 1 by suppose(63)
+                  66. all m2 in Z: Nat_rank(t, m2) => m2 < n + 1 => P(t) by all_elim(54, 56) [t]
+                  67. Nat_rank(t, m) => m < n + 1 => P(t) by all_elim(66, 58) [m]
+                  68. m < n + 1 => P(t) by modus_ponens(60, 67)
+                  69. P(t) by modus_ponens(65, 68)
+                  end
+                  70. m = n + 1 by suppose(63)
+                  71. t = Nat_zero || some l in Nat: t = Nat_succ(l) by Nat_cases(t = t, 56)
+                  72. P(t) by or_elim(71)
+                    73. t = Nat_zero by suppose(71)
+                    74. t in power_set(Seq Int) by z_in
+                    75. Nat_zero = t by Eq_symm(A = power_set(Seq Int), a = t, b = Nat_zero, 74, 73)
+                    76. P(t) by eq_subst(75, 1)
+                    end
+                    77. some l in Nat: t = Nat_succ(l) by suppose(71)
+                    78. P(t) by some_elim(77)
+                      79. l in Nat && t = Nat_succ(l) by witness(77)
+                      80. l in Nat by and_elim_l(79)
+                      81. t = Nat_succ(l) by and_elim_r(79)
+                      82. l in power_set(Seq Int) && Ok(l) by comprehend_out(80)
+                      83. Ok(l) by and_elim_r(82)
+                      84. some n2 in Z: Nat_rank(l, n2) by Nat_rank_exists(t = l, 83)
+                      85. P(t) by some_elim(84)
+                        86. n2 in Z && Nat_rank(l, n2) by witness(84)
+                        87. n2 in Z by and_elim_l(86)
+                        88. Nat_rank(l, n2) by and_elim_r(86)
+                        89. Nat_rank(Nat_succ(l), m) by eq_subst(81, 60)
+                        90. n2 < m by Kid_rank_succ(l = l, m = m, m1 = n2, 83, 88, 89)
+                        91. n2 < n + 1 by eq_subst(70, 90)
+                        92. all m3 in Z: Nat_rank(l, m3) => m3 < n + 1 => P(l) by all_elim(54, 80) [l]
+                        93. Nat_rank(l, n2) => n2 < n + 1 => P(l) by all_elim(92, 87) [n2]
+                        94. n2 < n + 1 => P(l) by modus_ponens(88, 93)
+                        95. P(l) by modus_ponens(91, 94)
+                        96. P(l) => P(Nat_succ(l)) by all_elim(2, 80) [l]
+                        97. P(Nat_succ(l)) by modus_ponens(95, 96)
+                        98. P(t) by eq_subst(81, 97)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    99. all n in Nonneg: all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n + 1 => P(t) by Induction(3, 51, P = all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < z + 1 => P(t))
+    100. all t in Nat: P(t) by all_intro
+      101. t in Nat by intro
+      102. t in {t in power_set(Seq Int): Ok(t)} by hypothesis(101)
+      103. t in power_set(Seq Int) && Ok(t) by comprehend_out(101)
+      104. Ok(t) by and_elim_r(103)
+      105. some n2 in Z: Nat_rank(t, n2) by Nat_rank_exists(t = t, 104)
+      106. P(t) by some_elim(105)
+        107. n2 in Z && Nat_rank(t, n2) by witness(105)
+        108. n2 in Z by and_elim_l(107)
+        109. Nat_rank(t, n2) by and_elim_r(107)
+        110. Card(Seq Int, Domain(t), n2) by hypothesis(109)
+        111. 0 < n2 || 0 = n2 by Card_nonneg(D = Domain(t), m = n2, 110)
+        112. n2 in Nonneg by comprehend_in(108, 111)
+        113. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Nat_rank(t, m) => m < n2 + 1 => P(t) by all_elim(99, 112) [n2]
+        114. all m in Z: Nat_rank(t, m) => m < n2 + 1 => P(t) by all_elim(113, 102) [t]
+        115. Nat_rank(t, n2) => n2 < n2 + 1 => P(t) by all_elim(114, 108) [n2]
+        116. n2 < n2 + 1 => P(t) by modus_ponens(109, 115)
+        117. n2 < n2 + 1 by arith
+        118. P(t) by modus_ponens(117, 116)
         end
       end

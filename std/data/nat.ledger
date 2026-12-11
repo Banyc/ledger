@@ -3,7 +3,7 @@
 # field on a payload and there is no `Ok_payload` conjunct to read.
 #
 # The declaration is the whole file: `kernel::data::expand` replaces it with nineteen definitions,
-# the 92 declarations `tests/data/nat.ledger` proves them with and the six laws, so every name below
+# the 90 declarations `tests/data/nat.ledger` proves them with and the six laws, so every name below
 # `data` is generated (`docs/plan/datatype.md` §2). The `use` lines are the hand file's, because the
 # expansion's proofs cite what it cites: `Card_image`, `Card_of`, `Induction`, the order lemmas and
 # the rest.
@@ -30,6 +30,7 @@ use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_nothing;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_single;

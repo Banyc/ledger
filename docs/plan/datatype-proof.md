@@ -122,7 +122,8 @@ shapes certify; an arity-1-with-payload declaration and an arity-0 one both exer
 proof cites the cardinality library and no sum; the six statements are unchanged for the shapes that
 state a sum; and a declaration with three recursive fields — today `data_three_recursive_fields.ledger`
 refused by the width guard — is accepted by `Shape::of` and proves `X_smaller` first. The width guard
-is deleted only when that fixture's replacement checks.
+is deleted only when that fixture's replacement checks. `Measured: the measure on cardinality` is the
+half that landed: the induction cites the library and no sum, and the third address is what is left.
 
 **S5 — D2, the interface.** State `Cases`/`Inj`/`Disjoint`/`Induction` once over `Code`/`Kids`/
 `Unshift`/`Rank`, prove them once, and emit per declaration the bridge and the six citations.
@@ -477,3 +478,56 @@ instead of moved. The scripts hold 229, 103 and 98 declarations;
   is still one line.
 - No statement moved: the six laws of each shape are the bytes they were, `std/main.ledger` checks
   with 0 refused, `report` prints 0 attributed, and the rule and primitive lists are 65 and 5.
+
+## Measured: the measure on cardinality
+
+S4 is done and the induction no longer reads a sum. The step that ran `X_rank_c` and `X_rank_unique`
+into `m = 1 + m1 + m2` is replaced by a per-kid decrease, which is the statement an arity-3 shape can
+also make: a kid's own count is the count of an image inside its parent's domain that the root is not
+in, so it is strictly below the parent's.
+
+- **The library lemma.** `Card_proper_subset(D, C, n, m, c)` in `std/set/cardinality.ledger`:
+  `Card(D, n)`, `Card(C, m)`, `all x in C: x in D`, `c in D`, `!(c in C)` give `m < n`. The count loses
+  the witness: the enumeration extended by it is repeat-free and covers one member more, and
+  `Distinct_bound` refuses a repeat-free sequence longer than the count. Both sides are lifted to the
+  sets-of-singletons sort — `Distinct_singletons` and `Singleton_entries`, in the same file — which is
+  where that bound is stated, so the lemma is the `Set Int` count's own reading of the pigeonhole and
+  no second notion of size. `Distinct_cons` in `std/seq/mod.ledger` is the other half of the lift: the
+  converse of `Distinct_cons_head`/`Distinct_cons_tail`, `Distinct(xs)` and an entry `xs` never reads
+  give `Distinct(cons(x, xs))`.
+- **The statement, and the letter of S4.** `Domain(Unshift(t, k))` is the kid's own address set — the
+  script proves `Unshift(Tree_node(l, x, r), 1) = l` — and it is *not* a subset of `Domain(t)`: the
+  parent holds the kid's addresses shifted, at `q + k*lv`. The subset S4 names is the kid's image,
+  `Im(kid, k)`, which `Domain(t)` does hold and the root is not in, and `Card(Domain(kid))` is that
+  image's count (`Im_count`, `Card_image_shift`). The decrease is stated there, so nothing is weakened
+  and the arity-3 shape reads the same three facts per slot.
+- **The decrease, per kid.** The tree script states it at each slot: `Im_left_domain` and
+  `Im_right_domain` put a kid's image inside the node's domain, and `Kid_rank_left`/`Kid_rank_right`
+  read `Card_proper_subset` at that image with the root as the witness. The successor scripts state it
+  in one lemma each, `Kid_rank_cons` and `Kid_rank_succ`: the kid's image is the translation `q + 1` of
+  its domain (`Card_image_shift`), which is inside the cons's or successor's domain and never `1`.
+  `Kid_rank_exists` is the tree's per-kid form of `Ok_finite`, and the successor scripts' `List_rank_exists`
+  and `Nat_rank_exists` are theirs.
+- **The inductions.** `Tree_induction`, `List_induction` and `Nat_induction` keep their shape —
+  `Induction` at the bound `all t: all m: X_rank(t, m) => m < n + 1 => P(t)` — and their step now cites
+  `Kid_rank_left`/`Kid_rank_right`, `Kid_rank_cons`, `Kid_rank_succ` instead of `X_rank_c` and
+  `X_rank_unique`. The tree's step turned from trichotomy against `No_gap` to `Lt_succ_inv`, and the
+  successor scripts' from an exact-rank family to the bounded one, because a strictly smaller kid count
+  is under the cut's bound and not at the parent's own rank.
+- **Deleted, and what survived.** The 11 declarations of class (e) that only the induction cited:
+  `Leaf_rank`, `Kids_rank`, `Tree_rank_unique`; `List_nil_rank`, `List_rank_unique`, `List_rank_nonneg`;
+  `Nat_zero_rank`, `Nat_rank_unique`, `Nat_rank_nonneg`. `List_rank_exists` and `Nat_rank_exists`
+  survive because the inductions still cite them for a kid's rank, and `X_rank_c` survives because it
+  is one of the six statements and its proof cites nothing of (e).
+- **Counts.** The scripts hold 231, 101 and 96 declarations (`rg -c '^(lemma|def) '`), against 229, 103
+  and 98 before. `std/main.ledger` checks 0 refused, `report` prints 0 attributed, the rule and
+  primitive lists are 65 and 5, and the six law statements are unchanged. `std/data/tree` reports 245
+  checked, `list` 122 and `nat` 116; the hand files `tests/data/{tree,list,nat}.ledger` are the same
+  blocks and moved with them, so the fixture cross-check compares the statements it compared before.
+- **What the width guard waits for.** `Shape::of` still refuses a third recursive field:
+  `tests/refusals/data_three_recursive_fields.ledger` refuses for the address reason it always did — the
+  binary `Kids` holds two addresses and a third has none — so the guard is not deleted here. The
+  decrease is now arity-free, which was S4's condition for the *induction*; what an arity-3 acceptance
+  still needs is the encoding's own answer to the third address (a `Kids` of three, and the `Unshift`
+  slot that names it), and that is the stage after this one. The `Im_left_domain`/`Im_right_domain`
+  pair is where a third slot's membership lemma joins.

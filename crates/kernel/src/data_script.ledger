@@ -545,13 +545,6 @@ lemma Leaf_finite:
     4. 1 in Z by z_in
     5. some n in Z: some xs in Seq Int: Card_of(Domain(Tree_leaf), xs, n) by some_intro(4, 3) [1]
 
-lemma Leaf_rank:
-  prove: Tree_rank(Tree_leaf, 1)
-  proof:
-    1. Card_of(Domain(Tree_leaf), [1], 1) by Leaf_card_of()
-    2. [1] in Seq Int by z_in
-    3. Tree_rank(Tree_leaf, 1) by some_intro(2, 1) [[1]]
-
 lemma Leaf_ok:
   prove: Ok(Tree_leaf)
   proof:
@@ -3150,23 +3143,6 @@ lemma Tree_rank_c(l, x, r, m1 : Int, m2 : Int):
     23. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
     24. Card(Seq Int, Domain(Tree_node(l, x, r)), (1 + m1) + m2) by eq_subst(23, 22)
     25. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by hypothesis(24)
-
-lemma Tree_rank_unique(t, n : Int, m : Int):
-  given 1: Tree_rank(t, n)
-  given 2: Tree_rank(t, m)
-  prove: n = m
-  proof:
-    3. some xs in Seq Int: Card_of(Domain(t), xs, n) by hypothesis(1)
-    4. n = m by some_elim(3)
-      5. xs in Seq Int && Card_of(Domain(t), xs, n) by witness(3)
-      6. Card_of(Domain(t), xs, n) by and_elim_r(5)
-      7. some ys in Seq Int: Card_of(Domain(t), ys, m) by hypothesis(2)
-      8. n = m by some_elim(7)
-        9. ys in Seq Int && Card_of(Domain(t), ys, m) by witness(7)
-        10. Card_of(Domain(t), ys, m) by and_elim_r(9)
-        11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
-        end
-      end
 
 lemma Shift_label(t, k, a, L2, c, d):
   given 1: Label(Shift(t, k), a, L2, c, d)
@@ -7164,34 +7140,86 @@ lemma Tree_cases(t):
         end
       end
 
-lemma Kids_rank(l, r):
+# A kid's image lies in its parent's domain, so the kid's count is one the parent's proper subset has.
+lemma Im_left_domain(l, x, r, a):
+  given 1: a in Im(l, 1)
+  prove: a in Domain(Tree_node(l, x, r))
+  proof:
+    2. a in {u in Z: u = 1} || a in Im(l, 1) by or_intro_r(1)
+    3. a in {u in Z: u = 1} | Im(l, 1) by union_in(2)
+    4. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by or_intro_l(3)
+    5. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(4)
+    6. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
+    7. a in Domain(Tree_node(l, x, r)) by eq_subst(6, 5)
+
+lemma Im_right_domain(l, x, r, a):
+  given 1: a in Im(r, 2)
+  prove: a in Domain(Tree_node(l, x, r))
+  proof:
+    2. a in {u in Z: u = 1} | Im(l, 1) || a in Im(r, 2) by or_intro_r(1)
+    3. a in ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by union_in(2)
+    4. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by Domain_node(l = l, x = x, r = r)
+    5. a in Domain(Tree_node(l, x, r)) by eq_subst(4, 3)
+
+# A well-formed code has a rank, read off `Ok_finite` at the one kid it names: the existence the
+# induction needs per kid, with no pair of kids in the statement.
+lemma Kid_rank_exists(l):
+  given 1: Ok(l)
+  prove: some k in Z: Tree_rank(l, k)
+  proof:
+    2. some n in Z: some xs in Seq Int: Card_of(Domain(l), xs, n) by Ok_finite(t = l, 1)
+    3. some k in Z: Tree_rank(l, k) by some_elim(2)
+      4. n in Z && (some xs in Seq Int: Card_of(Domain(l), xs, n)) by witness(2)
+      5. n in Z by and_elim_l(4)
+      6. some xs in Seq Int: Card_of(Domain(l), xs, n) by and_elim_r(4)
+      7. Tree_rank(l, n) by hypothesis(6)
+      8. some k in Z: Tree_rank(l, k) by some_intro(5, 7) [n]
+      end
+
+# The decrease the induction consumes, stated per kid and so with no sum in it: a kid's count is the
+# count of an image inside its parent's domain that the root is not in, and a proper subset is
+# counted strictly below the set it sits in.
+lemma Kid_rank_left(l, p, r, m, m1 : Int):
   given 1: Ok(l)
   given 2: Ok(r)
-  prove: some m1 in Z: some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2)
+  given 3: Tree_rank(l, m1)
+  given 4: Tree_rank(Tree_node(l, p, r), m)
+  prove: m1 < m
   proof:
-    3. some n in Z: some xs in Seq Int: Card_of(Domain(l), xs, n) by Ok_finite(t = l, 1)
-    4. some m1 in Z: Tree_rank(l, m1) by some_elim(3)
-      5. n in Z && (some xs in Seq Int: Card_of(Domain(l), xs, n)) by witness(3)
-      6. n in Z by and_elim_l(5)
-      7. some xs in Seq Int: Card_of(Domain(l), xs, n) by and_elim_r(5)
-      8. Tree_rank(l, n) by hypothesis(7)
-      9. some m1 in Z: Tree_rank(l, m1) by some_intro(6, 8) [n]
+    5. 0 < 1 by arith
+    6. Card(Seq Int, Im(l, 1), m1) by Im_count(t = l, c = 1, m = m1, 1, 3, 5)
+    7. all x in Im(l, 1): x in Domain(Tree_node(l, p, r)) by all_intro
+      8. x in Im(l, 1) by intro
+      9. x in Domain(Tree_node(l, p, r)) by Im_left_domain(l = l, x = p, r = r, a = x, 8)
       end
-    10. some m1 in Z: some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by some_elim(4)
-      11. m1 in Z && Tree_rank(l, m1) by witness(4)
-      12. m1 in Z by and_elim_l(11)
-      13. Tree_rank(l, m1) by and_elim_r(11)
-      14. some n in Z: some xs in Seq Int: Card_of(Domain(r), xs, n) by Ok_finite(t = r, 2)
-      15. some m1 in Z: some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by some_elim(14)
-        16. n in Z && (some xs in Seq Int: Card_of(Domain(r), xs, n)) by witness(14)
-        17. n in Z by and_elim_l(16)
-        18. some xs in Seq Int: Card_of(Domain(r), xs, n) by and_elim_r(16)
-        19. Tree_rank(r, n) by hypothesis(18)
-        20. Tree_rank(l, m1) && Tree_rank(r, n) by and_intro(13, 19)
-        21. some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by some_intro(17, 20) [n]
-        22. some m1 in Z: some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by some_intro(12, 21) [m1]
+    10. 1 in Domain(Tree_node(l, p, r)) && Level(Tree_node(l, p, r), 1, 1) by Node_ok_root(l = l, x = p, r = r)
+    11. 1 in Domain(Tree_node(l, p, r)) by and_elim_l(10)
+    12. all x in {u in Z: u = 1}: !(x in Im(l, 1)) by Root_apart(t = l, c = 1, 1, 5)
+    13. 1 = 1 by eq_refl
+    14. 1 in {u in Z: u = 1} by One_in(a = 1, 13)
+    15. !(1 in Im(l, 1)) by all_elim(12, 14) [1]
+    16. m1 < m by Card_proper_subset(D = Domain(Tree_node(l, p, r)), C = Im(l, 1), n = m, m = m1, c = 1, 4, 6, 7, 11, 15)
+
+lemma Kid_rank_right(l, p, r, m, m2 : Int):
+  given 1: Ok(l)
+  given 2: Ok(r)
+  given 3: Tree_rank(r, m2)
+  given 4: Tree_rank(Tree_node(l, p, r), m)
+  prove: m2 < m
+  proof:
+    5. 0 < 2 by arith
+    6. Card(Seq Int, Im(r, 2), m2) by Im_count(t = r, c = 2, m = m2, 2, 3, 5)
+    7. all x in Im(r, 2): x in Domain(Tree_node(l, p, r)) by all_intro
+      8. x in Im(r, 2) by intro
+      9. x in Domain(Tree_node(l, p, r)) by Im_right_domain(l = l, x = p, r = r, a = x, 8)
       end
-    end
+    10. 1 in Domain(Tree_node(l, p, r)) && Level(Tree_node(l, p, r), 1, 1) by Node_ok_root(l = l, x = p, r = r)
+    11. 1 in Domain(Tree_node(l, p, r)) by and_elim_l(10)
+    12. all x in {u in Z: u = 1}: !(x in Im(r, 2)) by Root_apart(t = r, c = 2, 2, 5)
+    13. 1 = 1 by eq_refl
+    14. 1 in {u in Z: u = 1} by One_in(a = 1, 13)
+    15. !(1 in Im(r, 2)) by all_elim(12, 14) [1]
+    16. m2 < m by Card_proper_subset(D = Domain(Tree_node(l, p, r)), C = Im(r, 2), n = m, m = m2, c = 1, 4, 6, 7, 11, 15)
 
 lemma Tree_induction(P/1):
   given 1: P(Tree_leaf)
@@ -7295,55 +7323,48 @@ lemma Tree_induction(P/1):
                           82. r in power_set(Seq Int) && Ok(r) by comprehend_out(78)
                           83. Ok(r) by and_elim_r(82)
                           84. t in power_set(Seq Int) by z_in
-                          85. some m1 in Z: some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by Kids_rank(l = l, r = r, 81, 83)
-                          86. P(t) by some_elim(85)
-                            87. m1 in Z && (some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2)) by witness(85)
-                            88. m1 in Z by and_elim_l(87)
-                            89. some m2 in Z: Tree_rank(l, m1) && Tree_rank(r, m2) by and_elim_r(87)
-                            90. P(t) by some_elim(89)
-                              91. m2 in Z && (Tree_rank(l, m1) && Tree_rank(r, m2)) by witness(89)
-                              92. m2 in Z by and_elim_l(91)
-                              93. Tree_rank(l, m1) && Tree_rank(r, m2) by and_elim_r(91)
-                              94. Tree_rank(l, m1) by and_elim_l(93)
-                              95. Tree_rank(r, m2) by and_elim_r(93)
-                              96. Tree_rank(Tree_node(l, x, r), 1 + m1 + m2) by Tree_rank_c(l = l, x = x, r = r, m1 = m1, m2 = m2, 81, 83, 94, 95)
-                              97. Tree_node(l, x, r) = t by Eq_symm(A = power_set(Seq Int), a = t, b = Tree_node(l, x, r), 84, 79)
-                              98. Tree_rank(t, 1 + m1 + m2) by eq_subst(97, 96)
-                              99. m = 1 + m1 + m2 by Tree_rank_unique(t = t, n = m, m = 1 + m1 + m2, 45, 98)
-                              100. Card(Seq Int, Domain(r), m2) by hypothesis(95)
-                              101. 0 < m2 || 0 = m2 by Card_nonneg(D = Domain(r), m = m2, 100)
-                              102. m1 < m by or_elim(101)
-                                103. 0 < m2 by suppose(101)
-                                104. m1 < m by ring(99, 103)
-                                end
-                                105. 0 = m2 by suppose(101)
-                                106. m1 < m by ring(99, 105)
-                                end
-                              107. m1 < n + 1 by eq_subst(60, 102)
+                          85. some k in Z: Tree_rank(l, k) by Kid_rank_exists(l = l, 81)
+                          86. some m1 in Z: Tree_rank(l, m1) by some_elim(85)
+                            87. k in Z && Tree_rank(l, k) by witness(85)
+                            88. k in Z by and_elim_l(87)
+                            89. Tree_rank(l, k) by and_elim_r(87)
+                            90. some m1 in Z: Tree_rank(l, m1) by some_intro(88, 89) [k]
+                            end
+                          91. P(t) by some_elim(86)
+                            92. m1 in Z && Tree_rank(l, m1) by witness(86)
+                            93. m1 in Z by and_elim_l(92)
+                            94. Tree_rank(l, m1) by and_elim_r(92)
+                            95. some k in Z: Tree_rank(r, k) by Kid_rank_exists(l = r, 83)
+                            96. some m2 in Z: Tree_rank(r, m2) by some_elim(95)
+                              97. k in Z && Tree_rank(r, k) by witness(95)
+                              98. k in Z by and_elim_l(97)
+                              99. Tree_rank(r, k) by and_elim_r(97)
+                              100. some m2 in Z: Tree_rank(r, m2) by some_intro(98, 99) [k]
+                              end
+                            101. P(t) by some_elim(96)
+                              102. m2 in Z && Tree_rank(r, m2) by witness(96)
+                              103. m2 in Z by and_elim_l(102)
+                              104. Tree_rank(r, m2) by and_elim_r(102)
+                              105. Tree_rank(Tree_node(l, x, r), m) by eq_subst(79, 45)
+                              106. m1 < m by Kid_rank_left(l = l, p = x, r = r, m = m, m1 = m1, 81, 83, 94, 105)
+                              107. m1 < n + 1 by eq_subst(60, 106)
                               108. all m3 in Z: Tree_rank(l, m3) => m3 < n + 1 => P(l) by all_elim(39, 70) [l]
-                              109. Tree_rank(l, m1) => m1 < n + 1 => P(l) by all_elim(108, 88) [m1]
+                              109. Tree_rank(l, m1) => m1 < n + 1 => P(l) by all_elim(108, 93) [m1]
                               110. m1 < n + 1 => P(l) by modus_ponens(94, 109)
                               111. P(l) by modus_ponens(107, 110)
-                              112. Card(Seq Int, Domain(l), m1) by hypothesis(94)
-                              113. 0 < m1 || 0 = m1 by Card_nonneg(D = Domain(l), m = m1, 112)
-                              114. m2 < m by or_elim(113)
-                                115. 0 < m1 by suppose(113)
-                                116. m2 < m by ring(99, 115)
-                                end
-                                117. 0 = m1 by suppose(113)
-                                118. m2 < m by ring(99, 117)
-                                end
-                              119. m2 < n + 1 by eq_subst(60, 114)
-                              120. all m3 in Z: Tree_rank(r, m3) => m3 < n + 1 => P(r) by all_elim(39, 78) [r]
-                              121. Tree_rank(r, m2) => m2 < n + 1 => P(r) by all_elim(120, 92) [m2]
-                              122. m2 < n + 1 => P(r) by modus_ponens(95, 121)
-                              123. P(r) by modus_ponens(119, 122)
-                              124. all x in Z: all r in Tree: P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(2, 70) [l]
-                              125. all r in Tree: P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(124, 74) [x]
-                              126. P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(125, 78) [r]
-                              127. P(r) => P(Tree_node(l, x, r)) by modus_ponens(111, 126)
-                              128. P(Tree_node(l, x, r)) by modus_ponens(123, 127)
-                              129. P(t) by eq_subst(97, 128)
+                              112. m2 < m by Kid_rank_right(l = l, p = x, r = r, m = m, m2 = m2, 81, 83, 104, 105)
+                              113. m2 < n + 1 by eq_subst(60, 112)
+                              114. all m3 in Z: Tree_rank(r, m3) => m3 < n + 1 => P(r) by all_elim(39, 78) [r]
+                              115. Tree_rank(r, m2) => m2 < n + 1 => P(r) by all_elim(114, 103) [m2]
+                              116. m2 < n + 1 => P(r) by modus_ponens(104, 115)
+                              117. P(r) by modus_ponens(113, 116)
+                              118. all x in Z: all r in Tree: P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(2, 70) [l]
+                              119. all r in Tree: P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(118, 74) [x]
+                              120. P(l) => P(r) => P(Tree_node(l, x, r)) by all_elim(119, 78) [r]
+                              121. P(r) => P(Tree_node(l, x, r)) by modus_ponens(111, 120)
+                              122. P(Tree_node(l, x, r)) by modus_ponens(117, 121)
+                              123. Tree_node(l, x, r) = t by Eq_symm(A = power_set(Seq Int), a = t, b = Tree_node(l, x, r), 84, 79)
+                              124. P(t) by eq_subst(123, 122)
                             end
                           end
                         end
@@ -7357,25 +7378,25 @@ lemma Tree_induction(P/1):
         end
       end
     end
-    130. all n in Nonneg: all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by Induction(3, 36, P = all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < z + 1 => P(t))
-    131. all t in Tree: P(t) by all_intro
-      132. t in Tree by intro
-      133. t in {t in power_set(Seq Int): Ok(t)} by hypothesis(132)
-      134. t in power_set(Seq Int) && Ok(t) by comprehend_out(132)
-      135. Ok(t) by and_elim_r(134)
-      136. some n in Z: Tree_rank(t, n) by Ok_finite(t = t, 135)
-      137. P(t) by some_elim(136)
-        138. n in Z && Tree_rank(t, n) by witness(136)
-        139. n in Z by and_elim_l(138)
-        140. Tree_rank(t, n) by and_elim_r(138)
-        141. Card(Seq Int, Domain(t), n) by hypothesis(140)
-        142. 0 < n || 0 = n by Card_nonneg(D = Domain(t), m = n, 141)
-        143. n in Nonneg by comprehend_in(139, 142)
-        144. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by all_elim(130, 143) [n]
-        145. all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by all_elim(144, 133) [t]
-        146. Tree_rank(t, n) => n < n + 1 => P(t) by all_elim(145, 139) [n]
-        147. n < n + 1 => P(t) by modus_ponens(140, 146)
-        148. n < n + 1 by arith
-        149. P(t) by modus_ponens(148, 147)
+    125. all n in Nonneg: all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by Induction(3, 36, P = all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < z + 1 => P(t))
+    126. all t in Tree: P(t) by all_intro
+      127. t in Tree by intro
+      128. t in {t in power_set(Seq Int): Ok(t)} by hypothesis(127)
+      129. t in power_set(Seq Int) && Ok(t) by comprehend_out(127)
+      130. Ok(t) by and_elim_r(129)
+      131. some n in Z: Tree_rank(t, n) by Ok_finite(t = t, 130)
+      132. P(t) by some_elim(131)
+        133. n in Z && Tree_rank(t, n) by witness(131)
+        134. n in Z by and_elim_l(133)
+        135. Tree_rank(t, n) by and_elim_r(133)
+        136. Card(Seq Int, Domain(t), n) by hypothesis(135)
+        137. 0 < n || 0 = n by Card_nonneg(D = Domain(t), m = n, 136)
+        138. n in Nonneg by comprehend_in(134, 137)
+        139. all t in {t in power_set(Seq Int): Ok(t)}: all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by all_elim(125, 138) [n]
+        140. all m in Z: Tree_rank(t, m) => m < n + 1 => P(t) by all_elim(139, 128) [t]
+        141. Tree_rank(t, n) => n < n + 1 => P(t) by all_elim(140, 134) [n]
+        142. n < n + 1 => P(t) by modus_ponens(135, 141)
+        143. n < n + 1 by arith
+        144. P(t) by modus_ponens(143, 142)
       end
     end

@@ -38,6 +38,7 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
 use crate::set::cardinality::Rank_append;
 use crate::set::cardinality::Card_nonneg;
 use crate::set::cardinality::Card_zero_empty;

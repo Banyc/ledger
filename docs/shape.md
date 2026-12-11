@@ -548,11 +548,11 @@ block before it orders anything, so `Order.declarations` is the replay's list an
 `Decl::Data` — the splice is the whole of the reading. What the six generated laws cite is the table
 above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank, and
 the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file does
-— `tests/data/tree.ledger` is the same 242 declarations written by hand, and the expansion reproduces
+— `tests/data/tree.ledger` is the same 244 declarations written by hand, and the expansion reproduces
 it definition for definition. The unary shape works the same way one record narrower:
-`tests/data/list.ledger` is its 123 declarations, all six laws proved, `check`ed at 0 refused, and the
+`tests/data/list.ledger` is its 121 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion reproduces that block too, and the payload-free shape one narrower again:
-`tests/data/nat.ledger` is its 117 declarations, all six laws proved, `check`ed at 0 refused, and the
+`tests/data/nat.ledger` is its 115 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion of `data Nat = zero | succ(Nat)` reproduces those. A refused expansion keeps the declaration in the block with its reason,
 so a report reads `FAIL data   X: …` and a use of one of its generated names reads
 `depends on X, which was refused`. A line above the declaration that names a generated name is
@@ -562,7 +562,7 @@ a line below the declaration is the ordinary forward use and checks (`Measured: 
 
 `check --audit` prints one line per generated lemma and none for a def: the primitives the lemma
 stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises it
-declares. The block's 218 lemmas print 218 lines and the library's `Tree_rooted` a 219th, every one
+declares. The block's 220 lemmas print 220 lines and the library's `Tree_rooted` a 221st, every one
 of them `backend: check`. The six laws are among them, and all six name `arith`, five name `ring`,
 and `Tree_rank_c` and `Tree_induction` name `nlinarith` with them:
 
