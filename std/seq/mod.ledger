@@ -321,6 +321,95 @@ lemma Distinct_cons_tail(xx : Set Int, xs : Seq (Set Int)):
       end
     19. Distinct(xs) by hypothesis(3)
 
+# The converse of the two laws above: a sequence that repeats nowhere keeps that property when one
+# entry it never reads goes in front of it. `Distinct_cons_head` and `Distinct_cons_tail` take a `cons`
+# apart and this one puts it together, which is what a sequence extended by a known-fresh entry is.
+lemma Distinct_cons(xx : Int, xs : Seq Int):
+  given 1: Distinct(xs)
+  given 2: all k in Range(length(xs)): !(nth(xs, k) = xx)
+  prove: Distinct(cons(xx, xs))
+  proof:
+    3. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by hypothesis(1)
+    4. length(cons(xx, xs)) = 1 + length(xs) by Length_cons(x = xx, xs = xs)
+    5. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by all_intro
+      6. k in Range(length(cons(xx, xs))) by intro
+      7. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by all_intro
+        8. j in Range(length(cons(xx, xs))) by intro
+        9. nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by imply_intro
+          10. nth(cons(xx, xs), k) = nth(cons(xx, xs), j) by suppose
+          11. k in Z && ((0 < k || 0 = k) && k < length(cons(xx, xs))) by comprehend_out(6)
+          12. (0 < k || 0 = k) && k < length(cons(xx, xs)) by and_elim_r(11)
+          13. 0 < k || 0 = k by and_elim_l(12)
+          14. k < length(cons(xx, xs)) by and_elim_r(12)
+          15. j in Z && ((0 < j || 0 = j) && j < length(cons(xx, xs))) by comprehend_out(8)
+          16. (0 < j || 0 = j) && j < length(cons(xx, xs)) by and_elim_r(15)
+          17. 0 < j || 0 = j by and_elim_l(16)
+          18. j < length(cons(xx, xs)) by and_elim_r(16)
+          19. k = j by or_elim(13)
+            20. 0 < k by suppose(13)
+            21. k = j by or_elim(17)
+              22. 0 < j by suppose(17)
+              23. k in Range(1 + length(xs)) by eq_subst(4, 6)
+              24. !(k < 1) by arith(20)
+              25. k - 1 in Range(length(xs)) by Range_split(a = k, b = 1, n = length(xs), 23, 24)
+              26. j in Range(1 + length(xs)) by eq_subst(4, 8)
+              27. !(j < 1) by arith(22)
+              28. j - 1 in Range(length(xs)) by Range_split(a = j, b = 1, n = length(xs), 26, 27)
+              29. nth(cons(xx, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(25)
+              30. (k - 1) + 1 = k by ring
+              31. nth(cons(xx, xs), k) = nth(xs, k - 1) by eq_subst(30, 29)
+              32. nth(cons(xx, xs), (j - 1) + 1) = nth(xs, j - 1) by nth_cons_succ(28)
+              33. (j - 1) + 1 = j by ring
+              34. nth(cons(xx, xs), j) = nth(xs, j - 1) by eq_subst(33, 32)
+              35. nth(xs, k - 1) = nth(cons(xx, xs), j) by eq_subst(31, 10)
+              36. nth(xs, k - 1) = nth(xs, j - 1) by eq_subst(34, 35)
+              37. all j2 in Range(length(xs)): nth(xs, k - 1) = nth(xs, j2) => k - 1 = j2 by all_elim(3, 25) [k - 1]
+              38. nth(xs, k - 1) = nth(xs, j - 1) => k - 1 = j - 1 by all_elim(37, 28) [j - 1]
+              39. k - 1 = j - 1 by modus_ponens(36, 38)
+              40. k = j by ring(39)
+              end
+              41. 0 = j by suppose(17)
+              42. nth(cons(xx, xs), 0) = xx by eq_refl
+              43. nth(cons(xx, xs), j) = xx by eq_subst(41, 42)
+              44. k in Range(1 + length(xs)) by eq_subst(4, 6)
+              45. !(k < 1) by arith(20)
+              46. k - 1 in Range(length(xs)) by Range_split(a = k, b = 1, n = length(xs), 44, 45)
+              47. nth(cons(xx, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(46)
+              48. (k - 1) + 1 = k by ring
+              49. nth(cons(xx, xs), k) = nth(xs, k - 1) by eq_subst(48, 47)
+              50. nth(xs, k - 1) = nth(cons(xx, xs), j) by eq_subst(49, 10)
+              51. nth(xs, k - 1) = xx by eq_subst(43, 50)
+              52. !(nth(xs, k - 1) = xx) by all_elim(2, 46) [k - 1]
+              53. false by not_elim(51, 52)
+              54. k = j by ex_falso(53)
+              end
+            end
+            55. 0 = k by suppose(13)
+            56. k = j by or_elim(17)
+              57. 0 < j by suppose(17)
+              58. nth(cons(xx, xs), 0) = xx by eq_refl
+              59. nth(cons(xx, xs), k) = xx by eq_subst(55, 58)
+              60. j in Range(1 + length(xs)) by eq_subst(4, 8)
+              61. !(j < 1) by arith(57)
+              62. j - 1 in Range(length(xs)) by Range_split(a = j, b = 1, n = length(xs), 60, 61)
+              63. nth(cons(xx, xs), (j - 1) + 1) = nth(xs, j - 1) by nth_cons_succ(62)
+              64. (j - 1) + 1 = j by ring
+              65. nth(cons(xx, xs), j) = nth(xs, j - 1) by eq_subst(64, 63)
+              66. nth(cons(xx, xs), k) = nth(xs, j - 1) by eq_subst(65, 10)
+              67. nth(xs, j - 1) = xx by eq_subst(66, 59)
+              68. !(nth(xs, j - 1) = xx) by all_elim(2, 62) [j - 1]
+              69. false by not_elim(67, 68)
+              70. k = j by ex_falso(69)
+              end
+              71. 0 = j by suppose(17)
+              72. k = j by ring(55, 71)
+              end
+            end
+          end
+        end
+      end
+    73. Distinct(cons(xx, xs)) by hypothesis(5)
+
 # The length of a literal spine is its field count, which `arith` reads off the
 # spine itself.
 lemma Spine_four(q, lv, g, y):

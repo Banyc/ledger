@@ -32,6 +32,7 @@ use crate::int::binary::Bit;
 use crate::int::valuation::Pow;
 use crate::seq::Append_index;
 use crate::seq::Distinct;
+use crate::seq::Distinct_cons;
 use crate::seq::Distinct_cons_head;
 use crate::seq::Distinct_cons_tail;
 use crate::seq::Length_cons;
@@ -2529,5 +2530,153 @@ lemma Card_zero_empty(D : Set Int):
           15. k < 0 by and_elim_r(13)
           16. false by arith(14, 15)
           end
+        end
+      end
+
+
+# The singleton image of a repeat-free sequence is repeat-free: two equal singleton blocks read one
+# member, so the indices they came from are one. This is the lift that lets a `Set Int` enumeration be
+# read at the sets-of-singletons sort a pigeonhole is stated at.
+lemma Distinct_singletons(ws : Seq Int):
+  given 1: Distinct(ws)
+  prove: Distinct(of_fn(length(ws), j, {b in Z: b = nth(ws, j)}))
+  proof:
+    let sng = of_fn(length(ws), j, {b in Z: b = nth(ws, j)})
+    2. all k in Range(length(ws)): all j in Range(length(ws)): nth(ws, k) = nth(ws, j) => k = j by hypothesis(1)
+    3. 0 < length(ws) || 0 = length(ws) by Length_nonneg_int(ws = ws)
+    4. length(sng) = length(ws) by of_fn_length(3)
+    5. all k in Range(length(sng)): all j in Range(length(sng)): nth(sng, k) = nth(sng, j) => k = j by all_intro
+      6. k in Range(length(sng)) by intro
+      7. k in Range(length(ws)) by eq_subst(4, 6)
+      8. all j in Range(length(sng)): nth(sng, k) = nth(sng, j) => k = j by all_intro
+        9. j in Range(length(sng)) by intro
+        10. j in Range(length(ws)) by eq_subst(4, 9)
+        11. nth(sng, k) = nth(sng, j) => k = j by imply_intro
+          12. nth(sng, k) = nth(sng, j) by suppose
+          13. nth(sng, k) = {b in Z: b = nth(ws, k)} by of_fn_nth(7)
+          14. nth(sng, j) = {b in Z: b = nth(ws, j)} by of_fn_nth(10)
+          15. {b in Z: b = nth(ws, k)} = nth(sng, j) by eq_subst(13, 12)
+          16. {b in Z: b = nth(ws, k)} = {b in Z: b = nth(ws, j)} by eq_subst(14, 15)
+          17. nth(ws, j) = nth(ws, j) by eq_refl
+          18. nth(ws, j) in Z by z_in
+          19. nth(ws, j) in {b in Z: b = nth(ws, j)} by comprehend_in(18, 17)
+          20. nth(ws, j) in {b in Z: b = nth(ws, k)} by eq_subst(16, 19)
+          21. nth(ws, j) in Z && nth(ws, j) = nth(ws, k) by comprehend_out(20)
+          22. nth(ws, j) = nth(ws, k) by and_elim_r(21)
+          23. nth(ws, k) = nth(ws, j) by Eq_symm(A = Z, a = nth(ws, j), b = nth(ws, k), 18, 22)
+          24. all j2 in Range(length(ws)): nth(ws, k) = nth(ws, j2) => k = j2 by all_elim(2, 7) [k]
+          25. nth(ws, k) = nth(ws, j) => k = j by all_elim(24, 10) [j]
+          26. k = j by modus_ponens(23, 25)
+          end
+        end
+      end
+    27. Distinct(sng) by hypothesis(5)
+
+# Each entry of the singleton image is the one-member block of an entry, which is a member of the
+# singleton members of any set the entries lie in.
+lemma Singleton_entries(ws : Seq Int, D : Set Int):
+  given 1: all k in Range(length(ws)): nth(ws, k) in D
+  prove: all k in Range(length(ws)): nth(of_fn(length(ws), j, {b in Z: b = nth(ws, j)}), k) in Singleton_members(D)
+  proof:
+    let sng = of_fn(length(ws), j, {b in Z: b = nth(ws, j)})
+    2. all k in Range(length(ws)): nth(sng, k) in Singleton_members(D) by all_intro
+      3. k in Range(length(ws)) by intro
+      4. nth(sng, k) = {b in Z: b = nth(ws, k)} by of_fn_nth(3)
+      5. nth(ws, k) in D by all_elim(1, 3) [k]
+      6. all b in {b in Z: b = nth(ws, k)}: b in Z by all_intro
+        7. b in {b in Z: b = nth(ws, k)} by intro
+        8. b in Z && b = nth(ws, k) by comprehend_out(7)
+        9. b in Z by and_elim_l(8)
+        end
+      10. {b in Z: b = nth(ws, k)} in power_set(Z) by power_set_in(6)
+      11. {b in Z: b = nth(ws, k)} = {b in Z: b = nth(ws, k)} by eq_refl
+      12. some a in D: {b in Z: b = nth(ws, k)} = {b in Z: b = a} by some_intro(5, 11) [nth(ws, k)]
+      13. {b in Z: b = nth(ws, k)} in Singleton_members(D) by comprehend_in(10, 12)
+      14. nth(sng, k) in Singleton_members(D) by eq_subst(4, 13)
+      end
+
+# A proper subset is counted strictly below the set it sits in. The witness the difference names is
+# what the count loses: the enumeration extended by it is repeat-free and covers one member more than
+# the count, and `Distinct_bound` refuses a repeat-free sequence that is any longer. Both sides are
+# lifted to the sets-of-singletons sort, which is where that bound is stated, so this is the `Set Int`
+# count's own reading of the pigeonhole and no second notion of size.
+lemma Card_proper_subset(D : Set Int, C : Set Int, n : Int, m : Int, c : Int):
+  given 1: Card(Seq Int, D, n)
+  given 2: Card(Seq Int, C, m)
+  given 3: all x in C: x in D
+  given 4: c in D
+  given 5: !(c in C)
+  prove: m < n
+  proof:
+    6. some xs in Seq Int: Card_of(D, xs, n) by hypothesis(1)
+    7. some ys in Seq Int: Card_of(C, ys, m) by hypothesis(2)
+    8. m < n by some_elim(6)
+      9. xs in Seq Int && Card_of(D, xs, n) by witness(6)
+      10. Card_of(D, xs, n) by and_elim_r(9)
+      11. m < n by some_elim(7)
+        12. ys in Seq Int && Card_of(C, ys, m) by witness(7)
+        13. Card_of(C, ys, m) by and_elim_r(12)
+        14. length(ys) = m && (all k in Range(m): nth(ys, k) in C) && (all x in C: some k in Range(m): nth(ys, k) = x) && (all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j) by hypothesis(13)
+        15. (length(ys) = m && (all k in Range(m): nth(ys, k) in C)) && (all x in C: some k in Range(m): nth(ys, k) = x) by and_elim_l(14)
+        16. length(ys) = m && (all k in Range(m): nth(ys, k) in C) by and_elim_l(15)
+        17. length(ys) = m by and_elim_l(16)
+        18. all k in Range(m): nth(ys, k) in C by and_elim_r(16)
+        19. all k in Range(m): all j in Range(m): nth(ys, k) = nth(ys, j) => k = j by and_elim_r(14)
+        20. 0 < m || 0 = m by Card_nonneg(D = C, m = m, 2)
+        21. m in Z by z_in
+        22. m in Nonneg by comprehend_in(21, 20)
+        23. 0 < 1 + m by Nonneg_one_lt(x = m, 22)
+        24. 0 < 1 + m || 0 = 1 + m by or_intro_l(23)
+        25. length(cons(c, ys)) = 1 + length(ys) by Length_cons(x = c, xs = ys)
+        26. length(cons(c, ys)) = 1 + m by eq_subst(17, 25)
+        27. 0 < length(cons(c, ys)) || 0 = length(cons(c, ys)) by eq_subst(26, 24)
+        28. all k in Range(length(cons(c, ys))): nth(cons(c, ys), k) in D by all_intro
+          29. k in Range(length(cons(c, ys))) by intro
+          30. k in Z && ((0 < k || 0 = k) && k < length(cons(c, ys))) by comprehend_out(29)
+          31. (0 < k || 0 = k) && k < length(cons(c, ys)) by and_elim_r(30)
+          32. 0 < k || 0 = k by and_elim_l(31)
+          33. nth(cons(c, ys), k) in D by or_elim(32)
+            34. 0 < k by suppose(32)
+            35. k in Range(1 + length(ys)) by eq_subst(25, 29)
+            36. !(k < 1) by arith(34)
+            37. k - 1 in Range(length(ys)) by Range_split(a = k, b = 1, n = length(ys), 35, 36)
+            38. k - 1 in Range(m) by eq_subst(17, 37)
+            39. nth(ys, k - 1) in C by all_elim(18, 38) [k - 1]
+            40. nth(ys, k - 1) in D by all_elim(3, 39) [nth(ys, k - 1)]
+            41. nth(cons(c, ys), (k - 1) + 1) = nth(ys, k - 1) by nth_cons_succ(37)
+            42. (k - 1) + 1 = k by ring
+            43. nth(cons(c, ys), k) = nth(ys, k - 1) by eq_subst(42, 41)
+            44. nth(cons(c, ys), k) in D by eq_subst(43, 40)
+            end
+            45. 0 = k by suppose(32)
+            46. k = 0 by ring(45)
+            47. nth(cons(c, ys), 0) = c by eq_refl
+            48. nth(cons(c, ys), k) = c by eq_subst(46, 47)
+            49. nth(cons(c, ys), k) in D by eq_subst(48, 4)
+            end
+          end
+        50. all k in Range(length(ys)): all j in Range(length(ys)): nth(ys, k) = nth(ys, j) => k = j by eq_subst(17, 19)
+        51. Distinct(ys) by hypothesis(50)
+        52. all k in Range(length(ys)): !(nth(ys, k) = c) by all_intro
+          53. k in Range(length(ys)) by intro
+          54. k in Range(m) by eq_subst(17, 53)
+          55. nth(ys, k) in C by all_elim(18, 54) [k]
+          56. !(nth(ys, k) = c) by not_intro
+            57. nth(ys, k) = c by suppose
+            58. c in C by eq_subst(57, 55)
+            59. false by not_elim(58, 5)
+            end
+          end
+        60. Distinct(cons(c, ys)) by Distinct_cons(xx = c, xs = ys, 51, 52)
+        61. Distinct(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) by Distinct_singletons(ws = cons(c, ys), 60)
+        62. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) = length(cons(c, ys)) by of_fn_length(27)
+        63. all k in Range(length(cons(c, ys))): nth(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), k) in Singleton_members(D) by Singleton_entries(ws = cons(c, ys), D = D, 28)
+        64. all k in Range(length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}))): nth(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), k) in Singleton_members(D) by eq_subst(62, 63)
+        65. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+        66. Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) by Card_of_singleton(A = D, xs = xs, n = n, 10, 65)
+        67. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) < n + 1 by Distinct_bound(D = Singleton_members(D), ws = of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), ys = of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n = n, 61, 64, 66)
+        68. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) = 1 + m by eq_subst(26, 62)
+        69. 1 + m < n + 1 by eq_subst(68, 67)
+        70. m < n by ring(69)
         end
       end
