@@ -1,16 +1,16 @@
 # Inventory: complete the chain, and count what it assumes
 
-`std/zeta/mod.ledger` composes the five steps of the 2026 proof into
-`No_zero_with_real_part_above_one`, and states what a zero-free region would rest on. It is honest
-and it is unfinished: a lemma that restates on only `given` premises audits as reading **no
-primitive**, so the one number a reader looks at says "assumes nothing" about a file that assumes
-all of analysis.
+`std/zeta/mod.ledger` composed the five steps of the 2026 proof into
+`No_zero_with_real_part_above_one`, and stated what a zero-free region would rest on. It was honest
+and it was unfinished: a lemma that restated on only `given` premises audited as reading **no
+primitive**, so the one number a reader looks at said "assumes nothing" about a file that assumed
+all of analysis. It was removed because it proves nothing, so its claim is made nowhere.
 
 ## Decisions
 
 - The audit counts a lemma's premises as well as its primitives: a lemma with `given` steps reports them by their statement, and a lemma with neither says `nothing`.
 - The count is the audit's whole job. A lemma that reads no primitive but rests on `given` premises must never print `none` again.
-- The chain is a library lemma: `std/zeta/mod.ledger` carries the composition.
+- The chain is a library lemma: `std/zeta/mod.ledger` carried the composition and was removed because it proves nothing, so its claim is made nowhere.
 - `No_zero_with_real_part_above_one` is a lemma whose conclusion is conditional on its givens, and no file, comment, or document may write it as an unconditional proof of the Riemann hypothesis.
 - The analytic givens stay givens. Turning the Euler product into an axiom primitive would move the same trust into the registry and make the audit look cleaner while the system got no stronger; it is refused.
 
@@ -35,7 +35,7 @@ all of analysis.
 
 ## Status
 
-- V1, V2, V3 landed: the audit counts premises and citation chains, and `std/zeta/mod.ledger` is the composition.
+- V1, V2, V3 landed: the audit counts premises and citation chains, and `std/zeta/mod.ledger` carried the composition and was removed because it proves nothing, so its claim is made nowhere.
 - Found in review and fixed: a lemma whose trust arrives through a citation printed `nothing`; three live instances, `Half_between`, `Induction`, and one nobody reported. `Subset_id` prints `nothing` still, and now it is true: rules alone.
 - Not propagated by design: a citing proof supplies the premises itself, so `Induction` reports `arith, well_ordering` and no given.
 - Open: `zeta` as a term needs a function symbol in `std/` and a limit, each a new primitive with its own claim. Everything upstream of that is in place.

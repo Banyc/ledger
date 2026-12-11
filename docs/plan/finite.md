@@ -1,7 +1,7 @@
 # Finite sequences
 
 This is the plan as written, before its stages ran; the tree is the record of what
-landed. The tree holds 65 rules, 5 primitives and 1529 declarations. `Perm` is a `def`
+landed. The tree holds 65 rules, 5 primitives and 1528 declarations. `Perm` is a `def`
 over `Count` (`std/seq/perm.ledger`) with its laws proved, and `Perm_sign` is a `def`,
 so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. `std/` carries no
 `source: lean:` law and no `from:` name, so `Card_partition` and `Card_subsets` in

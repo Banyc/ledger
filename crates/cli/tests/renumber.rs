@@ -87,7 +87,7 @@ fn the_library_is_already_numbered() {
     for name in [
         "order/mod.ledger",
         "rational/mod.ledger",
-        "zeta/mod.ledger",
+        "real/ring.ledger",
         "int/induction.ledger",
         "int/division.ledger",
         "int/gcd.ledger",

@@ -65,8 +65,8 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
   `crates/cli/src/{output,verify,renumber,structure}.rs`.
 - S4 writes the toy tree at `tests/structure/std/mathlib/structural.ledger`; the path is a fixture
   location, not a trust rule, because trust is the declaration's kind.
-- The toy tree is one fixture file whose module is its own stem, and `std/mathlib/mod.ledger` keeps
-  declaring nothing: a module that declares anything writes `<module>.lean`, the emit directory
+- The toy tree is one fixture file whose module is its own stem, `structural`, so it sits off the
+  `mathlib` module name: a module that declares anything writes `<module>.lean`, the emit directory
   precedes the pin on `LEAN_PATH`, and on a case-insensitive filesystem a `mathlib` module is the
   `Mathlib` the prelude imports.
 - S1 and S3 are serial on those two `crates/certify` files; S2 and S3 stay disjoint.
@@ -110,7 +110,7 @@ stage that adds one owns the arms, or the workspace does not compile at its tip.
 - `eq_subst` on an opaque term; `Formula::rename` and `Fresh` must not invent an opaque name.
 - Lean instance resolution for `Group.mul`/`Group.one`; a missing instance is a Lean refusal, not a
   ledger one.
-- The `std/mathlib` empty-module and case-insensitive module-name rules already exist; a structural
+- The empty-module and case-insensitive module-name rules already exist; a structural
   module must not reintroduce the `lean`/`mathlib` collision.
 - The audit must count opaque/imported, or a toy tree reads as “proved” when its laws are imported.
 

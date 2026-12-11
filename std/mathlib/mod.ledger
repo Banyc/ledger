@@ -1,4 +1,0 @@
-# Mathlib's names are trusted by their kind, like any other `symbol`, `predicate`, `opaque` or
-# `import`; this module is where a Mathlib-backed one is stated.
-#
-# Empty for now: the library proves everything it states that the kernel can state.

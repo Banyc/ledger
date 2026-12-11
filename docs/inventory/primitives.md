@@ -20,7 +20,7 @@ train gives the trusted base a home, a closed enumeration, and an audit.
 | --- | --- | --- | --- |
 | U1 | the registry: closed enum, `Rule::primitive`, `ledger primitives`, `check --audit` | `crates/kernel/src/primitives/*.rs` new, `crates/ast/src/decl.rs`, `crates/cli/src/{main,output}.rs`, `crates/kernel/src/lib.rs` | spine |
 | U2 | the design says where the trusted base lives | `docs/shape.md` | docs |
-| U3 | the registry is pinned: one row per id, an audit fixture, `std/zeta/mod.ledger` | `crates/cli/tests/*.rs`, `tests/machinery/`, `std/zeta/mod.ledger` | fixtures |
+| U3 | the registry is pinned: one row per id and an audit fixture | `crates/cli/tests/*.rs`, `tests/machinery/` | fixtures |
 
 ## Queue
 
@@ -31,11 +31,11 @@ train gives the trusted base a home, a closed enumeration, and an audit.
 ## Not in this inventory
 
 - Any analytic primitive beyond the two linear oracles. ζ is not statable yet: it needs a function symbol and a real-valued limit, and each is a new primitive with its own claim. This train builds the place those will go, not the things.
-- Relative provability. `std/zeta/mod.ledger` states what the zero-free region rests on; it does not prove a zero-free region, and no sentence may say it does.
+- Relative provability. `std/zeta/mod.ledger` stated what the zero-free region rests on and was removed because it proves nothing, so its claim is made nowhere, and no sentence may say a zero-free region is proved.
 
 ## Status
 
-- U1, U2, U3, U4 landed: the registry, `ledger primitives`, `check --audit`, a total `Rule::primitive()`, the doc pin, the audit fixtures, `std/zeta/mod.ledger`.
+- U1, U2, U3, U4 landed: the registry, `ledger primitives`, `check --audit`, a total `Rule::primitive()`, the doc pin, the audit fixtures, and `std/zeta/mod.ledger`, which was removed because it proves nothing, so its claim is made nowhere.
 - Found in review and fixed: `Display for Kind` swallowed `f.width()`, the same defect the id formatter had; the doc pin compared ids only, so a wrong `kind` survived; `tests/machinery/audit.ledger`'s comment claimed three lemmas and the file held two.
 - The sorts a primitive reads are pinned: `docs/shape.md` §2.5's third column and
   `Primitive::sorts()` are one list, by `crates/cli/tests/sorts_it_reads.rs`.

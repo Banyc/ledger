@@ -59,7 +59,7 @@ fn the_library_is_one_tree() {
     for module in [
         "crate::order = order/mod.ledger",
         "crate::rational = rational/mod.ledger",
-        "crate::zeta = zeta/mod.ledger",
+        "crate::real = real/mod.ledger",
     ] {
         assert!(text.contains(module), "{module} is reached: {text}");
     }
@@ -146,7 +146,7 @@ fn a_library_file_with_no_cross_file_citation_checks_alone() {
     for name in [
         "order/mod.ledger",
         "rational/mod.ledger",
-        "zeta/mod.ledger",
+        "complex/mod.ledger",
         "logic/excluded_middle.ledger",
         "int/induction.ledger",
     ] {

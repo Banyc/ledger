@@ -138,24 +138,6 @@ fn the_audit_counts_imports_past_the_naming_threshold() {
     );
 }
 
-#[test]
-fn the_zeta_reduction_stands_on_its_five_givens() {
-    let file = library("zeta/mod.ledger");
-    let (code, text) = run(&["check", "--audit", &file]);
-    assert_eq!(code, 0, "{text}");
-    assert!(
-        text.contains(&format!(
-            "{file}: audit lemma No_zero_with_real_part_above_one: backend: check, \
-             sorts: Euler_product: (), Absolute_convergence: (), Every_factor_nonzero: (), \
-             Product_value_nonzero: (), No_zero_above_one: (), given: Euler_product; \
-             Absolute_convergence; Every_factor_nonzero; \
-             Euler_product && Absolute_convergence && Every_factor_nonzero => \
-             Product_value_nonzero; Product_value_nonzero => No_zero_above_one\n"
-        )),
-        "{text}"
-    );
-}
-
 /// The group toy tree's audit names the carrier and the constant it abbreviates, then every law the
 /// tree imports and the lemmas those laws reach. A toy tree whose laws are all imported would
 /// otherwise read as proved.

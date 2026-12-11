@@ -933,11 +933,12 @@ or an exception in the emitter is a defect of the construct, and the fix is the 
 ## 4. The library
 
 The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logic`, `std/order`,
-`std/rational`, `std/complex`, `std/real`, `std/seq`, `std/zeta`, `std/int`, `std/set`,
-`std/algebra`, `std/mathlib` and `std/data`; one test checks the root and every file
+`std/rational`, `std/complex`, `std/real`, `std/seq`, `std/int`, `std/set`, `std/algebra` and
+`std/data`; one test checks the root and every file
 (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
-`std/mathlib/mod.ledger` is empty today; a `symbol`, `predicate`, `opaque` or `import` may be
-declared in any file (see §2.5). `std/data/mod.ledger` reaches `std/data/tree.ledger`,
+A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
+`tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
+`std/data/mod.ledger` reaches `std/data/tree.ledger`,
 `std/data/list.ledger` and `std/data/nat.ledger`, each one `data` line and the hand file's `use`
 lines. `tree.ledger` is 277
 declarations — the expansion's 276 and `Tree_rooted`, the one law the library reads off that datatype,
@@ -1034,10 +1035,6 @@ element position takes and `i - i` is what pins the sort. One cancellation serve
 `(Real, Real_add, Real_mul)` and at `(Complex, Complex_add, Complex_mul)`. What the fourth instance
 spends is `Complex_zero_product`'s step, which is `nlinarith`'s: the product law holds at `Complex`
 because it needs no order, and a sign is the shape that sort refuses.
-
-`std/zeta/mod.ledger` states what a zero-free region would rest on and proves nothing about it:
-`No_zero_with_real_part_above_one` reaches its conclusion by `modus_ponens` from five `given`
-premises, so its audit line is the whole of what it rests on, and no primitive is on it.
 
 `std/seq/perm.ledger` defines `Perm` over `Count` and proves `Perm_refl`, `Perm_symm`, `Perm_trans`
 and `Perm_eq`; with `std/seq/mod.ledger` and `std/int/factorization.ledger` the sequence base is the

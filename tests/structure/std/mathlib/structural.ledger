@@ -1,6 +1,6 @@
 # The group toy tree: a carrier Lean names, the two operations on it, and the three laws ledger
-# attributes to Mathlib. The path holds `std/mathlib`, which is the one directory pair the trusted base
-# accepts, so every assumption here is stated where a reader looks for what the library assumes.
+# attributes to Mathlib. The path is a fixture location under a module named `mathlib`, not a trust
+# rule: trust is the declaration's kind, and the library declares none.
 #
 # `Group` is `Mathlib.Tactic.Linarith.Sum`, a real Lean type. Ledger never unfolds the carrier,
 # and `mul` and `one` carry no `from:`: a clause resolves a constant of the form `<module>.<name>`,

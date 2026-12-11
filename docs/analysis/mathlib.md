@@ -101,9 +101,9 @@ systems can be compared at all.
 
 - Mathlib as a corpus is not translatable. `docs/plan/alpoge.md` stages P4–P6 are the repayment, and
   P5 is the wall.
-- A fixed end theorem is reachable the way `std/zeta/mod.ledger` reaches one: state what
-  ledger can state, import the rest, compose propositionally. That is attribution, not equivalence,
-  and the audit line is the measure.
+- A fixed end theorem is reachable by stating what ledger can state, importing the rest, and
+  composing propositionally, the shape `tests/machinery/std/trusted/chain.ledger` has. That is
+  attribution, not equivalence, and the audit line is the measure.
 - The number worth counting is the fraction of declarations whose statement is a ledger formula and
   whose proof stays inside the 65 rules and 5 primitives. `ledger gen --lean` counts naming skips; a
   statement classifier would count this one.

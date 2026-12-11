@@ -68,11 +68,11 @@ declared. This train adds them and rewrites the zeta file over terms.
   but is not what "closed, with an audit line naming the imports" means.
 - Files are checked alone: a symbol or import is visible only in the file that declares it, so the
   closed derivation and its imports are one file.
-- Consequence for W3: `std/zeta/mod.ledger` holds the composition and is the single authority for it.
+- Consequence for W3: `std/zeta/mod.ledger` held the composition as the single authority for it, and was removed because it proves nothing, so its claim is made nowhere.
 
 ## Status
 
-- W1-W11 landed: the `Real` sort, the four-sort tower on `+ - * = <`, function symbols, uninterpreted predicates, the import primitive, and the composition at `std/zeta/mod.ledger`.
+- W1-W11 landed: the `Real` sort, the four-sort tower on `+ - * = <`, function symbols, uninterpreted predicates, the import primitive, and the composition at `std/zeta/mod.ledger`, removed because it proves nothing and its claim is made nowhere.
 - Found in review and fixed, each with a fixture: `rat_arith` decided a constraint over a real hidden under a complex sum (`x + i = 1/1 + i` with `x in Real`); `well_ordering` ordered the positive reals, proving a least element that does not exist; deleting the predicates left the suite green; `lib/riemann.ledger` was still named by the design after its deletion.
 - Open, W12: the sort gate is a hand-written list of three rules rather than a reading of `Rule::primitive()`, so a new rule with a primitive would be ungated; and `Atom::Call` accepts an undeclared name as a statement, which is why the deleted predicates were silent.
 - W12 landed: the sort gate is one path derived from `Rule::primitive()`, called from the single dispatch point, so a rule reading a nested proof is gated too; an application in no table is refused; a parameter name is claimed and cannot repeat, and its two new refusals are pinned.

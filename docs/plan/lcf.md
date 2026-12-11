@@ -399,8 +399,8 @@ root of its walk, as `ledger structure` reads one. A root that declares a `mod` 
 walked, and a file no `mod` reaches is refused because `layout` refuses it. A root that declares no
 `mod` is a module of its own with no import but the prelude, and nothing beside it is read — the
 standalone fixtures under `tests/` are that shape, while `std/main.ledger` reaches the library
-modules. A module that declares nothing writes no file and is not imported, so the empty
-`std/mathlib` does not shadow Mathlib on a case-insensitive filesystem.
+modules. A module that declares nothing writes no file and is not imported, so an empty module
+named `mathlib` does not shadow Mathlib on a case-insensitive filesystem.
 `certify` then
 checks the emitted graph with Lean's own import resolution, so a missing module or an import cycle is
 a refusal, not a warning, and a run that would write one module twice is refused before Lean is
