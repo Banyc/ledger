@@ -49,8 +49,8 @@ $ cargo build -p cli
 $ target/debug/ledger check std/main.ledger
 std/algebra/group.ledger: ok   def   Group_on
 ...
-std/data/list.ledger: 139 checked, 0 refused
-std/data/nat.ledger: 133 checked, 0 refused
+std/data/list.ledger: 124 checked, 0 refused
+std/data/nat.ledger: 118 checked, 0 refused
 
 $ target/debug/ledger rules           # the closed rule list
 $ target/debug/ledger primitives      # what is trusted, and the sorts each reads

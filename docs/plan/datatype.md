@@ -1,6 +1,6 @@
 # Datatypes as code sets: one elaboration, no new rule
 
-This plan is built. `tests/data/tree.ledger` is the encoding written by hand — 276 checked
+This plan is built. `tests/data/tree.ledger` is the encoding written by hand — 242 checked
 declarations, all certified by Lean — and `Decl::Data`, the kernel expansion, the three refusals, the
 emit and `std/data` are the mechanism below. Every section headed `Measured:` is a defect the plan
 carried and the build corrected; the last one records what shipped.
@@ -126,7 +126,7 @@ writes the surface line back.
 row's proof is not a citation: `X_c₁_mem` alone reads the code set's nine conjuncts at a constructed
 set, which is the 257 auxiliary declarations `tests/data/tree.ledger` writes between the encoding
 and the six laws. The script is that text, renamed to the declaration's own names, so the expansion
-of `Tree` is 276 declarations and not 19 (`Measured: the splice and the proofs`).
+of `Tree` is 242 declarations and not 19 (`Measured: the splice and the proofs`).
 
 ## 3. The induction lemma
 
@@ -526,7 +526,7 @@ What that does not finish, and each stop names the fact it needs:
 
 ## Measured: the last two laws
 
-`Tree_cases` and `Tree_induction` are proved, and the hand-written encoding is closed: 276
+`Tree_cases` and `Tree_induction` are proved, and the hand-written encoding is closed: 242
 declarations in `tests/data/tree.ledger`, all checked, all certified. D2 has nothing left to wait on.
 
 - `Tree_cases` splits on the root label's tag. At zero a tag-zero arity row counts zero kids, a count
@@ -558,32 +558,32 @@ Two kernel facts the step cost, both recorded here because D3's generated proof 
 The block is spliced: `schedule::build` replaces a `data` declaration with `kernel::data::expand`'s
 declarations before it orders anything, so `Order.declarations` is the replay's list and not the
 file's, and `check` prints one line per generated declaration. `tests/data/tree.ledger` and
-`tests/data/generated_tree.ledger` both report 276 checked, 0 refused. A refused expansion keeps the
+`tests/data/generated_tree.ledger` both report 242 checked, 0 refused. A refused expansion keeps the
 declaration in the block with its reason, so the report still reads `FAIL data   Tree: …` and a use
 of it reads `depends on Tree, which was refused`.
 
 The proofs are a script and not a derivation. `crates/kernel/src/data_script.ledger` is
-`tests/data/tree.ledger`'s declarations below the thirteen definitions — 11 definitions and 252
+`tests/data/tree.ledger`'s declarations below the thirteen definitions — 11 definitions and 218
 lemmas — with the hand file's names; `Shape::script` renames `Tree_leaf`, `Tree_node`, `Tree_rank`
 and `Tree` to the declaration's own. `expand` emits the thirteen definitions, the script's
 definitions and other 246 lemmas, then the six laws with `Shape`'s statements and the script's
 proofs, refusing when the script's statement for one of them disagrees with the generator's. The
-expansion of `Tree` is 276 declarations: 13 + 257 + 6.
+expansion of `Tree` is 242 declarations: 13 + 223 + 6.
 
 - The statements stay the generator's authority: one test pins the six to the hand file's, and
-  another pins all 276, so the script cannot drift from the fixture by a name or a step.
+  another pins all 242, so the script cannot drift from the fixture by a name or a step.
 - The shape's guard is the hand file's: a nullary constructor at index 0, then one constructor whose
   fields are `[Recur, Payload(0), Recur]`. The script reads the tag literals 0 and 1, the field order
   `(l, x, r)` and the slots 1 and 2, so another order is refused rather than checked against a proof
   that does not apply, and a second datatype in one file is refused on a name the first block wrote.
 - A file `use`s what the block cites: the encoding names `Card_of` and the proofs name `Card`,
   `Induction`, `Lt_succ`, `Pow` and the rest, so `tests/data/generated_tree.ledger` carries the hand
-  file's forty `use` lines and one `data` line. A datatype file that imports nothing refuses with
+  file's sixty-seven `use` lines and one `data` line. A datatype file that imports nothing refuses with
   `Card is in no table`.
-- The acceptance file checks and certifies: `the_generated_tree_checks` is 276 checked, 0 refused,
-  and `the_generated_tree_certifies` passes under the pin in 329 s. The emitted module is 252
+- The acceptance file checks and certifies: `the_generated_tree_checks` is 242 checked, 0 refused,
+  and `the_generated_tree_certifies` passes under the pin in 329 s. The emitted module is 218
   theorems and no axiom.
-- No citation gathers `Ok`'s nine conjuncts at a constructed set: the hand file's 263 auxiliaries
+- No citation gathers `Ok`'s nine conjuncts at a constructed set: the hand file's 229 auxiliaries
   are the proof of a fielded constructor's membership and the script carries them, so the generated
   lemma is the nullary constructor's alone (§2).
 
@@ -591,7 +591,7 @@ Two acceptance lines are now measurements of the built thing:
 
 - D2's "a use of `Tree` before its declaration is refused" was false when the splice landed: the
   order is dependency-based and the splice makes the block the declaration a use site names, so
-  `def Uses = Tree_leaf` above `data Tree(A) = …` checked, at 277 declarations. `Measured: the
+  `def Uses = Tree_leaf` above `data Tree(A) = …` checked, at 243 declarations. `Measured: the
   forward use` makes the line true; only a use below the declaration is a use site now.
 - D4's non-decrease refusal had no instance: `data Chain(A) = stop | step(Chain(A))` was refused by
   the shape's decrease guard, and the two-field shape is structurally decreasing by construction, so
@@ -604,14 +604,14 @@ D5's `from:` inductive is written at the head of an accepted block; `std/data` (
 
 ## Measured: the shape boundary
 
-`tests/data/generated_bin.ledger` is the same forty `use` lines and one `data Bin(A) = tip |
+`tests/data/generated_bin.ledger` is the same sixty-seven `use` lines and one `data Bin(A) = tip |
 fork(Bin(A), A, Bin(A))` — `tip` and `fork` in place of `leaf` and `node`, the payload between two
-recursive fields as the shape reads it. It reports 276 checked, 0 refused, and no line of the
+recursive fields as the shape reads it. It reports 242 checked, 0 refused, and no line of the
 generator moved to accept it: `Shape::of` reads constructors and fields, never names, and
 `Shape::script` renames `Tree` and the hand file's three other names onto whatever the declaration
 spells, so `Bin_tip_pow` and `Bin_fork_leaf_apart` are the script's `Tree_leaf_pow` and
 `Tree_node_leaf_apart`.
-`the_generated_bin_checks` runs it in the fast suite; `the_generated_bin_certifies` emits its 252
+`the_generated_bin_checks` runs it in the fast suite; `the_generated_bin_certifies` emits its 218
 theorems under those names.
 
 The three shapes the guard refuses, as measured:
@@ -644,16 +644,16 @@ before `x`, which is `cons(List(A), A)`'s order.
 D6 and D7 landed as `std/data/mod.ledger`, `std/data/tree.ledger`, `mod data;` in `std/main.ledger`,
 the six sections of `docs/shape.md` and this record.
 
-- `std/data/tree.ledger` is the hand file's forty `use` lines and one `data` line, and the expansion
-  splices 276 declarations in its place: 24 `def`s and 252 proved lemmas, the thirteen definitions of
+- `std/data/tree.ledger` is the hand file's sixty-seven `use` lines and one `data` line, and the expansion
+  splices 242 declarations in its place: 24 `def`s and 218 proved lemmas, the thirteen definitions of
   §1, the script's eleven further definitions, and the six laws. `check std/main.ledger` reports
-  `std/data/tree.ledger: 277 checked, 0 refused` — the 276 and `Tree_rooted`, the one law the library
+  `std/data/tree.ledger: 243 checked, 0 refused` — the 242 and `Tree_rooted`, the one law the library
   reads off the datatype, proved by the generated `Tree_induction` at the predicate
   `1 in Domain(t)`. `crates/cli/tests/tree.rs` pins the count and the lemma.
 - The byte identity to the hand file holds where §2 claims it: the thirteen definitions the expansion
   writes print the same text as `tests/data/tree.ledger`'s, and `the_generated_encoding_is_the_hand_written_one`
   compares them declaration for declaration. The proofs differ in nothing either —
-  `the_proof_script_states_what_the_hand_written_file_states` compares all 276 statements — so the
+  `the_proof_script_states_what_the_hand_written_file_states` compares all 242 statements — so the
   generated file and the hand file are one block under two spellings.
 - The supported shapes are exactly three: `[Recur, Payload(0), Recur]` with one nullary constructor
   at tag 0, `[Recur, Payload(0)]` under the successor address, and `[Recur]` on a declaration of no
@@ -672,6 +672,9 @@ the six sections of `docs/shape.md` and this record.
   directory is nameable again.
 
 ## Measured: the unary shape
+
+The counts below are the block as this attempt met it, before the library facts left the three
+scripts (`Measured: the move to the library`); `tests/data/tree.ledger` holds 242 declarations now.
 
 `data List(A) = nil | cons(List(A), A)` was carried as the shape above `Tree`'s, and the measurement
 is that the four statements are not what refuses it. They cost what the shape boundary says, and
@@ -746,7 +749,7 @@ A linear address is what makes both re-rootings a `Card_image`:
   `Im(t, k)`, `Block_level` and the `Pow` tiling have no unary statement, and the range conjunct
   alone gives `0 < p` at a shifted address.
 
-`tests/data/list.ledger` is that encoding written by hand: 138 declarations, `check`ed with 0 refused
+`tests/data/list.ledger` is that encoding written by hand: 123 declarations, `check`ed with 0 refused
 and pinned by `crates/cli/tests/list.rs`. Proved there, in the order the expansion reads them:
 
 | proved | statement |
@@ -785,10 +788,10 @@ measured:
 
 The generator's second shape landed on that base, and it lands whole: `Shape::of` reads the field list
 and takes `Variant::Unary` for `[Recur, Payload(0)]`, `kernel::data::expand` splices the twenty
-definitions, `tests/data/list.ledger`'s 115 proofs, its three auxiliary definitions and the six laws,
-and `std/data/list.ledger` is 139 checked — the 138 and `List_rooted`, proved by the generated
+definitions, `tests/data/list.ledger`'s 100 proofs, its three auxiliary definitions and the six laws,
+and `std/data/list.ledger` is 124 checked — the 123 and `List_rooted`, proved by the generated
 `List_induction`. No per-datatype-name branch was added: `data Chain(A) = stop | step(Chain(A), A)`
-in `tests/data/generated_list.ledger` reports 138 checked under names nothing in the generator spells.
+in `tests/data/generated_list.ledger` reports 123 checked under names nothing in the generator spells.
 
 The four deviations the expansion's statements take from the sketch:
 
@@ -824,11 +827,11 @@ Tree(A) = leaf | node(Tree(A), A, Tree(A))` introduces it below this line
 
 - The message names the generated name and the declaration that introduces it, which is the
   declaration's own surface line.
-- The names are the block's, so `Tree`, `Tree_leaf`, `Tree_rank_c` and the 276's internals are one
+- The names are the block's, so `Tree`, `Tree_leaf`, `Tree_rank_c` and the 242's internals are one
   set: no list of generated names is written a second time, and `data::names` is not called here.
 - A use below the declaration still checks: `a_use_of_a_generated_name_below_the_declaration_checks`
-  appends `def Uses = Tree_leaf` to the acceptance file and reads 277 checked, 0 refused, and the
-  above-declaration copy reads 276 checked, 1 refused with `FAIL def   Uses`.
+  appends `def Uses = Tree_leaf` to the acceptance file and reads 243 checked, 0 refused, and the
+  above-declaration copy reads 242 checked, 1 refused with `FAIL def   Uses`.
 - The general order is unchanged: `tests/refusals/{forward_ref,self_ref,sibling}.ledger` and the rest
   of §3's order tests read what they read.
 
@@ -862,9 +865,9 @@ refused member's reason is prefixed `the expansion of <X>: `.
 
 Three counts, from the same fixture with the declaration's field varied:
 
-- `step(Deck(A), A)`: 138 checked, 0 refused — the unary hand file's block, unchanged.
-- `step(Deck(S), A)` with `def S = Z`: 139 checked, 0 refused. The block is the same block, and the
-  139th is `def S`; `a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter`
+- `step(Deck(A), A)`: 123 checked, 0 refused — the unary hand file's block, unchanged.
+- `step(Deck(S), A)` with `def S = Z`: 124 checked, 0 refused. The block is the same block, and the
+  124th is `def S`; `a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter`
   pins it. The proof therefore distinguishes the set the block is at, not the name a field writes.
 - `step(Deck(S), A)` with `def S` a proper subset of `Z`: 74 checked, 65 refused, from `Domain_in`
   step 9.
@@ -919,9 +922,9 @@ record adds is the record itself and the shape, not the declaration.
   refused by the shape (`Measured: the decrease` measures it). The payload-free shape is therefore the
   parameterless one, and the record's width is why it needs no refusal of its own.
 
-`tests/data/nat.ledger` is the encoding written by hand: 132 declarations — the nineteen definitions,
-the script's three auxiliaries and 110 proved lemmas — `check`ed at 0 refused, with every law of §2's
-table proved. `std/data/nat.ledger` is 133 checked, the expansion's 132 and `Nat_rooted`, proved by the
+`tests/data/nat.ledger` is the encoding written by hand: 117 declarations — the nineteen definitions,
+the script's three auxiliaries and 95 proved lemmas — `check`ed at 0 refused, with every law of §2's
+table proved. `std/data/nat.ledger` is 118 checked, the expansion's 117 and `Nat_rooted`, proved by the
 generated `Nat_induction` at `some g in Z: Label(t, 0, g)`; `crates/cli/tests/tree.rs` pins the count
 and the lemma.
 
@@ -942,13 +945,13 @@ The generator's third variant is `Variant::Nullary`, read by the same `Shape::of
 `[Recur([])]` — no name is spelled anywhere — with its own script,
 `crates/kernel/src/data_script_nullary.ledger`, and its own `nullary_encoding_text`. The deviation from
 `X_`-prefixing §2 records is the same one the other two shapes take: the internals keep fixed names.
-`tests/data/generated_nat.ledger` is `data Count = stop | step(Count)` and reports 132 checked under
-names the generator does not spell; `the_generated_nat_certifies` emits its 110 theorems under them.
+`tests/data/generated_nat.ledger` is `data Count = stop | step(Count)` and reports 117 checked under
+names the generator does not spell; `the_generated_nat_certifies` emits its 95 theorems under them.
 
 ## The proof's own text, which is still Rust
 
 A declaration generates its encoding, its six statements and its names, but not their proofs: three
-hand-written scripts (263, 118 and 113 declarations) are spliced in and renamed, chosen by shape,
+hand-written scripts (229, 103 and 98 declarations) are spliced in and renamed, chosen by shape,
 because `X_rank_c` writes `1 + m1 + m2` or `1 + m` by listing summands and the language has no fold to
 write it arity-generically. A `data` line is therefore self-contained up to the statement, not up to
 the proof. `docs/plan/datatype-proof.md` is the plan for closing that: one encoding for every shape,

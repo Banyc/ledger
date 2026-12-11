@@ -327,8 +327,8 @@ A bare name in statement position is the nullary application of a definition, wh
 names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
 `data X(A) = c₁ | c₂(…) | …` writes no term and no formula of its own: every name it contributes is
-a `def` of the rows above or a lemma of §2.3 — the binary shape's 24 `def`s and 252 proved lemmas,
-the unary shape's 23 and 115, the payload-free shape's 22 and 110. The encoding's are `Label`,
+a `def` of the rows above or a lemma of §2.3 — the binary shape's 24 `def`s and 218 proved lemmas,
+the unary shape's 23 and 100, the payload-free shape's 22 and 95. The encoding's are `Label`,
 `Level`, `Domain`, `Kids`, `Shift`,
 `Unshift`, `Arity`, `Arity_of`, `Ok`, the code set `X`, one `X_c` per constructor and the rank
 relation `X_rank`; the successor shapes write the `Ok` conjuncts out as `Ok_root` through
@@ -548,11 +548,11 @@ block before it orders anything, so `Order.declarations` is the replay's list an
 `Decl::Data` — the splice is the whole of the reading. What the six generated laws cite is the table
 above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank, and
 the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file does
-— `tests/data/tree.ledger` is the same 276 declarations written by hand, and the expansion reproduces
+— `tests/data/tree.ledger` is the same 242 declarations written by hand, and the expansion reproduces
 it definition for definition. The unary shape works the same way one record narrower:
-`tests/data/list.ledger` is its 138 declarations, all six laws proved, `check`ed at 0 refused, and the
+`tests/data/list.ledger` is its 123 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion reproduces that block too, and the payload-free shape one narrower again:
-`tests/data/nat.ledger` is its 132 declarations, all six laws proved, `check`ed at 0 refused, and the
+`tests/data/nat.ledger` is its 117 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion of `data Nat = zero | succ(Nat)` reproduces those. A refused expansion keeps the declaration in the block with its reason,
 so a report reads `FAIL data   X: …` and a use of one of its generated names reads
 `depends on X, which was refused`. A line above the declaration that names a generated name is
@@ -562,7 +562,7 @@ a line below the declaration is the ordinary forward use and checks (`Measured: 
 
 `check --audit` prints one line per generated lemma and none for a def: the primitives the lemma
 stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises it
-declares. The block's 252 lemmas print 252 lines and the library's `Tree_rooted` a 253rd, every one
+declares. The block's 218 lemmas print 218 lines and the library's `Tree_rooted` a 219th, every one
 of them `backend: check`. The six laws are among them, and all six name `arith`, five name `ring`,
 and `Tree_rank_c` and `Tree_induction` name `nlinarith` with them:
 
@@ -940,14 +940,14 @@ A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see �
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`,
 `std/data/list.ledger` and `std/data/nat.ledger`, each one `data` line and the hand file's `use`
-lines. `tree.ledger` is 277
-declarations — the expansion's 276 and `Tree_rooted`, the one law the library reads off that datatype,
-proved by the generated `Tree_induction` at `1 in Domain(t)`; `list.ledger` is 139 — the expansion's
-138 and `List_rooted`, proved by the generated `List_induction` at
+lines. `tree.ledger` is 243
+declarations — the expansion's 242 and `Tree_rooted`, the one law the library reads off that datatype,
+proved by the generated `Tree_induction` at `1 in Domain(t)`; `list.ledger` is 124 — the expansion's
+123 and `List_rooted`, proved by the generated `List_induction` at
 `some g in Z: some y in Z: Label(t, 0, g, y)`. `std/data/list.ledger` declares
 `data List(A) = empty | cell(List(A), A)`: `nil` and `cons` are the sequence literal and constructor,
-so the surface spells this list's two constructors otherwise. `std/data/nat.ledger` is 133 — the
-expansion's 132 and `Nat_rooted`, proved by the generated `Nat_induction` at
+so the surface spells this list's two constructors otherwise. `std/data/nat.ledger` is 118 — the
+expansion's 117 and `Nat_rooted`, proved by the generated `Nat_induction` at
 `some g in Z: Label(t, 0, g)` — and declares `data Nat = zero | succ(Nat)`, the payload-free shape:
 a parameterless declaration writes its recursive field as its bare name, its members are two-field
 records, and `Ok` has seven conjuncts because there is no payload to zero. The spine, `std/order/mod.ledger` and

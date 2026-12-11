@@ -24,5 +24,20 @@ use crate::set::cardinality::Card_nothing;
 use crate::set::cardinality::Card_of_unique_at;
 use crate::set::cardinality::Card_append_at;
 use crate::set::cardinality::Card_image;
+use crate::set::cardinality::Card_single;
+use crate::set::cardinality::Card_empty_e;
+use crate::set::cardinality::Card_one;
+use crate::set::cardinality::Card_zero_empty;
+use crate::set::cardinality::Card_member;
+use crate::set::cardinality::Card_image_shift;
+use crate::set::cardinality::Unshift_card;
+use crate::set::cardinality::Rank_append;
+use crate::set::cardinality::Card_nonneg;
+use crate::int::order::Pos_of_one;
+use crate::int::order::Pos_pred_of_one;
+use crate::int::order::Pred_cancel;
+use crate::int::order::Succ_pred;
+use crate::int::order::Succ_pos;
+use crate::int::order::Pred_succ;
 
 data Chain(A) = stop | step(Chain(A), A)

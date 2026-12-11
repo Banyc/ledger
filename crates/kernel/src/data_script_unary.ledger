@@ -245,99 +245,6 @@ lemma Arity_cons(q):
   proof:
     1. Arity_of(q, 1, 1) by Arity_one(q = q)
 
-# A one-element set counts one.
-lemma Card_single(a : Int):
-  prove: Card(Seq Int, {m in Z: m = a}, 1)
-  proof:
-    1. length([a]) = 1 by arith
-    2. all k in Range(1): nth([a], k) in {m in Z: m = a} by all_intro
-      3. k in Range(1) by intro
-      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
-      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
-      6. 0 < k || 0 = k by and_elim_l(5)
-      7. k < 1 by and_elim_r(5)
-      8. 0 = k by arith(6, 7)
-      9. nth([a], k) = a by Nth_zero_guarded(t = a, xs = nil, k = k, 8)
-      10. nth([a], k) in Z by z_in
-      11. nth([a], k) in {m in Z: m = a} by comprehend_in(10, 9)
-      end
-    12. all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z by all_intro
-      13. z in {m in Z: m = a} by intro
-      14. z in Z && z = a by comprehend_out(13)
-      15. z = a by and_elim_r(14)
-      16. 0 = 0 by eq_refl
-      17. 0 < 0 || 0 = 0 by or_intro_r(16)
-      18. 0 < 1 by arith(16)
-      19. 0 in Range(1) by Range_in(s = 0, b = 1, 17, 18)
-      20. nth([a], 0) = z by ring(15)
-      21. some k in Range(1): nth([a], k) = z by some_intro(19, 20) [0]
-      end
-    22. all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
-      23. k in Range(1) by intro
-      24. all j in Range(1): nth([a], k) = nth([a], j) => k = j by all_intro
-        25. j in Range(1) by intro
-        26. nth([a], k) = nth([a], j) => k = j by imply_intro
-          27. nth([a], k) = nth([a], j) by suppose
-          28. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(23)
-          29. (0 < k || 0 = k) && k < 1 by and_elim_r(28)
-          30. 0 < k || 0 = k by and_elim_l(29)
-          31. k < 1 by and_elim_r(29)
-          32. 0 = k by arith(30, 31)
-          33. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(25)
-          34. (0 < j || 0 = j) && j < 1 by and_elim_r(33)
-          35. 0 < j || 0 = j by and_elim_l(34)
-          36. j < 1 by and_elim_r(34)
-          37. 0 = j by arith(35, 36)
-          38. k = j by ring(32, 37)
-          end
-        end
-      end
-    39. length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a}) by and_intro(1, 2)
-    40. (length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z) by and_intro(39, 12)
-    41. ((length([a]) = 1 && (all k in Range(1): nth([a], k) in {m in Z: m = a})) && (all z in {m in Z: m = a}: some k in Range(1): nth([a], k) = z)) && (all k in Range(1): all j in Range(1): nth([a], k) = nth([a], j) => k = j) by and_intro(40, 22)
-    42. [a] in Seq Int by z_in
-    43. some xs in Seq Int: Card_of({m in Z: m = a}, xs, 1) by some_intro(42, 41) [[a]]
-
-lemma Card_empty_e:
-  prove: Card(Seq Int, {x in Z: false}, 0)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. all k in Range(0): nth(nil, k) in {x in Z: false} by all_intro
-      3. k in Range(0) by intro
-      4. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(3)
-      5. (0 < k || 0 = k) && k < 0 by and_elim_r(4)
-      6. 0 < k || 0 = k by and_elim_l(5)
-      7. k < 0 by and_elim_r(5)
-      8. false by arith(6, 7)
-      9. nth(nil, k) in {x in Z: false} by ex_falso(8)
-      end
-    10. all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p by all_intro
-      11. p in {x in Z: false} by intro
-      12. p in Z && false by comprehend_out(11)
-      13. false by and_elim_r(12)
-      14. some k in Range(0): nth(nil, k) = p by ex_falso(13)
-      end
-    15. all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
-      16. k in Range(0) by intro
-      17. all j in Range(0): nth(nil, k) = nth(nil, j) => k = j by all_intro
-        18. j in Range(0) by intro
-        19. nth(nil, k) = nth(nil, j) => k = j by imply_intro
-          20. nth(nil, k) = nth(nil, j) by suppose
-          21. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(16)
-          22. (0 < k || 0 = k) && k < 0 by and_elim_r(21)
-          23. 0 < k || 0 = k by and_elim_l(22)
-          24. k < 0 by and_elim_r(22)
-          25. false by arith(23, 24)
-          26. k = j by ex_falso(25)
-          end
-        end
-      end
-    27. 0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false}) by and_intro(1, 2)
-    28. (0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p) by and_intro(27, 10)
-    29. ((0 = 0 && (all k in Range(0): nth(nil, k) in {x in Z: false})) && (all p in {x in Z: false}: some k in Range(0): nth(nil, k) = p)) && (all k in Range(0): all j in Range(0): nth(nil, k) = nth(nil, j) => k = j) by and_intro(28, 15)
-    30. nil in Seq Int by z_in
-    31. some xs in Seq Int: Card_of({x in Z: false}, xs, 0) by some_intro(30, 29) [nil]
-
 # A nil's kid set is empty: the root's kid is 1 and 1 is no address of a nil.
 lemma Nil_kids_one:
   prove: Kids(List_nil, 0) = {x in Z: false}
@@ -796,34 +703,6 @@ lemma Domain_cons(l, x):
     43. Domain(List_cons(l, x)) = P | Q by set_ext(3, 25)
     44. Domain(List_cons(l, x)) = {p in Z: p = 1} | {p in Z: some q in Domain(l): p = q + 1} by hypothesis(43)
 
-# Two counted sets with no common member count their union at the sum of the counts.
-lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
-  given 1: Card(Seq Int, P, m)
-  given 2: Card(Seq Int, Q, n)
-  given 3: all x in P: !(x in Q)
-  prove: Card(Seq Int, P | Q, m + n)
-  proof:
-    4. some ps in Seq Int: Card_of(P, ps, m) by hypothesis(1)
-    5. some qs in Seq Int: Card_of(Q, qs, n) by hypothesis(2)
-    6. Card(Seq Int, P | Q, m + n) by some_elim(4)
-      7. ps in Seq Int && Card_of(P, ps, m) by witness(4)
-      8. Card(Seq Int, P | Q, m + n) by some_elim(5)
-        9. qs in Seq Int && Card_of(Q, qs, n) by witness(5)
-        10. Card_of(P, ps, m) by and_elim_r(7)
-        11. Card_of(Q, qs, n) by and_elim_r(9)
-        12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
-        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
-        14. 0 < m || 0 = m by eq_subst(12, 13)
-        15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
-        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
-        17. 0 < n || 0 = n by eq_subst(15, 16)
-        18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
-        19. append(ps, qs) in Seq Int by z_in
-        20. some xs in Seq Int: Card_of(P | Q, xs, m + n) by some_intro(19, 18) [append(ps, qs)]
-        21. Card(Seq Int, P | Q, m + n) by hypothesis(20)
-        end
-      end
-
 # The root's kid is the one address above it.
 lemma Kids_cons_root(l, x):
   given 1: Ok_root(l)
@@ -917,20 +796,6 @@ lemma Kids_cons_step(l, x, d):
         end
       end
     54. Kids(List_cons(l, x), d + 1) = {p in Z: some q in Kids(l, d): p = q + 1} by set_ext(3, 34)
-
-# A counted set's count is not negative.
-lemma Card_nonneg(D : Set Int, m : Int):
-  given 1: Card(Seq Int, D, m)
-  prove: 0 < m || 0 = m
-  proof:
-    2. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
-    3. 0 < m || 0 = m by some_elim(2)
-      4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
-      5. Card_of(D, xs, m) by and_elim_r(4)
-      6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
-      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
-      8. 0 < m || 0 = m by eq_subst(6, 7)
-      end
 
 lemma Kids_cons_card_one(l, x):
   given 1: Ok_root(l)
@@ -1086,14 +951,6 @@ lemma Ok_closure_cons(l, x):
         end
       end
     40. Ok_closure(List_cons(l, x)) by hypothesis(5)
-
-lemma Card_image_shift(D : Set Int, m : Int):
-  given 1: Card(Seq Int, D, m)
-  given 2: 0 < m || 0 = m
-  prove: Card(Seq Int, {p in Z: some q in D: p = q + 1}, m)
-  proof:
-    3. Card(Seq Int, {x in Z: some p in D: x = p + 1}, m) by Card_image(D = D, m = m, c = 1, 1, 2)
-    4. Card(Seq Int, {p in Z: some q in D: p = q + 1}, m) by hypothesis(3)
 
 # One label per address: a cons's root record and its shifted child's labels are at distinct
 # addresses, and the child writes one label per address.
@@ -1428,13 +1285,6 @@ lemma List_cons_mem(l, a):
     9. List_cons(l, a) in power_set(Seq Int) by power_set_in(5)
     10. List_cons(l, a) in List by comprehend_in(9, 4)
 
-# The one-element set at the binder the address lemmas write.
-lemma Card_one:
-  prove: Card(Seq Int, {p in Z: p = 1}, 1)
-  proof:
-    1. Card(Seq Int, {m in Z: m = 1}, 1) by Card_single(a = 1)
-    2. Card(Seq Int, {p in Z: p = 1}, 1) by hypothesis(1)
-
 # `Ok` is a chain of eight conjuncts; a law below reads one branch of the chain, so each branch is
 # named once rather than re-derived at every caller.
 lemma Ok_parts(t):
@@ -1706,47 +1556,6 @@ lemma Spine_read3(xs : Seq Int):
          (length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)]) by hypothesis(4)
     6. length(xs) = 3 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by and_elim_r(5)
     7. xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2)] by modus_ponens(1, 6)
-
-# A count of zero covers nothing, and a positive count names a member.
-lemma Card_zero_empty(D : Set Int):
-  given 1: Card(Seq Int, D, 0)
-  prove: all p in D: false
-  proof:
-    2. some xs in Seq Int: Card_of(D, xs, 0) by hypothesis(1)
-    3. all p in D: false by all_intro
-      4. p in D by intro
-      5. false by some_elim(2)
-        6. xs in Seq Int && Card_of(D, xs, 0) by witness(2)
-        7. Card_of(D, xs, 0) by and_elim_r(6)
-        8. some k in Range(0): nth(xs, k) = p by Card_covers(A = D, xs = xs, n = 0, x = p, 7, 4)
-        9. false by some_elim(8)
-          10. k in Range(0) && nth(xs, k) = p by witness(8)
-          11. k in Range(0) by and_elim_l(10)
-          12. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(11)
-          13. (0 < k || 0 = k) && k < 0 by and_elim_r(12)
-          14. 0 < k || 0 = k by and_elim_l(13)
-          15. k < 0 by and_elim_r(13)
-          16. false by arith(14, 15)
-          end
-        end
-      end
-
-lemma Card_member(D : Set Int, m : Int):
-  given 1: Card(Seq Int, D, m)
-  given 2: 0 < m
-  prove: some x in Z: x in D
-  proof:
-    3. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
-    4. some x in Z: x in D by some_elim(3)
-      5. xs in Seq Int && Card_of(D, xs, m) by witness(3)
-      6. Card_of(D, xs, m) by and_elim_r(5)
-      7. 0 < 0 || 0 = 0 by arith
-      8. 0 < m || 0 = m by arith(2)
-      9. 0 in Range(m) by Range_in(s = 0, b = m, 7, 2)
-      10. nth(xs, 0) in D by Card_in(A = D, xs = xs, n = m, k = 0, 6, 9)
-      11. nth(xs, 0) in Z by z_in
-      12. some x in Z: x in D by some_intro(11, 10) [nth(xs, 0)]
-      end
 
 lemma Ok_unique_at(t, q, g, h, y, z):
   given 1: Ok(t)
@@ -2114,15 +1923,6 @@ lemma Unshift_kids(t, q):
       end
     61. Kids(Unshift(t), q) = {p in Z: some r in Kids(t, q + 1): p = r + (-1)} by set_ext(2, 29)
 
-# A translated set is counted at the count it came from, at the address offset the unshift subtracts.
-lemma Unshift_card(D : Set Int, m : Int):
-  given 1: Card(Seq Int, D, m)
-  given 2: 0 < m || 0 = m
-  prove: Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m)
-  proof:
-    3. Card(Seq Int, {x in Z: some p in D: x = p + (-1)}, m) by Card_image(D = D, m = m, c = -1, 1, 2)
-    4. Card(Seq Int, {p in Z: some r in D: p = r + (-1)}, m) by hypothesis(3)
-
 lemma Unshift_arity(t):
   given 1: Ok(t)
   prove: Ok_arity(Unshift(t))
@@ -2186,20 +1986,6 @@ lemma Unshift_length(t):
 def Above_keep(ys : Seq Int) = filter(ys, j, 1 < j)
 
 def Unshift_seq(t, ys : Seq Int) = of_fn(length(Above_keep(ys)), h, nth(Above_keep(ys), h) - 1)
-
-# A term past one is positive, and so is one less it: `arith` reads an integer and not a sequence
-# under one, so the two facts an offset entry needs are stated at the term that carries them.
-lemma Pos_of_one(a : Int):
-  given 1: 1 < a
-  prove: 0 < a
-  proof:
-    2. 0 < a by arith(1)
-
-lemma Pos_pred_of_one(a : Int):
-  given 1: 1 < a
-  prove: 0 < a - 1
-  proof:
-    2. 0 < a - 1 by arith(1)
 
 lemma Unshift_seq_in(t, ys : Seq Int, m : Int, h : Int):
   given 1: Ok(t)
@@ -2288,13 +2074,6 @@ lemma Unshift_seq_covers(t, ys : Seq Int, m : Int):
           end
         end
       end
-
-# An offset cancels on an integer term under a sequence, which `ring` refuses to see through.
-lemma Pred_cancel(a : Int, b : Int):
-  given 1: a - 1 = b - 1
-  prove: a = b
-  proof:
-    2. a = b by ring(1)
 
 lemma Unshift_seq_distinct(t, ys : Seq Int, m : Int):
   given 1: Ok(t)
@@ -2406,7 +2185,6 @@ lemma Ok_unshift(t, py):
     16. A && B && C && D && E && F && G by and_intro(15, 9)
     17. A && B && C && D && E && F && G && H by and_intro(16, 10)
     18. Ok(Unshift(t)) by hypothesis(17)
-
 
 # --- the case split: a tag-zero root is a nil, a tag-one root is a cons ---
 
@@ -2551,13 +2329,6 @@ lemma Nil_law(t, g, y):
         end
       end
     119. t = List_nil by set_ext(81, 63)
-
-# A successor written at a term a sequence sits under: `ring` reads an integer, so the offset one
-# address up is stated at the address itself.
-lemma Succ_pred(a : Int):
-  prove: a = (a - 1) + 1
-  proof:
-    1. a = (a - 1) + 1 by ring
 
 # A member of a tag-one tree is the cons's root record or a shifted child label.
 lemma Cons_law_in(t, y, u):
@@ -2755,17 +2526,6 @@ lemma List_cases(t):
 # --- the two uniqueness laws: the child and the payload are the constructor's, and the nil is
 # apart from every cons ---
 
-lemma Succ_pos(a : Int):
-  given 1: 0 < a || a = 0
-  prove: 0 < a + 1
-  proof:
-    2. 0 < a + 1 by arith(1)
-
-lemma Pred_succ(a : Int):
-  prove: (a + 1) - 1 = a
-  proof:
-    1. (a + 1) - 1 = a by ring
-
 # The cons's child is read back off its set: the labels above the root, one address down, are the
 # child's own labels.
 lemma Cons_unshift(l, x):
@@ -2846,7 +2606,6 @@ lemma Cons_unshift(l, x):
       67. u in Unshift(List_cons(l, x)) by eq_subst(49, 66)
       end
     68. Unshift(List_cons(l, x)) = l by set_ext(2, 46)
-
 
 # Two cons sets are one only field-wise: the payload is the root record's and the child is
 # `Unshift`'s, which `Cons_unshift` reads back to the child itself.

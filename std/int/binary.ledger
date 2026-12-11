@@ -21,6 +21,10 @@ use crate::int::order::Lt_irrefl;
 use crate::int::order::Lt_asym;
 use crate::int::order::Lt_add_one_eq;
 use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_one;
+use crate::int::order::Eq_lt_one;
+use crate::int::order::No_gap;
+use crate::int::order::Two_cancel;
 use crate::int::order::Nonneg_add;
 use crate::int::order::Nonneg_one_least;
 use crate::int::order::Product_one;
@@ -523,3 +527,154 @@ lemma Bit_shift_in(q : Int, r : Int, k : Int):
       22. Pow(2, k + 1) * (2 * a + 1) < 2 * q + r + 1 && 2 * q + r < Pow(2, k + 1) * (2 * a + 2) by and_intro(18, 21)
       23. Bit(2 * q + r, k + 1) by some_intro(8, 22) [a]
       end
+
+# Two powers of two are at least a doubling apart: a smaller level doubled is
+# below the larger.
+lemma Pow_two_half(x, y, e, d):
+  given 1: x = Pow(2, e)
+  given 2: y = Pow(2, d)
+  given 3: e in Nonneg
+  given 4: d in Nonneg
+  given 5: x < y
+  prove: 2*x < y + 1
+  proof:
+    6. Pow(2, e) < y by eq_subst(1, 5)
+    7. Pow(2, e) < Pow(2, d) by eq_subst(2, 6)
+    8. e < d by Pow_two_lt_inv(j = e, k = d, 7, 3, 4)
+    9. e + 1 < d || e + 1 = d by Lt_succ(a = e, b = d, 8)
+    10. 2*x < y + 1 by or_elim(9)
+      11. e + 1 < d by suppose(9)
+      12. 0 < 1 by arith
+      13. 0 < 1 || 0 = 1 by or_intro_l(12)
+      14. 1 in Z by z_in
+      15. 1 in Nonneg by comprehend_in(14, 13)
+      16. e + 1 in Nonneg by Nonneg_add(3, 15, x = e, y = 1)
+      17. Pow(2, e + 1) < Pow(2, d) by Pow_two_lt_at(j = e + 1, k = d, 16, 4, 11)
+      18. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
+      19. 2 * Pow(2, e) < Pow(2, d) by eq_subst(18, 17)
+      20. 2*x < Pow(2, d) by eq_subst(1, 19)
+      21. 2*x < y by eq_subst(2, 20)
+      22. 2*x < y + 1 by Lt_one(a = 2*x, b = y, 21)
+    end
+      23. e + 1 = d by suppose(9)
+      24. d = e + 1 by ring(23)
+      25. 2*Pow(2, e) = 2*Pow(2, e) by eq_refl
+      26. 2*x = 2*Pow(2, e) by eq_subst(1, 25)
+      27. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
+      28. 2*x = Pow(2, e + 1) by eq_subst(27, 26)
+      29. 2*x = Pow(2, d) by eq_subst(24, 28)
+      30. 2*x = y by eq_subst(2, 29)
+      31. 2*x < y + 1 by Eq_lt_one(a = 2*x, b = y, 30)
+    end
+
+# At most one power of two lies in `(a, 2*a + 2)`.
+lemma Pow_two_unique(a, x, y, d, e):
+  given 1: x = Pow(2, d)
+  given 2: y = Pow(2, e)
+  given 3: d in Nonneg
+  given 4: e in Nonneg
+  given 5: a < x
+  given 6: x < 2*a + 2
+  given 7: a < y
+  given 8: y < 2*a + 2
+  prove: x = y
+  proof:
+    9. (x < y || y < x) || x = y by Lt_trichotomy(a = x, b = y)
+    10. x = y by or_elim(9)
+      11. x < y || y < x by suppose(9)
+      12. x = y by or_elim(11)
+        13. x < y by suppose(11)
+        14. 2*x < y + 1 by Pow_two_half(x = x, y = y, e = d, d = e, 1, 2, 3, 4, 13)
+        15. y < (2*a + 1) + 1 by ring(8)
+        16. y < 2*a + 1 || y = 2*a + 1 by Lt_succ_inv(a = y, b = 2*a + 1, 15)
+        17. false by or_elim(16)
+          18. y < 2*a + 1 by suppose(16)
+          19. 2*x < 2*a + 2 by ring(14, 18)
+          20. x < a + 1 by ring(19)
+          21. false by No_gap(a = a, b = x, 5, 20)
+          end
+          22. y = 2*a + 1 by suppose(16)
+          23. 2*x < 2*a + 2 by ring(14, 22)
+          24. x < a + 1 by ring(23)
+          25. false by No_gap(a = a, b = x, 5, 24)
+          end
+        26. x = y by ex_falso(17)
+        end
+        27. y < x by suppose(11)
+        28. 2*y < x + 1 by Pow_two_half(x = y, y = x, e = e, d = d, 2, 1, 4, 3, 27)
+        29. x < (2*a + 1) + 1 by ring(6)
+        30. x < 2*a + 1 || x = 2*a + 1 by Lt_succ_inv(a = x, b = 2*a + 1, 29)
+        31. false by or_elim(30)
+          32. x < 2*a + 1 by suppose(30)
+          33. 2*y < 2*a + 2 by ring(28, 32)
+          34. y < a + 1 by ring(33)
+          35. false by No_gap(a = a, b = y, 7, 34)
+          end
+          36. x = 2*a + 1 by suppose(30)
+          37. 2*y < 2*a + 2 by ring(28, 36)
+          38. y < a + 1 by ring(37)
+          39. false by No_gap(a = a, b = y, 7, 38)
+          end
+        40. x = y by ex_falso(31)
+        end
+      end
+      41. x = y by suppose(9)
+      end
+
+# Half a positive power of two is a power of two: the exponent is positive, so
+# it has a predecessor.
+lemma Pow_two_of_double(x, d):
+  given 1: 0 < x
+  given 2: 2*x = Pow(2, d)
+  given 3: d in Nonneg
+  prove: some e in Nonneg: x = Pow(2, e)
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+    9. 1 < 2*x by arith(1)
+    10. Pow(2, 0) < 2*x by eq_subst(8, 9)
+    11. Pow(2, 0) < Pow(2, d) by eq_subst(2, 10)
+    12. 0 < d by Pow_two_lt_inv(j = 0, k = d, 11, 7, 3)
+    13. 0 < (d - 1) + 1 by ring(12)
+    14. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 13)
+    15. d - 1 in Z by z_in
+    16. d - 1 in Nonneg by comprehend_in(15, 14)
+    17. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 16)
+    18. (d - 1) + 1 = d by ring
+    19. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(18, 17)
+    20. 2*x = 2*Pow(2, d - 1) by eq_subst(19, 2)
+    21. x = Pow(2, d - 1) by Two_cancel(a = x, b = Pow(2, d - 1), 20)
+    22. some e in Nonneg: x = Pow(2, e) by some_intro(16, 21) [d - 1]
+
+# A power of two above one is twice an integer.
+lemma Pow_two_half_at(x, d):
+  given 1: x = Pow(2, d)
+  given 2: d in Nonneg
+  given 3: 1 < x
+  prove: some h in Z: 2*h = x
+  proof:
+    4. 0 = 0 by eq_refl
+    5. 0 < 0 || 0 = 0 by or_intro_r(4)
+    6. 0 in Z by z_in
+    7. 0 in Nonneg by comprehend_in(6, 5)
+    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
+    9. Pow(2, 0) < x by eq_subst(8, 3)
+    10. Pow(2, 0) < Pow(2, d) by eq_subst(1, 9)
+    11. 0 < d by Pow_two_lt_inv(j = 0, k = d, 10, 7, 2)
+    12. 0 < (d - 1) + 1 by ring(11)
+    13. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 12)
+    14. d - 1 in Z by z_in
+    15. d - 1 in Nonneg by comprehend_in(14, 13)
+    16. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 15)
+    17. (d - 1) + 1 = d by ring
+    18. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(17, 16)
+    19. Pow(2, d) in Z by z_in
+    20. 2*Pow(2, d - 1) = Pow(2, d) by Eq_symm(A = Z, a = Pow(2, d), b = 2*Pow(2, d - 1), 19, 18)
+    21. x in Z by z_in
+    22. Pow(2, d) = x by Eq_symm(A = Z, a = x, b = Pow(2, d), 21, 1)
+    23. 2*Pow(2, d - 1) = x by eq_subst(20, 22)
+    24. Pow(2, d - 1) in Z by z_in
+    25. some h in Z: 2*h = x by some_intro(24, 23) [Pow(2, d - 1)]

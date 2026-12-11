@@ -38,8 +38,35 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Rank_append;
+use crate::set::cardinality::Card_nonneg;
+use crate::set::cardinality::Card_zero_empty;
+use crate::set::cardinality::One_in;
+use crate::set::cardinality::Root_card;
+use crate::set::cardinality::Two_three_card;
+use crate::set::cardinality::Set_translate;
+use crate::seq::Spine_four;
+use crate::seq::Spine_five;
+use crate::int::order::No_gap;
+use crate::int::order::Block_apart;
+use crate::int::order::Im_low_one;
+use crate::int::order::Im_high_one;
+use crate::int::order::Im_low_two;
+use crate::int::order::Im_high_two;
+use crate::int::order::Kid_low;
+use crate::int::order::Kid_high;
+use crate::int::order::Root_kid;
+use crate::int::order::Add_one;
+use crate::int::order::Two_is_a_slot;
+use crate::int::order::Lt_succ_lt;
+use crate::int::order::Sub_cancel;
+use crate::int::order::Bound_split;
+use crate::int::binary::Pow_two_half;
+use crate::int::binary::Pow_two_unique;
+use crate::int::binary::Pow_two_of_double;
+use crate::int::binary::Pow_two_half_at;
 
-# `Tree(A)` declared and nothing else: the expansion writes the thirteen definitions, the 257
+# `Tree(A)` declared and nothing else: the expansion writes the thirteen definitions, the 223
 # declarations the hand file proves them with, and the six laws, so this file is
 # `tests/data/tree.ledger` with every declaration but the one below generated.
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))

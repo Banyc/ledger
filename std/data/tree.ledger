@@ -2,8 +2,8 @@
 # every field an `Int`, so a record is one `Seq Int` and the payload is the one sort `A`, read at `Z`.
 #
 # The declaration is the whole file: `kernel::data::expand` replaces it with thirteen definitions,
-# the 257 declarations the hand file proves them with and the six laws, so every name below `data`
-# is generated (`docs/plan/datatype.md` §2). The forty `use` lines are the hand file's, because the
+# the 223 declarations the hand file proves them with and the six laws, so every name below `data`
+# is generated (`docs/plan/datatype.md` §2). The sixty-seven `use` lines are the hand file's, because the
 # expansion's proofs cite what it cites: `Card`, `Card_of`, `Induction`, `Pow` and the rest.
 #
 # The library reads one law off the datatype: `Tree_rooted` below, proved by the generated
@@ -48,6 +48,33 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Add_cancel;
 use crate::set::cardinality::Card_image;
 use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Rank_append;
+use crate::set::cardinality::Card_nonneg;
+use crate::set::cardinality::Card_zero_empty;
+use crate::set::cardinality::One_in;
+use crate::set::cardinality::Root_card;
+use crate::set::cardinality::Two_three_card;
+use crate::set::cardinality::Set_translate;
+use crate::seq::Spine_four;
+use crate::seq::Spine_five;
+use crate::int::order::No_gap;
+use crate::int::order::Block_apart;
+use crate::int::order::Im_low_one;
+use crate::int::order::Im_high_one;
+use crate::int::order::Im_low_two;
+use crate::int::order::Im_high_two;
+use crate::int::order::Kid_low;
+use crate::int::order::Kid_high;
+use crate::int::order::Root_kid;
+use crate::int::order::Add_one;
+use crate::int::order::Two_is_a_slot;
+use crate::int::order::Lt_succ_lt;
+use crate::int::order::Sub_cancel;
+use crate::int::order::Bound_split;
+use crate::int::binary::Pow_two_half;
+use crate::int::binary::Pow_two_unique;
+use crate::int::binary::Pow_two_of_double;
+use crate::int::binary::Pow_two_half_at;
 
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 

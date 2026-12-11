@@ -1,5 +1,5 @@
 //! A datatype's Lean side: the block its declaration expands to, and the `inductive` a `from:` clause
-//! names. The block's thirteen definitions are macros and write no text; its 252 lemmas are theorems,
+//! names. The block's thirteen definitions are macros and write no text; its 218 lemmas are theorems,
 //! so a `data` declaration and its imports alone emit a module Lean can check.
 
 use std::path::{Path, PathBuf};
@@ -88,7 +88,7 @@ fn installed(scratch: &Scratch) -> PathBuf {
     main
 }
 
-/// The expansion emits: the definitions are macros and write nothing, and each of the block's 252
+/// The expansion emits: the definitions are macros and write nothing, and each of the block's 218
 /// lemmas is a theorem, so the six laws Lean checks are the six the replay checked.
 #[test]
 fn the_expansion_is_emitted_with_every_proof() {
@@ -99,7 +99,7 @@ fn the_expansion_is_emitted_with_every_proof() {
     let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        252,
+        218,
         "every lemma the hand file proves is a theorem: {module}"
     );
     for law in [
@@ -129,7 +129,7 @@ fn a_datatype_without_the_library_it_cites_is_refused_by_name() {
         emit(&[file], &out).expect_err("the block cites the library and the file imports no");
     let reason = failure.message();
     assert!(reason.contains("Card is in no table"), "{reason}");
-    assert!(reason.contains("Lt_succ is not a lemma"), "{reason}");
+    assert!(reason.contains("Add_one is not a lemma"), "{reason}");
     assert!(!out.exists(), "a refused declaration writes no Lean tree");
 }
 

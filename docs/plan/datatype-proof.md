@@ -171,8 +171,9 @@ only worth starting if S1 separates the law mass from the bridge. S6 is small on
 
 ## Measured: the 494 declarations
 
-The three scripts hold 494 declarations, each a `lemma` or a `def` at column 0: 263, 118 and 113. Every
-one of them is assigned exactly one of the five classes, and each script's counts sum to its total.
+The three scripts held 494 declarations when measured, each a `lemma` or a `def` at column 0: 263,
+118 and 113. Every one of them is assigned exactly one of the five classes, and each script's counts
+sum to its total.
 
 | script | (a) library fact | (b) definitional read | (c) proof vocabulary | (d) law | (e) measure | sum |
 |---|---|---|---|---|---|---|
@@ -181,7 +182,8 @@ one of them is assigned exactly one of the five classes, and each script's count
 | `data_script_nullary.ledger` (arity 0) | 16 | 77 | 10 | 6 | 4 | **113** |
 
 The totals: 263 = 36 + 157 + 61 + 6 + 3, 118 = 16 + 82 + 10 + 6 + 4, 113 = 16 + 77 + 10 + 6 + 4, and
-`rg -c '^(lemma|def) ' crates/kernel/src/data_script*.ledger` prints 263, 118 and 113.
+`rg -c '^(lemma|def) ' crates/kernel/src/data_script*.ledger` printed 263, 118 and 113 before the
+class (a) declarations left them (`Measured: the move to the library`).
 
 The five classes, as the rule below reads them:
 
@@ -439,3 +441,39 @@ Fourteen borderline declarations, read by hand rather than matched by the rule's
   scripts.
 - `Node_ok_finite` (b) — an `Ok` fact that cites `Tree_rank_c`, and the tree script's one (b) → (d)
   edge, as `Cons_law` into `List_cases` and `Succ_law` into `Nat_cases` are the other two.
+
+## Measured: the move to the library
+
+S2 executed the class (a) column and left five of its 68 declarations in place, four of them deleted
+instead of moved. The scripts hold 229, 103 and 98 declarations;
+`rg -c '^(lemma|def) ' crates/kernel/src/data_script*.ledger` prints those three.
+
+| script | (a) measured | moved | deleted | stayed | left |
+|---|---|---|---|---|---|
+| `data_script.ledger` (arity 2) | 36 | 30 | 4 | 2 | **229** |
+| `data_script_unary.ledger` (arity 1) | 16 | 15 | 0 | 1 | **103** |
+| `data_script_nullary.ledger` (arity 0) | 16 | 15 | 0 | 1 | **98** |
+
+- The move needs nothing but the statement. No class (a) declaration of any of the three scripts cites
+  a (b), (d) or (e) declaration — the edge table's (a) rows are 18 and 3 for the tree script and 1 and
+  3 for each successor, and the 3 are class (c) — so the only thing that keeps a library fact in a
+  script is the proof's vocabulary.
+- `Spine_read`, `Spine_read3` and `Spine_read2` stay: each states a `Seq` read of a literal spine
+  whose proof is the script's `Spine_le4`/`Spine3`/`Spine2` lemma set (class (c)), which states the
+  read at every length the constructor writes. `Spine_transfer` stays with `Spine_read`.
+- `Record_inj`, `Level_lt_of_the_negated_cut`, `Level_lt_of_the_negated_cut_by_hand` and
+  `Pow_two_between` are cited by nothing and reach nothing from the six laws, so they are deleted
+  rather than moved. `Level_lt_of_the_negated_cut` and its `_by_hand` twin state one proposition.
+- The 60 moved declarations are 42 lemmas: 3 stated in all three scripts (`Rank_append`,
+  `Card_nonneg`, `Card_zero_empty`), 12 in the two successor scripts, and 27 in the tree script alone.
+  `Card_nonneg` and `Card_zero_empty` had a second proof in the tree script; the successor script's
+  is the one kept.
+- Where they landed, and the per-file count each file reports before and after: `std/set/cardinality`
+  58 → 73, `std/seq/mod` 22 → 24, `std/int/order` 32 → 53, `std/int/binary` 25 → 29. The datatypes
+  lose what they lost: `std/data/tree` 277 → 243, `list` 139 → 124, `nat` 133 → 118.
+- A datatype file `use`s what its block cites, so the tree fixtures gain 27 lines and the successor
+  fixtures 15: `std/data/{tree,list,nat}.ledger`, `tests/data/{tree,list,nat}.ledger` and
+  `tests/data/generated_{tree,bin,list,nat}.ledger`. Nothing else in them changed and each `data` line
+  is still one line.
+- No statement moved: the six laws of each shape are the bytes they were, `std/main.ledger` checks
+  with 0 refused, `report` prints 0 attributed, and the rule and primitive lists are 65 and 5.

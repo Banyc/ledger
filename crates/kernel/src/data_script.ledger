@@ -552,33 +552,6 @@ lemma Leaf_rank:
     2. [1] in Seq Int by z_in
     3. Tree_rank(Tree_leaf, 1) by some_intro(2, 1) [[1]]
 
-lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
-  given 1: Card(Seq Int, P, m)
-  given 2: Card(Seq Int, Q, n)
-  given 3: all x in P: !(x in Q)
-  prove: Card(Seq Int, P | Q, m + n)
-  proof:
-    4. some ps in Seq Int: Card_of(P, ps, m) by hypothesis(1)
-    5. some qs in Seq Int: Card_of(Q, qs, n) by hypothesis(2)
-    6. Card(Seq Int, P | Q, m + n) by some_elim(4)
-      7. ps in Seq Int && Card_of(P, ps, m) by witness(4)
-      8. Card(Seq Int, P | Q, m + n) by some_elim(5)
-        9. qs in Seq Int && Card_of(Q, qs, n) by witness(5)
-        10. Card_of(P, ps, m) by and_elim_r(7)
-        11. Card_of(Q, qs, n) by and_elim_r(9)
-        12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
-        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
-        14. 0 < m || 0 = m by eq_subst(12, 13)
-        15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
-        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
-        17. 0 < n || 0 = n by eq_subst(15, 16)
-        18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
-        19. append(ps, qs) in Seq Int by z_in
-        20. some xs in Seq Int: Card_of(P | Q, xs, m + n) by some_intro(19, 18) [append(ps, qs)]
-        21. Card(Seq Int, P | Q, m + n) by hypothesis(20)
-        end
-      end
-
 lemma Leaf_ok:
   prove: Ok(Tree_leaf)
   proof:
@@ -765,16 +738,6 @@ lemma Tree_disjoint(l, x, r):
       6. false by Tree_node_leaf_apart(l = l, x = x, r = r, 5)
       end
     7. !(Tree_leaf = Tree_node(l, x, r)) && !(Tree_node(l, x, r) = Tree_leaf) by and_intro(1, 4)
-
-lemma Spine_four(q, lv, g, y):
-  prove: length([q, lv, g, y]) = 4
-  proof:
-    1. length([q, lv, g, y]) = 4 by arith
-
-lemma Spine_five(q, lv, g, y, z):
-  prove: length([q, lv, g, y, z]) = 5
-  proof:
-    1. length([q, lv, g, y, z]) = 5 by arith
 
 def Extra = {u in Seq Int: length(u) = 5}
 
@@ -1399,26 +1362,6 @@ lemma Ok_unique(t, q, lv, g, h, y, z):
     32. Label(t, q, lv, g, y) && Label(t, q, lv, h, z) by and_intro(8, 9)
     33. g = h && y = z by modus_ponens(32, 31)
 
-lemma Record_inj(q : Int, lv : Int, g : Int, y : Int, q2 : Int, lv2 : Int, g2 : Int, y2 : Int):
-  given 1: [q, lv, g, y] = [q2, lv2, g2, y2]
-  prove: q = q2 && (lv = lv2 && (g = g2 && y = y2))
-  proof:
-    2. q = q2 && [lv, g, y] = [lv2, g2, y2] by cons_inj(1)
-    3. q = q2 by and_elim_l(2)
-    4. [lv, g, y] = [lv2, g2, y2] by and_elim_r(2)
-    5. lv = lv2 && [g, y] = [g2, y2] by cons_inj(4)
-    6. lv = lv2 by and_elim_l(5)
-    7. [g, y] = [g2, y2] by and_elim_r(5)
-    8. g = g2 && [y] = [y2] by cons_inj(7)
-    9. g = g2 by and_elim_l(8)
-    10. [y] = [y2] by and_elim_r(8)
-    11. y = y2 && nil = nil by cons_inj(10)
-    12. y = y2 by and_elim_l(11)
-    13. g = g2 && y = y2 by and_intro(9, 12)
-    14. lv = lv2 && (g = g2 && y = y2) by and_intro(6, 13)
-    15. q = q2 && (lv = lv2 && (g = g2 && y = y2)) by and_intro(3, 14)
-
-
 def Spine_le4(z : Seq Int) =
   (length(z) = 0 => cons(0, z) = [0]) &&
   (length(z) = 1 => z = [nth(z, 0)]) &&
@@ -1588,7 +1531,6 @@ lemma Spine_read(xs : Seq Int):
          (length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)]) by hypothesis(4)
     6. length(xs) = 4 => xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)] by and_elim_r(5)
     7. xs = [nth(xs, 0), nth(xs, 1), nth(xs, 2), nth(xs, 3)] by modus_ponens(1, 6)
-
 
 lemma Ok_root(t):
   given 1: Ok(t)
@@ -1887,7 +1829,6 @@ lemma Level_root(t, lv):
     13. lv < 2 by eq_subst(12, 10)
     14. lv = 1 by arith(13, 11)
 
-
 lemma Level_address(t, q):
   given 1: Ok(t)
   given 2: q in Domain(t)
@@ -1976,31 +1917,6 @@ lemma Level_unique(t, q, lv, lv2):
       18. lv = 1 by Level_root(t = t, lv = lv, 1, 16)
       19. lv2 = 1 by Level_root(t = t, lv = lv2, 1, 17)
       20. lv = lv2 by ring(18, 19)
-      end
-
-lemma No_gap(a : Int, b : Int):
-  given 1: a < b
-  given 2: b < a + 1
-  prove: false
-  proof:
-    3. b - a in Z by z_in
-    4. b - a = b - a by eq_refl
-    5. some t in Z: t = b - a by some_intro(3, 4) [b - a]
-    6. false by some_elim(5)
-      7. t in Z && t = b - a by witness(5)
-      8. t = b - a by and_elim_r(7)
-      9. 0 < b - a by ring(1)
-      10. 0 < t by eq_subst(8, 9)
-      11. b - a < 1 by ring(2)
-      12. t < 1 by eq_subst(8, 11)
-      13. 0 + 1 < t || 0 + 1 = t by Lt_succ(a = 0, b = t, 10)
-      14. false by or_elim(13)
-        15. 0 + 1 < t by suppose(13)
-        16. false by arith(12, 15)
-        end
-        17. 0 + 1 = t by suppose(13)
-        18. false by arith(12, 17)
-        end
       end
 
 def Tiled(t, n : Int) = all u in Domain(t): u < n + 1 => all lv in Z: Level(t, u, lv) => some d in Nonneg: lv = Pow(2, d)
@@ -2241,33 +2157,6 @@ lemma Unshift_power(t, k):
     end
     5. Unshift(t, k) in power_set(Seq Int) by power_set_in(1)
 
-lemma Level_lt_of_the_negated_cut(lv, lv2):
-  given 1: !(lv2 < lv || lv2 = lv)
-  prove: lv < lv2
-  proof:
-    2. lv < lv2 by ring(1)
-
-lemma Level_lt_of_the_negated_cut_by_hand(lv, lv2):
-  given 1: !(lv2 < lv || lv2 = lv)
-  prove: lv < lv2
-  proof:
-    2. lv2 < lv || lv < lv2 || lv2 = lv by Lt_trichotomy(a = lv2, b = lv)
-    3. lv < lv2 by or_elim(2)
-      4. lv2 < lv || lv < lv2 by suppose(2)
-      5. lv < lv2 by or_elim(4)
-        6. lv2 < lv by suppose(4)
-        7. lv2 < lv || lv2 = lv by or_intro_l(6)
-        8. false by not_elim(7, 1)
-        9. lv < lv2 by ex_falso(8)
-        end
-        10. lv < lv2 by suppose(4)
-        end
-      end
-      11. lv2 = lv by suppose(2)
-      12. lv2 < lv || lv2 = lv by or_intro_r(11)
-      13. false by not_elim(12, 1)
-      14. lv < lv2 by ex_falso(13)
-      end
 lemma Level_between(t, p, q, lv, lv2):
   given 1: Ok(t)
   given 2: p in Domain(t)
@@ -2506,32 +2395,6 @@ lemma Level_seq(t, xs : Seq Int):
     92. some ls in Seq Int: length(ls) = length(xs) &&
           (all j in Range(length(xs)): Level(t, nth(xs, j), nth(ls, j))) by modus_ponens(1, 91)
 
-lemma Block_apart(lv : Int, lv2 : Int, q : Int, q2 : Int, c : Int):
-  given 1: 0 < c
-  given 2: lv < lv2
-  given 3: q < 2*lv
-  given 4: lv2 < q2 + 1
-  given 5: 2*lv < lv2 + 1
-  given 6: q + c*lv = q2 + c*lv2
-  prove: false
-  proof:
-    7. q < lv2 + 1 by ring(3, 5)
-    8. 0 < lv2 - lv by ring(2)
-    9. 0 < c * (lv2 - lv) by nlinarith(1, 8)
-    10. q - q2 = c * (lv2 - lv) by ring(6)
-    11. 0 < q - q2 by eq_subst(10, 9)
-    12. q2 < q by ring(11)
-    13. q < lv2 || q = lv2 by Lt_succ_inv(a = q, b = lv2, 7)
-    14. false by or_elim(13)
-      15. q < lv2 by suppose(13)
-      16. q2 < lv2 by ring(12, 15)
-      17. false by No_gap(a = q2, b = lv2, 16, 4)
-      end
-      18. q = lv2 by suppose(13)
-      19. q2 < lv2 by eq_subst(18, 12)
-      20. false by No_gap(a = q2, b = lv2, 19, 4)
-      end
-
 lemma Shift_count(t, c, m : Int, xs : Seq Int, ls : Seq Int):
   given 1: Ok(t)
   given 2: Card_of(Domain(t), xs, m)
@@ -2759,7 +2622,6 @@ lemma Shift_count(t, c, m : Int, xs : Seq Int, ls : Seq Int):
               nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), k) = nth(of_fn(m, h, nth(xs, h) + c*nth(ls, h)), j) => k = j) by and_intro(186, 71)
     188. Card_of(Im(t, c), of_fn(m, h, nth(xs, h) + c*nth(ls, h)), m) by hypothesis(187)
 
-
 lemma Im_in(t, k, a, L):
   given 1: Level(t, a, L)
   prove: a + k*L in Im(t, k)
@@ -2789,13 +2651,6 @@ lemma Level_in(t, q, lv, a, b):
     4. some b in Z: Label(t, q, lv, a, b) by some_intro(3, 1) [b]
     5. some a in Z: some b in Z: Label(t, q, lv, a, b) by some_intro(2, 4) [a]
     6. Level(t, q, lv) by hypothesis(5)
-
-lemma One_in(a):
-  given 1: a = 1
-  prove: a in {u in Z: u = 1}
-  proof:
-    2. a in Z by z_in
-    3. a in {u in Z: u = 1} by comprehend_in(2, 1)
 
 lemma Node_label_cases(l, x, r, a, L, c, d):
   given 1: Label(Tree_node(l, x, r), a, L, c, d)
@@ -3021,7 +2876,6 @@ lemma Domain_node(l, x, r):
     end
     7. Domain(Tree_node(l, x, r)) = ({u in Z: u = 1} | Im(l, 1)) | Im(r, 2) by set_ext(1, 4)
 
-
 lemma Domain_of_level(t, a, L):
   given 1: Level(t, a, L)
   prove: a in Domain(t)
@@ -3080,71 +2934,6 @@ lemma Im_read_far(t, k, v):
   proof:
     2. some q in Z: some lv in Z: Level(t, q, lv) && v = q + k*lv by Im_read(t = t, k = k, b = v, 1)
     3. some b in Z: some N in Z: Level(t, b, N) && v = b + k*N by hypothesis(2)
-
-lemma Im_low_one(a, q, L):
-  given 1: a = q + 1*L
-  given 2: L < q + 1
-  prove: 2*L < a + 1
-  proof:
-    3. 2*L < a + 1 by ring(1, 2)
-
-lemma Im_high_one(a, q, L):
-  given 1: a = q + 1*L
-  given 2: q < 2*L
-  prove: a < 3*L
-  proof:
-    3. a < 3*L by ring(1, 2)
-
-lemma Im_low_two(a, q, L):
-  given 1: a = q + 2*L
-  given 2: L < q + 1
-  prove: 3*L < a + 1
-  proof:
-    3. 3*L < a + 1 by ring(1, 2)
-
-lemma Im_high_two(a, q, L):
-  given 1: a = q + 2*L
-  given 2: q < 2*L
-  prove: a < 4*L
-  proof:
-    3. a < 4*L by ring(1, 2)
-
-lemma Pow_two_half(x, y, e, d):
-  given 1: x = Pow(2, e)
-  given 2: y = Pow(2, d)
-  given 3: e in Nonneg
-  given 4: d in Nonneg
-  given 5: x < y
-  prove: 2*x < y + 1
-  proof:
-    6. Pow(2, e) < y by eq_subst(1, 5)
-    7. Pow(2, e) < Pow(2, d) by eq_subst(2, 6)
-    8. e < d by Pow_two_lt_inv(j = e, k = d, 7, 3, 4)
-    9. e + 1 < d || e + 1 = d by Lt_succ(a = e, b = d, 8)
-    10. 2*x < y + 1 by or_elim(9)
-      11. e + 1 < d by suppose(9)
-      12. 0 < 1 by arith
-      13. 0 < 1 || 0 = 1 by or_intro_l(12)
-      14. 1 in Z by z_in
-      15. 1 in Nonneg by comprehend_in(14, 13)
-      16. e + 1 in Nonneg by Nonneg_add(3, 15, x = e, y = 1)
-      17. Pow(2, e + 1) < Pow(2, d) by Pow_two_lt_at(j = e + 1, k = d, 16, 4, 11)
-      18. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
-      19. 2 * Pow(2, e) < Pow(2, d) by eq_subst(18, 17)
-      20. 2*x < Pow(2, d) by eq_subst(1, 19)
-      21. 2*x < y by eq_subst(2, 20)
-      22. 2*x < y + 1 by Lt_one(a = 2*x, b = y, 21)
-    end
-      23. e + 1 = d by suppose(9)
-      24. d = e + 1 by ring(23)
-      25. 2*Pow(2, e) = 2*Pow(2, e) by eq_refl
-      26. 2*x = 2*Pow(2, e) by eq_subst(1, 25)
-      27. Pow(2, e + 1) = 2 * Pow(2, e) by Pow_two_succ_at(k = e, 3)
-      28. 2*x = Pow(2, e + 1) by eq_subst(27, 26)
-      29. 2*x = Pow(2, d) by eq_subst(24, 28)
-      30. 2*x = y by eq_subst(2, 29)
-      31. 2*x < y + 1 by Eq_lt_one(a = 2*x, b = y, 30)
-    end
 
 lemma Two_blocks_apart(l, r, q, L, p, M, a):
   given 1: Ok(l)
@@ -3295,64 +3084,6 @@ lemma Root_apart(t, c):
       end
     end
 
-
-lemma Root_card_of:
-  prove: Card_of({u in Z: u = 1}, [1], 1)
-  proof:
-    1. 1 + 0 = 1 by ring
-    2. all k in Range(1): nth([1], k) in {u in Z: u = 1} by all_intro
-      3. k in Range(1) by intro
-      4. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(3)
-      5. (0 < k || 0 = k) && k < 1 by and_elim_r(4)
-      6. 0 < k || 0 = k by and_elim_l(5)
-      7. k < 1 by and_elim_r(5)
-      8. 0 = k by arith(6, 7)
-      9. nth([1], k) = 1 by Nth_zero_guarded(t = 1, xs = nil, k = k, 8)
-      10. nth([1], k) in {u in Z: u = 1} by One_in(a = nth([1], k), 9)
-    end
-    11. all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x by all_intro
-      12. x in {u in Z: u = 1} by intro
-      13. x in Z && x = 1 by comprehend_out(12)
-      14. x = 1 by and_elim_r(13)
-      15. 0 = 0 by eq_refl
-      16. 0 < 0 || 0 = 0 by or_intro_r(15)
-      17. 0 < 1 by arith(15)
-      18. 0 in Range(1) by Range_in(s = 0, b = 1, 16, 17)
-      19. nth([1], 0) = x by ring(14)
-      20. some k in Range(1): nth([1], k) = x by some_intro(18, 19) [0]
-    end
-    21. all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
-      22. k in Range(1) by intro
-      23. all j in Range(1): nth([1], k) = nth([1], j) => k = j by all_intro
-        24. j in Range(1) by intro
-        25. nth([1], k) = nth([1], j) => k = j by imply_intro
-          26. nth([1], k) = nth([1], j) by suppose
-          27. k in Z && ((0 < k || 0 = k) && k < 1) by comprehend_out(22)
-          28. (0 < k || 0 = k) && k < 1 by and_elim_r(27)
-          29. 0 < k || 0 = k by and_elim_l(28)
-          30. k < 1 by and_elim_r(28)
-          31. k = 0 by arith(29, 30)
-          32. j in Z && ((0 < j || 0 = j) && j < 1) by comprehend_out(24)
-          33. (0 < j || 0 = j) && j < 1 by and_elim_r(32)
-          34. 0 < j || 0 = j by and_elim_l(33)
-          35. j < 1 by and_elim_r(33)
-          36. j = 0 by arith(34, 35)
-          37. k = j by ring(31, 36)
-        end
-      end
-    end
-    38. 1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1}) by and_intro(1, 2)
-    39. (1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1})) && (all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x) by and_intro(38, 11)
-    40. ((1 + 0 = 1 && (all k in Range(1): nth([1], k) in {u in Z: u = 1})) && (all x in {u in Z: u = 1}: some k in Range(1): nth([1], k) = x)) && (all k in Range(1): all j in Range(1): nth([1], k) = nth([1], j) => k = j) by and_intro(39, 21)
-
-lemma Root_card:
-  prove: Card(Seq Int, {u in Z: u = 1}, 1)
-  proof:
-    1. Card_of({u in Z: u = 1}, [1], 1) by Root_card_of()
-    2. [1] in Seq Int by z_in
-    3. some xs in Seq Int: Card_of({u in Z: u = 1}, xs, 1) by some_intro(2, 1) [[1]]
-    4. Card(Seq Int, {u in Z: u = 1}, 1) by hypothesis(3)
-
 lemma Im_count(t, c, m):
   given 1: Ok(t)
   given 2: Tree_rank(t, m)
@@ -3436,12 +3167,6 @@ lemma Tree_rank_unique(t, n : Int, m : Int):
         11. n = m by Card_of_unique_at(D = Domain(t), xs = xs, ys = ys, n = n, w = m, 6, 10)
         end
       end
-
-
-lemma Add_one(a : Int, b : Int):
-  prove: a + 1*b = a + b
-  proof:
-    1. a + 1*b = a + b by ring
 
 lemma Shift_label(t, k, a, L2, c, d):
   given 1: Label(Shift(t, k), a, L2, c, d)
@@ -3811,7 +3536,6 @@ lemma Ok_unshift_right(l, x, r):
     3. Unshift(Tree_node(l, x, r), 2) = r by Unshift_right_eq(l = l, x = x, r = r, 1, 2)
     4. Ok(Unshift(Tree_node(l, x, r), 2)) by eq_subst(3, 2)
 
-
 lemma Unshift_in_power(l, x, r, k):
   prove: Unshift(Tree_node(l, x, r), k) in power_set(Seq Int)
   proof:
@@ -3886,7 +3610,6 @@ lemma Tree_inj(l, x, r, l2, x2, r2):
     18. x = x2 by Node_payload(l = l, x = x, r = r, l2 = l2, x2 = x2, r2 = r2, 5)
     19. l = l2 && x = x2 by and_intro(11, 18)
     20. (l = l2 && x = x2) && r = r2 by and_intro(19, 17)
-
 
 lemma Node_member_length(l, x, r, u):
   given 1: u in Tree_node(l, x, r)
@@ -4158,30 +3881,6 @@ lemma Doubled_level(t, b, N, p, M):
     14. Level(t, b, N) => (b = 2*p || b = 2*p + 1) => N = 2*M by all_elim(12, 13) [N]
     15. (b = 2*p || b = 2*p + 1) => N = 2*M by modus_ponens(3, 14)
     16. N = 2*M by modus_ponens(4, 15)
-
-lemma Root_kid(k, N, a):
-  given 1: a = 1 + k*N
-  given 2: N = 1
-  given 3: k = 1 || k = 2
-  prove: a = 2*1 || a = 2*1 + 1
-  proof:
-    4. a = 2*1 || a = 2*1 + 1 by or_elim(3)
-      5. k = 1 by suppose(3)
-      6. a = 1 + 1*N by eq_subst(5, 1)
-      7. a = 2*1 by ring(6, 2)
-      8. a = 2*1 || a = 2*1 + 1 by or_intro_l(7)
-      end
-      9. k = 2 by suppose(3)
-      10. a = 1 + 2*N by eq_subst(9, 1)
-      11. a = 2*1 + 1 by ring(10, 2)
-      12. a = 2*1 || a = 2*1 + 1 by or_intro_r(11)
-      end
-
-lemma Two_is_a_slot:
-  prove: 2 = 1 || 2 = 2
-  proof:
-    1. 2 = 2 by eq_refl
-    2. 2 = 1 || 2 = 2 by or_intro_r(1)
 
 lemma Block_parent(t, k, a):
   given 1: Ok(t)
@@ -4481,7 +4180,6 @@ lemma Cross_apart(l, r, q, lv, c, d, c2, d2):
         end
       end
 
-
 lemma Root_half_unique(l, x, r, q, lv, g, h, y, z):
   given 1: Ok(l)
   given 2: Ok(r)
@@ -4635,57 +4333,6 @@ lemma Node_ok_unique(l, x, r):
           end
         end
       end
-lemma Pow_two_between(x, y, e, d):
-  given 1: x = Pow(2, d)
-  given 2: y = Pow(2, e)
-  given 3: d in Nonneg
-  given 4: e in Nonneg
-  given 5: x < y
-  given 6: y < 3*x
-  prove: y = 2*x
-  proof:
-    7. Pow(2, d) < y by eq_subst(1, 5)
-    8. Pow(2, d) < Pow(2, e) by eq_subst(2, 7)
-    9. d < e by Pow_two_lt_inv(j = d, k = e, 8, 3, 4)
-    10. x in Z by z_in
-    11. Pow(2, d) = x by Eq_symm(A = Z, a = x, b = Pow(2, d), 10, 1)
-    12. 0 < Pow(2, d) by Pow_two_pos_at(n = d, 3)
-    13. 0 < x by eq_subst(11, 12)
-    14. 3*x < 4*x by arith(13)
-    15. y < 4*x by Lt_lt(a = y, b = 3*x, c = 4*x, 6, 14)
-    16. Pow(2, d + 1) = 2*Pow(2, d) by Pow_two_succ_at(k = d, 3)
-    17. Pow(2, d + 1) = 2*x by eq_subst(11, 16)
-    18. 0 < 1 by arith
-    19. 0 < 1 || 0 = 1 by or_intro_l(18)
-    20. 1 in Z by z_in
-    21. 1 in Nonneg by comprehend_in(20, 19)
-    22. d + 1 in Nonneg by Nonneg_add(3, 21, x = d, y = 1)
-    23. Pow(2, (d + 1) + 1) = 2*Pow(2, d + 1) by Pow_two_succ_at(k = d + 1, 22)
-    24. (d + 1) + 1 = d + 2 by ring
-    25. Pow(2, d + 2) = 2*Pow(2, d + 1) by eq_subst(24, 23)
-    26. Pow(2, d + 2) = 2*(2*Pow(2, d)) by eq_subst(16, 25)
-    27. Pow(2, d + 2) = 2*(2*x) by eq_subst(11, 26)
-    28. 2*(2*x) = 4*x by ring
-    29. Pow(2, d + 2) = 4*x by eq_subst(28, 27)
-    30. Pow(2, d + 2) in Z by z_in
-    31. 4*x = Pow(2, d + 2) by Eq_symm(A = Z, a = Pow(2, d + 2), b = 4*x, 30, 29)
-    32. y < Pow(2, d + 2) by eq_subst(31, 15)
-    33. Pow(2, e) < Pow(2, d + 2) by eq_subst(2, 32)
-    34. (d + 1) + 1 in Nonneg by Nonneg_add(22, 21, x = d + 1, y = 1)
-    35. d + 2 in Nonneg by eq_subst(24, 34)
-    36. e < d + 2 by Pow_two_lt_inv(j = e, k = d + 2, 33, 4, 35)
-    37. d + 2 = (d + 1) + 1 by ring
-    38. e < (d + 1) + 1 by eq_subst(37, 36)
-    39. e < d + 1 || e = d + 1 by Lt_succ_inv(a = e, b = d + 1, 38)
-    40. e = d + 1 by or_elim(39)
-      41. e < d + 1 by suppose(39)
-      42. false by No_gap(a = d, b = e, 9, 41)
-      43. e = d + 1 by ex_falso(42)
-      end
-      44. e = d + 1 by suppose(39)
-      end
-    45. y = Pow(2, d + 1) by eq_subst(40, 2)
-    46. y = 2*x by eq_subst(17, 45)
 
 lemma Node_label_pow(l, x, r, a, L, c, y):
   given 1: Ok(l)
@@ -4964,7 +4611,6 @@ lemma Kids_right_card(l, x, r, b, M, m):
       91. Card(Seq Int, Kids(Tree_node(l, x, r), b + 2*M), m) by hypothesis(90)
     end
 
-
 lemma Arity_at(q, g, n, q2):
   given 1: Arity_of(q, g, n)
   prove: Arity_of(q2, g, n)
@@ -4986,79 +4632,6 @@ lemma Arity_at(q, g, n, q2):
       15. n = 2 by and_elim_r(10)
       16. 2 = n by ring(15)
       17. Arity_of(q2, g, n) by eq_subst(16, 14)
-      end
-
-lemma Card_nonneg(D, m):
-  given 1: Card(Seq Int, D, m)
-  prove: 0 < m || 0 = m
-  proof:
-    2. some xs in Seq Int: Card_of(D, xs, m) by hypothesis(1)
-    3. 0 < m || 0 = m by some_elim(2)
-      4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
-      5. Card_of(D, xs, m) by and_elim_r(4)
-      6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
-      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
-      8. 0 < m || 0 = m by or_elim(7)
-        9. 0 < length(xs) by suppose(7)
-        10. 0 < m by eq_subst(6, 9)
-        11. 0 < m || 0 = m by or_intro_l(10)
-        end
-        12. 0 = length(xs) by suppose(7)
-        13. 0 = m by eq_subst(6, 12)
-        14. 0 < m || 0 = m by or_intro_r(13)
-        end
-    end
-
-lemma Kid_low(b, N, d):
-  given 1: N < b + 1
-  given 2: d = 2*b || d = 2*b + 1
-  prove: 2*N < d + 1
-  proof:
-    3. N < b || N = b by Lt_succ_inv(a = N, b = b, 1)
-    4. 2*N < d + 1 by or_elim(3)
-      5. N < b by suppose(3)
-      6. 2*N < d + 1 by or_elim(2)
-        7. d = 2*b by suppose(2)
-        8. 2*N < d + 1 by ring(5, 7)
-        end
-        9. d = 2*b + 1 by suppose(2)
-        10. 2*N < d + 1 by ring(5, 9)
-        end
-      end
-      11. N = b by suppose(3)
-      12. 2*N < d + 1 by or_elim(2)
-        13. d = 2*b by suppose(2)
-        14. 2*N < d + 1 by ring(11, 13)
-        end
-        15. d = 2*b + 1 by suppose(2)
-        16. 2*N < d + 1 by ring(11, 15)
-        end
-      end
-
-lemma Kid_high(b, N, d):
-  given 1: b < 2*N
-  given 2: d = 2*b || d = 2*b + 1
-  prove: d < 4*N
-  proof:
-    3. b + 1 < 2*N || b + 1 = 2*N by Lt_succ(a = b, b = 2*N, 1)
-    4. d < 4*N by or_elim(3)
-      5. b + 1 < 2*N by suppose(3)
-      6. d < 4*N by or_elim(2)
-        7. d = 2*b by suppose(2)
-        8. d < 4*N by ring(5, 7)
-        end
-        9. d = 2*b + 1 by suppose(2)
-        10. d < 4*N by ring(5, 9)
-        end
-      end
-      11. b + 1 = 2*N by suppose(3)
-      12. d < 4*N by or_elim(2)
-        13. d = 2*b by suppose(2)
-        14. d < 4*N by ring(11, 13)
-        end
-        15. d = 2*b + 1 by suppose(2)
-        16. d < 4*N by ring(11, 15)
-        end
       end
 
 lemma Kid_shift_in(l, x, r, b, N, d):
@@ -5465,101 +5038,6 @@ lemma Kid_shift_out_r(l, x, r, b, M, d):
       end
     end
 
-lemma One_card(c : Int):
-  prove: Card(Seq Int, {u in Z: u = c}, 1)
-  proof:
-    1. Card(Seq Int, {u in Z: u = 1}, 1) by Root_card()
-    2. 0 < 1 by arith
-    3. 0 < 1 || 0 = 1 by or_intro_l(2)
-    4. Card(Seq Int, {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)}, 1) by Card_image(D = {u in Z: u = 1}, m = 1, c = c - 1, 1, 3)
-    5. all x in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)}: x in {u in Z: u = c} by all_intro
-      6. x in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by intro
-      7. x in Z && (some p in {u in Z: u = 1}: x = p + (c - 1)) by comprehend_out(6)
-      8. x in Z by and_elim_l(7)
-      9. some p in {u in Z: u = 1}: x = p + (c - 1) by and_elim_r(7)
-      10. x in {u in Z: u = c} by some_elim(9)
-        11. p in {u in Z: u = 1} && x = p + (c - 1) by witness(9)
-        12. p in {u in Z: u = 1} by and_elim_l(11)
-        13. x = p + (c - 1) by and_elim_r(11)
-        14. p in Z && p = 1 by comprehend_out(12)
-        15. p = 1 by and_elim_r(14)
-        16. x = c by ring(13, 15)
-        17. x in {u in Z: u = c} by comprehend_in(8, 16)
-      end
-    end
-    18. all z in {u in Z: u = c}: z in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by all_intro
-      19. z in {u in Z: u = c} by intro
-      20. z in Z && z = c by comprehend_out(19)
-      21. z in Z by and_elim_l(20)
-      22. z = c by and_elim_r(20)
-      23. 1 = 1 by eq_refl
-      24. 1 in {u in Z: u = 1} by One_in(a = 1, 23)
-      25. z = 1 + (c - 1) by ring(22)
-      26. some p in {u in Z: u = 1}: z = p + (c - 1) by some_intro(24, 25) [1]
-      27. z in {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} by comprehend_in(21, 26)
-    end
-    28. {x in Z: some p in {u in Z: u = 1}: x = p + (c - 1)} = {u in Z: u = c} by set_ext(5, 18)
-    29. Card(Seq Int, {u in Z: u = c}, 1) by eq_subst(28, 4)
-
-lemma Two_three_card:
-  prove: Card(Seq Int, {u in Z: u = 2 || u = 3}, 2)
-  proof:
-    1. Card(Seq Int, {u in Z: u = 2}, 1) by One_card(c = 2)
-    2. Card(Seq Int, {u in Z: u = 3}, 1) by One_card(c = 3)
-    3. all x in {u in Z: u = 2}: !(x in {u in Z: u = 3}) by all_intro
-      4. x in {u in Z: u = 2} by intro
-      5. !(x in {u in Z: u = 3}) by not_intro
-        6. x in {u in Z: u = 3} by suppose
-        7. x in Z && x = 2 by comprehend_out(4)
-        8. x = 2 by and_elim_r(7)
-        9. x in Z && x = 3 by comprehend_out(6)
-        10. x = 3 by and_elim_r(9)
-        11. 2 = 3 by ring(8, 10)
-        12. false by arith(11)
-      end
-    end
-    13. Card(Seq Int, {u in Z: u = 2} | {u in Z: u = 3}, 1 + 1) by Rank_append(P = {u in Z: u = 2}, Q = {u in Z: u = 3}, m = 1, n = 1, 1, 2, 3)
-    14. all x in {u in Z: u = 2} | {u in Z: u = 3}: x in {u in Z: u = 2 || u = 3} by all_intro
-      15. x in {u in Z: u = 2} | {u in Z: u = 3} by intro
-      16. x in {u in Z: u = 2} || x in {u in Z: u = 3} by union_out(15)
-      17. x in {u in Z: u = 2 || u = 3} by or_elim(16)
-        18. x in {u in Z: u = 2} by suppose(16)
-        19. x in Z && x = 2 by comprehend_out(18)
-        20. x in Z by and_elim_l(19)
-        21. x = 2 by and_elim_r(19)
-        22. x = 2 || x = 3 by or_intro_l(21)
-        23. x in {u in Z: u = 2 || u = 3} by comprehend_in(20, 22)
-        end
-        24. x in {u in Z: u = 3} by suppose(16)
-        25. x in Z && x = 3 by comprehend_out(24)
-        26. x in Z by and_elim_l(25)
-        27. x = 3 by and_elim_r(25)
-        28. x = 2 || x = 3 by or_intro_r(27)
-        29. x in {u in Z: u = 2 || u = 3} by comprehend_in(26, 28)
-        end
-    end
-    30. all x in {u in Z: u = 2 || u = 3}: x in {u in Z: u = 2} | {u in Z: u = 3} by all_intro
-      31. x in {u in Z: u = 2 || u = 3} by intro
-      32. x in Z && (x = 2 || x = 3) by comprehend_out(31)
-      33. x in Z by and_elim_l(32)
-      34. x = 2 || x = 3 by and_elim_r(32)
-      35. x in {u in Z: u = 2} | {u in Z: u = 3} by or_elim(34)
-        36. x = 2 by suppose(34)
-        37. x in {u in Z: u = 2} by comprehend_in(33, 36)
-        38. x in {u in Z: u = 2} || x in {u in Z: u = 3} by or_intro_l(37)
-        39. x in {u in Z: u = 2} | {u in Z: u = 3} by union_in(38)
-        end
-        40. x = 3 by suppose(34)
-        41. x in {u in Z: u = 3} by comprehend_in(33, 40)
-        42. x in {u in Z: u = 2} || x in {u in Z: u = 3} by or_intro_r(41)
-        43. x in {u in Z: u = 2} | {u in Z: u = 3} by union_in(42)
-        end
-    end
-    44. {u in Z: u = 2} | {u in Z: u = 3} = {u in Z: u = 2 || u = 3} by set_ext(14, 30)
-    45. Card(Seq Int, {u in Z: u = 2 || u = 3}, 1 + 1) by eq_subst(44, 13)
-    46. 1 + 1 = 2 by ring
-    47. Card(Seq Int, {u in Z: u = 2 || u = 3}, 2) by eq_subst(46, 45)
-
 lemma Kids_root(l, x, r):
   given 1: Ok(l)
   given 2: Ok(r)
@@ -5869,7 +5347,6 @@ lemma Kids_left_card(l, x, r, b, N, m):
       91. Card(Seq Int, Kids(Tree_node(l, x, r), b + 1*N), m) by hypothesis(90)
     end
 
-
 lemma Ok_payload_at(t, q, lv, g, y):
   given 1: Ok(t)
   given 2: q in Domain(t)
@@ -5995,89 +5472,6 @@ lemma Ok_unshift_length(t, k):
            (some p in Z: some r in Z: some s in Z: some w in Z: [p + k*r, 2*r, s, w] in t && r < p + 1 && p < 2*r && nth(u, 0) = p && nth(u, 1) = r && nth(u, 2) = s && nth(u, 3) = w) by and_elim_r(3)
       5. length(u) = 4 by and_elim_l(4)
     end
-lemma Two_cancel(a, b):
-  given 1: 2*a = 2*b
-  prove: a = b
-  proof:
-    2. a = b by ring(1)
-
-lemma Pow_two_unique(a, x, y, d, e):
-  given 1: x = Pow(2, d)
-  given 2: y = Pow(2, e)
-  given 3: d in Nonneg
-  given 4: e in Nonneg
-  given 5: a < x
-  given 6: x < 2*a + 2
-  given 7: a < y
-  given 8: y < 2*a + 2
-  prove: x = y
-  proof:
-    9. (x < y || y < x) || x = y by Lt_trichotomy(a = x, b = y)
-    10. x = y by or_elim(9)
-      11. x < y || y < x by suppose(9)
-      12. x = y by or_elim(11)
-        13. x < y by suppose(11)
-        14. 2*x < y + 1 by Pow_two_half(x = x, y = y, e = d, d = e, 1, 2, 3, 4, 13)
-        15. y < (2*a + 1) + 1 by ring(8)
-        16. y < 2*a + 1 || y = 2*a + 1 by Lt_succ_inv(a = y, b = 2*a + 1, 15)
-        17. false by or_elim(16)
-          18. y < 2*a + 1 by suppose(16)
-          19. 2*x < 2*a + 2 by ring(14, 18)
-          20. x < a + 1 by ring(19)
-          21. false by No_gap(a = a, b = x, 5, 20)
-          end
-          22. y = 2*a + 1 by suppose(16)
-          23. 2*x < 2*a + 2 by ring(14, 22)
-          24. x < a + 1 by ring(23)
-          25. false by No_gap(a = a, b = x, 5, 24)
-          end
-        26. x = y by ex_falso(17)
-        end
-        27. y < x by suppose(11)
-        28. 2*y < x + 1 by Pow_two_half(x = y, y = x, e = e, d = d, 2, 1, 4, 3, 27)
-        29. x < (2*a + 1) + 1 by ring(6)
-        30. x < 2*a + 1 || x = 2*a + 1 by Lt_succ_inv(a = x, b = 2*a + 1, 29)
-        31. false by or_elim(30)
-          32. x < 2*a + 1 by suppose(30)
-          33. 2*y < 2*a + 2 by ring(28, 32)
-          34. y < a + 1 by ring(33)
-          35. false by No_gap(a = a, b = y, 7, 34)
-          end
-          36. x = 2*a + 1 by suppose(30)
-          37. 2*y < 2*a + 2 by ring(28, 36)
-          38. y < a + 1 by ring(37)
-          39. false by No_gap(a = a, b = y, 7, 38)
-          end
-        40. x = y by ex_falso(31)
-        end
-      end
-      41. x = y by suppose(9)
-      end
-lemma Pow_two_of_double(x, d):
-  given 1: 0 < x
-  given 2: 2*x = Pow(2, d)
-  given 3: d in Nonneg
-  prove: some e in Nonneg: x = Pow(2, e)
-  proof:
-    4. 0 = 0 by eq_refl
-    5. 0 < 0 || 0 = 0 by or_intro_r(4)
-    6. 0 in Z by z_in
-    7. 0 in Nonneg by comprehend_in(6, 5)
-    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
-    9. 1 < 2*x by arith(1)
-    10. Pow(2, 0) < 2*x by eq_subst(8, 9)
-    11. Pow(2, 0) < Pow(2, d) by eq_subst(2, 10)
-    12. 0 < d by Pow_two_lt_inv(j = 0, k = d, 11, 7, 3)
-    13. 0 < (d - 1) + 1 by ring(12)
-    14. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 13)
-    15. d - 1 in Z by z_in
-    16. d - 1 in Nonneg by comprehend_in(15, 14)
-    17. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 16)
-    18. (d - 1) + 1 = d by ring
-    19. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(18, 17)
-    20. 2*x = 2*Pow(2, d - 1) by eq_subst(19, 2)
-    21. x = Pow(2, d - 1) by Two_cancel(a = x, b = Pow(2, d - 1), 20)
-    22. some e in Nonneg: x = Pow(2, e) by some_intro(16, 21) [d - 1]
 
 lemma Unshift_domain_pos(t, k, p):
   given 1: Ok(t)
@@ -6250,7 +5644,6 @@ lemma Ok_unshift_levels(t, k):
         end
       end
     end
-
 
 lemma Unshift_domain_in(t, k, q, lv, g, y):
   given 1: Label(Unshift(t, k), q, lv, g, y)
@@ -6494,68 +5887,6 @@ lemma Ok_unshift_arity(t, k):
         end
       end
     end
-
-lemma Set_translate(D, c):
-  prove: {z in Z: some p in D: z = p - c} = {x in Z: some p in D: x = p + (0 - c)}
-  proof:
-    1. all u in {z in Z: some p in D: z = p - c}: u in {x in Z: some p in D: x = p + (0 - c)} by all_intro
-      2. u in {z in Z: some p in D: z = p - c} by intro
-      3. u in Z && (some p in D: u = p - c) by comprehend_out(2)
-      4. u in Z by and_elim_l(3)
-      5. some p in D: u = p - c by and_elim_r(3)
-      6. u in {x in Z: some p in D: x = p + (0 - c)} by some_elim(5)
-        7. p in D && u = p - c by witness(5)
-        8. p in D by and_elim_l(7)
-        9. u = p - c by and_elim_r(7)
-        10. u = p + (0 - c) by ring(9)
-        11. some p in D: u = p + (0 - c) by some_intro(8, 10) [p]
-        12. u in {x in Z: some p in D: x = p + (0 - c)} by comprehend_in(4, 11)
-      end
-    end
-    13. all v in {x in Z: some p in D: x = p + (0 - c)}: v in {z in Z: some p in D: z = p - c} by all_intro
-      14. v in {x in Z: some p in D: x = p + (0 - c)} by intro
-      15. v in Z && (some p in D: v = p + (0 - c)) by comprehend_out(14)
-      16. v in Z by and_elim_l(15)
-      17. some p in D: v = p + (0 - c) by and_elim_r(15)
-      18. v in {z in Z: some p in D: z = p - c} by some_elim(17)
-        19. p in D && v = p + (0 - c) by witness(17)
-        20. p in D by and_elim_l(19)
-        21. v = p + (0 - c) by and_elim_r(19)
-        22. v = p - c by ring(21)
-        23. some p in D: v = p - c by some_intro(20, 22) [p]
-        24. v in {z in Z: some p in D: z = p - c} by comprehend_in(16, 23)
-      end
-    end
-    25. {z in Z: some p in D: z = p - c} = {x in Z: some p in D: x = p + (0 - c)} by set_ext(1, 13)
-
-lemma Pow_two_half_at(x, d):
-  given 1: x = Pow(2, d)
-  given 2: d in Nonneg
-  given 3: 1 < x
-  prove: some h in Z: 2*h = x
-  proof:
-    4. 0 = 0 by eq_refl
-    5. 0 < 0 || 0 = 0 by or_intro_r(4)
-    6. 0 in Z by z_in
-    7. 0 in Nonneg by comprehend_in(6, 5)
-    8. Pow(2, 0) = 1 by Pow_zero_at(a = 2)
-    9. Pow(2, 0) < x by eq_subst(8, 3)
-    10. Pow(2, 0) < Pow(2, d) by eq_subst(1, 9)
-    11. 0 < d by Pow_two_lt_inv(j = 0, k = d, 10, 7, 2)
-    12. 0 < (d - 1) + 1 by ring(11)
-    13. 0 < d - 1 || 0 = d - 1 by Lt_succ_inv(a = 0, b = d - 1, 12)
-    14. d - 1 in Z by z_in
-    15. d - 1 in Nonneg by comprehend_in(14, 13)
-    16. Pow(2, (d - 1) + 1) = 2*Pow(2, d - 1) by Pow_two_succ_at(k = d - 1, 15)
-    17. (d - 1) + 1 = d by ring
-    18. Pow(2, d) = 2*Pow(2, d - 1) by eq_subst(17, 16)
-    19. Pow(2, d) in Z by z_in
-    20. 2*Pow(2, d - 1) = Pow(2, d) by Eq_symm(A = Z, a = Pow(2, d), b = 2*Pow(2, d - 1), 19, 18)
-    21. x in Z by z_in
-    22. Pow(2, d) = x by Eq_symm(A = Z, a = x, b = Pow(2, d), 21, 1)
-    23. 2*Pow(2, d - 1) = x by eq_subst(20, 22)
-    24. Pow(2, d - 1) in Z by z_in
-    25. some h in Z: 2*h = x by some_intro(24, 23) [Pow(2, d - 1)]
 
 lemma Ok_unshift_closure(t, k):
   given 1: Ok(t)
@@ -6880,7 +6211,6 @@ lemma Block_at(t, k, y, lv):
     12. some lv in Z: (Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)) && (all lv2 in Z: (Level(t, y, 2*lv2) && (lv2 < y - k*lv2 + 1 && y - k*lv2 < 2*lv2)) => lv2 = lv) by some_intro(6, 11) [lv]
     13. Level(t, y, 2*Block_level(t, k, y)) && (Block_level(t, k, y) < y - k*Block_level(t, k, y) + 1 && y - k*Block_level(t, k, y) < 2*Block_level(t, k, y)) by the_intro(12)
 
-
 def Block_in(t, k, y) = some lv in Z: Level(t, y, 2*lv) && (lv < y - k*lv + 1 && y - k*lv < 2*lv)
 
 def Block_keep(t, k, ys : Seq Int) = filter(ys, y, Block_in(t, k, y))
@@ -6949,26 +6279,6 @@ lemma Block_member(t, k, y, L, g, w):
     4. (y - k*L) + k*L = y by ring
     5. Label(t, (y - k*L) + k*L, 2*L, g, w) by eq_subst(4, 1)
     6. Label(Unshift(t, k), y - k*L, L, g, w) by Unshift_in(t = t, k = k, q = y - k*L, lv = L, g = g, y = w, 5, 2, 3)
-
-lemma Lt_succ_lt(a : Int, b : Int, c : Int):
-  given 1: a < b + 1
-  given 2: b < c
-  prove: a < c
-  proof:
-    3. a < b || a = b by Lt_succ_inv(a = a, b = b, 1)
-    4. a < c by or_elim(3)
-      5. a < b by suppose(3)
-      6. a < c by Lt_lt(a = a, b = b, c = c, 5, 2)
-      end
-      7. a = b by suppose(3)
-      8. a < c by eq_subst(7, 2)
-      end
-
-lemma Sub_cancel(a : Int, b : Int, c : Int):
-  given 1: a - c = b - c
-  prove: a = b
-  proof:
-    2. a = b by ring(1)
 
 lemma Block_level_one(t, k, y1, y2, L, M):
   given 1: Ok(t)
@@ -7299,31 +6609,6 @@ lemma Ok_unshift(t, k, c, d):
           (all u in Unshift(t, k): length(u) = 4) by and_intro(19, 12)
     21. Ok(Unshift(t, k)) by hypothesis(20)
 
-
-
-lemma Card_zero_empty(D):
-  given 1: Card(Seq Int, D, 0)
-  prove: all p in D: false
-  proof:
-    2. some xs in Seq Int: Card_of(D, xs, 0) by hypothesis(1)
-    3. all p in D: false by all_intro
-      4. p in D by intro
-      5. false by some_elim(2)
-        6. xs in Seq Int && Card_of(D, xs, 0) by witness(2)
-        7. Card_of(D, xs, 0) by and_elim_r(6)
-        8. some k in Range(0): nth(xs, k) = p by Card_covers(A = D, xs = xs, n = 0, x = p, 7, 4)
-        9. false by some_elim(8)
-          10. k in Range(0) && nth(xs, k) = p by witness(8)
-          11. k in Range(0) by and_elim_l(10)
-          12. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(11)
-          13. (0 < k || 0 = k) && k < 0 by and_elim_r(12)
-          14. 0 < k || 0 = k by and_elim_l(13)
-          15. k < 0 by and_elim_r(13)
-          16. false by arith(14, 15)
-        end
-      end
-    end
-
 lemma Zero_kids(t, q, lv, g, y):
   given 1: Ok(t)
   given 2: Label(t, q, lv, g, y)
@@ -7606,28 +6891,6 @@ lemma Shift_out(t, k, u):
         end
       end
     end
-
-lemma Bound_split(a : Int, b : Int):
-  prove: a < b || b < a + 1
-  proof:
-    1. (a < b || b < a) || a = b by Lt_trichotomy(a = a, b = b)
-    2. a < b || b < a + 1 by or_elim(1)
-      3. a < b || b < a by suppose(1)
-      4. a < b || b < a + 1 by or_elim(3)
-        5. a < b by suppose(3)
-        6. a < b || b < a + 1 by or_intro_l(5)
-        end
-        7. b < a by suppose(3)
-        8. b < a + 1 by Lt_one(a = b, b = a, 7)
-        9. a < b || b < a + 1 by or_intro_r(8)
-        end
-      end
-      10. a = b by suppose(1)
-      11. a in Z by z_in
-      12. b = a by Eq_symm(A = Z, a = a, b = b, 11, 10)
-      13. b < a + 1 by Eq_lt_one(a = b, b = a, 12)
-      14. a < b || b < a + 1 by or_intro_r(13)
-      end
 
 lemma Root_record(t, y, a, L, c, d):
   given 1: Ok(t)

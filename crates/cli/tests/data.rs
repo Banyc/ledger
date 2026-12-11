@@ -72,7 +72,7 @@ fn the_tree_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 276 checked, 0 refused")),
+        text.contains(&format!("{file}: 242 checked, 0 refused")),
         "{text}"
     );
     assert!(text.contains("ok   def   Level_of"), "{text}");
@@ -85,8 +85,22 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Block_level_is"), "{text}");
     assert!(text.contains("ok   lemma Block_seq_card_of"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_finite"), "{text}");
-    // `Rank_append` is the address-block instance: `Card_append_at` read at the `Int` element sort.
-    assert!(text.contains("ok   lemma Rank_append"), "{text}");
+    // The library's own facts are the library's: the expansion cites each from its `std` file.
+    for (file, lemma) in [
+        ("std/set/cardinality.ledger", "Rank_append"),
+        ("std/set/cardinality.ledger", "One_card"),
+        ("std/set/cardinality.ledger", "Card_zero_empty"),
+        ("std/int/order.ledger", "Block_apart"),
+        ("std/int/order.ledger", "Two_cancel"),
+        ("std/int/binary.ledger", "Pow_two_unique"),
+        ("std/int/binary.ledger", "Pow_two_of_double"),
+        ("std/int/binary.ledger", "Pow_two_half_at"),
+    ] {
+        assert!(
+            text.contains(&format!("{file}: ok   lemma {lemma}")),
+            "{file} proves {lemma}: {text}"
+        );
+    }
     assert!(text.contains("ok   lemma Length_nonneg_int"), "{text}");
     assert!(text.contains("ok   lemma Spine_read"), "{text}");
     assert!(text.contains("ok   lemma Level_unique"), "{text}");
@@ -97,7 +111,6 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Unshift_range"), "{text}");
     assert!(text.contains("ok   lemma Level_seq"), "{text}");
     assert!(text.contains("ok   lemma Shift_count"), "{text}");
-    assert!(text.contains("ok   lemma Block_apart"), "{text}");
     assert!(text.contains("ok   lemma Domain_node"), "{text}");
     assert!(text.contains("ok   lemma Root_apart"), "{text}");
     assert!(text.contains("ok   lemma Im_apart"), "{text}");
@@ -116,7 +129,6 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Node_ok_payload"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_closure"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_unique"), "{text}");
-    assert!(text.contains("ok   lemma Pow_two_between"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_finite"), "{text}");
     assert!(text.contains("ok   lemma Node_in_power"), "{text}");
     assert!(text.contains("ok   lemma Kid_shift_in"), "{text}");
@@ -124,7 +136,6 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Kids_root"), "{text}");
     assert!(text.contains("ok   lemma Kids_left_card"), "{text}");
     assert!(text.contains("ok   lemma Kids_right_card"), "{text}");
-    assert!(text.contains("ok   lemma One_card"), "{text}");
     assert!(text.contains("ok   lemma Arity_at"), "{text}");
     assert!(text.contains("ok   lemma Node_ok_arity"), "{text}");
     assert!(text.contains("ok   lemma Ok_payload_at"), "{text}");
@@ -133,9 +144,6 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Ok_unshift_unique"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_length"), "{text}");
     assert!(text.contains("ok   lemma Tree_rank_unique"), "{text}");
-    assert!(text.contains("ok   lemma Two_cancel"), "{text}");
-    assert!(text.contains("ok   lemma Pow_two_unique"), "{text}");
-    assert!(text.contains("ok   lemma Pow_two_of_double"), "{text}");
     assert!(text.contains("ok   lemma Unshift_source_level"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_levels"), "{text}");
     assert!(text.contains("ok   lemma Unshift_kid_in"), "{text}");
@@ -143,11 +151,9 @@ fn the_tree_encoding_checks() {
     assert!(text.contains("ok   lemma Unshift_kids"), "{text}");
     assert!(text.contains("ok   lemma Unshift_kids_card"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_arity"), "{text}");
-    assert!(text.contains("ok   lemma Pow_two_half_at"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_closure"), "{text}");
     assert!(text.contains("ok   lemma Ok_unshift_root"), "{text}");
     assert!(text.contains("ok   lemma Root_tag_one"), "{text}");
-    assert!(text.contains("ok   lemma Card_zero_empty"), "{text}");
     assert!(text.contains("ok   lemma Zero_kids"), "{text}");
     assert!(text.contains("ok   lemma Root_only"), "{text}");
     assert!(text.contains("ok   lemma Leaf_law"), "{text}");
@@ -185,7 +191,6 @@ fn the_tree_encoding_certifies() {
         "theorem Leaf_ok",
         "theorem Tree_leaf_mem",
         "theorem Leaf_node_apart",
-        "theorem Rank_append",
         "theorem Domain_node",
         "theorem Tree_rank_c",
         "theorem Tree_rank_unique",
@@ -296,14 +301,14 @@ fn hand() -> Vec<ast::Decl> {
     parse::parse_file(&text).expect("the hand-written encoding parses")
 }
 
-/// The unary shape's hand-written file, the one whose 138 declarations prove all six laws.
+/// The unary shape's hand-written file, the one whose 123 declarations prove all six laws.
 fn hand_unary() -> Vec<ast::Decl> {
     let text =
         std::fs::read_to_string(tree("data/list.ledger")).expect("the fixture is in the tree");
     parse::parse_file(&text).expect("the hand-written unary encoding parses")
 }
 
-/// The payload-free shape's hand-written file, the one whose 132 declarations prove all six laws.
+/// The payload-free shape's hand-written file, the one whose 117 declarations prove all six laws.
 fn hand_nullary() -> Vec<ast::Decl> {
     let text =
         std::fs::read_to_string(tree("data/nat.ledger")).expect("the fixture is in the tree");
@@ -425,7 +430,7 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
 fn the_expansion_writes_the_whole_hand_written_block() {
     let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
         .expect("the tree shape expands with its proofs");
-    assert_eq!(block.len(), 276, "the hand file's declaration count");
+    assert_eq!(block.len(), 242, "the hand file's declaration count");
     let proofs = block
         .iter()
         .filter(|declaration| {
@@ -433,7 +438,7 @@ fn the_expansion_writes_the_whole_hand_written_block() {
         })
         .count();
     assert_eq!(
-        proofs, 252,
+        proofs, 218,
         "every lemma the hand file proves is proved here"
     );
     for name in [
@@ -596,7 +601,7 @@ fn the_generated_unary_lemmas_state_what_the_hand_written_ones_state() {
 fn the_unary_expansion_writes_the_whole_hand_written_block() {
     let block = kernel::data::expand(&unary_declaration(), &std::collections::BTreeSet::new())
         .expect("the unary shape expands with its proofs");
-    assert_eq!(block.len(), 138, "the hand file's declaration count");
+    assert_eq!(block.len(), 123, "the hand file's declaration count");
     let proved = block
         .iter()
         .filter(|declaration| {
@@ -604,13 +609,13 @@ fn the_unary_expansion_writes_the_whole_hand_written_block() {
         })
         .count();
     assert_eq!(
-        proved, 115,
+        proved, 100,
         "every lemma the hand file proves is proved here, and its three defs are carried"
     );
 }
 
 /// The unary acceptance file checks: one `data` declaration and nothing else, and the expansion
-/// splices 138 declarations in its place — the twenty definitions, the hand file's 115 proofs, its
+/// splices 123 declarations in its place — the twenty definitions, the hand file's 100 proofs, its
 /// three auxiliary definitions and the six laws, each reported under its own name.
 #[test]
 fn the_generated_list_checks() {
@@ -625,7 +630,7 @@ fn the_generated_list_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 138 checked, 0 refused")),
+        text.contains(&format!("{file}: 123 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -649,7 +654,7 @@ fn the_generated_list_checks() {
 
 /// The block reads the declaration's parameter in one place: the payload slot's set constant. A field
 /// writing `Z` under another name is that parameter written differently, so `S = Z` in front of
-/// `Chain(A) = stop | step(Chain(S), A)` is the hand file's 138 declarations plus `def S`.
+/// `Chain(A) = stop | step(Chain(S), A)` is the hand file's 123 declarations plus `def S`.
 #[test]
 fn a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter() {
     let scratch = Scratch::new("data-alias");
@@ -670,12 +675,12 @@ fn a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 139 checked, 0 refused")),
+        text.contains(&format!("{file}: 124 checked, 0 refused")),
         "{text}"
     );
 }
 
-/// The unary acceptance file certifies: Lean takes the same 115 theorems under the other names, so
+/// The unary acceptance file certifies: Lean takes the same 100 theorems under the other names, so
 /// the module is the shape's and not a transcription of `tests/data/list.ledger`.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
@@ -706,7 +711,7 @@ fn the_generated_list_certifies() {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
 }
-/// The payload-free fixture checks: 132 declarations, the two-field record's definitions, and every
+/// The payload-free fixture checks: 117 declarations, the two-field record's definitions, and every
 /// law of the expansion's table proved at them.
 #[test]
 fn the_nat_encoding_checks() {
@@ -721,7 +726,7 @@ fn the_nat_encoding_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 132 checked, 0 refused")),
+        text.contains(&format!("{file}: 117 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -754,7 +759,7 @@ fn the_nat_encoding_checks() {
         .lines()
         .filter(|line| line.starts_with(&file) && line.contains("ok   "))
         .collect();
-    assert_eq!(own.len(), 132, "{text}");
+    assert_eq!(own.len(), 117, "{text}");
     assert!(
         !own.iter().any(|line| line.contains("Ok_payload")),
         "{text}"
@@ -859,7 +864,7 @@ fn the_generated_nullary_lemmas_state_what_the_hand_written_ones_state() {
 fn the_nullary_expansion_writes_the_whole_hand_written_block() {
     let block = kernel::data::expand(&nullary_declaration(), &std::collections::BTreeSet::new())
         .expect("the payload-free shape expands with its proofs");
-    assert_eq!(block.len(), 132, "the hand file's declaration count");
+    assert_eq!(block.len(), 117, "the hand file's declaration count");
     let proved = block
         .iter()
         .filter(|declaration| {
@@ -867,13 +872,13 @@ fn the_nullary_expansion_writes_the_whole_hand_written_block() {
         })
         .count();
     assert_eq!(
-        proved, 110,
+        proved, 95,
         "every lemma the hand file proves is proved here, and its three defs are carried"
     );
 }
 
 /// The payload-free acceptance file checks: one `data` declaration of no parameters and nothing
-/// else, and the expansion splices 132 declarations in its place under names nothing in the
+/// else, and the expansion splices 117 declarations in its place under names nothing in the
 /// generator spells.
 #[test]
 fn the_generated_nat_checks() {
@@ -888,7 +893,7 @@ fn the_generated_nat_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 132 checked, 0 refused")),
+        text.contains(&format!("{file}: 117 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -908,7 +913,7 @@ fn the_generated_nat_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
-/// The payload-free acceptance file certifies: Lean takes the same 110 theorems under the other
+/// The payload-free acceptance file certifies: Lean takes the same 95 theorems under the other
 /// names, so the module is the shape's and not a transcription of `tests/data/nat.ledger`.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
@@ -951,7 +956,7 @@ fn statement(declaration: &ast::Decl) -> String {
 }
 
 /// The acceptance file checks: one `data` declaration and nothing else, and the expansion splices
-/// 276 declarations in its place — the thirteen definitions, the hand file's 257 proofs and the six
+/// 242 declarations in its place — the thirteen definitions, the hand file's 223 proofs and the six
 /// laws, each reported under its own name.
 #[test]
 fn the_generated_tree_checks() {
@@ -966,7 +971,7 @@ fn the_generated_tree_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 276 checked, 0 refused")),
+        text.contains(&format!("{file}: 242 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -987,7 +992,7 @@ fn the_generated_tree_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
-/// The second datatype of the shape checks too, at the same 276 declarations and with the generator
+/// The second datatype of the shape checks too, at the same 242 declarations and with the generator
 /// unchanged: only `tip` and `fork` differ from `leaf` and `node`, so the expansion reads the shape
 /// and not the hand file's names. The laws' own names follow the declaration's, as `Tree`'s do.
 #[test]
@@ -1003,7 +1008,7 @@ fn the_generated_bin_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 276 checked, 0 refused")),
+        text.contains(&format!("{file}: 242 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -1049,7 +1054,7 @@ fn a_use_of_a_generated_name_above_the_declaration_is_refused() {
         ),
         "{text}"
     );
-    assert!(text.contains("276 checked, 1 refused"), "{text}");
+    assert!(text.contains("242 checked, 1 refused"), "{text}");
 }
 
 /// The same line below the declaration is a forward use of a declaration already written, and the
@@ -1063,6 +1068,6 @@ fn a_use_of_a_generated_name_below_the_declaration_checks() {
     let main = installed_file(&scratch, &file.display().to_string(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("277 checked, 0 refused"), "{text}");
+    assert!(text.contains("243 checked, 0 refused"), "{text}");
     assert!(text.contains("ok   def   Uses"), "{text}");
 }

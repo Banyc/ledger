@@ -321,4 +321,18 @@ lemma Distinct_cons_tail(xx : Set Int, xs : Seq (Set Int)):
       end
     19. Distinct(xs) by hypothesis(3)
 
+# The length of a literal spine is its field count, which `arith` reads off the
+# spine itself.
+lemma Spine_four(q, lv, g, y):
+  prove: length([q, lv, g, y]) = 4
+  proof:
+    1. length([q, lv, g, y]) = 4 by arith
+
+# The length of a literal spine is its field count, which `arith` reads off the
+# spine itself.
+lemma Spine_five(q, lv, g, y, z):
+  prove: length([q, lv, g, y, z]) = 5
+  proof:
+    1. length([q, lv, g, y, z]) = 5 by arith
+
 mod perm;
