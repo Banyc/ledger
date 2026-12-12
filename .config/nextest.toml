@@ -19,8 +19,10 @@
 slow-timeout = { period = "60s", terminate-after = 3 }
 
 [profile.certify]
-# A run that hangs is a defect, not a slow test: the slowest Lean test here takes 262 s.
-slow-timeout = { period = "900s", terminate-after = 1 }
+# A run that hangs is a defect, not a slow test: the slowest Lean test here takes 448 s on an idle
+# host and 900 s with four in flight, so the period is four times the idle figure and still ends a
+# hang.
+slow-timeout = { period = "1800s", terminate-after = 1 }
 fail-fast = false
 
 [test-groups]
@@ -43,7 +45,7 @@ filter = 'binary_id(/cli::/)'
 slow-timeout = { period = "120s", terminate-after = 3 }
 
 [[profile.certify.overrides]]
-# The certify profile inherits the default's overrides; the Lean tests keep the 900 s period, so the
+# The certify profile inherits the default's overrides; the Lean tests keep the 1800 s period, so the
 # `cli` cap above is restored here and the two never mix.
 filter = 'binary_id(/cli::/)'
-slow-timeout = { period = "900s", terminate-after = 1 }
+slow-timeout = { period = "1800s", terminate-after = 1 }

@@ -1,0 +1,284 @@
+# The six datatype laws, stated once over an interface: a code set `Code`, the two constructors'
+# graphs and the rank relation. `C0(t)` says the nullary constructor's value is `t`, `C1(l, x, r, t)`
+# says the node constructor's value is `t` from the recursive fields `l` and `r` and the payload `x`,
+# and `Rank(t, m)` says `t`'s rank is `m`. A caller instantiates the predicates at its own
+# constructor graphs and cites the law.
+#
+# A law is not a theorem of the interface alone. Each takes the shape's own facts as givens, and the
+# emitter's bridge discharges them from the shape's proofs:
+#
+#   Data_mem, Data_cases  1, 2  the code set's closure, as the shape's `X_cases` states it: every
+#                              code is the nullary value or a node of two codes and a payload
+#   Data_inj              7     the node constructor's injectivity, as the shape's `X_inj` states it
+#   Data_disjoint         1     the two constructors are apart: `(C0(t) && C1(l, x, r, t))` is
+#                              refuted by the shape's `X_disjoint` at the leaf's and the node's root
+#   Data_rank_c           6     a node's rank is one past the sum of its kids' ranks, as the shape's
+#                              `X_rank_c` states it
+#   Data_induction        3     the closure, as `Data_cases`' first given
+#                         4     every code has a rank, as the shape's `X_rank_exists` states it
+#                         5     a code's rank is positive: the shape's root record is in the code's
+#                              domain, so its cardinality is at least one
+#                         6     a node's kid rank is below the node's, as the shape's
+#                              `X_kid_rank_left` and `X_kid_rank_right` state it
+#
+# `Data_induction`'s givens 1 and 2 are the induction's own base and step, not the encoding's. It is
+# the one law whose proof derives rather than restates: `std/int/induction.ledger`'s `Induction`
+# supplies the skeleton, the closure splits a code into the two constructors, and the rank is the
+# measure the kid givens decrease.
+#
+# A caller cites a law by writing each predicate as its constructor's graph and naming the graph's own
+# variables as holes, in the order the law applies the parameter: `C0 = v = Tree_leaf, v = v` and
+# `C1 = w = Tree_node(l, x, r), l = l, x = x, r = r, w = w`, whose fourth hole is the node. Givens 1
+# and 2 of `Data_induction` are in graph form, so the bridge rewrites a shape's `P(Tree_leaf)` and
+# `P(Tree_node(l, x, r))` into the two `u = ... => P(u)` statements the citation takes.
+use crate::int::induction::Induction;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::No_gap;
+use crate::int::order::Nonneg;
+
+lemma Data_mem(Code, C0/1, C1/4):
+  given 1: all u in Code: C0(u) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, u))
+  prove: all t in Code: C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t))
+  proof:
+    2. all t in Code: C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t)) by all_intro
+      3. t in Code by intro
+      4. C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t)) by all_elim(1, 3) [t]
+      end
+
+lemma Data_cases(Code, C0/1, C1/4, t):
+  given 1: t in Code
+  given 2: all u in Code: C0(u) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, u))
+  prove: C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t))
+  proof:
+    3. C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t)) by all_elim(2, 1) [t]
+
+lemma Data_inj(Code, C1/4, l, x : Int, r, l2, x2 : Int, r2, u):
+  given 1: l in Code
+  given 2: r in Code
+  given 3: l2 in Code
+  given 4: r2 in Code
+  given 5: C1(l, x, r, u)
+  given 6: C1(l2, x2, r2, u)
+  given 7: all a in Code: all y in Z: all b in Code: all d in Code: all e in Z: all f in Code:
+             C1(a, y, b, u) => C1(d, e, f, u) => a = d && y = e && b = f
+  prove: l = l2 && x = x2 && r = r2
+  proof:
+    8. all y in Z: all b in Code: all d in Code: all e in Z: all f in Code: C1(l, y, b, u) => C1(d, e, f, u) => l = d && y = e && b = f by all_elim(7, 1) [l]
+    9. x in Z by z_in
+    10. all b in Code: all d in Code: all e in Z: all f in Code: C1(l, x, b, u) => C1(d, e, f, u) => l = d && x = e && b = f by all_elim(8, 9) [x]
+    11. all d in Code: all e in Z: all f in Code: C1(l, x, r, u) => C1(d, e, f, u) => l = d && x = e && r = f by all_elim(10, 2) [r]
+    12. all e in Z: all f in Code: C1(l, x, r, u) => C1(l2, e, f, u) => l = l2 && x = e && r = f by all_elim(11, 3) [l2]
+    13. x2 in Z by z_in
+    14. all f in Code: C1(l, x, r, u) => C1(l2, x2, f, u) => l = l2 && x = x2 && r = f by all_elim(12, 13) [x2]
+    15. C1(l, x, r, u) => C1(l2, x2, r2, u) => l = l2 && x = x2 && r = r2 by all_elim(14, 4) [r2]
+    16. C1(l2, x2, r2, u) => l = l2 && x = x2 && r = r2 by modus_ponens(5, 15)
+    17. l = l2 && x = x2 && r = r2 by modus_ponens(6, 16)
+
+lemma Data_disjoint(Code, C0/1, C1/4):
+  given 1: all l in Code: all x in Z: all r in Code: all u in Code: !(C0(u) && C1(l, x, r, u))
+  prove: all l in Code: all x in Z: all r in Code: all u in Code: C0(u) => !C1(l, x, r, u)
+  proof:
+    2. all l in Code: all x in Z: all r in Code: all u in Code: C0(u) => !C1(l, x, r, u) by all_intro
+      3. l in Code by intro
+      4. all x in Z: all r in Code: all u in Code: C0(u) => !C1(l, x, r, u) by all_intro
+        5. x in Z by intro
+        6. all r in Code: all u in Code: C0(u) => !C1(l, x, r, u) by all_intro
+          7. r in Code by intro
+          8. all u in Code: C0(u) => !C1(l, x, r, u) by all_intro
+            9. u in Code by intro
+            10. C0(u) => !C1(l, x, r, u) by imply_intro
+              11. C0(u) by suppose
+              12. all x in Z: all r in Code: all u in Code: !(C0(u) && C1(l, x, r, u)) by all_elim(1, 3) [l]
+              13. all r in Code: all u in Code: !(C0(u) && C1(l, x, r, u)) by all_elim(12, 5) [x]
+              14. all u in Code: !(C0(u) && C1(l, x, r, u)) by all_elim(13, 7) [r]
+              15. !(C0(u) && C1(l, x, r, u)) by all_elim(14, 9) [u]
+              16. !C1(l, x, r, u) by not_intro
+                17. C1(l, x, r, u) by suppose
+                18. C0(u) && C1(l, x, r, u) by and_intro(11, 17)
+                19. false by not_elim(15, 18)
+                end
+              end
+            end
+          end
+        end
+      end
+
+lemma Data_rank_c(Code, C1/4, Rank/2, l, x : Int, r, u, m1 : Int, m2 : Int):
+  given 1: l in Code
+  given 2: r in Code
+  given 3: C1(l, x, r, u)
+  given 4: Rank(l, m1)
+  given 5: Rank(r, m2)
+  given 6: all a in Code: all y in Z: all b in Code: all p in Z: all q in Z:
+             C1(a, y, b, u) => Rank(a, p) => Rank(b, q) => Rank(u, (1 + p) + q)
+  prove: Rank(u, (1 + m1) + m2)
+  proof:
+    7. all y in Z: all b in Code: all p in Z: all q in Z: C1(l, y, b, u) => Rank(l, p) => Rank(b, q) => Rank(u, (1 + p) + q) by all_elim(6, 1) [l]
+    8. x in Z by z_in
+    9. all b in Code: all p in Z: all q in Z: C1(l, x, b, u) => Rank(l, p) => Rank(b, q) => Rank(u, (1 + p) + q) by all_elim(7, 8) [x]
+    10. all p in Z: all q in Z: C1(l, x, r, u) => Rank(l, p) => Rank(r, q) => Rank(u, (1 + p) + q) by all_elim(9, 2) [r]
+    11. m1 in Z by z_in
+    12. all q in Z: C1(l, x, r, u) => Rank(l, m1) => Rank(r, q) => Rank(u, (1 + m1) + q) by all_elim(10, 11) [m1]
+    13. m2 in Z by z_in
+    14. C1(l, x, r, u) => Rank(l, m1) => Rank(r, m2) => Rank(u, (1 + m1) + m2) by all_elim(12, 13) [m2]
+    15. Rank(l, m1) => Rank(r, m2) => Rank(u, (1 + m1) + m2) by modus_ponens(3, 14)
+    16. Rank(r, m2) => Rank(u, (1 + m1) + m2) by modus_ponens(4, 15)
+    17. Rank(u, (1 + m1) + m2) by modus_ponens(5, 16)
+
+lemma Data_induction(Code, C0/1, C1/4, P/1, Rank/2):
+  given 1: all u in Code: C0(u) => P(u)
+  given 2: all l in Code: all x in Z: all r in Code: all u in Code: C1(l, x, r, u) => P(l) => P(r) => P(u)
+  given 3: all u in Code: C0(u) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, u))
+  given 4: all u in Code: some m in Z: Rank(u, m)
+  given 5: all u in Code: all m in Z: Rank(u, m) => 0 < m
+  given 6: all a in Code: all y in Z: all b in Code: all w in Code: all n in Z: all p in Z: all q in Z:
+             C1(a, y, b, w) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n
+  prove: all t in Code: P(t)
+  proof:
+    7. all t in Code: all m in Z: Rank(t, m) => m < 0 + 1 => P(t) by all_intro
+      8. t in Code by intro
+      9. all m in Z: Rank(t, m) => m < 0 + 1 => P(t) by all_intro
+        10. m in Z by intro
+        11. Rank(t, m) => m < 0 + 1 => P(t) by imply_intro
+          12. Rank(t, m) by suppose
+          13. m < 0 + 1 => P(t) by imply_intro
+            14. m < 0 + 1 by suppose
+            15. all m2 in Z: Rank(t, m2) => 0 < m2 by all_elim(5, 8) [t]
+            16. Rank(t, m) => 0 < m by all_elim(15, 10) [m]
+            17. 0 < m by modus_ponens(12, 16)
+            18. m < 0 || m = 0 by Lt_succ_inv(14, a = m, b = 0)
+            19. false by or_elim(18)
+              20. m < 0 by suppose(18)
+              21. false by arith(17, 20)
+              end
+              22. m = 0 by suppose(18)
+              23. 0 < 0 by eq_subst(22, 17)
+              24. false by arith(23)
+              end
+            25. P(t) by ex_falso(19)
+            end
+          end
+        end
+      end
+    26. all n in Nonneg: (all t in Code: all m in Z: Rank(t, m) => m < n + 1 => P(t)) => all t in Code: all m in Z: Rank(t, m) => m < (n + 1) + 1 => P(t) by all_intro
+      27. n in Nonneg by intro
+      28. (all t in Code: all m in Z: Rank(t, m) => m < n + 1 => P(t)) => all t in Code: all m in Z: Rank(t, m) => m < (n + 1) + 1 => P(t) by imply_intro
+        29. all t in Code: all m in Z: Rank(t, m) => m < n + 1 => P(t) by suppose
+        30. all t in Code: all m in Z: Rank(t, m) => m < (n + 1) + 1 => P(t) by all_intro
+          31. t in Code by intro
+          32. all m in Z: Rank(t, m) => m < (n + 1) + 1 => P(t) by all_intro
+            33. m in Z by intro
+            34. Rank(t, m) => m < (n + 1) + 1 => P(t) by imply_intro
+              35. Rank(t, m) by suppose
+              36. m < (n + 1) + 1 => P(t) by imply_intro
+                37. m < (n + 1) + 1 by suppose
+                38. C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t)) by all_elim(3, 31) [t]
+                39. P(t) by or_elim(38)
+                  40. C0(t) by suppose(38)
+                  41. C0(t) => P(t) by all_elim(1, 31) [t]
+                  42. P(t) by modus_ponens(40, 41)
+                  end
+                  43. some l in Code: some x in Z: some r in Code: C1(l, x, r, t) by suppose(38)
+                  44. P(t) by some_elim(43)
+                    45. l in Code && (some x in Z: some r in Code: C1(l, x, r, t)) by witness(43)
+                    46. l in Code by and_elim_l(45)
+                    47. some x in Z: some r in Code: C1(l, x, r, t) by and_elim_r(45)
+                    48. P(t) by some_elim(47)
+                      49. x in Z && (some r in Code: C1(l, x, r, t)) by witness(47)
+                      50. x in Z by and_elim_l(49)
+                      51. some r in Code: C1(l, x, r, t) by and_elim_r(49)
+                      52. P(t) by some_elim(51)
+                        53. r in Code && C1(l, x, r, t) by witness(51)
+                        54. r in Code by and_elim_l(53)
+                        55. C1(l, x, r, t) by and_elim_r(53)
+                        56. some m1 in Z: Rank(l, m1) by all_elim(4, 46) [l]
+                        57. P(t) by some_elim(56)
+                          58. m1 in Z && Rank(l, m1) by witness(56)
+                          59. m1 in Z by and_elim_l(58)
+                          60. Rank(l, m1) by and_elim_r(58)
+                          61. some m2 in Z: Rank(r, m2) by all_elim(4, 54) [r]
+                          62. P(t) by some_elim(61)
+                            63. m2 in Z && Rank(r, m2) by witness(61)
+                            64. m2 in Z by and_elim_l(63)
+                            65. Rank(r, m2) by and_elim_r(63)
+                            66. all y in Z: all b in Code: all w in Code: all n2 in Z: all p in Z: all q in Z: C1(l, y, b, w) => Rank(l, p) => Rank(b, q) => Rank(w, n2) => p < n2 && q < n2 by all_elim(6, 46) [l]
+                            67. all b in Code: all w in Code: all n2 in Z: all p in Z: all q in Z: C1(l, x, b, w) => Rank(l, p) => Rank(b, q) => Rank(w, n2) => p < n2 && q < n2 by all_elim(66, 50) [x]
+                            68. all w in Code: all n2 in Z: all p in Z: all q in Z: C1(l, x, r, w) => Rank(l, p) => Rank(r, q) => Rank(w, n2) => p < n2 && q < n2 by all_elim(67, 54) [r]
+                            69. all n2 in Z: all p in Z: all q in Z: C1(l, x, r, t) => Rank(l, p) => Rank(r, q) => Rank(t, n2) => p < n2 && q < n2 by all_elim(68, 31) [t]
+                            70. all p in Z: all q in Z: C1(l, x, r, t) => Rank(l, p) => Rank(r, q) => Rank(t, m) => p < m && q < m by all_elim(69, 33) [m]
+                            71. all q in Z: C1(l, x, r, t) => Rank(l, m1) => Rank(r, q) => Rank(t, m) => m1 < m && q < m by all_elim(70, 59) [m1]
+                            72. C1(l, x, r, t) => Rank(l, m1) => Rank(r, m2) => Rank(t, m) => m1 < m && m2 < m by all_elim(71, 64) [m2]
+                            73. Rank(l, m1) => Rank(r, m2) => Rank(t, m) => m1 < m && m2 < m by modus_ponens(55, 72)
+                            74. Rank(r, m2) => Rank(t, m) => m1 < m && m2 < m by modus_ponens(60, 73)
+                            75. Rank(t, m) => m1 < m && m2 < m by modus_ponens(65, 74)
+                            76. m1 < m && m2 < m by modus_ponens(35, 75)
+                            77. m1 < m by and_elim_l(76)
+                            78. m2 < m by and_elim_r(76)
+                            79. m < n + 1 || n + 1 < m || m = n + 1 by Lt_trichotomy(a = m, b = n + 1)
+                            80. P(t) by or_elim(79)
+                              81. m < n + 1 || n + 1 < m by suppose(79)
+                              82. P(t) by or_elim(81)
+                                83. m < n + 1 by suppose(81)
+                                84. all m3 in Z: Rank(t, m3) => m3 < n + 1 => P(t) by all_elim(29, 31) [t]
+                                85. Rank(t, m) => m < n + 1 => P(t) by all_elim(84, 33) [m]
+                                86. m < n + 1 => P(t) by modus_ponens(35, 85)
+                                87. P(t) by modus_ponens(83, 86)
+                                end
+                                88. n + 1 < m by suppose(81)
+                                89. false by No_gap(88, 37, a = n + 1, b = m)
+                                90. P(t) by ex_falso(89)
+                                end
+                              end
+                              91. m = n + 1 by suppose(79)
+                              92. m1 < n + 1 by eq_subst(91, 77)
+                              93. all m3 in Z: Rank(l, m3) => m3 < n + 1 => P(l) by all_elim(29, 46) [l]
+                              94. Rank(l, m1) => m1 < n + 1 => P(l) by all_elim(93, 59) [m1]
+                              95. m1 < n + 1 => P(l) by modus_ponens(60, 94)
+                              96. P(l) by modus_ponens(92, 95)
+                              97. m2 < n + 1 by eq_subst(91, 78)
+                              98. all m3 in Z: Rank(r, m3) => m3 < n + 1 => P(r) by all_elim(29, 54) [r]
+                              99. Rank(r, m2) => m2 < n + 1 => P(r) by all_elim(98, 64) [m2]
+                              100. m2 < n + 1 => P(r) by modus_ponens(65, 99)
+                              101. P(r) by modus_ponens(97, 100)
+                              102. all y in Z: all b in Code: all w in Code: C1(l, y, b, w) => P(l) => P(b) => P(w) by all_elim(2, 46) [l]
+                              103. all b in Code: all w in Code: C1(l, x, b, w) => P(l) => P(b) => P(w) by all_elim(102, 50) [x]
+                              104. all w in Code: C1(l, x, r, w) => P(l) => P(r) => P(w) by all_elim(103, 54) [r]
+                              105. C1(l, x, r, t) => P(l) => P(r) => P(t) by all_elim(104, 31) [t]
+                              106. P(l) => P(r) => P(t) by modus_ponens(55, 105)
+                              107. P(r) => P(t) by modus_ponens(96, 106)
+                              108. P(t) by modus_ponens(101, 107)
+                              end
+                            end
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    109. all n in Nonneg: all t in Code: all m in Z: Rank(t, m) => m < n + 1 => P(t) by Induction(7, 26, P = all t in Code: all m in Z: Rank(t, m) => m < z + 1 => P(t))
+    110. all t in Code: P(t) by all_intro
+      111. t in Code by intro
+      112. some m in Z: Rank(t, m) by all_elim(4, 111) [t]
+      113. P(t) by some_elim(112)
+        114. m in Z && Rank(t, m) by witness(112)
+        115. m in Z by and_elim_l(114)
+        116. Rank(t, m) by and_elim_r(114)
+        117. all m3 in Z: Rank(t, m3) => 0 < m3 by all_elim(5, 111) [t]
+        118. Rank(t, m) => 0 < m by all_elim(117, 115) [m]
+        119. 0 < m by modus_ponens(116, 118)
+        120. 0 < m || 0 = m by or_intro_l(119)
+        121. m in Nonneg by comprehend_in(115, 120)
+        122. all t in Code: all m3 in Z: Rank(t, m3) => m3 < m + 1 => P(t) by all_elim(109, 121) [m]
+        123. all m3 in Z: Rank(t, m3) => m3 < m + 1 => P(t) by all_elim(122, 111) [t]
+        124. Rank(t, m) => m < m + 1 => P(t) by all_elim(123, 115) [m]
+        125. m < m + 1 => P(t) by modus_ponens(116, 124)
+        126. m < m + 1 by arith
+        127. P(t) by modus_ponens(126, 125)
+        end
+      end
