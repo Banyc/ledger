@@ -356,6 +356,25 @@ fn a_citation_applies_its_parameters_and_the_cited_premises() {
     assert!(text.contains("exact Base (b := b) (c := c) h2"), "{text}");
 }
 
+/// A predicate parameter of any arity writes one lambda over the holes the citation names, in the
+/// order the parameter applies them, so a graph `t = Tree_node(l, x, r)` fills the four arguments of
+/// a `P/4` at one site. The fixture is `tests/machinery/holes.ledger`, which `check` reads too.
+#[test]
+fn a_citation_writes_a_lambda_over_every_hole_in_order() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/machinery/holes.ledger");
+    let scratch = Scratch::new("holes");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the holes emit");
+    let text = read(&out.join("holes.lean"));
+    for lambda in [
+        "(P := fun p q => p = {u ∈ (Set.univ : Set ℤ) | u = q})",
+        "(P := fun l x r => l = {u ∈ (Set.univ : Set ℤ) | ((u = x) ∨ (u ∈ l)) ∨ (u ∈ r)})",
+        "(P := fun t l x r => t = {u ∈ (Set.univ : Set ℤ) | ((u = x) ∨ (u ∈ l)) ∨ (u ∈ r)})",
+    ] {
+        assert!(text.contains(lambda), "{lambda} is missing: {text}");
+    }
+}
+
 /// An argument the cited declaration does not name takes nothing out of the application, so the
 /// writer refuses it rather than writing a theorem application the citation does not ask for.
 #[test]
@@ -427,7 +446,7 @@ fn a_citation_the_writer_cannot_apply_is_refused() {
             "two-arguments",
             BINARY,
             "Base(R = (0 = 0))",
-            "only a zero- or one-argument predicate can be instantiated, not 2",
+            "the argument for R names 0 holes, and the parameter takes 2",
         ),
     ] {
         let file = scratch.write(

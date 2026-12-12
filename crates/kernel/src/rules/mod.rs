@@ -116,23 +116,44 @@ impl Facts<'_> {
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.
     pub fn predicate(&self, name: &str) -> Result<&Formula, String> {
-        let [argument] = self.arguments else {
+        let mut found = None;
+        for argument in self.arguments {
+            if argument.param == name {
+                if found.is_some() {
+                    return Err(format!(
+                        "{}'s parameter {name} is cited twice, and one parameter is one argument",
+                        self.rule
+                    ));
+                }
+                found = Some(argument);
+            } else if argument.hole().is_none() {
+                return Err(format!(
+                    "{} has no parameter {}, and this line supplies {}",
+                    self.rule, name, argument.param
+                ));
+            }
+        }
+        let Some(argument) = found else {
             return Err(format!(
                 "{} takes one argument, and this line supplies {}",
                 self.rule,
                 self.arguments.len()
             ));
         };
-        if argument.param != name {
-            return Err(format!(
-                "{} has no parameter {}, and this line supplies {}",
-                self.rule, name, argument.param
-            ));
-        }
         let Value::Formula(formula) = &argument.value else {
             return Err(format!("{} takes a statement for {name}", self.rule));
         };
         Ok(formula)
+    }
+
+    /// The holes the line writes after its schema argument, in the order it writes them: a rule's
+    /// parameter fills them at the one arity it declares.
+    pub fn holes(&self, name: &str) -> Vec<Name> {
+        self.arguments
+            .iter()
+            .filter(|argument| argument.param != name)
+            .filter_map(|argument| argument.hole().cloned())
+            .collect()
     }
 }
 

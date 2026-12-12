@@ -1,0 +1,14 @@
+# A hole is a free variable of the argument's own statement, so a name the statement does not carry
+# is no hole: `w` here is no variable of `u = v`.
+
+lemma Pair(R/2):
+  given 1: R(0, 1)
+  prove: R(0, 1)
+  proof:
+    2. R(0, 1) by hypothesis(1)
+
+lemma Uses:
+  given 1: 0 = 1
+  prove: 0 = 1
+  proof:
+    2. 0 = 1 by Pair(1, R = u = v, u = u, w = w)

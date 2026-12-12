@@ -16,7 +16,8 @@ use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Nils, Scope, Sort, Sorts};
 use crate::subst::{
-    Fresh, Instantiation, canonical_formula, free_vars, free_vars_term, instantiate, predicate_hole,
+    Fresh, Instantiation, canonical_formula, free_vars, free_vars_term, instantiate,
+    predicate_holes,
 };
 
 pub use crate::schedule::Kind;
@@ -717,7 +718,8 @@ impl Checker {
         decided.map_err(refused)
     }
     /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and nothing
-    /// else.
+    /// else. A hole is a name no scope binds, since it is the variable the rule's own binders fill,
+    /// so it stands as written rather than elaborated.
     fn plain_rule(
         &mut self,
         rule: Rule,
@@ -738,6 +740,9 @@ impl Checker {
         let arguments: Vec<Argument> = arguments
             .iter()
             .map(|argument| {
+                if argument.hole().is_some() {
+                    return Ok(argument.clone());
+                }
                 let value = match &argument.value {
                     Value::Term(term) => Value::Term(self.elaborate_term(term, &frame.scope)?),
                     Value::Formula(formula) => Value::Formula(self.env.normalize(formula)?),
@@ -1272,19 +1277,9 @@ impl Checker {
         let mut values = Vec::with_capacity(arguments.len());
         // A parameter cited narrower than it declares, for `premises_at` once the premises elaborate.
         let mut narrowed: Vec<Narrowed> = Vec::new();
-        for argument in arguments {
-            let Some(param) = params.iter().find(|param| param.name() == argument.param) else {
-                return Err(refused(format!(
-                    "{lemma} has no parameter {}",
-                    argument.param
-                )));
-            };
-            if values.iter().any(|(supplied, _)| *supplied == param.name()) {
-                return Err(refused(format!(
-                    "{lemma}'s parameter {} is cited twice, and one parameter is one argument",
-                    param.name()
-                )));
-            }
+        for supplied in ast::supplied(lemma, &params, arguments).map_err(refused)? {
+            let argument = supplied.argument;
+            let param = supplied.param;
             let value = match param {
                 ast::Param::Value { .. } => match self.env.value_as_term(&argument.value) {
                     Some(term) => ast::Value::Term(term),
@@ -1322,16 +1317,16 @@ impl Checker {
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
                     let defined = |nom: &str| self.env.defines(nom);
-                    let hole = predicate_hole(name, *arity, &body, &frame.scope.names(), &defined)
-                        .map_err(refused)?;
-                    values.push((
-                        name.as_str(),
-                        Instantiation::Predicate {
-                            arity: *arity,
-                            hole,
-                            body,
-                        },
-                    ));
+                    let holes = predicate_holes(
+                        name,
+                        *arity,
+                        &body,
+                        &frame.scope.names(),
+                        &defined,
+                        &supplied.holes,
+                    )
+                    .map_err(refused)?;
+                    values.push((name.as_str(), Instantiation::Predicate { holes, body }));
                 }
                 _ => return Err(refused(format!("{} has the wrong kind", argument.param))),
             }
@@ -3223,6 +3218,35 @@ mod sequence_rules {
             at(&length_of_append(), &Term::Nil),
             cons_step(),
         );
+        let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
+        for report in &results {
+            assert!(report.result.is_ok(), "{:?}", report.result);
+        }
+    }
+
+    /// The line may name the hole as a citation does, `z = z`, and the law it reaches is the same
+    /// one: the hole is the free variable the conclusion's binder fills, written rather than found.
+    #[test]
+    fn seq_induction_takes_its_hole_named() {
+        let mut lemma = proved(
+            "Length_of_append_nil",
+            all_sequences(),
+            at(&length_of_append(), &Term::Nil),
+            cons_step(),
+        );
+        let Decl::Lemma(held) = &mut lemma else {
+            panic!("a lemma");
+        };
+        let LemmaBody::Proof(proof) = &mut held.body else {
+            panic!("a proof");
+        };
+        let Justification::Rule { arguments, .. } = &mut proof.steps[0].justification else {
+            panic!("a rule");
+        };
+        arguments.push(Argument {
+            param: "z".to_owned(),
+            value: Value::Term(var("z")),
+        });
         let results = check_file(&[lemma], Path::new("std/seq/induction.ledger"));
         for report in &results {
             assert!(report.result.is_ok(), "{:?}", report.result);

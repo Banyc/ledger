@@ -1,0 +1,14 @@
+# A citation names one variable per hole, so a name written twice leaves the parameter's other
+# argument unread: `R/2` takes two distinct variables.
+
+lemma Pair(R/2):
+  given 1: R(0, 1)
+  prove: R(0, 1)
+  proof:
+    2. R(0, 1) by hypothesis(1)
+
+lemma Uses:
+  given 1: 0 = 1
+  prove: 0 = 1
+  proof:
+    2. 0 = 1 by Pair(1, R = u = v, u = u, u = u)

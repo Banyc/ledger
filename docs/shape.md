@@ -910,6 +910,19 @@ whole, with the target's binders renamed if they would capture one of its names 
 the propositional rules statable: `Modus_tollens(P/0, Q/0)` is the form
 `P => Q, !Q ⊢ !P`, cited as `Modus_tollens(P = E(0), Q = S(0))`.
 
+A parameter of arity above one names its holes: the citation writes them after the statement, each as
+the name against itself and in the order the parameter applies its arguments, so
+`Graph(P = t = Tree_node(l, x, r), t = t, l = l, x = x, r = r)` reads `P` at `(t, l, x, r)`. The
+form is the `name = value` shape every citation argument already writes, so the parser and the printer
+read it as it stands, and the name is the whole of what the argument says: a value that is not that
+name is refused, so nothing written is ignored. The order is written rather than read off the
+statement because the parameter's arguments are positions and a free variable's first occurrence is a
+spelling: a citation that reordered the holes would state the right set and be refused only by the
+comparison, which names no order. A free variable that is no hole and that the scope does not bind is
+refused, as arity one refuses the second candidate; a hole the statement does not carry and a hole
+written twice are refused with their own messages. Arity zero and one are unchanged, and one hole may
+still be left unnamed when the scope leaves exactly one candidate.
+
 Order is free: a use site may come before the declaration it uses, so a file reads from the claim a
 reader wants first and the machinery sits below it. The one name that is not free is a generated one:
 a datatype's block is written where the declaration stands, so a line above the declaration that
@@ -1240,7 +1253,10 @@ Each of these is a refusal with a message, not a silent pass:
 | --- | --- |
 | a `def` that mentions itself | `R mentions itself` |
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
-| arity above one for a predicate argument | `only a zero- or one-argument predicate can be instantiated` |
+| a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |
+| a hole written twice in one argument | `the argument for P names `x` twice, and one hole is one variable` |
+| a hole the argument does not leave free | `the argument for P names `x` as a hole, and it is not free in the statement` |
+| a free variable of the argument that is no hole and that the scope does not bind | `the argument for P has free variables the scope does not bind and the holes do not name: `x`` |
 | a step numbered out of order | `step n comes where step m belongs` |
 | a `mod` whose file is missing | `finds neither` |
 | a file no `mod` reaches | `no `mod` reaches this file` |

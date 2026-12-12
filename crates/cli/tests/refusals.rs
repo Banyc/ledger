@@ -106,7 +106,20 @@ fn each_refusal_names_its_reason() {
         ("def_argument_statement", "A has the wrong kind"),
         (
             "two_argument_predicate",
-            "only a zero- or one-argument predicate can be instantiated, not 2",
+            "the argument for R names 0 holes, and the parameter takes 2",
+        ),
+        (
+            "predicate_hole_twice",
+            "the argument for R names `u` twice, and one hole is one variable",
+        ),
+        (
+            "predicate_hole_not_free",
+            "the argument for R names `w` as a hole, and it is not free in the statement",
+        ),
+        (
+            "predicate_hole_left_free",
+            "the argument for R has free variables the scope does not bind and the holes do not \
+             name: `s`",
         ),
         (
             "repeated_argument",
@@ -269,6 +282,10 @@ fn each_refusal_names_its_reason() {
         (
             "induction_fixed_name_is_the_applied",
             "the argument for P fixes `n`, and `n` names it",
+        ),
+        (
+            "induction_two_arguments",
+            "seq_induction's parameter P is cited twice, and one parameter is one argument",
         ),
         (
             "stray_argument",

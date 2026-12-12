@@ -1,0 +1,9 @@
+# A rule's schema parameter is one argument, written the way a citation writes one: two `P = ...`
+# supply the predicate twice and name no order.
+
+lemma Two_arguments:
+  given 1: 0 = 0
+  given 2: all a in Z: all xs in Seq Int: (0 = 0) => (0 = 0)
+  prove: all xs in Seq Int: 0 = 0
+  proof:
+    3. all xs in Seq Int: 0 = 0 by seq_induction(1, 2, P = u = u, P = v = v)

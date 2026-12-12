@@ -1,7 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
-use crate::formula::Formula;
+use crate::formula::{Atom, Formula};
 use crate::term::Term;
 
 /// A top-level item.
@@ -380,6 +380,70 @@ pub enum Justification {
 pub struct Argument {
     pub param: Name,
     pub value: Value,
+}
+
+impl Argument {
+    /// The hole this argument writes: a hole is its name written against itself, `l = l`, so a
+    /// citation states the order the parameter applies its holes. No other argument is a hole.
+    pub fn hole(&self) -> Option<&Name> {
+        let named = match &self.value {
+            Value::Term(Term::Var(name)) => name,
+            Value::Formula(Formula::Atom(Atom::Call(name, args))) if args.is_empty() => name,
+            _ => return None,
+        };
+        (named == &self.param).then_some(&self.param)
+    }
+}
+
+/// One argument a citation supplies to a declared parameter, and the holes written after it when it
+/// fills a predicate parameter, in the order the parameter applies them: a hole follows the argument
+/// it belongs to, before the next parameter's argument.
+#[derive(Clone, Debug)]
+pub struct Supplied<'a> {
+    pub param: &'a Param,
+    pub argument: &'a Argument,
+    pub holes: Vec<Name>,
+}
+
+/// A citation's arguments read against the parameters it declares: the parameter arguments in the
+/// order written, each predicate one with its holes. A name that fills no parameter and writes no
+/// hole, a repeat, and a hole after no predicate argument are refused.
+pub fn supplied<'a>(
+    lemma: &str,
+    params: &'a [Param],
+    arguments: &'a [Argument],
+) -> Result<Vec<Supplied<'a>>, String> {
+    let mut supplied: Vec<Supplied<'a>> = Vec::new();
+    for argument in arguments {
+        let Some(param) = params.iter().find(|param| param.name() == argument.param) else {
+            let Some(hole) = argument.hole() else {
+                return Err(format!("{lemma} has no parameter {}", argument.param));
+            };
+            let Some(holds) = supplied
+                .last_mut()
+                .filter(|held| matches!(held.param, Param::Predicate { .. }))
+            else {
+                return Err(format!("{lemma} has no parameter {}", argument.param));
+            };
+            holds.holes.push(hole.clone());
+            continue;
+        };
+        if supplied
+            .iter()
+            .any(|held| held.argument.param == argument.param)
+        {
+            return Err(format!(
+                "{lemma}'s parameter {} is cited twice, and one parameter is one argument",
+                argument.param
+            ));
+        }
+        supplied.push(Supplied {
+            param,
+            argument,
+            holes: Vec::new(),
+        });
+    }
+    Ok(supplied)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

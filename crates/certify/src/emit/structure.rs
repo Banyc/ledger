@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ast::{
-    Argument, Atom, Formula, Justification, Lemma, LemmaBody, Param, Proof, Ref, Rule, Step, Term,
-    Value,
+    Argument, Atom, Formula, Justification, Lemma, LemmaBody, Name, Param, Proof, Ref, Rule, Step,
+    Term, Value,
 };
 use kernel::block::{self, Expectation};
 use kernel::env::{Env, Recorded, bind_params, comparison};
 use kernel::sort::{Scope, Sort, Sorts};
-use kernel::subst::{Fresh, free_vars, predicate_hole, replace_term};
+use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
     Citation, SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
@@ -626,19 +626,8 @@ impl Walk<'_> {
             .ok_or_else(|| format!("{lemma} is not a lemma"))?
             .params
             .clone();
-        // Each argument must name a distinct parameter: one it does not name takes nothing out.
-        let mut supplied = BTreeSet::new();
-        for argument in arguments {
-            if !params.iter().any(|param| param.name() == argument.param) {
-                return Err(format!("{lemma} has no parameter {}", argument.param));
-            }
-            if !supplied.insert(argument.param.clone()) {
-                return Err(format!(
-                    "{lemma}'s parameter {} is cited twice, and one parameter is one argument",
-                    argument.param
-                ));
-            }
-        }
+        // A hole follows the predicate argument it belongs to; an argument naming neither is refused.
+        let supplied = ast::supplied(lemma, &params, arguments)?;
         let mut minted = BTreeMap::new();
         let mut instantiated: Vec<(String, Elaborated)> = Vec::new();
         for param in &params {
@@ -651,9 +640,10 @@ impl Walk<'_> {
         }
         let mut parts = Vec::new();
         for (name, elaborated) in &instantiated {
-            let Some(argument) = arguments.iter().find(|argument| argument.param == *name) else {
+            let Some(held) = supplied.iter().find(|held| held.param.name() == name) else {
                 continue;
             };
+            let argument = held.argument;
             if let Elaborated::Value(wanted) = elaborated {
                 let value = self
                     .env
@@ -662,8 +652,10 @@ impl Walk<'_> {
             }
         }
         for (name, elaborated) in &instantiated {
-            let text = match arguments.iter().find(|argument| argument.param == *name) {
-                Some(argument) => self.argument(number, name, elaborated, &argument.value)?,
+            let text = match supplied.iter().find(|held| held.param.name() == *name) {
+                Some(held) => {
+                    self.argument(number, name, elaborated, &held.argument.value, &held.holes)?
+                }
                 None => self.absent(number, name, elaborated)?,
             };
             parts.push(format!("{name} := {text}"));
@@ -759,6 +751,7 @@ impl Walk<'_> {
         name: &str,
         elaborated: &Elaborated,
         value: &Value,
+        holes: &[Name],
     ) -> Result<String, String> {
         match elaborated {
             Elaborated::Value(wanted) => {
@@ -770,13 +763,13 @@ impl Walk<'_> {
                         "a predicate parameter takes a statement, not `{value:?}`"
                     ));
                 };
-                self.predicate_text(number, name, arguments, body)
+                self.predicate_text(number, name, arguments, body, holes)
             }
         }
     }
 
-    /// A predicate argument as the lambda over its hole, at the sorts the declaration fixed for its
-    /// arguments. The hole is the kernel's answer for the body as written; a `None` argument is one
+    /// A predicate argument as the lambda over its holes, at the sorts the declaration fixed for its
+    /// arguments. The holes are the kernel's answer for the body as written; a `None` argument is one
     /// the declaration never applied, so its sort is fresh.
     fn predicate_text(
         &mut self,
@@ -784,37 +777,45 @@ impl Walk<'_> {
         name: &str,
         arguments: &[Option<Sort>],
         body: &Formula,
+        named: &[Name],
     ) -> Result<String, String> {
         let mut scope = self
             .scopes
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let hole = match predicate_hole(name, arguments.len(), body, &scope.names(), &|nom| {
-            self.env.defines(nom)
-        })? {
-            Some(hole) => {
-                let element = match arguments.first().and_then(Option::as_ref) {
+        let holes = predicate_holes(
+            name,
+            arguments.len(),
+            body,
+            &scope.names(),
+            &|nom| self.env.defines(nom),
+            named,
+        )?;
+        let mut bound = Vec::new();
+        if let Some(holes) = holes {
+            for (position, hole) in holes.holes.iter().enumerate() {
+                let element = match arguments.get(position).and_then(Option::as_ref) {
                     Some(sort) => match self.sorts.find(sort) {
                         Sort::Var(_) => self.sorts.fresh(),
                         found => found,
                     },
                     None => self.sorts.fresh(),
                 };
-                scope.bind(hole.hole.clone(), element);
-                Some(hole.hole)
+                scope.bind(hole.clone(), element);
+                bound.push(hole.clone());
             }
-            None => None,
-        };
+        }
         let body = &self.env.normalize(body)?;
         let mut recorded = Recorded::default();
         translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
         let text = ctx.formula(body)?;
-        Ok(match hole {
-            Some(hole) => format!("fun {hole} => {text}"),
-            None => text,
+        Ok(if bound.is_empty() {
+            text
+        } else {
+            format!("fun {} => {text}", bound.join(" "))
         })
     }
 
@@ -965,8 +966,19 @@ impl Walk<'_> {
             }
             Rule::SeqInduction => {
                 let argument = arguments
-                    .first()
+                    .iter()
+                    .find(|argument| argument.param == "P")
                     .ok_or_else(|| "seq_induction needs its `P = ...` argument".to_owned())?;
+                let mut named = Vec::new();
+                for extra in arguments.iter().filter(|extra| extra.param != "P") {
+                    let Some(hole) = extra.hole() else {
+                        return Err(format!(
+                            "seq_induction takes one argument, and this line supplies {}",
+                            arguments.len()
+                        ));
+                    };
+                    named.push(hole.clone());
+                }
                 let Value::Formula(body) = &argument.value else {
                     return Err(format!(
                         "seq_induction's {} is a term, and a predicate argument is a statement",
@@ -981,7 +993,7 @@ impl Walk<'_> {
                 }
                 let sequence = Sort::Seq(Box::new(self.induction_element(number)?));
                 let motive =
-                    self.predicate_text(number, &argument.param, &[Some(sequence)], body)?;
+                    self.predicate_text(number, &argument.param, &[Some(sequence)], body, &named)?;
                 let nil = self.name(refs, 0)?;
                 let step = self.name(refs, 1)?;
                 let premise = self.fact(refs, 1)?.clone();

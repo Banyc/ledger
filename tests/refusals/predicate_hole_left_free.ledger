@@ -1,0 +1,14 @@
+# Every free variable of the argument is a hole or a name the scope binds: `s` is neither, and a
+# parameter that read it as fixed would read it as the same term at every site.
+
+lemma Pair(R/2):
+  given 1: R(0, 1)
+  prove: R(0, 1)
+  proof:
+    2. R(0, 1) by hypothesis(1)
+
+lemma Uses:
+  given 1: 0 = 1
+  prove: 0 = 1
+  proof:
+    2. 0 = 1 by Pair(1, R = u = v && s = s, u = u, v = v)

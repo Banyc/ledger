@@ -464,11 +464,7 @@ pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) ->
 /// What one parameter is replaced by: a term for a value parameter, a body for a predicate one.
 pub enum Instantiation {
     Value(Term),
-    Predicate {
-        arity: usize,
-        hole: Option<Hole>,
-        body: Formula,
-    },
+    Predicate { holes: Option<Holes>, body: Formula },
 }
 
 impl Instantiation {
@@ -481,29 +477,62 @@ impl Instantiation {
     }
 }
 
-/// An arity-one argument's hole, and the names it leaves to the scope that encloses every one of its
-/// occurrences. Every site of the argument reads the hole as the term applied there and every fixed
-/// name as itself, so the fixed names are the same term in the base case, the step and the goal.
+/// An argument's holes, in the order the parameter applies them, and the names it leaves to the
+/// scope that encloses every occurrence. Every site reads hole `i` as its own argument `i` and every
+/// fixed name as itself.
 #[derive(Clone)]
-pub struct Hole {
-    pub hole: Name,
+pub struct Holes {
+    pub holes: Vec<Name>,
     pub fixed: BTreeSet<Name>,
 }
 
-/// The argument's statement at one site of a schema: its hole read as `to`, its fixed names as they
-/// stand, so a fixed name is the same term in the base case, the step and the goal. The term may
-/// name none of them: one statement cannot distinguish two variables of one name.
-pub fn at_site(written: &str, body: &Formula, hole: &Hole, to: &Term) -> Result<Formula, String> {
-    let named = term_names(to);
-    let taken: Vec<&Name> = hole.fixed.intersection(&named).collect();
-    if !taken.is_empty() {
-        let taken: Vec<&str> = taken.iter().map(|name| name.as_str()).collect();
+/// The argument's statement at one site: its holes read as the site's arguments, in order. A site
+/// term may not name a fixed name, and several holes take fresh names first, so no hole's filling
+/// rewrites the term another was filled with.
+pub fn at_site(
+    written: &str,
+    body: &Formula,
+    holes: &Holes,
+    to: &[Term],
+) -> Result<Formula, String> {
+    if to.len() != holes.holes.len() {
         return Err(format!(
-            "the argument for {written} fixes `{}`, and `{to}` names it",
-            taken.join("`, `")
+            "the argument for {written} names {} holes, and this application supplies {} arguments",
+            holes.holes.len(),
+            to.len()
         ));
     }
-    Ok(substitute(body, &hole.hole, to, &mut Fresh::default()))
+    let mut named = BTreeSet::new();
+    for term in to {
+        named.extend(term_names(term));
+    }
+    let taken: Vec<&Name> = holes.fixed.intersection(&named).collect();
+    if !taken.is_empty() {
+        let taken: Vec<&str> = taken.iter().map(|name| name.as_str()).collect();
+        let supplied: Vec<String> = to.iter().map(ToString::to_string).collect();
+        return Err(format!(
+            "the argument for {written} fixes `{}`, and `{}` names it",
+            taken.join("`, `"),
+            supplied.join(", ")
+        ));
+    }
+    if let ([hole], [term]) = (holes.holes.as_slice(), to) {
+        return Ok(substitute(body, hole, term, &mut Fresh::default()));
+    }
+    let mut fresh = Fresh::default();
+    fresh.seed(formula_names(body));
+    for term in to {
+        fresh.seed(term_names(term));
+    }
+    let held: Vec<Name> = holes.holes.iter().map(|hole| fresh.next(hole)).collect();
+    let mut out = body.clone();
+    for (hole, held) in holes.holes.iter().zip(&held) {
+        out = substitute(&out, hole, &Term::Var(held.clone()), &mut fresh);
+    }
+    for (held, term) in held.iter().zip(to) {
+        out = substitute(&out, held, term, &mut fresh);
+    }
+    Ok(out)
 }
 
 /// The variable a renamed predicate formal is applied to, so that the walker which applies a
@@ -518,19 +547,30 @@ fn rename_formal(
     to: &Name,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
-    let Instantiation::Predicate { arity, .. } = argument else {
+    let Instantiation::Predicate { holes, .. } = argument else {
         return Ok(formula.rename(formal, to));
     };
-    let applied = Formula::Atom(Atom::Call(to.clone(), vec![Term::Var(APPLIED.to_owned())]));
-    let bare = Formula::Atom(Atom::Call(to.clone(), Vec::new()));
-    let hole = Hole {
-        hole: APPLIED.to_owned(),
+    let Some(holes) = holes else {
+        let bare = Formula::Atom(Atom::Call(to.clone(), Vec::new()));
+        return substitute_predicate(formula, formal, formal, None, &bare, fresh);
+    };
+    // One hole keeps the written placeholder; several take names no argument spells, so the
+    // formal's own calls can be rebuilt with one placeholder per argument.
+    let applied: Vec<Name> = match holes.holes.as_slice() {
+        [_] => vec![APPLIED.to_owned()],
+        _ => (0..holes.holes.len())
+            .map(|_| fresh.next(APPLIED))
+            .collect(),
+    };
+    let call = Formula::Atom(Atom::Call(
+        to.clone(),
+        applied.iter().map(|name| Term::Var(name.clone())).collect(),
+    ));
+    let held = Holes {
+        holes: applied,
         fixed: BTreeSet::new(),
     };
-    match arity {
-        0 => substitute_predicate(formula, formal, formal, None, &bare, fresh),
-        _ => substitute_predicate(formula, formal, formal, Some(&hole), &applied, fresh),
-    }
+    substitute_predicate(formula, formal, formal, Some(&held), &call, fresh)
 }
 
 /// Replace every parameter of a body at once.
@@ -583,10 +623,10 @@ pub fn instantiate(
         |body, written, fresh_name, argument, fresh| match argument {
             Instantiation::Value(term) => Ok(substitute(body, fresh_name, term, fresh)),
             Instantiation::Predicate {
-                hole,
+                holes,
                 body: applied,
                 ..
-            } => substitute_predicate(body, fresh_name, written, hole.as_ref(), applied, fresh),
+            } => substitute_predicate(body, fresh_name, written, holes.as_ref(), applied, fresh),
         },
     )
 }
@@ -839,14 +879,14 @@ fn subst_atom(atom: &Atom, hole: &str, to: &Term, fresh: &mut Fresh) -> Atom {
     }
 }
 
-/// Replace every application of the predicate parameter `name` by `body`: arity one substitutes the
-/// site's argument for the body's hole, arity zero renames the target's binders that would capture
-/// one of the body's names.
+/// Replace every application of the predicate parameter `name` by `body`: an applied parameter
+/// substitutes the site's arguments for the body's holes, in order, and an unapplied one renames
+/// the target's binders that would capture one of the body's names.
 fn substitute_predicate(
     formula: &Formula,
     name: &str,
     written: &str,
-    hole: Option<&Hole>,
+    hole: Option<&Holes>,
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
@@ -856,25 +896,39 @@ fn substitute_predicate(
     }
 }
 
-/// The hole an argument at this arity fills and the names it leaves fixed: arity zero takes a closed
-/// statement, arity one its single variable — or the only one there is — and no other arity is
-/// instantiable. A defined name is a term and not a variable, so `defined` never names the hole.
-pub fn predicate_hole(
+/// The holes an argument fills, in the order the parameter applies them, and the names it leaves
+/// fixed. Arity zero takes a closed statement, arity one its one variable, and a higher arity the
+/// variables the citation names. A defined name is a term, so `defined` never names a hole.
+pub fn predicate_holes(
     written: &str,
     arity: usize,
     body: &Formula,
     bound: &BTreeSet<Name>,
     defined: &dyn Fn(&str) -> bool,
-) -> Result<Option<Hole>, String> {
+    named: &[Name],
+) -> Result<Option<Holes>, String> {
     let free = free_vars(body);
     let variables: Vec<&Name> = free.iter().filter(|name| !defined(name)).collect();
+    let count = || {
+        format!(
+            "the argument for {written} names {} holes, and the parameter takes {arity}",
+            named.len()
+        )
+    };
     match arity {
-        0 if !variables.is_empty() => Err(format!(
-            "the argument for {written} must be a statement with no free variables, not {}",
-            variables.len()
-        )),
-        0 => Ok(None),
-        1 => {
+        0 => {
+            if !named.is_empty() {
+                return Err(count());
+            }
+            if !variables.is_empty() {
+                return Err(format!(
+                    "the argument for {written} must be a statement with no free variables, not {}",
+                    variables.len()
+                ));
+            }
+            Ok(None)
+        }
+        1 if named.is_empty() => {
             let outside: Vec<&Name> = variables
                 .iter()
                 .copied()
@@ -894,7 +948,10 @@ pub fn predicate_hole(
                     let hole = (*hole).clone();
                     let mut fixed = free;
                     fixed.remove(&hole);
-                    Ok(Some(Hole { hole, fixed }))
+                    Ok(Some(Holes {
+                        holes: vec![hole],
+                        fixed,
+                    }))
                 }
                 _ => {
                     let names: Vec<&str> = candidates.iter().map(|name| name.as_str()).collect();
@@ -907,9 +964,47 @@ pub fn predicate_hole(
                 }
             }
         }
-        other => Err(format!(
-            "only a zero- or one-argument predicate can be instantiated, not {other}"
-        )),
+        _ => {
+            if named.len() != arity {
+                return Err(count());
+            }
+            for (position, hole) in named.iter().enumerate() {
+                if named[..position].contains(hole) {
+                    return Err(format!(
+                        "the argument for {written} names `{hole}` twice, and one hole is one \
+                         variable"
+                    ));
+                }
+                if !variables.contains(&hole) {
+                    return Err(format!(
+                        "the argument for {written} names `{hole}` as a hole, and it is not free \
+                         in the statement"
+                    ));
+                }
+            }
+            let ones: Vec<&Name> = variables
+                .iter()
+                .copied()
+                .filter(|name| !named.contains(*name))
+                .filter(|name| !bound.contains(*name))
+                .collect();
+            if !ones.is_empty() {
+                let names: Vec<&str> = ones.iter().map(|name| name.as_str()).collect();
+                return Err(format!(
+                    "the argument for {written} has free variables the scope does not bind and \
+                     the holes do not name: `{}`",
+                    names.join("`, `")
+                ));
+            }
+            let mut fixed = free;
+            for hole in named {
+                fixed.remove(hole);
+            }
+            Ok(Some(Holes {
+                holes: named.to_vec(),
+                fixed,
+            }))
+        }
     }
 }
 
@@ -932,13 +1027,13 @@ fn walk_predicate(
     formula: &Formula,
     name: &str,
     written: &str,
-    hole: &Hole,
+    hole: &Holes,
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Formula, String> {
     Ok(match formula {
-        Formula::Atom(Atom::Call(called, args)) if called == name && args.len() == 1 => {
-            at_site(written, body, hole, &args[0])?
+        Formula::Atom(Atom::Call(called, args)) if called == name => {
+            at_site(written, body, hole, args)?
         }
         Formula::Atom(_) => formula.clone(),
         Formula::Not(inner) => {
@@ -974,7 +1069,7 @@ fn walk_predicate_term(
     term: &Term,
     name: &str,
     written: &str,
-    hole: &Hole,
+    hole: &Holes,
     body: &Formula,
     fresh: &mut Fresh,
 ) -> Result<Term, String> {
@@ -1780,6 +1875,29 @@ mod tests {
             bound.body.to_string().contains(&bound.var),
             "{}",
             bound.body
+        );
+    }
+
+    /// Two holes fill in one pass over the body: a site term that names the other hole is read as
+    /// that term and not rewritten by the other hole's filling.
+    #[test]
+    fn a_site_fills_every_hole_at_once() {
+        use std::collections::BTreeSet;
+
+        use super::Holes;
+        use super::at_site;
+
+        let body = Formula::Atom(Atom::Eq(var("x"), var("y")));
+        let holes = Holes {
+            holes: vec!["x".to_owned(), "y".to_owned()],
+            fixed: BTreeSet::new(),
+        };
+        let filled = at_site("P", &body, &holes, &[var("y"), Term::Int(3)])
+            .expect("two holes, two arguments");
+        assert_eq!(
+            filled,
+            Formula::Atom(Atom::Eq(var("y"), Term::Int(3))),
+            "the first hole reads `y`, the other hole's name, and stays"
         );
     }
 }

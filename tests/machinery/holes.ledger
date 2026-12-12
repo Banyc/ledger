@@ -1,0 +1,45 @@
+# A predicate parameter may take any number of arguments, and a citation names the holes the
+# argument fills after the statement, in the order the parameter applies them: `l = l` writes the
+# hole `l`, so the assignments below read the one graph `t = Tree_node(l, x, r)` as a parameter of
+# two, three and four arguments.
+#
+# A hole is a free variable of the argument and every other free variable is a name the scope binds,
+# so a graph written over the four arguments of a `P/4` names four holes and fixes none.
+
+def Tree_node(l, x, r) = {u in Z: u = x || u in l || u in r}
+
+lemma Pair(P/2, a, b):
+  given 1: P(a, b)
+  prove: P(a, b)
+  proof:
+    2. P(a, b) by hypothesis(1)
+
+lemma Triple(P/3, a, b, c):
+  given 1: P(a, b, c)
+  prove: P(a, b, c)
+  proof:
+    2. P(a, b, c) by hypothesis(1)
+
+lemma Graph(P/4, a, b, c, d):
+  given 1: P(a, b, c, d)
+  prove: P(a, b, c, d)
+  proof:
+    2. P(a, b, c, d) by hypothesis(1)
+
+lemma Two_holes_read(l : Set Int, x : Int):
+  given 1: l = {u in Z: u = x}
+  prove: l = {u in Z: u = x}
+  proof:
+    2. l = {u in Z: u = x} by Pair(1, a = l, b = x, P = p = {u in Z: u = q}, p = p, q = q)
+
+lemma Three_holes_read(l : Set Int, x : Int, r : Set Int):
+  given 1: l = Tree_node(l, x, r)
+  prove: l = Tree_node(l, x, r)
+  proof:
+    2. l = Tree_node(l, x, r) by Triple(1, a = l, b = x, c = r, P = l = Tree_node(l, x, r), l = l, x = x, r = r)
+
+lemma Four_holes_read(l : Set Int, x : Int, r : Set Int, t : Set Int):
+  given 1: t = Tree_node(l, x, r)
+  prove: t = Tree_node(l, x, r)
+  proof:
+    2. t = Tree_node(l, x, r) by Graph(1, a = t, b = l, c = x, d = r, P = t = Tree_node(l, x, r), t = t, l = l, x = x, r = r)
