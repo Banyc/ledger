@@ -574,3 +574,54 @@ Consequences, and they change the order of §5:
 
 So the order is S5 (interface and bridge), then S6 (delete the scripts), then the arity-3 acceptance.
 S3 is complete as "one encoding"; its proof half is S5's, and the measurement above is why.
+
+## Measured: the bridge, and the five givens that restate their own law
+
+`kernel::data::expand` emits the bridge for a shape whose node constructor has two recursive fields
+and a payload — the arity `C1/4` and the rank law take — and nothing for a shape of one kid:
+
+```
+def Tree_leaf_graph(t : Set Seq Int) = t = Tree_leaf
+def Tree_node_graph(l : Set Seq Int, x : Int, r : Set Seq Int, t : Set Seq Int) = t = Tree_node(l, x, r)
+def Rank(t : Set Seq Int, n : Int) = Tree_rank(t, n)
+```
+
+The names are the declaration's (`Bin` emits `Bin_tip_graph`, `Bin_fork_graph`, `Rank`), so two
+declarations differing only in their constructors emit the three definitions differing only there.
+`Tree_induction` is then one citation, `Data_induction(…, Code = Tree, C0 = Tree_leaf_graph(u), u = u,
+C1 = Tree_node_graph(l, x, r, w), l = l, x = x, r = r, w = w, P = P(t), t = t, Rank = Rank(s, m),
+s = s, m = m)`, and its six givens are the facts the shape proves anyway:
+
+| given | discharged by |
+|---|---|
+| 1 `all u in Code: C0(u) => P(u)` | the shape's `given 1`, `P(X_leaf)`, through `eq_subst` |
+| 2 the node's step, in graph form | the shape's `given 2`, `all_elim` three times and `eq_subst` |
+| 3 the closure | `X_cases` at each `u in Code` |
+| 4 a rank per code | `Kid_rank_exists` at `Ok(u)` from `comprehend_out` |
+| 5 every rank is positive | `Ok_root` puts `1 in Domain(u)`; `Card_nonneg` and `Card_zero_empty` at `0 = m` |
+| 6 each kid's rank is below the node's | `Kid_rank_left` and `Kid_rank_right` at the node's own rank |
+
+Counts: `data_script.ledger` loses `Tree_induction` (240 declarations, 101 and 96 for the successor
+scripts), `std/data/tree.ledger` checks 258, `std/main.ledger` 1544 with 1325 proved, and the term
+emits as `data.principle.Data_induction …` with the four lambda arguments the interface declares.
+
+The other five laws are not citable: the given each takes *is* the shape's own statement, or the
+conclusion is weaker than the one the shape states:
+
+| law | given that restates it | what it needs |
+|---|---|---|
+| `Data_mem` | 1 is its own conclusion | nothing to discharge; it derives nothing |
+| `Data_cases` | 2 is the closure, `X_cases`' own statement in forall form | the split that proves `X_cases`, which is the law |
+| `Data_inj` | 7 is `X_inj` in forall form | the field readbacks `Unshift_left_eq`/`_right_eq`, i.e. a re-proof of `X_inj` |
+| `Data_disjoint` | 1 is the forall form of `X_disjoint`, derivable from `X_leaf_apart`/`X_node_apart` | its conclusion is quantified over `Code`, and `X_disjoint` has no membership premises: `l`, `x`, `r` are terms, so the citation proves less |
+| `Data_rank_c` | 6 is `X_rank_c` in forall form | the `Im_count`/`Root_card`/`Rank_append` count, i.e. a re-proof |
+
+So five of the six law bodies stay the script's, and only `Data_induction` is the interface's. At arity
+one the interface cannot be instantiated at all: `C1/4`'s fourth hole is a code the constructor does
+not write, and `Data_rank_c` concludes `(1 + m1) + m2` where `List_rank_c` states `1 + m` — `m2` would
+have to be `0`, and `Data_induction`'s given 5 is `Rank(u, m) => 0 < m`. The empty kid slot above is
+what closes that, and it changes the statements.
+
+The interface's `use` line is the file's, not the expansion's: `certify` builds the import graph from
+the `use` lines of the file *as parsed*, so a `use` an expansion emitted would import nothing, and a
+fresh `data` file states `use crate::data::principle::Data_induction;` for itself.

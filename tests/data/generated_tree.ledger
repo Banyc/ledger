@@ -1,3 +1,4 @@
+use crate::data::principle::Data_induction;
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;
@@ -67,7 +68,8 @@ use crate::int::binary::Pow_four_unique;
 use crate::int::binary::Pow_four_of_quad;
 use crate::int::binary::Pow_four_quarter;
 
-# `Tree(A)` declared and nothing else: the expansion writes the thirteen definitions, the 223
-# declarations the hand file proves them with, and the six laws, so this file is
-# `tests/data/tree.ledger` with every declaration but the one below generated.
+# `Tree(A)` declared and nothing else: the expansion writes the thirteen definitions, three bridge
+# definitions, the 236 declarations the hand file proves them with, and the six laws, so this file is
+# `tests/data/tree.ledger` with every declaration but the one below generated. The first `use` line is
+# the interface's, which the expansion cites and the file must import.
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))

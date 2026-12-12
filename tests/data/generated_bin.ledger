@@ -1,3 +1,4 @@
+use crate::data::principle::Data_induction;
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;
@@ -67,7 +68,7 @@ use crate::int::binary::Pow_four_unique;
 use crate::int::binary::Pow_four_of_quad;
 use crate::int::binary::Pow_four_quarter;
 
-# `Bin(A)` declared and nothing else: the same 67 imports and one `data` line, so every
-# definition and every proof the 242 declarations hold is the expansion of the shape, not of
+# `Bin(A)` declared and nothing else: the same 68 imports and one `data` line, so every
+# definition and every proof the 257 declarations hold is the expansion of the shape, not of
 # `Tree`.
 data Bin(A) = tip | fork(Bin(A), A, Bin(A))

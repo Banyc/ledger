@@ -2,12 +2,18 @@
 # every field an `Int`, so a record is one `Seq Int` and the payload is the one sort `A`, read at `Z`.
 #
 # The declaration is the whole file: `kernel::data::expand` replaces it with thirteen definitions,
-# the 225 declarations the hand file proves them with and the six laws, so every name below `data`
-# is generated (`docs/plan/datatype.md` §2). The sixty-seven `use` lines are the hand file's, because the
-# expansion's proofs cite what it cites: `Card`, `Card_of`, `Induction`, `Pow` and the rest.
+# three bridge definitions, the 236 declarations the hand file proves them with and the six laws, so
+# every name below `data` is generated (`docs/plan/datatype.md` §2). The sixty-eight `use` lines are
+# the hand file's, because the expansion's proofs cite what it cites: `Card`, `Card_of`, `Induction`,
+# `Pow` and the rest.
+#
+# One of them is the interface: `Tree_induction` is a citation of `Data_induction`, and a `use` line
+# is the citing file's — the emitter reads a file's imports as parsed, so a `use` an expansion wrote
+# would import nothing. Every `data` file states the interface's line for itself.
 #
 # The library reads one law off the datatype: `Tree_rooted` below, proved by the generated
 # `Tree_induction` at the predicate `1 in Domain(t)`.
+use crate::data::principle::Data_induction;
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::int::order::Nonneg;

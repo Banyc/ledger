@@ -423,13 +423,14 @@ fn the_generated_lemmas_state_what_the_hand_written_ones_state() {
     }
 }
 
-/// The expansion is the whole hand file and nothing else: thirteen definitions, the script's proofs
-/// and the six laws, so a file declaring the datatype alone holds every law the hand file proves.
+/// The expansion is the whole hand file and nothing else: thirteen definitions, the bridge's three,
+/// the script's proofs and the six laws, so a file declaring the datatype alone holds every law the
+/// hand file proves.
 #[test]
 fn the_expansion_writes_the_whole_hand_written_block() {
     let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
         .expect("the tree shape expands with its proofs");
-    assert_eq!(block.len(), 254, "the hand file's declaration count");
+    assert_eq!(block.len(), 257, "the hand file's declaration count");
     let proofs = block
         .iter()
         .filter(|declaration| {
@@ -460,6 +461,97 @@ fn the_expansion_writes_the_whole_hand_written_block() {
     }
 }
 
+/// The bridge is a function of the declaration: the two constructor graphs and the rank name, whose
+/// text names the declaration's own constructors and its own rank relation, and a second declaration
+/// of the shape emits the same three definitions with its names in place of `Tree`'s.
+#[test]
+fn the_bridge_is_written_from_the_declaration_s_own_names() {
+    let two_kids = |source: &str| {
+        kernel::data::expand(&declaration_of(source), &std::collections::BTreeSet::new())
+            .expect("the shape expands")
+    };
+    let tree = two_kids("data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n");
+    let bin = two_kids("data Bin(A) = tip | fork(Bin(A), A, Bin(A))\n");
+    let text = |block: &Vec<ast::Decl>, name: &str| {
+        block
+            .iter()
+            .find(|declaration| declaration.name() == Some(name))
+            .unwrap_or_else(|| panic!("the expansion writes {name}"))
+            .to_string()
+    };
+    assert_eq!(
+        text(&tree, "Tree_leaf_graph"),
+        "def Tree_leaf_graph(t : Set Seq Int) = t = Tree_leaf"
+    );
+    assert_eq!(
+        text(&tree, "Tree_node_graph"),
+        "def Tree_node_graph(l : Set Seq Int, x : Int, r : Set Seq Int, t : Set Seq Int) = t = \
+         Tree_node(l, x, r)"
+    );
+    assert_eq!(
+        text(&bin, "Rank"),
+        text(&tree, "Rank").replace("Tree", "Bin"),
+        "the rank name is the interface's, and its body is the shape's own relation"
+    );
+    for (theirs, ours) in [
+        ("Tree_leaf_graph", "Bin_tip_graph"),
+        ("Tree_node_graph", "Bin_fork_graph"),
+    ] {
+        let renamed = text(&tree, theirs)
+            .replace("Tree_leaf", "Bin_tip")
+            .replace("Tree_node", "Bin_fork")
+            .replace("Tree", "Bin")
+            .replace("leaf", "tip")
+            .replace("node", "fork");
+        assert_eq!(
+            renamed,
+            text(&bin, ours),
+            "{ours} differs only in its names"
+        );
+    }
+}
+
+/// The induction is the interface's: one citation of `Data_induction` at the bridge's graphs and
+/// rank, with its six givens discharged above it. A one-kid shape has no `C1/4` graph, so it writes
+/// no bridge and keeps the script's principle.
+#[test]
+fn the_induction_is_one_citation_of_the_interface() {
+    let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
+        .expect("the tree shape expands with its proofs");
+    let induction = block
+        .iter()
+        .find(|declaration| declaration.name() == Some("Tree_induction"))
+        .expect("the expansion writes the principle")
+        .to_string();
+    assert!(
+        induction.contains(
+            "by Data_induction(3, 9, 29, 32, 43, 62, Code = Tree, C0 = Tree_leaf_graph(u), u = u, \
+             C1 = Tree_node_graph(l, x, r, w), l = l, x = x, r = r, w = w, P = P(t), t = t, Rank = \
+             Rank(s, m), s = s, m = m)"
+        ),
+        "the principle cites the interface: {induction}"
+    );
+    let unary = kernel::data::expand(&unary_declaration(), &std::collections::BTreeSet::new())
+        .expect("the unary shape expands with its proofs");
+    for name in ["List_empty_graph", "List_cell_graph", "Rank"] {
+        assert!(
+            !unary
+                .iter()
+                .any(|declaration| declaration.name() == Some(name)),
+            "a one-kid shape writes no {name}: `C1/4` has no fourth hole for it"
+        );
+    }
+    assert!(
+        unary
+            .iter()
+            .find(|declaration| declaration.name() == Some("List_induction"))
+            .expect("the unary expansion writes the principle")
+            .to_string()
+            .contains("by Induction("),
+        "the unary principle is still the script's"
+    );
+}
+
 /// The statement the generator emits for one of the six laws, with its proof left out.
 fn stated(name: &str) -> ast::Lemma {
     let stated = kernel::data::statements(&declaration(), &std::collections::BTreeSet::new())
@@ -470,8 +562,8 @@ fn stated(name: &str) -> ast::Lemma {
         .unwrap_or_else(|| panic!("the generator states {name}"))
 }
 
-/// The script is the hand file's proofs, so a declaration it carries states what the hand file's
-/// declaration states: the two texts differ in no name, and in no step.
+/// The script is the hand file's proofs, so a declaration it carries states what the hand file's does.
+/// The bridge's three definitions are the generator's.
 #[test]
 fn the_proof_script_states_what_the_hand_written_file_states() {
     let block = kernel::data::expand(&declaration(), &std::collections::BTreeSet::new())
@@ -481,6 +573,10 @@ fn the_proof_script_states_what_the_hand_written_file_states() {
         let Some(name) = declaration.name() else {
             continue;
         };
+        // The bridge is the generator's, not the hand file's.
+        if matches!(name, "Tree_leaf_graph" | "Tree_node_graph" | "Rank") {
+            continue;
+        }
         let theirs = hand
             .iter()
             .find(|theirs| theirs.name() == Some(name))
@@ -970,7 +1066,7 @@ fn the_generated_tree_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 254 checked, 0 refused")),
+        text.contains(&format!("{file}: 257 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -1007,7 +1103,7 @@ fn the_generated_bin_checks() {
         .display()
         .to_string();
     assert!(
-        text.contains(&format!("{file}: 254 checked, 0 refused")),
+        text.contains(&format!("{file}: 257 checked, 0 refused")),
         "{text}"
     );
     for line in [
@@ -1053,7 +1149,7 @@ fn a_use_of_a_generated_name_above_the_declaration_is_refused() {
         ),
         "{text}"
     );
-    assert!(text.contains("254 checked, 1 refused"), "{text}");
+    assert!(text.contains("257 checked, 1 refused"), "{text}");
 }
 
 /// The same line below the declaration is a forward use of a declaration already written, and the
@@ -1067,6 +1163,6 @@ fn a_use_of_a_generated_name_below_the_declaration_checks() {
     let main = installed_file(&scratch, &file.display().to_string(), "tree");
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("255 checked, 0 refused"), "{text}");
+    assert!(text.contains("258 checked, 0 refused"), "{text}");
     assert!(text.contains("ok   def   Uses"), "{text}");
 }

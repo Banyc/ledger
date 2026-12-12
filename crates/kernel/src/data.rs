@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Constructor, Data, Decl, Field, Lemma, Name};
+use ast::{Constructor, Data, Decl, Field, Lemma, LemmaBody, Name};
 
 /// The binary shape's proofs, as `tests/data/tree.ledger` writes them: the auxiliary definitions and
 /// lemmas the six laws read, with the hand file's names. Every declaration is a statement the hand
@@ -47,7 +47,7 @@ pub fn names(data: &Data) -> Result<Vec<Name>, String> {
     shape.names()
 }
 
-/// The expansion as one block: the encoding, the script, then the six laws the script proves.
+/// The expansion as one block: the encoding, the bridge, the script, then the six laws.
 /// `schedule::build` splices this in the declaration's place.
 pub fn expand(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, String> {
     let shape = Shape::of(data)?;
@@ -56,6 +56,8 @@ pub fn expand(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, String
     let script = shape.script()?;
     let laws = shape.statements();
     let named: BTreeSet<Name> = laws.iter().map(|lemma| lemma.name.clone()).collect();
+    block.extend(shape.bridge()?);
+    let bridged = shape.bridged_induction()?;
     let mut proofs: BTreeMap<Name, Lemma> = BTreeMap::new();
     for declaration in script {
         match declaration {
@@ -66,6 +68,13 @@ pub fn expand(data: &Data, spelled: &BTreeSet<Name>) -> Result<Vec<Decl>, String
         }
     }
     for stated in laws {
+        if let Some(body) = bridged.get(&stated.name) {
+            block.push(Decl::Lemma(Lemma {
+                body: body.clone(),
+                ..stated
+            }));
+            continue;
+        }
         let Some(held) = proofs.remove(&stated.name) else {
             return Err(format!(
                 "{}: the proof script holds no proof for it, so the block is not emitted",
@@ -320,6 +329,320 @@ impl<'a> Shape<'a> {
         format!("{}_rank", self.data.name)
     }
 
+    /// Whether the node constructor has two recursive fields. That is the arity the interface's
+    /// `C1/4` graph and its rank law take — a payload and two kids — so it is the shape the bridge serves.
+    fn two_kids(&self) -> bool {
+        matches!(self.variant, Variant::Binary)
+    }
+
+    /// The nullary constructor's graph: the code is the constructor's own value.
+    fn leaf_graph(&self) -> String {
+        format!("{}_graph", self.code(self.plain[0]))
+    }
+
+    /// The node constructor's graph: its fields in the declaration's order, the code last, which is
+    /// the hole order the interface's `C1/4` applies.
+    fn node_graph(&self) -> String {
+        format!("{}_graph", self.code(self.fielded))
+    }
+
+    /// The bridge: one definition per constructor graph and the rank name, so a citation writes the
+    /// interface's `C0/1`, `C1/4` and `Rank/2` as the declarations they name. A shape of one kid has
+    /// no fourth hole for `C1/4` and its rank is `1 + m`, not `(1 + m1) + m2`, so it emits none.
+    fn bridge(&self) -> Result<Vec<Decl>, String> {
+        if !self.two_kids() {
+            return Ok(Vec::new());
+        }
+        let text = format!(
+            "def {}(t : Set (Seq Int)) = t = {}\n\n\
+             def {}(l : Set (Seq Int), x : Int, r : Set (Seq Int), t : Set (Seq Int)) = t = {}(l, x, r)\n\n\
+             def Rank(t : Set (Seq Int), n : Int) = {}(t, n)\n\n",
+            self.leaf_graph(),
+            self.code(self.plain[0]),
+            self.node_graph(),
+            self.code(self.fielded),
+            self.rank(),
+        );
+        parse(&text, "the expansion's bridge")
+    }
+
+    /// The names the bridge writes, so a file that already spells one is refused rather than shadowed.
+    fn bridge_names(&self) -> Vec<Name> {
+        if !self.two_kids() {
+            return Vec::new();
+        }
+        vec![self.leaf_graph(), self.node_graph(), "Rank".to_owned()]
+    }
+
+    /// `X_induction` as one citation of the interface's rank induction: its givens are the six facts
+    /// the shape proves for other reasons, and the five laws whose given restates the shape's own
+    /// statement stay the script's, because citing them would be a cycle.
+    fn bridged_induction(&self) -> Result<BTreeMap<Name, LemmaBody>, String> {
+        let mut bodies = BTreeMap::new();
+        if !self.two_kids() {
+            return Ok(bodies);
+        }
+        let stated = self.induction_statement();
+        let mut text = ast::render(&[Decl::Lemma(stated.clone())]);
+        text.push_str(&self.induction_steps());
+        let held = self.lemma(&text);
+        bodies.insert(stated.name, held.body);
+        Ok(bodies)
+    }
+
+    /// The steps that discharge `Data_induction`'s givens at the bridge's graphs, then cite it.
+    fn induction_steps(&self) -> String {
+        let name = &self.data.name;
+        let (leaf, node) = (self.code(self.plain[0]), self.code(self.fielded));
+        let (rank, cases) = (self.rank(), format!("{name}_cases"));
+        let (leaf_graph, node_graph) = (self.leaf_graph(), self.node_graph());
+        format!(
+            "\
+    3. all u in {name}: u = {leaf} => P(u) by all_intro
+\
+      4. u in {name} by intro
+\
+      5. u = {leaf} => P(u) by imply_intro
+\
+        6. u = {leaf} by suppose
+\
+        7. P({leaf}) by hypothesis(1)
+\
+        8. P(u) by eq_subst(6, 7)
+\
+        end
+\
+      end
+\
+    9. all l in {name}: all x in Z: all r in {name}: all w in {name}: w = {node}(l, x, r) => P(l) => P(r) => P(w) by all_intro
+\
+      10. l in {name} by intro
+\
+      11. all x in Z: all r in {name}: all w in {name}: w = {node}(l, x, r) => P(l) => P(r) => P(w) by all_intro
+\
+        12. x in Z by intro
+\
+        13. all r in {name}: all w in {name}: w = {node}(l, x, r) => P(l) => P(r) => P(w) by all_intro
+\
+          14. r in {name} by intro
+\
+          15. all w in {name}: w = {node}(l, x, r) => P(l) => P(r) => P(w) by all_intro
+\
+            16. w in {name} by intro
+\
+            17. w = {node}(l, x, r) => P(l) => P(r) => P(w) by imply_intro
+\
+              18. w = {node}(l, x, r) by suppose
+\
+              19. P(l) => P(r) => P(w) by imply_intro
+\
+                20. P(l) by suppose
+\
+                21. P(r) => P(w) by imply_intro
+\
+                  22. P(r) by suppose
+\
+                  23. all x2 in Z: all r2 in {name}: P(l) => P(r2) => P({node}(l, x2, r2)) by all_elim(2, 10) [l]
+\
+                  24. all r2 in {name}: P(l) => P(r2) => P({node}(l, x, r2)) by all_elim(23, 12) [x]
+\
+                  25. P(l) => P(r) => P({node}(l, x, r)) by all_elim(24, 14) [r]
+\
+                  26. P(r) => P({node}(l, x, r)) by modus_ponens(20, 25)
+\
+                  27. P({node}(l, x, r)) by modus_ponens(22, 26)
+\
+                  28. P(w) by eq_subst(18, 27)
+\
+                  end
+\
+                end
+\
+              end
+\
+            end
+\
+          end
+\
+        end
+\
+      end
+\
+    29. all u in {name}: u = {leaf} || (some l in {name}: some x in Z: some r in {name}: u = {node}(l, x, r)) by all_intro
+\
+      30. u in {name} by intro
+\
+      31. u = {leaf} || (some l in {name}: some x in Z: some r in {name}: u = {node}(l, x, r)) by {cases}(30, t = u)
+\
+      end
+\
+    32. all u in {name}: some m in Z: Rank(u, m) by all_intro
+\
+      33. u in {name} by intro
+\
+      34. u in power_set(Seq Int) && Ok(u) by comprehend_out(33)
+\
+      35. Ok(u) by and_elim_r(34)
+\
+      36. some k in Z: {rank}(u, k) by Kid_rank_exists(35, l = u)
+\
+      37. some m in Z: Rank(u, m) by some_elim(36)
+\
+        38. k in Z && {rank}(u, k) by witness(36)
+\
+        39. k in Z by and_elim_l(38)
+\
+        40. {rank}(u, k) by and_elim_r(38)
+\
+        41. Rank(u, k) by hypothesis(40)
+\
+        42. some m in Z: Rank(u, m) by some_intro(39, 41) [k]
+\
+        end
+\
+      end
+\
+    43. all u in {name}: all m in Z: Rank(u, m) => 0 < m by all_intro
+\
+      44. u in {name} by intro
+\
+      45. all m in Z: Rank(u, m) => 0 < m by all_intro
+\
+        46. m in Z by intro
+\
+        47. Rank(u, m) => 0 < m by imply_intro
+\
+          48. Rank(u, m) by suppose
+\
+          49. u in power_set(Seq Int) && Ok(u) by comprehend_out(44)
+\
+          50. Ok(u) by and_elim_r(49)
+\
+          51. 1 in Domain(u) && Level(u, 1, 1) by Ok_root(50, t = u)
+\
+          52. 1 in Domain(u) by and_elim_l(51)
+\
+          53. Card(Seq Int, Domain(u), m) by hypothesis(48)
+\
+          54. 0 < m || 0 = m by Card_nonneg(D = Domain(u), m = m, 53)
+\
+          55. 0 < m by or_elim(54)
+\
+            56. 0 < m by suppose(54)
+\
+            end
+\
+            57. 0 = m by suppose(54)
+\
+            58. Card(Seq Int, Domain(u), 0) by eq_subst(57, 53)
+\
+            59. all p in Domain(u): false by Card_zero_empty(D = Domain(u), 58)
+\
+            60. false by all_elim(59, 52) [1]
+\
+            61. 0 < m by ex_falso(60)
+\
+            end
+\
+          end
+\
+        end
+\
+      end
+\
+    62. all a in {name}: all y in Z: all b in {name}: all w in {name}: all n in Z: all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+      63. a in {name} by intro
+\
+      64. all y in Z: all b in {name}: all w in {name}: all n in Z: all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+        65. y in Z by intro
+\
+        66. all b in {name}: all w in {name}: all n in Z: all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+          67. b in {name} by intro
+\
+          68. all w in {name}: all n in Z: all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+            69. w in {name} by intro
+\
+            70. all n in Z: all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+              71. n in Z by intro
+\
+              72. all p in Z: all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+                73. p in Z by intro
+\
+                74. all q in Z: w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by all_intro
+\
+                  75. q in Z by intro
+\
+                  76. w = {node}(a, y, b) => Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by imply_intro
+\
+                    77. w = {node}(a, y, b) by suppose
+\
+                    78. Rank(a, p) => Rank(b, q) => Rank(w, n) => p < n && q < n by imply_intro
+\
+                      79. Rank(a, p) by suppose
+\
+                      80. Rank(b, q) => Rank(w, n) => p < n && q < n by imply_intro
+\
+                        81. Rank(b, q) by suppose
+\
+                        82. Rank(w, n) => p < n && q < n by imply_intro
+\
+                          83. Rank(w, n) by suppose
+\
+                          84. {rank}({node}(a, y, b), n) by eq_subst(77, 83)
+\
+                          85. a in power_set(Seq Int) && Ok(a) by comprehend_out(63)
+\
+                          86. Ok(a) by and_elim_r(85)
+\
+                          87. b in power_set(Seq Int) && Ok(b) by comprehend_out(67)
+\
+                          88. Ok(b) by and_elim_r(87)
+\
+                          89. p < n by Kid_rank_left(86, 88, 79, 84, l = a, p = y, r = b, m = n, m1 = p)
+\
+                          90. q < n by Kid_rank_right(86, 88, 81, 84, l = a, p = y, r = b, m = n, m2 = q)
+\
+                          91. p < n && q < n by and_intro(89, 90)
+\
+                          end
+\
+                        end
+\
+                      end
+\
+                    end
+\
+                  end
+\
+                end
+\
+              end
+\
+            end
+\
+          end
+\
+        end
+\
+      end
+\
+    92. all t in {name}: P(t) by Data_induction(3, 9, 29, 32, 43, 62, Code = {name}, C0 = {leaf_graph}(u), u = u, C1 = {node_graph}(l, x, r, w), l = l, x = x, r = r, w = w, P = P(t), t = t, Rank = Rank(s, m), s = s, m = m)\n",
+            name = name,
+            leaf = leaf,
+            node = node,
+            rank = rank,
+            cases = cases,
+            leaf_graph = leaf_graph,
+            node_graph = node_graph,
+        )
+    }
+
     /// The names the expansion writes, in the order it writes them: the encoding's own declarations,
     /// the laws, then the script's.
     fn names(&self) -> Result<Vec<Name>, String> {
@@ -328,6 +651,7 @@ impl<'a> Shape<'a> {
             .iter()
             .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
             .collect();
+        names.extend(self.bridge_names());
         names.extend(self.statements().into_iter().map(|lemma| lemma.name));
         names.extend(
             self.script()?

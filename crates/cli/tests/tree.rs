@@ -102,7 +102,7 @@ fn the_library_tree_checks() {
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
         "std/data/mod.ledger: 0 checked",
-        "std/data/tree.ledger: 255 checked",
+        "std/data/tree.ledger: 258 checked",
         "std/data/list.ledger: 122 checked",
         "std/data/nat.ledger: 116 checked",
     ] {
