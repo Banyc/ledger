@@ -543,15 +543,19 @@ declarations in `tests/data/tree.ledger`, all checked, all certified. D2 has not
   set holds the root. `Tree_cases` bounds the children by `Tree`, which is what the step's `P(l)` and
   `P(r)` need: `Tree_node` is not injective on arbitrary arguments.
 
-Two kernel facts the step cost, both recorded here because D3's generated proof reads them:
+Two kernel facts the step cost, both recorded here because D3's generated proof reads them, and both
+since fixed in the kernel:
 
 - A citation's predicate argument is a formula whose one free variable is the hole, and a `def`'s name
-  is a term that formula reads as free, so an argument cannot name `Tree`. The fixture spells the code
-  set's comprehension out (`{t in power_set(Seq Int): Ok(t)}`) and unfolds it, and a generated proof
-  must do the same against the declaration's name.
+  was a term that formula read as free, so an argument could not name `Tree`. The fixture spelled the
+  code set's comprehension out (`{t in power_set(Seq Int): Ok(t)}`) and unfolded it. `predicate_hole`
+  now filters its candidates by what the tree defines (`crates/kernel/src/subst.rs`), so a definition
+  the argument names is one of its fixed names and the code set can be named.
 - Def unfolding renames a comprehension's binder to the name of the variable the enclosing formula
-  binds, so the spelled-out comprehension's binder must be that name for the citation to compare.
-  `docs/plan/lcf.md`'s predicate-argument reading is the one that decides it; no rule changed.
+  binds, so a citation compared two alpha-equivalent statements as two. The citation's comparison is
+  now the engine's own (`crates/kernel/src/check.rs`'s `same` compares `canonical_formula`), so the
+  spelled-out comprehension's binder need not be that name. `docs/plan/lcf.md`'s predicate-argument
+  reading is the one that decides both; no rule changed.
 
 ## Measured: the splice and the proofs
 

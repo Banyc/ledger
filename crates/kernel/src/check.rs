@@ -15,7 +15,9 @@ use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
 use crate::sort::{Nils, Scope, Sort, Sorts};
-use crate::subst::{Fresh, Instantiation, free_vars, free_vars_term, instantiate, predicate_hole};
+use crate::subst::{
+    Fresh, Instantiation, canonical_formula, free_vars, free_vars_term, instantiate, predicate_hole,
+};
 
 pub use crate::schedule::Kind;
 
@@ -1319,7 +1321,8 @@ impl Checker {
                     values.push((name.as_str(), Instantiation::Value(term)));
                 }
                 (ast::Param::Predicate { name, arity }, ast::Value::Formula(body)) => {
-                    let hole = predicate_hole(name, *arity, &body, &frame.scope.names())
+                    let defined = |nom: &str| self.env.defines(nom);
+                    let hole = predicate_hole(name, *arity, &body, &frame.scope.names(), &defined)
                         .map_err(refused)?;
                     values.push((
                         name.as_str(),
@@ -1366,12 +1369,13 @@ impl Checker {
             .map_err(refused)
     }
 
-    /// Whether two statements are one, compared after unfolding and reduction: the sorts are not
-    /// read back here, since each side carries the ones its own context fixed.
+    /// Whether two statements are one: after unfolding and reduction, and up to the names they bind
+    /// as `rules::same` compares them, since an unfolding freshens a binder it would be captured by.
+    /// The sorts are not read back, since each side carries the ones its own context fixed.
     fn same(&self, left: &Formula, right: &Formula, what: &str) -> Result<(), String> {
         let left = self.env.normalize(left)?;
         let right = self.env.normalize(right)?;
-        if left == right {
+        if canonical_formula(&left) == canonical_formula(&right) {
             return Ok(());
         }
         Err(format!("{what} is `{left}`, and the step says `{right}`"))
@@ -2929,6 +2933,176 @@ mod tests {
             body: LemmaBody::Axiom,
         });
         let results = check(&[axiom, lemma]);
+        for result in results {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
+
+    /// One statement binds `u` and the other binds `v`, and the two are one statement: a citation is
+    /// refused by what a statement says and not by the name its binder spells, because unfolding a
+    /// definition freshens a binder the unfolded body would be captured by.
+    #[test]
+    fn a_citation_up_to_the_name_a_binder_spells_is_admitted() {
+        let binds = |binder: &str| {
+            Formula::Some(Bind {
+                var: binder.to_owned(),
+                set: Term::Ints,
+                body: equals(var(binder), var(binder)).boxed(),
+            })
+        };
+        let held = binds("u");
+        let stated = binds("v");
+        let cited = Decl::Lemma(Lemma {
+            name: "Held".to_owned(),
+            params: Vec::new(),
+            given: vec![given(1, held.clone())],
+            prove: held,
+            body: LemmaBody::Axiom,
+        });
+        let citing = Decl::Lemma(Lemma {
+            name: "Holds".to_owned(),
+            params: Vec::new(),
+            given: vec![given(1, stated.clone())],
+            prove: stated.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![step(
+                    2,
+                    stated,
+                    Justification::Cite {
+                        lemma: "Held".to_owned(),
+                        refs: vec![Ref::Given(1)],
+                        arguments: Vec::new(),
+                    },
+                )],
+            }),
+        });
+        let results = check(&[cited, citing]);
+        for result in results {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
+
+    /// `0 in Boxed` names a definition and binds no variable, so a `P/0` parameter takes it: a
+    /// defined name is a term, and counting it as a free variable refused every statement that
+    /// named one.
+    #[test]
+    fn an_argument_of_no_arguments_may_name_a_definition() {
+        use ast::{Argument, Value};
+
+        let boxed = Decl::Def(Def {
+            name: "Boxed".to_owned(),
+            params: Vec::new(),
+            body: Body::Term(Term::Comprehend(Box::new(Bind {
+                var: "u".to_owned(),
+                set: Term::Ints,
+                body: equals(var("u"), Term::Int(0)).boxed(),
+            }))),
+        });
+        let closed = inside(Term::Int(0), var("Boxed"));
+        let holds = Formula::Atom(Atom::Call("P".to_owned(), Vec::new()));
+        let cited = Decl::Lemma(Lemma {
+            name: "Held".to_owned(),
+            params: vec![Param::Predicate {
+                name: "P".to_owned(),
+                arity: 0,
+            }],
+            given: vec![given(1, holds.clone())],
+            prove: holds,
+            body: LemmaBody::Axiom,
+        });
+        let citing = Decl::Lemma(Lemma {
+            name: "Holds".to_owned(),
+            params: Vec::new(),
+            given: vec![given(1, closed.clone())],
+            prove: closed.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![step(
+                    2,
+                    closed.clone(),
+                    Justification::Cite {
+                        lemma: "Held".to_owned(),
+                        refs: vec![Ref::Given(1)],
+                        arguments: vec![Argument {
+                            param: "P".to_owned(),
+                            value: Value::Formula(closed),
+                        }],
+                    },
+                )],
+            }),
+        });
+        let results = check(&[boxed, cited, citing]);
+        for result in results {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
+
+    /// The hole of `a in Duo` is `a` and not `Duo`: `Duo` is a definition, so it is one of the
+    /// argument's fixed names, and reading it as the hole substitutes the site term for the set the
+    /// argument names.
+    #[test]
+    fn the_hole_is_the_variable_an_argument_names_and_not_a_definition() {
+        use ast::{Argument, Value};
+
+        let duo = Decl::Def(Def {
+            name: "Duo".to_owned(),
+            params: Vec::new(),
+            body: Body::Term(Term::Comprehend(Box::new(Bind {
+                var: "u".to_owned(),
+                set: Term::Ints,
+                body: Formula::Atom(Atom::Lt(Term::Int(0), var("u"))).boxed(),
+            }))),
+        });
+        let member = inside(var("a"), var("Duo"));
+        let cites = Formula::Atom(Atom::Call("P".to_owned(), vec![var("a")]));
+        let cited = Decl::Lemma(Lemma {
+            name: "Picks".to_owned(),
+            params: vec![
+                Param::Predicate {
+                    name: "P".to_owned(),
+                    arity: 1,
+                },
+                Param::Value {
+                    name: "a".to_owned(),
+                    sort: None,
+                },
+            ],
+            given: vec![given(1, cites.clone())],
+            prove: cites,
+            body: LemmaBody::Axiom,
+        });
+        let citing = Decl::Lemma(Lemma {
+            name: "Uses".to_owned(),
+            params: vec![Param::Value {
+                name: "a".to_owned(),
+                sort: None,
+            }],
+            given: vec![given(1, member.clone())],
+            prove: member.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![step(
+                    2,
+                    member.clone(),
+                    Justification::Cite {
+                        lemma: "Picks".to_owned(),
+                        refs: vec![Ref::Given(1)],
+                        arguments: vec![
+                            Argument {
+                                param: "P".to_owned(),
+                                value: Value::Formula(member),
+                            },
+                            Argument {
+                                param: "a".to_owned(),
+                                value: Value::Term(var("a")),
+                            },
+                        ],
+                    },
+                )],
+            }),
+        });
+        let results = check(&[duo, cited, citing]);
         for result in results {
             assert!(result.is_ok(), "{result:?}");
         }

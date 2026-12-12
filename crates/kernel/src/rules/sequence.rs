@@ -40,7 +40,7 @@ fn element_of(facts: &Facts<'_>, set: &Term) -> Result<Option<Sort>, String> {
 /// constant and `a` over its set constant, which `nil` and `cons` generate in full.
 pub fn seq_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let body = facts.predicate("P")?.clone();
-    let hole = predicate_hole("P", 1, &body, &facts.bound())?.ok_or_else(|| {
+    let hole = predicate_hole("P", 1, &body, &facts.bound(), &|nom| facts.defines(nom))?.ok_or_else(|| {
         "the argument for P must have one free variable the scope does not bind, and this one is a \
          statement"
             .to_owned()

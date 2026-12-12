@@ -857,25 +857,31 @@ fn substitute_predicate(
 }
 
 /// The hole an argument at this arity fills and the names it leaves fixed: arity zero takes a closed
-/// statement, arity one the single free variable the scope does not bind — or the only one there is,
-/// when the scope binds them all — and no other arity is instantiable.
+/// statement, arity one its single variable — or the only one there is — and no other arity is
+/// instantiable. A defined name is a term and not a variable, so `defined` never names the hole.
 pub fn predicate_hole(
     written: &str,
     arity: usize,
     body: &Formula,
     bound: &BTreeSet<Name>,
+    defined: &dyn Fn(&str) -> bool,
 ) -> Result<Option<Hole>, String> {
     let free = free_vars(body);
+    let variables: Vec<&Name> = free.iter().filter(|name| !defined(name)).collect();
     match arity {
-        0 if !free.is_empty() => Err(format!(
+        0 if !variables.is_empty() => Err(format!(
             "the argument for {written} must be a statement with no free variables, not {}",
-            free.len()
+            variables.len()
         )),
         0 => Ok(None),
         1 => {
-            let outside: Vec<&Name> = free.difference(bound).collect();
-            let candidates = if outside.is_empty() {
-                free.iter().collect::<Vec<&Name>>()
+            let outside: Vec<&Name> = variables
+                .iter()
+                .copied()
+                .filter(|name| !bound.contains(*name))
+                .collect();
+            let candidates: Vec<&Name> = if outside.is_empty() {
+                variables.clone()
             } else {
                 outside
             };

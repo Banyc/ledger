@@ -108,6 +108,12 @@ impl Facts<'_> {
         self.scope.names()
     }
 
+    /// Whether the tree defines `name`, so a schema argument reads a definition it names as a term
+    /// and not as a free variable.
+    pub fn defines(&self, name: &str) -> bool {
+        self.env.defines(name)
+    }
+
     /// The statement the one schema parameter `name` is supplied, which must be a formula.
     pub fn predicate(&self, name: &str) -> Result<&Formula, String> {
         let [argument] = self.arguments else {
