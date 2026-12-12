@@ -531,3 +531,46 @@ in, so it is strictly below the parent's.
   still needs is the encoding's own answer to the third address (a `Kids` of three, and the `Unshift`
   slot that names it), and that is the stage after this one. The `Im_left_domain`/`Im_right_domain`
   pair is where a third slot's membership lemma joins.
+
+## Measured: one script body per law name, and the statements are per shape
+
+Milestone 2's premise — that the slot-indexed script would serve arity 0, 1 and 2 — does not hold, and
+the measurement is the point of this section.
+
+`expand` splices one script body per law **name** onto the generator's statement
+(`crates/kernel/src/data.rs:78-92`), and the six statements are declaration-specific by construction:
+
+| law | `Tree` | `List` | `Nat` |
+|---|---|---|---|
+| `_inj` | `l = l2 && x = x2 && r = r2` | `l = l2 && x = x2` | `l = l2` |
+| `_rank_c` | `(1 + m1) + m2` | `1 + m` | `1 + m` |
+| `_cases` | three binders | two | one |
+| `_induction` step | `P(l) => P(r) => P(node)` | `P(l) => P(cons)` | `P(l) => P(succ)` |
+
+The rule set has no shape abstraction — no function parameter, no relation parameter over the six
+statements — so one body cannot be parametric in binder count, rank-sum arity, or payload presence.
+Forcing an arity-1 declaration through the binary variant measures it: **165 checked, 89 refused of
+254**, in 15 root causes — 11 name the fielded constructor's three fields (`Node_root`, `Node_left`,
+`Node_right`, `Junk_not_node`, `Node_label_cases`, `Unshift_in_power`, `Node_member_length`,
+`Node_member_in`, `Root_record`, `Block_case`, `Node_law_out`), 4 read the binary arity row
+(`Arity_zero`, `Arity_one`, `Leaf_arity`, `Tag_one`), and the other 74 cascade, the six law bodies
+included. Of the script's 241 declarations and 5,248 steps, **70 declarations / 528 steps name a
+constructor**; the rest already read the shape through `Kids` and `Arity`.
+
+Consequences, and they change the order of §5:
+
+- **S3's "one script remains" is not reachable as written.** A shape with one recursive field has a
+  different `_inj`, `_rank_c`, `_cases` and `_induction`, so the script stays per shape as long as the
+  *proof* is text. What is reachable — and was measured green in milestone 1 — is one **encoding** for
+  every shape, which is what this stage delivered.
+- **The slot map is not a term.** "One lemma family parameterised by the slot" exists only if the
+  child is a lemma *parameter* and the node's decomposition a *given*: that is S5, the interface plus a
+  generated bridge, not a rename. A half-recast script cannot be emitted either, because the script is
+  spliced whole — so there is no intermediate commit that keeps the tree green.
+- **The enabling move for S5** is an empty set in a kid slot the declaration does not fill
+  (`Shift({u in Seq Int: false}, 5)`), the same device that already makes a payload-free shape spend a
+  payload slot: the node's union then has a fixed arity whatever the constructor writes, and the six
+  statements can be stated once over `Kids`/`Arity` with the constructor as a parameter.
+
+So the order is S5 (interface and bridge), then S6 (delete the scripts), then the arity-3 acceptance.
+S3 is complete as "one encoding"; its proof half is S5's, and the measurement above is why.
