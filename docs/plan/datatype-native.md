@@ -37,7 +37,7 @@ Each parameter is bound by the declaration as **the set its elements belong to**
 constant, as `Nonneg` in `std/int/induction.ledger` is one. So `Tree(A)` is a set term, `A` is a set,
 `P/1` may mention either, and the principle states at a family as it does at a sort.
 
-So the six laws stop being theorems about a coding. `X_inj` and `X_disjoint` hold by construction;
+So the laws stop being theorems about a coding. `X_inj` and `X_disjoint` hold by construction;
 `X_cases` is one application of the schema at `P(u) = (u = c₀ || some f…: u = c₁(f…))`;
 `X_induction` is the schema itself. A declaration needs no proof text, no per-arity block, and no
 gate that depends on how many recursive fields it has. The emitter writes all four as Lean theorems
