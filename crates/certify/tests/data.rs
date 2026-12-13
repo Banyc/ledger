@@ -265,3 +265,36 @@ fn a_from_clause_of_another_system_is_refused_before_the_block() {
     assert!(reason.contains("`from: coq:Tree`"), "{reason}");
     assert!(reason.contains("only `lean` is written"), "{reason}");
 }
+
+/// The declaration the plan names, in a file by itself: Lean's own `inductive` is written inside the
+/// `Datatype` namespace, so `nil` and `cons` are `List`'s constructors there and the module builds.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_named_list_declaration_builds_in_lean() {
+    let scratch = Scratch::new("named-list");
+    let file = scratch.write("list.ledger", "data List(A) = nil | cons(A, List(A))\n");
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[file],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("list.lean")).expect("the module is written");
+    for line in [
+        "inductive List (A : Type) where\n",
+        "  | nil : List A\n",
+        "  | cons : A → List A → List A\n",
+        "theorem List_cons_injective",
+        "theorem List_nil_cons_apart",
+        "theorem List_cases {A : Type} (u : List A) : u = List.nil ∨ ∃ (f0 : A) (f1 : List A), \
+         u = List.cons f0 f1",
+        "theorem List_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}

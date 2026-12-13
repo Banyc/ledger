@@ -977,9 +977,9 @@ fn datatype_text(data: &ast::Data) -> Result<String, String> {
     Ok(text)
 }
 
-/// The namespace a declaration's Lean stands in. A declared sort's name is the writer's, so
-/// `data List(A) = empty | cell(List(A), A)` writes an `inductive List`; the namespace keeps that
-/// name from shadowing Lean's own `List` for every theorem the block emits beside it.
+/// The namespace a declaration's Lean stands in: `data List(A) = nil | cons(A, List(A))` writes an
+/// `inductive List` whose constructors are Lean's own `List`'s names, and the namespace keeps the
+/// sort and every theorem beside it from shadowing Lean's for the rest of the module.
 pub(crate) const DATATYPES: &str = "Datatype";
 
 /// The Lean inductive a declaration writes: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes

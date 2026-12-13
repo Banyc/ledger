@@ -132,6 +132,8 @@ data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 
 data List(A) = empty | cell(A, List(A))
 
+data Named(A) = nil | cons(A, Named(A))
+
 data Nat = zero | succ(Nat)
 
 data Colour = red | green | blue from: lean:New.Colour
@@ -143,6 +145,7 @@ data Point(A, B) = origin | at(A, B, Int)
     for line in [
         "data Tree(A) = leaf | node(Tree(A), A, Tree(A))",
         "data List(A) = empty | cell(A, List(A))",
+        "data Named(A) = nil | cons(A, Named(A))",
         "data Nat = zero | succ(Nat)",
         "data Colour = red | green | blue from: lean:New.Colour",
         "data Point(A, B) = origin | at(A, B, Int)",

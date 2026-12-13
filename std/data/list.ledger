@@ -1,28 +1,28 @@
-# `List(A)` declared: `nil` and `cons` are the sequence literal and constructor the rest of the
-# language writes, so this list's own two constructors are `empty` and `cell`. `docs/shape.md` §2.4
-# states the four rules a declared sort is decided by.
+# `List(A)` declared: `nil` and `cons` name the declaration's constructors in the one position a
+# keyword is a name, so the sequence literal and former the rest of the language writes stay terms.
+# `docs/shape.md` §2.4 states the four rules a declared sort is decided by.
 
-data List(A) = empty | cell(List(A), A)
+data List(A) = nil | cons(A, List(A))
 
-# Every list is empty or a cell of a list and a head. The base is the empty's own disjunct; the step
-# is the cell's, witnessed by its two fields. A parameter is the set its elements belong to, so the
+# Every list is nil or a cons of a head and a list. The base is the nil's own disjunct; the step is
+# the cons's, witnessed by its two fields. A parameter is the set its elements belong to, so the
 # head's binder ranges over `A` and the principle states at `List(A)`.
-lemma List_empty_or_cell:
-  prove: all u in List(A): u = List_empty || (some l in List(A): some x in A: u = List_cell(l, x))
+lemma List_nil_or_cons:
+  prove: all u in List(A): u = List_nil || (some x in A: some l in List(A): u = List_cons(x, l))
   proof:
-    1. List_empty = List_empty by eq_refl
-    2. List_empty = List_empty || (some l in List(A): some x in A: List_empty = List_cell(l, x)) by or_intro_l(1)
-    3. all f0 in List(A): all f1 in A: (f0 = List_empty || (some l in List(A): some x in A: f0 = List_cell(l, x))) => (List_cell(f0, f1) = List_empty || (some l in List(A): some x in A: List_cell(f0, f1) = List_cell(l, x))) by all_intro
-      4. f0 in List(A) by intro
-      5. all f1 in A: (f0 = List_empty || (some l in List(A): some x in A: f0 = List_cell(l, x))) => (List_cell(f0, f1) = List_empty || (some l in List(A): some x in A: List_cell(f0, f1) = List_cell(l, x))) by all_intro
-        6. f1 in A by intro
-        7. (f0 = List_empty || (some l in List(A): some x in A: f0 = List_cell(l, x))) => (List_cell(f0, f1) = List_empty || (some l in List(A): some x in A: List_cell(f0, f1) = List_cell(l, x))) by imply_intro
-          8. f0 = List_empty || (some l in List(A): some x in A: f0 = List_cell(l, x)) by suppose
-          9. List_cell(f0, f1) = List_cell(f0, f1) by eq_refl
-          10. some x in A: List_cell(f0, f1) = List_cell(f0, x) by some_intro(6, 9) [f1]
-          11. some l in List(A): some x in A: List_cell(f0, f1) = List_cell(l, x) by some_intro(4, 10) [f0]
-          12. List_cell(f0, f1) = List_empty || (some l in List(A): some x in A: List_cell(f0, f1) = List_cell(l, x)) by or_intro_r(11)
+    1. List_nil = List_nil by eq_refl
+    2. List_nil = List_nil || (some x in A: some l in List(A): List_nil = List_cons(x, l)) by or_intro_l(1)
+    3. all f0 in A: all f1 in List(A): (f1 = List_nil || (some x in A: some l in List(A): f1 = List_cons(x, l))) => (List_cons(f0, f1) = List_nil || (some x in A: some l in List(A): List_cons(f0, f1) = List_cons(x, l))) by all_intro
+      4. f0 in A by intro
+      5. all f1 in List(A): (f1 = List_nil || (some x in A: some l in List(A): f1 = List_cons(x, l))) => (List_cons(f0, f1) = List_nil || (some x in A: some l in List(A): List_cons(f0, f1) = List_cons(x, l))) by all_intro
+        6. f1 in List(A) by intro
+        7. (f1 = List_nil || (some x in A: some l in List(A): f1 = List_cons(x, l))) => (List_cons(f0, f1) = List_nil || (some x in A: some l in List(A): List_cons(f0, f1) = List_cons(x, l))) by imply_intro
+          8. f1 = List_nil || (some x in A: some l in List(A): f1 = List_cons(x, l)) by suppose
+          9. List_cons(f0, f1) = List_cons(f0, f1) by eq_refl
+          10. some l in List(A): List_cons(f0, f1) = List_cons(f0, l) by some_intro(6, 9) [f1]
+          11. some x in A: some l in List(A): List_cons(f0, f1) = List_cons(x, l) by some_intro(4, 10) [f0]
+          12. List_cons(f0, f1) = List_nil || (some x in A: some l in List(A): List_cons(f0, f1) = List_cons(x, l)) by or_intro_r(11)
           end
         end
       end
-    13. all u in List(A): u = List_empty || (some l in List(A): some x in A: u = List_cell(l, x)) by data_induction(2, 3, P = u = List_empty || (some l in List(A): some x in A: u = List_cell(l, x)))
+    13. all u in List(A): u = List_nil || (some x in A: some l in List(A): u = List_cons(x, l)) by data_induction(2, 3, P = u = List_nil || (some x in A: some l in List(A): u = List_cons(x, l)))

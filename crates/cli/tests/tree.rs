@@ -114,7 +114,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
     assert!(text.contains("ok   lemma Tree_leaf_or_node"), "{text}");
-    assert!(text.contains("ok   lemma List_empty_or_cell"), "{text}");
+    assert!(text.contains("ok   lemma List_nil_or_cons"), "{text}");
     assert!(text.contains("ok   lemma Nat_zero_or_succ"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");

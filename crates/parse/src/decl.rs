@@ -170,10 +170,11 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
     })
 }
 
-/// One constructor: a name, and the fields it carries. A constructor of no fields writes no
-/// parentheses.
+/// One constructor: a name, and the fields it carries; none means no parentheses. After `=` or `|`
+/// a clause is `Name` or `Name(fields…)` and nothing else claims the word, so a keyword is a name
+/// here and `data List(A) = nil | cons(A, List(A))` is written. Every other production refuses one.
 fn constructor(input: &mut &str) -> ModalResult<Constructor> {
-    let called = ident(input)?;
+    let called = word(input)?;
     let mut fields = Vec::new();
     if symbol(input, "(").is_ok() {
         fields = comma_list(|input: &mut &str| field(input))(input)?;

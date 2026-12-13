@@ -144,3 +144,30 @@ fn a_parameter_sort_is_a_sort() {
         "{printed}"
     );
 }
+
+/// A constructor position is contextual: after `=` or `|` a clause is `Name` or `Name(fields…)` and
+/// no other production claims the word, so `nil` and `cons` name a declaration's constructors while
+/// every other position still refuses them as identifiers.
+#[test]
+fn a_constructor_position_reads_a_keyword_as_a_name() {
+    let source = "data List(A) = nil | cons(A, List(A))\n";
+    let printed = ast::render(&parse::parse_file(source).expect("a clause reads its constructor"));
+    assert!(
+        printed.contains("data List(A) = nil | cons(A, List(A))"),
+        "{printed}"
+    );
+    for word in [
+        "some", "all", "given", "prove", "suppose", "end", "nil", "cons",
+    ] {
+        for source in [
+            format!("def {word} = 0\n"),
+            format!("lemma L({word}):\n  prove: 0 = 0\n  proof:\n    1. 0 = 0 by eq_refl\n"),
+        ] {
+            let error = parse::parse_file(&source).expect_err("a keyword is no identifier");
+            assert!(
+                format!("{error:?}").contains("a declaration was expected"),
+                "{source:?}: {error:?}"
+            );
+        }
+    }
+}

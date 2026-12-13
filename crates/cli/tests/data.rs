@@ -219,3 +219,16 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
     }
     assert_eq!(text.lines().count(), 68, "{text}");
 }
+
+/// The declaration the plan names, written the way the plan writes it: `nil` and `cons` are keywords
+/// to every other production and a constructor position reads them as names, so the file checks as
+/// one declaration and nothing is refused.
+#[test]
+fn the_declaration_the_plan_names_checks_with_its_keyword_constructors() {
+    let scratch = Scratch::new("data-named-list");
+    let file = scratch.write("list.ledger", "data List(A) = nil | cons(A, List(A))\n");
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   data   List"), "{text}");
+    assert!(text.contains("1 checked, 0 refused"), "{text}");
+}
