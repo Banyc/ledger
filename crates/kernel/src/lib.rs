@@ -4,7 +4,6 @@
 pub mod arith;
 pub mod block;
 pub mod check;
-pub mod data;
 pub mod datatype;
 pub mod env;
 pub mod linear;

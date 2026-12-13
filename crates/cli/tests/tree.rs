@@ -76,7 +76,7 @@ fn the_library_tree_checks() {
         "std/set/image.ledger: 29 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
-        "std/int/binary.ledger: 46 checked",
+        "std/int/binary.ledger: 29 checked",
         "std/int/division.ledger: 9 checked",
         "std/int/gcd.ledger: 16 checked",
         "std/int/euclid.ledger: 7 checked",
@@ -102,17 +102,20 @@ fn the_library_tree_checks() {
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
         "std/data/mod.ledger: 0 checked",
-        "std/data/tree.ledger: 258 checked",
-        "std/data/list.ledger: 122 checked",
-        "std/data/nat.ledger: 116 checked",
+        "std/data/tree.ledger: 2 checked",
+        "std/data/list.ledger: 2 checked",
+        "std/data/nat.ledger: 2 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
     assert!(text.contains("ok   lemma Division"), "{text}");
-    // The datatypes: the library cites each generated principle at one predicate of its own.
-    assert!(text.contains("ok   lemma Tree_rooted"), "{text}");
-    assert!(text.contains("ok   lemma List_rooted"), "{text}");
-    assert!(text.contains("ok   lemma Nat_rooted"), "{text}");
+    // The datatypes: each file declares its sort and reads one law off it.
+    assert!(text.contains("ok   data   Tree"), "{text}");
+    assert!(text.contains("ok   data   List"), "{text}");
+    assert!(text.contains("ok   data   Nat"), "{text}");
+    assert!(text.contains("ok   lemma Tree_node_injective"), "{text}");
+    assert!(text.contains("ok   lemma List_cell_injective"), "{text}");
+    assert!(text.contains("ok   lemma Nat_zero_or_succ"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");

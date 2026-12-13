@@ -72,21 +72,15 @@ name is both the sort a signature may take and the set constant `G` a quantifier
 reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a
 number`, and no primitive reads it.
 
-`data` is a declaration and not a sort (§5). Its name is an ordinary `def` whose body is a set, so
-`data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes `def Tree = {t in power_set(Seq Int): Ok(t)}`
-— one set constant, no parameter, of sort `Set (Set (Seq Int))` — and every other name it writes is a
-`def` or a lemma of §2.2 and §2.3. A tree's members are four-field records of `Int`: `[address,
-level, tag, payload]`, the root at address 1 and level 1, the kids at `2*q` and `2*q + 1`. A list's
-are three: `[address, tag, payload]`, the root at address 0 and the one kid at `q + 1`. A nat's are
-two: `[address, tag]`, the same successor address and no payload slot, because a declaration of no
-parameters has no payload to carry. The record is what separates the three shapes, and a spine's
-level is its address, so neither successor record spends a field on one, `Shift` moves an address by
-the constant `+1` and `Unshift` by `-1`. In every shape the code
-set is written at `Z` and `X(Z)` is the one payload sort a declaration reaches, whatever its parameter
-is called: `A` is syntax the shape guard reads (one parameter, the one a constructor's payload field
-names, and a second is refused), and the payload a record carries is an `Int`. No `Sort` variant, no
-`SortName` variant and no arm in `well_sorted` was added for the second shape either: every name it
-writes is read by the rows §2.2 and §2.3 already have.
+`data X(p…) = c₀ | c₁(fields…)` declares a sort, its constructors and its principle (§2.4,
+`A declared sort's three rules`). Its name is the sort a field, a lemma parameter and a quantifier's
+set constant are written at, so `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes the sort
+`Tree(A)`, the constructor terms `Tree_leaf` and `Tree_node(_, _, _)`, and nothing else: no `def`, no
+generated lemma, and no name below the line. A field is the declared sort at the declaration's own
+parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
+carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The emitter writes Lean's
+own `inductive X (A : Type)` and three laws over it, which is the second checker of the one trusted
+item: *a declared inductive sort is its initial algebra*.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
@@ -328,20 +322,13 @@ use. A `def` body is a statement, a set, or an integer; the parser tries the sta
 A bare name in statement position is the nullary application of a definition, which is how a proof
 names a formula: `let G = all n in Nonneg: P(n)` makes `G`, `!G`, and `!!G` statements.
 
-`data X(A) = c₁ | c₂(…) | …` writes no term and no formula of its own: every name it contributes is
-a `def` of the rows above or a lemma of §2.3 — the binary shape's 24 `def`s and 218 proved lemmas,
-the unary shape's 23 and 100, the payload-free shape's 22 and 95. The encoding's are `Label`,
-`Level`, `Domain`, `Kids`, `Shift`,
-`Unshift`, `Arity`, `Arity_of`, `Ok`, the code set `X`, one `X_c` per constructor and the rank
-relation `X_rank`; the successor shapes write the `Ok` conjuncts out as `Ok_root` through
-`Ok_length` and have no `Level`, so their encoding is eight definitions longer than the binary one
-and one shorter, and the payload-free one is a definition shorter again: it has no `Ok_payload`,
-because there is no payload to zero. The rest are the proof
-script's, and its auxiliaries with the six laws are the remainder. The internals carry fixed names and
-not `X_`-prefixed ones, so their names are the file's: a file that already spells `Ok` is refused
-rather than shadowed, and a second `data` in one file meets the first block's `Label` (§8). `X` is a
-set constant here rather than a former applied to a sort, which is why §2.1 reads `Tree(Z)` and not
-`Tree(A)`.
+`data X(A) = c₁ | c₂(…) | …` writes no term and no formula of its own, and no `def` and no lemma of
+§2.2 and §2.3: it contributes the sort name, one constructor term per clause, and the rule `§2.4`
+gives the three rules. A constructor of no field is its bare name (`Tree_leaf`), one of fields is the
+name applied (`Tree_node(l, x, r)`), and the two sorts the declaration reads — the declared sort and
+its parameters — are the only sorts a field is written at beyond the rows above. So a file holding one
+`data` line reports one declaration, and a second `data` in the same file names its own sort and its
+own constructors; no name is shared and nothing is refused for shadowing.
 
 A `symbol` is a function the file does not define: `symbol zeta : Complex -> Complex` declares one
 of one argument, `symbol c : Complex` one of none, and `zeta(w)` and `c` are terms. The sorts before
@@ -544,34 +531,22 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
 A `data` declaration writes a sort, and three rules decide it: `data_inj`, `data_disjoint` and
-`data_induction`. Its expansion into a code set is declarations, not inferences, so those three are
-the whole of what a declaration adds to the rule list. `schedule::build` replaces the declaration
-with `kernel::data::expand`'s block before it orders anything, so `Order.declarations` is the
-replay's list and not the file's, `check` prints one line per generated declaration, and neither
-`check` nor `certify` ever meets `Decl::Data` — the splice is the whole of the reading, and
-`Order.datatypes` is what the replay registers as a sort. What the six generated laws cite is the
-table above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank,
-and the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file
-does — `tests/data/tree.ledger` is the same 244 declarations written by hand, and the expansion
-reproduces it definition for definition. The unary shape works the same way one record narrower:
-`tests/data/list.ledger` is its 121 declarations, all six laws proved, `check`ed at 0 refused, and the
-expansion reproduces that block too, and the payload-free shape one narrower again:
-`tests/data/nat.ledger` is its 115 declarations, all six laws proved, `check`ed at 0 refused, and the
-expansion of `data Nat = zero | succ(Nat)` reproduces those. A refused expansion keeps the declaration in the block with its reason,
-so a report reads `FAIL data   X: …` and a use of one of its generated names reads
-`depends on X, which was refused`. A line above the declaration that names a generated name is
-refused — `Uses: Tree_leaf comes before its declaration: `data Tree(A) = …` introduces it below this
-line` — because the block is what the order sorts and a source line is read as the file is written;
-a line below the declaration is the ordinary forward use and checks (`Measured: the forward use`).
+`data_induction`. The declaration is declarations and not inferences, so those three are the whole of
+what it adds to the rule list. `schedule::build` orders the declaration as itself: `Order.declarations`
+carries `Decl::Data`, `check` prints one line for it, and `Order.datatypes` is what the replay
+registers as a sort before it gates anything. A refusal is the declaration's own
+(`Data::refusal`), so a report reads `FAIL data   X: …` and a use of it reads
+`depends on X, which was refused`. A line above the declaration that names its sort or one of its
+constructors is refused — `Uses: Tree_leaf comes before its declaration: `data Tree(A) = …`
+introduces it below this line` — because a source line is read as the file is written; a line below
+the declaration is the ordinary forward use and checks (`Measured: the forward use`).
 
-`check --audit` prints one line per generated lemma and none for a def: the primitives the lemma
-stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises it
-declares. The block's 220 lemmas print 220 lines and the library's `Tree_rooted` a 221st, every one
-of them `backend: check`. The six laws are among them, and all six name `arith`, five name `ring`,
-and `Tree_rank_c` and `Tree_induction` name `nlinarith` with them:
+`check --audit` prints one line per lemma and none for a def or a declaration: the primitives the
+lemma stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises
+it declares. `std/data/tree.ledger`'s one law is the sample, and it stands on no oracle at all:
 
 ```text
-std/data/tree.ledger: audit lemma Tree_cases: arith, ring, backend: check, sorts: t: Set<Seq<Int>>, given: t in Tree
+std/data/tree.ledger: audit lemma Tree_node_injective: backend: check, sorts: l: Tree, x: A, r: Tree, l2: Tree, x2: A, r2: Tree, given: Tree_node(l, x, r) = Tree_node(l2, x2, r2)
 ```
 
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
@@ -597,19 +572,20 @@ A constructor is its fields, so two applications of one constructor are one term
 field is, and two constructors construct different terms. That is `X_inj` and `X_disjoint` without a
 proof: the rules read the declaration, not a coding of it.
 
-What these rules read is the citation as the line wrote it. The expansion defines each constructor as
-a code set (§2.1), so `Tree_node(a, x, b) = Tree_node(a', x', b')` elaborates into two comprehensions
-and names no constructor at all; `block::Frame` keeps each stated line beside its elaborated form, and
-a rule that decides a sort reads the written one. A local definition cannot shadow a constructor
-term, since a defined name is refused against every name the tree holds.
+What these rules read is the citation as the line wrote it. A constructor term is the declaration's,
+so `Tree_node(a, x, b)` elaborates to a term of `Tree` and stays a constructor application: the
+elaboration reads the declaration's field sorts and does not unfold the term, and `block::Frame`
+keeps each stated line beside its elaborated form so a rule that decides a sort reads the written
+one. A local definition cannot shadow a constructor term, since a declaration's own name and its
+constructors are names no binder and no `def` may claim.
 
 `data_induction`'s conclusion is `all u in X: P(u)`, and the sort `X` is the binder set's own name:
 the premise's binders are the fields' set constants, so a recursive field ranges over `X` and a field
 of another declared sort over that sort's name. The principle is instantiated at a statement, and a
 statement's hole is supplied the way `seq_induction`'s is: `P = u = u` names its hole, and
-`P = some g in Z: Label(t, 0, g)` leaves the one free variable to be read as the hole. The field
-binders are the rule's, so a citation writes no name for them and no two citations can fix one
-differently.
+`P = n = Nat_zero || some m in Nat: n = Nat_succ(m)` leaves the one free variable to be read as the
+hole. The field binders are the rule's, so a citation writes no name for them and no two citations
+can fix one differently.
 
 A field whose sort is a parameter of the declaration is refused: the principle quantifies every field
 over the set its sort names, and a parameter names no set constant. `data Nat = zero | succ(Nat)`
@@ -649,10 +625,15 @@ is `ℤ`, `Seq Int` a `List`, a set a `Set` and the declared sort itself — the
 one step per law: `X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, and
 `X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause. The three
 stand in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a law of
-the `inductive`; a step citing `data_inj`, `data_disjoint` or `data_induction` reads the expansion's
-code set instead, whose laws carry a membership premise the rules do not (`X_inj` needs `l in X`),
-so such a step emits once `std/data` reads the `inductive` and not the coding (`docs/plan/datatype-native.md`
-§4, N4–N5).
+the `inductive`, and a step citing one emits against it: `data_inj` applies `X_<c>_injective` to its
+premise, `data_disjoint` applies `X_<c>_<d>_apart` (through the equality's symmetry when the premise
+writes the other order), and `data_induction` supplies `P` and applies `X_principle`. A constructor
+term renders as the `inductive`'s own (`Datatype.Tree.node`), the sort's name as its type at one
+Lean type variable per parameter, and a declaration's parameters as type variables, so a law over
+`Tree(A)` emits over an arbitrary `α`. A parameter field is a type and not a set, so a declaration
+whose constructors carry one has no principle to cite; `std/data/tree.ledger` and
+`std/data/list.ledger` read the equality rules for that reason, and `std/data/nat.ledger` reads the
+principle.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -1002,9 +983,9 @@ written twice are refused with their own messages. Arity zero and one are unchan
 still be left unnamed when the scope leaves exactly one candidate.
 
 Order is free: a use site may come before the declaration it uses, so a file reads from the claim a
-reader wants first and the machinery sits below it. The one name that is not free is a generated one:
-a datatype's block is written where the declaration stands, so a line above the declaration that
-names the code set, a constructor, an internal or a lemma is refused (§2.2). The checker establishes
+reader wants first and the machinery sits below it. The one name that is not free is a declaration's
+own: a sort and its constructors are written where the `data` line stands, so a line above it that
+names one is refused (§2.2). The checker establishes
 declarations in dependency order, which a file never shows: it refuses a declaration that reaches
 itself (`P refers to itself through another declaration`), and every declaration that depends on a
 refused one (`C depends on a declaration that refers to itself`). Recursion is therefore refused
@@ -1029,19 +1010,17 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
-`std/data/mod.ledger` reaches `std/data/tree.ledger`,
-`std/data/list.ledger` and `std/data/nat.ledger`, each one `data` line and the hand file's `use`
-lines. `tree.ledger` is 243
-declarations — the expansion's 242 and `Tree_rooted`, the one law the library reads off that datatype,
-proved by the generated `Tree_induction` at `1 in Domain(t)`; `list.ledger` is 124 — the expansion's
-123 and `List_rooted`, proved by the generated `List_induction` at
-`some g in Z: some y in Z: Label(t, 0, g, y)`. `std/data/list.ledger` declares
-`data List(A) = empty | cell(List(A), A)`: `nil` and `cons` are the sequence literal and constructor,
-so the surface spells this list's two constructors otherwise. `std/data/nat.ledger` is 118 — the
-expansion's 117 and `Nat_rooted`, proved by the generated `Nat_induction` at
-`some g in Z: Label(t, 0, g)` — and declares `data Nat = zero | succ(Nat)`, the payload-free shape:
-a parameterless declaration writes its recursive field as its bare name, its members are two-field
-records, and `Ok` has seven conjuncts because there is no payload to zero. The spine, `std/order/mod.ledger` and
+`std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger` and
+`std/data/nat.ledger`, each two declarations: one `data` line and one law the library reads off the
+sort, with no `use` line, since neither law cites another file.
+`std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` and proves
+`Tree_node_injective` by `data_inj`; `std/data/list.ledger` declares
+`data List(A) = empty | cell(List(A), A)` — `nil` and `cons` are the sequence literal and
+constructor, so the surface spells this list's two constructors otherwise — and proves
+`List_cell_injective` by `data_inj`; `std/data/nat.ledger` declares `data Nat = zero | succ(Nat)`
+and proves `Nat_zero_or_succ`, every nat is the zero or a successor, by `data_induction`. A tree's
+node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
+carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:
 
 | item | kind | derived from |
@@ -1161,7 +1140,7 @@ decl          := "def" name params? "=" (formula | term)
                | "use" path ";"
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 constructor   := name ("(" field ("," field)* ")")?   -- no parentheses is a constructor of no fields
-field         := name ("(" name ("," name)* ")")?   -- the datatype applied to what it writes
+field         := name ("(" name ("," name)* ")")?   -- the declared sort at its parameters, or a sort
                | name                 -- one of the declaration's parameters: the payload it carries
 signature     := sort ("->" sort)*      -- the result last, the arguments before it
 sort          := "Int" | "Rat" | "Real" | "Complex" | "Any" | name  -- a declared carrier
@@ -1222,15 +1201,16 @@ are a citation's arguments, as a proved lemma's are, which is what lets `Seq_ind
 over a predicate parameter. Its statement is `axiom Name: <formula>`, and a proof that cites it rests
 on it (§2.5).
 
-A `data` declaration is a name, its set parameters, and its constructors with their fields. A field
-is the datatype applied to a list of names — a recursive argument — or one of those parameters — the
-payload it carries; any other name is no field and the declaration does not parse. The applied list is
-the surface's, and the expansion reads it: the block is one instantiation, and a field that writes a
-name other than the declaration's parameter instantiates it at that name, which the script's proofs —
-written at the declaration's own parameter — do not discharge (§8). It parses, prints and round-trips
-like the other declarations, and `kernel::data::expand` replaces it with its block before the replay
-reads the file (§2.4), so what `check` and `certify` see is the expansion and never the declaration. A
-`mod`
+A `data` declaration is a name, its sort parameters, and its constructors with their fields
+(`data X(A) = c₀ | c₁(X(A), A)`). A field is the declared sort at the declaration's own parameters —
+a recursive argument — one of those parameters — the payload it carries — or a sort §2.2 already has:
+`Z`, `Seq Int`, a set, a declared carrier, or another declared sort. A recursive field that writes
+another name for the sort is refused at the declaration
+(`step's field writes Deed(S) and the declared sort is Deed(A), so a recursive field is the declared
+sort at the declaration's own parameters`), and a field of a parameter that carries arguments is
+refused for the same reason. It parses, prints and round-trips like the other declarations, and the
+replay registers it as a sort (`kernel/src/datatype.rs`) rather than replacing it with anything
+(§2.4). A `mod`
 name and a `use` path's components are the one place `data` is read as a name rather than as a
 keyword, which is what makes `std/data/mod.ledger` reachable (`crates/parse/src/lexeme.rs`).
 
@@ -1287,8 +1267,8 @@ crate::order::integer = order/integer.ledger
 A `use` path starts at `crate::`, `self::`, or `super::` (repeated for each step up), and ends at a
 symbol its module declares. The last segment is the symbol; the rest is the module. A component is an
 identifier, or the one keyword a path may name: `data` is a declaration keyword and a module
-component at once, so `std/data/mod.ledger` and `crate::data::tree::Tree_rooted` are names the language
-reads, and after `mod` or a `::` it names no declaration. The tree refuses
+component at once, so `std/data/mod.ledger` and `crate::data::tree::Tree_node_injective` are names the
+language reads, and after `mod` or a `::` it names no declaration. The tree refuses
 what cannot be a tree: a `mod` whose file is missing, a file no `mod` reaches, two files for one
 module, a `use` that names nothing, one that walks above the root, and one that binds a name the file
 already has.
@@ -1392,17 +1372,12 @@ Each of these is a refusal with a message, not a silent pass:
 | a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
 | `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
-| a `data` declaration with two parameters | `the payload sort is one parameter, and Pair carries 2 — a sum sort is out of scope` |
 | a `data` declaration with no constructor | `a datatype has a constructor` |
-| a constructor field that is neither the datatype nor one of the declaration's parameters | `a declaration was expected` |
-| a constructor field that writes two names where the declaration takes one, or a name where it takes none | `<c>'s field writes Deck(A, A) and the declaration's recursion is Deck(A): the block is one instantiation, so a recursive field writes the declaration's own arguments or the one set the block is instantiated at` |
-| two recursive fields writing different names | `<c>'s field writes Two(S) and <c>'s field writes Two(T): the block is one instantiation, and the parameter is instantiated at one set` |
-| a recursive field writing a name other than the declaration's parameter | the block the expansion instantiates at that name: ``FAIL lemma Domain_in step 9: the expansion of Deck: the condition is `0 < q && (some g in Z: some y in {n in Z: 0 < n}: [q, g, y] in t)`, and the step says `0 < q && (some g in Z: some y in Z: [q, g, y] in t)` `` (docs/plan/datatype.md, `Measured: the decrease`) |
-| a constructor with two payload fields | `<c> carries 2 payload fields, and the record holds one` |
-| a constructor with three recursive fields or more | `<c> has 3 recursive fields: the binary address arithmetic is a root at address 1 and level 1 with kids at 2*q and 2*q + 1, and the successor shapes are a root at address 0 with one kid at q + 1, so at most two recursive fields fit` |
-| two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation writes one fielded row` |
-| a shape other than a nullary constructor at tag zero and `[Recur, Payload(0), Recur]`, `[Recur, Payload(0)]` or `[Recur]` after it | `2 constructors and fields are not one of the three shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field, or with the payload last, or with the recursive field alone when the datatype takes no parameter` |
-| a generated name the file already spells | `the expansion writes Ok, which the file already spells` |
+| a constructor field that writes two names where the declaration takes one, or a name where it takes none | `<c>'s field writes Deck(A, A) and the declared sort is Deck(A), so a recursive field is the declared sort at the declaration's own parameters` |
+| a recursive field writing a name other than the declaration's parameter | `<c>'s field writes D(B) and the declared sort is D(A), so a recursive field is the declared sort at the declaration's own parameters` |
+| a constructor field that carries arguments where the sort is a parameter | `<c>'s field writes A(Int) and A is a parameter, which names a sort and takes no argument of its own` |
+| a constructor term written above its declaration | `<c> comes before its declaration: `data X(A) = …` introduces it below this line` |
+| a declared sort's name or a constructor's used as a binder or redefined | `<name> names a declaration and cannot also be bound` |
 | a principle cited at a given count the sort does not declare | `Count declares 2 constructor(s), so its principle reads one given each, and this line cites 1` |
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
@@ -1459,8 +1434,7 @@ Soundness rests on four things, each of which can be argued but none of which is
   function per rule;
 - a rule that decides a declared sort reads the declaration and the citation as written
   (§2.4): `data_inj`, `data_disjoint` and `data_induction` rest on the one statement *a
-  declared inductive sort is its initial algebra*, and on nothing about the code set the
-  declaration's expansion writes;
+  declared inductive sort is its initial algebra*, and on nothing about an encoding of it;
 - `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
 - a rule that reads a term's or a formula's shape relies only on the sort `well_sorted` fixed for

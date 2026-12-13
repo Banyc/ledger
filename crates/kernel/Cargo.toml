@@ -6,4 +6,6 @@ license.workspace = true
 
 [dependencies]
 ast.workspace = true
+
+[dev-dependencies]
 parse.workspace = true

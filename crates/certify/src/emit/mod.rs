@@ -832,6 +832,13 @@ fn module_text(
     check::import(&mut env, &mut sorts, &declarations)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
     let ordered = schedule::build(&read.declarations);
+    for data in &ordered.datatypes {
+        if data.refusal().is_ok() {
+            env.declare_datatype(data).map_err(|reason| {
+                Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)])
+            })?;
+        }
+    }
     let gated = kernel::check::gate(&ordered.declarations, &mut env);
     let refused = refusals(&ordered, &gated);
 
@@ -866,13 +873,8 @@ fn module_text(
         }
         // A declaration writes its sort at the head of its block.
         let mut head = String::new();
-        if let Some(name) = &ordered.blocks[*position]
-            && let Some(Decl::Data(data)) = read
-                .declarations
-                .iter()
-                .find(|declaration| declaration.name() == Some(name.as_str()))
-        {
-            head.push_str(&header_marker(read, name));
+        if let Decl::Data(data) = &ordered.declarations[*position] {
+            head.push_str(&header_marker(read, &data.name));
             match datatype_text(data) {
                 Ok(text) => head.push_str(&text),
                 Err(reason) => {
@@ -978,7 +980,7 @@ fn datatype_text(data: &ast::Data) -> Result<String, String> {
 /// The namespace a declaration's Lean stands in. A declared sort's name is the writer's, so
 /// `data List(A) = empty | cell(List(A), A)` writes an `inductive List`; the namespace keeps that
 /// name from shadowing Lean's own `List` for every theorem the block emits beside it.
-const DATATYPES: &str = "Datatype";
+pub(crate) const DATATYPES: &str = "Datatype";
 
 /// The Lean inductive a declaration writes: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
 /// `inductive Tree (A : Type)`, a recursive field the type at that parameter and a payload field the
@@ -1210,7 +1212,7 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
-/// The clauses as one right-nested conjunction, which is the shape `data_inj` concludes.
+/// The clauses as one right-nested conjunction, which is the shape `injEq` states.
 fn conjunction(clauses: &[String]) -> String {
     match clauses {
         [] => "True".to_owned(),
@@ -1370,7 +1372,6 @@ mod tests {
     use ast::{Atom, Formula, Given, Justification, Lemma, LemmaBody, Proof, Rule, Step, Term};
     use kernel::env::Recorded;
     use kernel::sort::{Scope, Sorts};
-    use std::collections::BTreeSet;
 
     fn sequence() -> Term {
         Term::Seq(Box::new(SortName::Int))
@@ -1923,72 +1924,6 @@ mod tests {
         let tree = datatype("data Tree(A) = leaf from: coq:Tree\n");
         let reason = datatype_text(&tree).expect_err("only `lean` is written");
         assert!(reason.contains("`from: coq:Tree`"), "{reason}");
-    }
-
-    /// The statements of the six families translate, and a statement with no proof is what a
-    /// generator without one refuses at.
-    #[test]
-    fn a_datatype_states_its_six_lemmas_and_refuses_a_proof_it_does_not_write() {
-        let data = datatype("data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree\n");
-        let mut env = Env::default();
-        let mut sorts = Sorts::default();
-        let counting: Vec<Decl> = [
-            "../../std/int/modular.ledger",
-            "../../std/set/cardinality.ledger",
-        ]
-        .into_iter()
-        .flat_map(|path| {
-            let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
-                .expect("the definition is in the library");
-            parse::parse_file(&text).expect("the library parses")
-        })
-        .collect();
-        let imported: Vec<&Decl> = counting
-            .iter()
-            .filter(|declaration| matches!(declaration.name(), Some("Range" | "Card" | "Card_of")))
-            .collect();
-        kernel::check::import(&mut env, &mut sorts, &imported)
-            .expect("the counting definitions import");
-        for declaration in
-            kernel::data::encoding(&data, &BTreeSet::new()).expect("the shape expands")
-        {
-            let Decl::Def(def) = &declaration else {
-                panic!("the encoding writes a definition")
-            };
-            kernel::check::define(&mut env, def, &Scope::default(), &mut sorts, &mut Quiet)
-                .expect("the encoding's definitions elaborate");
-        }
-        let statements =
-            kernel::data::statements(&data, &BTreeSet::new()).expect("the shape states");
-        let lines = SourceLines::default();
-        let named = BTreeMap::new();
-        let citations = BTreeMap::new();
-        let read = Read {
-            path: PathBuf::from("tests/data/tree.ledger"),
-            declarations: vec![Decl::Data(data.clone())],
-            lines: SourceLines::default(),
-        };
-        let file = structure::File {
-            path: &read.path,
-            lines: &lines,
-            named: &named,
-            citations: &citations,
-        };
-        for generated in &statements {
-            let reason = structure::lemma_text(
-                &mut env,
-                &mut sorts,
-                generated,
-                file,
-                &mut Signatures::default(),
-            )
-            .expect_err("no generated proof");
-            assert_eq!(
-                reason, "the proof has no steps",
-                "{}: {reason}",
-                generated.name
-            );
-        }
     }
 
     #[test]

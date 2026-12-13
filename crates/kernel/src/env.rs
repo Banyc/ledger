@@ -126,6 +126,7 @@ impl Env {
             || self.symbols.contains_key(name)
             || self.predicates.contains_key(name)
             || self.carriers.contains(name)
+            || self.datatypes.declares(name)
     }
 
     /// Record a symbol's signature. A symbol is a name no declaration may reuse, and its signature
@@ -187,6 +188,11 @@ impl Env {
     /// The declaration a constructor term belongs to, and the clause that writes it.
     pub fn constructor(&self, name: &str) -> Option<(&Data, usize)> {
         self.datatypes.constructor(name)
+    }
+
+    /// Whether a name is a sort parameter of a declared sort.
+    pub fn datatype_parameter(&self, name: &str) -> bool {
+        self.datatypes.parameter(name)
     }
 
     /// The signature a predicate was declared with, and `None` for a name that is not one.
@@ -322,6 +328,12 @@ impl Env {
                 .iter()
                 .rev()
                 .any(|scope| scope.contains_key(name))
+    }
+
+    /// Whether the tree already declares `name`: a definition, a declared sort, or one of a declared
+    /// sort's constructors. A schema argument reads such a name as a term it names, never as a hole.
+    pub fn declares(&self, name: &str) -> bool {
+        self.defines(name) || self.datatypes.declares(name)
     }
 
     fn def(&self, name: &str) -> Option<&Def> {
@@ -483,6 +495,14 @@ impl Env {
             },
             Term::Call(name, args) => {
                 let Some(def) = self.def(name) else {
+                    if self.constructor(name).is_some() {
+                        return Ok(Term::Call(
+                            name.clone(),
+                            args.iter()
+                                .map(|arg| self.unfold_term(arg))
+                                .collect::<Result<_, _>>()?,
+                        ));
+                    }
                     if self.is_symbol(name) {
                         return Ok(Term::Apply(
                             name.clone(),
@@ -751,9 +771,42 @@ fn sort_of_unrecorded(
         Term::Imag(_) => Sort::Complex,
         Term::Var(name) => match scope.sort(name) {
             Some(sort) => sort.clone(),
+            None if env.constructor(name).is_some() => Sort::Opaque(
+                env.constructor(name)
+                    .expect("the constructor is declared")
+                    .0
+                    .name
+                    .clone(),
+            ),
+            None if env.datatype(name).is_some() => Sort::Set(Box::new(Sort::Opaque(name.clone()))),
             None => return Err(format!("{name} is not in scope")),
         },
-        Term::Call(name, _) => return Err(format!("{name} is not unfolded")),
+        Term::Call(name, args) => {
+            let Some((data, index)) = env.constructor(name) else {
+                return Err(format!("{name} is not unfolded"));
+            };
+            let declared = &data.constructors[index];
+            if declared.fields.len() != args.len() {
+                return Err(format!(
+                    "{name} carries {} field(s), and this application supplies {}",
+                    declared.fields.len(),
+                    args.len()
+                ));
+            }
+            for (argument, field) in args.iter().zip(&declared.fields) {
+                let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
+                let found = sorts.find(&found);
+                let wanted = self::sort_of_name(&field.sort);
+                sorts.unify(&found, &wanted).map_err(|_| {
+                    format!(
+                        "{name}'s field is written {} and the application supplies `{argument}` at \
+                         {found}",
+                        field.text(),
+                    )
+                })?;
+            }
+            Sort::Opaque(data.name.clone())
+        }
         Term::Apply(name, args) => {
             let Some(signature) = env.symbol(name) else {
                 return Err(format!("{name} is not a symbol"));

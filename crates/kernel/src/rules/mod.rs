@@ -151,10 +151,10 @@ impl Facts<'_> {
         self.scope.names()
     }
 
-    /// Whether the tree defines `name`, so a schema argument reads a definition it names as a term
-    /// and not as a free variable.
+    /// Whether the tree declares `name` — a definition, a declared sort or a constructor — so a
+    /// schema argument reads it as a term and not as a free variable.
     pub fn defines(&self, name: &str) -> bool {
-        self.env.defines(name)
+        self.env.declares(name)
     }
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.

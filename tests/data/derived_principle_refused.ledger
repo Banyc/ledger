@@ -1,44 +1,5 @@
 # The principle cited at the wrong number of givens and at a term: each is refused, and the
 # message says which argument is wrong.
-use crate::int::modular::Range;
-use crate::int::modular::Range_in;
-use crate::int::order::Lt_succ;
-use crate::int::order::Lt_succ_inv;
-use crate::int::order::Lt_trichotomy;
-use crate::int::order::Nonneg;
-use crate::int::induction::Induction;
-use crate::seq::Nth_zero_guarded;
-use crate::seq::Length_cons;
-use crate::seq::Length_nonneg_int;
-use crate::seq::Distinct;
-use crate::algebra::ring_basic::Eq_symm;
-use crate::set::cardinality::Card;
-use crate::set::cardinality::Card_of;
-use crate::set::cardinality::Card_length;
-use crate::set::cardinality::Card_in;
-use crate::set::cardinality::Card_covers;
-use crate::set::cardinality::Card_distinct;
-use crate::set::cardinality::Card_nothing;
-use crate::set::cardinality::Card_of_unique_at;
-use crate::set::cardinality::Card_proper_subset;
-use crate::set::cardinality::Card_append_at;
-use crate::set::cardinality::Card_image;
-use crate::set::cardinality::Card_single;
-use crate::set::cardinality::Card_empty_e;
-use crate::set::cardinality::Card_one;
-use crate::set::cardinality::Card_zero_empty;
-use crate::set::cardinality::Card_member;
-use crate::set::cardinality::Card_image_shift;
-use crate::set::cardinality::Unshift_card;
-use crate::set::cardinality::Rank_append;
-use crate::set::cardinality::Card_nonneg;
-use crate::int::order::Pos_of_one;
-use crate::int::order::Pos_pred_of_one;
-use crate::int::order::Pred_cancel;
-use crate::int::order::Succ_pred;
-use crate::int::order::Succ_pos;
-use crate::int::order::Pred_succ;
-
 data Count = stop | step(Count)
 
 # One given per constructor, and this line cites one for a sort of two.

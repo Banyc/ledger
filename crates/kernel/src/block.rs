@@ -163,7 +163,7 @@ pub fn open(
 pub fn witness_name(statement: &Formula, scope: &Scope, env: &Env) -> Result<Name, String> {
     let named: Vec<Name> = free_vars(statement)
         .into_iter()
-        .filter(|name| scope.sort(name).is_none() && !env.defines(name))
+        .filter(|name| scope.sort(name).is_none() && !env.declares(name))
         .collect();
     match named.as_slice() {
         [one] => Ok(one.clone()),
@@ -185,6 +185,13 @@ pub fn claimed(env: &Env, name: &str) -> Option<String> {
     if env.defines(name) {
         return Some(format!(
             "{name} names a definition and cannot also be bound"
+        ));
+    }
+    // A declared sort and its constructors are declarations too, and a binder of either would shadow
+    // the sort a term is read at.
+    if env.declares(name) {
+        return Some(format!(
+            "{name} names a declaration and cannot also be bound"
         ));
     }
     if env.is_symbol(name) {

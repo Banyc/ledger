@@ -1,6 +1,0 @@
-# A width above two recursive fields is refused as a shape, and the message says which: the binary
-# address arithmetic is a root at address 1 and level 1 with kids at `4*q + 1` and `4*q + 2` — the
-# tenth conjunct keeps every kid in its parent's first two slots — so a third recursive field has no
-# slot and no row in the arity relation.
-
-data Tern(A) = tip | fork(Tern(A), A, Tern(A), Tern(A))

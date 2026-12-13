@@ -1,70 +1,23 @@
-# `Nat` as a code set, of the payload-free shape: a nat is a set of two-field records
-# `[address, tag]`, both fields `Int`. The declaration takes no parameter, so the record spends no
-# field on a payload and there is no `Ok_payload` conjunct to read.
-#
-# The declaration is the whole file: `kernel::data::expand` replaces it with nineteen definitions,
-# the 90 declarations `tests/data/nat.ledger` proves them with and the six laws, so every name below
-# `data` is generated (`docs/plan/datatype.md` §2). The `use` lines are the hand file's, because the
-# expansion's proofs cite what it cites: `Card_image`, `Card_of`, `Induction`, the order lemmas and
-# the rest.
-#
-# The library reads one law off the datatype: `Nat_rooted` below, proved by the generated
-# `Nat_induction` at the predicate `some g in Z: Label(t, 0, g)`.
-use crate::int::modular::Range;
-use crate::int::modular::Range_in;
-use crate::int::order::Lt_succ;
-use crate::int::order::Lt_succ_inv;
-use crate::int::order::Lt_trichotomy;
-use crate::int::order::Nonneg;
-use crate::int::induction::Induction;
-use crate::seq::Nth_zero_guarded;
-use crate::seq::Length_cons;
-use crate::seq::Length_nonneg_int;
-use crate::seq::Distinct;
-use crate::algebra::ring_basic::Eq_symm;
-use crate::set::cardinality::Card;
-use crate::set::cardinality::Card_of;
-use crate::set::cardinality::Card_length;
-use crate::set::cardinality::Card_in;
-use crate::set::cardinality::Card_covers;
-use crate::set::cardinality::Card_distinct;
-use crate::set::cardinality::Card_nothing;
-use crate::set::cardinality::Card_of_unique_at;
-use crate::set::cardinality::Card_proper_subset;
-use crate::set::cardinality::Card_append_at;
-use crate::set::cardinality::Card_image;
-use crate::set::cardinality::Card_single;
-use crate::set::cardinality::Card_empty_e;
-use crate::set::cardinality::Card_one;
-use crate::set::cardinality::Card_zero_empty;
-use crate::set::cardinality::Card_member;
-use crate::set::cardinality::Card_image_shift;
-use crate::set::cardinality::Unshift_card;
-use crate::set::cardinality::Rank_append;
-use crate::set::cardinality::Card_nonneg;
-use crate::int::order::Pos_of_one;
-use crate::int::order::Pos_pred_of_one;
-use crate::int::order::Pred_cancel;
-use crate::int::order::Succ_pred;
-use crate::int::order::Succ_pos;
-use crate::int::order::Pred_succ;
+# `Nat` declared: a nat is either the zero or a successor, which is the declaration's own principle
+# read at that statement. `docs/shape.md` §2.4 states the three rules a declared sort is decided by,
+# and `docs/plan/datatype-native.md` §2 what replaced the code-set encoding.
 
 data Nat = zero | succ(Nat)
 
-# Every well-formed nat holds a root record at address 0 — the `Ok_root` conjunct, read here through
-# the generated principle rather than through the code set's comprehension. The base is the zero's own
-# root; the step needs neither the child's membership nor its rank, since a successor's root record is
-# written by the constructor's code set alone.
-lemma Nat_rooted:
-  prove: all t in Nat: some g in Z: Label(t, 0, g)
+# Every nat is the zero or a successor. The base is the zero's own disjunct; the step is the
+# successor's, witnessed by the field. The principle supplies both, one given per clause.
+lemma Nat_zero_or_succ:
+  prove: all n in Nat: n = Nat_zero || (some m in Nat: n = Nat_succ(m))
   proof:
-    1. some g in Z: Label(Nat_zero, 0, g) by Zero_root_label()
-    2. all l in Nat: (some g in Z: Label(l, 0, g)) => (some g in Z: Label(Nat_succ(l), 0, g)) by all_intro
-      3. l in Nat by intro
-      4. (some g in Z: Label(l, 0, g)) => (some g in Z: Label(Nat_succ(l), 0, g)) by imply_intro
-        5. some g in Z: Label(l, 0, g) by suppose
-        6. Ok_root(Nat_succ(l)) by Ok_root_succ(l = l)
-        7. some g in Z: Label(Nat_succ(l), 0, g) by hypothesis(6)
+    1. Nat_zero = Nat_zero by eq_refl
+    2. Nat_zero = Nat_zero || (some m in Nat: Nat_zero = Nat_succ(m)) by or_intro_l(1)
+    3. all f in Nat: (f = Nat_zero || (some m in Nat: f = Nat_succ(m))) => (Nat_succ(f) = Nat_zero || (some m in Nat: Nat_succ(f) = Nat_succ(m))) by all_intro
+      4. f in Nat by intro
+      5. (f = Nat_zero || (some m in Nat: f = Nat_succ(m))) => (Nat_succ(f) = Nat_zero || (some m in Nat: Nat_succ(f) = Nat_succ(m))) by imply_intro
+        6. f = Nat_zero || (some m in Nat: f = Nat_succ(m)) by suppose
+        7. Nat_succ(f) = Nat_succ(f) by eq_refl
+        8. some m in Nat: Nat_succ(f) = Nat_succ(m) by some_intro(4, 7) [f]
+        9. Nat_succ(f) = Nat_zero || (some m in Nat: Nat_succ(f) = Nat_succ(m)) by or_intro_r(8)
         end
       end
-    8. all t in Nat: some g in Z: Label(t, 0, g) by Nat_induction(1, 2, P = some g in Z: Label(t, 0, g))
+    10. all n in Nat: n = Nat_zero || (some m in Nat: n = Nat_succ(m)) by data_induction(2, 3, P = n = Nat_zero || (some m in Nat: n = Nat_succ(m)))

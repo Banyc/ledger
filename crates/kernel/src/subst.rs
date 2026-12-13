@@ -896,9 +896,7 @@ fn substitute_predicate(
     }
 }
 
-/// The holes an argument fills, in the order the parameter applies them, and the names it leaves
-/// fixed. Arity zero takes a closed statement, arity one its one variable, and a higher arity the
-/// variables the citation names. A defined name is a term, so `defined` never names a hole.
+/// The holes an argument fills, and the names it leaves fixed; a declared name is a term.
 pub fn predicate_holes(
     written: &str,
     arity: usize,
@@ -909,6 +907,9 @@ pub fn predicate_holes(
 ) -> Result<Option<Holes>, String> {
     let free = free_vars(body);
     let variables: Vec<&Name> = free.iter().filter(|name| !defined(name)).collect();
+    // A supplied term may not name a free variable, and a declared name is not one.
+    let fixed_names =
+        || -> BTreeSet<Name> { variables.iter().map(|name| (*name).clone()).collect() };
     let count = || {
         format!(
             "the argument for {written} names {} holes, and the parameter takes {arity}",
@@ -946,7 +947,7 @@ pub fn predicate_holes(
                 )),
                 [hole] => {
                     let hole = (*hole).clone();
-                    let mut fixed = free;
+                    let mut fixed = fixed_names();
                     fixed.remove(&hole);
                     Ok(Some(Holes {
                         holes: vec![hole],
@@ -996,7 +997,7 @@ pub fn predicate_holes(
                     names.join("`, `")
                 ));
             }
-            let mut fixed = free;
+            let mut fixed = fixed_names();
             for hole in named {
                 fixed.remove(hole);
             }

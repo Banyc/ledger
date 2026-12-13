@@ -1,6 +1,5 @@
-//! A datatype's Lean side: the block its declaration expands to, and the `inductive` a `from:` clause
-//! names. The block's thirteen definitions are macros and write no text; its 220 lemmas are theorems,
-//! so a `data` declaration and its imports alone emit a module Lean can check.
+//! A datatype's Lean side: the `inductive` a declaration writes, its three laws, and the `from:` clause
+//! that names a Lean inductive this emission does not write itself.
 
 use std::path::{Path, PathBuf};
 
@@ -48,8 +47,7 @@ fn emit(roots: &[PathBuf], out: &Path) -> Result<certify::Report, Failure> {
     })
 }
 
-/// The library, so a fixture installed as `std/tree.ledger` resolves the `use` lines the expansion's
-/// proofs cite through.
+/// The library, so a fixture installed as `std/tree.ledger` is one module of the tree it cites.
 fn library() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../std")
@@ -168,56 +166,28 @@ fn the_emitted_principle_states_the_recursor() {
     );
 }
 
-/// The expansion emits: the definitions are macros and write nothing, and each of the block's 220
-/// lemmas is a theorem, so the six laws Lean checks are the six the replay checked.
+/// The declaration emits: one `inductive` and its three laws, and no lemma the file did not write, so
+/// what Lean checks is the declaration's own reading.
 #[test]
-fn the_expansion_is_emitted_with_every_proof() {
-    let scratch = Scratch::new("expansion");
+fn a_declaration_emits_its_inductive_and_its_three_laws() {
+    let scratch = Scratch::new("declaration");
     let main = installed(&scratch);
     let out = scratch.join("lean");
     emit(&[main], &out).expect("the acceptance file emits");
     let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        231,
-        "every lemma the hand file proves is a theorem, and the declaration's three are beside \
-         them: {module}"
+        3,
+        "one injectivity, one apartness and one principle: {module}"
     );
     for law in [
         "theorem Tree_node_injective",
         "theorem Tree_leaf_node_apart",
         "theorem Tree_principle",
-        "theorem Tree_leaf_mem",
-        "theorem Tree_inj",
-        "theorem Tree_disjoint",
-        "theorem Tree_rank_c",
-        "theorem Tree_cases",
-        "theorem Tree_induction",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }
     assert!(!module.contains("\naxiom "), "{module}");
-}
-
-/// A datatype whose file imports nothing refuses, and the reason names the library the expansion's
-/// proofs read: the block is a block of citations, so its file `use`s what it cites.
-#[test]
-fn a_datatype_without_the_library_it_cites_is_refused_by_name() {
-    let scratch = Scratch::new("bare");
-    let file = scratch.write(
-        "tree.ledger",
-        "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n",
-    );
-    let out = scratch.join("lean");
-    let failure =
-        emit(&[file], &out).expect_err("the block cites the library and the file imports no");
-    let reason = failure.message();
-    assert!(reason.contains("Card is in no table"), "{reason}");
-    assert!(
-        reason.contains("Length_nonneg_int is not a lemma"),
-        "{reason}"
-    );
-    assert!(!out.exists(), "a refused declaration writes no Lean tree");
 }
 
 /// A `from:` clause naming another system is no inductive this emission can write, and it refuses

@@ -2,17 +2,18 @@
 //! and by each constructor's term name, so the three rules that decide a sort read the declaration and
 //! not a name. `docs/shape.md` §2.4 state what they mean and what they trust.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Data, Field, Name, SortName, Term};
 
-/// Every declared inductive sort, and the datatype each constructor term belongs to. A datatype is
-/// its declaration: nothing here is proved, and nothing is per datatype's name.
+/// Every declared inductive sort, and the datatype each constructor term belongs to.
 #[derive(Default)]
 pub struct Datatypes {
     sorts: BTreeMap<Name, Data>,
     /// Each constructor's term name, and the sort it constructs and the clause that writes it.
     constructors: BTreeMap<Name, (Name, usize)>,
+    /// Every sort parameter a declaration names: a type, not a carrier.
+    parameters: BTreeSet<Name>,
 }
 
 impl Datatypes {
@@ -40,7 +41,18 @@ impl Datatypes {
                 .insert(data.term_name(constructor), (data.name.clone(), index));
         }
         self.sorts.insert(data.name.clone(), data.clone());
+        self.parameters.extend(data.params.iter().cloned());
         Ok(())
+    }
+
+    /// Whether the name is a sort parameter of a declared sort.
+    pub fn parameter(&self, name: &str) -> bool {
+        self.parameters.contains(name)
+    }
+
+    /// Whether the name is a declared sort's or one of its constructors', so no declaration takes it.
+    pub fn declares(&self, name: &str) -> bool {
+        self.sorts.contains_key(name) || self.constructors.contains_key(name)
     }
 
     /// The sort a declaration writes, when one does.

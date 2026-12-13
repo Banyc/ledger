@@ -93,11 +93,6 @@ fn each_refusal_names_its_reason() {
             "ambiguous_name",
             "Draw is already a name, so it cannot be defined again",
         ),
-        (
-            "tree_tag_gap",
-            "the condition is `5 = 0 && 2 = 0 || 5 = 1 && 2 = 2`, and the step says `5 = 0 && 2 = 0 || \
-             !(5 = 0) && 2 = 2`",
-        ),
         ("def_argument_arity", "def Pair takes 2 arguments, not 1"),
         (
             "def_argument_sort",
@@ -319,18 +314,6 @@ fn each_refusal_names_its_reason() {
              `length(xs) = 0`",
         ),
         (
-            "data_two_payload_sorts",
-            "the payload sort is one parameter, and Pair carries 2",
-        ),
-        (
-            "data_three_recursive_fields",
-            "fork has 3 recursive fields:",
-        ),
-        (
-            "data_generated_name",
-            "the expansion writes Ok, which the file already spells",
-        ),
-        (
             "data_forward_use",
             "Tree_leaf comes before its declaration: `data Tree(A) = leaf | node(Tree(A), A, \
                Tree(A))` introduces it below this line",
@@ -364,14 +347,11 @@ fn each_refusal_names_its_reason() {
 }
 
 /// A datatype's refusal names the declaration it refuses on the line `check` prints, and the reason
-/// is the sentence after it: the kernel's message is the shape's, not a second naming of the same
-/// declaration.
+/// is the sentence after it: the declaration's own refusal is the only one, and it is not a second
+/// naming of the same declaration.
 #[test]
 fn a_data_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
-        ("data_two_payload_sorts", "Pair"),
-        ("data_three_recursive_fields", "Tern"),
-        ("data_generated_name", "Tree"),
         ("data_field_arguments", "Deck"),
         ("data_two_instantiations", "Two"),
         ("data_field_sort", "D"),

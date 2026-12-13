@@ -402,6 +402,16 @@ struct Walk<'a> {
     named: &'a BTreeMap<ast::Name, String>,
 }
 
+/// The two sides of a constructor equality: the sort both construct, and each side's clause and
+/// fields, which the injectivity and the apartness law are applied to.
+struct Pairing {
+    sort: Name,
+    before: Name,
+    before_fields: Vec<String>,
+    after: Name,
+    after_fields: Vec<String>,
+}
+
 impl Walk<'_> {
     /// A declaration's own statement — a `given:` line, or the `prove:` line — reads the scope, so a
     /// binder repeating a name it binds is refused, as the replay refuses it.
@@ -789,7 +799,7 @@ impl Walk<'_> {
             arguments.len(),
             body,
             &scope.names(),
-            &|nom| self.env.defines(nom),
+            &|nom| self.env.declares(nom),
             named,
         )?;
         let mut bound = Vec::new();
@@ -1307,14 +1317,9 @@ impl Walk<'_> {
                     &arith::well_ordering(&set, &element, &membership, &bound),
                 )
             }
-            Rule::DataInj | Rule::DataDisjoint | Rule::DataInduction => {
-                return Err(format!(
-                    "{rule} is the kernel's reading of a declared sort, and this step's statement is \
-                     the code-set expansion's while the declaration's law is over Lean's `inductive` \
-                     (docs/plan/datatype-native.md §4, N3): the step emits once `std/data` reads the \
-                     inductive (N4, N5)"
-                ));
-            }
+            Rule::DataInj => self.datatype_inj(number, refs, depth)?,
+            Rule::DataDisjoint => self.datatype_disjoint(number, refs, depth)?,
+            Rule::DataInduction => self.datatype_induction(number, refs, arguments, depth)?,
             Rule::ImplyIntro
             | Rule::NotIntro
             | Rule::AllIntro
@@ -1474,6 +1479,244 @@ impl Walk<'_> {
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
         ctx.qualify(self.named);
         ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
+    }
+
+    /// One side of a constructor equality, as the `inductive` writes it: the sort it constructs, the
+    /// clause, and the fields' text in the order the declaration writes them.
+    fn application(
+        &mut self,
+        number: u32,
+        term: &Term,
+    ) -> Result<(Name, Name, Vec<String>), String> {
+        let (name, fields) = match term {
+            Term::Call(name, fields) => (name.as_str(), fields.as_slice()),
+            Term::Var(name) => (name.as_str(), &[] as &[Term]),
+            other => {
+                return Err(format!(
+                    "`{other}` is no constructor application, and a declared sort's constructors \
+                     are the only terms an equality decides of itself"
+                ));
+            }
+        };
+        let Some((data, index)) = self.env.constructor(name) else {
+            return Err(format!(
+                "{name} is no declared constructor, so `{term}` is no constructor application"
+            ));
+        };
+        let sort = data.name.clone();
+        let clause = data.constructors[index].name.clone();
+        let declared = data.constructors[index].fields.clone();
+        let mut written = Vec::new();
+        for argument in fields {
+            let (recorded, at) = self.sorted(number, argument)?;
+            let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+            ctx.qualify(self.named);
+            written.push(ctx.cited(argument, &at)?);
+        }
+        if written.len() != declared.len() {
+            return Err(format!(
+                "{name} carries {} field(s), and this application supplies {}",
+                declared.len(),
+                written.len()
+            ));
+        }
+        Ok((sort, clause, written))
+    }
+
+    /// The two sides of a constructor equality: the statement's premise, and the two applications.
+    fn pairing(&mut self, number: u32, refs: &[Ref]) -> Result<Pairing, String> {
+        let premise = self.fact(refs, 0)?.clone();
+        let Formula::Atom(Atom::Eq(left, right)) = &premise else {
+            return Err(format!(
+                "the premise is an equality of two constructor applications, and this line cites \
+                 `{premise}`"
+            ));
+        };
+        let (sort, before, before_fields) = self.application(number, left)?;
+        let (other, after, after_fields) = self.application(number, right)?;
+        if sort != other {
+            return Err(format!(
+                "{before} constructs {sort} and {after} constructs {other}, and two declared sorts \
+                 hold no common term"
+            ));
+        }
+        Ok(Pairing {
+            sort,
+            before,
+            before_fields,
+            after,
+            after_fields,
+        })
+    }
+
+    /// `c(a…) = c(b…)` yields the fields equal one by one, which is the declaration's own injectivity
+    /// law applied to the premise.
+    fn datatype_inj(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
+        let Pairing {
+            sort,
+            before,
+            before_fields,
+            after,
+            after_fields,
+        } = self.pairing(number, refs)?;
+        if before != after {
+            return Err(format!(
+                "{before} and {after} are two constructors of {sort}, and `data_disjoint` is the \
+                 rule that reads two"
+            ));
+        }
+        let held = self.name(refs, 0)?;
+        let mut arguments = before_fields;
+        arguments.extend(after_fields);
+        arguments.push(held);
+        // The law states the fields `injEq`'s way; the step's conjunction is the surface's.
+        Ok(lines_at(
+            depth,
+            &[format!(
+                "simpa only [and_assoc] using {}.{sort}_{before}_injective {}",
+                crate::emit::DATATYPES,
+                arguments.join(" ")
+            )],
+        ))
+    }
+
+    /// `c(a…) = d(b…)` is the apartness law, read at either order through the equality's symmetry.
+    fn datatype_disjoint(
+        &mut self,
+        number: u32,
+        refs: &[Ref],
+        depth: usize,
+    ) -> Result<String, String> {
+        let Pairing {
+            sort,
+            before,
+            before_fields,
+            after,
+            after_fields,
+        } = self.pairing(number, refs)?;
+        if before == after {
+            return Err(format!(
+                "{before} and {after} are one constructor of {sort}, and `data_inj` is the rule that \
+                 reads one"
+            ));
+        }
+        let data = self
+            .env
+            .datatype(&sort)
+            .ok_or_else(|| format!("{sort} is no declared sort"))?
+            .clone();
+        let order = |name: &str| {
+            data.constructors
+                .iter()
+                .position(|constructor| constructor.name == name)
+                .expect("the clause is one the declaration writes")
+        };
+        let held = self.name(refs, 0)?;
+        let (first, second, first_fields, second_fields, held) = if order(&before) < order(&after) {
+            (before, after, before_fields, after_fields, held)
+        } else {
+            (
+                after,
+                before,
+                after_fields,
+                before_fields,
+                format!("({held}).symm"),
+            )
+        };
+        let mut arguments = first_fields;
+        arguments.extend(second_fields);
+        arguments.push(held);
+        Ok(lines_at(
+            depth,
+            &[format!(
+                "exact {}.{sort}_{first}_{second}_apart {}",
+                crate::emit::DATATYPES,
+                arguments.join(" ")
+            )],
+        ))
+    }
+
+    /// The sort's principle: the recursor, applied to the step's one given per constructor.
+    fn datatype_induction(
+        &mut self,
+        number: u32,
+        refs: &[Ref],
+        arguments: &[Argument],
+        depth: usize,
+    ) -> Result<String, String> {
+        let statement = self.statement(number)?.clone();
+        let Formula::All(bind) = &statement else {
+            return Err(format!(
+                "data_induction concludes `all u in X: P(u)` for a declared sort X, and this line \
+                 concludes `{statement}`"
+            ));
+        };
+        let Some(name) = kernel::datatype::Datatypes::named(&bind.set) else {
+            return Err(format!(
+                "data_induction concludes over a declared sort, and `{}` names none",
+                bind.set
+            ));
+        };
+        let Some(argument) = arguments.iter().find(|argument| argument.param == "P") else {
+            return Err("data_induction needs the statement its `P` is".to_owned());
+        };
+        let Value::Formula(predicate) = &argument.value else {
+            return Err("data_induction takes a statement for P".to_owned());
+        };
+        let (_, set) = self.sorted(number, &bind.set)?;
+        let Sort::Set(element) = self.sorts.find(&set) else {
+            return Err(format!("`{}` is {set}, and not a set", bind.set));
+        };
+        let predicate = self.predicate_text(
+            number,
+            "P",
+            &[Some(*element)],
+            &predicate.clone(),
+            std::slice::from_ref(&bind.var),
+        )?;
+        // A given binds its fields over a set, and the principle's over their sorts.
+        let arities: Vec<usize> = self
+            .env
+            .datatype(name)
+            .map(|data| {
+                data.constructors
+                    .iter()
+                    .map(|constructor| constructor.fields.len())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut givens = Vec::new();
+        for index in 0..refs.len() {
+            let held = self.name(refs, index)?;
+            let Some(arity) = arities.get(index).copied() else {
+                return Err(format!("{name} declares no constructor {index}"));
+            };
+            if arity == 0 {
+                givens.push(held);
+                continue;
+            }
+            let names: Vec<String> = (0..arity).map(|position| format!("x{position}")).collect();
+            let mut applied = vec![held];
+            for name in &names {
+                applied.push(name.clone());
+                applied.push("(by simp)".to_owned());
+            }
+            givens.push(format!(
+                "(fun {} => {})",
+                names.join(" "),
+                applied.join(" ")
+            ));
+        }
+        Ok(lines_at(
+            depth,
+            &[format!(
+                "exact fun {} _ => {}.{name}_principle (P := {predicate}) {} {}",
+                bind.var,
+                crate::emit::DATATYPES,
+                givens.join(" "),
+                bind.var,
+            )],
+        ))
     }
 
     /// A step's term as one argument of the citation its rule writes: grouped, so a term that is

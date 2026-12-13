@@ -1,6 +1,6 @@
 //! The three rules a declared inductive sort is decided by: each reads the declaration a `data` line
-//! wrote, and each reads the citation as the line wrote it, since the elaboration has unfolded a
-//! constructor into the set its expansion defines. `docs/shape.md` §2.4 state what they trust.
+//! wrote, and each reads the citation as the line wrote it. `docs/shape.md` §2.4 state what they
+//! trust.
 
 use ast::{Atom, Bind, Data, Formula, Name, Term};
 
@@ -99,7 +99,7 @@ fn fields_of<'a>(
 
 /// `c(t…) = c(u…)` yields `t₀ = u₀ && … && tₙ = uₙ`. A constructor is its fields, so two
 /// applications of one constructor are one term exactly where every field is: the conclusion is what
-/// the premise states and the rule assumes no lemma of the sort's expansion.
+/// the premise states, and the rule assumes no lemma about the sort.
 pub fn data_inj(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premise = facts.written_reference(0)?;
     let pairing = equation(facts, premise)?;
@@ -285,7 +285,7 @@ mod tests {
 
     /// A declaration's text, parsed: a declared sort of three fields, one of no field, and the
     /// carrier the sort name is a set constant of. The constructors are symbols here, which is what
-    /// the elaboration makes of a constructor term; the expansion writes them as definitions.
+    /// the elaboration makes of a constructor term; a declared sort's are its constructors.
     const TRI: &str = "\
 opaque Tri : Type
 

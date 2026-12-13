@@ -200,36 +200,20 @@ fn a_root_named_without_a_directory_is_read_beside_itself() {
     assert!(text.ends_with("tree: 2 proved, 0 attributed\n"), "{text}");
 }
 
-/// A datatype is counted as its expansion: the file writes one `data` line and the number reported is
-/// the declarations `check` replays below it, so one file has one count in both verbs. The expected
-/// number is the generator's, read off `kernel::data::expand` rather than written again here.
+/// A `data` declaration is no proof: it writes its sort, so a file that declares one and proves
+/// nothing reports zero on both lines. `docs/plan/datatype-native.md` §2: the declaration is the
+/// sort, and the laws are the kernel's, so nothing below the line is replayed.
 #[test]
-fn a_datatype_is_counted_as_its_expansion() {
+fn a_datatype_declaration_proves_nothing() {
     let root = std::env::temp_dir().join(format!("ledger-report-data-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("a scratch directory");
     let main = root.join("main.ledger");
-    let source = "data Tip(A) = tip | fork(Tip(A), A, Tip(A))\n";
-    std::fs::write(&main, source).expect("the root is written");
+    std::fs::write(&main, "data Tip(A) = tip | fork(Tip(A), A, Tip(A))\n")
+        .expect("the root is written");
     let (code, text) = run(&["report", &main.display().to_string()]);
     assert_eq!(code, 0, "{text}");
-    let mut declarations = parse::parse_file(source).expect("the declaration parses");
-    let Some(ast::Decl::Data(data)) = declarations.pop() else {
-        panic!("the surface parses a `data` declaration");
-    };
-    let block =
-        kernel::data::expand(&data, &std::collections::BTreeSet::new()).expect("the shape expands");
-    let proved = block
-        .iter()
-        .filter(|declaration| {
-            matches!(declaration, ast::Decl::Lemma(lemma) if matches!(lemma.body, ast::LemmaBody::Proof(_)))
-        })
-        .count();
-    assert_eq!(
-        text,
-        format!(
-            "main.ledger: {proved} proved, 0 attributed\ntree: {proved} proved, 0 attributed\n"
-        )
-    );
+    assert!(text.ends_with("tree: 0 proved, 0 attributed\n"), "{text}");
+    assert!(text.contains("main.ledger: 0 proved"), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }

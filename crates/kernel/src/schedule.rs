@@ -13,18 +13,13 @@ pub enum Kind {
     Lemma,
     Symbol,
     Opaque,
-    /// A `data` declaration whose expansion was refused: the report names the declaration and the
-    /// mechanism, and nothing replays it. An accepted one is spliced into its block.
+    /// A `data` declaration: the sort it declares, its constructors, and no invented declaration.
     Data,
 }
 
-/// A file's declarations as the replay sees them: each `data` declaration spliced into its expansion
-/// block, so no rule and no replay meets one.
+/// A file's declarations as the replay sees them.
 pub struct Order {
     pub declarations: Vec<Decl>,
-    pub blocks: Vec<Option<Name>>,
-    /// The datatype whose expansion wrote this declaration, at every position of a block.
-    pub expansions: Vec<Option<Name>>,
     pub names: Vec<Name>,
     pub kinds: Vec<Kind>,
     pub uses: Vec<BTreeSet<usize>>,
@@ -33,79 +28,55 @@ pub struct Order {
     pub datatypes: Vec<Data>,
 }
 
-/// Order a file's declarations by what each one names, refusing the ones that sit on a cycle. A
-/// `data` declaration is spliced into its expansion block first.
+/// Order a file's declarations by what each one names, refusing the ones that sit on a cycle.
 pub fn build(file: &[Decl]) -> Order {
-    let mut spelled: BTreeSet<Name> = file
-        .iter()
-        .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
-        .collect();
     let mut declarations: Vec<Decl> = Vec::new();
-    let mut blocks: Vec<Option<Name>> = Vec::new();
-    let mut expansions: Vec<Option<Name>> = Vec::new();
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
-    let mut withheld: Vec<(Name, usize)> = Vec::new();
+    let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
     for declaration in file {
         if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
             continue;
         }
-        let Decl::Data(data) = declaration else {
+        if let Decl::Data(data) = declaration {
+            let position = declarations.len();
+            for name in names_of(data) {
+                introduced.insert(name, position);
+            }
+            refused.push(data.refusal().err());
+            datatypes.push(data.clone());
             declarations.push(declaration.clone());
-            blocks.push(None);
-            expansions.push(None);
-            refused.push(None);
             continue;
-        };
-        let name = data.name.clone();
-        // A refusal refuses its uses, and a source line above the declaration may not name its block.
-        match crate::data::expand(data, &spelled) {
-            Ok(block) => {
-                let generated: BTreeSet<Name> = block
-                    .iter()
-                    .filter_map(|declaration| declaration.name().map(ToOwned::to_owned))
-                    .collect();
-                for (earlier, held) in declarations.iter().enumerate() {
-                    if refused[earlier].is_some() {
-                        continue;
-                    }
-                    let mut named = BTreeSet::new();
-                    collect_names(held, &mut named);
-                    if let Some(introduced) = named.iter().find(|name| generated.contains(*name)) {
-                        refused[earlier] = Some(format!(
-                            "{introduced} comes before its declaration: `{data}` introduces it \
-                             below this line"
-                        ));
-                    }
-                }
-                spelled.extend(generated);
-                datatypes.push(data.clone());
-                for (position, expanded) in block.into_iter().enumerate() {
-                    declarations.push(expanded);
-                    blocks.push((position == 0).then(|| name.clone()));
-                    expansions.push(Some(name.clone()));
-                    refused.push(None);
-                }
-            }
-            Err(reason) => {
-                let position = declarations.len();
-                if let Ok(generated) = crate::data::names(data) {
-                    withheld.extend(generated.into_iter().map(|name| (name, position)));
-                }
-                declarations.push(declaration.clone());
-                blocks.push(Some(name));
-                expansions.push(None);
-                refused.push(Some(reason));
-            }
+        }
+        refused.push(None);
+        declarations.push(declaration.clone());
+    }
+    // A source line is read as the file is written, so a line above a declaration that names one of
+    // its terms is refused.
+    for (position, declaration) in declarations.iter().enumerate() {
+        if refused[position].is_some() || matches!(declaration, Decl::Data(_)) {
+            continue;
+        }
+        let mut named = BTreeSet::new();
+        collect_names(declaration, &mut named);
+        if let Some((name, at)) = named.iter().find_map(|name| {
+            introduced
+                .get(name)
+                .map(|at| (name, *at))
+                .filter(|(_, at)| *at > position)
+        }) {
+            let Decl::Data(data) = &declarations[at] else {
+                continue;
+            };
+            refused[position] = Some(format!(
+                "{name} comes before its declaration: `{data}` introduces it below this line"
+            ));
         }
     }
     let names: Vec<Name> = declarations.iter().map(declaration_name).collect();
-    let mut known: BTreeMap<Name, usize> = BTreeMap::new();
+    let mut known: BTreeMap<Name, usize> = introduced;
     for (position, name) in names.iter().enumerate() {
         known.entry(name.clone()).or_insert(position);
-    }
-    for (name, position) in withheld {
-        known.entry(name).or_insert(position);
     }
     let uses: Vec<BTreeSet<usize>> = declarations
         .iter()
@@ -132,8 +103,6 @@ pub fn build(file: &[Decl]) -> Order {
     let sequence = schedule(&uses, &names, &kinds, &mut refused);
     Order {
         declarations,
-        blocks,
-        expansions,
         names,
         kinds,
         uses,
@@ -190,6 +159,18 @@ fn schedule(
         });
     }
     order
+}
+
+/// The names one declaration introduces: a `data` declaration's sort and its constructors, so a use
+/// of a constructor term resolves to the declaration that writes it.
+fn names_of(data: &Data) -> Vec<Name> {
+    let mut names = vec![data.name.clone()];
+    names.extend(
+        data.constructors
+            .iter()
+            .map(|constructor| data.term_name(constructor)),
+    );
+    names
 }
 
 fn declaration_name(declaration: &Decl) -> String {

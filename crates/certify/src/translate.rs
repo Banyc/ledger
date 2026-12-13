@@ -16,20 +16,35 @@ pub(crate) fn builtin(name: &str) -> Option<&'static str> {
         .find_map(|(called, constant)| (called == name).then_some(constant))
 }
 
-/// The types and predicate-parameter sorts a lemma's translation needs, collected while it reads.
+/// The types and parameter sorts a lemma's translation needs.
 #[derive(Default)]
 pub struct Collected {
     types: BTreeSet<u32>,
     /// The type parameters `Ledger.nth` reads, which need `Inhabited` for its default element.
     inhabited: BTreeSet<u32>,
     parameters: BTreeMap<Name, Vec<Option<Sort>>>,
-    /// The `nil`s of the declaration being emitted, as one instantiation of one element sort.
+    /// One Lean type variable per sort name that is a type and not a carrier.
+    opaque: BTreeMap<Name, u32>,
     nil: Nils,
 }
 
 impl Collected {
     pub fn types(&self) -> &BTreeSet<u32> {
         &self.types
+    }
+
+    /// The Lean type variable a sort name stands for, minted once per declaration and remembered, so
+    /// two occurrences of one name are one type.
+    pub fn opaque_type(&mut self, sorts: &mut Sorts, name: &Name) -> u32 {
+        if let Some(index) = self.opaque.get(name) {
+            return *index;
+        }
+        let Sort::Var(index) = sorts.fresh() else {
+            unreachable!("a fresh sort is a variable")
+        };
+        self.opaque.insert(name.clone(), index);
+        self.types.insert(index);
+        index
     }
 
     /// The type parameters an `Inhabited` binder is added for, because `nth` needs one.
@@ -223,7 +238,17 @@ impl<'a> Ctx<'a> {
                     .expect("an index is bound by an enclosing of_fn");
                 format!("((↑{lean} : ℤ))")
             }
+            Term::Var(name) if self.env.constructor(name).is_some() => {
+                self.constructor(name, &[])?
+            }
+            Term::Var(name) if self.env.datatype(name).is_some() => {
+                let set = self.sort(&Sort::Set(Box::new(Sort::Opaque(name.clone()))))?;
+                format!("(Set.univ : {set})")
+            }
             Term::Var(name) => name.clone(),
+            Term::Call(name, fields) if self.env.constructor(name).is_some() => {
+                self.constructor(name, fields)?
+            }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }
@@ -461,6 +486,29 @@ impl<'a> Ctx<'a> {
         })
     }
 
+    /// A constructor application as the `inductive`'s term: the emitted sort name, the clause, and
+    /// each field at the sort its declaration writes.
+    fn constructor(&mut self, name: &Name, fields: &[Term]) -> Result<String, String> {
+        let (head, clause, declared) = {
+            let (data, index) = self
+                .env
+                .constructor(name)
+                .expect("the arm read a constructor");
+            let constructor = &data.constructors[index];
+            (
+                data.emitted_name().to_owned(),
+                constructor.name.clone(),
+                constructor.fields.clone(),
+            )
+        };
+        let mut text = format!("{}.{head}.{clause}", crate::emit::DATATYPES);
+        for (field, argument) in declared.iter().zip(fields) {
+            let at = sort_name(&field.sort)?;
+            text.push_str(&self.argument(argument, &at)?);
+        }
+        Ok(text)
+    }
+
     /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,
     /// without the space that separates it from the name it applies, since Lean reads
     /// `Ledger.gfold f x` as `((Ledger.gfold f) x)`.
@@ -518,7 +566,7 @@ impl<'a> Ctx<'a> {
                 let row = named.row().expect("a named sort is one row");
                 row.lean.to_owned()
             }
-            Sort::Opaque(name) => self.spell(&name),
+            Sort::Opaque(name) => self.opaque(&name)?,
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
             Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
             Sort::Product(left, right) => format!(
@@ -533,12 +581,48 @@ impl<'a> Ctx<'a> {
         })
     }
 
+    /// A sort name as a Lean type: a declared sort is the `inductive` this emission writes, at one
+    /// type variable per parameter, and a parameter is a type variable of its own; every other name
+    /// is the carrier the file declares, spelled by its module.
+    fn opaque(&mut self, name: &Name) -> Result<String, String> {
+        let parameters = match self.env.datatype(name) {
+            Some(data) => Some((data.emitted_name().to_owned(), data.params.clone())),
+            None if self.env.datatype_parameter(name) => Some((String::new(), vec![name.clone()])),
+            None => None,
+        };
+        let Some((head, parameters)) = parameters else {
+            return Ok(self.spell(name));
+        };
+        let mut text = head;
+        if !text.is_empty() {
+            text.insert_str(0, &format!("{}.", crate::emit::DATATYPES));
+        }
+        for parameter in parameters {
+            let index = self.collected.opaque_type(self.sorts, &parameter);
+            if text.is_empty() {
+                text.push_str(&format!("α{index}"));
+            } else {
+                text.push_str(&format!(" α{index}"));
+            }
+        }
+        Ok(text)
+    }
+
     /// A sort as a type constructor's argument, in parentheses when it is itself an application:
     /// Lean reads `Set Set ℤ` as `(Set Set) ℤ`, which does not typecheck.
     fn sort_argument(&mut self, sort: &Sort) -> Result<String, String> {
         let text = self.sort(sort)?;
         Ok(match self.sorts.find(sort) {
             Sort::Set(_) | Sort::Seq(_) | Sort::Product(..) => format!("({text})"),
+            // A declared sort at one or more parameters is an application too.
+            Sort::Opaque(name)
+                if self
+                    .env
+                    .datatype(&name)
+                    .is_some_and(|data| !data.params.is_empty()) =>
+            {
+                format!("({text})")
+            }
             _ => text,
         })
     }

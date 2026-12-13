@@ -104,9 +104,19 @@ impl Display for Data {
 }
 
 impl Data {
+    /// The name the emitted `inductive` is written at: the identifier a `from: lean:` clause names,
+    /// and the declaration's own when it names none. One spelling, read by the emission and by every
+    /// term that names the sort or one of its constructors.
+    pub fn emitted_name(&self) -> &str {
+        match &self.from {
+            Some(source) => &source.identifier,
+            None => &self.name,
+        }
+    }
+
     /// The term a constructor is: the declaration's name, the separator, and the constructor's own
     /// name, so `data Tree(A) = leaf | node(…)` writes the terms `Tree_leaf` and `Tree_node`. The one
-    /// spelling of that name, read by the expansion and by the rules that decide a declared sort.
+    /// spelling of that name, read by the rules that decide a declared sort and by the emitter.
     pub fn term_name(&self, constructor: &Constructor) -> Name {
         format!("{}_{}", self.name, constructor.name)
     }
