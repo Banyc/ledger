@@ -78,9 +78,12 @@ set constant are written at, so `data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 `Tree(A)`, the constructor terms `Tree_leaf` and `Tree_node(_, _, _)`, and nothing else: no `def`, no
 generated lemma, and no name below the line. A field is the declared sort at the declaration's own
 parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
-carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The emitter writes Lean's
-own `inductive X (A : Type)` and three laws over it, which is the second checker of the one trusted
-item: *a declared inductive sort is its initial algebra*.
+carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The declaration binds its
+parameters: each is the set constant its elements belong to, as a carrier's name is and as `Nonneg`
+is a set, so `all u in Tree(A)` and `all x in A` are statements, `Tree(A)` and `Tree` name the one set
+`Tree`, and a lemma's `P` may mention either. The emitter writes Lean's own `inductive X (A : Type)`
+and four laws over it, which is the second checker of the one trusted item: *a declared inductive sort
+is its initial algebra*.
 
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
@@ -546,8 +549,12 @@ lemma stands on, then `backend:`, then the `sorts:` the elaboration resolved and
 it declares. `std/data/tree.ledger`'s one law is the sample, and it stands on no oracle at all:
 
 ```text
-std/data/tree.ledger: audit lemma Tree_node_injective: backend: check, sorts: l: Tree, x: A, r: Tree, l2: Tree, x2: A, r2: Tree, given: Tree_node(l, x, r) = Tree_node(l2, x2, r2)
+std/data/tree.ledger: audit lemma Tree_leaf_or_node: backend: check
 ```
+
+A law that declares no parameter of its own resolves no sort and states no `given`, so the line is the
+backend alone: the sort the quantification ranges over is the declaration's, and the principle's one
+parameter is the statement the citation supplies.
 
 A rule that would need more than its sort — that a term denotes the same value below a binder, that
 a set has a cardinality, that a relation is a function — is not a rule this kernel has. `eq_subst`
@@ -595,17 +602,18 @@ one. A local definition cannot shadow a constructor term, since a declaration's 
 constructors are names no binder and no `def` may claim.
 
 `data_induction`'s conclusion is `all u in X: P(u)`, and the sort `X` is the binder set's own name:
-the premise's binders are the fields' set constants, so a recursive field ranges over `X` and a field
-of another declared sort over that sort's name. The principle is instantiated at a statement, and a
+the premise's binders are the fields' set constants, so a recursive field ranges over `X`, a field of
+another declared sort over that sort's name, and a field of a parameter's sort over the set the
+declaration binds that parameter to. The principle is instantiated at a statement, and a
 statement's hole is supplied the way `seq_induction`'s is: `P = u = u` names its hole, and
 `P = n = Nat_zero || some m in Nat: n = Nat_succ(m)` leaves the one free variable to be read as the
 hole. The field binders are the rule's, so a citation writes no name for them and no two citations
 can fix one differently.
 
-A field whose sort is a parameter of the declaration is refused: the principle quantifies every field
-over the set its sort names, and a parameter names no set constant. `data Nat = zero | succ(Nat)`
-and every other parameter-free declaration states its principle; a family's is stated once its
-parameter is a sort of its own.
+A field whose sort is a parameter of the declaration ranges over the set the declaration binds that
+parameter to, so a family states its principle as a sort does: `data Tree(A) = leaf |
+node(Tree(A), A, Tree(A))` states `all u in Tree(A): P(u)` from `P(Tree_leaf)` and the node's given
+under `all f0 in Tree(A): all f1 in A: all f2 in Tree(A)`.
 
 #### Why the principle is the sort's initiality
 
@@ -637,24 +645,23 @@ writes Lean's own `inductive`, so a second kernel constructs and checks the recu
 two-checker discipline the arithmetic oracles already keep. The emitter writes the sort at the head
 of its block as `inductive X (A : Type)` — every field typed by the sort its clause names, so `Z`
 is `ℤ`, `Seq Int` a `List`, a set a `Set` and the declared sort itself — then that rule's Lean as
-one step per law: `X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, and
-`X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause. The three
-stand in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a law of
-the `inductive`, and a step citing one emits against it: `data_inj` applies `X_<c>_injective` to its
-premise, `data_disjoint` applies `X_<c>_<d>_apart` (through the equality's symmetry when the premise
-writes the other order), and `data_induction` supplies `P` and applies `X_principle`. A constructor
-term renders as the `inductive`'s own (`Datatype.Tree.node`), the sort's name as its type at one
-Lean type variable per parameter, and a declaration's parameters as type variables, so a law over
-`Tree(A)` emits over an arbitrary `α`. A parameter field is a type and not a set, so a declaration
-whose constructors carry one has no principle to cite; `std/data/tree.ledger` and
-`std/data/list.ledger` read the equality rules for that reason, and `std/data/nat.ledger` reads the
-principle.
+one step per law: `X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, `X_cases` from
+`cases u`, and `X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause.
+The four stand in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a
+law of the `inductive`, and a step citing one emits against it: `data_inj` applies
+`X_<c>_injective` to its premise, `data_disjoint` applies `X_<c>_<d>_apart` (through the equality's
+symmetry when the premise writes the other order), and `data_induction` supplies `P` and applies
+`X_principle`. A constructor term renders as the `inductive`'s own (`Datatype.Tree.node`), the
+sort's name as its type at one Lean type variable per parameter, and a declaration's parameters as
+type variables, so a law over `Tree(A)` emits over an arbitrary `α`. `std/data/tree.ledger`,
+`std/data/list.ledger` and `std/data/nat.ledger` each read one law off their principle: the case
+split, at `Tree(A)`, at `List(A)` and at `Nat`.
 
 The counts the binary prints for that reading: `ledger check std/main.ledger` is 1031 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 884 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 13, 13 and 23 lines, and each file reads
-one law off its declaration.
+library declares three sorts, `Tree`, `List` and `Nat`, in 35, 28 and 23 lines, and each file reads
+one law off its declaration's principle.
 
 ### 2.5 What the language cannot derive: the trusted base
 
