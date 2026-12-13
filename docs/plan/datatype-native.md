@@ -69,7 +69,7 @@ that is not the declared sort is refused at the declaration.
 different constructor; and the induction schema is admitted with its soundness argument written in
 `docs/shape.md`. `ledger rules` records the count; no axiom.
 
-**N3 — the emission.** Lean's `inductive X` with its constructors, the six laws as one-step proofs
+**N3 — the emission.** Lean's `inductive X` with its constructors, the four laws as one-step proofs
 (`X_c_injective` from `injEq`, `X_c_d_apart` from `cases h`, `X_cases` from `cases u`, `X_principle`
 from the recursor), each guard proven load-bearing by deleting it and watching Lean fail. The audit
 prints `backend: check`.
@@ -96,7 +96,10 @@ withdrawal. `docs/shape.md` documents the declaration, the schema and the one ne
 
 - `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, `data List(A) = nil | cons(A, List(A))`,
   `data Nat = zero | succ(Nat)` and a three-field shape each check and certify from a one-line
-  declaration plus `use` lines, with no hand-written definition or proof and no per-shape branch.
+  declaration plus `use` lines, with no hand-written definition or proof and no per-shape branch. The
+  `List` line is literal: `nil` and `cons` are keywords to every other production, the constructor
+  position is the one place they are names, and `crates/cli/tests/data.rs` and
+  `crates/certify/tests/data.rs` pin its check (`1 checked, 0 refused`) and its Lean module.
 - `rg 'lemma |prove:\s*$' crates/kernel/src/data*.rs` finds nothing; the three scripts are gone.
 - `ledger check std/main.ledger` 0 refused, `report` 0 attributed, `audit` `backend: check` and no
   `unbacked` line, `primitives` 5, no `axiom`, no `source: lean:`.

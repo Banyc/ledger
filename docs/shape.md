@@ -1042,10 +1042,9 @@ A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see �
 `std/data/nat.ledger`, each two declarations: one `data` line and one law the library reads off the
 sort, with no `use` line, since neither law cites another file.
 `std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` and proves
-`Tree_node_injective` by `data_inj`; `std/data/list.ledger` declares
-`data List(A) = empty | cell(List(A), A)` — `nil` and `cons` are the sequence literal and
-constructor, so the surface spells this list's two constructors otherwise — and proves
-`List_cell_injective` by `data_inj`; `std/data/nat.ledger` declares `data Nat = zero | succ(Nat)`
+`Tree_leaf_or_node`, every tree is the leaf or a node of two trees and a payload, by `data_induction`;
+`std/data/list.ledger` declares `data List(A) = nil | cons(A, List(A))` and proves `List_nil_or_cons`
+by `data_induction`; `std/data/nat.ledger` declares `data Nat = zero | succ(Nat)`
 and proves `Nat_zero_or_succ`, every nat is the zero or a successor, by `data_induction`. A tree's
 node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
 carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
@@ -1295,7 +1294,7 @@ crate::order::integer = order/integer.ledger
 A `use` path starts at `crate::`, `self::`, or `super::` (repeated for each step up), and ends at a
 symbol its module declares. The last segment is the symbol; the rest is the module. A component is an
 identifier, or the one keyword a path may name: `data` is a declaration keyword and a module
-component at once, so `std/data/mod.ledger` and `crate::data::tree::Tree_node_injective` are names the
+component at once, so `std/data/mod.ledger` and `crate::data::tree::Tree_leaf_or_node` are names the
 language reads, and after `mod` or a `::` it names no declaration. The tree refuses
 what cannot be a tree: a `mod` whose file is missing, a file no `mod` reaches, two files for one
 module, a `use` that names nothing, one that walks above the root, and one that binds a name the file
