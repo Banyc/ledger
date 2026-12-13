@@ -33,8 +33,8 @@ impl Decl {
     }
 }
 
-/// A datatype: a name, the set parameters it takes, and its constructors. It names a set former,
-/// not a sort, so the kernel expands it into the encoding's definitions and lemmas.
+/// A datatype: a name, the sort parameters it takes, and its constructors. It declares a sort, one
+/// constructor per clause, and the kernel still expands it into the withdrawn code-set encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub name: Name,
@@ -51,13 +51,36 @@ pub struct Constructor {
     pub fields: Vec<Field>,
 }
 
-/// One field of a constructor: the datatype applied to the names it writes, or the payload the
-/// parameter at this index carries. The arguments are kept, because a recursion at other arguments is
-/// the one shape the expansion refuses and the refusal names them.
+/// One field of a constructor: the sort the values it carries have, and the names that sort is written
+/// at. A parameter, the declared sort and another declaration's sort are one shape here.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Field {
-    Recur(Vec<Name>),
-    Payload(usize),
+pub struct Field {
+    pub sort: SortName,
+    /// The names the sort is written at: `Tree(A)` writes one, `Tree` and `Z` write none.
+    pub arguments: Vec<Name>,
+}
+
+impl Field {
+    /// Whether the field carries the declared sort, `Tree(A)` in `data Tree(A)`.
+    pub fn recurs(&self, data: &Data) -> bool {
+        self.sort == SortName::Opaque(data.name.clone())
+    }
+
+    /// The parameter whose sort the field has, when it has one's: the payload the declaration reads.
+    pub fn payload(&self, data: &Data) -> Option<usize> {
+        let SortName::Opaque(name) = &self.sort else {
+            return None;
+        };
+        data.params.iter().position(|param| param == name)
+    }
+
+    /// The field as the surface writes it: the sort, and the names it is applied to.
+    pub fn text(&self) -> String {
+        if self.arguments.is_empty() {
+            return self.sort.to_string();
+        }
+        format!("{}({})", self.sort, self.arguments.join(", "))
+    }
 }
 
 impl Display for Data {
@@ -81,27 +104,51 @@ impl Display for Data {
 }
 
 impl Data {
-    /// One constructor as the surface writes it: a recursive field is the datatype applied to the
-    /// arguments it writes and a payload field is the parameter's own name, so the line reads back to
-    /// the same declaration.
+    /// One constructor as the surface writes it: each field is the sort it carries, so the line reads
+    /// back to the same declaration.
     pub fn constructor_text(&self, constructor: &Constructor) -> String {
         if constructor.fields.is_empty() {
             return constructor.name.clone();
         }
-        let fields: Vec<String> = constructor
-            .fields
-            .iter()
-            .map(|field| match field {
-                Field::Recur(arguments) if arguments.is_empty() => self.name.clone(),
-                Field::Recur(arguments) => format!("{}({})", self.name, arguments.join(", ")),
-                Field::Payload(index) => self
-                    .params
-                    .get(*index)
-                    .cloned()
-                    .unwrap_or_else(|| format!("?{index}")),
-            })
-            .collect();
+        let fields: Vec<String> = constructor.fields.iter().map(Field::text).collect();
         format!("{}({})", constructor.name, fields.join(", "))
+    }
+
+    /// The sort the declaration declares, as the surface writes it.
+    pub fn sort_text(&self) -> String {
+        if self.params.is_empty() {
+            return self.name.clone();
+        }
+        format!("{}({})", self.name, self.params.join(", "))
+    }
+
+    /// The declaration's own refusal. A field may name any sort, and the one it cannot mean is a
+    /// recursion that is not the declared sort: `data D(A) = base | step(D(B))` writes a `D` at a
+    /// parameter the declaration does not have, so no constructor term of it is a `D`.
+    pub fn refusal(&self) -> Result<(), String> {
+        for constructor in &self.constructors {
+            for field in &constructor.fields {
+                if field.recurs(self) && field.arguments != self.params {
+                    return Err(format!(
+                        "{}'s field writes {} and the declared sort is {}, so a recursive field is \
+                         the declared sort at the declaration's own parameters",
+                        constructor.name,
+                        field.text(),
+                        self.sort_text(),
+                    ));
+                }
+                if field.payload(self).is_some() && !field.arguments.is_empty() {
+                    return Err(format!(
+                        "{}'s field writes {} and {} is a parameter, which names a sort and takes \
+                         no argument of its own",
+                        constructor.name,
+                        field.text(),
+                        field.sort,
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 }
 

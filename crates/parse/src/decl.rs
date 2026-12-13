@@ -157,7 +157,7 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
     symbol(input, "=")?;
     let mut constructors = Vec::new();
     loop {
-        constructors.push(constructor(input, &name, &params)?);
+        constructors.push(constructor(input)?);
         if symbol(input, "|").is_err() {
             break;
         }
@@ -172,11 +172,11 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
 
 /// One constructor: a name, and the fields it carries. A constructor of no fields writes no
 /// parentheses.
-fn constructor(input: &mut &str, name: &str, params: &[String]) -> ModalResult<Constructor> {
+fn constructor(input: &mut &str) -> ModalResult<Constructor> {
     let called = ident(input)?;
     let mut fields = Vec::new();
     if symbol(input, "(").is_ok() {
-        fields = comma_list(|input: &mut &str| field(input, name, params))(input)?;
+        fields = comma_list(|input: &mut &str| field(input))(input)?;
         symbol(input, ")")?;
     }
     Ok(Constructor {
@@ -185,27 +185,17 @@ fn constructor(input: &mut &str, name: &str, params: &[String]) -> ModalResult<C
     })
 }
 
-/// One field: the datatype's own name, applied to the argument names it writes or to none, is a
-/// recursive argument; a parameter's name is the payload that parameter carries. Whether the
-/// arguments are the declaration's own is the expansion's question, not the surface's.
-fn field(input: &mut &str, name: &str, params: &[String]) -> ModalResult<Field> {
-    let before = *input;
-    let written = ident(input)?;
-    if written == name {
-        if symbol(input, "(").is_err() {
-            return Ok(Field::Recur(Vec::new()));
-        }
-        let arguments = comma_list(ident)(input)?;
+/// One field: the sort the values it carries have, and the names it is written at, as every sort in a
+/// signature is written. Whether the sort is the declared one, a parameter, or another declaration's
+/// is the declaration's question, not the surface's.
+fn field(input: &mut &str) -> ModalResult<Field> {
+    let sort = sort_name(input)?;
+    let mut arguments = Vec::new();
+    if symbol(input, "(").is_ok() {
+        arguments = comma_list(ident)(input)?;
         symbol(input, ")")?;
-        return Ok(Field::Recur(arguments));
     }
-    match params.iter().position(|param| *param == written) {
-        Some(index) => Ok(Field::Payload(index)),
-        None => {
-            *input = before;
-            refuse()
-        }
-    }
+    Ok(Field { sort, arguments })
 }
 
 /// A sort: a name, a family applied to one element sort, or a product of two sorts. `*` nests to the

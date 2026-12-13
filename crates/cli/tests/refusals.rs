@@ -2,7 +2,7 @@
 
 mod harness;
 
-use harness::{Scratch, fixtures, installed_file, run};
+use harness::{fixtures, run};
 
 #[test]
 fn every_refusal_fixture_is_refused() {
@@ -337,14 +337,18 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_field_arguments",
-            "step's field writes Deck(A, A) and the declaration's recursion is Deck(A): the block is \
-             one instantiation, so a recursive field writes the declaration's own arguments or the \
-             one set the block is instantiated at",
+            "step's field writes Deck(A, A) and the declared sort is Deck(A), so a recursive field is \
+             the declared sort at the declaration's own parameters",
         ),
         (
             "data_two_instantiations",
-            "fork's field writes Two(S) and fork's field writes Two(T): the block is one \
-             instantiation, and the parameter is instantiated at one set",
+            "fork's field writes Two(S) and the declared sort is Two(A), so a recursive field is the \
+             declared sort at the declaration's own parameters",
+        ),
+        (
+            "data_field_sort",
+            "step's field writes D(B) and the declared sort is D(A), so a recursive field is the \
+             declared sort at the declaration's own parameters",
         ),
     ];
     let files = fixtures("refusals");
@@ -370,47 +374,13 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_generated_name", "Tree"),
         ("data_field_arguments", "Deck"),
         ("data_two_instantiations", "Two"),
+        ("data_field_sort", "D"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");
         let line = format!("FAIL data   {declaration}: ");
         assert!(text.contains(&line), "{name} must say `{line}`: {text}");
     }
-}
-
-/// A recursion that does not decrease is refused by the block failing to check, not by a shape guard:
-/// the field's argument instantiates the block, the script is written at the declaration's own
-/// parameter, and the refusal names the declaration, the lemma and the step.
-#[test]
-fn a_recursion_that_does_not_decrease_is_refused_by_the_proof() {
-    let scratch = Scratch::new("non-decreasing");
-    let main = installed_file(
-        &scratch,
-        &harness::tree("refusals/data_non_decreasing.ledger"),
-        "recursion",
-    );
-    let (code, text) = run(&["check", &main.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    let file = main
-        .parent()
-        .expect("the root has a directory")
-        .join("recursion.ledger")
-        .display()
-        .to_string();
-    assert!(
-        text.contains(&format!(
-            "{file}: FAIL lemma Domain_in step 9: the expansion of Deck: "
-        )),
-        "{text}"
-    );
-    assert!(
-        text.contains(&format!(
-            "{file}: FAIL lemma Deck_induction: the expansion of Deck: depends on Domain_cons_one, \
-             which was refused"
-        )),
-        "{text}"
-    );
-    assert!(!text.contains("FAIL data"), "{text}");
 }
 
 #[test]

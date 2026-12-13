@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Constructor, Data, Decl, Field, Lemma, LemmaBody, Name};
+use ast::{Constructor, Data, Decl, Lemma, LemmaBody, Name};
 
 /// The binary shape's proofs, as `tests/data/tree.ledger` writes them: the auxiliary definitions and
 /// lemmas the six laws read, with the hand file's names. Every declaration is a statement the hand
@@ -116,44 +116,44 @@ struct Shape<'a> {
     /// The constructor that carries the recursive field, and the constructors of no fields.
     fielded: usize,
     plain: Vec<usize>,
-    /// The set the block is instantiated at, when a recursive field writes another name.
-    instantiation: Option<Name>,
 }
 
-/// The datatype applied to the names a field writes, as the surface spells it.
-fn applied(data: &Data, names: &[Name]) -> String {
-    if names.is_empty() {
-        data.name.clone()
-    } else {
-        format!("{}({})", data.name, names.join(", "))
-    }
+/// A field as the encoding reads it: a recursive argument, or the payload of the parameter at this
+/// index. The surface writes a sort; this is the one place a sort is read as the slot the record
+/// provides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Slot {
+    Recur,
+    Payload(usize),
 }
 
-/// The set one recursive field instantiates the block at: `None` while it writes the declaration's
-/// own parameter or no arguments, and the one name it writes otherwise. Two names are refused,
-/// because the block is one instantiation and the argument it cannot carry must not be dropped.
-fn written(
-    data: &Data,
-    constructor: &Constructor,
-    arguments: &[Name],
-) -> Result<Option<Name>, String> {
-    match (arguments, data.params.as_slice()) {
-        ([], _) => Ok(None),
-        ([name], [parameter]) if name == parameter => Ok(None),
-        ([name], [_]) => Ok(Some(name.clone())),
-        _ => Err(format!(
-            "{}'s field writes {} and the declaration's recursion is {}: the block is one \
-             instantiation, so a recursive field writes the declaration's own arguments or the one \
-             set the block is instantiated at",
-            constructor.name,
-            applied(data, arguments),
-            applied(data, &data.params),
-        )),
-    }
+/// One constructor's fields, each as the slot it is: the declaration's refusal has already settled
+/// that a recursive field is the declared sort at the declaration's own parameters, so a field that
+/// is neither that nor a parameter is a shape the record has no slot for.
+fn slots(data: &Data, constructor: &Constructor) -> Result<Vec<Slot>, String> {
+    constructor
+        .fields
+        .iter()
+        .map(|field| {
+            if field.recurs(data) {
+                Ok(Slot::Recur)
+            } else if let Some(index) = field.payload(data) {
+                Ok(Slot::Payload(index))
+            } else {
+                Err(format!(
+                    "{}'s field writes {}: the record carries a recursive field or a parameter's \
+                     payload, so a field is the declared sort or a parameter",
+                    constructor.name,
+                    field.text(),
+                ))
+            }
+        })
+        .collect()
 }
 
 impl<'a> Shape<'a> {
     fn of(data: &'a Data) -> Result<Shape<'a>, String> {
+        data.refusal()?;
         if data.params.len() > 1 {
             return Err(format!(
                 "the payload sort is one parameter, and {} carries {} — a sum sort is out of scope \
@@ -165,64 +165,23 @@ impl<'a> Shape<'a> {
         if data.constructors.is_empty() {
             return Err("a datatype has a constructor".to_owned());
         }
-        let mut instantiation: Option<Name> = None;
-        let mut instanced: Option<(Name, Vec<Name>)> = None;
-        for constructor in &data.constructors {
-            for field in &constructor.fields {
-                let Field::Recur(arguments) = field else {
-                    continue;
-                };
-                let Some(name) = written(data, constructor, arguments)? else {
-                    continue;
-                };
-                match &instanced {
-                    None => {
-                        instantiation = Some(name);
-                        instanced = Some((constructor.name.clone(), arguments.clone()));
-                    }
-                    Some((_, first)) if *first == *arguments => {}
-                    Some((holder, first)) => {
-                        return Err(format!(
-                            "{}'s field writes {} and {}'s field writes {}: the block is one \
-                             instantiation, and the parameter is instantiated at one set",
-                            holder,
-                            applied(data, first),
-                            constructor.name,
-                            applied(data, arguments),
-                        ));
-                    }
-                }
-            }
-        }
         let mut fielded = Vec::new();
         let mut plain = Vec::new();
         for (index, constructor) in data.constructors.iter().enumerate() {
-            let recursive = constructor
-                .fields
+            let slots = slots(data, constructor)?;
+            let recursive = slots
                 .iter()
-                .filter(|field| matches!(field, Field::Recur(_)))
+                .filter(|slot| matches!(slot, Slot::Recur))
                 .count();
-            let payload = constructor
-                .fields
+            let payload = slots
                 .iter()
-                .filter(|field| matches!(field, Field::Payload(_)))
+                .filter(|slot| matches!(slot, Slot::Payload(_)))
                 .count();
             if payload > 1 {
                 return Err(format!(
                     "{} carries {payload} payload fields, and the record holds one",
                     constructor.name
                 ));
-            }
-            for field in &constructor.fields {
-                match field {
-                    Field::Payload(index) if *index >= data.params.len() => {
-                        return Err(format!(
-                            "{} names a parameter the declaration does not take",
-                            constructor.name
-                        ));
-                    }
-                    _ => {}
-                }
             }
             // The shape's guard: the field count and the payload, not the decrease.
             match (recursive, payload) {
@@ -247,11 +206,11 @@ impl<'a> Shape<'a> {
                 fielded.len()
             ));
         }
-        let fields = &data.constructors[fielded[0]].fields;
+        let fields = slots(data, &data.constructors[fielded[0]])?;
         let variant = match fields.as_slice() {
-            [Field::Recur(_), Field::Payload(0), Field::Recur(_)] => Variant::Binary,
-            [Field::Recur(_), Field::Payload(0)] => Variant::Unary,
-            [Field::Recur(_)] if data.params.is_empty() => Variant::Nullary,
+            [Slot::Recur, Slot::Payload(0), Slot::Recur] => Variant::Binary,
+            [Slot::Recur, Slot::Payload(0)] => Variant::Unary,
+            [Slot::Recur] if data.params.is_empty() => Variant::Nullary,
             _ => {
                 return Err(format!(
                     "{} constructors and fields are not one of the three shapes the expansion's \
@@ -276,7 +235,6 @@ impl<'a> Shape<'a> {
             variant,
             fielded: fielded[0],
             plain,
-            instantiation,
         })
     }
 
@@ -314,11 +272,15 @@ impl<'a> Shape<'a> {
     /// The recursive fields one constructor declares: the arity table's kid count, read from the
     /// declaration rather than from the shape.
     fn recursive_fields(&self, index: usize) -> usize {
-        self.data.constructors[index]
-            .fields
+        self.slots(index)
             .iter()
-            .filter(|field| matches!(field, Field::Recur(_)))
+            .filter(|slot| matches!(slot, Slot::Recur))
             .count()
+    }
+
+    /// One constructor's fields as the slots the record provides, which `Slots::of` has already read.
+    fn slots(&self, index: usize) -> Vec<Slot> {
+        slots(self.data, &self.data.constructors[index]).expect("the shape read every field")
     }
 
     fn code(&self, index: usize) -> String {
@@ -707,20 +669,20 @@ impl<'a> Shape<'a> {
 
     /// The fields of one constructor, named as the hand file names them: the recursive arguments
     /// `l` and `r` in field order, the payload `x`, and a second copy of each suffixed `2`.
-    fn fields(&self, index: usize) -> Vec<(Field, String)> {
+    fn fields(&self, index: usize) -> Vec<(Slot, String)> {
         let mut recursive = 0;
         let mut payloads = 0;
         let mut named = Vec::new();
-        for field in &self.data.constructors[index].fields {
+        for field in self.slots(index) {
             let name = match field {
-                Field::Recur(_) => {
+                Slot::Recur => {
                     recursive += 1;
                     match recursive {
                         1 => "l".to_owned(),
                         _ => "r".to_owned(),
                     }
                 }
-                Field::Payload(_) => {
+                Slot::Payload(_) => {
                     payloads += 1;
                     if payloads == 1 {
                         "x".to_owned()
@@ -729,7 +691,7 @@ impl<'a> Shape<'a> {
                     }
                 }
             };
-            named.push((field.clone(), name));
+            named.push((field, name));
         }
         named
     }
@@ -746,10 +708,10 @@ impl<'a> Shape<'a> {
         }
     }
 
-    /// The set the block reads the declaration's parameter as: the payload slot's set constant,
-    /// which is `Z` — the record's payload is an `Int` — unless a recursive field names another one.
+    /// The set the block reads the declaration's parameter as: the record's payload is an `Int`, so
+    /// the slot's set constant is `Z`.
     fn payload(&self) -> &str {
-        self.instantiation.as_deref().unwrap_or("Z")
+        "Z"
     }
 
     /// The two-field record's definitions, as `tests/data/nat.ledger` writes them: no level field and
@@ -997,7 +959,7 @@ impl<'a> Shape<'a> {
         let params: Vec<String> = fields.iter().map(|(_, name)| name.clone()).collect();
         let payload = fields
             .iter()
-            .find(|(field, _)| matches!(field, Field::Payload(_)))
+            .find(|(field, _)| matches!(field, Slot::Payload(_)))
             .map(|(_, name)| name.clone())
             .unwrap_or_else(|| "0".to_owned());
         let mut slot = 0;
@@ -1016,7 +978,7 @@ impl<'a> Shape<'a> {
         };
         let mut members = vec![record];
         for (field, name) in &fields {
-            if matches!(field, Field::Recur(_)) {
+            if matches!(field, Slot::Recur) {
                 slot += 1;
                 members.push(match self.variant {
                     Variant::Binary => format!("u in Shift({name}, {})", 3 + slot),
@@ -1097,12 +1059,12 @@ impl<'a> Shape<'a> {
         params.extend(fields.iter().map(|(_, name)| Shape::second(name)));
         let mut givens = Vec::new();
         for (field, name) in &fields {
-            if matches!(field, Field::Recur(_)) {
+            if matches!(field, Slot::Recur) {
                 givens.push(self.ok_of(name));
             }
         }
         for (field, name) in &fields {
-            if matches!(field, Field::Recur(_)) {
+            if matches!(field, Slot::Recur) {
                 givens.push(self.ok_of(&Shape::second(name)));
             }
         }
@@ -1177,7 +1139,7 @@ impl<'a> Shape<'a> {
         let mut params: Vec<String> = fields.iter().map(|(_, name)| name.clone()).collect();
         let recursive: Vec<String> = fields
             .iter()
-            .filter(|(field, _)| matches!(field, Field::Recur(_)))
+            .filter(|(field, _)| matches!(field, Slot::Recur))
             .map(|(_, name)| name.clone())
             .collect();
         for (position, _) in recursive.iter().enumerate() {
@@ -1228,12 +1190,10 @@ impl<'a> Shape<'a> {
             let mut binders = Vec::new();
             for (field, name) in &fields {
                 match field {
-                    Field::Recur(_) => {
+                    Slot::Recur => {
                         binders.push(format!("some {name} in {}:", self.data.name));
                     }
-                    Field::Payload(_) => {
-                        binders.push(format!("some {name} in {}:", self.payload()))
-                    }
+                    Slot::Payload(_) => binders.push(format!("some {name} in {}:", self.payload())),
                 }
             }
             clauses.push(format!(
@@ -1262,7 +1222,7 @@ impl<'a> Shape<'a> {
             }
             let mut premises = Vec::new();
             for (field, name) in &fields {
-                if matches!(field, Field::Recur(_)) {
+                if matches!(field, Slot::Recur) {
                     premises.push(format!("P({name})"));
                 }
             }
@@ -1272,10 +1232,8 @@ impl<'a> Shape<'a> {
             let mut binders = String::new();
             for (field, name) in &fields {
                 match field {
-                    Field::Recur(_) => {
-                        binders.push_str(&format!("all {name} in {}: ", self.data.name))
-                    }
-                    Field::Payload(_) => {
+                    Slot::Recur => binders.push_str(&format!("all {name} in {}: ", self.data.name)),
+                    Slot::Payload(_) => {
                         binders.push_str(&format!("all {name} in {}: ", self.payload()))
                     }
                 }

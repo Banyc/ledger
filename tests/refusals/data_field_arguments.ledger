@@ -1,9 +1,5 @@
-# A recursive field is one set to instantiate the block at, so it writes the declaration's own
-# arguments or one name: `Deck(A, A)` applies a one-parameter datatype to two, and the block has one
-# slot for the set it is instantiated at. Reading the first argument and dropping the second would
-# state a block the declaration does not write, so the field is refused rather than narrowed.
-#
-# The same line refuses a name where the declaration takes no parameter — `data Count = stop |
-# step(Count(S))` — because there is no parameter for `S` to instantiate.
+# A recursive field is the declared sort at the declaration's own parameters: `Deck(A, A)` applies a
+# one-parameter sort to two names, so the field is no `Deck(A)` and the declaration refuses it,
+# naming the field, the sort it writes and the declared sort.
 
 data Deck(A) = base | step(Deck(A, A), A)

@@ -1,5 +1,5 @@
-# The block is one instantiation, so the recursive fields of one declaration name one set: `fork`
-# writes `Two(S)` and `Two(T)`, and `Two`'s parameter would have to be both. Two blocks are two
-# declarations, and choosing one of the two would state a block the declaration does not write.
+# A recursive field is the declared sort at the declaration's own parameters, so two fields cannot
+# write two sorts: `fork` writes `Two(S)` and `Two(T)` where the declaration's sort is `Two(A)`, and
+# the first field is the one the refusal names.
 
 data Two(A) = tip | fork(Two(S), A, Two(T))

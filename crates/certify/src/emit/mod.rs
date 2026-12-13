@@ -979,21 +979,19 @@ fn inductive_text(data: &ast::Data, source: &ast::Source) -> Result<String, Stri
     for constructor in &data.constructors {
         let mut fields = Vec::new();
         for field in &constructor.fields {
-            let field = match field {
-                ast::Field::Recur(arguments) if *arguments == data.params => applied.clone(),
-                ast::Field::Recur(arguments) => {
-                    return Err(format!(
-                        "{}: the inductive is written for a recursion at the declaration's \
-                         parameters, and this field writes {} arguments",
-                        data.name,
-                        arguments.len()
-                    ));
-                }
-                ast::Field::Payload(index) => data
-                    .params
-                    .get(*index)
+            let field = if field.recurs(data) {
+                applied.clone()
+            } else if let Some(index) = field.payload(data) {
+                data.params
+                    .get(index)
                     .cloned()
-                    .unwrap_or_else(|| format!("?{index}")),
+                    .unwrap_or_else(|| format!("?{index}"))
+            } else {
+                return Err(format!(
+                    "{}: a field is the declared sort or a parameter, and this one writes {}",
+                    data.name,
+                    field.text()
+                ));
             };
             fields.push(field);
         }

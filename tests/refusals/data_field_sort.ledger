@@ -1,0 +1,6 @@
+# A recursive field is the declared sort at the declaration's own parameters. `step` writes `D(B)`,
+# so a constructor term of `step` would let a `D` hold a `D` at a parameter `D` does not have, and no
+# element of that sort is a `D(A)`. The declaration refuses it and names the field, the sort it
+# writes and the declared sort.
+
+data D(A) = base | step(D(B))

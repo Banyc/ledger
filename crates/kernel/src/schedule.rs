@@ -223,8 +223,8 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
         }
         Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {
         }
-        // The declaration names its constructors and itself; a field is a position, not a name, so
-        // nothing it holds is a declaration the order must place.
+        // The declaration names its constructors and itself; a field is the declared sort or a
+        // parameter, which the declaration refuses otherwise, so it names no other declaration.
         Decl::Data(_) => {}
     }
 }

@@ -747,11 +747,11 @@ fn the_generated_list_checks() {
     assert!(!text.contains("FAIL"), "{text}");
 }
 
-/// The block reads the declaration's parameter in one place: the payload slot's set constant. A field
-/// writing `Z` under another name is that parameter written differently, so `S = Z` in front of
-/// `Chain(A) = stop | step(Chain(S), A)` is the hand file's 121 declarations plus `def S`.
+/// A recursive field is the declared sort at the declaration's own parameters, so a field writing `Z`
+/// under another name is refused: `Chain(S)` is no `Chain(A)`, and the declaration says so before the
+/// expansion writes anything.
 #[test]
-fn a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter() {
+fn a_field_that_writes_another_name_for_z_is_refused() {
     let scratch = Scratch::new("data-alias");
     let text = std::fs::read_to_string(generated_list())
         .expect("the fixture is in the tree")
@@ -762,15 +762,12 @@ fn a_field_that_writes_another_name_for_z_is_the_declaration_s_own_parameter() {
     let file = scratch.write("alias.ledger", &text);
     let main = installed_file(&scratch, &file.display().to_string(), "alias");
     let (code, text) = run(&["check", &main.display().to_string()]);
-    assert_eq!(code, 0, "{text}");
-    let file = main
-        .parent()
-        .expect("the root has a directory")
-        .join("alias.ledger")
-        .display()
-        .to_string();
+    assert_eq!(code, 1, "{text}");
     assert!(
-        text.contains(&format!("{file}: 122 checked, 0 refused")),
+        text.contains(
+            "FAIL data   Chain: step's field writes Chain(S) and the declared sort is Chain(A), so a \
+             recursive field is the declared sort at the declaration's own parameters"
+        ),
         "{text}"
     );
 }

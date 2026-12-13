@@ -122,49 +122,88 @@ symbol swap : Group -> Group -> Group
     }
 }
 
-/// A `data` declaration prints the line it was written as: its parameters, every constructor's
-/// fields in order, and the `from:` clause. A recursion prints as the datatype applied to its
-/// parameters, or as the bare name when it takes none; a payload as the parameter's own name.
+/// A `data` declaration prints the line it was written as: its parameters, every constructor's fields
+/// in order, each field as the sort it carries, and the `from:` clause. `Tree(A)`, `List(A)`, `Nat` and
+/// a three-field shape read back.
 #[test]
 fn a_data_declaration_prints_the_line_it_was_written_as() {
     let source = "\
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 
-data Colour = red | green | blue from: lean:New.Colour
-
-data Pair(A) = both(A, A, Pair(A))
+data List(A) = empty | cell(A, List(A))
 
 data Nat = zero | succ(Nat)
+
+data Colour = red | green | blue from: lean:New.Colour
+
+data Point(A, B) = origin | at(A, B, Int)
 ";
     round(source).expect("the data declarations round trip");
     let printed = ast::render(&parse::parse_file(source).expect("the file parses"));
     for line in [
         "data Tree(A) = leaf | node(Tree(A), A, Tree(A))",
-        "data Colour = red | green | blue from: lean:New.Colour",
-        "data Pair(A) = both(A, A, Pair(A))",
+        "data List(A) = empty | cell(A, List(A))",
         "data Nat = zero | succ(Nat)",
+        "data Colour = red | green | blue from: lean:New.Colour",
+        "data Point(A, B) = origin | at(A, B, Int)",
     ] {
         assert!(printed.contains(line), "{line} is missing from {printed}");
     }
 }
 
-/// A field is the datatype applied to argument names or a parameter's payload, and nothing else. The
-/// arguments are the surface's and print back; whether they are the declaration's own is the
-/// expansion's question, and it refuses the ones that are not.
+/// A field is a sort, written as a signature writes one: the declared sort at the names it is applied
+/// to, a parameter, or a sort an existing declaration names. Whether the sort is the declared one is
+/// the declaration's question, so the surface prints what it was given.
 #[test]
-fn a_field_is_a_recursion_or_a_payload() {
-    round("data Tree(A) = node(Tree(B))\n").expect("a recursion at other arguments prints back");
-    round("data Tree(A) = node(Tree)\n").expect("a recursion at no arguments prints back");
+fn a_field_is_the_sort_it_carries() {
     for source in [
+        "data Tree(A) = node(Tree(B))\n",
+        "data Tree(A) = node(Tree)\n",
         "data Tree(A) = node(Int)\n",
-        "data Tree(A) = node(A, )\n",
-        "data Tree(A) = node(\n",
-        "data Tree(A) node(A)\n",
+        "data Tree(A) = node(A)\n",
+        "data Tree(A) = node(Seq Int, Set A, Int * Rat)\n",
+        "data Tree(A) = node(Group)\n",
     ] {
+        round(source).unwrap_or_else(|reason| panic!("{source:?}: {reason}"));
+    }
+    for source in ["data Tree(A) = node(A, )\n", "data Tree(A) = node(\n"] {
         let error = parse::parse_file(source).expect_err("no such field");
         assert!(
             format!("{error:?}").contains("a declaration was expected"),
             "{source:?}: {error:?}"
         );
     }
+}
+
+/// A constructor is a term of the declaration's sort: its name stands wherever a value is, in `=` and
+/// as a predicate's argument, and the line prints and parses back.
+#[test]
+fn a_constructor_term_stands_where_a_value_does() {
+    let source = "\
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+predicate Rooted : Set (Seq Int)
+
+lemma A_node_holds_its_kids:
+  prove: Tree_node(Tree_leaf, 1, Tree_leaf) = Tree_leaf => Rooted(Tree_leaf)
+  proof:
+    1. Tree_node(Tree_leaf, 1, Tree_leaf) = Tree_leaf by eq_refl
+";
+    round(source).expect("the constructor terms round trip");
+    let declarations = parse::parse_file(source).expect("the file parses");
+    let ast::Decl::Lemma(lemma) = declarations.last().expect("a lemma") else {
+        panic!("a lemma");
+    };
+    let ast::Formula::Imply(condition, conclusion) = &lemma.prove else {
+        panic!("an implication");
+    };
+    assert_eq!(
+        condition.to_string(),
+        "Tree_node(Tree_leaf, 1, Tree_leaf) = Tree_leaf"
+    );
+    assert_eq!(conclusion.to_string(), "Rooted(Tree_leaf)");
+    assert_eq!(
+        ast::render(&declarations),
+        ast::render(&parse::parse_file(&ast::render(&declarations)).expect("the printed form"))
+    );
 }
