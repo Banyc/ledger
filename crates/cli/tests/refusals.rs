@@ -344,6 +344,10 @@ fn each_refusal_names_its_reason() {
              declaration is one sort",
         ),
         (
+            "data_mutual_recursion",
+            "b1's field writes A and A is refused, so B is not one sort either",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -386,6 +390,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_sort", "D"),
         ("data_indexed_family", "Pair"),
         ("data_mutual_recursion", "A"),
+        ("data_mutual_recursion", "B"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

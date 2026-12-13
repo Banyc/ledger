@@ -83,20 +83,25 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => {}
         }
     }
-    let scope = Scope {
-        declarations: &declarations,
-        defined: &defined,
-        introduced: &introduced,
-        carriers: &carriers,
-        reached: &reached,
-    };
-    for (position, declaration) in declarations.iter().enumerate() {
-        let Decl::Data(data) = declaration else {
+    for position in 0..declarations.len() {
+        let Decl::Data(data) = &declarations[position] else {
             continue;
         };
-        if refused[position].is_none() {
-            refused[position] = field_refusal(data, position, &scope);
+        if refused[position].is_some() {
+            continue;
         }
+        let reason = {
+            let scope = Scope {
+                declarations: &declarations,
+                defined: &defined,
+                introduced: &introduced,
+                carriers: &carriers,
+                reached: &reached,
+                refused: &refused,
+            };
+            field_refusal(data, position, &scope)
+        };
+        refused[position] = reason;
     }
     // A source line is read as the file is written, so a line above a declaration that names one of
     // its terms is refused.
@@ -162,12 +167,12 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
 /// The sorts in scope where one declaration stands.
 struct Scope<'a> {
     declarations: &'a [Decl],
-    /// Each declared sort's name, and where its declaration stands in the file.
     defined: &'a BTreeMap<Name, usize>,
-    /// Every name the file's `data` lines introduce, constructor terms included.
     introduced: &'a BTreeMap<Name, usize>,
     carriers: &'a BTreeSet<Name>,
     reached: &'a BTreeMap<Name, Option<&'a Data>>,
+    /// Each earlier declaration's refusal, so a field citing a refused sort refuses this one too.
+    refused: &'a [Option<String>],
 }
 
 /// Every name a sort mentions, a family's own included: `Seq Tree` names `Tree`.
@@ -203,6 +208,15 @@ fn field_refusal(data: &Data, position: usize, scope: &Scope<'_>) -> Option<Stri
                 if let Some(at) = scope.defined.get(&name) {
                     if *at > position {
                         return Some(later_refusal(data, *at, constructor, field, scope));
+                    }
+                    if scope.refused[*at].is_some() {
+                        return Some(format!(
+                            "{}'s field writes {} and {name} is refused, so {} is not one sort \
+                             either",
+                            constructor.name,
+                            field.text(),
+                            data.name
+                        ));
                     }
                     continue;
                 }
