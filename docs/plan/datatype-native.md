@@ -1,6 +1,8 @@
 # A datatype is a declaration, not an encoding
 
-The code-set encoding is the wrong foundation. This is the plan that replaces it.
+The code-set encoding is the wrong foundation. This is the plan that replaces it, and it is built:
+N1–N7 landed, `docs/plan/datatype.md` is the record of what the encoding was, and `docs/shape.md` §2.4
+is the design that shipped. The measurements in §1 and §7 are from before the build.
 
 ## 1. Why the encoding is withdrawn
 

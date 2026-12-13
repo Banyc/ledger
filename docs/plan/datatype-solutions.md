@@ -1,123 +1,66 @@
-# Closing the datatype proof: three complete solutions
+# Closing the datatype proof: three solutions, and the one that survived
 
-The blocker, measured three times over: the six datatype laws cannot be stated once, because a lemma's
-parameters are only a value or a predicate (`crates/ast/src/decl.rs:316-319`) and a constructor is a
-function term, and because a citation can only instantiate a predicate of arity 0 or 1
-(`crates/kernel/src/subst.rs:862-912`, the refusal at `:909`). So `_cases`, `_induction`, `_mem` and
-`_disjoint` stay per shape, and the per-shape text in `data_script*.ledger` cannot be replaced by
-citations.
+This file was written to close the code-set encoding's proof problem. The encoding is withdrawn
+(`docs/plan/datatype.md`), so two of the three solutions went with it; the third, a kernel capability and
+not a proof about a coding, is what the language uses today.
 
-Three ways out. Each is complete on its own; the first is the one the goal as written needs.
+## The blocker that was measured
 
-## Solution A — instantiation at arity k, with ordered holes
+The six datatype laws could not be stated once, for two reasons, both in the kernel:
 
-**The change.** A citation to a `P/n` parameter passes the formula *and* names its holes:
-`Data_cases(C1 = some l in Code: some x in Z: some r in Code: t = Tree_node(l, x, r), t = t, l = l, x = x, r = r)`.
-The assignments after the formula are the holes, in the order the parameter applies them.
+- a lemma's parameter is a value or a predicate (`crates/ast/src/decl.rs`), and a constructor is a
+  function term, so a law could not take one;
+- a citation could instantiate a predicate only at arity 0 or 1 (`crates/kernel/src/subst.rs`), so a
+  constructor's four-field graph could not fill a hole.
 
-**The kernel.** `predicate_hole` (`subst.rs:862`) becomes `predicate_holes(written, arity, body, bound, defined, holes)`:
+So `_cases`, `_induction`, `_mem` and `_disjoint` stayed per shape, and the per-shape text in
+`data_script*.ledger` could not be replaced by citations.
 
-- `free = free_vars(body)`, `variables = free \ defined` — a defined name is a term, not a variable
-  (already true since `566ec0e7`).
-- `holes` must have exactly `arity` entries, be distinct, and each be in `variables`; every other
-  member of `variables` must be in `bound`, which is today's `fixed` set.
-- arity 0 and arity 1 keep their current behaviour exactly, including the "the single variable it has"
-  convenience when no assignment is written, so every existing citation and message is unchanged.
-- The substitution itself already generalises: `replace_atom` with a capture-avoiding `fresh` rename
-  per hole, which is what arity 1 does today.
+## Solution A — instantiation at arity k, with ordered holes: shipped
 
-**Why it adds no trust.** It is instantiation of a schematic parameter — the same operation arity 1
-performs, repeated — so every instance is a first-order formula, the kernel still checks every step,
-`Rule::ALL` stays 65, `primitives` stays 5, and no axiom appears. The one thing that changes is how
-many holes a citation may name.
+A citation to a `P/n` parameter passes the formula and names its `n` holes, in the order the parameter
+applies them. `predicate_hole` became `predicate_holes(body, arity, bound, defined, holes)`: exactly
+`arity` entries, distinct, each free in the formula, every other free variable bound by the enclosing
+scope; arity 0 and arity 1 keep their behaviour and their messages, including the convenience that reads
+the single free variable when no hole is named. The substitution generalises by repeating what arity 1
+already did — a capture-avoiding rename per hole — so every instance is still a first-order formula, the
+rule list still checks every step, and no axiom is added.
 
-**Acceptance.** `P/2`, `P/3`, `P/4` instantiated at a constructor's graph certify; the four refusal
-cases are pinned with messages (wrong count, repeated hole, a hole that is not free, an unbound free
-variable left over); arity 0/1 tests and messages unchanged; `std/main.ledger` counts unchanged.
+It shipped as `kernel::subst::predicate_holes` with its four refusals pinned: the wrong count
+(`two_argument_predicate`), a hole named twice (`predicate_hole_twice`), a hole that is not free
+(`predicate_hole_not_free`), and a free variable that is neither (`predicate_hole_left_free`).
+`data_induction` is the caller: the principle is a schema over a formula, instantiated at each
+constructor with the ordered holes.
 
-**Then the interface, which this unblocks.** With `C0/1` and `C1/4` passable, the six laws are stated
-once over `Code`, the constructor graphs and `Rank`:
+What A was written *for* — the `std/data/principle.ledger` interface that stated the six laws once over
+`Code` — did not survive, because five of the six laws could not be discharged from it
+(`docs/plan/datatype-proof.md` §2). The capability outlived its first customer.
 
-```
-lemma Data_cases(Code, C0/1, C1/4, t):
-  given 1: t in Code
-  given 2: all t in Code: C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t))
-  prove: C0(t) || (some l in Code: some x in Z: some r in Code: C1(l, x, r, t))
-```
+## Solution B — a proof generator, no language change: withdrawn
 
-and the bridge the generator emits per declaration is `def Node_graph(l, x, r, t) = t = Tree_node(l, x, r)`
-plus the two givens, which are the *same text for every shape* once the encoding is one — so they move
-into the interface too. Per declaration the emission is then: the definitions, the graph definitions,
-and six citations.
+The generator would compose the per-shape proofs instead of splicing them, from four step schemas:
+membership by comprehension, a record read per field, kid decomposition per recursive slot, and the tag
+and arity row. It needed no kernel change and reached the same end state as A, at several times the
+cost: each schema is a small prover over the step language, and every composed declaration had to
+reproduce a proof the script already proved by hand.
 
-**Cost.** Kernel and tests ~200 lines plus the parser/printer for the extended citation; then the
-interface file and the bridge generator. This is the smallest of the three and the only one that
-reaches "no lemma text in `data*.rs`" without a prover.
+It went with the encoding: there is no record to read, no kid to decompose and no arity row to write,
+so there is nothing for a schema to compose.
 
-**Risk.** The refusal surface grows by four cases; each is a test. Nothing about the statements
-changes, so the hazard the design always had — a weak *statement* — is untouched and still guarded by
-the byte-identity tests.
+## Solution C — one encoding and arity 3, laws stay per shape: withdrawn
 
-## Solution B — a proof generator, no language change
+Two measured pieces: finish the four-field heap for all three shapes (`Shift`/`Unshift` taking a slot,
+`Kids = {4q+1..3}`), deleting the unary and nullary blocks; and admit arity 3 by widening the closure to
+`q = 4p+1 || q = 4p+2 || q = 4p+3`, which removes the width guard and re-proves the 70
+constructor-naming declarations over the slot family `s in {4,5,6}`.
 
-**The change.** The generator composes the per-shape proofs instead of splicing them. The ~70
-declarations that name a constructor and the bridge are emitted from four step schemas, each a function
-from the declaration to steps:
+It was complete in itself and delivered the encoding and the arity-3 acceptance criterion, but it left
+the six law bodies per shape, as text, because the language could not state them once. That is the cost
+the withdrawal measured rather than paid: `docs/plan/datatype-native.md` reaches arity 3 and the six laws
+without a record at all.
 
-1. **membership** — `c in X` by the code set's comprehension (`comprehend_in` with the tag, the arity
-   and the fields read off the declaration);
-2. **record read** — `nth(record, i) = value` for each field the constructor writes, by the label
-   `Label(t, q, lv, g, y)` and its `nth` indices;
-3. **kid decomposition** — for each recursive field at slot `s`, the union intro/elim at
-   `4q + s`, with the empty set for the slots the constructor does not fill
-   (`Shift({u in Seq Int: false}, 5)`);
-4. **tag and arity** — the `Arity` row for the constructor and the level `4*lv` it writes.
+## What the three decided
 
-The six law *bodies* stay in one checked `std/` file per shape only where the statement is per shape;
-with schema 3 in place the four constructor-naming laws are also composable, so this route can reach
-the same end state as A without touching the kernel.
-
-**Why it is safe.** The generator stays untrusted for proofs — a wrongly composed derivation is a
-refusal, never an acceptance — and authoritative for statements, which are still diffed against
-`tests/data/{tree,list,nat}.ledger`.
-
-**Acceptance.** `rg 'lemma |prove:|given ' crates/kernel/src/data*.rs` is empty; two declarations
-differing only in their names and payload set emit text differing only there; a fourth datatype
-certifies with no edit; the six statements stay byte-identical.
-
-**Cost.** The largest of the three: each schema is a small prover over a step language, and every
-declaration it composes has to reproduce a proof the script already proves by hand. Expect it to be
-several times the work of A.
-
-## Solution C — narrow: one encoding and arity 3, laws stay per shape
-
-**The change.** Two pieces, both already measured:
-
-1. **Finish D1.** Re-encode `List` and `Nat` into the four-field heap (`Shift`/`Unshift` taking a slot,
-   `Kids = {4q+1..3}`, root at address 1 at level 1), delete `data_script_unary.ledger` (2,874 lines)
-   and `data_script_nullary.ledger` (2,459), and drop the `Variant` dispatch. This re-proves 5,564
-   fixture lines against the binary shape's arity-free 165 declarations.
-2. **Admit arity 3.** The tenth conjunct becomes `q = 4p+1 || q = 4p+2 || q = 4p+3`, the width guard
-   goes, and the 70 constructor-naming declarations are re-proved over the slot family `s in {4,5,6}`
-   (528 steps). `data Tern(A) = z | t(Tern(A), A, Tern(A), Tern(A))` then certifies from a one-line
-   declaration.
-
-**What it does not deliver.** The six law bodies stay per shape, as text, because the language cannot
-state them once. That is recorded, with the three measurements, rather than papered over.
-
-**Acceptance.** `rg 'Variant::' crates/kernel/src/data.rs` is empty; `Tern` certifies and the width
-guard is gone; `std/data/{tree,list,nat}.ledger` 0 refused with counts reconciled; the six statements
-byte-identical; the goal's "no lemma text in `data*.rs`" recorded as refused by the language, with
-`subst.rs:909` and `decl.rs:316` named.
-
-## Which to take
-
-- **The goal as written** needs **A** (then the interface, then the arity-3 half of C). A is the
-  smallest change that makes the six laws statable, and it is a capability, not trust.
-- **If the kernel is not to be touched**, **B** reaches the same end state at several times the cost.
-- **If the goal is to be narrowed**, **C** is complete in itself and delivers the encoding and arity-3
-  criteria; only "no lemma text" is left open, with its obstruction measured.
-
-Ordering that keeps every landing green: A's kernel change and its tests (nothing in `std/` moves),
-then the interface for one law re-pointing `Nat`, then the rest of the interface, then C's two pieces
-in either order, then the deletion of the scripts.
+Solutions A, B and C all assumed the encoding was the thing to keep. The measurement that ended them is
+`docs/plan/datatype.md` §2: 6 of 263 declarations in the arity-2 block are the datatype's laws. A
+declaration that declares a sort, and a principle that is a schema over a formula, need none of them.

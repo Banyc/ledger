@@ -562,6 +562,21 @@ replay accepted, the clause each constructor term belongs to, and the set consta
 binder ranges over; nothing there or in `rules/data.rs` names a datatype, so an arity the declaration
 admits is an arity the rules decide.
 
+The form is `data X(p…) = c₀ | c₁(fields…)`: a sort `X` at the parameters `p…`, one constructor term
+`X_c₀` of no field and `X_c₁(…)` of one field per sort the clause writes. A field's sort is a
+parameter, the declaration's own sort at those parameters, a carrier, a built-in sort, or another
+sort declared above it; a constructor takes any number of fields, since no address arithmetic
+carries them, and `tests/data/generated_tern.ledger` is the four-field instance — `data Tern(A) = tip
+| fork(Tern(A), A, Tern(A), Tern(A))` — checked and certified through the emitted `inductive`.
+
+A declaration is refused at the line, with the clause and the reason named: a recursive field that is
+the declared sort at other parameters (an indexed family: `data Pair(A, B) = stop | step(Pair(B, A),
+A, B)`); a field whose sort no line declares, or which the file declares below it (`A` and `B` citing
+each other is that case, refused as mutual recursion); a field of a declared sort applied to names
+that are not the declaration's own, or to a count the sort does not take; and a parameter written
+with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside its fixture under
+`tests/refusals/`.
+
 | rule | premises | conclusion |
 | --- | --- | --- |
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
@@ -634,6 +649,12 @@ Lean type variable per parameter, and a declaration's parameters as type variabl
 whose constructors carry one has no principle to cite; `std/data/tree.ledger` and
 `std/data/list.ledger` read the equality rules for that reason, and `std/data/nat.ledger` reads the
 principle.
+
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1031 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 884 proved, 0 attributed`,
+`ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
+library declares three sorts, `Tree`, `List` and `Nat`, in 13, 13 and 23 lines, and each file reads
+one law off its declaration.
 
 ### 2.5 What the language cannot derive: the trusted base
 
