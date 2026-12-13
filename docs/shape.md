@@ -643,7 +643,16 @@ address arithmetic injective, disjoint, closed and ranked, and concludes that th
 sort — about 270 proved declarations per shape, whose statement is the item above and whose trust is
 the coding's. One schema and one trusted statement replace the 270 declarations, and the emitter
 writes Lean's own `inductive`, so a second kernel constructs and checks the recursor: the same
-two-checker discipline the arithmetic oracles already keep.
+two-checker discipline the arithmetic oracles already keep. The emitter writes the sort at the head
+of its block as `inductive X (A : Type)` — every field typed by the sort its clause names, so `Z`
+is `ℤ`, `Seq Int` a `List`, a set a `Set` and the declared sort itself — then that rule's Lean as
+one step per law: `X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, and
+`X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause. The three
+stand in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a law of
+the `inductive`; a step citing `data_inj`, `data_disjoint` or `data_induction` reads the expansion's
+code set instead, whose laws carry a membership premise the rules do not (`X_inj` needs `l in X`),
+so such a step emits once `std/data` reads the `inductive` and not the coding (`docs/plan/datatype-native.md`
+§4, N4–N5).
 
 ### 2.5 What the language cannot derive: the trusted base
 

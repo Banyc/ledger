@@ -1309,9 +1309,10 @@ impl Walk<'_> {
             }
             Rule::DataInj | Rule::DataDisjoint | Rule::DataInduction => {
                 return Err(format!(
-                    "{rule} is the kernel's reading of a declared sort, and this backend writes \
-                     the sort as its `inductive` rather than a step (docs/plan/datatype-native.md \
-                     §4, N3)"
+                    "{rule} is the kernel's reading of a declared sort, and this step's statement is \
+                     the code-set expansion's while the declaration's law is over Lean's `inductive` \
+                     (docs/plan/datatype-native.md §4, N3): the step emits once `std/data` reads the \
+                     inductive (N4, N5)"
                 ));
             }
             Rule::ImplyIntro

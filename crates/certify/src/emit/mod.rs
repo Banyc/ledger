@@ -254,8 +254,8 @@ fn backings(read: &Read, root: Option<&Path>) -> Result<Backings, Failure> {
     for declaration in &read.declarations {
         // A datatype's `from:` names the inductive this emission writes, so it is read before the block.
         if let Decl::Data(data) = declaration
-            && let Some(source) = &data.from
-            && let Err(reason) = inductive_text(data, source)
+            && data.from.is_some()
+            && let Err(reason) = datatype_text(data)
         {
             return Err(Failure::Refused(vec![refusal(&data.name, &reason)]));
         }
@@ -864,17 +864,16 @@ fn module_text(
             refusals.push(refusal(&ordered.names[*position], reason));
             continue;
         }
-        // A datatype's `from:` clause writes the `inductive` at the head of its block.
+        // A declaration writes its sort at the head of its block.
         let mut head = String::new();
         if let Some(name) = &ordered.blocks[*position]
             && let Some(Decl::Data(data)) = read
                 .declarations
                 .iter()
                 .find(|declaration| declaration.name() == Some(name.as_str()))
-            && let Some(source) = &data.from
         {
             head.push_str(&header_marker(read, name));
-            match inductive_text(data, source) {
+            match datatype_text(data) {
                 Ok(text) => head.push_str(&text),
                 Err(reason) => {
                     refusals.push(refusal(&ordered.names[*position], &reason));
@@ -954,47 +953,50 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
         .collect()
 }
 
-/// The Lean inductive a `from:` clause names: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
-/// `inductive Tree (A : Type)`, a recursive field the type at that parameter and a payload field the
-/// parameter itself.
-fn inductive_text(data: &ast::Data, source: &ast::Source) -> Result<String, String> {
-    if source.system != "lean" {
-        return Err(format!(
-            "`from: {source}` names another system, and only `lean` is written"
-        ));
-    }
-    let name = source.identifier.as_str();
-    let params: Vec<&str> = data.params.iter().map(String::as_str).collect();
-    let applied = if params.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{name} {}", params.join(" "))
+/// The declaration's Lean: the `inductive` its sort is, then the three laws, at the name a `from:`
+/// clause writes when it writes one and at the declaration's own otherwise.
+fn datatype_text(data: &ast::Data) -> Result<String, String> {
+    let name = match &data.from {
+        Some(source) => {
+            if source.system != "lean" {
+                return Err(format!(
+                    "`from: {source}` names another system, and only `lean` is written"
+                ));
+            }
+            source.identifier.clone()
+        }
+        None => data.name.clone(),
     };
-    let binders = if params.is_empty() {
+    let mut text = format!("namespace {DATATYPES}\n\n");
+    text.push_str(&inductive_text(data, &name));
+    text.push('\n');
+    text.push_str(&laws_text(data, &name));
+    text.push_str(&format!("end {DATATYPES}\n"));
+    Ok(text)
+}
+
+/// The namespace a declaration's Lean stands in. A declared sort's name is the writer's, so
+/// `data List(A) = empty | cell(List(A), A)` writes an `inductive List`; the namespace keeps that
+/// name from shadowing Lean's own `List` for every theorem the block emits beside it.
+const DATATYPES: &str = "Datatype";
+
+/// The Lean inductive a declaration writes: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
+/// `inductive Tree (A : Type)`, a recursive field the type at that parameter and a payload field the
+/// parameter itself. Every field is typed by the sort its clause names.
+fn inductive_text(data: &ast::Data, name: &str) -> String {
+    let applied = applied_text(name, data);
+    let binders = if data.params.is_empty() {
         String::new()
     } else {
-        format!(" ({} : Type)", params.join(") ("))
+        format!(" ({} : Type)", data.params.join(") ("))
     };
     let mut text = format!("inductive {name}{binders} where\n");
     for constructor in &data.constructors {
-        let mut fields = Vec::new();
-        for field in &constructor.fields {
-            let field = if field.recurs(data) {
-                applied.clone()
-            } else if let Some(index) = field.payload(data) {
-                data.params
-                    .get(index)
-                    .cloned()
-                    .unwrap_or_else(|| format!("?{index}"))
-            } else {
-                return Err(format!(
-                    "{}: a field is the declared sort or a parameter, and this one writes {}",
-                    data.name,
-                    field.text()
-                ));
-            };
-            fields.push(field);
-        }
+        let mut fields: Vec<String> = constructor
+            .fields
+            .iter()
+            .map(|field| field_type(data, name, field))
+            .collect();
         fields.push(applied.clone());
         text.push_str(&format!(
             "  | {} : {}\n",
@@ -1002,7 +1004,219 @@ fn inductive_text(data: &ast::Data, source: &ast::Source) -> Result<String, Stri
             fields.join(" → ")
         ));
     }
-    Ok(text)
+    text
+}
+
+/// The type at the declaration's own parameters: `Tree` alone, `Tree A` for a family.
+fn applied_text(name: &str, data: &ast::Data) -> String {
+    if data.params.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} {}", data.params.join(" "))
+    }
+}
+
+/// The Lean type a field's sort is, at the declaration the field is written in: `Int` is `ℤ`,
+/// `Seq Int` is `List ℤ`, a set is a `Set`, the declared sort is the inductive at the declaration's
+/// parameters, a parameter is the type parameter, and another declared sort its own name.
+fn field_type(data: &ast::Data, name: &str, field: &ast::Field) -> String {
+    use ast::SortName;
+    match &field.sort {
+        SortName::Opaque(sort) if sort == &data.name => applied_text(name, data),
+        SortName::Opaque(sort) if data.params.contains(sort) => sort.clone(),
+        SortName::Opaque(sort) => {
+            let mut held = vec![sort.clone()];
+            held.extend(field.arguments.iter().cloned());
+            held.join(" ")
+        }
+        sort => sort_name(sort),
+    }
+}
+
+/// A built-in sort's Lean type, and the two formers. A former takes parentheses where its argument
+/// is an application, so `Set (Seq Int)` and not `Set Seq Int`.
+fn sort_name(sort: &ast::SortName) -> String {
+    use ast::SortName;
+    let former = |former: &str, inner: &SortName| {
+        let inner = sort_name(inner);
+        if inner.contains(' ') {
+            format!("{former} ({inner})")
+        } else {
+            format!("{former} {inner}")
+        }
+    };
+    match sort {
+        SortName::Int => "ℤ".to_owned(),
+        SortName::Rat => "ℚ".to_owned(),
+        SortName::Real => "ℝ".to_owned(),
+        SortName::Complex => "ℂ".to_owned(),
+        SortName::Any => "Ledger.Any".to_owned(),
+        SortName::Seq(inner) => former("_root_.List", inner),
+        SortName::Set(inner) => former("_root_.Set", inner),
+        SortName::Product(first, second) => format!("{} × {}", sort_name(first), sort_name(second)),
+        SortName::Opaque(sort) => sort.clone(),
+    }
+}
+
+/// One constructor's fields at a prefix: the binders the law declares, the argument names, and the
+/// constructor applied to them.
+struct Arguments {
+    binders: Vec<String>,
+    names: Vec<String>,
+    call: String,
+}
+
+fn arguments(
+    data: &ast::Data,
+    name: &str,
+    constructor: &ast::Constructor,
+    prefix: &str,
+) -> Arguments {
+    let mut binders = Vec::new();
+    let mut names = Vec::new();
+    for (position, field) in constructor.fields.iter().enumerate() {
+        let argument = format!("{prefix}{position}");
+        binders.push(format!("({argument} : {})", field_type(data, name, field)));
+        names.push(argument);
+    }
+    let call = if names.is_empty() {
+        format!("{name}.{}", constructor.name)
+    } else {
+        format!("{name}.{} {}", constructor.name, names.join(" "))
+    };
+    Arguments {
+        binders,
+        names,
+        call,
+    }
+}
+
+/// The three rules a declared sort is decided by, as one-step Lean theorems over the `inductive`:
+/// one constructor is injective, two are apart, and the sort's principle is its recursor applied to
+/// the declaration's givens, so Lean's kernel checks the reading this kernel admits.
+fn laws_text(data: &ast::Data, name: &str) -> String {
+    let mut text = String::new();
+    for constructor in &data.constructors {
+        if constructor.fields.is_empty() {
+            continue;
+        }
+        let first = arguments(data, name, constructor, "f");
+        let second = arguments(data, name, constructor, "g");
+        let equalities: Vec<String> = first
+            .names
+            .iter()
+            .zip(&second.names)
+            .map(|(left, right)| format!("{left} = {right}"))
+            .collect();
+        let conclusion = conjunction(&equalities);
+        let mut head = vec![first.binders.join(" "), second.binders.join(" ")];
+        head.retain(|part| !part.is_empty());
+        text.push_str(&format!(
+            "theorem {}_{}_injective {} (h : {} = {}) : {conclusion} := by\n  \
+             exact ({name}.{}.injEq {} {}).mp h\n\n",
+            data.name,
+            constructor.name,
+            head.join(" "),
+            first.call,
+            second.call,
+            constructor.name,
+            first.names.join(" "),
+            second.names.join(" "),
+        ));
+    }
+    for (position, first) in data.constructors.iter().enumerate() {
+        for second in data.constructors.iter().skip(position + 1) {
+            let left = arguments(data, name, first, "f");
+            let right = arguments(data, name, second, "g");
+            let mut head = vec![left.binders.join(" "), right.binders.join(" ")];
+            head.retain(|part| !part.is_empty());
+            text.push_str(&format!(
+                "theorem {}_{}_{}_apart {} (h : {} = {}) : False := by\n  \
+                 cases h\n\n",
+                data.name,
+                first.name,
+                second.name,
+                head.join(" "),
+                left.call,
+                right.call,
+            ));
+        }
+    }
+    text.push_str(&principle_text(data, name));
+    text
+}
+
+/// The principle: Lean's recursor at the motive `P`, applied to the one given per constructor, so the
+/// theorem's statement is `X.rec`'s own type.
+fn principle_text(data: &ast::Data, name: &str) -> String {
+    let sort = applied_text(name, data);
+    let mut text = format!("theorem {}_principle ", data.name);
+    if !data.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", data.params.join(" ")));
+    }
+    text.push_str(&format!("{{P : {sort} → Prop}}"));
+    let mut givens = Vec::new();
+    let mut cases = Vec::new();
+    for constructor in &data.constructors {
+        let mut binders = Vec::new();
+        let mut premises = Vec::new();
+        let mut names = Vec::new();
+        let mut ihs = Vec::new();
+        for (position, field) in constructor.fields.iter().enumerate() {
+            let argument = format!("x{position}");
+            binders.push(format!("({argument} : {})", field_type(data, name, field)));
+            if field.recurs(data) {
+                premises.push(format!("P {argument}"));
+                ihs.push(format!("ih{position}"));
+            }
+            names.push(argument);
+        }
+        let applied = if names.is_empty() {
+            format!("{name}.{}", constructor.name)
+        } else {
+            format!("{name}.{} {}", constructor.name, names.join(" "))
+        };
+        let mut conclusion = format!("P ({applied})");
+        for premise in premises.iter().rev() {
+            conclusion = format!("{premise} → {conclusion}");
+        }
+        givens.push(format!(
+            "(h_{} : {})",
+            constructor.name,
+            if binders.is_empty() {
+                conclusion
+            } else {
+                format!("∀ {}, {conclusion}", binders.join(" "))
+            }
+        ));
+        let mut all = names.clone();
+        all.extend(ihs.iter().cloned());
+        cases.push(if all.is_empty() {
+            format!("h_{}", constructor.name)
+        } else {
+            format!(
+                "(fun {} => h_{} {})",
+                all.join(" "),
+                constructor.name,
+                all.join(" ")
+            )
+        });
+    }
+    text.push_str(&format!(
+        " {} : ∀ u, P u := by\n  exact {name}.rec {}\n\n",
+        givens.join(" "),
+        cases.join(" ")
+    ));
+    text
+}
+
+/// The clauses as one right-nested conjunction, which is the shape `data_inj` concludes.
+fn conjunction(clauses: &[String]) -> String {
+    match clauses {
+        [] => "True".to_owned(),
+        [one] => one.clone(),
+        [first, rest @ ..] => format!("{first} ∧ {}", conjunction(rest)),
+    }
 }
 
 fn symbol_text(
@@ -1645,22 +1859,60 @@ mod tests {
         }
     }
 
-    /// A `from:` clause names the Lean type the emission writes, so the clause is the inductive's
-    /// shape: the declaration's parameter at `Type`, and one row per constructor, a recursive field
-    /// the type at that parameter and a payload field the parameter itself.
+    /// The inductive a declaration writes: the clause's fields typed by the sorts the declaration
+    /// names, and the type at the declaration's own parameters. A `from:` clause names the type.
     #[test]
-    fn a_from_clause_writes_the_inductive() {
+    fn a_declaration_writes_the_inductive() {
         let tree = datatype("data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree\n");
-        let source = tree.from.clone().expect("the declaration names its type");
         assert_eq!(
-            inductive_text(&tree, &source).expect("`lean` is the system written"),
+            inductive_text(&tree, "Tree"),
             "inductive Tree (A : Type) where\n  | leaf : Tree A\n  | node : Tree A → A → Tree A → Tree A\n"
         );
         let colour = datatype("data Colour = red | green | blue from: lean:Colour\n");
-        let source = colour.from.clone().expect("the declaration names its type");
         assert_eq!(
-            inductive_text(&colour, &source).expect("`lean` is the system written"),
+            inductive_text(&colour, "Colour"),
             "inductive Colour where\n  | red : Colour\n  | green : Colour\n  | blue : Colour\n"
+        );
+        // Every field sort the declaration names is the Lean type it denotes.
+        let wide = datatype(
+            "data Wide(A) = base | wide(Int, Seq Int, Set Int, Set (Seq Int), Wide(A), A)\n",
+        );
+        assert_eq!(
+            inductive_text(&wide, "Wide"),
+            "inductive Wide (A : Type) where\n  | base : Wide A\n  | wide : ℤ → _root_.List ℤ → \
+             _root_.Set ℤ → _root_.Set (_root_.List ℤ) → Wide A → A → Wide A\n"
+        );
+    }
+
+    /// The three laws a declaration writes are one step each: the constructor's own `injEq`, the
+    /// `cases` a `noConfusion` closes, and the recursor applied to one given per clause.
+    #[test]
+    fn a_declaration_writes_its_three_laws() {
+        let chain = datatype("data Chain(A) = stop | step(Chain(A), A)\n");
+        assert_eq!(
+            laws_text(&chain, "Chain"),
+            "theorem Chain_step_injective (f0 : Chain A) (f1 : A) (g0 : Chain A) (g1 : A) \
+             (h : Chain.step f0 f1 = Chain.step g0 g1) : f0 = g0 ∧ f1 = g1 := by\n  \
+             exact (Chain.step.injEq f0 f1 g0 g1).mp h\n\n\
+             theorem Chain_stop_step_apart (g0 : Chain A) (g1 : A) \
+             (h : Chain.stop = Chain.step g0 g1) : False := by\n  cases h\n\n\
+             theorem Chain_principle {A : Type} {P : Chain A → Prop} (h_stop : P (Chain.stop)) \
+             (h_step : ∀ (x0 : Chain A) (x1 : A), P x0 → P (Chain.step x0 x1)) : ∀ u, P u := by\n  \
+             exact Chain.rec h_stop (fun x0 x1 ih0 => h_step x0 x1 ih0)\n\n"
+        );
+        // The recursor's case carries one `ih` per recursive field, and none for a payload.
+        let wide = datatype("data Wide = base | wide(Int, Wide, Set Int)\n");
+        let laws = laws_text(&wide, "Wide");
+        assert!(
+            laws.contains(
+                ": f0 = g0 ∧ f1 = g1 ∧ f2 = g2 := by\n  \
+                 exact (Wide.wide.injEq f0 f1 f2 g0 g1 g2).mp h"
+            ),
+            "{laws}"
+        );
+        assert!(
+            laws.contains("fun x0 x1 x2 ih1 => h_wide x0 x1 x2 ih1"),
+            "{laws}"
         );
     }
 
@@ -1669,8 +1921,7 @@ mod tests {
     #[test]
     fn a_from_clause_of_another_system_is_refused() {
         let tree = datatype("data Tree(A) = leaf from: coq:Tree\n");
-        let source = tree.from.clone().expect("the declaration names its type");
-        let reason = inductive_text(&tree, &source).expect_err("only `lean` is written");
+        let reason = datatype_text(&tree).expect_err("only `lean` is written");
         assert!(reason.contains("`from: coq:Tree`"), "{reason}");
     }
 

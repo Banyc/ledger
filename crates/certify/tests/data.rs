@@ -71,21 +71,101 @@ fn copy_tree(source: &Path, target: &Path) {
     }
 }
 
-/// The acceptance file, installed as `std/tree.ledger` beside a copy of the library: its own
+/// The acceptance file, installed as `std/<stem>.ledger` beside a copy of the library: its own
 /// declarations are the `use` lines and the one `data` line.
-fn installed(scratch: &Scratch) -> PathBuf {
+fn installed_as(scratch: &Scratch, fixture: &str, stem: &str) -> PathBuf {
     let root = scratch.join("std");
     copy_tree(Path::new(&library()), &root);
     let acceptance = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/data/generated_tree.ledger")
-        .display()
-        .to_string();
-    std::fs::copy(acceptance, root.join("tree.ledger")).expect("the acceptance file is installed");
+        .join("../../tests/data")
+        .join(fixture);
+    std::fs::copy(acceptance, root.join(format!("{stem}.ledger")))
+        .expect("the acceptance file is installed");
     let main = root.join("main.ledger");
     let mut text = std::fs::read_to_string(&main).expect("the root is read");
-    text.push_str("\nmod tree;\n");
+    text.push_str(&format!("\nmod {stem};\n"));
     std::fs::write(&main, text).expect("the root is written");
     main
+}
+
+/// The acceptance file, installed as `std/tree.ledger`.
+fn installed(scratch: &Scratch) -> PathBuf {
+    installed_as(scratch, "generated_tree.ledger", "tree")
+}
+
+/// The emitted tree with Lean behind it, so a test asserts what Lean accepted and not what the
+/// emitter wrote.
+fn certified(scratch: &Scratch, fixture: &str, stem: &str) -> (certify::Report, String) {
+    let main = installed_as(scratch, fixture, stem);
+    let report = run(&Request {
+        roots: &[main],
+        out: Some(&scratch.join("lean")),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(scratch.join("lean").join(format!("{stem}.lean")))
+        .expect("the module is written");
+    (report, module)
+}
+
+/// A declaration emits Lean's own `inductive`, so the sort is a type and not a coding of one: a
+/// parameter is a type parameter, and a recursive field and a payload are the type and the
+/// parameter. Lean accepts the module, which is what builds and checks the recursor.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_emitted_inductive_builds_for_a_two_constructor_datatype_with_a_parameter() {
+    let scratch = Scratch::new("inductive-unary");
+    let (_, module) = certified(&scratch, "generated_list.ledger", "chain");
+    for line in [
+        "inductive Chain (A : Type) where\n",
+        "  | stop : Chain A\n",
+        "  | step : Chain A → A → Chain A\n",
+        "theorem Chain_step_injective",
+        "theorem Chain_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same at three fields: every field is typed by the sort the clause names, so the three-field
+/// node is the type twice and the parameter once, and Lean accepts the declaration.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_emitted_inductive_builds_for_a_three_field_datatype() {
+    let scratch = Scratch::new("inductive-binary");
+    let (_, module) = certified(&scratch, "generated_tree.ledger", "tree");
+    for line in [
+        "inductive Tree (A : Type) where\n",
+        "  | leaf : Tree A\n",
+        "  | node : Tree A → A → Tree A → Tree A\n",
+        "theorem Tree_node_injective (f0 : Tree A) (f1 : A) (f2 : Tree A) (g0 : Tree A) (g1 : A) \
+         (g2 : Tree A)",
+        "theorem Tree_leaf_node_apart",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}
+
+/// The principle the declaration emits states what Lean's recursor states: one given per clause, at
+/// the recursive fields' own `P`, and the conclusion `all u, P u`, which the recursor's application
+/// checks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_emitted_principle_states_the_recursor() {
+    let scratch = Scratch::new("inductive-principle");
+    let (_, module) = certified(&scratch, "generated_tree.ledger", "tree");
+    let statement = "theorem Tree_principle {A : Type} {P : Tree A → Prop} (h_leaf : P (Tree.leaf)) \
+                     (h_node : ∀ (x0 : Tree A) (x1 : A) (x2 : Tree A), P x0 → P x2 → \
+                     P (Tree.node x0 x1 x2)) : ∀ u, P u := by\n  \
+                     exact Tree.rec h_leaf (fun x0 x1 x2 ih0 ih2 => h_node x0 x1 x2 ih0 ih2)\n";
+    assert!(
+        module.contains(statement),
+        "the principle is not the recursor at the declaration's givens: {module}"
+    );
 }
 
 /// The expansion emits: the definitions are macros and write nothing, and each of the block's 220
@@ -99,10 +179,14 @@ fn the_expansion_is_emitted_with_every_proof() {
     let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        228,
-        "every lemma the hand file proves is a theorem: {module}"
+        231,
+        "every lemma the hand file proves is a theorem, and the declaration's three are beside \
+         them: {module}"
     );
     for law in [
+        "theorem Tree_node_injective",
+        "theorem Tree_leaf_node_apart",
+        "theorem Tree_principle",
         "theorem Tree_leaf_mem",
         "theorem Tree_inj",
         "theorem Tree_disjoint",
