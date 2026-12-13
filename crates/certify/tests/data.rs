@@ -166,6 +166,26 @@ fn the_emitted_principle_states_the_recursor() {
     );
 }
 
+/// The same at four fields, three of them recursive: arity is the declaration's and not an
+/// encoding's, so the `inductive` is written at every field and Lean accepts the recursor.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_emitted_inductive_builds_for_a_four_field_datatype() {
+    let scratch = Scratch::new("inductive-tern");
+    let (_, module) = certified(&scratch, "generated_tern.ledger", "tern");
+    for line in [
+        "inductive Tern (A : Type) where\n",
+        "  | tip : Tern A\n",
+        "  | fork : Tern A → A → Tern A → Tern A → Tern A\n",
+        "theorem Tern_fork_injective (f0 : Tern A) (f1 : A) (f2 : Tern A) (f3 : Tern A) (g0 : Tern \
+         A) (g1 : A) (g2 : Tern A) (g3 : Tern A)",
+        "theorem Tern_tip_fork_apart",
+        "theorem Tern_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}
+
 /// The declaration emits: one `inductive` and its three laws, and no lemma the file did not write, so
 /// what Lean checks is the declaration's own reading.
 #[test]
@@ -184,6 +204,37 @@ fn a_declaration_emits_its_inductive_and_its_three_laws() {
         "theorem Tree_node_injective",
         "theorem Tree_leaf_node_apart",
         "theorem Tree_principle",
+    ] {
+        assert!(module.contains(law), "`{law}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// Arity is the declaration's, so the four-field shape emits its one `inductive` and one step per law:
+/// no block is written per shape, and no width is read.
+#[test]
+fn a_declaration_of_four_fields_emits_its_inductive_and_its_three_laws() {
+    let scratch = Scratch::new("declaration-tern");
+    let main = installed_as(&scratch, "generated_tern.ledger", "tern");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the four-field declaration emits");
+    let module = std::fs::read_to_string(out.join("tern.lean")).expect("the module is written");
+    assert!(
+        module.contains(
+            "inductive Tern (A : Type) where\n  | tip : Tern A\n  | fork : Tern A → A → Tern A → \
+             Tern A → Tern A\n"
+        ),
+        "{module}"
+    );
+    assert_eq!(
+        module.matches("\ntheorem ").count(),
+        3,
+        "one injectivity, one apartness and one principle: {module}"
+    );
+    for law in [
+        "theorem Tern_fork_injective",
+        "theorem Tern_tip_fork_apart",
+        "theorem Tern_principle",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
     }

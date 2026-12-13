@@ -1,0 +1,5 @@
+# A field's sort is a sort in scope where the declaration stands: a parameter, a sort declared above
+# it, a carrier, or the declaration itself. `a1` writes `B`, which no line declares, so the sort the
+# field would carry has no declaration to be read from and the emitter has no type to write.
+
+data A = a0 | a1(B)

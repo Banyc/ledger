@@ -1,0 +1,7 @@
+# A field of another declared sort is applied to the declaration's own parameters, one per parameter
+# that sort takes: `Tree` takes one and `both` writes `Tree(A, A)` with two, so the application is no
+# `Tree` and the message names the count on each side.
+
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+data Both(A) = both(Tree(A, A))

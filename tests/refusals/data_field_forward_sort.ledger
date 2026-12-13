@@ -1,0 +1,7 @@
+# A field is typed by a sort declared above it, since the emitted `inductive` names the type it holds.
+# `a1` writes `C`, and `C`'s declaration stands below this one: the declaration is refused and names
+# the two.
+
+data A = a0 | a1(C)
+
+data C = c0

@@ -49,6 +49,21 @@ fn a_declaration_is_one_line_of_the_file() {
     }
 }
 
+/// Arity is the declaration's: a constructor of nine fields, five of them recursive, declares its sort
+/// and nothing refuses it, because no address arithmetic carries the fields.
+#[test]
+fn a_constructor_of_nine_fields_declares_its_sort() {
+    let scratch = Scratch::new("data-wide");
+    let file = scratch.write(
+        "wide.ledger",
+        "data Wide(A) = tip | fork(Wide(A), A, Wide(A), Wide(A), A, Wide(A), Wide(A), A, Wide(A))\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   data   Wide"), "{text}");
+    assert!(text.contains("1 checked, 0 refused"), "{text}");
+}
+
 /// The declaration proves nothing, so a file holding only one contributes no proved declaration: the
 /// three laws are the kernel's and the emission's, and neither is a `proof:` block.
 #[test]
@@ -113,8 +128,8 @@ fn a_use_of_a_constructor_below_the_declaration_checks() {
     assert!(text.contains("ok   lemma Tree_leaf_itself"), "{text}");
 }
 
-/// A field that recurses on another sort's name is refused at the declaration: `Chain(S)` is no
-/// `Chain(A)`, so no constructor term of it is a `Chain`.
+/// A field that recurses at a name the declaration does not have is refused: `Chain(S)` is no
+/// `Chain(A)`, so a parameter would vary between the declaration and its own recursion.
 #[test]
 fn a_field_that_writes_another_name_for_z_is_refused() {
     let scratch = Scratch::new("data-field");
@@ -123,8 +138,8 @@ fn a_field_that_writes_another_name_for_z_is_refused() {
     assert_eq!(code, 1, "{text}");
     assert!(
         text.contains(
-            "step's field writes Deed(S) and the declared sort is Deed(A), so a recursive field is the \
-             declared sort at the declaration's own parameters"
+            "step's field writes Deed(S) and the declared sort is Deed(A), so a parameter varies \
+             between the declaration and its recursive field"
         ),
         "{text}"
     );

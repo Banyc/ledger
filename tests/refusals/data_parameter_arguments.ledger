@@ -1,0 +1,4 @@
+# A parameter names a sort and takes no argument of its own, so a payload field is the parameter's name
+# alone: `hold` writes `A(B)`, which would be an `A` applied to a name, and the declaration refuses it.
+
+data Box(A) = empty | hold(A(B))

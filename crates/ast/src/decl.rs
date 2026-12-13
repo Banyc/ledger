@@ -33,8 +33,8 @@ impl Decl {
     }
 }
 
-/// A datatype: a name, the sort parameters it takes, and its constructors. It declares a sort, one
-/// constructor per clause, and the kernel still expands it into the withdrawn code-set encoding.
+/// A datatype: a name, the sort parameters it takes, and its constructors. It declares a sort and one
+/// constructor per clause: nothing is expanded, since the sort is the declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub name: Name,
@@ -139,16 +139,20 @@ impl Data {
         format!("{}({})", self.name, self.params.join(", "))
     }
 
-    /// The declaration's own refusal. A field may name any sort, and the one it cannot mean is a
-    /// recursion that is not the declared sort: `data D(A) = base | step(D(B))` writes a `D` at a
-    /// parameter the declaration does not have, so no constructor term of it is a `D`.
+    /// The declaration's own refusal: a field may name any sort, and the one it cannot mean is a
+    /// recursion that is not the declared sort, so its arguments are the declaration's parameters in
+    /// order — `data D(A) = base | step(D(B))` writes a `D` at a parameter the declaration lacks.
     pub fn refusal(&self) -> Result<(), String> {
         for constructor in &self.constructors {
             for field in &constructor.fields {
                 if field.recurs(self) && field.arguments != self.params {
+                    let reason = if field.arguments.len() == self.params.len() {
+                        "a parameter varies between the declaration and its recursive field"
+                    } else {
+                        "a recursive field is the declared sort at the declaration's own parameters"
+                    };
                     return Err(format!(
-                        "{}'s field writes {} and the declared sort is {}, so a recursive field is \
-                         the declared sort at the declaration's own parameters",
+                        "{}'s field writes {} and the declared sort is {}, so {reason}",
                         constructor.name,
                         field.text(),
                         self.sort_text(),

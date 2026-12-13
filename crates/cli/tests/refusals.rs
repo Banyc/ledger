@@ -325,13 +325,42 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_two_instantiations",
-            "fork's field writes Two(S) and the declared sort is Two(A), so a recursive field is the \
-             declared sort at the declaration's own parameters",
+            "fork's field writes Two(S) and the declared sort is Two(A), so a parameter varies between \
+             the declaration and its recursive field",
         ),
         (
             "data_field_sort",
-            "step's field writes D(B) and the declared sort is D(A), so a recursive field is the \
-             declared sort at the declaration's own parameters",
+            "step's field writes D(B) and the declared sort is D(A), so a parameter varies between the \
+             declaration and its recursive field",
+        ),
+        (
+            "data_indexed_family",
+            "step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies \
+             between the declaration and its recursive field",
+        ),
+        (
+            "data_mutual_recursion",
+            "a1's field writes B and b1's field writes A: A and B cite each other, so neither \
+             declaration is one sort",
+        ),
+        (
+            "data_field_unsorted",
+            "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
+             above it, a carrier, or the declaration itself",
+        ),
+        (
+            "data_field_forward_sort",
+            "a1's field writes C and C is declared below this line, so a field is typed by a sort \
+             declared above it",
+        ),
+        (
+            "data_field_parameters",
+            "both's field writes Tree(A, A) and Tree takes 1 parameter(s), which this field supplies 2",
+        ),
+        (
+            "data_parameter_arguments",
+            "hold's field writes A(B) and A is a parameter, which names a sort and takes no argument \
+             of its own",
         ),
     ];
     let files = fixtures("refusals");
@@ -355,6 +384,12 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_arguments", "Deck"),
         ("data_two_instantiations", "Two"),
         ("data_field_sort", "D"),
+        ("data_indexed_family", "Pair"),
+        ("data_mutual_recursion", "A"),
+        ("data_field_unsorted", "A"),
+        ("data_field_forward_sort", "A"),
+        ("data_field_parameters", "Both"),
+        ("data_parameter_arguments", "Box"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");

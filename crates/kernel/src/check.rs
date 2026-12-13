@@ -76,7 +76,7 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         nils: Nils::default(),
         resolved: BTreeMap::new(),
     };
-    let ordered = schedule::build(declarations);
+    let ordered = schedule::build_with(declarations, imported);
     let gated = match checker.declare_sorts(&ordered) {
         Ok(()) => match checker.import(imported) {
             Ok(()) => gate(&ordered.declarations, &mut checker.env),
@@ -306,10 +306,15 @@ struct Narrowed {
 
 impl Checker {
     /// The file's own `data` lines, registered before anything is gated: a declared sort is a
-    /// declaration and not a dependency, so nothing it names has to stand above it.
+    /// declaration and not a dependency, so nothing it names has to stand above it. A declaration
+    /// the schedule already refused is not registered, so its reason is not every other line's.
     fn declare_sorts(&mut self, ordered: &Order) -> Result<(), String> {
-        for data in &ordered.datatypes {
-            self.env.declare_datatype(data)?;
+        for (position, declaration) in ordered.declarations.iter().enumerate() {
+            if let Decl::Data(data) = declaration
+                && ordered.refused[position].is_none()
+            {
+                self.env.declare_datatype(data)?;
+            }
         }
         Ok(())
     }

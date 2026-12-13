@@ -1,0 +1,5 @@
+# A recursive field is the declared sort at the declaration's own parameters, so a declaration whose
+# recursion writes them in another order is an indexed family: `step` writes `Pair(B, A)` where the
+# declaration's sort is `Pair(A, B)`, and the message says the parameter varies.
+
+data Pair(A, B) = stop | step(Pair(B, A), A, B)

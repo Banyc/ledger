@@ -4,7 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Body, Data, Decl, Formula, Justification, LemmaBody, Name, Term, Value};
+use ast::{
+    Atom, Body, Constructor, Data, Decl, Field, Formula, Justification, LemmaBody, Name, SortName,
+    Term, Value,
+};
 
 /// Which declaration a report is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +33,11 @@ pub struct Order {
 
 /// Order a file's declarations by what each one names, refusing the ones that sit on a cycle.
 pub fn build(file: &[Decl]) -> Order {
+    build_with(file, &[])
+}
+
+/// `build`, with the sorts the file's `use` lines reach: a field's sort may name one of theirs.
+pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     let mut declarations: Vec<Decl> = Vec::new();
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
@@ -50,6 +58,45 @@ pub fn build(file: &[Decl]) -> Order {
         }
         refused.push(None);
         declarations.push(declaration.clone());
+    }
+    let mut defined: BTreeMap<Name, usize> = BTreeMap::new();
+    for (position, declaration) in declarations.iter().enumerate() {
+        if let Decl::Data(data) = declaration {
+            defined.insert(data.name.clone(), position);
+        }
+    }
+    let mut carriers: BTreeSet<Name> = BTreeSet::new();
+    for declaration in &declarations {
+        if let Decl::Opaque(opaque) = declaration {
+            carriers.insert(opaque.name.clone());
+        }
+    }
+    let mut reached: BTreeMap<Name, Option<&Data>> = BTreeMap::new();
+    for declaration in external {
+        match declaration {
+            Decl::Opaque(opaque) => {
+                reached.insert(opaque.name.clone(), None);
+            }
+            Decl::Data(data) => {
+                reached.insert(data.name.clone(), Some(data));
+            }
+            _ => {}
+        }
+    }
+    let scope = Scope {
+        declarations: &declarations,
+        defined: &defined,
+        introduced: &introduced,
+        carriers: &carriers,
+        reached: &reached,
+    };
+    for (position, declaration) in declarations.iter().enumerate() {
+        let Decl::Data(data) = declaration else {
+            continue;
+        };
+        if refused[position].is_none() {
+            refused[position] = field_refusal(data, position, &scope);
+        }
     }
     // A source line is read as the file is written, so a line above a declaration that names one of
     // its terms is refused.
@@ -110,6 +157,176 @@ pub fn build(file: &[Decl]) -> Order {
         sequence,
         datatypes,
     }
+}
+
+/// The sorts in scope where one declaration stands.
+struct Scope<'a> {
+    declarations: &'a [Decl],
+    /// Each declared sort's name, and where its declaration stands in the file.
+    defined: &'a BTreeMap<Name, usize>,
+    /// Every name the file's `data` lines introduce, constructor terms included.
+    introduced: &'a BTreeMap<Name, usize>,
+    carriers: &'a BTreeSet<Name>,
+    reached: &'a BTreeMap<Name, Option<&'a Data>>,
+}
+
+/// Every name a sort mentions, a family's own included: `Seq Tree` names `Tree`.
+fn sort_names(sort: &SortName, named: &mut BTreeSet<Name>) {
+    match sort {
+        SortName::Opaque(name) => {
+            named.insert(name.clone());
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => sort_names(inner, named),
+        SortName::Product(first, second) => {
+            sort_names(first, named);
+            sort_names(second, named);
+        }
+        SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {}
+    }
+}
+
+/// The one field the declaration cannot justify, if it writes one. A field's sort names a sort in
+/// scope where the declaration stands, and a sort that takes parameters is applied to the
+/// declaration's own: anything else is a shape Lean's `inductive` could not be written from.
+fn field_refusal(data: &Data, position: usize, scope: &Scope<'_>) -> Option<String> {
+    for constructor in &data.constructors {
+        for field in &constructor.fields {
+            if field.recurs(data) {
+                continue;
+            }
+            let mut named = BTreeSet::new();
+            sort_names(&field.sort, &mut named);
+            for name in named {
+                if data.params.contains(&name) || scope.carriers.contains(&name) {
+                    continue;
+                }
+                if let Some(at) = scope.defined.get(&name) {
+                    if *at > position {
+                        return Some(later_refusal(data, *at, constructor, field, scope));
+                    }
+                    continue;
+                }
+                if scope.reached.contains_key(&name) {
+                    continue;
+                }
+                return Some(if scope.introduced.contains_key(&name) {
+                    format!(
+                        "{}'s field writes {} and {name} is a constructor's term, not a sort",
+                        constructor.name,
+                        field.text()
+                    )
+                } else {
+                    format!(
+                        "{}'s field writes {} and no sort is declared by {name}: a field is a \
+                         parameter, a sort declared above it, a carrier, or the declaration itself",
+                        constructor.name,
+                        field.text()
+                    )
+                });
+            }
+            if let Some(reason) = arguments_refusal(data, constructor, field, scope) {
+                return Some(reason);
+            }
+        }
+    }
+    None
+}
+
+/// A field of a sort the file declares below it: either the two cite each other, or the name is a
+/// forward reference a field cannot make.
+fn later_refusal(
+    data: &Data,
+    at: usize,
+    constructor: &Constructor,
+    field: &Field,
+    scope: &Scope<'_>,
+) -> String {
+    let Decl::Data(later) = &scope.declarations[at] else {
+        unreachable!("a declared sort names a `data` declaration")
+    };
+    let cites = later.constructors.iter().find_map(|other| {
+        other
+            .fields
+            .iter()
+            .find(|field| field.recurs(data))
+            .map(|field| (other, field))
+    });
+    match cites {
+        Some((other, back)) => format!(
+            "{}'s field writes {} and {}'s field writes {}: {} and {} cite each other, so neither \
+             declaration is one sort",
+            constructor.name,
+            field.text(),
+            other.name,
+            back.text(),
+            data.name,
+            later.name
+        ),
+        None => format!(
+            "{}'s field writes {} and {} is declared below this line, so a field is typed by a sort \
+             declared above it",
+            constructor.name,
+            field.text(),
+            later.name
+        ),
+    }
+}
+
+/// A field applied to names: only another declared sort takes parameters, and it takes the
+/// declaration's own, one per parameter it declares.
+fn arguments_refusal(
+    data: &Data,
+    constructor: &Constructor,
+    field: &Field,
+    scope: &Scope<'_>,
+) -> Option<String> {
+    if field.arguments.is_empty() {
+        return None;
+    }
+    let SortName::Opaque(sort) = &field.sort else {
+        return Some(format!(
+            "{}'s field writes {} and only a declared sort is applied to names",
+            constructor.name,
+            field.text()
+        ));
+    };
+    let target = match scope.defined.get(sort) {
+        Some(at) => match &scope.declarations[*at] {
+            Decl::Data(target) => target,
+            _ => return None,
+        },
+        None => match scope.reached.get(sort)? {
+            Some(target) => target,
+            None => {
+                return Some(format!(
+                    "{}'s field writes {} and {sort} is a carrier, which takes no parameter of its \
+                     own",
+                    constructor.name,
+                    field.text()
+                ));
+            }
+        },
+    };
+    if field.arguments.len() != target.params.len() {
+        return Some(format!(
+            "{}'s field writes {} and {sort} takes {} parameter(s), which this field supplies {}",
+            constructor.name,
+            field.text(),
+            target.params.len(),
+            field.arguments.len()
+        ));
+    }
+    for argument in &field.arguments {
+        if !data.params.contains(argument) {
+            return Some(format!(
+                "{}'s field writes {} and {argument} is no parameter of the declaration, so a field \
+                 of a declared sort is applied to the declaration's own parameters",
+                constructor.name,
+                field.text()
+            ));
+        }
+    }
+    None
 }
 
 /// Dependency order, dropping every declaration that sits on a cycle.

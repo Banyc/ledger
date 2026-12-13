@@ -831,7 +831,7 @@ fn module_text(
     let declarations: Vec<&Decl> = used.iter().map(|entry| entry.declaration).collect();
     check::import(&mut env, &mut sorts, &declarations)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
-    let ordered = schedule::build(&read.declarations);
+    let ordered = schedule::build_with(&read.declarations, &declarations);
     for data in &ordered.datatypes {
         if data.refusal().is_ok() {
             env.declare_datatype(data).map_err(|reason| {
