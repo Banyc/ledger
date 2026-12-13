@@ -12,7 +12,7 @@ pub struct Datatypes {
     sorts: BTreeMap<Name, Data>,
     /// Each constructor's term name, and the sort it constructs and the clause that writes it.
     constructors: BTreeMap<Name, (Name, usize)>,
-    /// Every sort parameter a declaration names: a type, not a carrier.
+    /// Every sort parameter a declaration names.
     parameters: BTreeSet<Name>,
 }
 

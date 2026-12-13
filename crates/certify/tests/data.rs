@@ -1,4 +1,4 @@
-//! A datatype's Lean side: the `inductive` a declaration writes, its three laws, and the `from:` clause
+//! A datatype's Lean side: the `inductive` a declaration writes, its four laws, and the `from:` clause
 //! that names a Lean inductive this emission does not write itself.
 
 use std::path::{Path, PathBuf};
@@ -122,6 +122,9 @@ fn the_emitted_inductive_builds_for_a_two_constructor_datatype_with_a_parameter(
         "  | stop : Chain A\n",
         "  | step : Chain A → A → Chain A\n",
         "theorem Chain_step_injective",
+        "theorem Chain_stop_step_apart",
+        "theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ ∃ (f0 : Chain A) (f1 : A), \
+         u = Chain.step f0 f1",
         "theorem Chain_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -143,6 +146,9 @@ fn the_emitted_inductive_builds_for_a_three_field_datatype() {
         "theorem Tree_node_injective (f0 : Tree A) (f1 : A) (f2 : Tree A) (g0 : Tree A) (g1 : A) \
          (g2 : Tree A)",
         "theorem Tree_leaf_node_apart",
+        "theorem Tree_cases {A : Type} (u : Tree A) : u = Tree.leaf ∨ ∃ (f0 : Tree A) (f1 : A) \
+         (f2 : Tree A), u = Tree.node f0 f1 f2",
+        "theorem Tree_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -180,16 +186,17 @@ fn the_emitted_inductive_builds_for_a_four_field_datatype() {
         "theorem Tern_fork_injective (f0 : Tern A) (f1 : A) (f2 : Tern A) (f3 : Tern A) (g0 : Tern \
          A) (g1 : A) (g2 : Tern A) (g3 : Tern A)",
         "theorem Tern_tip_fork_apart",
+        "theorem Tern_cases {A : Type} (u : Tern A)",
         "theorem Tern_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
 }
 
-/// The declaration emits: one `inductive` and its three laws, and no lemma the file did not write, so
+/// The declaration emits: one `inductive` and its four laws, and no lemma the file did not write, so
 /// what Lean checks is the declaration's own reading.
 #[test]
-fn a_declaration_emits_its_inductive_and_its_three_laws() {
+fn a_declaration_emits_its_inductive_and_its_four_laws() {
     let scratch = Scratch::new("declaration");
     let main = installed(&scratch);
     let out = scratch.join("lean");
@@ -197,12 +204,13 @@ fn a_declaration_emits_its_inductive_and_its_three_laws() {
     let module = std::fs::read_to_string(out.join("tree.lean")).expect("the module is written");
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        3,
-        "one injectivity, one apartness and one principle: {module}"
+        4,
+        "one injectivity, one apartness, one case split and one principle: {module}"
     );
     for law in [
         "theorem Tree_node_injective",
         "theorem Tree_leaf_node_apart",
+        "theorem Tree_cases",
         "theorem Tree_principle",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");
@@ -213,7 +221,7 @@ fn a_declaration_emits_its_inductive_and_its_three_laws() {
 /// Arity is the declaration's, so the four-field shape emits its one `inductive` and one step per law:
 /// no block is written per shape, and no width is read.
 #[test]
-fn a_declaration_of_four_fields_emits_its_inductive_and_its_three_laws() {
+fn a_declaration_of_four_fields_emits_its_inductive_and_its_four_laws() {
     let scratch = Scratch::new("declaration-tern");
     let main = installed_as(&scratch, "generated_tern.ledger", "tern");
     let out = scratch.join("lean");
@@ -228,12 +236,13 @@ fn a_declaration_of_four_fields_emits_its_inductive_and_its_three_laws() {
     );
     assert_eq!(
         module.matches("\ntheorem ").count(),
-        3,
-        "one injectivity, one apartness and one principle: {module}"
+        4,
+        "one injectivity, one apartness, one case split and one principle: {module}"
     );
     for law in [
         "theorem Tern_fork_injective",
         "theorem Tern_tip_fork_apart",
+        "theorem Tern_cases",
         "theorem Tern_principle",
     ] {
         assert!(module.contains(law), "`{law}` is not emitted: {module}");

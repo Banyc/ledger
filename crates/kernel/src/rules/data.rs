@@ -206,7 +206,7 @@ fn holes<'a>(facts: &'a Facts<'a>) -> Result<Holes, String> {
 
 /// `X_induction(P/1)`: one given per constructor, each `P` at the constructor under its own field
 /// binders and its recursive fields' `P`s assumed, yields `all u in X: P(u)`. A declared inductive
-/// sort is its initial algebra, so nothing here reads an address, a tag or a rank.
+/// sort is its initial algebra, and a parameter is the set its elements belong to.
 pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), String> {
     let written = facts.stated()?;
     let Formula::All(bind) = written else {
@@ -215,7 +215,8 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
              concludes `{written}`"
         ));
     };
-    let Some(name) = crate::datatype::Datatypes::named(&bind.set) else {
+    let set = facts.normalize_term(&bind.set)?;
+    let Some(name) = crate::datatype::Datatypes::named(&set) else {
         return Err(format!(
             "data_induction concludes over a declared sort, and `{}` names none",
             bind.set
@@ -236,20 +237,6 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
             data.constructors.len(),
             premises.len()
         ));
-    }
-    for constructor in &data.constructors {
-        for field in &constructor.fields {
-            if let ast::SortName::Opaque(param) = &field.sort
-                && data.params.contains(param)
-            {
-                return Err(format!(
-                    "{}'s field writes {param}, and {param} is a sort parameter of {name}: a \
-                     principle quantifies each field over the set its sort names, and a parameter \
-                     names no set constant",
-                    data.term_name(constructor)
-                ));
-            }
-        }
     }
     let body = facts.predicate("P")?.clone();
     let holes = holes(facts)?;
@@ -436,6 +423,28 @@ data Tri = a | b(Tri, Tri, Tri)
                 .as_ref()
                 .is_err_and(|reason| reason.contains("declares 2 constructor(s)")),
             "{short:?}"
+        );
+    }
+
+    /// The principle at a parameter: the given binds the payload over `A`, the recursive fields over
+    /// the sort, and the conclusion is at `Tree(A)`.
+    #[test]
+    fn the_principle_states_at_a_declaration_parameter() {
+        let env = env("data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n");
+        let base = "Tree_leaf = Tree_leaf";
+        let step = "all f0 in Tree(A): all f1 in A: all f2 in Tree(A): f0 = f0 => f2 = f2 => \
+                    Tree_node(f0, f1, f2) = Tree_node(f0, f1, f2)";
+        derives(&env, &[base, step], "u = u", "all u in Tree(A): u = u")
+            .expect("a parameter is the set its elements belong to");
+        // A given that writes the payload over another set is not the given the declaration states.
+        let elsewhere = "all f0 in Tree(A): all f1 in Tree: all f2 in Tree(A): f0 = f0 => f2 = f2 => \
+                         Tree_node(f0, f1, f2) = Tree_node(f0, f1, f2)";
+        let refused = derives(&env, &[base, elsewhere], "u = u", "all u in Tree(A): u = u");
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|reason| reason.contains("Tree_node's field is written A")),
+            "{refused:?}"
         );
     }
 

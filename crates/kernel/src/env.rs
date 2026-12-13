@@ -176,8 +176,13 @@ impl Env {
     }
 
     /// Record a declared inductive sort: its constructors, and the declaration they are written by.
+    /// Its name and each parameter name the set their elements belong to, so `all u in Tree(A)` and
+    /// `all x in A` are statements.
     pub fn declare_datatype(&mut self, data: &Data) -> Result<(), String> {
-        self.datatypes.declare(data)
+        self.datatypes.declare(data)?;
+        self.carriers.insert(data.name.clone());
+        self.carriers.extend(data.params.iter().cloned());
+        Ok(())
     }
 
     /// The declaration of the sort a name writes, when one declares it.
@@ -193,6 +198,30 @@ impl Env {
     /// Whether a name is a sort parameter of a declared sort.
     pub fn datatype_parameter(&self, name: &str) -> bool {
         self.datatypes.parameter(name)
+    }
+
+    /// The set constant a declaration's own name applied to its parameters is: `Tree(A)` names the
+    /// set `Tree`, since a parameter is the set its elements belong to and not a type of its own. A
+    /// declaration takes its own parameters, in the order it writes them.
+    fn applied_set(&self, data: &Data, args: &[Term]) -> Result<Name, String> {
+        if args.len() != data.params.len() {
+            return Err(format!(
+                "{} is applied to {} argument(s), and it takes {}",
+                data.name,
+                args.len(),
+                data.params.len()
+            ));
+        }
+        for (argument, param) in args.iter().zip(&data.params) {
+            if self.unfold_term(argument)? != Term::Opaque(param.clone()) {
+                return Err(format!(
+                    "{} is applied to `{argument}`, and {}'s parameter {param} is written for the \
+                     declaration's own",
+                    data.name, data.name
+                ));
+            }
+        }
+        Ok(data.name.clone())
     }
 
     /// The signature a predicate was declared with, and `None` for a name that is not one.
@@ -333,7 +362,7 @@ impl Env {
     /// Whether the tree already declares `name`: a definition, a declared sort, or one of a declared
     /// sort's constructors. A schema argument reads such a name as a term it names, never as a hole.
     pub fn declares(&self, name: &str) -> bool {
-        self.defines(name) || self.datatypes.declares(name)
+        self.defines(name) || self.datatypes.declares(name) || self.datatypes.parameter(name)
     }
 
     fn def(&self, name: &str) -> Option<&Def> {
@@ -494,6 +523,9 @@ impl Env {
                 None => Term::Var(name.clone()),
             },
             Term::Call(name, args) => {
+                if let Some(data) = self.datatype(name) {
+                    return Ok(Term::Opaque(self.applied_set(data, args)?));
+                }
                 let Some(def) = self.def(name) else {
                     if self.constructor(name).is_some() {
                         return Ok(Term::Call(
@@ -782,6 +814,9 @@ fn sort_of_unrecorded(
             None => return Err(format!("{name} is not in scope")),
         },
         Term::Call(name, args) => {
+            if env.datatype(name).is_some() {
+                return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
+            }
             let Some((data, index)) = env.constructor(name) else {
                 return Err(format!("{name} is not unfolded"));
             };

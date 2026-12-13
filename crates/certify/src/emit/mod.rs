@@ -955,7 +955,7 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
         .collect()
 }
 
-/// The declaration's Lean: the `inductive` its sort is, then the three laws, at the name a `from:`
+/// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:`
 /// clause writes when it writes one and at the declaration's own otherwise.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
     let name = match &data.from {
@@ -1093,9 +1093,9 @@ fn arguments(
     }
 }
 
-/// The three rules a declared sort is decided by, as one-step Lean theorems over the `inductive`:
-/// one constructor is injective, two are apart, and the sort's principle is its recursor applied to
-/// the declaration's givens, so Lean's kernel checks the reading this kernel admits.
+/// The four laws a declared sort is decided by, as one-step Lean theorems over the `inductive`: one
+/// constructor is injective, two are apart, every element is one constructor's, and the sort's
+/// principle is its recursor, so Lean's kernel checks the reading this kernel admits.
 fn laws_text(data: &ast::Data, name: &str) -> String {
     let mut text = String::new();
     for constructor in &data.constructors {
@@ -1144,7 +1144,55 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
             ));
         }
     }
+    text.push_str(&cases_text(data, name));
     text.push_str(&principle_text(data, name));
+    text
+}
+
+/// The case split: every element is the first constructor, or the second applied to its fields, and so
+/// on, so `cases u` with `Or.inl` and `rfl` closes it at each clause. A clause of no field is the bare
+/// equality, and the existentials bind the fields in the declaration's order.
+fn cases_text(data: &ast::Data, name: &str) -> String {
+    let sort = applied_text(name, data);
+    let mut text = format!("theorem {}_cases ", data.name);
+    if !data.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", data.params.join(" ")));
+    }
+    text.push_str(&format!("(u : {sort}) : "));
+    let last = data.constructors.len().saturating_sub(1);
+    let mut clauses = Vec::new();
+    for constructor in &data.constructors {
+        let built = arguments(data, name, constructor, "f");
+        let equation = format!("u = {}", built.call);
+        clauses.push(if built.binders.is_empty() {
+            equation
+        } else {
+            format!("∃ {}, {equation}", built.binders.join(" "))
+        });
+    }
+    text.push_str(&clauses.join(" ∨ "));
+    text.push_str(" := by\n  cases u with\n");
+    for (index, constructor) in data.constructors.iter().enumerate() {
+        let built = arguments(data, name, constructor, "f");
+        let mut proof = if built.names.is_empty() {
+            "rfl".to_owned()
+        } else {
+            format!("⟨{}, rfl⟩", built.names.join(", "))
+        };
+        if index != last {
+            proof = format!("Or.inl {proof}");
+        }
+        for _ in 0..index {
+            proof = format!("Or.inr ({proof})");
+        }
+        let mut arm = format!("    | {}", constructor.name);
+        for name in &built.names {
+            arm.push(' ');
+            arm.push_str(name);
+        }
+        text.push_str(&format!("{arm} => exact {proof}\n"));
+    }
+    text.push('\n');
     text
 }
 
@@ -1885,10 +1933,10 @@ mod tests {
         );
     }
 
-    /// The three laws a declaration writes are one step each: the constructor's own `injEq`, the
-    /// `cases` a `noConfusion` closes, and the recursor applied to one given per clause.
+    /// The four laws a declaration writes are one step each: `injEq`, the `cases h` an apartness is,
+    /// the `cases u` the split is, and the recursor at one given per clause.
     #[test]
-    fn a_declaration_writes_its_three_laws() {
+    fn a_declaration_writes_its_four_laws() {
         let chain = datatype("data Chain(A) = stop | step(Chain(A), A)\n");
         assert_eq!(
             laws_text(&chain, "Chain"),
@@ -1897,6 +1945,9 @@ mod tests {
              exact (Chain.step.injEq f0 f1 g0 g1).mp h\n\n\
              theorem Chain_stop_step_apart (g0 : Chain A) (g1 : A) \
              (h : Chain.stop = Chain.step g0 g1) : False := by\n  cases h\n\n\
+             theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ ∃ (f0 : Chain A) \
+             (f1 : A), u = Chain.step f0 f1 := by\n  cases u with\n    \
+             | stop => exact Or.inl rfl\n    | step f0 f1 => exact Or.inr (⟨f0, f1, rfl⟩)\n\n\
              theorem Chain_principle {A : Type} {P : Chain A → Prop} (h_stop : P (Chain.stop)) \
              (h_step : ∀ (x0 : Chain A) (x1 : A), P x0 → P (Chain.step x0 x1)) : ∀ u, P u := by\n  \
              exact Chain.rec h_stop (fun x0 x1 ih0 => h_step x0 x1 ih0)\n\n"

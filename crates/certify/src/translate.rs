@@ -270,7 +270,8 @@ impl<'a> Ctx<'a> {
             | Term::Any
             | Term::Opaque(_) => {
                 let named = ast::sort::constant_sort(term).expect("a set constant names one sort");
-                format!("(Set.univ : Set {})", self.sort(&sort_name(&named)?)?)
+                let element = self.sort_argument(&sort_name(&named)?)?;
+                format!("(Set.univ : Set {element})")
             }
             Term::Empty => {
                 let element = self.element(&at)?;
@@ -487,9 +488,9 @@ impl<'a> Ctx<'a> {
     }
 
     /// A constructor application as the `inductive`'s term: the emitted sort name, the clause, and
-    /// each field at the sort its declaration writes.
+    /// each field at the sort its declaration writes, annotated by the sort when it takes parameters.
     fn constructor(&mut self, name: &Name, fields: &[Term]) -> Result<String, String> {
-        let (head, clause, declared) = {
+        let (head, clause, declared, sort) = {
             let (data, index) = self
                 .env
                 .constructor(name)
@@ -499,6 +500,8 @@ impl<'a> Ctx<'a> {
                 data.emitted_name().to_owned(),
                 constructor.name.clone(),
                 constructor.fields.clone(),
+                // A parameterised sort types its constructors at the declaration's parameters.
+                (!data.params.is_empty()).then(|| Sort::Opaque(data.name.clone())),
             )
         };
         let mut text = format!("{}.{head}.{clause}", crate::emit::DATATYPES);
@@ -506,7 +509,10 @@ impl<'a> Ctx<'a> {
             let at = sort_name(&field.sort)?;
             text.push_str(&self.argument(argument, &at)?);
         }
-        Ok(text)
+        match sort {
+            Some(sort) => Ok(format!("({text} : {})", self.sort(&sort)?)),
+            None => Ok(text),
+        }
     }
 
     /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,

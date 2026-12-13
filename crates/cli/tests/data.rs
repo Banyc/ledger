@@ -65,7 +65,7 @@ fn a_constructor_of_nine_fields_declares_its_sort() {
 }
 
 /// The declaration proves nothing, so a file holding only one contributes no proved declaration: the
-/// three laws are the kernel's and the emission's, and neither is a `proof:` block.
+/// four laws are the emission's, and none is a `proof:` block.
 #[test]
 fn a_declaration_proves_nothing() {
     let scratch = Scratch::new("data-report");
@@ -186,29 +186,26 @@ fn the_principle_refuses_a_wrong_count_and_a_term() {
     }
 }
 
-/// A field of a parameter's sort is a type, and a set quantifier ranges over a set: the principle's
-/// given binds the field over the set its sort names, and a parameter names none. That is why
-/// `std/data/tree.ledger` reads the equality rule and not the principle.
+/// A declaration binds its parameters as the set their elements belong to, so a field of a
+/// parameter's sort ranges over a set and the principle states at a family: `Tree(A)` is a set term,
+/// `A` is a set, and `P` may mention either.
 #[test]
-fn a_payload_field_of_a_parameter_has_no_principle() {
+fn a_payload_field_of_a_parameter_reads_the_principle() {
     let scratch = Scratch::new("data-parameter");
     let file = scratch.write(
         "tree.ledger",
         "data Tree(A) = leaf | node(Tree(A), A, Tree(A))\n\n\
-         lemma Tree_every:\n  \
+         lemma Tree_the_same:\n  \
          given 1: Tree_leaf = Tree_leaf\n  \
-         given 2: all l in Tree: all x in A: all r in Tree: l = l => r = r => \
+         given 2: all l in Tree(A): all x in A: all r in Tree(A): l = l => r = r => \
          Tree_node(l, x, r) = Tree_node(l, x, r)\n  \
-         prove: all t in Tree: t = t\n  \
+         prove: all t in Tree(A): t = t\n  \
          proof:\n    \
-         3. all t in Tree: t = t by data_induction(1, 2, P = t = t)\n",
+         3. all t in Tree(A): t = t by data_induction(1, 2, P = t = t)\n",
     );
     let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(
-        text.contains("A is not in scope"),
-        "a parameter names no set to quantify over: {text}"
-    );
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Tree_the_same"), "{text}");
 }
 
 /// The three rules are rules: the list `ledger rules` prints carries them, so a step spells them the

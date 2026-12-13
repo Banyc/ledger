@@ -1,13 +1,35 @@
 # `Tree(A)` declared: a tree is a leaf or a node of two trees and a payload, and the node's fields are
-# the declaration's own. `docs/shape.md` §2.4 states the three rules a declared sort is decided by, and
+# the declaration's own. `docs/shape.md` §2.4 states the four rules a declared sort is decided by, and
 # `docs/plan/datatype-native.md` §2 what replaced the code-set encoding.
 
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 
-# The node's three fields are its three arguments: two applications of it are one tree exactly where
-# every field is, which is the declaration's injectivity read at the premise.
-lemma Tree_node_injective(l, x, r, l2, x2, r2):
-  given 1: Tree_node(l, x, r) = Tree_node(l2, x2, r2)
-  prove: l = l2 && x = x2 && r = r2
+# Every tree is the leaf or a node of two trees and a payload. The base is the leaf's own disjunct;
+# the step is the node's, witnessed by its three fields. A parameter is the set its elements belong
+# to, so the payload's binder ranges over `A` and the principle states at `Tree(A)`.
+lemma Tree_leaf_or_node:
+  prove: all u in Tree(A): u = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): u = Tree_node(l, x, r))
   proof:
-    2. l = l2 && x = x2 && r = r2 by data_inj(1)
+    1. Tree_leaf = Tree_leaf by eq_refl
+    2. Tree_leaf = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_leaf = Tree_node(l, x, r)) by or_intro_l(1)
+    3. all f0 in Tree(A): all f1 in A: all f2 in Tree(A): (f0 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f0 = Tree_node(l, x, r))) => ((f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r))) => (Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r)))) by all_intro
+      4. f0 in Tree(A) by intro
+      5. all f1 in A: all f2 in Tree(A): (f0 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f0 = Tree_node(l, x, r))) => ((f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r))) => (Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r)))) by all_intro
+        6. f1 in A by intro
+        7. all f2 in Tree(A): (f0 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f0 = Tree_node(l, x, r))) => ((f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r))) => (Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r)))) by all_intro
+          8. f2 in Tree(A) by intro
+          9. (f0 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f0 = Tree_node(l, x, r))) => ((f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r))) => (Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r)))) by imply_intro
+            10. f0 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f0 = Tree_node(l, x, r)) by suppose
+            11. (f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r))) => (Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r))) by imply_intro
+              12. f2 = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): f2 = Tree_node(l, x, r)) by suppose
+              13. Tree_node(f0, f1, f2) = Tree_node(f0, f1, f2) by eq_refl
+              14. some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(f0, f1, r) by some_intro(8, 13) [f2]
+              15. some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(f0, x, r) by some_intro(6, 14) [f1]
+              16. some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r) by some_intro(4, 15) [f0]
+              17. Tree_node(f0, f1, f2) = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): Tree_node(f0, f1, f2) = Tree_node(l, x, r)) by or_intro_r(16)
+              end
+            end
+          end
+        end
+      end
+    18. all u in Tree(A): u = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): u = Tree_node(l, x, r)) by data_induction(2, 3, P = u = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): u = Tree_node(l, x, r)))

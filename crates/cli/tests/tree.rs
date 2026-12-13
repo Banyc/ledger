@@ -109,12 +109,12 @@ fn the_library_tree_checks() {
         assert!(text.contains(line), "{line}: {text}");
     }
     assert!(text.contains("ok   lemma Division"), "{text}");
-    // The datatypes: each file declares its sort and reads one law off it.
+    // The datatypes: each file declares its sort and reads one law off its principle.
     assert!(text.contains("ok   data   Tree"), "{text}");
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
-    assert!(text.contains("ok   lemma Tree_node_injective"), "{text}");
-    assert!(text.contains("ok   lemma List_cell_injective"), "{text}");
+    assert!(text.contains("ok   lemma Tree_leaf_or_node"), "{text}");
+    assert!(text.contains("ok   lemma List_empty_or_cell"), "{text}");
     assert!(text.contains("ok   lemma Nat_zero_or_succ"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
