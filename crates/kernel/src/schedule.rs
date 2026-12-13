@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Body, Decl, Formula, Justification, LemmaBody, Name, Term, Value};
+use ast::{Atom, Body, Data, Decl, Formula, Justification, LemmaBody, Name, Term, Value};
 
 /// Which declaration a report is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub enum Kind {
 }
 
 /// A file's declarations as the replay sees them: each `data` declaration spliced into its expansion
-/// block, so no rule and no replay ever meets one.
+/// block, so no rule and no replay meets one.
 pub struct Order {
     pub declarations: Vec<Decl>,
     pub blocks: Vec<Option<Name>>,
@@ -30,6 +30,7 @@ pub struct Order {
     pub uses: Vec<BTreeSet<usize>>,
     pub refused: Vec<Option<String>>,
     pub sequence: Vec<usize>,
+    pub datatypes: Vec<Data>,
 }
 
 /// Order a file's declarations by what each one names, refusing the ones that sit on a cycle. A
@@ -43,6 +44,7 @@ pub fn build(file: &[Decl]) -> Order {
     let mut blocks: Vec<Option<Name>> = Vec::new();
     let mut expansions: Vec<Option<Name>> = Vec::new();
     let mut refused: Vec<Option<String>> = Vec::new();
+    let mut datatypes: Vec<Data> = Vec::new();
     let mut withheld: Vec<(Name, usize)> = Vec::new();
     for declaration in file {
         if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
@@ -77,6 +79,7 @@ pub fn build(file: &[Decl]) -> Order {
                     }
                 }
                 spelled.extend(generated);
+                datatypes.push(data.clone());
                 for (position, expanded) in block.into_iter().enumerate() {
                     declarations.push(expanded);
                     blocks.push((position == 0).then(|| name.clone()));
@@ -136,6 +139,7 @@ pub fn build(file: &[Decl]) -> Order {
         uses,
         refused,
         sequence,
+        datatypes,
     }
 }
 

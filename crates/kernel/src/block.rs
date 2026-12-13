@@ -207,13 +207,14 @@ fn element(set: &Term, scope: &Scope, env: &Env, sorts: &mut Sorts) -> Result<So
     sorts.as_set(&sort)
 }
 
-/// A statement a block can cite: what it states, and how deep the scope was when it was stated, so a
+/// A statement a block can cite: what it states, how deep the scope was when it was stated, so a
 /// citation under a binding that has taken one of its names is refused rather than read as a different
-// variable.
+// variable, and the statement as the line wrote it, which a rule that reads a declaration reads.
 #[derive(Clone)]
 struct Stated {
     at: usize,
     formula: Formula,
+    written: Formula,
 }
 
 /// A block's frame: the scope its statements are sorted in, every statement it has stated, and the
@@ -225,14 +226,16 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn new(scope: Scope, visible: BTreeMap<u32, Formula>) -> Frame {
+    /// A block's frame over the premises its declaration binds: each one as the elaboration writes it
+    /// and as the line writes it.
+    pub fn new(scope: Scope, visible: BTreeMap<u32, (Formula, Formula)>) -> Frame {
         let mut frame = Frame {
             scope,
             steps: Vec::new(),
             visible: BTreeMap::new(),
         };
-        for (number, formula) in visible {
-            frame.see(number, formula);
+        for (number, (formula, written)) in visible {
+            frame.see(number, formula, written);
         }
         frame
     }
@@ -259,14 +262,28 @@ impl Frame {
         Ok(&stated.formula)
     }
 
+    /// The statement the reference names as its own line wrote it: the form a rule that reads a
+    /// declaration reads, since the elaboration has unfolded every constructor into what it means.
+    pub fn written(&self, reference: &Ref) -> Result<&Formula, String> {
+        let number = match reference {
+            Ref::Given(number) | Ref::Step(number) => number,
+        };
+        let stated = self
+            .visible
+            .get(number)
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        Ok(&stated.written)
+    }
+
     /// Record that a step states this, so a later step may cite it by number.
-    pub fn see(&mut self, number: u32, statement: Formula) {
+    pub fn see(&mut self, number: u32, statement: Formula, written: Formula) {
         let at = self.scope.depth();
         self.visible.insert(
             number,
             Stated {
                 at,
                 formula: statement,
+                written,
             },
         );
     }
@@ -283,13 +300,13 @@ impl Frame {
 
     /// A nested block's frame: its own scope, its opening line already stated, and every fact its
     /// enclosing frame held.
-    pub fn branch(&self, scope: Scope, number: u32, opening: Formula) -> Frame {
+    pub fn branch(&self, scope: Scope, number: u32, opening: Formula, written: Formula) -> Frame {
         let mut frame = Frame {
             scope,
             steps: vec![opening.clone()],
             visible: self.visible.clone(),
         };
-        frame.see(number, opening);
+        frame.see(number, opening, written);
         frame
     }
 

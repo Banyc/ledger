@@ -1163,3 +1163,58 @@ fn a_use_of_a_generated_name_below_the_declaration_checks() {
     assert!(text.contains("258 checked, 0 refused"), "{text}");
     assert!(text.contains("ok   def   Uses"), "{text}");
 }
+
+/// A declared sort's three rules, cited from the `data` file that declares it: a constructor of one
+/// field is injective, two constructors are disjoint, and the sort's principle is instantiated at a
+/// statement, with its hole named and with no hole written, at a base and a step the file proves.
+#[test]
+fn the_rules_a_declared_sort_is_decided_by_check() {
+    let scratch = Scratch::new("data-rules");
+    let file = tree("data/derived_principle.ledger");
+    let main = installed_file(&scratch, &file, "derived");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    for lemma in [
+        "Count_step_inj",
+        "Count_stop_step_apart",
+        "Count_apart",
+        "Count_every_step",
+        "Count_rooted",
+    ] {
+        assert!(text.contains(&format!("ok   lemma {lemma}")), "{text}");
+    }
+    assert!(
+        text.contains("derived.ledger: 120 checked, 0 refused"),
+        "{text}"
+    );
+}
+
+/// The principle cited at one given for a sort of two, and at a term: each refusal names the
+/// argument it read, so neither passes for the other's reason.
+#[test]
+fn the_principle_refuses_a_wrong_count_and_a_term() {
+    let scratch = Scratch::new("data-rules-refused");
+    let file = tree("data/derived_principle_refused.ledger");
+    let main = installed_file(&scratch, &file, "derived");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    for reason in [
+        "Count declares 2 constructor(s), so its principle reads one given each, and this line \
+         cites 1",
+        "data_induction takes a statement for P",
+    ] {
+        assert!(text.contains(reason), "{reason}: {text}");
+    }
+}
+
+/// The three rules are rules: the list the parser reads and `ledger rules` prints carries them, so a
+/// step spells them the way it spells every other rule.
+#[test]
+fn the_rules_a_declared_sort_is_decided_by_are_listed() {
+    let (code, text) = run(&["rules"]);
+    assert_eq!(code, 0, "{text}");
+    for rule in ["data_inj", "data_disjoint", "data_induction"] {
+        assert!(text.contains(&format!("{rule} ")), "{text}");
+    }
+    assert_eq!(text.lines().count(), 68, "{text}");
+}

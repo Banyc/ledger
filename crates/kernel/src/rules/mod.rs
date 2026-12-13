@@ -4,6 +4,7 @@
 mod arithmetic;
 mod cond;
 mod connectives;
+mod data;
 mod equality;
 mod filter;
 mod fold;
@@ -35,6 +36,9 @@ pub struct Facts<'a> {
     env: &'a crate::env::Env,
     scope: &'a Scope,
     sorts: &'a Sorts,
+    /// The premises and the statement as the citing line wrote them: only that form names a constructor.
+    written: &'a [Formula],
+    stated: Option<&'a Formula>,
 }
 
 impl<'a> Facts<'a> {
@@ -57,7 +61,18 @@ impl<'a> Facts<'a> {
             env,
             scope,
             sorts,
+            written: &[],
+            stated: None,
         }
+    }
+
+    /// The same facts with the citation as it was written: the premises before the elaboration, and
+    /// the statement the step states. Every rule but the three a declared sort is decided by reads
+    /// only the elaborated form, so this is supplied where a replay has both.
+    pub fn written(mut self, premises: &'a [Formula], stated: &'a Formula) -> Facts<'a> {
+        self.written = premises;
+        self.stated = Some(stated);
+        self
     }
 }
 
@@ -74,6 +89,34 @@ impl Facts<'_> {
         self.terms
             .get(index)
             .ok_or_else(|| format!("{} needs a term at position {}", self.rule, index + 1))
+    }
+
+    /// The premise at `index` as the citing line wrote it, which is the only form still naming a
+    /// constructor.
+    pub fn written_reference(&self, index: usize) -> Result<&Formula, String> {
+        self.written.get(index).ok_or_else(|| {
+            format!(
+                "{} reads the premise as it is written, and this line supplies none at position {}",
+                self.rule,
+                index + 1
+            )
+        })
+    }
+
+    /// The statement the step states as it wrote it.
+    pub fn stated(&self) -> Result<&Formula, String> {
+        self.stated
+            .ok_or_else(|| format!("{} reads the statement as it is written", self.rule))
+    }
+
+    /// The declaration of the sort a name writes, when a `data` declaration wrote it.
+    pub fn datatype(&self, name: &str) -> Option<&ast::Data> {
+        self.env.datatype(name)
+    }
+
+    /// The declaration a constructor term belongs to, and the clause that writes it.
+    pub fn constructor(&self, name: &str) -> Option<(&ast::Data, usize)> {
+        self.env.constructor(name)
     }
 
     pub fn premises(&self) -> &[Formula] {
@@ -157,7 +200,8 @@ impl Facts<'_> {
     }
 }
 
-/// The refusal for a rule that reads no schema argument, which is every rule but `seq_induction`.
+/// The refusal for a rule that reads no schema argument, which is every rule but `seq_induction` and
+/// `data_induction`.
 pub fn arguments_refused(rule: Rule, count: usize) -> String {
     format!("{rule} takes no schema argument, and this line supplies {count}")
 }
@@ -227,6 +271,9 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::CondPos => cond::cond_pos(facts, statement),
         Rule::CondNeg => cond::cond_neg(facts, statement),
         Rule::TheIntro => the::the_intro(facts, statement),
+        Rule::DataInj => data::data_inj(facts, statement),
+        Rule::DataDisjoint => data::data_disjoint(facts, statement),
+        Rule::DataInduction => data::data_induction(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

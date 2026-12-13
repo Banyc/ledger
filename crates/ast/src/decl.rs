@@ -104,6 +104,13 @@ impl Display for Data {
 }
 
 impl Data {
+    /// The term a constructor is: the declaration's name, the separator, and the constructor's own
+    /// name, so `data Tree(A) = leaf | node(…)` writes the terms `Tree_leaf` and `Tree_node`. The one
+    /// spelling of that name, read by the expansion and by the rules that decide a declared sort.
+    pub fn term_name(&self, constructor: &Constructor) -> Name {
+        format!("{}_{}", self.name, constructor.name)
+    }
+
     /// One constructor as the surface writes it: each field is the sort it carries, so the line reads
     /// back to the same declaration.
     pub fn constructor_text(&self, constructor: &Constructor) -> String {
@@ -574,6 +581,11 @@ pub enum Rule {
     Suppose,
     Intro,
     Witness,
+    /// The three rules a declared inductive sort is decided by: its constructors are injective, two
+    /// constructors are disjoint, and the sort is its initial algebra. `datatype.rs` reads them.
+    DataInj,
+    DataDisjoint,
+    DataInduction,
 }
 
 /// The stable id a primitive is known by: a rule's spelling, an import's or an `axiom`'s name, and
@@ -628,7 +640,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 65] = [
+    pub const ALL: [Rule; 68] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -694,6 +706,9 @@ impl Rule {
         Rule::Suppose,
         Rule::Intro,
         Rule::Witness,
+        Rule::DataInj,
+        Rule::DataDisjoint,
+        Rule::DataInduction,
     ];
 
     /// The one spelling of a rule, shared by the parser and the printer.
@@ -764,6 +779,9 @@ impl Rule {
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
             Rule::Witness => "witness",
+            Rule::DataInj => "data_inj",
+            Rule::DataDisjoint => "data_disjoint",
+            Rule::DataInduction => "data_induction",
         }
     }
 
@@ -776,9 +794,10 @@ impl Rule {
         matches!(self, Rule::SomeElim | Rule::OrElim)
     }
 
-    /// Whether the rule reads a schema argument: `seq_induction`'s one `P`, and no other rule's.
+    /// Whether the rule reads a schema argument: `seq_induction`'s one `P`, `data_induction`'s, and
+    /// no other rule's.
     pub fn takes_arguments(self) -> bool {
-        matches!(self, Rule::SeqInduction)
+        matches!(self, Rule::SeqInduction | Rule::DataInduction)
     }
 
     /// The primitive the rule reads, and `None` when the rule is an inference. Total: a new rule
@@ -843,6 +862,9 @@ impl Rule {
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness
+            | Rule::DataInj
+            | Rule::DataDisjoint
+            | Rule::DataInduction
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn
@@ -911,6 +933,9 @@ impl Rule {
             | Rule::Suppose
             | Rule::Intro
             | Rule::Witness
+            | Rule::DataInj
+            | Rule::DataDisjoint
+            | Rule::DataInduction
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn

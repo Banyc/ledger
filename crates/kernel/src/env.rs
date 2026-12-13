@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Def, FBind, Formula, Lemma, Name, Opaque, Param, Predicate, SortName, Symbol,
-    TBind, Term, Value,
+    Atom, Bind, Body, Data, Def, FBind, Formula, Lemma, Name, Opaque, Param, Predicate, SortName,
+    Symbol, TBind, Term, Value,
 };
+
+use crate::datatype::Datatypes;
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
@@ -73,6 +75,7 @@ pub struct Env {
     predicates: BTreeMap<Name, Vec<Sort>>,
     /// The declared carriers: a name that is both a sort and the set constant of its elements.
     carriers: BTreeSet<Name>,
+    datatypes: Datatypes,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
 }
@@ -169,6 +172,21 @@ impl Env {
     /// Whether a name is a declared carrier, whose set constant a term of that sort names.
     pub fn is_carrier(&self, name: &str) -> bool {
         self.carriers.contains(name)
+    }
+
+    /// Record a declared inductive sort: its constructors, and the declaration they are written by.
+    pub fn declare_datatype(&mut self, data: &Data) -> Result<(), String> {
+        self.datatypes.declare(data)
+    }
+
+    /// The declaration of the sort a name writes, when one declares it.
+    pub fn datatype(&self, name: &str) -> Option<&Data> {
+        self.datatypes.sort(name)
+    }
+
+    /// The declaration a constructor term belongs to, and the clause that writes it.
+    pub fn constructor(&self, name: &str) -> Option<(&Data, usize)> {
+        self.datatypes.constructor(name)
     }
 
     /// The signature a predicate was declared with, and `None` for a name that is not one.

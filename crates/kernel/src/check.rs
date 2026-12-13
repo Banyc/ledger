@@ -78,8 +78,11 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         resolved: BTreeMap::new(),
     };
     let ordered = schedule::build(declarations);
-    let gated = match checker.import(imported) {
-        Ok(()) => gate(&ordered.declarations, &mut checker.env),
+    let gated = match checker.declare_sorts(&ordered) {
+        Ok(()) => match checker.import(imported) {
+            Ok(()) => gate(&ordered.declarations, &mut checker.env),
+            Err(reason) => vec![Some(reason); ordered.declarations.len()],
+        },
         Err(reason) => vec![Some(reason); ordered.declarations.len()],
     };
     let Order {
@@ -252,7 +255,8 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
-            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Data(data) => env.declare_datatype(data)?,
+            Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     while !definitions.is_empty() {
@@ -316,6 +320,15 @@ struct Narrowed {
 }
 
 impl Checker {
+    /// The file's own `data` lines, registered before anything is gated: a declared sort is a
+    /// declaration and not a dependency, so nothing it names has to stand above it.
+    fn declare_sorts(&mut self, ordered: &Order) -> Result<(), String> {
+        for data in &ordered.datatypes {
+            self.env.declare_datatype(data)?;
+        }
+        Ok(())
+    }
+
     fn import(&mut self, imported: &[&Decl]) -> Result<(), String> {
         import(&mut self.env, &mut self.sorts, imported)
     }
@@ -433,7 +446,7 @@ impl Checker {
                 });
             }
             let formula = self.statement(&given.formula, &scope, &site)?;
-            visible.insert(given.number, formula);
+            visible.insert(given.number, (formula, given.formula.clone()));
         }
         let mut next = lemma.given.len() as u32 + 1;
         let goal = self.statement(&lemma.prove, &scope, &site)?;
@@ -599,7 +612,7 @@ impl Checker {
             *next += 1;
             let statement = self.step_statement(&step.statement, &frame.scope, &here)?;
             self.justify(step, &statement, frame, next, &here)?;
-            frame.see(step.number, statement.clone());
+            frame.see(step.number, statement.clone(), step.statement.clone());
             frame.hold(statement);
         }
         Ok(())
@@ -660,13 +673,8 @@ impl Checker {
             Justification::Invoked { primitive, refs } => {
                 self.invoked(primitive, refs, statement, frame, site)
             }
-            Justification::Rule {
-                rule,
-                refs,
-                terms,
-                arguments,
-            } => self
-                .plain_rule(*rule, refs, terms, arguments, statement, frame)
+            Justification::Rule { rule, .. } => self
+                .plain_rule(*rule, step, statement, frame)
                 .map_err(refused),
         }
     }
@@ -717,18 +725,31 @@ impl Checker {
         };
         decided.map_err(refused)
     }
-    /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and nothing
-    /// else. A hole is a name no scope binds, since it is the variable the rule's own binders fill,
-    /// so it stands as written rather than elaborated.
+    /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and the
+    /// citation as the step wrote it, which the rules that decide a declared sort read. A hole is a
+    /// name no scope binds, so it stands as written rather than elaborated.
     fn plain_rule(
         &mut self,
         rule: Rule,
-        refs: &[Ref],
-        terms: &[Term],
-        arguments: &[Argument],
+        step: &Step,
         statement: &Formula,
         frame: &Frame,
     ) -> Result<(), String> {
+        let Justification::Rule {
+            refs,
+            terms,
+            arguments,
+            ..
+        } = &step.justification
+        else {
+            return Err(format!(
+                "{rule} is no plain rule, and this step carries another"
+            ));
+        };
+        let written: Vec<Formula> = refs
+            .iter()
+            .map(|reference| frame.written(reference).cloned())
+            .collect::<Result<_, _>>()?;
         let premises: Vec<Formula> = refs
             .iter()
             .map(|reference| frame.fact(reference).cloned())
@@ -753,18 +774,17 @@ impl Checker {
                 })
             })
             .collect::<Result<_, String>>()?;
-        rules::check(
-            &rules::Facts::new(
-                rule,
-                &premises,
-                &terms,
-                &arguments,
-                &self.env,
-                &frame.scope,
-                &self.sorts,
-            ),
-            statement,
+        let facts = rules::Facts::new(
+            rule,
+            &premises,
+            &terms,
+            &arguments,
+            &self.env,
+            &frame.scope,
+            &self.sorts,
         )
+        .written(&written, &step.statement);
+        rules::check(&facts, statement)
     }
 
     /// No primitive reads a sort its declaration does not name. The registry is the authority: a rule
@@ -1167,7 +1187,7 @@ impl Checker {
         self.same(&assumption, &statement, "what the block assumes")
             .map_err(refused)?;
         *next += 1;
-        let mut child = frame.branch(scope, first.number, statement);
+        let mut child = frame.branch(scope, first.number, statement, first.statement.clone());
         self.play(&block.steps[1..], &mut child, next, site)?;
         let reached = child.reached().cloned().ok_or_else(|| Refusal {
             site: site.clone(),

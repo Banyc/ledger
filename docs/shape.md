@@ -18,9 +18,11 @@ The kernel cannot see the parser, so no rule can be checked by looking at source
 statements only. That is the property that keeps `def` from being a proof shortcut.
 
 Each rule is one function in `kernel/rules/`: it is handed the premises and terms already unfolded,
-and it returns whether the statement follows, or which part disagrees. A rule takes no context and
-no environment, so what it cannot see it cannot depend on — and it can be read, and doubted, on its
-own.
+and it returns whether the statement follows, or which part disagrees. A rule takes no context of the
+replay and no mutable state, so what it cannot see it cannot depend on — and it can be read, and
+doubted, on its own. Three of them — `data_inj`, `data_disjoint`, `data_induction` — read the
+declarations a replay has registered (§2.4, `A declared sort's three rules`), which is an immutable
+environment and not a fact about the proof being replayed.
 
 There is one AST, not two. A second "core" type would need a second printer and a second
 substitution engine, and the two would drift; the validated layer is a *judgement*
@@ -380,7 +382,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty-five rules, and each one either reads statements or replays a nested proof.
+Sixty-eight rules, and each one either reads statements or replays a nested proof.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -541,15 +543,17 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
-A `data` declaration adds no rule, and the count above is where it stays: its expansion is
-declarations, not inferences. `schedule::build` replaces the declaration with `kernel::data::expand`'s
-block before it orders anything, so `Order.declarations` is the replay's list and not the file's,
-`check` prints one line per generated declaration, and neither `check` nor `certify` ever meets
-`Decl::Data` — the splice is the whole of the reading. What the six generated laws cite is the table
-above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank, and
-the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file does
-— `tests/data/tree.ledger` is the same 244 declarations written by hand, and the expansion reproduces
-it definition for definition. The unary shape works the same way one record narrower:
+A `data` declaration writes a sort, and three rules decide it: `data_inj`, `data_disjoint` and
+`data_induction`. Its expansion into a code set is declarations, not inferences, so those three are
+the whole of what a declaration adds to the rule list. `schedule::build` replaces the declaration
+with `kernel::data::expand`'s block before it orders anything, so `Order.declarations` is the
+replay's list and not the file's, `check` prints one line per generated declaration, and neither
+`check` nor `certify` ever meets `Decl::Data` — the splice is the whole of the reading, and
+`Order.datatypes` is what the replay registers as a sort. What the six generated laws cite is the
+table above: `X_inj` is `cons_inj` four fields deep, `X_induction` is `Induction` at the tree's rank,
+and the rest read `comprehend_out`, `Card`, `some_intro` and the arithmetic oracles as the hand file
+does — `tests/data/tree.ledger` is the same 244 declarations written by hand, and the expansion
+reproduces it definition for definition. The unary shape works the same way one record narrower:
 `tests/data/list.ledger` is its 121 declarations, all six laws proved, `check`ed at 0 refused, and the
 expansion reproduces that block too, and the payload-free shape one narrower again:
 `tests/data/nat.ledger` is its 115 declarations, all six laws proved, `check`ed at 0 refused, and the
@@ -575,6 +579,71 @@ a set has a cardinality, that a relation is a function — is not a rule this ke
 is the one whose shape reading was wider than its sort: replacing a term also rewrote its bound
 occurrences, so `x + 1 = y` and `all x in Z: x < x + 1` reached `all x in Z: x < y`. It now stops at
 a binder that binds a free variable of the replaced term.
+
+#### A declared sort's three rules
+
+The declaration is the whole of what the three rules read. `kernel/src/datatype.rs` holds the sorts a
+replay accepted, the clause each constructor term belongs to, and the set constant each field's
+binder ranges over; nothing there or in `rules/data.rs` names a datatype, so an arity the declaration
+admits is an arity the rules decide.
+
+| rule | premises | conclusion |
+| --- | --- | --- |
+| `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
+| `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
+| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, then `P(c₁(f…))` | `all u in X: P(u)` |
+
+A constructor is its fields, so two applications of one constructor are one term exactly where every
+field is, and two constructors construct different terms. That is `X_inj` and `X_disjoint` without a
+proof: the rules read the declaration, not a coding of it.
+
+What these rules read is the citation as the line wrote it. The expansion defines each constructor as
+a code set (§2.1), so `Tree_node(a, x, b) = Tree_node(a', x', b')` elaborates into two comprehensions
+and names no constructor at all; `block::Frame` keeps each stated line beside its elaborated form, and
+a rule that decides a sort reads the written one. A local definition cannot shadow a constructor
+term, since a defined name is refused against every name the tree holds.
+
+`data_induction`'s conclusion is `all u in X: P(u)`, and the sort `X` is the binder set's own name:
+the premise's binders are the fields' set constants, so a recursive field ranges over `X` and a field
+of another declared sort over that sort's name. The principle is instantiated at a statement, and a
+statement's hole is supplied the way `seq_induction`'s is: `P = u = u` names its hole, and
+`P = some g in Z: Label(t, 0, g)` leaves the one free variable to be read as the hole. The field
+binders are the rule's, so a citation writes no name for them and no two citations can fix one
+differently.
+
+A field whose sort is a parameter of the declaration is refused: the principle quantifies every field
+over the set its sort names, and a parameter names no set constant. `data Nat = zero | succ(Nat)`
+and every other parameter-free declaration states its principle; a family's is stated once its
+parameter is a sort of its own.
+
+#### Why the principle is the sort's initiality
+
+A `data X = c₀ | c₁(…)` writes that every element of `X` is a constructor applied to fields, and that
+nothing else is one. That is the initial algebra of the signature the constructors write: the sort is
+generated by its constructors, and no two constructor terms are equal unless the constructors agree
+field for field. `data_induction` is that statement as an inference — a property that holds of `c₀`
+and holds of `c₁` wherever it holds of each recursive field holds of every element — and
+`data_inj` and `data_disjoint` are the two consequences of it that an equality reads. None of the
+three is a lemma about a representation: there is no address, tag, level or cardinality in the
+premises, so nothing has to be proved about a coding for the laws to hold.
+
+The principle is first-order. `X_induction(P/1)` is a schema over a *formula*, exactly as
+`Induction(P/1)` in `std/int/induction.ledger` and `seq_induction` in the rule list are; a citation
+supplies the formula, whose one hole is the variable the constructor's field occupies, and the kernel
+instantiates it at each constructor with the ordered holes it already substitutes for a predicate
+parameter. No parameter is a function, no quantifier ranges over a relation, and the fields are
+quantified over sets the declaration names, so the object logic stays first-order.
+
+The kernel trusts one item more than it did: **a declared inductive sort is its initial algebra**.
+Everything else about a declared sort follows from that item by construction — injectivity and
+disjointness are decided by the elaboration of two constructor terms, and the case split is the
+principle at `P(u) = (u = c₀ || some f…: u = c₁(f…))`. The item it replaces is the same fact stated
+the other way round: the withdrawn encoding writes a datatype as a code set over `Seq Int`, proves an
+address arithmetic injective, disjoint, closed and ranked, and concludes that the coding models the
+sort — about 270 proved declarations per shape, whose statement is the item above and whose trust is
+the coding's. One schema and one trusted statement replace the 270 declarations, and the emitter
+writes Lean's own `inductive`, so a second kernel constructs and checks the recursor: the same
+two-checker discipline the arithmetic oracles already keep.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -625,7 +694,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 65.
+declaration kind and not a rule, so the rule count stays 68.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1325,6 +1394,10 @@ Each of these is a refusal with a message, not a silent pass:
 | two constructors carrying recursive fields | `2 constructors carry recursive fields, and the arity relation writes one fielded row` |
 | a shape other than a nullary constructor at tag zero and `[Recur, Payload(0), Recur]`, `[Recur, Payload(0)]` or `[Recur]` after it | `2 constructors and fields are not one of the three shapes the expansion's proofs cover: a nullary constructor first, then `dup` with a recursive field, the payload and a recursive field, or with the payload last, or with the recursive field alone when the datatype takes no parameter` |
 | a generated name the file already spells | `the expansion writes Ok, which the file already spells` |
+| a principle cited at a given count the sort does not declare | `Count declares 2 constructor(s), so its principle reads one given each, and this line cites 1` |
+| a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
+| a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
+| `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
@@ -1368,13 +1441,17 @@ putting it in the right directory.
 
 The claim the build supports is narrow and checkable: **a rule's function takes premises and a
 statement and accepts only what follows from them**, and the replay hands it nothing else. That is
-what `kernel/rules/` makes true by construction — no context, no environment, no `&mut self` — and
+what `kernel/rules/` makes true by construction — no context of the replay, no mutable state — and
 what the refusals fixtures keep true in practice.
 
-Soundness rests on three things, each of which can be argued but none of which is proved here:
+Soundness rests on four things, each of which can be argued but none of which is proved here:
 
 - each rule accepts only its inference, which `kernel/rules/*` makes true by construction, one
   function per rule;
+- a rule that decides a declared sort reads the declaration and the citation as written
+  (§2.4): `data_inj`, `data_disjoint` and `data_induction` rest on the one statement *a
+  declared inductive sort is its initial algebra*, and on nothing about the code set the
+  declaration's expansion writes;
 - `well_sorted` refuses an ill-sorted statement, so no rule is ever asked about a set as if it were
   an integer (`kernel/sort.rs`, `kernel/env.rs`);
 - a rule that reads a term's or a formula's shape relies only on the sort `well_sorted` fixed for

@@ -1,0 +1,85 @@
+# The three rules a declared inductive sort is decided by, cited from one `data` file: one
+# constructor is injective, two are disjoint, and the sort is its initial algebra.
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::order::Lt_succ;
+use crate::int::order::Lt_succ_inv;
+use crate::int::order::Lt_trichotomy;
+use crate::int::order::Nonneg;
+use crate::int::induction::Induction;
+use crate::seq::Nth_zero_guarded;
+use crate::seq::Length_cons;
+use crate::seq::Length_nonneg_int;
+use crate::seq::Distinct;
+use crate::algebra::ring_basic::Eq_symm;
+use crate::set::cardinality::Card;
+use crate::set::cardinality::Card_of;
+use crate::set::cardinality::Card_length;
+use crate::set::cardinality::Card_in;
+use crate::set::cardinality::Card_covers;
+use crate::set::cardinality::Card_distinct;
+use crate::set::cardinality::Card_nothing;
+use crate::set::cardinality::Card_of_unique_at;
+use crate::set::cardinality::Card_proper_subset;
+use crate::set::cardinality::Card_append_at;
+use crate::set::cardinality::Card_image;
+use crate::set::cardinality::Card_single;
+use crate::set::cardinality::Card_empty_e;
+use crate::set::cardinality::Card_one;
+use crate::set::cardinality::Card_zero_empty;
+use crate::set::cardinality::Card_member;
+use crate::set::cardinality::Card_image_shift;
+use crate::set::cardinality::Unshift_card;
+use crate::set::cardinality::Rank_append;
+use crate::set::cardinality::Card_nonneg;
+use crate::int::order::Pos_of_one;
+use crate::int::order::Pos_pred_of_one;
+use crate::int::order::Pred_cancel;
+use crate::int::order::Succ_pred;
+use crate::int::order::Succ_pos;
+use crate::int::order::Pred_succ;
+
+data Count = stop | step(Count)
+
+lemma Count_step_inj(a, b):
+  given 1: Count_step(a) = Count_step(b)
+  prove: a = b
+  proof:
+    2. a = b by data_inj(1)
+
+lemma Count_stop_step_apart(a):
+  given 1: Count_stop = Count_step(a)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Count_every_step:
+  given 1: Count_stop = Count_stop
+  given 2: all f in Count: f = f => Count_step(f) = Count_step(f)
+  prove: all u in Count: u = u
+  proof:
+    3. all u in Count: u = u by data_induction(1, 2, P = u = u, u = u)
+
+lemma Count_rooted:
+  prove: all t in Count: some g in Z: Label(t, 0, g)
+  proof:
+    1. some g in Z: Label(Count_stop, 0, g) by Zero_root_label()
+    2. all f in Count: (some g in Z: Label(f, 0, g)) => (some g in Z: Label(Count_step(f), 0, g)) by all_intro
+      3. f in Count by intro
+      4. (some g in Z: Label(f, 0, g)) => (some g in Z: Label(Count_step(f), 0, g)) by imply_intro
+        5. some g in Z: Label(f, 0, g) by suppose
+        6. Ok_root(Count_step(f)) by Ok_root_succ(l = f)
+        7. some g in Z: Label(Count_step(f), 0, g) by hypothesis(6)
+        end
+      end
+    8. all t in Count: some g in Z: Label(t, 0, g) by data_induction(1, 2, P = some g in Z: Label(t, 0, g))
+
+# The same disjointness read where the equality is a block's assumption rather than a premise: the
+# rules read the written line, so a `suppose` names its constructor as the citation does.
+lemma Count_apart(a):
+  prove: !(Count_stop = Count_step(a))
+  proof:
+    1. !(Count_stop = Count_step(a)) by not_intro
+      2. Count_stop = Count_step(a) by suppose
+      3. false by data_disjoint(2)
+      end

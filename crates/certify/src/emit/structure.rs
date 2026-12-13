@@ -221,7 +221,7 @@ fn lemma_text_of(
             ));
         }
         let normalized = walk.prepare(given.number, &given.formula, scope)?;
-        visible.insert(given.number, normalized);
+        visible.insert(given.number, (normalized, given.formula.clone()));
     }
     walk.prepare(CONCLUSION, &lemma.prove, scope)?;
 
@@ -1307,6 +1307,13 @@ impl Walk<'_> {
                     &arith::well_ordering(&set, &element, &membership, &bound),
                 )
             }
+            Rule::DataInj | Rule::DataDisjoint | Rule::DataInduction => {
+                return Err(format!(
+                    "{rule} is the kernel's reading of a declared sort, and this backend writes \
+                     the sort as its `inductive` rather than a step (docs/plan/datatype-native.md \
+                     §4, N3)"
+                ));
+            }
             Rule::ImplyIntro
             | Rule::NotIntro
             | Rule::AllIntro
@@ -1842,7 +1849,7 @@ impl Walk<'_> {
             }
             *next += 1;
             let normalized = self.prepare_step(step.number, &step.statement, frame.outer())?;
-            frame.see(step.number, normalized.clone());
+            frame.see(step.number, normalized.clone(), step.statement.clone());
             frame.hold(normalized.clone());
             if let ast::Justification::Block {
                 rule, refs, blocks, ..
