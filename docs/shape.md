@@ -377,7 +377,8 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty-eight rules, and each one either reads statements or replays a nested proof.
+Sixty-nine rules, and each one either reads statements, replays a nested proof, or eliminates a
+declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
 are not inferences, and each is one thing named once — the same id the enum in §2.5 holds, spelled
@@ -595,6 +596,7 @@ with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside 
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
 | `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, then `P(c₁(f…))` | `all u in X: P(u)` |
+| `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 
 A constructor is its fields, so two applications of one constructor are one term exactly where every
 field is, and two constructors construct different terms. That is `X_inj` and `X_disjoint` without a
@@ -680,11 +682,11 @@ key the declaration by. The definitions and inductions of that file are stated o
 `Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
 built-in `Seq` keeps its unqualified spelling.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1137 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 970 proved, 0 attributed`,
-`ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in 229, 302, 457 and 910
-lines, each reading its laws off the declaration's principle.
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1142 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 973 proved, 0 attributed`,
+`ledger rules` lists 69 rules — the three above and `relation_induction` among them — and
+`ledger primitives` lists 5. The library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in
+229, 302, 457 and 910 lines, each reading its laws off the declaration's principle.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -796,6 +798,75 @@ declared sort's element is its parameter (`Int is not A`,
 `tests/refusals/function_element_choice.ledger`). A list-valued map through a relation waits on a
 description term at the element sort; the relation form carries the length law today.
 
+#### Inductively defined relations
+
+`relation Reachable(R/2, a : List, b : List) =` and one clause per line writes the same generation as
+`data`, at the level of statements rather than values:
+
+```
+relation Reachable(R/2, a : List, b : List) =
+  | here: Reachable(R, a, a)
+  | step: R(a, c) && Reachable(R, c, b) => Reachable(R, a, b)
+```
+
+A clause is an implication whose right side is the relation applied to its tuple and whose left side
+is what the clause assumes. The premises are one `&&`-chain, so each is one statement, and a premise
+that applies the relation itself is a *recursive* premise: what a definition by recursion cannot
+state, since its arms are one equation per clause of a value it matches. A clause's variables take
+their sorts from the columns of the relation they fill, and `| next(x : A, xs : List): …` writes the
+sorts of the ones no column gives one — the `A` of a list's element, for instance, is not a column of
+a relation over `List`.
+
+The justification is the one a `data` line rests on, at one level up. The clauses are a monotone
+operator on the powerset of the tuple sort — adding a tuple never removes one, since every premise is
+a positive occurrence of the relation — so the operator has a least fixed point, and the relation *is*
+that fixed point: the tuples the clauses generate and no others. `docs/shape.md` §2.4's initiality
+item and this are the same item read at two levels. The declaration refuses a clause that binds a
+variable no column or binder list gives a sort, that does not apply the relation to its own tuple,
+and that assumes more than one statement per premise: a premise is one atom, so the relation never
+occurs negated and the operator is monotone.
+
+Both directions of the declaration are named, and neither is a rule of its own beyond the one
+elimination:
+
+- **Introduction** is the clause itself. The least fixed point contains every instance of every
+  clause, so `Reachable(R, a, a)` holds by `here` alone; a proof cites the clause by the name the
+  declaration writes for it, `<relation>_<clause>`, which is a lemma of the declaration (its
+  parameters are the relation's relation parameters and its clause's variables, its givens the
+  clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
+  term is a `data` line's.
+- **Elimination** is `relation_induction`, the one rule this item adds (68 → 69). Its conclusion
+  states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
+  and it reads one given per clause: the clause's premises, each recursive premise replaced by the
+  motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
+  recursor, so the rule assumes nothing — it is the elimination form of a declaration, checked as a
+  recursor by Lean, and an axiom would have been the same statement with no way to check it.
+
+The emission is Lean's own `inductive`:
+
+```
+inductive Reachable {α0 : Type} (R : Datatype.List α0 → Datatype.List α0 → Prop) :
+    Datatype.List α0 → Datatype.List α0 → Prop where
+  | here : ∀ (a : Datatype.List α0), Datatype.Reachable R a a
+  | step : ∀ (a : Datatype.List α0) (b : Datatype.List α0) (c : Datatype.List α0),
+      R a c → Datatype.Reachable R c b → Datatype.Reachable R a b
+```
+
+One constructor per clause, in the order the clauses are written, and the clause's variables as the
+constructor's own telescope so the case the recursor hands `relation_induction` is the telescope the
+ledger side binds. Lean's kernel is what checks the recursor, and `relation_induction` emits
+`Reachable.rec` at the motive the conclusion states. Each clause is emitted beside it as a theorem
+applying its constructor, which is the fact a citation names. `std/data/relation.ledger` carries
+`Reachable` and `Closure` — the second closing over a relation on the *element* sort, so its clauses
+recurse in a column the relation never names — with `Reachable_refl`, `Reachable_trans` and
+`Length_closure`; the last is the law a structural recursion states through a relation, and all three
+are checked by the introduction and the elimination alone.
+
+The form is first-order. The relation is a term former for statements, nothing quantifies over it,
+and its relation parameters are relations the caller supplies at the arity they are declared with,
+exactly as a defined predicate's are. Mutual and nested relations are not written; a relation whose
+clause binds a variable at no sort is refused with the variable named.
+
 ### 2.5 What the language cannot derive: the trusted base
 
 A primitive is a named thing with an id and a kind. The built-in ones are the values of one closed
@@ -845,7 +916,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 68.
+declaration kind and not a rule, so the rule count stays 69.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies

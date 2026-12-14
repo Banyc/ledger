@@ -127,15 +127,6 @@ impl Relations {
             .map(|held| held.predicate_sorts.as_slice())
     }
 
-    /// Forget a declaration, for one a clause then refused: nothing a later declaration reads may see
-    /// it, and neither may a citation see a fact of it.
-    pub fn forget(&mut self, name: &str) {
-        if self.registered.remove(name).is_some() {
-            let prefix = format!("{name}_");
-            self.facts.retain(|fact, _| !fact.starts_with(&prefix));
-        }
-    }
-
     /// The statement a clause states as an introduction: every variable bound at its column's sort,
     /// the premises in the order written, and the relation applied to the clause's tuple. It is the
     /// shape a lemma's parameters, givens and conclusion have, and the shape the elimination reads.

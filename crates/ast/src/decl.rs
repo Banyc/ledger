@@ -1,7 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
-use crate::formula::{Atom, Bind, Formula};
+use crate::formula::{Atom, Formula};
 use crate::term::Term;
 
 /// A top-level item.
@@ -567,62 +567,6 @@ impl Relation {
     /// The statement the relation is applied to these arguments: `Reachable(R, a, b)`.
     pub fn applied(&self, args: Vec<Term>) -> Formula {
         Formula::Atom(Atom::Call(self.name.clone(), args))
-    }
-
-    /// The sorts of the clause's variables, in the order they first appear: a variable's sort is
-    /// the column of the relation it fills, read off every application of the relation in the
-    /// clause. A variable that fills no column is not here, and the kernel refuses it.
-    pub fn variable_sorts(&self, clause: &RelationClause) -> Vec<(Name, SortName)> {
-        let columns = self.columns();
-        let mut held: Vec<(Name, SortName)> = Vec::new();
-        let mut read = |args: &[Term]| {
-            for (argument, (_, sort)) in args.iter().zip(&columns) {
-                let (Term::Var(name), Some(sort)) = (argument, sort) else {
-                    continue;
-                };
-                if !held.iter().any(|(seen, _)| seen == name) {
-                    held.push((name.clone(), (*sort).clone()));
-                }
-            }
-        };
-        for premise in &clause.premises {
-            if let Formula::Atom(Atom::Call(name, args)) = premise
-                && *name == self.name
-            {
-                read(args);
-            }
-        }
-        read(&clause.args);
-        held
-    }
-
-    /// The clause as a statement: every variable bound at its column's sort, the premises in the
-    /// order written, and the relation applied to the clause's tuple. It is the clause the least
-    /// fixed point contains, so it is what an introduction step cites.
-    pub fn fact(&self, index: usize) -> Option<Formula> {
-        let clause = self.clauses.get(index)?;
-        let mut stated = self.applied(clause.args.clone());
-        for premise in clause.premises.iter().rev() {
-            stated = Formula::Imply(premise.clone().boxed(), stated.boxed());
-        }
-        for (name, sort) in self.variable_sorts(clause).into_iter().rev() {
-            stated = Formula::All(Bind {
-                var: name,
-                set: crate::sort::constant(&sort),
-                body: stated.boxed(),
-            });
-        }
-        Some(stated)
-    }
-
-    /// The parameters the clause's fact takes: the relation parameters, in the order written. A
-    /// column is bound by the fact itself, so it is no parameter.
-    pub fn fact_params(&self) -> Vec<Param> {
-        self.params
-            .iter()
-            .filter(|param| matches!(param, Param::Predicate { .. }))
-            .cloned()
-            .collect()
     }
 }
 

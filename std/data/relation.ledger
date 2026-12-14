@@ -1,0 +1,104 @@
+# An inductively defined relation is the least set of tuples closed under its clauses, which is the
+# statement-level form of `data`: the clauses are a monotone operator on the powerset of the tuple
+# sort, and the relation is its least fixed point. `docs/shape.md` §2.4 states the initiality item
+# both rest on. It is first-order — the name is a term former for statements, and nothing quantifies
+# over it — and every clause may recurse in any column, which is what a definition by recursion
+# cannot state.
+use crate::data::list::Length;
+use crate::data::list::List;
+
+relation Reachable(R/2, a : List, b : List) =
+  | here: Reachable(R, a, a)
+  | step: R(a, c) && Reachable(R, c, b) => Reachable(R, a, b)
+
+# The reflexive-transitive closure as a relation on `List` alone: the pair's two lists are the
+# columns, so the element relation `R` is a parameter of arity two and no function argument appears
+# anywhere.
+relation Closure(R/2, xs : List, ys : List) =
+  | same: Closure(R, List_nil, List_nil)
+  | next(x : A, y : A, xs : List, ys : List):
+      R(x, y) && Closure(R, xs, ys) => Closure(R, List_cons(x, xs), List_cons(y, ys))
+
+# The relation's own `here` clause, cited by the name the declaration writes for it, is one step: the
+# least set contains every clause instance, so no rule introduces the relation.
+lemma Reachable_refl(R/2, a):
+  prove: Reachable(R, a, a)
+  proof:
+    1. Reachable(R, a, a) by Reachable_here()
+
+# Transitivity is the elimination principle: the motive states the target column `t` fixed and reads
+# the pair `(x, y)` the principle binds, so the `step` clause's given is the new middle point `c`
+# with the hypothesis at `(c, b)`.
+lemma Reachable_trans(R/2, a, b, t):
+  given 1: Reachable(R, a, b)
+  given 2: Reachable(R, b, t)
+  prove: Reachable(R, a, t)
+  proof:
+    3. all x in List: Reachable(R, x, t) => Reachable(R, x, t) by all_intro
+      4. x in List by intro
+      5. Reachable(R, x, t) => Reachable(R, x, t) by imply_intro
+        6. Reachable(R, x, t) by suppose
+        7. Reachable(R, x, t) by hypothesis(6)
+        end
+      end
+    8. all a in List: all b in List: all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+      9. a in List by intro
+      10. all b in List: all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+        11. b in List by intro
+        12. all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+          13. c in List by intro
+          14. R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by imply_intro
+            15. R(a, c) by suppose
+            16. (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by imply_intro
+              17. Reachable(R, b, t) => Reachable(R, c, t) by suppose
+              18. Reachable(R, b, t) => Reachable(R, a, t) by imply_intro
+                19. Reachable(R, b, t) by suppose
+                20. Reachable(R, c, t) by modus_ponens(19, 17)
+                21. Reachable(R, a, t) by Reachable_step(b = t, 15, 20)
+                end
+              end
+            end
+          end
+        end
+      end
+    22. all x in List: all y in List: Reachable(R, x, y) => (Reachable(R, y, t) => Reachable(R, x, t)) by relation_induction(3, 8)
+    23. a in List by z_in
+    24. all y in List: Reachable(R, a, y) => (Reachable(R, y, t) => Reachable(R, a, t)) by all_elim(22, 23) [a]
+    25. b in List by z_in
+    26. Reachable(R, a, b) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_elim(24, 25) [b]
+    27. Reachable(R, b, t) => Reachable(R, a, t) by modus_ponens(1, 26)
+    28. Reachable(R, a, t) by modus_ponens(2, 27)
+
+# The law a structural recursion states through a relation: the closure of a relation pairs lists of
+# one length, which `Length` reads as an integer and `relation_induction` reads off the clauses.
+lemma Length_closure(R/2, xs, ys):
+  given 1: Closure(R, xs, ys)
+  prove: Length(xs) = Length(ys)
+  proof:
+    2. Length(List_nil) = Length(List_nil) by eq_refl
+    3. all x in A: all y in A: all xs in List: all ys in List: R(x, y) => Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by all_intro
+      4. x in A by intro
+      5. all y in A: all xs in List: all ys in List: R(x, y) => Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by all_intro
+        6. y in A by intro
+        7. all xs in List: all ys in List: R(x, y) => Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by all_intro
+          8. xs in List by intro
+          9. all ys in List: R(x, y) => Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by all_intro
+            10. ys in List by intro
+            11. R(x, y) => Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by imply_intro
+              12. R(x, y) by suppose
+              13. Length(xs) = Length(ys) => Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by imply_intro
+                14. Length(xs) = Length(ys) by suppose
+                15. 1 + Length(xs) = 1 + Length(xs) by eq_refl
+                16. Length(List_cons(x, xs)) = Length(List_cons(y, ys)) by eq_subst(14, 15)
+                end
+              end
+            end
+          end
+        end
+      end
+    17. all x in List: all y in List: Closure(R, x, y) => Length(x) = Length(y) by relation_induction(2, 3)
+    18. xs in List by z_in
+    19. all y in List: Closure(R, xs, y) => Length(xs) = Length(y) by all_elim(17, 18) [xs]
+    20. ys in List by z_in
+    21. Closure(R, xs, ys) => Length(xs) = Length(ys) by all_elim(19, 20) [ys]
+    22. Length(xs) = Length(ys) by modus_ponens(1, 21)

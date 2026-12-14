@@ -262,11 +262,6 @@ impl Env {
         Ok(())
     }
 
-    /// Drop a relation a clause then refused, so no later declaration reads a name nothing accepted.
-    pub fn forget_relation(&mut self, name: &str) {
-        self.relations.forget(name);
-    }
-
     /// The relation parameters and columns a declared relation is read against.
     pub fn relation(&self, name: &str) -> Option<crate::relation::Shape<'_>> {
         self.relations.signature(name)

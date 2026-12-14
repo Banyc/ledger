@@ -105,8 +105,10 @@ blocks each `powers_*`/`of_fn_*`/`filter_*` rule.
 rules they replace retired and counted. Landed: the form and its refusal (below); the three
 definitions did not land, and the measurement says why.
 
-**E3 — inductive relations.** The `relation` form, its least-fixed-point justification, `Reachable` and
-`Closure` over a declared sort, and the `gfold_*`/`product_*` classes re-derived as relations.
+**E3 — inductive relations.** Landed: the `relation` form, its least-fixed-point justification,
+`Reachable` and `Closure` over a declared sort, and the three laws the form states. The
+`gfold_*`/`product_*` classes are expressible as relations and stay rules, for the reason the
+measurement below records.
 
 **E4 — set algebra.** Intersection, difference, complement, cartesian product as terms with their
 membership laws, and `std/set` rewritten to use them.
@@ -179,3 +181,36 @@ have the translation cite them instead of relying on definitional equality. Two 
 first: `(k+1).toNat` does not reduce, so a symbolic successor still differs, and `Pow_add_univ_step` is
 exactly such a case. So `Pow` stays a macro over `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas;
 nothing is retired, and `rules` stays 68.
+
+## Measured: E3 landed, and the four blocked rules stay rules
+
+Landed. `relation Name(R/2, a : List, b : List) =` and one clause per line, each clause an
+implication whose right side is the relation applied to its tuple; the clauses are a monotone operator
+on the powerset of the tuple sort, so the relation is its least fixed point and the justification is
+`data`'s initiality item read one level up (`docs/shape.md` §2.4, "Inductively defined relations").
+The kernel's `Relations` refuses a column with no sort, a conclusion that is not the relation applied
+to its own tuple, a premise that is more than one statement, a variable no column or clause binder
+gives a sort, and a relation parameter whose clauses do not fix its argument sorts. Introduction is
+the clause: the least fixed point contains every instance, so a proof cites `<relation>_<clause>`,
+which is one theorem per clause in the emission. Elimination is the new rule
+`relation_induction` — `rules` 68 → 69 — whose conclusion states the motive at the relation's own
+tuple and whose givens are the clauses with each recursive premise replaced by the motive at that
+premise's tuple; it is the declaration's recursor and Lean checks the same recursor as its
+`inductive`'s `rec`, so it is no axiom. `std/data/relation.ledger` carries `Reachable(R/2, a, b)` and
+`Closure(R/2, xs, ys)` — the second closing over a relation on the *element* sort, so its clauses
+recurse in a column the relation never names, and its conclusion applies a constructor — with
+`Reachable_refl`, `Reachable_trans` and `Length_closure`, the last the law a structural recursion
+states through a relation. `std/` is now 1,142 declarations, 973 proved, 69 rules, 5 primitives, 0
+refused and 0 attributed.
+
+The four rules the P5 measurement blocked on "the operation is a function argument", one line each:
+
+| rule | is its fact a theorem over a relation? | what blocks retiring it |
+| --- | --- | --- |
+| `gfold_cons` | yes: `Gfold(A, O, e, xs, v)` with `\| nil: Gfold(A, O, e, nil, e)` and `\| cons: Gfold(A, O, e, xs, v) && O(v, x, w) => Gfold(A, O, e, cons(x, xs), w)` states it, and the fact is that clause's introduction — the `some z in A` the rule chooses from is the relation's one more column | `gfold` is a *term* former: `std/algebra/power.ledger` writes `PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))` and `nth(gfold(…), i)` in 82 declarations, and a relation is not a term, so re-pointing means converting `PowG` and every law about it to the value-variable form |
+| `gfold_equal` | yes, once `Gfold` is single-valued: `Gfold(…, xs, v) && Gfold(…, ys, v) => xs = ys` is not the law, and the law `xs = ys => Gfold(…, xs, v) => Gfold(…, ys, v)` is one substitution, so the content is the relation's | the same term-former conversion, plus `Gfold_functional` (two folds of one sequence are one value) where the rule has `congrArg` — the relation states it and proves it, and `std/` has no relational fold to state it about |
+| `product_repeat_succ` | yes: `Product(xs, v)` with `\| cons: Product(xs, v) && w = x * v => Product(cons(x, xs), w)`, then the fact is `Product(repeat(a, k), v) => Product(repeat(a, k + 1), v * a)`, proved by the elimination over `repeat` | `product` is `Term::Product`, and the one citation (`std/int/valuation.ledger:133`, `Pow(a, k + 1) = a * Pow(a, k)`) is a *term equation* about the macro `Pow`; re-pointing means making `Pow` a relation in a 35-declaration file and proving `Product_functional` |
+| `product_equal` | yes, the same relation: `xs = ys => Product(xs, v) => Product(ys, v)` is one substitution | the same: `std/int/valuation.ledger:180` is `Pow(a, k) = 1`, a term equation |
+
+Nothing is retired; each of the four facts is expressible as a relation clause or a one-step
+substitution, and what stands between the fact and the rule is the term former, not the form.

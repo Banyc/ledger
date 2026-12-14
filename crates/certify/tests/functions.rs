@@ -501,3 +501,86 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         }
     }
 }
+
+/// The relations the tree declares, by module: the clauses each one writes, in the order it writes
+/// them, and the names a citation reads them by.
+fn relations(declarations: &[(String, Decl)]) -> Vec<(String, ast::Relation)> {
+    declarations
+        .iter()
+        .filter_map(|(module, declaration)| match declaration {
+            Decl::Relation(relation) => Some((module.clone(), relation.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A relation is no recursion, so its clauses are read off the emitted `inductive`: one constructor
+/// per clause in the declaration's order, and one theorem per clause — the introduction a citation
+/// names.
+#[test]
+fn every_relation_in_the_tree_is_the_inductive_its_clauses_write() {
+    let scratch = Scratch::new("relations");
+    let root = std_root();
+    let declarations = certify::emit::declared(&root).expect("the tree's declarations");
+    let held = relations(&declarations);
+    assert!(
+        !held.is_empty(),
+        "the walk found no relation, so it would compare nothing"
+    );
+    for name in ["Reachable", "Closure"] {
+        assert!(
+            held.iter().any(|(_, relation)| relation.name == name),
+            "the walk misses `{name}`"
+        );
+    }
+    emit(std::slice::from_ref(&root), &scratch.join("lean")).expect("the tree emits");
+    let mut modules: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for (module, _) in &held {
+        if modules.contains_key(module) {
+            continue;
+        }
+        let path = scratch
+            .join("lean")
+            .join(module.replace('.', "/"))
+            .with_extension("lean");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        modules.insert(module.clone(), text);
+    }
+    for (module, relation) in &held {
+        let text = &modules[module];
+        let head = format!("inductive {} ", relation.name);
+        let at = text
+            .find(&head)
+            .unwrap_or_else(|| panic!("{module} writes no `{head}`"));
+        let mut written = Vec::new();
+        for line in text[at..].lines().skip(1) {
+            let Some(rest) = line.strip_prefix("  | ") else {
+                break;
+            };
+            let (clause, _) = rest.split_once(" : ").unwrap_or_else(|| {
+                panic!("{}'s constructor `{rest}` states no type", relation.name)
+            });
+            written.push(clause.to_owned());
+        }
+        let clauses: Vec<String> = relation
+            .clauses
+            .iter()
+            .map(|clause| clause.name.clone())
+            .collect();
+        assert_eq!(
+            written, clauses,
+            "{}'s inductive writes {written:?}, and the declaration writes {clauses:?}",
+            relation.name
+        );
+        for clause in &relation.clauses {
+            let fact = format!("theorem {}_{} ", relation.name, clause.name);
+            assert!(
+                text.contains(&fact),
+                "{}'s clause {} states no theorem: {fact}",
+                relation.name,
+                clause.name
+            );
+        }
+    }
+}
