@@ -77,10 +77,12 @@ number`, and no primitive reads it.
 set constant are written at, so `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes the sort
 `Tree(A)`, the constructor terms `Tree_leaf` and `Tree_node(_, _, _)`, and nothing else: no `def`, no
 generated lemma, and no name below the line. The name is read as a word, so a keyword may be the
-sort's own — and a keyword that a *sort* position already reads as a built-in, `Seq`, is then no name
-any of those three positions reaches, which is a declaration of that sort and not a notation for it
-(§2.4). A field is the declared sort at the declaration's own
-parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
+sort's own; a keyword that a *sort* position already reads as a built-in, `Seq`, is then written at a
+use site as the module path that declares it and the name — `data::seq::Seq`, in a parameter's sort
+and in a quantifier's set alike — and `parse::qualify` resolves that path against the module tree and
+the declared sorts, so the kernel and the emitter read the declaration's own name. A path that names
+no module, or a module declaring no sort of that name, is refused there. A field is the declared
+sort at the declaration's own parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
 carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The declaration binds its
 parameters: each is the set constant its elements belong to, as a carrier's name is and as `Nonneg`
 is a set, so `all u in Tree(A)` and `all x in A` are statements, `Tree(A)` and `Tree` name the one set
@@ -669,16 +671,20 @@ type variable per parameter, and a declaration's parameters as type variables, s
 `Datatype` namespace (`data.list.Datatype.List`), since one file per module is what the emitted tree
 imports, and a sort the file declares itself keeps the short form. `std/data/tree.ledger`,
 `std/data/list.ledger`, `std/data/nat.ledger` and `std/data/seq.ledger` each read their case split
-off their own principle — at `Tree(A)`, at `List(A)`, at `Nat` and at `Sequence(A)` — and the
-`data_inj` of the last reads `Seq_cons`, the one sort the surface cannot name at a use site: a sort
-position is parsed where no declaration is in scope, so `l : Seq` is no sort and `all u in Seq(A)` is
-the built-in family, and the definitions and inductions of that file are stated over `Sequence`.
+off their own principle — at `Tree(A)`, at `List(A)`, at `Nat` and at `Seq` — and the `data_inj` of
+the last reads `Seq_cons`. `Seq` is the one sort whose name is also a keyword, so a sort position
+reads it as the built-in family and a term position as the sequence set: the surface writes it by the
+module path that declares it, `data::seq::Seq`, and `parse::qualify` resolves that path against the
+module tree and the declared sorts and rewrites it to `Seq`, which is what the kernel and the emission
+key the declaration by. The definitions and inductions of that file are stated over the declared
+`Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
+built-in `Seq` keeps its unqualified spelling.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1112 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 948 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1115 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 952 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares five sorts, `Tree`, `List`, `Nat`, `Seq` and `Sequence`, in 229, 302, 350 and 528
-lines, the last two in one file, and each reads its laws off the declaration's principle.
+library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in 229, 302, 457 and 525
+lines, each reading its laws off the declaration's principle.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -708,12 +714,13 @@ field to supply: `Append`'s nil arm is its second parameter, and `Append(List_ni
 
 A third fact is the surface's rather than the definition's: the parameter the `match` names writes its
 sort as one name, `l : List`, and that name is an `Opaque` sort and no family. So a `data` clause may
-take a keyword as its sort name (`parse::decl::declared_sort` reads a word) while no `match` reads
-that sort: `l : Seq(A)` is the built-in `Seq A`, and `l : Seq` is no sort at all, since the family
-demands an element. `std/data/seq.ledger` measures both ends: the literal
-`data Seq(A) = nil | cons(A, Seq(A))` checks and its four laws emit at `data.seq.Datatype.Seq`, its
-cons field is the sort being declared, and the library's definitions match on `Sequence`, since `Seq`
-is no sort name at a use site.
+take a keyword as its sort name (`parse::decl::declared_sort` reads a word), and such a sort is named
+in a sort or a term position by the module path that declares it: `l : data::seq::Seq` and `all u in
+data::seq::Seq(A)`, which `parse::qualify` resolves to `Seq`, a name the `match` reads and
+`data_induction` quantifies over. The bare word stays the built-in family. `std/data/seq.ledger` is
+that end to end: the literal `data Seq(A) = nil | cons(A, Seq(A))` checks and its four laws emit at
+`data.seq.Datatype.Seq`, its cons field is the sort being declared, and the library's definitions and
+inductions are stated over `Seq` in the qualified spelling.
 
 `normalize_term` rewrites by those equations, so the equations hold *by reduction*:
 `Length(List_nil)` is `0` and `Length(List_cons(x, xs))` is `1 + Length(xs)`, and `eq_refl` closes
@@ -1156,12 +1163,11 @@ leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.l
 `data_induction`. Each of the two reads its definition's two equations with `eq_refl`: the arms are
 what the left sides reduce to, so no lemma says what a definition means. `std/data/nat.ledger`
 declares `data Nat = zero | succ(Nat)` and proves `Nat_zero_or_succ`, every nat is the zero or a
-successor, by `data_induction`. `std/data/seq.ledger` declares `data Sequence(A) = nil | cons(A,
-Sequence(A))`, defines `Length`, `Append`, `Nth` and `Distinct` over it, and proves its cases and its
-induction off the declaration's principle; the `data Seq(A)` line above it is the same shape under the
-name the plan writes, and its cons field is the sort being declared, since a clause list is where that
-name shadows (§2.4) — the definitions are `Sequence`'s because a sort position reads the word `Seq` as
-the family before any name. A tree's
+successor, by `data_induction`. `std/data/seq.ledger` declares `data Seq(A) = nil | cons(A,
+Seq(A))`, defines `Length`, `Append`, `Nth` and `Distinct` over it in the qualified spelling
+`data::seq::Seq`, and proves its cases and its induction off the declaration's principle; its cons
+field is the sort being declared, since a clause list is where that name shadows (§2.4), and the name
+is a keyword, which is why the use site is a module path. A tree's
 node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
 carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:

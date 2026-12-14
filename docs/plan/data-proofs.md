@@ -76,23 +76,25 @@ definition whose result is another declared sort.
 `length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
 carries. Measured at `std/data/seq.ledger`; nothing is retired.
 
-The name `Seq` was the stage's first measurement, and it moved twice: `data Seq(A) = nil | cons(A,
-Seq(A))` is refused no longer, since a `data` clause's sort name reads a word
+The name `Seq` was the stage's first measurement, and it moved three times: `data Seq(A) = nil |
+cons(A, Seq(A))` is refused no longer, since a `data` clause's sort name reads a word
 (`parse::decl::declared_sort`), and its cons field is the sort being declared, a clause list being the
 one position where that name shadows (`kernel::datatype::shadowed`), so the emitted inductive is
-`cons : A → Seq A → Seq A` and the principle carries the hypothesis at that field. What the line still
-does not buy is a use site: `Seq` in every *sort* position is the built-in family
-(`parse::decl::sort_atom`), so `l : Seq` is no sort name at all and no `match` reads the declared sort
-(`Length matches on l, whose sort is no declared inductive sort`), and `all u in Seq(A)` is the
-built-in set for the same reason. The declaration checks and certifies at `data.seq.Datatype.Seq`,
-beside the built-in `List`, and the clause names are the built-in terms, which collide with nothing
-since a constructor's term is `Seq_nil`/`Seq_cons`. The sort the library's definitions match on is
-`Sequence`.
+`cons : A → Seq A → Seq A` and the principle carries the hypothesis at that field. The use site came
+last, and it needed a spelling rather than a rule: a sort position reads a keyword before any name
+(`parse::decl::sort_atom`), so `l : Seq` is no sort name at all and `l : Seq(A)` is the built-in
+family, and the surface now writes a sort as the module path that declares it and the sort's own name
+— `data::seq::Seq` — which `parse::qualify` resolves against the module tree and the declared sorts and
+rewrites to `Seq`. The built-in `Seq` keeps its unqualified spelling. The declaration checks and
+certifies at `data.seq.Datatype.Seq`, beside the built-in `List`, and the clause names are the
+built-in terms, which collide with nothing since a constructor's term is `Seq_nil`/`Seq_cons`. The
+sort the library's definitions match on is `Seq`, and each `data_induction` step over it emits
+`data.seq.Datatype.Seq_principle`, so no second declaration stands beside it.
 
 A *parametric* declared sort cannot carry a `Z`-valued reader. Three refusals, verbatim:
 `cond takes two arms at one sort, and they are A and Int` (`def Nth(l, k) : Int`); `A is not Int`
 (`x * Product(xs)`); `definition Nth argument 3 has sort Int, and its signature says A` (`Nth(l, k,
-0)` where `l : Sequence`). So the reader is `Nth(l, k, d) : A`, total with the element the caller
+0)` where `l : data::seq::Seq`). So the reader is `Nth(l, k, d) : A`, total with the element the caller
 supplies at an index the sequence does not have, and `Distinct(xs, d)` carries the same default. The
 built-in `nth` is a family indexed by the element sort and total only inside `Range(length)`, which
 is why two of its rules carry a guard.
@@ -188,9 +190,13 @@ fixed — which then stands alone so the outer principle stays one citation. The
 and not a term: `To_int(n, z)` is a defined predicate (`z = 0` at the zero arm, and `some w in Z:
 To_int(k, w) && z = w + 1` at the successor's), and `To_int_add`/`To_int_mul` carry addition and
 multiplication across it, their successor steps closing with `ring` at `a = w + 1` and at
-`(w + 1) * b = w * b + b`. `Add_comm`, `Add_assoc` and `Mul_distrib` are the three laws the stage
-planned and wrote; `Mul_comm` was planned and is not written, and `Add_mid` — a regrouping
-`Mul_distrib` reads — is the fourth that is.
+`(w + 1) * b = w * b + b`. `Add_comm`, `Add_assoc`, `Mul_distrib` and `Mul_comm` are the four laws the
+stage planned and wrote, and `Add_mid` — a regrouping `Mul_distrib` reads — is a fifth. `Mul_comm`
+spent two successor laws: `Mul_zero_right` (`Mul(p, Nat_zero) = Nat_zero`, the base, since `Mul` writes
+its zero only at the left argument) and `Mul_succ_right` (`Mul(a, Nat_succ(b)) = Add(Mul(a, b), a)`),
+whose own step needs `Add_swap_right` — `Add(Add(a, b), Nat_succ(c)) = Add(Add(a, c), Nat_succ(b))` —
+because the increment has to cross from one successor argument to the other; `Add_comm` and `Add_assoc`
+are what it spends, and `Mul_distrib` is not needed at all.
 
 **P4 — `Tree(A)`.** Four measurements. `Depth` reuses `std/int/valuation.ledger`'s `Max`, a macro at the
 `cond` it abbreviates, so the arm stays a term former instead of adding a rule. `Mirror` returns the
@@ -205,8 +211,11 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 **P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
 seventeen (c) rules blocked with the reason on each row, and nothing retired — `ledger rules` stays 68.
-The stage also moved the parse rule: a `data` clause's sort name reads a word now, and the collision that
-remains is the sort position's, not the name's.
+Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
+word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves
+against the module tree and the declared sorts so the declared `Seq` has a use site. The facts are
+stated over `Seq` and each induction step emits `data.seq.Datatype.Seq_principle`; `Sequence`, the
+second declaration the earlier reading needed, is gone.
 
 ## 6. Risks
 
@@ -216,7 +225,15 @@ remains is the sort position's, not the name's.
 - **Definitional equality.** If the kernel's rewrite and Lean's `def` disagree on any equation, a
   "definitional" equality becomes a theorem and every proof that relied on reduction breaks. The guard
   is the byte-diff of the definition's equations against Lean's, the same discipline the cases law's
-  emission already uses.
+  emission already uses, and it is over *every* definition the tree declares, not one:
+  `crates/certify/tests/functions.rs` derives the list from `std/main.ledger` and diffs each emitted
+  `def` against `Function::equations`, arm for arm and in order — the header's parameters, the
+  parameter the `match` reads, each arm's constructor and binders, and the names the arm's body
+  writes. What it cannot compare is the body's *shape*: the emitted body is that right side reduced by
+  the same equations, so a nested application is already unfolded (`Flatten`'s node arm reads
+  `cons x (Flatten b l)`, not `Append(List_cons(x, List_nil), …)`) and the name set, not the layout, is
+  the invariant — a name the body writes that the right side does not, or the reverse for the
+  definition's own name and the names in scope, fails the diff.
 - **Function arguments.** `Map` over a relation is fine first-order; `Map` over a *function* is not, and
   the plan must not drift there. A relation-valued parameter (`R/2`) is the shape to use, and the shape
   that carries the map is a definition with no result sort (§5's P2). A list-*producing* map still waits
