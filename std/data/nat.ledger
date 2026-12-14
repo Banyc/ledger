@@ -21,3 +21,330 @@ lemma Nat_zero_or_succ:
         end
       end
     10. all n in Nat: n = Nat_zero || (some m in Nat: n = Nat_succ(m)) by data_induction(2, 3, P = n = Nat_zero || (some m in Nat: n = Nat_succ(m)))
+
+# The addition the sort's own recursion reads: the left argument is the one the `match` reads, and
+# the right one is carried unchanged into the zero arm as that arm's term.
+def Add(n : Nat, m : Nat) : Nat =
+  match n with
+  | zero => m
+  | succ(k) => Nat_succ(Add(k, m))
+
+# Multiplication recurses on the left argument too, and its step adds the right one to the product
+# the recursive call returns.
+def Mul(n : Nat, m : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(k) => Add(Mul(k, m), m)
+
+# The four equations at the definitions' own left sides: each arm is what its left side reduces to,
+# so `eq_refl` closes each and no induction is spent on a rewrite.
+lemma Add_zero(m : Nat):
+  prove: Add(Nat_zero, m) = m
+  proof:
+    1. Add(Nat_zero, m) = m by eq_refl
+
+lemma Add_succ(n, m):
+  prove: Add(Nat_succ(n), m) = Nat_succ(Add(n, m))
+  proof:
+    1. Add(Nat_succ(n), m) = Nat_succ(Add(n, m)) by eq_refl
+
+lemma Mul_zero(m : Nat):
+  prove: Mul(Nat_zero, m) = Nat_zero
+  proof:
+    1. Mul(Nat_zero, m) = Nat_zero by eq_refl
+
+lemma Mul_succ(n, m):
+  prove: Mul(Nat_succ(n), m) = Add(Mul(n, m), m)
+  proof:
+    1. Mul(Nat_succ(n), m) = Add(Mul(n, m), m) by eq_refl
+
+# Induction on the left argument: the zero arm leaves `m` against `m`, and the step is the successor
+# arm, which carries the hypothesis under one `Nat_succ`.
+lemma Add_zero_right(n):
+  prove: Add(n, Nat_zero) = n
+  proof:
+    1. Add(Nat_zero, Nat_zero) = Nat_zero by eq_refl
+    2. all f in Nat: Add(f, Nat_zero) = f => Add(Nat_succ(f), Nat_zero) = Nat_succ(f) by all_intro
+      3. f in Nat by intro
+      4. Add(f, Nat_zero) = f => Add(Nat_succ(f), Nat_zero) = Nat_succ(f) by imply_intro
+        5. Add(f, Nat_zero) = f by suppose
+        6. Nat_succ(f) = Nat_succ(f) by eq_refl
+        7. Add(Nat_succ(f), Nat_zero) = Nat_succ(f) by eq_subst(5, 6)
+        end
+      end
+    8. all z in Nat: Add(z, Nat_zero) = z by data_induction(1, 2, P = Add(z, Nat_zero) = z)
+    9. n in Nat by z_in
+    10. Add(n, Nat_zero) = n by all_elim(8, 9) [n]
+
+# The successor on the right: induction on `a` with `b` quantified inside `P`, so the step consumes
+# the hypothesis at the same arbitrary `b` it concludes at. This is the inner recursion `Add_comm`'s
+# step needs, and it stands alone so the outer principle stays one citation.
+lemma Add_succ_right(a, b):
+  prove: Add(a, Nat_succ(b)) = Nat_succ(Add(a, b))
+  proof:
+    1. all p in Nat: Add(Nat_zero, Nat_succ(p)) = Nat_succ(Add(Nat_zero, p)) by all_intro
+      2. p in Nat by intro
+      3. Add(Nat_zero, Nat_succ(p)) = Nat_succ(Add(Nat_zero, p)) by eq_refl
+      end
+    4. all f in Nat: (all p in Nat: Add(f, Nat_succ(p)) = Nat_succ(Add(f, p))) => (all p in Nat: Add(Nat_succ(f), Nat_succ(p)) = Nat_succ(Add(Nat_succ(f), p))) by all_intro
+      5. f in Nat by intro
+      6. (all p in Nat: Add(f, Nat_succ(p)) = Nat_succ(Add(f, p))) => (all p in Nat: Add(Nat_succ(f), Nat_succ(p)) = Nat_succ(Add(Nat_succ(f), p))) by imply_intro
+        7. all p in Nat: Add(f, Nat_succ(p)) = Nat_succ(Add(f, p)) by suppose
+        8. all p in Nat: Add(Nat_succ(f), Nat_succ(p)) = Nat_succ(Add(Nat_succ(f), p)) by all_intro
+          9. p in Nat by intro
+          10. Add(f, Nat_succ(p)) = Nat_succ(Add(f, p)) by all_elim(7, 9) [p]
+          11. Nat_succ(Nat_succ(Add(f, p))) = Nat_succ(Nat_succ(Add(f, p))) by eq_refl
+          12. Add(Nat_succ(f), Nat_succ(p)) = Nat_succ(Add(Nat_succ(f), p)) by eq_subst(10, 11)
+          end
+        end
+      end
+    13. all z in Nat: all p in Nat: Add(z, Nat_succ(p)) = Nat_succ(Add(z, p)) by data_induction(1, 4, P = all p in Nat: Add(z, Nat_succ(p)) = Nat_succ(Add(z, p)))
+    14. a in Nat by z_in
+    15. all p in Nat: Add(a, Nat_succ(p)) = Nat_succ(Add(a, p)) by all_elim(13, 14) [a]
+    16. b in Nat by z_in
+    17. Add(a, Nat_succ(b)) = Nat_succ(Add(a, b)) by all_elim(15, 16) [b]
+
+# Induction on the left argument, with the right one quantified inside `P`. The base is
+# `Add_zero_right` at the arbitrary right argument, and the step is `Add_succ_right`'s instance under
+# the hypothesis at that argument: the two sides differ only in the argument of one `Nat_succ`.
+lemma Add_comm(n):
+  prove: all m in Nat: Add(m, n) = Add(n, m)
+  proof:
+    1. all p in Nat: Add(p, Nat_zero) = Add(Nat_zero, p) by all_intro
+      2. p in Nat by intro
+      3. Add(p, Nat_zero) = Add(Nat_zero, p) by Add_zero_right(n = p)
+      end
+    4. all f in Nat: (all p in Nat: Add(p, f) = Add(f, p)) => (all p in Nat: Add(p, Nat_succ(f)) = Add(Nat_succ(f), p)) by all_intro
+      5. f in Nat by intro
+      6. (all p in Nat: Add(p, f) = Add(f, p)) => (all p in Nat: Add(p, Nat_succ(f)) = Add(Nat_succ(f), p)) by imply_intro
+        7. all p in Nat: Add(p, f) = Add(f, p) by suppose
+        8. all p in Nat: Add(p, Nat_succ(f)) = Add(Nat_succ(f), p) by all_intro
+          9. p in Nat by intro
+          10. Add(p, f) = Add(f, p) by all_elim(7, 9) [p]
+          11. Nat_succ(Add(p, f)) = Nat_succ(Add(p, f)) by eq_refl
+          12. Nat_succ(Add(p, f)) = Nat_succ(Add(f, p)) by eq_subst(10, 11)
+          13. Add(p, Nat_succ(f)) = Nat_succ(Add(p, f)) by Add_succ_right(a = p, b = f)
+          14. Add(p, Nat_succ(f)) = Add(Nat_succ(f), p) by eq_subst(13, 12)
+          end
+        end
+      end
+    15. all z in Nat: all p in Nat: Add(p, z) = Add(z, p) by data_induction(1, 4, P = all p in Nat: Add(p, z) = Add(z, p))
+    16. n in Nat by z_in
+    17. all m in Nat: Add(m, n) = Add(n, m) by all_elim(15, 16) [n]
+
+# Induction on the left argument with both others quantified inside `P`: the base reduces to one
+# `Add` equation on each side, and the step carries the hypothesis under one `Nat_succ`.
+lemma Add_assoc(n, m, k):
+  prove: Add(Add(n, m), k) = Add(n, Add(m, k))
+  proof:
+    1. all p in Nat: all q in Nat: Add(Add(Nat_zero, p), q) = Add(Nat_zero, Add(p, q)) by all_intro
+      2. p in Nat by intro
+      3. all q in Nat: Add(Add(Nat_zero, p), q) = Add(Nat_zero, Add(p, q)) by all_intro
+        4. q in Nat by intro
+        5. Add(Add(Nat_zero, p), q) = Add(Nat_zero, Add(p, q)) by eq_refl
+        end
+      end
+    6. all f in Nat: (all p in Nat: all q in Nat: Add(Add(f, p), q) = Add(f, Add(p, q))) => (all p in Nat: all q in Nat: Add(Add(Nat_succ(f), p), q) = Add(Nat_succ(f), Add(p, q))) by all_intro
+      7. f in Nat by intro
+      8. (all p in Nat: all q in Nat: Add(Add(f, p), q) = Add(f, Add(p, q))) => (all p in Nat: all q in Nat: Add(Add(Nat_succ(f), p), q) = Add(Nat_succ(f), Add(p, q))) by imply_intro
+        9. all p in Nat: all q in Nat: Add(Add(f, p), q) = Add(f, Add(p, q)) by suppose
+        10. all p in Nat: all q in Nat: Add(Add(Nat_succ(f), p), q) = Add(Nat_succ(f), Add(p, q)) by all_intro
+          11. p in Nat by intro
+          12. all q in Nat: Add(Add(Nat_succ(f), p), q) = Add(Nat_succ(f), Add(p, q)) by all_intro
+            13. q in Nat by intro
+            14. all q in Nat: Add(Add(f, p), q) = Add(f, Add(p, q)) by all_elim(9, 11) [p]
+            15. Add(Add(f, p), q) = Add(f, Add(p, q)) by all_elim(14, 13) [q]
+            16. Nat_succ(Add(f, Add(p, q))) = Nat_succ(Add(f, Add(p, q))) by eq_refl
+            17. Add(Add(Nat_succ(f), p), q) = Add(Nat_succ(f), Add(p, q)) by eq_subst(15, 16)
+            end
+          end
+        end
+      end
+    18. all z in Nat: all p in Nat: all q in Nat: Add(Add(z, p), q) = Add(z, Add(p, q)) by data_induction(1, 6, P = all p in Nat: all q in Nat: Add(Add(z, p), q) = Add(z, Add(p, q)))
+    19. n in Nat by z_in
+    20. all p in Nat: all q in Nat: Add(Add(n, p), q) = Add(n, Add(p, q)) by all_elim(18, 19) [n]
+    21. m in Nat by z_in
+    22. all q in Nat: Add(Add(n, m), q) = Add(n, Add(m, q)) by all_elim(20, 21) [m]
+    23. k in Nat by z_in
+    24. Add(Add(n, m), k) = Add(n, Add(m, k)) by all_elim(22, 23) [k]
+
+# The middle four: `(a + b) + (c + d)` and `(a + c) + (b + d)` are one value, which is the shape
+# `Mul_distrib`'s step needs. Associativity carries the brackets and `Add_comm` swaps the middle pair,
+# and each step states the whole equation so `eq_subst` replaces at one bracket per step.
+lemma Add_mid(a, b, c, d):
+  prove: Add(Add(a, b), Add(c, d)) = Add(Add(a, c), Add(b, d))
+  proof:
+    1. Add(Add(a, b), Add(c, d)) = Add(a, Add(b, Add(c, d))) by Add_assoc(n = a, m = b, k = Add(c, d))
+    2. Add(Add(b, c), d) = Add(b, Add(c, d)) by Add_assoc(n = b, m = c, k = d)
+    3. Add(Add(a, b), Add(c, d)) = Add(a, Add(Add(b, c), d)) by eq_subst(2, 1)
+    4. Add(Add(b, c), Add(b, c)) = Add(Add(b, c), Add(b, c)) by eq_refl
+    5. all p in Nat: Add(p, c) = Add(c, p) by Add_comm(n = c)
+    6. b in Nat by z_in
+    7. Add(b, c) = Add(c, b) by all_elim(5, 6) [b]
+    8. Add(Add(a, b), Add(c, d)) = Add(a, Add(Add(c, b), d)) by eq_subst(7, 3)
+    9. Add(Add(c, b), d) = Add(c, Add(b, d)) by Add_assoc(n = c, m = b, k = d)
+    10. Add(Add(a, b), Add(c, d)) = Add(a, Add(c, Add(b, d))) by eq_subst(9, 8)
+    11. Add(Add(a, c), Add(b, d)) = Add(a, Add(c, Add(b, d))) by Add_assoc(n = a, m = c, k = Add(b, d))
+    12. Add(Add(a, b), Add(c, d)) = Add(Add(a, c), Add(b, d)) by eq_subst(11, 10)
+
+# The distribution `Mul` makes over `Add`, by induction on the multiplier with both summands quantified
+# inside `P`. The base reduces on both sides; the step is `Mul_succ`, the hypothesis, and `Add_mid`.
+lemma Mul_distrib(n):
+  prove: all m in Nat: all k in Nat: Mul(n, Add(m, k)) = Add(Mul(n, m), Mul(n, k))
+  proof:
+    1. all p in Nat: all q in Nat: Mul(Nat_zero, Add(p, q)) = Add(Mul(Nat_zero, p), Mul(Nat_zero, q)) by all_intro
+      2. p in Nat by intro
+      3. all q in Nat: Mul(Nat_zero, Add(p, q)) = Add(Mul(Nat_zero, p), Mul(Nat_zero, q)) by all_intro
+        4. q in Nat by intro
+        5. Mul(Nat_zero, Add(p, q)) = Add(Mul(Nat_zero, p), Mul(Nat_zero, q)) by eq_refl
+        end
+      end
+    6. all f in Nat: (all p in Nat: all q in Nat: Mul(f, Add(p, q)) = Add(Mul(f, p), Mul(f, q))) => (all p in Nat: all q in Nat: Mul(Nat_succ(f), Add(p, q)) = Add(Mul(Nat_succ(f), p), Mul(Nat_succ(f), q))) by all_intro
+      7. f in Nat by intro
+      8. (all p in Nat: all q in Nat: Mul(f, Add(p, q)) = Add(Mul(f, p), Mul(f, q))) => (all p in Nat: all q in Nat: Mul(Nat_succ(f), Add(p, q)) = Add(Mul(Nat_succ(f), p), Mul(Nat_succ(f), q))) by imply_intro
+        9. all p in Nat: all q in Nat: Mul(f, Add(p, q)) = Add(Mul(f, p), Mul(f, q)) by suppose
+        10. all p in Nat: all q in Nat: Mul(Nat_succ(f), Add(p, q)) = Add(Mul(Nat_succ(f), p), Mul(Nat_succ(f), q)) by all_intro
+          11. p in Nat by intro
+          12. all q in Nat: Mul(Nat_succ(f), Add(p, q)) = Add(Mul(Nat_succ(f), p), Mul(Nat_succ(f), q)) by all_intro
+            13. q in Nat by intro
+            14. all q in Nat: Mul(f, Add(p, q)) = Add(Mul(f, p), Mul(f, q)) by all_elim(9, 11) [p]
+            15. Mul(f, Add(p, q)) = Add(Mul(f, p), Mul(f, q)) by all_elim(14, 13) [q]
+            16. Add(Add(Mul(f, p), Mul(f, q)), Add(p, q)) = Add(Add(Mul(f, p), p), Add(Mul(f, q), q)) by Add_mid(a = Mul(f, p), b = Mul(f, q), c = p, d = q)
+            17. Mul(Nat_succ(f), Add(p, q)) = Add(Mul(Nat_succ(f), p), Mul(Nat_succ(f), q)) by eq_subst(15, 16)
+            end
+          end
+        end
+      end
+    18. all z in Nat: all p in Nat: all q in Nat: Mul(z, Add(p, q)) = Add(Mul(z, p), Mul(z, q)) by data_induction(1, 6, P = all p in Nat: all q in Nat: Mul(z, Add(p, q)) = Add(Mul(z, p), Mul(z, q)))
+    19. n in Nat by z_in
+    20. all m in Nat: all k in Nat: Mul(n, Add(m, k)) = Add(Mul(n, m), Mul(n, k)) by all_elim(18, 19) [n]
+
+# The bridge to `Z`: a nat is not an integer, so the conversion is this relation and not a term. A
+# definition that writes no result sort states statements, so its equations rewrite a statement; the
+# zero arm fixes the integer at `0` and the successor arm names the predecessor's integer and adds one.
+def To_int(n : Nat, z : Int) =
+  match n with
+  | zero => z = 0
+  | succ(k) => some w in Z: To_int(k, w) && z = w + 1
+
+# Addition crosses the bridge: induction on the left addend, so the zero arm is the base the
+# relation's zero equation fixes and the step opens the successor equation's witness, reads the
+# hypothesis at that witness, and closes `a + b = (w + b) + 1` with `ring` at `a = w + 1`.
+lemma To_int_add(x, y):
+  prove: all a in Z: all b in Z: To_int(x, a) => To_int(y, b) => To_int(Add(x, y), a + b)
+  proof:
+    1. all a in Z: all b in Z: To_int(Nat_zero, a) => To_int(y, b) => To_int(Add(Nat_zero, y), a + b) by all_intro
+      2. a in Z by intro
+      3. all b in Z: To_int(Nat_zero, a) => To_int(y, b) => To_int(Add(Nat_zero, y), a + b) by all_intro
+        4. b in Z by intro
+        5. To_int(Nat_zero, a) => To_int(y, b) => To_int(Add(Nat_zero, y), a + b) by imply_intro
+          6. To_int(Nat_zero, a) by suppose
+          7. To_int(y, b) => To_int(Add(Nat_zero, y), a + b) by imply_intro
+            8. To_int(y, b) by suppose
+            9. a = 0 by hypothesis(6)
+            10. a + b = b by ring(9)
+            11. To_int(Add(Nat_zero, y), a + b) by eq_subst(10, 8)
+            end
+          end
+        end
+      end
+    12. all f in Nat: (all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Add(f, y), a + b)) => (all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b)) by all_intro
+      13. f in Nat by intro
+      14. (all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Add(f, y), a + b)) => (all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b)) by imply_intro
+        15. all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Add(f, y), a + b) by suppose
+        16. all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b) by all_intro
+          17. a in Z by intro
+          18. all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b) by all_intro
+            19. b in Z by intro
+            20. To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b) by imply_intro
+              21. To_int(Nat_succ(f), a) by suppose
+              22. To_int(y, b) => To_int(Add(Nat_succ(f), y), a + b) by imply_intro
+                23. To_int(y, b) by suppose
+                24. some w in Z: To_int(f, w) && a = w + 1 by hypothesis(21)
+                25. To_int(Add(Nat_succ(f), y), a + b) by some_elim(24)
+                  26. w in Z && (To_int(f, w) && a = w + 1) by witness(24)
+                  27. w in Z by and_elim_l(26)
+                  28. To_int(f, w) && a = w + 1 by and_elim_r(26)
+                  29. To_int(f, w) by and_elim_l(28)
+                  30. a = w + 1 by and_elim_r(28)
+                  31. all b in Z: To_int(f, w) => To_int(y, b) => To_int(Add(f, y), w + b) by all_elim(15, 27) [w]
+                  32. To_int(f, w) => To_int(y, b) => To_int(Add(f, y), w + b) by all_elim(31, 19) [b]
+                  33. To_int(y, b) => To_int(Add(f, y), w + b) by modus_ponens(29, 32)
+                  34. To_int(Add(f, y), w + b) by modus_ponens(23, 33)
+                  35. w + b in Z by z_in
+                  36. a + b = (w + b) + 1 by ring(30)
+                  37. To_int(Add(f, y), w + b) && a + b = (w + b) + 1 by and_intro(34, 36)
+                  38. some v in Z: To_int(Add(f, y), v) && a + b = v + 1 by some_intro(35, 37) [w + b]
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    39. all z in Nat: all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Add(z, y), a + b) by data_induction(1, 12, P = all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Add(z, y), a + b))
+    40. x in Nat by z_in
+    41. all a in Z: all b in Z: To_int(x, a) => To_int(y, b) => To_int(Add(x, y), a + b) by all_elim(39, 40) [x]
+
+# Multiplication crosses the bridge too, and its step is the addition law above at the hypothesis's
+# own product: the successor's equation turns `Mul` into `Add`, and `ring` moves `a = w + 1` into the
+# product `a * b = w * b + b`.
+lemma To_int_mul(x, y):
+  prove: all a in Z: all b in Z: To_int(x, a) => To_int(y, b) => To_int(Mul(x, y), a * b)
+  proof:
+    1. all a in Z: all b in Z: To_int(Nat_zero, a) => To_int(y, b) => To_int(Mul(Nat_zero, y), a * b) by all_intro
+      2. a in Z by intro
+      3. all b in Z: To_int(Nat_zero, a) => To_int(y, b) => To_int(Mul(Nat_zero, y), a * b) by all_intro
+        4. b in Z by intro
+        5. To_int(Nat_zero, a) => To_int(y, b) => To_int(Mul(Nat_zero, y), a * b) by imply_intro
+          6. To_int(Nat_zero, a) by suppose
+          7. To_int(y, b) => To_int(Mul(Nat_zero, y), a * b) by imply_intro
+            8. To_int(y, b) by suppose
+            9. a = 0 by hypothesis(6)
+            10. 0 * b = 0 by ring
+            11. To_int(Mul(Nat_zero, y), a * b) by eq_subst(9, 10)
+            end
+          end
+        end
+      end
+    12. all f in Nat: (all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Mul(f, y), a * b)) => (all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b)) by all_intro
+      13. f in Nat by intro
+      14. (all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Mul(f, y), a * b)) => (all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b)) by imply_intro
+        15. all a in Z: all b in Z: To_int(f, a) => To_int(y, b) => To_int(Mul(f, y), a * b) by suppose
+        16. all a in Z: all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b) by all_intro
+          17. a in Z by intro
+          18. all b in Z: To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b) by all_intro
+            19. b in Z by intro
+            20. To_int(Nat_succ(f), a) => To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b) by imply_intro
+              21. To_int(Nat_succ(f), a) by suppose
+              22. To_int(y, b) => To_int(Mul(Nat_succ(f), y), a * b) by imply_intro
+                23. To_int(y, b) by suppose
+                24. some w in Z: To_int(f, w) && a = w + 1 by hypothesis(21)
+                25. To_int(Mul(Nat_succ(f), y), a * b) by some_elim(24)
+                  26. w in Z && (To_int(f, w) && a = w + 1) by witness(24)
+                  27. w in Z by and_elim_l(26)
+                  28. To_int(f, w) && a = w + 1 by and_elim_r(26)
+                  29. To_int(f, w) by and_elim_l(28)
+                  30. a = w + 1 by and_elim_r(28)
+                  31. all b in Z: To_int(f, w) => To_int(y, b) => To_int(Mul(f, y), w * b) by all_elim(15, 27) [w]
+                  32. To_int(f, w) => To_int(y, b) => To_int(Mul(f, y), w * b) by all_elim(31, 19) [b]
+                  33. To_int(y, b) => To_int(Mul(f, y), w * b) by modus_ponens(29, 32)
+                  34. To_int(Mul(f, y), w * b) by modus_ponens(23, 33)
+                  35. w * b in Z by z_in
+                  36. all a in Z: all b in Z: To_int(Mul(f, y), a) => To_int(y, b) => To_int(Add(Mul(f, y), y), a + b) by To_int_add(x = Mul(f, y), y = y)
+                  37. all t in Z: To_int(Mul(f, y), w * b) => To_int(y, t) => To_int(Add(Mul(f, y), y), w * b + t) by all_elim(36, 35) [w * b]
+                  38. To_int(Mul(f, y), w * b) => To_int(y, b) => To_int(Add(Mul(f, y), y), w * b + b) by all_elim(37, 19) [b]
+                  39. To_int(y, b) => To_int(Add(Mul(f, y), y), w * b + b) by modus_ponens(34, 38)
+                  40. To_int(Add(Mul(f, y), y), w * b + b) by modus_ponens(23, 39)
+                  41. (w + 1) * b = w * b + b by ring
+                  42. a * b = w * b + b by eq_subst(30, 41)
+                  43. To_int(Mul(Nat_succ(f), y), a * b) by eq_subst(42, 40)                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    44. all z in Nat: all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Mul(z, y), a * b) by data_induction(1, 12, P = all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Mul(z, y), a * b))
+    45. x in Nat by z_in
+    46. all a in Z: all b in Z: To_int(x, a) => To_int(y, b) => To_int(Mul(x, y), a * b) by all_elim(44, 45) [x]

@@ -104,7 +104,7 @@ fn the_library_tree_checks() {
         "std/data/mod.ledger: 0 checked",
         "std/data/tree.ledger: 5 checked",
         "std/data/list.ledger: 18 checked",
-        "std/data/nat.ledger: 2 checked",
+        "std/data/nat.ledger: 17 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -120,6 +120,21 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Tree_leaf_or_node"), "{text}");
     assert!(text.contains("ok   lemma List_nil_or_cons"), "{text}");
     assert!(text.contains("ok   lemma Nat_zero_or_succ"), "{text}");
+    assert!(text.contains("ok   fun    Add"), "{text}");
+    assert!(text.contains("ok   fun    Mul"), "{text}");
+    assert!(text.contains("ok   lemma Add_zero"), "{text}");
+    assert!(text.contains("ok   lemma Add_succ"), "{text}");
+    assert!(text.contains("ok   lemma Mul_zero"), "{text}");
+    assert!(text.contains("ok   lemma Mul_succ"), "{text}");
+    assert!(text.contains("ok   lemma Add_zero_right"), "{text}");
+    assert!(text.contains("ok   lemma Add_succ_right"), "{text}");
+    assert!(text.contains("ok   lemma Add_comm"), "{text}");
+    assert!(text.contains("ok   lemma Add_assoc"), "{text}");
+    assert!(text.contains("ok   lemma Add_mid"), "{text}");
+    assert!(text.contains("ok   lemma Mul_distrib"), "{text}");
+    assert!(text.contains("ok   fun    To_int"), "{text}");
+    assert!(text.contains("ok   lemma To_int_add"), "{text}");
+    assert!(text.contains("ok   lemma To_int_mul"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
