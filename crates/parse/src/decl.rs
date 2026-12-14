@@ -6,7 +6,7 @@ use ast::{
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
-use crate::formula::{comma_list, formula, term, term_without_union};
+use crate::formula::{comma_list, formula, formula_without_union, term, term_without_union};
 use crate::lexeme::{
     component, consumed, decimal, ident, keyword, refuse, source, symbol, word, ws,
 };
@@ -233,19 +233,20 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
     Ok(SortName::Opaque(ident(input)?))
 }
 
-/// `def Subset(A, B) = all x in A: x in B` is a macro, and `def Length(l : List) : Int = match l with
-/// | nil => 0 | cons(x, xs) => 1 + Length(xs)` is a definition by structural recursion: the result
-/// sort after the parameters is what tells the two apart, and a macro writes none.
+/// `def Subset(A, B) = all x in A: x in B` is a macro, and `def F(l : List) : Int = match l with …`
+/// a definition by structural recursion: the body is a `match`, and a result sort is optional.
 fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
-    if symbol(input, ":").is_ok() {
-        let result = sort_name(input)?;
-        symbol(input, "=")?;
-        keyword(input, "match")?;
+    let before = *input;
+    let result = match symbol(input, ":") {
+        Ok(()) => Some(sort_name(input)?),
+        Err(_) => None,
+    };
+    if symbol(input, "=").is_ok() && keyword(input, "match").is_ok() {
         let matched = ident(input)?;
         keyword(input, "with")?;
-        let arms = arms(input)?;
+        let arms = arms(input, result.is_none())?;
         return Ok(Decl::Function(Function {
             name,
             params,
@@ -253,6 +254,10 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
             matched,
             arms,
         }));
+    }
+    *input = before;
+    if result.is_some() {
+        return crate::lexeme::refuse();
     }
     Ok(Decl::Def(macro_body(input, name, params)?))
 }
@@ -268,6 +273,16 @@ fn macro_body(input: &mut &str, name: String, params: Vec<Param>) -> ModalResult
     })
 }
 
+/// The statement or term an arm yields: a definition that writes no result sort states statements and
+/// one that writes a sort yields terms, so the arm's kind is the declaration's. `|` separates arms, so
+/// neither production takes a union here.
+fn arm_body(input: &mut &str, predicate: bool) -> ModalResult<Body> {
+    if predicate {
+        return Ok(Body::Formula(formula_without_union(input)?));
+    }
+    Ok(Body::Term(term_without_union(input)?))
+}
+
 fn body(input: &mut &str) -> ModalResult<Body> {
     let before = *input;
     Ok(match formula(input) {
@@ -279,9 +294,10 @@ fn body(input: &mut &str) -> ModalResult<Body> {
     })
 }
 
-/// One arm per line, each `| constructor(binders…) => term`. A constructor of no field writes no
-/// parentheses, as a declaration's does, and the binders are one per field in the same order.
-fn arms(input: &mut &str) -> ModalResult<Vec<Arm>> {
+/// One arm per line, each `| constructor(binders…) => term` or, for a defined predicate, `=>
+/// formula`. A constructor of no field writes no parentheses, as a declaration's does, and the
+/// binders are one per field in the same order.
+fn arms(input: &mut &str, predicate: bool) -> ModalResult<Vec<Arm>> {
     let mut all = Vec::new();
     while symbol(input, "|").is_ok() {
         let constructor = word(input)?;
@@ -291,7 +307,7 @@ fn arms(input: &mut &str) -> ModalResult<Vec<Arm>> {
             symbol(input, ")")?;
         }
         symbol(input, "=>")?;
-        let body = term_without_union(input)?;
+        let body = arm_body(input, predicate)?;
         all.push(Arm {
             constructor,
             binders,
@@ -640,7 +656,10 @@ mod tests {
         };
         assert_eq!(function.name, "Length");
         assert_eq!(function.matched, "l");
-        assert_eq!(function.result.to_string(), "Int");
+        assert_eq!(
+            function.result.as_ref().map(ToString::to_string).as_deref(),
+            Some("Int")
+        );
         assert_eq!(function.arms.len(), 2);
         assert_eq!(function.arms[1].constructor, "cons");
         assert_eq!(function.arms[1].binders, ["x", "xs"]);

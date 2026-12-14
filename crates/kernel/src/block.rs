@@ -159,11 +159,17 @@ pub fn open(
     Ok(Opened { scope, assumption })
 }
 
-/// The one name in the opening statement that the block introduces.
+/// The one name in the opening statement that the block introduces. A lemma's predicate parameter is
+/// no value, so a statement that names one names no variable for a witness.
 pub fn witness_name(statement: &Formula, scope: &Scope, env: &Env) -> Result<Name, String> {
     let named: Vec<Name> = free_vars(statement)
         .into_iter()
-        .filter(|name| scope.sort(name).is_none() && !env.declares(name))
+        .filter(|name| {
+            scope.sort(name).is_none()
+                && !env.declares(name)
+                && env.parameter(name).is_none()
+                && !env.is_symbol(name)
+        })
         .collect();
     match named.as_slice() {
         [one] => Ok(one.clone()),

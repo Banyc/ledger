@@ -51,6 +51,8 @@ Recorded alternative, in case definitional equality turns out to be the wrong ba
 defined relations** (`Length` as the least relation closed under `(nil, 0)` and `(cons(x, xs), 1 + n)`
 from `(xs, n)`). That stays inside pure first-order logic with no new term form, at the cost that every
 use needs an induction to invert the relation instead of a rewrite. It is the fallback, not the plan.
+Taken at P2 for `Map` only, in this definition form: a `def` with no result sort whose arms are
+statements. That keeps the rewrite the plan wants; §5 records the measurement.
 
 ## 3. The curriculum
 
@@ -102,11 +104,13 @@ stated over the declaration.
   emission already uses.
 - **Function arguments.** `Map` over a relation is fine first-order; `Map` over a *function* is not, and
   the plan must not drift there. A relation-valued parameter (`R/2`) is the shape to use.
-  Measured at P2, the shape is not reachable yet: a definition takes values, so a predicate parameter
-  is refused (`Map is a predicate parameter, and a definition takes values`), and an arm has no term
-  for an image element either — the one description term is `the(y, …)` at `Int`, while a declared
-  sort's element is its parameter (`Int is not A`). `Map` therefore waits on a description term at
-  the element sort; §4's `Length_map` waits with it, and `std/data/list.ledger` records the two
-  refusal fixtures that pin this.
+  Measured at P2, the value form cannot carry it — a definition that returns a sort takes values, so a
+  predicate parameter is refused (`Map is a predicate parameter, and a definition takes values`). The
+  form that can is a definition that writes *no* result sort: its arms are statements, its equations
+  rewrite a statement, and its Lean is `def … : Prop`. That is §2's recorded fallback taken in the
+  language's own definition form rather than as a separate relation: it stays first-order because the
+  name is still a term former and not a quantifiable object. `std/data/list.ledger`'s `Map` and
+  `Length_map` are that form. A list-*producing* `Map` still waits on a description term at the
+  element sort (`Int is not A`), and the two refusal fixtures pin both ends.
 - **`Nat` is an island without a bridge** (P3). If the bridge to `Z` proves expensive, that is a
   measurement to report, not a reason to skip it.

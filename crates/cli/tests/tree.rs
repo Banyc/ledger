@@ -103,7 +103,7 @@ fn the_library_tree_checks() {
         "std/int/rsa.ledger: 23 checked",
         "std/data/mod.ledger: 0 checked",
         "std/data/tree.ledger: 5 checked",
-        "std/data/list.ledger: 16 checked",
+        "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 2 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");

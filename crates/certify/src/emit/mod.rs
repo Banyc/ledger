@@ -912,8 +912,10 @@ fn module_text(
                 references.backings.get(&opaque.name),
             )),
             Decl::Function(function) => {
-                kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet)
-                    .and_then(|held| function_text(&env, &mut sorts, &held))
+                match kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet) {
+                    Ok(held) => function_text(&mut env, &mut sorts, &held),
+                    Err(reason) => Err(reason),
+                }
             }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
             Decl::Data(_) => Ok(String::new()),
@@ -1154,10 +1156,21 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
-/// A definition by structural recursion as Lean's own `def`: every parameter bound by name, since
-/// Lean's equation compiler binds no parameter an arm does not match, then the `match` and one arm
-/// per equation in the order `Function::equations` reads them.
-fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Result<String, String> {
+/// A definition by structural recursion as Lean's own `def`, with one arm per equation in the order
+/// `Function::equations` reads them.
+fn function_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    function: &ast::Function,
+) -> Result<String, String> {
+    // A defined predicate's arm names its parameters' relations, so they stay open names here.
+    env.open_parameters(&function.params);
+    let emitted = function_body(env, sorts, function);
+    env.close_parameters();
+    emitted
+}
+
+fn function_body(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Result<String, String> {
     let Some(position) = function.matched_position() else {
         return Err(format!("{} matches on no parameter", function.name));
     };
@@ -1168,29 +1181,17 @@ fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
     else {
         return Err(format!("{} matches on no declared sort", function.name));
     };
-    let Some(data) = env.datatype(matched) else {
+    let Some(data) = env.datatype(matched).cloned() else {
         return Err(format!("{matched} is no declared sort"));
     };
-    let result = translate::sort_name(&function.result)?;
+    let result = function
+        .result
+        .as_ref()
+        .map(translate::sort_name)
+        .transpose()?;
     let mut collected = Collected::default();
-    let mut domain = Vec::new();
-    let codomain;
     let mut parameters = Scope::default();
     kernel::env::bind_params(&mut parameters, &function.params, sorts);
-    {
-        let empty = Recorded::default();
-        let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
-        for param in &function.params {
-            let ast::Param::Value {
-                sort: Some(sort), ..
-            } = param
-            else {
-                return Err(format!("{}'s parameter has no sort", function.name));
-            };
-            domain.push(ctx.sort(&translate::sort_name(sort)?)?);
-        }
-        codomain = ctx.sort(&result)?;
-    }
     let mut arms = Vec::new();
     for arm in &function.arms {
         let Some(clause) = data
@@ -1204,10 +1205,32 @@ fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
         for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
             scope.bind(binder.clone(), translate::sort_name(&field.sort)?);
         }
-        let mut recorded = Recorded::default();
-        kernel::env::sort_of(&arm.body, &scope, env, sorts, &mut recorded)?;
-        let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
-        let body = ctx.term(&arm.body, &result)?;
+        let body = match (&arm.body, &result) {
+            (ast::Body::Term(term), Some(result)) => {
+                let mut recorded = Recorded::default();
+                kernel::env::sort_of(term, &scope, env, sorts, &mut recorded)?;
+                let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                ctx.term(term, result)?
+            }
+            (ast::Body::Formula(formula), None) => {
+                let mut recorded = Recorded::default();
+                kernel::env::well_sorted(formula, &scope, env, sorts, &mut recorded)?;
+                let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                ctx.formula(formula)?
+            }
+            (ast::Body::Term(_), None) => {
+                return Err(format!(
+                    "{} is a defined predicate, and an arm is a term",
+                    function.name
+                ));
+            }
+            (ast::Body::Formula(_), Some(_)) => {
+                return Err(format!(
+                    "{}'s arm is a statement, and its result is a sort",
+                    function.name
+                ));
+            }
+        };
         let pattern = if arm.binders.is_empty() {
             format!("{}.{}.{}", DATATYPES, data.emitted_name(), arm.constructor)
         } else {
@@ -1221,6 +1244,48 @@ fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
         };
         arms.push(format!("  | {pattern} => {body}"));
     }
+    // The binders are written after the arms, so the sorts a relation parameter was applied at are
+    // the ones the arms recorded.
+    let mut domain = Vec::new();
+    let codomain;
+    {
+        let empty = Recorded::default();
+        let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
+        for param in &function.params {
+            match param {
+                ast::Param::Value {
+                    sort: Some(sort), ..
+                } => domain.push(ctx.sort(&translate::sort_name(sort)?)?),
+                ast::Param::Value { sort: None, .. } => {
+                    return Err(format!("{}'s parameter has no sort", function.name));
+                }
+                ast::Param::Predicate { name, arity } => {
+                    let held = ctx
+                        .collected_parameter(name)
+                        .map(<[Option<kernel::sort::Sort>]>::to_vec);
+                    let mut types = Vec::new();
+                    for position in 0..*arity {
+                        match held
+                            .as_ref()
+                            .and_then(|held| held.get(position).cloned().flatten())
+                        {
+                            Some(sort) => types.push(ctx.sort(&sort)?),
+                            None => types.push(ctx.fresh_sort()?),
+                        }
+                    }
+                    domain.push(if *arity == 0 {
+                        "Prop".to_owned()
+                    } else {
+                        format!("{} → Prop", types.join(" → "))
+                    });
+                }
+            }
+        }
+        codomain = match &result {
+            Some(result) => ctx.sort(result)?,
+            None => "Prop".to_owned(),
+        };
+    }
     let binders: Vec<String> = collected
         .types()
         .iter()
@@ -1231,10 +1296,7 @@ fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
         text.push_str(&format!(" {{{}}}", binders.join("} {")));
     }
     for (param, sort) in function.params.iter().zip(&domain) {
-        let ast::Param::Value { name, .. } = param else {
-            return Err(format!("{}'s parameter is no value", function.name));
-        };
-        text.push_str(&format!(" ({name} : {sort})"));
+        text.push_str(&format!(" ({} : {sort})", param.name()));
     }
     text.push_str(&format!(
         " : {codomain} :=\n  match {} with\n",

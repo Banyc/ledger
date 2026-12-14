@@ -250,7 +250,10 @@ pub fn declare_function(
     let mut held = function.clone();
     env.defining(Some(&name));
     let normalized: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
-        arm.body = env.normalize_term_shallow(&arm.body)?;
+        arm.body = match &arm.body {
+            Body::Term(term) => Body::Term(env.normalize_term_shallow(term)?),
+            Body::Formula(formula) => Body::Formula(env.normalize_shallow(formula)?),
+        };
         Ok(())
     });
     env.defining(None);
@@ -263,10 +266,11 @@ pub fn declare_function(
     Ok(held)
 }
 
-/// Every arm's term at the sort the definition returns, under the parameters and the arm's own field
-/// binders at the sorts the matched declaration gives them.
+/// Every arm's term at the sort the definition returns, or — for a defined predicate — every arm's
+/// statement well sorted, under the parameters and the arm's own field binders at the sorts the
+/// matched declaration gives them.
 fn arms_at_the_result(
-    env: &Env,
+    env: &mut Env,
     function: &Function,
     sorts: &mut Sorts,
     recorded: &mut dyn crate::env::Recording,
@@ -284,7 +288,8 @@ fn arms_at_the_result(
     let Some(data) = env.datatype(matched) else {
         return Ok(());
     };
-    let result = sort_of_name(&function.result);
+    let data = data.clone();
+    let result = function.result.as_ref().map(sort_of_name);
     let mut parameters = Scope::default();
     bind_params(&mut parameters, &function.params, sorts);
     for arm in &function.arms {
@@ -299,15 +304,37 @@ fn arms_at_the_result(
         for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
             scope.bind(binder.clone(), sort_of_name(&field.sort));
         }
-        let found = sort_of(&arm.body, &scope, env, sorts, recorded)?;
-        let found = sorts.find(&found);
-        let wanted = sorts.find(&result);
-        sorts.unify(&found, &wanted).map_err(|_| {
-            format!(
-                "{}'s arm is a {found}, and {}'s result is {wanted}",
-                arm.constructor, function.name
-            )
-        })?;
+        match (&arm.body, &result) {
+            (Body::Formula(body), None) => {
+                env.open_parameters(&function.params);
+                let checked = well_sorted(body, &scope, env, sorts, recorded);
+                env.close_parameters();
+                checked?;
+            }
+            (Body::Formula(_), Some(_)) => {
+                return Err(format!(
+                    "{}'s arm is a statement, and {}'s result is a sort",
+                    arm.constructor, function.name
+                ));
+            }
+            (Body::Term(_), None) => {
+                return Err(format!(
+                    "{} is a defined predicate, and its arm {} is a term",
+                    function.name, arm.constructor
+                ));
+            }
+            (Body::Term(body), Some(result)) => {
+                let found = sort_of(body, &scope, env, sorts, recorded)?;
+                let found = sorts.find(&found);
+                let wanted = sorts.find(result);
+                sorts.unify(&found, &wanted).map_err(|_| {
+                    format!(
+                        "{}'s arm is a {found}, and {}'s result is {wanted}",
+                        arm.constructor, function.name
+                    )
+                })?;
+            }
+        }
     }
     Ok(())
 }

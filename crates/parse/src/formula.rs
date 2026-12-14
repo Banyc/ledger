@@ -7,52 +7,62 @@ use crate::lexeme::{ident, integer, keyword, ratio, refuse, symbol};
 
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
-    let lhs = disjunction(input)?;
+    formula_at(input, true)
+}
+
+/// A statement below the union level: `|` is a `match` arm's separator as well as the set union, so
+/// a formula an arm yields writes a union in parentheses and this production stops before it.
+pub fn formula_without_union(input: &mut &str) -> ModalResult<Formula> {
+    formula_at(input, false)
+}
+
+fn formula_at(input: &mut &str, union: bool) -> ModalResult<Formula> {
+    let lhs = disjunction(input, union)?;
     if symbol(input, "=>").is_err() {
         return Ok(lhs);
     }
-    let rhs = formula(input)?;
+    let rhs = formula_at(input, union)?;
     Ok(Formula::Imply(lhs.boxed(), rhs.boxed()))
 }
 
-fn conjunction(input: &mut &str) -> ModalResult<Formula> {
-    let mut lhs = unary(input)?;
+fn conjunction(input: &mut &str, union: bool) -> ModalResult<Formula> {
+    let mut lhs = unary(input, union)?;
     while symbol(input, "&&").is_ok() {
-        let rhs = unary(input)?;
+        let rhs = unary(input, union)?;
         lhs = Formula::And(lhs.boxed(), rhs.boxed());
     }
     Ok(lhs)
 }
 
-fn disjunction(input: &mut &str) -> ModalResult<Formula> {
-    let mut lhs = conjunction(input)?;
+fn disjunction(input: &mut &str, union: bool) -> ModalResult<Formula> {
+    let mut lhs = conjunction(input, union)?;
     while symbol(input, "||").is_ok() {
-        let rhs = conjunction(input)?;
+        let rhs = conjunction(input, union)?;
         lhs = Formula::Or(lhs.boxed(), rhs.boxed());
     }
     Ok(lhs)
 }
 
-fn unary(input: &mut &str) -> ModalResult<Formula> {
+fn unary(input: &mut &str, union: bool) -> ModalResult<Formula> {
     if symbol(input, "!").is_ok() {
-        let inner = unary(input)?;
+        let inner = unary(input, union)?;
         return Ok(Formula::Not(inner.boxed()));
     }
     if keyword(input, "all").is_ok() {
-        return Ok(Formula::All(bind(input)?));
+        return Ok(Formula::All(bind(input, union)?));
     }
     if keyword(input, "some").is_ok() {
-        return Ok(Formula::Some(bind(input)?));
+        return Ok(Formula::Some(bind(input, union)?));
     }
-    relation(input)
+    relation(input, union)
 }
 
-fn bind(input: &mut &str) -> ModalResult<Bind> {
+fn bind(input: &mut &str, union: bool) -> ModalResult<Bind> {
     let var = ident(input)?;
     keyword(input, "in")?;
-    let set = term(input)?;
+    let set = term_at(input, union)?;
     symbol(input, ":")?;
-    let body = formula(input)?;
+    let body = formula_at(input, union)?;
     Ok(Bind {
         var,
         set,
@@ -63,32 +73,32 @@ fn bind(input: &mut &str) -> ModalResult<Bind> {
 /// A relationship over terms, or a call standing on its own. A call is written `P(t, ...)` and so is
 /// a symbol's application, so one shape is read and the two are told apart where the name is known:
 /// a relation makes a call an operand, and no relation leaves it the statement it is.
-fn relation(input: &mut &str) -> ModalResult<Formula> {
+fn relation(input: &mut &str, union: bool) -> ModalResult<Formula> {
     if keyword(input, "false").is_ok() {
         return Ok(Formula::falsum());
     }
     let grouped = opt(delimited(
         |i: &mut &str| symbol(i, "("),
-        formula,
+        |i: &mut &str| formula_at(i, union),
         |i: &mut &str| symbol(i, ")"),
     ))
     .parse_next(input)?;
     if let Some(inner) = grouped {
         return Ok(inner);
     }
-    let lhs = term(input)?;
+    let lhs = term_at(input, union)?;
     let relation = opt(alt((
         |i: &mut &str| {
             symbol(i, "=")?;
-            Ok(Atom::Eq(lhs.clone(), term(i)?))
+            Ok(Atom::Eq(lhs.clone(), term_at(i, union)?))
         },
         |i: &mut &str| {
             symbol(i, "<")?;
-            Ok(Atom::Lt(lhs.clone(), term(i)?))
+            Ok(Atom::Lt(lhs.clone(), term_at(i, union)?))
         },
         |i: &mut &str| {
             keyword(i, "in")?;
-            Ok(Atom::In(lhs.clone(), term(i)?))
+            Ok(Atom::In(lhs.clone(), term_at(i, union)?))
         },
     )))
     .parse_next(input)?;
@@ -111,6 +121,10 @@ pub fn term(input: &mut &str) -> ModalResult<Term> {
 /// body writes a union in parentheses and this production stops before it.
 pub fn term_without_union(input: &mut &str) -> ModalResult<Term> {
     sum(input, false)
+}
+
+fn term_at(input: &mut &str, union: bool) -> ModalResult<Term> {
+    sum(input, union)
 }
 
 fn sum(input: &mut &str, union: bool) -> ModalResult<Term> {
@@ -163,7 +177,7 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         return Ok(Term::Empty);
     }
     if symbol(input, "{").is_ok() {
-        let bind = bind(input)?;
+        let bind = bind(input, true)?;
         symbol(input, "}")?;
         return Ok(Term::Comprehend(Box::new(bind)));
     }

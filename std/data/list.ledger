@@ -52,6 +52,16 @@ def Reverse(l : List) : List =
   | nil => List_nil
   | cons(x, xs) => Append(Reverse(xs), List_cons(x, List_nil))
 
+# A definition that writes no result sort is a statement's name: `Map` takes the relation on elements
+# as a predicate parameter, its arms are statements, and its equations rewrite a statement as
+# `Length`'s rewrite a term. The nil arm leaves only the image, and the cons arm only names an image
+# and a tail image. Nothing quantifies over `Map` and no parameter is a function, so the definition is
+# a term former for statements and the language stays first-order.
+def Map(R/2, l : List, m : List) =
+  match l with
+  | nil => m = List_nil
+  | cons(x, xs) => some y in A: some ys in List(A): R(x, y) && Map(R, xs, ys) && m = List_cons(y, ys)
+
 # `ring` and `arith` decide an integer equality over `Int` names and refuse a formula that carries a
 # term of a declared sort, so the three regroupings the length law needs are stated over names and
 # the law instantiates each at the `Length` it has. One authority per regrouping: `Add_regroup` is
@@ -233,15 +243,60 @@ lemma Reverse_involutive(l):
     10. all z in List(A): Reverse(Reverse(z)) = z by data_induction(1, 2, P = Reverse(Reverse(z)) = z)
     11. l in List(A) by z_in
     12. Reverse(Reverse(l)) = l by all_elim(10, 11) [l]
-
-# `Map` is not here, and the measurement is why. `Map` over a relation on elements takes that
-# relation as a predicate parameter, and `def Map(R/2, l : List) : List` is refused: `Map is a
-# predicate parameter, and a definition takes values`
-# (`tests/refusals/function_predicate_parameter.ledger`). Lifting the refusal would not be enough:
-# an arm has to name the image `y` with `R(x, y)`, and the language's one description term is
-# `the(y, …)`, at `Int`, while a list's element is the opaque `A` — `List_cons(the(y, y = x), xs)`
-# is refused, `Int is not A` (`tests/refusals/function_element_choice.ledger`). A set of pairs does
-# not reach it either, and `cond` writes Lean's `if`, which needs a `Decidable` relation over the
-# element sort. So a list-producing `Map` is not first-order expressible here and `Length_map` has
-# no `Map` to state over: the plan's two fallbacks — into a set through a relation, or at `Z` with
-# `R/2` — need the same two items, a predicate parameter and a description term at the element sort.
+# Induction on the list `Map` recurses on, with the image quantified inside `P`: the step's premise is
+# the image's own `some`, whose two binders the two `some_elim` blocks take, and the hypothesis at the
+# tail is the length equality the `Length_cons` arms need. `Length` of the image is never opened --
+# `Map`'s nil arm is the only equation that names a constructor of `m`, and the base reads it.
+lemma Length_map(R/2, l, m):
+  given 1: Map(R, l, m)
+  prove: Length(l) = Length(m)
+  proof:
+    2. all n in List(A): Map(R, List_nil, n) => Length(List_nil) = Length(n) by all_intro
+      3. n in List(A) by intro
+      4. Map(R, List_nil, n) => Length(List_nil) = Length(n) by imply_intro
+        5. Map(R, List_nil, n) by suppose
+        6. n = List_nil by hypothesis(5)
+        7. Length(List_nil) = Length(List_nil) by eq_refl
+        8. Length(List_nil) = Length(n) by eq_subst(6, 7)
+        end
+      end
+    9. all f0 in A: all f1 in List(A): (all n in List(A): Map(R, f1, n) => Length(f1) = Length(n)) => (all n in List(A): Map(R, List_cons(f0, f1), n) => Length(List_cons(f0, f1)) = Length(n)) by all_intro
+      10. f0 in A by intro
+      11. all f1 in List(A): (all n in List(A): Map(R, f1, n) => Length(f1) = Length(n)) => (all n in List(A): Map(R, List_cons(f0, f1), n) => Length(List_cons(f0, f1)) = Length(n)) by all_intro
+        12. f1 in List(A) by intro
+        13. (all n in List(A): Map(R, f1, n) => Length(f1) = Length(n)) => (all n in List(A): Map(R, List_cons(f0, f1), n) => Length(List_cons(f0, f1)) = Length(n)) by imply_intro
+          14. all n in List(A): Map(R, f1, n) => Length(f1) = Length(n) by suppose
+          15. all n in List(A): Map(R, List_cons(f0, f1), n) => Length(List_cons(f0, f1)) = Length(n) by all_intro
+            16. n in List(A) by intro
+            17. Map(R, List_cons(f0, f1), n) => Length(List_cons(f0, f1)) = Length(n) by imply_intro
+              18. Map(R, List_cons(f0, f1), n) by suppose
+              19. some y in A: some ys in List(A): R(f0, y) && Map(R, f1, ys) && n = List_cons(y, ys) by hypothesis(18)
+              20. Length(List_cons(f0, f1)) = Length(n) by some_elim(19)
+                21. y in A && (some ys in List(A): R(f0, y) && Map(R, f1, ys) && n = List_cons(y, ys)) by witness(19)
+                22. y in A by and_elim_l(21)
+                23. some ys in List(A): R(f0, y) && Map(R, f1, ys) && n = List_cons(y, ys) by and_elim_r(21)
+                24. Length(List_cons(f0, f1)) = Length(n) by some_elim(23)
+                  25. ys in List(A) && (R(f0, y) && Map(R, f1, ys) && n = List_cons(y, ys)) by witness(23)
+                  26. ys in List(A) by and_elim_l(25)
+                  27. R(f0, y) && Map(R, f1, ys) && n = List_cons(y, ys) by and_elim_r(25)
+                  28. R(f0, y) && Map(R, f1, ys) by and_elim_l(27)
+                  29. Map(R, f1, ys) by and_elim_r(28)
+                  30. Map(R, f1, ys) => Length(f1) = Length(ys) by all_elim(14, 26) [ys]
+                  31. Length(f1) = Length(ys) by modus_ponens(29, 30)
+                  32. 1 + Length(ys) = 1 + Length(ys) by eq_refl
+                  33. 1 + Length(f1) = 1 + Length(ys) by eq_subst(31, 32)
+                  34. n = List_cons(y, ys) by and_elim_r(27)
+                  35. Length(List_cons(f0, f1)) = Length(n) by eq_subst(34, 33)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    36. all z in List(A): all n in List(A): Map(R, z, n) => Length(z) = Length(n) by data_induction(2, 9, P = all n in List(A): Map(R, z, n) => Length(z) = Length(n))
+    37. l in List(A) by z_in
+    38. all n in List(A): Map(R, l, n) => Length(l) = Length(n) by all_elim(36, 37) [l]
+    39. m in List(A) by z_in
+    40. Map(R, l, m) => Length(l) = Length(m) by all_elim(38, 39) [m]
+    41. Length(l) = Length(m) by modus_ponens(1, 40)

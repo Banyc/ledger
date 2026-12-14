@@ -2,21 +2,30 @@
 //! every recursive call is on a field of the matched value, and the rewrite those equations are.
 //! `docs/shape.md` §2.4 states what such a definition is and what it trusts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Arm, Atom, Bind, Data, FBind, Formula, Function, Name, Param, TBind, Term};
+use ast::{Arm, Atom, Bind, Body, Data, FBind, Formula, Function, Name, Param, TBind, Term};
 
 use crate::datatype::Datatypes;
 use crate::env::sort_of_name;
 use crate::sort::Sort;
-use crate::subst::{Fresh, instantiate_term};
+use crate::subst::{Fresh, Holes, Instantiation, instantiate, instantiate_term};
+
+/// One parameter of a definition: a value at the sort it declares, or a relation of the arity it
+/// writes, which only a defined predicate takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Formal {
+    Value(Sort),
+    Predicate(usize),
+}
 
 /// The sorts a definition takes and the sort it returns, as the kernel holds them: a definition is a
-/// term former of exactly this signature, and an application of it is read against it.
+/// term former of exactly this signature, and an application of it is read against it. A definition
+/// that returns no sort is a defined predicate, whose application is a statement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
-    pub arguments: Vec<Sort>,
-    pub result: Sort,
+    pub arguments: Vec<Formal>,
+    pub result: Option<Sort>,
 }
 
 /// Every definition by structural recursion a replay accepted, keyed by the name it was written at.
@@ -28,7 +37,7 @@ pub struct Functions {
 struct Registered {
     signature: Signature,
     /// The parameters in the order the definition writes them, which the rewrite supplies.
-    params: Vec<Name>,
+    params: Vec<Param>,
     /// The position among the parameters of the one the `match` reads.
     matched: usize,
     /// The declaration of the sort the `match` reads: its clauses type the arms' binders.
@@ -53,15 +62,18 @@ impl Functions {
     pub fn declare(&mut self, function: &Function, datatypes: &Datatypes) -> Result<(), String> {
         let name = function.name.as_str();
         for param in &function.params {
-            let Param::Value { name, sort } = param else {
-                return Err(format!(
-                    "{name} is a predicate parameter, and a definition takes values"
-                ));
-            };
-            if sort.is_none() {
-                return Err(format!(
-                    "{name} has no sort, and a definition's parameter declares the sort it takes"
-                ));
+            match param {
+                Param::Value { name, sort: None } => {
+                    return Err(format!(
+                        "{name} has no sort, and a definition's parameter declares the sort it takes"
+                    ));
+                }
+                Param::Predicate { .. } if !function.is_predicate() => {
+                    return Err(format!(
+                        "{name} is a predicate parameter, and a definition takes values"
+                    ));
+                }
+                _ => {}
             }
         }
         let Some(matched) = function.matched_position() else {
@@ -128,22 +140,23 @@ impl Functions {
         let mut arguments = Vec::with_capacity(function.params.len());
         let mut params = Vec::with_capacity(function.params.len());
         for param in &function.params {
-            let Param::Value {
-                name,
-                sort: Some(sort),
-            } = param
-            else {
-                unreachable!("every parameter's sort is read above")
-            };
-            arguments.push(sort_of_name(sort));
-            params.push(name.clone());
+            arguments.push(match param {
+                Param::Value {
+                    sort: Some(sort), ..
+                } => Formal::Value(sort_of_name(sort)),
+                Param::Predicate { arity, .. } => Formal::Predicate(*arity),
+                Param::Value { sort: None, .. } => {
+                    unreachable!("every parameter's sort is read above")
+                }
+            });
+            params.push(param.clone());
         }
         self.registered.insert(
             function.name.clone(),
             Registered {
                 signature: Signature {
                     arguments,
-                    result: sort_of_name(&function.result),
+                    result: function.result.as_ref().map(sort_of_name),
                 },
                 params,
                 matched,
@@ -160,11 +173,71 @@ impl Functions {
         self.registered.remove(name);
     }
 
+    /// Whether the name is a definition whose arms are statements.
+    pub fn is_predicate(&self, name: &str) -> bool {
+        self.registered
+            .get(name)
+            .is_some_and(|held| held.signature.result.is_none())
+    }
+
     /// The term with every application of a definition rewritten by its equations: the matched
     /// argument's constructor picks the arm, the binders take its fields, and the parameters take the
     /// application's other arguments. A matched argument that is no constructor application stays.
     pub fn rewrite(&self, term: &Term) -> Result<Term, String> {
         rebuild(term, &mut |held| self.step(held))
+    }
+
+    /// The statement with every application of a defined predicate rewritten by its equations, the
+    /// same walk the term rewrite is: an arm's statement is the one the application reduces to.
+    pub fn rewrite_formula(&self, formula: &Formula) -> Result<Formula, String> {
+        Ok(match formula {
+            Formula::Atom(Atom::Call(name, args)) if self.is_predicate(name) => {
+                let args = args
+                    .iter()
+                    .map(|arg| self.rewrite(arg))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.step_predicate(name, &args)?
+            }
+            Formula::Atom(atom) => Formula::Atom(self.rewrite_atom(atom)?),
+            Formula::Not(inner) => Formula::Not(self.rewrite_formula(inner)?.boxed()),
+            Formula::And(a, b) => Formula::And(
+                self.rewrite_formula(a)?.boxed(),
+                self.rewrite_formula(b)?.boxed(),
+            ),
+            Formula::Or(a, b) => Formula::Or(
+                self.rewrite_formula(a)?.boxed(),
+                self.rewrite_formula(b)?.boxed(),
+            ),
+            Formula::Imply(a, b) => Formula::Imply(
+                self.rewrite_formula(a)?.boxed(),
+                self.rewrite_formula(b)?.boxed(),
+            ),
+            Formula::All(bind) => Formula::All(Bind {
+                var: bind.var.clone(),
+                set: self.rewrite(&bind.set)?,
+                body: self.rewrite_formula(&bind.body)?.boxed(),
+            }),
+            Formula::Some(bind) => Formula::Some(Bind {
+                var: bind.var.clone(),
+                set: self.rewrite(&bind.set)?,
+                body: self.rewrite_formula(&bind.body)?.boxed(),
+            }),
+        })
+    }
+
+    fn rewrite_atom(&self, atom: &Atom) -> Result<Atom, String> {
+        Ok(match atom {
+            Atom::Eq(a, b) => Atom::Eq(self.rewrite(a)?, self.rewrite(b)?),
+            Atom::Lt(a, b) => Atom::Lt(self.rewrite(a)?, self.rewrite(b)?),
+            Atom::In(a, b) => Atom::In(self.rewrite(a)?, self.rewrite(b)?),
+            Atom::Call(name, args) => Atom::Call(
+                name.clone(),
+                args.iter()
+                    .map(|arg| self.rewrite(arg))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            Atom::Falsum => Atom::Falsum,
+        })
     }
 
     fn step(&self, held: &Term) -> Result<Term, String> {
@@ -181,22 +254,99 @@ impl Functions {
                 args.len()
             ));
         }
+        if registered.signature.result.is_none() {
+            return Err(format!(
+                "{name} is a defined predicate, and its application is a statement, not a set"
+            ));
+        }
         let Some((arm, fields)) = registered.matching(&args[registered.matched]) else {
             return Ok(held.clone());
         };
-        let formals: Vec<(&str, &Term)> = registered
-            .params
+        let mut formals: Vec<(&str, &Term)> = Vec::with_capacity(registered.params.len());
+        for (param, argument) in registered.params.iter().zip(args) {
+            formals.push((param.name(), argument));
+        }
+        for (binder, field) in arm.binders.iter().zip(&fields) {
+            formals.push((binder.as_str(), field));
+        }
+        let Body::Term(body) = arm.body.clone() else {
+            return Err(format!(
+                "{name} is a defined predicate, and its application is a statement, not a set"
+            ));
+        };
+        let body = instantiate_term(&body, &formals, &mut Fresh::default())?;
+        self.rewrite(&body)
+    }
+
+    /// The statement an application of a defined predicate rewrites to, by its equations.
+    fn step_predicate(&self, name: &str, args: &[Term]) -> Result<Formula, String> {
+        let Some(registered) = self.registered.get(name) else {
+            return Err(format!("{name} is not a definition"));
+        };
+        let Some((arm, fields)) = registered.matching(&args[registered.matched]) else {
+            return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
+        };
+        let (names, instantiations) = registered.instantiations(args, arm, &fields)?;
+        let Body::Formula(body) = arm.body.clone() else {
+            return Err(format!(
+                "{name} is a definition of a value, and its application is a term, not a statement"
+            ));
+        };
+        let formals: Vec<(&str, Instantiation)> = names
             .iter()
             .map(String::as_str)
-            .zip(args.iter())
-            .chain(arm.binders.iter().map(String::as_str).zip(fields.iter()))
+            .zip(instantiations)
             .collect();
-        let body = instantiate_term(&arm.body, &formals, &mut Fresh::default())?;
-        self.rewrite(&body)
+        let body = instantiate(&body, &formals, &mut Fresh::default())?;
+        self.rewrite_formula(&body)
     }
 }
 
 impl Registered {
+    /// The formal names and what each is replaced by: the application's argument for a value
+    /// parameter, and the relation the argument names for a predicate one, applied to one hole per
+    /// argument the parameter takes.
+    fn instantiations(
+        &self,
+        args: &[Term],
+        arm: &Arm,
+        fields: &[Term],
+    ) -> Result<(Vec<Name>, Vec<Instantiation>), String> {
+        let mut names = Vec::with_capacity(self.params.len() + arm.binders.len());
+        let mut instantiations = Vec::with_capacity(self.params.len() + arm.binders.len());
+        let mut fresh = Fresh::default();
+        for (param, argument) in self.params.iter().zip(args) {
+            names.push(param.name().to_owned());
+            instantiations.push(match param {
+                Param::Value { .. } => Instantiation::Value(argument.clone()),
+                Param::Predicate { arity, .. } => {
+                    let Term::Var(relation) = argument else {
+                        return Err(format!(
+                            "{} takes a relation, and `{argument}` is no relation's name",
+                            param.name()
+                        ));
+                    };
+                    let holes: Vec<Name> = (0..*arity).map(|_| fresh.next("hole")).collect();
+                    Instantiation::Predicate {
+                        holes: Some(Holes {
+                            holes: holes.clone(),
+                            fixed: BTreeSet::new(),
+                        }),
+                        body: Formula::Atom(Atom::Call(
+                            relation.clone(),
+                            holes.into_iter().map(Term::Var).collect(),
+                        )),
+                    }
+                }
+            });
+        }
+        for (binder, field) in arm.binders.iter().zip(fields) {
+            names.push(binder.clone());
+            instantiations.push(Instantiation::Value(field.clone()));
+        }
+        Ok((names, instantiations))
+    }
+
     /// The arm the matched argument picks, and the fields the argument carries, or `None` for an
     /// argument that is no constructor application of the matched sort.
     fn matching<'a>(&'a self, argument: &Term) -> Option<(&'a Arm, Vec<Term>)> {
@@ -318,7 +468,57 @@ fn check_arm(
             _ => Ok(held.clone()),
         }
     };
-    rebuild(&arm.body, &mut visit)?;
+    match &arm.body {
+        Body::Term(body) => {
+            rebuild(body, &mut visit)?;
+        }
+        Body::Formula(body) => walk_formula(body, &mut visit)?,
+    }
+    Ok(())
+}
+
+/// Every term a statement holds, rebuilt by `transform`: the walk a check over an arm's statement is.
+/// A term a statement mentions carries its own statements, so `rebuild` reaches those too.
+fn walk_formula(
+    formula: &Formula,
+    transform: &mut dyn FnMut(&Term) -> Result<Term, String>,
+) -> Result<(), String> {
+    match formula {
+        Formula::Atom(atom) => {
+            walk_atom(atom, transform)?;
+        }
+        Formula::Not(inner) => walk_formula(inner, transform)?,
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            walk_formula(a, transform)?;
+            walk_formula(b, transform)?;
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            rebuild(&bind.set, transform)?;
+            walk_formula(&bind.body, transform)?;
+        }
+    }
+    Ok(())
+}
+
+fn walk_atom(
+    atom: &Atom,
+    transform: &mut dyn FnMut(&Term) -> Result<Term, String>,
+) -> Result<(), String> {
+    match atom {
+        Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+            rebuild(a, transform)?;
+            rebuild(b, transform)?;
+        }
+        Atom::Call(name, args) => {
+            // A statement's call is a term at no sort, and a defined predicate's recursive call is
+            // written as one: the walk reads it as the call it is, so the check reaches it.
+            transform(&Term::Call(name.clone(), args.clone()))?;
+            for argument in args {
+                rebuild(argument, transform)?;
+            }
+        }
+        Atom::Falsum => {}
+    }
     Ok(())
 }
 
@@ -495,7 +695,7 @@ fn rebuilt_atom(
 
 #[cfg(test)]
 mod tests {
-    use ast::{Decl, Term};
+    use ast::{Atom, Decl, Formula, Term};
 
     use crate::check;
     use crate::env::{Env, Quiet};
@@ -535,6 +735,17 @@ def Reverse(l : List) : List =
   match l with
   | nil => List_nil
   | cons(x, xs) => Append(Reverse(xs), List_cons(x, List_nil))
+";
+
+    /// A definition that writes no result sort: its arms are statements, and its equations rewrite a
+    /// statement rather than a term.
+    const MAP: &str = "\
+data List(A) = nil | cons(A, List(A))
+
+def Map(R/2, l : List, m : List) =
+  match l with
+  | nil => m = List_nil
+  | cons(x, xs) => some y in A: some ys in List(A): R(x, y) && Map(R, xs, ys) && m = List_cons(y, ys)
 ";
 
     /// The declarations checked the way a replay checks them: the sort registered first, then the
@@ -736,6 +947,51 @@ def Reverse(l : List) : List =
                 "G is a definition, so it is applied to its arguments and never named alone"
             ),
             "{bare}"
+        );
+    }
+
+    /// A definition that writes no result sort is a statement's name: its nil arm is the image's own
+    /// equation and its cons arm is the existential the recursive statement sits inside, so the two
+    /// statements hold by reduction and the emitter writes them as Lean's own `def … : Prop`.
+    #[test]
+    fn a_defined_predicate_rewrites_its_statement() {
+        let env = env(MAP);
+        assert_eq!(
+            env.normalize(&Formula::Atom(Atom::Call(
+                "Map".to_owned(),
+                vec![var("R"), var("List_nil"), var("m")]
+            )))
+            .expect("the statement rewrites"),
+            Formula::Atom(Atom::Eq(var("m"), var("List_nil")))
+        );
+        let cons = env
+            .normalize(&Formula::Atom(Atom::Call(
+                "Map".to_owned(),
+                vec![
+                    var("R"),
+                    call("List_cons", vec![var("x"), var("xs")]),
+                    var("m"),
+                ],
+            )))
+            .expect("the statement rewrites");
+        assert!(matches!(cons, Formula::Some(_)), "{cons}");
+        assert!(
+            cons.to_string().contains("Map(R, xs, ys)"),
+            "the step keeps the recursion at the tail: {cons}"
+        );
+    }
+
+    /// The structural check reads a statement's calls too: a defined predicate's recursive call on a
+    /// term the arm builds is refused, with the same sentence a term's arm earns.
+    #[test]
+    fn a_defined_predicate_s_recursion_is_on_a_field() {
+        let built = refusal(
+            "data List(A) = nil | cons(A, List(A))\n\ndef Map(R/2, l : List, m : List) =\n  match l with\n  | nil => m = List_nil\n  | cons(x, xs) => some y in A: R(x, y) && Map(R, List_cons(y, xs), m)\n",
+        );
+        assert!(
+            built.contains("Map's call `Map(R, List_cons(y, xs), m)` is not on a field of List")
+                && built.contains("cons's recursive field is xs"),
+            "{built}"
         );
     }
 

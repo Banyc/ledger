@@ -456,9 +456,14 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                     sort_names(sort, &mut held);
                 }
             }
-            sort_names(&function.result, &mut held);
+            if let Some(result) = &function.result {
+                sort_names(result, &mut held);
+            }
             for arm in &function.arms {
-                collect_term(&arm.body, &mut held);
+                match &arm.body {
+                    Body::Term(body) => collect_term(body, &mut held),
+                    Body::Formula(body) => collect_formula(body, &mut held),
+                }
             }
             held.remove(&function.name);
             named.extend(held);

@@ -658,10 +658,10 @@ type variables, so a law over `Tree(A)` emits over an arbitrary `α`. `std/data/
 `std/data/list.ledger` and `std/data/nat.ledger` each read one law off their principle: the case
 split, at `Tree(A)`, at `List(A)` and at `Nat`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1048 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 897 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1050 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 898 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 63, 247 and 23 lines, and each reads its
+library declares three sorts, `Tree`, `List` and `Nat`, in 63, 302 and 23 lines, and each reads its
 laws off the declaration's principle.
 
 #### Definitions by structural recursion
@@ -722,12 +722,26 @@ parameter of each declared sort the signature names, so `Length` is polymorphic 
 recursing on the tail with `Append` in the step — and `std/data/tree.ledger`'s `Size` recurses on both
 of the node's recursive fields.
 
-What the form does not reach: a `Map` over a relation on elements. A predicate parameter is not one of
-a definition's parameters (`Map is a predicate parameter, and a definition takes values`,
-`tests/refusals/function_predicate_parameter.ledger`), and an arm has no term for an image element
-either, since the one description term is `the(y, …)` at `Int` and a declared sort's parameter is
-another sort (`Int is not A`, `tests/refusals/function_element_choice.ledger`). A list-producing map
-through a relation therefore waits on a description term at the element sort.
+`def P(R/2, x : S, …) = match x with | c₀ => … | c₁(f…) => …` writes no result sort, and then it is a
+*defined predicate*: its arms are statements, its equations rewrite a statement rather than a term,
+and the emitted Lean is `def P (R : α → α → Prop) … : Prop` with the same arms. It is first-order for
+the reason a defined function is: the name is a term former, not a quantifiable object, so `Map`'s
+`R` is a relation the caller supplies and no formula ranges over `Map` itself. The structural check
+is the term form's, read over the arm's statement: `std/data/list.ledger` declares
+`Map(R/2, l : List, m : List)` whose nil arm is `m = List_nil` and whose cons arm is
+`some y in A: some ys in List(A): R(x, y) && Map(R, xs, ys) && m = List_cons(y, ys)`, so
+`Map(R, List_nil, m)` rewrites to `m = List_nil` and `Length_map`'s step reads the cons arm off the
+hypothesis it assumes. A recursive call the arm writes into a statement is refused there too:
+`Map's call \`Map(R, List_cons(y, xs), m)\` is not on a field of List:`
+(`tests/refusals/function_predicate_recursion.ledger`).
+
+What the form still does not reach is a list-*producing* map: a definition that returns a declared
+sort takes values only, so `def Map(R/2, l : List) : List` is refused (`Map is a predicate parameter,
+and a definition takes values`, `tests/refusals/function_predicate_parameter.ledger`), and an arm has
+no term for an image element anyway, since the one description term is `the(y, …)` at `Int` while a
+declared sort's element is its parameter (`Int is not A`,
+`tests/refusals/function_element_choice.ledger`). A list-valued map through a relation waits on a
+description term at the element sort; the relation form carries the length law today.
 
 ### 2.5 What the language cannot derive: the trusted base
 

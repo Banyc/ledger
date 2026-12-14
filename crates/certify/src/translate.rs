@@ -261,8 +261,19 @@ impl<'a> Ctx<'a> {
                     .function(name)
                     .cloned()
                     .expect("the definition is declared");
+                let Some(_) = signature.result else {
+                    return Err(format!(
+                        "`{name}` is a defined predicate, so its application is a statement, not a \
+                         term"
+                    ));
+                };
                 let mut text = self.spell(name);
-                for (argument, wanted) in fields.iter().zip(&signature.arguments) {
+                for (argument, formal) in fields.iter().zip(&signature.arguments) {
+                    let kernel::function::Formal::Value(wanted) = formal else {
+                        return Err(format!(
+                            "`{name}` takes a relation, and `{argument}` is no term"
+                        ));
+                    };
                     text.push_str(&self.argument(argument, wanted)?);
                 }
                 text
@@ -730,6 +741,24 @@ impl<'a> Ctx<'a> {
                 ))
             }
             Atom::Call(name, args) => {
+                if let Some(signature) = self.env.function(name)
+                    && signature.result.is_none()
+                {
+                    let signature = signature.clone();
+                    let mut text = self.spell(name);
+                    for (argument, formal) in args.iter().zip(&signature.arguments) {
+                        match formal {
+                            kernel::function::Formal::Value(_) => {
+                                let sort = self.own(argument)?;
+                                text.push_str(&self.argument(argument, &sort)?);
+                            }
+                            kernel::function::Formal::Predicate(_) => {
+                                text.push_str(&format!(" {argument}"));
+                            }
+                        }
+                    }
+                    return Ok(text);
+                }
                 let parameter = self.env.parameter(name);
                 let mut text = match builtin(name) {
                     Some(constant) => constant.to_owned(),

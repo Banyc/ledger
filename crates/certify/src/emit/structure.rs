@@ -799,7 +799,7 @@ impl Walk<'_> {
             arguments.len(),
             body,
             &scope.names(),
-            &|nom| self.env.declares(nom),
+            &|nom| self.env.declares(nom) || self.env.parameter(nom).is_some(),
             named,
         )?;
         let mut bound = Vec::new();

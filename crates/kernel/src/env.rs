@@ -472,6 +472,11 @@ impl Env {
     }
 
     fn normalize_with(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
+        let normalized = self.normalize_unreduced(formula, reduce)?;
+        self.functions.rewrite_formula(&normalized)
+    }
+
+    fn normalize_unreduced(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
         match formula {
             Formula::Atom(Atom::Call(name, args)) => {
                 let Some(def) = self.def(name) else {
@@ -920,18 +925,38 @@ fn sort_of_unrecorded(
         },
         Term::Call(name, args) => {
             if let Some(signature) = env.function(name) {
-                return applied(
-                    "definition",
-                    name,
-                    &signature.arguments,
-                    &signature.result,
-                    args,
-                    scope,
-                    env,
-                    sorts,
-                    recorded,
-                    shadow,
-                );
+                let Some(result) = signature.result.clone() else {
+                    return Err(format!(
+                        "{name} is a defined predicate, so its application is a statement, not a set"
+                    ));
+                };
+                if signature.arguments.len() != args.len() {
+                    return Err(format!(
+                        "definition {name} takes {} arguments, not {}",
+                        signature.arguments.len(),
+                        args.len()
+                    ));
+                }
+                for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
+                {
+                    let crate::function::Formal::Value(wanted) = formal else {
+                        return Err(format!(
+                            "definition {name} takes a relation at argument {position}, and `{argument}` \
+                             is no relation",
+                            position = index + 1,
+                        ));
+                    };
+                    let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
+                    let found = sorts.find(&found);
+                    sorts.unify(&found, wanted).map_err(|_| {
+                        format!(
+                            "definition {name} argument {position} has sort {found}, and its \
+                             signature says {wanted}",
+                            position = index + 1,
+                        )
+                    })?;
+                }
+                return Ok(result);
             }
             if env.datatype(name).is_some() {
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
@@ -1643,17 +1668,66 @@ fn well_sorted_atom(
                 }
                 return Ok(());
             }
+            if let Some(signature) = env.function(name) {
+                if signature.result.is_some() {
+                    return Err(format!(
+                        "{name} is a definition, and its application is a term, not a statement"
+                    ));
+                }
+                if signature.arguments.len() != args.len() {
+                    return Err(format!(
+                        "{name} takes {} arguments, not {}",
+                        signature.arguments.len(),
+                        args.len()
+                    ));
+                }
+                for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
+                {
+                    match formal {
+                        crate::function::Formal::Value(wanted) => {
+                            let found =
+                                sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
+                            let found = sorts.find(&found);
+                            sorts.unify(&found, wanted).map_err(|_| {
+                                format!(
+                                    "{name} argument {position} has sort {found}, and its \
+                                     signature says {wanted}",
+                                    position = index + 1,
+                                )
+                            })?;
+                        }
+                        crate::function::Formal::Predicate(arity) => {
+                            let Term::Var(relation) = argument else {
+                                return Err(format!(
+                                    "{name} takes a relation, and `{argument}` is no relation's \
+                                     name"
+                                ));
+                            };
+                            match env.parameter(relation) {
+                                Some(found) if found == *arity => {}
+                                Some(found) => {
+                                    return Err(format!(
+                                        "{name} takes a relation of {arity} argument(s), and \
+                                         {relation} takes {found}"
+                                    ));
+                                }
+                                None => {
+                                    return Err(format!(
+                                        "{name} takes a relation, and {relation} is none in scope"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                return Ok(());
+            }
             for arg in args {
                 sort_of_shadowed(arg, scope, env, sorts, recorded, shadow)?;
             }
             if env.is_symbol(name) {
                 return Err(format!(
                     "{name} is a symbol, and its application is a term, not a statement"
-                ));
-            }
-            if env.function(name).is_some() {
-                return Err(format!(
-                    "{name} is a definition, and its application is a term, not a statement"
                 ));
             }
             if env.defines(name) {

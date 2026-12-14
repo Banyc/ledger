@@ -1,0 +1,6 @@
+data List(A) = nil | cons(A, List(A))
+
+def Map(R/2, l : List, m : List) =
+  match l with
+  | nil => m = List_nil
+  | cons(x, xs) => some y in A: R(x, y) && Map(R, List_cons(y, xs), m)

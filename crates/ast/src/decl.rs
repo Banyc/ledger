@@ -186,35 +186,35 @@ impl Data {
     }
 }
 
-/// A definition by structural recursion: `def Length(l : List) : Int = match l with | nil => 0 |
-/// cons(x, xs) => 1 + Length(xs)`. Its arms are its equations, and each holds by reduction.
+/// A definition by structural recursion: `def F(l : List) : Int = match l with …`, whose arms are its
+/// equations and each holds by reduction. One that writes no result sort is a defined predicate: its
+/// arms are statements, and those are what its equations rewrite.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Function {
     pub name: Name,
-    /// The parameters, each at the sort it takes: a definition takes values, never a function.
     pub params: Vec<Param>,
-    pub result: SortName,
+    pub result: Option<SortName>,
     pub matched: Name,
     pub arms: Vec<Arm>,
 }
 
 /// One arm of a `match`: the constructor it is written for, one binder per field of that clause in
-/// the declaration's order, and the term the arm yields.
+/// the declaration's order, and the term or statement the arm yields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arm {
     pub constructor: Name,
     pub binders: Vec<Name>,
-    pub body: Term,
+    pub body: Body,
 }
 
 /// One equation a definition states, in the order the definition writes its arms: the clause of the
-/// matched sort it rewrites, the constructor applied to the arm's binders, and the arm's term. The
-/// one reading the kernel's rewrite and the emitted Lean `def` agree equation for equation.
+/// matched sort it rewrites, the constructor applied to the arm's binders, and the arm's term or
+/// statement — the one reading the kernel's rewrite and the emitted Lean `def` agree on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Equation {
     pub constructor: usize,
     pub left: Term,
-    pub right: Term,
+    pub right: Body,
 }
 
 impl Function {
@@ -241,6 +241,12 @@ impl Function {
         equations
     }
 
+    /// Whether the definition writes no result sort, so its name is a term former at no sort that
+    /// stands where a statement does.
+    pub fn is_predicate(&self) -> bool {
+        self.result.is_none()
+    }
+
     /// The parameter the `match` reads, and its position among the parameters: the argument a
     /// recursive call is smaller than.
     pub fn matched_position(&self) -> Option<usize> {
@@ -252,13 +258,15 @@ impl Function {
 
 impl Display for Function {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        writeln!(
-            f,
-            "def {}({}) : {} =",
-            self.name,
-            params_text(&self.params),
-            self.result
-        )?;
+        match &self.result {
+            Some(result) => writeln!(
+                f,
+                "def {}({}) : {result} =",
+                self.name,
+                params_text(&self.params)
+            )?,
+            None => writeln!(f, "def {}({}) =", self.name, params_text(&self.params))?,
+        }
         writeln!(f, "  match {} with", self.matched)?;
         for arm in &self.arms {
             let head = if arm.binders.is_empty() {
@@ -414,6 +422,15 @@ pub struct Def {
 pub enum Body {
     Formula(Formula),
     Term(Term),
+}
+
+impl Display for Body {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Body::Formula(formula) => write!(f, "{formula}"),
+            Body::Term(term) => write!(f, "{term}"),
+        }
+    }
 }
 
 /// Where an imported claim comes from: a system, the identifier it names there, and the byte offset
