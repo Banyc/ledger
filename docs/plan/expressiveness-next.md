@@ -130,3 +130,25 @@ sort, no lambdas, no quantification over functions; mutual and nested recursion 
 laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today. Its "Out of scope" still lists
 mixed-sort ordered pairs, which `docs/plan/product-sort.md` landed. Both are the same class of defect
 the last audit found (a live claim contradicting the tree).
+
+## Measured: E1 did not close the three rule classes
+
+E1 landed `match` on the sequence (route (b): `ast::Clauses` is the clause list a `match` reads, so
+`def Sum(xs : Seq Int) : Int = match xs with …` checks, reduces, and emits `List.nil`/`List.cons`
+patterns), with `Sum`, `Concat`, `Rev` and `Filter(R/2, …)` as definitions, eight equation lemmas, and
+seven laws (`Sum_concat`, `Concat_assoc`, `Concat_zero`, `Rev_concat`, `Rev_involutive`, `Sum_rev`,
+`Filter_length`). `ledger rules` stayed **68**: none of the seven rules below was retired or became a
+theorem, and each has a measured reason.
+
+| rule | why the definitions do not replace it |
+| --- | --- |
+| `powers_length`, `powers_nth` | `powers` steps on a **count**, not on a constructor's field — that is E2's measure form |
+| `of_fn_length`, `of_fn_nth` | `of_fn` takes a term family with a **free index**, not a relation — that is E3's form |
+| `filter_in`, `filter_out`, `filter_distinct` | their subject is the built-in `filter(xs, x, P)` **term former** over a subterm formula, not `Filter(R, xs, ys)`; replacing them needs the term former to be a definition, which the `the`-description over an opaque element sort cannot give |
+
+Route (a) — registering the built-in sequence as a declared sort, so `seq_induction` becomes
+`data_induction` — is blocked by three measured points, not by taste: `rules/data.rs` keys constructors by
+term name (`Seq_nil`) while the built-in's are `Term::Nil`/`Term::Cons`; `data_induction` reads the bound
+sort as a name (`Datatypes::named`) while `all xs in Seq Int` is `Term::Seq(Int)`; and `emit::laws_text`
+would write a `Seq_principle` over Lean's `List`, which is `List.rec` already. All three would be
+rewritten around the same `Clauses`, which is the follow-up if the count is worth it.
