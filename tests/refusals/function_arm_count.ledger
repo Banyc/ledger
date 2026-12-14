@@ -1,0 +1,5 @@
+data Nat = zero | succ(Nat)
+
+def Half(n : Nat) : Int =
+  match n with
+  | zero => 0

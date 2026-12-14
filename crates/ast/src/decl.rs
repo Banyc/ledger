@@ -13,6 +13,7 @@ pub enum Decl {
     Predicate(Predicate),
     Opaque(Opaque),
     Data(Data),
+    Function(Function),
     Module(Name),
     Use(Path),
 }
@@ -28,6 +29,7 @@ impl Decl {
             Decl::Predicate(predicate) => Some(predicate.name.as_str()),
             Decl::Opaque(opaque) => Some(opaque.name.as_str()),
             Decl::Data(data) => Some(data.name.as_str()),
+            Decl::Function(function) => Some(function.name.as_str()),
             Decl::Module(_) | Decl::Use(_) => None,
         }
     }
@@ -121,6 +123,17 @@ impl Data {
         format!("{}_{}", self.name, constructor.name)
     }
 
+    /// The term the clause at `index` is, applied to the fields given: a constructor of no field takes
+    /// no argument, so it is the name alone. The one spelling of a constructor term's application.
+    pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
+        let name = self.term_name(&self.constructors[index]);
+        if fields.is_empty() {
+            Term::Var(name)
+        } else {
+            Term::Call(name, fields)
+        }
+    }
+
     /// One constructor as the surface writes it: each field is the sort it carries, so the line reads
     /// back to the same declaration.
     pub fn constructor_text(&self, constructor: &Constructor) -> String {
@@ -168,6 +181,92 @@ impl Data {
                     ));
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+/// A definition by structural recursion: `def Length(l : List) : Int = match l with | nil => 0 |
+/// cons(x, xs) => 1 + Length(xs)`. Its arms are its equations, and each holds by reduction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Function {
+    pub name: Name,
+    /// The parameters, each at the sort it takes: a definition takes values, never a function.
+    pub params: Vec<Param>,
+    pub result: SortName,
+    pub matched: Name,
+    pub arms: Vec<Arm>,
+}
+
+/// One arm of a `match`: the constructor it is written for, one binder per field of that clause in
+/// the declaration's order, and the term the arm yields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arm {
+    pub constructor: Name,
+    pub binders: Vec<Name>,
+    pub body: Term,
+}
+
+/// One equation a definition states, in the order the definition writes its arms: the clause of the
+/// matched sort it rewrites, the constructor applied to the arm's binders, and the arm's term. The
+/// one reading the kernel's rewrite and the emitted Lean `def` agree equation for equation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Equation {
+    pub constructor: usize,
+    pub left: Term,
+    pub right: Term,
+}
+
+impl Function {
+    /// The equations this definition states, read against the declaration of the sort its `match`
+    /// reads: one per arm, in the order written, and none for an arm no clause of the declaration
+    /// writes. The kernel's rewrite and the printed form are this list.
+    pub fn equations(&self, data: &Data) -> Vec<Equation> {
+        let mut equations = Vec::new();
+        for arm in &self.arms {
+            let Some(constructor) = data
+                .constructors
+                .iter()
+                .position(|clause| clause.name == arm.constructor)
+            else {
+                continue;
+            };
+            let fields = arm.binders.iter().cloned().map(Term::Var).collect();
+            equations.push(Equation {
+                constructor,
+                left: data.applied(constructor, fields),
+                right: arm.body.clone(),
+            });
+        }
+        equations
+    }
+
+    /// The parameter the `match` reads, and its position among the parameters: the argument a
+    /// recursive call is smaller than.
+    pub fn matched_position(&self) -> Option<usize> {
+        self.params
+            .iter()
+            .position(|param| param.name() == self.matched)
+    }
+}
+
+impl Display for Function {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "def {}({}) : {} =",
+            self.name,
+            params_text(&self.params),
+            self.result
+        )?;
+        writeln!(f, "  match {} with", self.matched)?;
+        for arm in &self.arms {
+            let head = if arm.binders.is_empty() {
+                arm.constructor.clone()
+            } else {
+                format!("{}({})", arm.constructor, arm.binders.join(", "))
+            };
+            writeln!(f, "  | {head} => {}", arm.body)?;
         }
         Ok(())
     }
@@ -993,6 +1092,7 @@ impl Display for Decl {
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Data(data) => write!(f, "{data}"),
+            Decl::Function(function) => write!(f, "{function}"),
             Decl::Lemma(lemma) => {
                 let axiom = matches!(lemma.body, LemmaBody::Axiom);
                 let head = if axiom {
@@ -1192,6 +1292,7 @@ pub fn render(declarations: &[Decl]) -> String {
                 | Decl::Predicate(_)
                 | Decl::Opaque(_)
                 | Decl::Data(_)
+                | Decl::Function(_)
         )
     });
     let names = declarations

@@ -36,6 +36,7 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
             | Decl::Predicate(_)
             | Decl::Opaque(_)
             | Decl::Data(_)
+            | Decl::Function(_)
             | Decl::Module(_)
             | Decl::Use(_) => None,
         })
@@ -64,6 +65,7 @@ pub fn print(
                     | Decl::Predicate(_)
                     | Decl::Opaque(_)
                     | Decl::Data(_)
+                    | Decl::Function(_)
             )
         })
         .collect();
@@ -270,6 +272,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Symbol => "symbol",
         Kind::Opaque => "opaque",
         Kind::Data => "data  ",
+        Kind::Function => "fun   ",
     }
 }
 

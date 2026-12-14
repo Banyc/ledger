@@ -1,0 +1,11 @@
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+def Size(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Size(l) + Size(r)
+
+lemma Size_leaf:
+  prove: Size(Tree_leaf) = 0
+  proof:
+    1. Size(Tree_leaf) = 0 by eq_refl

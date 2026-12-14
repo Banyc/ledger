@@ -366,6 +366,38 @@ fn each_refusal_names_its_reason() {
             "hold's field writes A(B) and A is a parameter, which names a sort and takes no argument \
              of its own",
         ),
+        (
+            "function_non_structural",
+            "F's call `F(List_cons(x, xs))` is not on a field of List: `List_cons` is a term this arm \
+             builds, and cons's recursive field is xs",
+        ),
+        (
+            "function_call_on_the_matched_value",
+            "F's call `F(l)` is not on a field of List: the call's argument is no field the arm binds, \
+             and cons's recursive field is xs",
+        ),
+        (
+            "function_call_on_a_payload",
+            "F's call `F(x)` is not on a field of List: `x` is cons's field of sort A, and cons's \
+             recursive field is xs",
+        ),
+        (
+            "function_calls_another",
+            "G's call `G(xs)` is in F's body, and a definition calls itself and no other definition: \
+             cons's recursive field is xs",
+        ),
+        (
+            "function_arm_count",
+            "Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)",
+        ),
+        (
+            "function_arm_sort",
+            "succ's arm is a Nat, and Half's result is Int",
+        ),
+        (
+            "function_unsorted_parameter",
+            "n has no sort, and a definition's parameter declares the sort it takes",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
@@ -399,6 +431,26 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");
         let line = format!("FAIL data   {declaration}: ");
+        assert!(text.contains(&line), "{name} must say `{line}`: {text}");
+    }
+}
+
+/// A definition's refusal names the definition it refuses, and the reason is the sentence after it:
+/// the call, the field and the sort are all in that one line.
+#[test]
+fn a_function_refusal_names_the_declaration_it_refuses() {
+    for (name, declaration) in [
+        ("function_non_structural", "F"),
+        ("function_call_on_the_matched_value", "F"),
+        ("function_call_on_a_payload", "F"),
+        ("function_calls_another", "F"),
+        ("function_arm_count", "Half"),
+        ("function_arm_sort", "Half"),
+        ("function_unsorted_parameter", "Half"),
+    ] {
+        let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
+        assert_eq!(code, 1, "{name}: {text}");
+        let line = format!("FAIL fun    {declaration}: ");
         assert!(text.contains(&line), "{name} must say `{line}`: {text}");
     }
 }

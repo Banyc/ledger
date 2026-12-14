@@ -102,17 +102,21 @@ fn the_library_tree_checks() {
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
         "std/data/mod.ledger: 0 checked",
-        "std/data/tree.ledger: 2 checked",
-        "std/data/list.ledger: 2 checked",
+        "std/data/tree.ledger: 5 checked",
+        "std/data/list.ledger: 5 checked",
         "std/data/nat.ledger: 2 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
     assert!(text.contains("ok   lemma Division"), "{text}");
-    // The datatypes: each file declares its sort and reads one law off its principle.
+    // The datatypes: each declares its sort and reads its laws off the declaration's principle.
     assert!(text.contains("ok   data   Tree"), "{text}");
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
+    assert!(text.contains("ok   fun    Size"), "{text}");
+    assert!(text.contains("ok   fun    Length"), "{text}");
+    assert!(text.contains("ok   lemma Length_nil"), "{text}");
+    assert!(text.contains("ok   lemma Length_cons"), "{text}");
     assert!(text.contains("ok   lemma Tree_leaf_or_node"), "{text}");
     assert!(text.contains("ok   lemma List_nil_or_cons"), "{text}");
     assert!(text.contains("ok   lemma Nat_zero_or_succ"), "{text}");

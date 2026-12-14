@@ -104,11 +104,24 @@ fn relation(input: &mut &str) -> ModalResult<Formula> {
 
 /// `|`, `&`, `+`, `-` share one left-associative level; `*` binds tighter.
 pub fn term(input: &mut &str) -> ModalResult<Term> {
+    sum(input, true)
+}
+
+/// A term below the union level: `|` is a `match` arm's separator as well as the set union, so an arm's
+/// body writes a union in parentheses and this production stops before it.
+pub fn term_without_union(input: &mut &str) -> ModalResult<Term> {
+    sum(input, false)
+}
+
+fn sum(input: &mut &str, union: bool) -> ModalResult<Term> {
     let mut lhs = product(input)?;
     loop {
         let before = *input;
         let step: ModalResult<Term> = alt((
             |i: &mut &str| {
+                if !union {
+                    return crate::lexeme::refuse();
+                }
                 symbol(i, "|")?;
                 Ok(Term::Union(lhs.clone().boxed(), product(i)?.boxed()))
             },

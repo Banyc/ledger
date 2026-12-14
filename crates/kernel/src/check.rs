@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ast::{
-    Argument, Atom, Bind, Body, Decl, Def, Formula, Justification, Lemma, LemmaBody, Name, Opaque,
-    Param, Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
+    Argument, Atom, Bind, Body, Decl, Def, Formula, Function, Justification, Lemma, LemmaBody,
+    Name, Opaque, Param, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Step, Symbol, Term,
+    Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -176,7 +177,12 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             Decl::Opaque(opaque) => {
                 refused[index] = declare_opaque(env, opaque).err();
             }
-            Decl::Lemma(_) | Decl::Def(_) | Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Lemma(_)
+            | Decl::Def(_)
+            | Decl::Data(_)
+            | Decl::Function(_)
+            | Decl::Module(_)
+            | Decl::Use(_) => {}
         }
     }
     for (index, declaration) in declarations.iter().enumerate() {
@@ -220,6 +226,92 @@ pub fn define(
     env.define(def, &outer.names().into_iter().collect::<Vec<_>>())
 }
 
+/// The gate a definition by structural recursion passes: its parameters distinct and unclaimed, its
+/// arms at the result sort, every recursive call on a field of the matched value, and its name owned.
+pub fn declare_function(
+    env: &mut Env,
+    function: &Function,
+    sorts: &mut Sorts,
+    recorded: &mut dyn crate::env::Recording,
+) -> Result<Function, String> {
+    let name = function.name.clone();
+    let mut declared = BTreeSet::new();
+    for param in &function.params {
+        let held = param.name();
+        if !declared.insert(held.to_owned()) {
+            return Err(format!(
+                "{held} is a parameter twice, and a name is one thing"
+            ));
+        }
+        if let Some(reason) = block::claimed(env, held) {
+            return Err(reason);
+        }
+    }
+    let mut held = function.clone();
+    env.defining(Some(&name));
+    let normalized: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
+        arm.body = env.normalize_term_shallow(&arm.body)?;
+        Ok(())
+    });
+    env.defining(None);
+    normalized?;
+    env.declare_function(&held)?;
+    if let Err(reason) = arms_at_the_result(env, &held, sorts, recorded) {
+        env.forget_function(&name);
+        return Err(reason);
+    }
+    Ok(held)
+}
+
+/// Every arm's term at the sort the definition returns, under the parameters and the arm's own field
+/// binders at the sorts the matched declaration gives them.
+fn arms_at_the_result(
+    env: &Env,
+    function: &Function,
+    sorts: &mut Sorts,
+    recorded: &mut dyn crate::env::Recording,
+) -> Result<(), String> {
+    let Some(position) = function.matched_position() else {
+        return Ok(());
+    };
+    let Param::Value {
+        sort: Some(SortName::Opaque(matched)),
+        ..
+    } = &function.params[position]
+    else {
+        return Ok(());
+    };
+    let Some(data) = env.datatype(matched) else {
+        return Ok(());
+    };
+    let result = sort_of_name(&function.result);
+    let mut parameters = Scope::default();
+    bind_params(&mut parameters, &function.params, sorts);
+    for arm in &function.arms {
+        let Some(clause) = data
+            .constructors
+            .iter()
+            .position(|clause| clause.name == arm.constructor)
+        else {
+            continue;
+        };
+        let mut scope = parameters.clone();
+        for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
+            scope.bind(binder.clone(), sort_of_name(&field.sort));
+        }
+        let found = sort_of(&arm.body, &scope, env, sorts, recorded)?;
+        let found = sorts.find(&found);
+        let wanted = sorts.find(&result);
+        sorts.unify(&found, &wanted).map_err(|_| {
+            format!(
+                "{}'s arm is a {found}, and {}'s result is {wanted}",
+                arm.constructor, function.name
+            )
+        })?;
+    }
+    Ok(())
+}
+
 /// What the enclosing step fixes about a nested proof: what it must assume, the fact it eliminates,
 /// and where it must end.
 struct Opening<'a> {
@@ -233,9 +325,11 @@ struct Opening<'a> {
 /// the order their citations decide, not the order their names sort in.
 pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<(), String> {
     let mut definitions: Vec<&Def> = Vec::new();
+    let mut functions: Vec<&Function> = Vec::new();
     for declaration in imported {
         match declaration {
             Decl::Def(def) => definitions.push(def),
+            Decl::Function(function) => functions.push(function),
             Decl::Lemma(lemma) => env.register_lemma(lemma)?,
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
@@ -243,6 +337,9 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Data(data) => env.declare_datatype(data)?,
             Decl::Module(_) | Decl::Use(_) => {}
         }
+    }
+    for function in functions {
+        declare_function(env, function, sorts, &mut Quiet)?;
     }
     while !definitions.is_empty() {
         let mut deferred = Vec::new();
@@ -334,10 +431,23 @@ impl Checker {
                 let scope = Scope::default();
                 self.definition(def, &scope, site)
             }
+            Decl::Function(function) => self.function(function, site),
             Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
             Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
+    }
+
+    /// A definition by structural recursion: its parameters, the equations its arms state, and the
+    /// sort every arm's term has.
+    fn function(&mut self, function: &Function, site: &Site) -> Result<(), Refusal> {
+        let mut recorded = Recorded::default();
+        declare_function(&mut self.env, function, &mut self.sorts, &mut recorded)
+            .map(|_| ())
+            .map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })
     }
 
     fn lemma(&mut self, position: usize, lemma: &Lemma) -> Result<(), Refusal> {

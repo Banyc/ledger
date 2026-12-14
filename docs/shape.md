@@ -546,7 +546,8 @@ the declaration is the ordinary forward use and checks (`Measured: the forward u
 
 `check --audit` prints one line per lemma and none for a def or a declaration: the primitives the
 lemma stands on, then `backend:`, then the `sorts:` the elaboration resolved and the `given` premises
-it declares. `std/data/tree.ledger`'s one law is the sample, and it stands on no oracle at all:
+it declares. `std/data/tree.ledger`'s `Tree_leaf_or_node` is the sample, and it stands on no oracle at
+all:
 
 ```text
 std/data/tree.ledger: audit lemma Tree_leaf_or_node: backend: check
@@ -657,11 +658,51 @@ type variables, so a law over `Tree(A)` emits over an arbitrary `α`. `std/data/
 `std/data/list.ledger` and `std/data/nat.ledger` each read one law off their principle: the case
 split, at `Tree(A)`, at `List(A)` and at `Nat`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1031 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 884 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1037 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 888 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 35, 28 and 23 lines, and each file reads
-one law off its declaration's principle.
+library declares three sorts, `Tree`, `List` and `Nat`, in 63, 54 and 23 lines, and each reads its
+laws off the declaration's principle.
+
+#### Definitions by structural recursion
+
+`def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
+former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
+the definitions a replay accepted — a signature, the parameter the `match` reads, and one arm per
+constructor of that sort's declaration — and `Function::equations` is the one list the kernel's
+rewrite and the emitted Lean both read.
+
+The one condition is structural recursion: every call in an arm is the definition's own, applied to a
+*binder the arm binds for a recursive field of the matched clause*. A call on a term the arm builds
+(`F(List_cons(x, xs))`), on the matched value itself (`F(l)`), on a field of another sort (`F(x)`), or
+on another definition is refused at the declaration, and the message names the call and the field:
+`F's call \`F(List_cons(x, xs))\` is not on a field of List: \`List_cons\` is a term this arm builds,
+and cons's recursive field is xs`. That is totality by construction — a constructor's field is smaller
+than the value it came from, so there is no measure to invent and no obligation to prove — and the
+justification is the initiality the principle already rests on: a structural recursion is the unique
+homomorphism out of the initial algebra. The form adds no trusted item, so the five of §2.5 stay five.
+
+`normalize_term` rewrites by those equations, so the equations hold *by reduction*:
+`Length(List_nil)` is `0` and `Length(List_cons(x, xs))` is `1 + Length(xs)`, and `eq_refl` closes
+each (`std/data/list.ledger`'s `Length_nil` and `Length_cons`). An application whose matched argument
+is no constructor application is no reduction, so a definition over an open value stays written.
+
+The emission is Lean's own `def` with its own `match`, so Lean's kernel checks the equations and the
+recursion:
+
+```lean
+def Length {α0 : Type} : Datatype.List α0 → ℤ
+  | Datatype.List.nil => (0 : ℤ)
+  | Datatype.List.cons x xs => ((1 : ℤ) + Length xs)
+```
+
+The name and the arms are the declaration's, arm for arm, so the two readings are one set of
+equations; `crates/certify/tests/functions.rs` reads the emitted arms back and diffs them against
+`Function::equations`. A sort in a definition's signature is written without its parameters —
+`l : List`, as every signature writes one — and the emission binds one Lean type variable per
+parameter of each declared sort the signature names, so `Length` is polymorphic exactly as
+`all xs in List(A)` is. `std/data/list.ledger`'s `Length` and `std/data/tree.ledger`'s `Size` are the
+two the law library starts from, the second recursing on both of the node's recursive fields.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -1039,13 +1080,16 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger` and
-`std/data/nat.ledger`, each two declarations: one `data` line and one law the library reads off the
-sort, with no `use` line, since neither law cites another file.
-`std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` and proves
-`Tree_leaf_or_node`, every tree is the leaf or a node of two trees and a payload, by `data_induction`;
-`std/data/list.ledger` declares `data List(A) = nil | cons(A, List(A))` and proves `List_nil_or_cons`
-by `data_induction`; `std/data/nat.ledger` declares `data Nat = zero | succ(Nat)`
-and proves `Nat_zero_or_succ`, every nat is the zero or a successor, by `data_induction`. A tree's
+`std/data/nat.ledger`: one `data` line each, and the laws the library reads off the sort, with no
+`use` line, since none of them cites another file.
+`std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, defines `Size` by
+structural recursion over both recursive fields, and proves `Tree_leaf_or_node`, every tree is the
+leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.ledger` declares
+`data List(A) = nil | cons(A, List(A))`, defines `Length`, and proves `List_nil_or_cons` by
+`data_induction`. Each of the two reads its definition's two equations with `eq_refl`: the arms are
+what the left sides reduce to, so no lemma says what a definition means. `std/data/nat.ledger`
+declares `data Nat = zero | succ(Nat)` and proves `Nat_zero_or_succ`, every nat is the zero or a
+successor, by `data_induction`. A tree's
 node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
 carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:
@@ -1152,6 +1196,8 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 ```text
 file          := decl*
 decl          := "def" name params? "=" (formula | term)
+               | "def" name params? ":" sort "=" "match" name "with" arm+
+                 -- a definition by structural recursion: one arm per constructor of the matched sort
                | "lemma" name params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
                | "example" params? ":" premise* "prove" ":" formula
@@ -1165,6 +1211,7 @@ decl          := "def" name params? "=" (formula | term)
                  ("from" ":" source)?
                | "mod" name ";"
                | "use" path ";"
+arm           := "|" name ("(" name ("," name)* ")")? "=>" term
 source        := token                -- `<system>:<identifier>`, one token with exactly one colon
 constructor   := name ("(" field ("," field)* ")")?   -- no parentheses is a constructor of no fields
 field         := name ("(" name ("," name)* ")")?   -- the declared sort at its parameters, or a sort
@@ -1227,6 +1274,11 @@ so a citation reaches it exactly as it reaches a lemma, and it declares no new r
 are a citation's arguments, as a proved lemma's are, which is what lets `Seq_induction` be stated
 over a predicate parameter. Its statement is `axiom Name: <formula>`, and a proof that cites it rests
 on it (§2.5).
+
+A `def` with a result sort is a definition by structural recursion, and the sort is what tells it
+from the macro: the arms are one per constructor of the sort the `match` reads, and each binds that
+clause's fields in the declaration's order. An arm's body is a term *below* the union level, since
+`|` is the arm separator as well as the set union, so a union written there takes parentheses.
 
 A `data` declaration is a name, its sort parameters, and its constructors with their fields
 (`data X(A) = c₀ | c₁(X(A), A)`). A field is the declared sort at the declaration's own parameters —
@@ -1338,6 +1390,11 @@ Each of these is a refusal with a message, not a silent pass:
 | --- | --- |
 | a `def` that mentions itself | `R mentions itself` |
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
+| a definition's parameter with no sort | `n has no sort, and a definition's parameter declares the sort it takes` |
+| a recursive call on a term the arm builds, on the matched value, or on a field of another sort | `F's call `F(List_cons(x, xs))` is not on a field of List: `List_cons` is a term this arm builds, and cons's recursive field is xs` |
+| a recursive call to another definition | `G's call `G(xs)` is in F's body, and a definition calls itself and no other definition: cons's recursive field is xs` |
+| a definition whose arms are not one per constructor | `Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)` |
+| a definition whose arm is not at the result sort | `succ's arm is a Nat, and Half's result is Int` |
 | a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |
 | a hole written twice in one argument | `the argument for P names `x` twice, and one hole is one variable` |
 | a hole the argument does not leave free | `the argument for P names `x` as a hole, and it is not free in the statement` |

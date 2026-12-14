@@ -1,11 +1,13 @@
 //! The kernel: the closed rule list, the sorted check, and the replay of a proof script. `Def` is a
-//! macro and is unfolded before anything is compared, so a definition never adds an assumption.
+//! macro and is unfolded before anything is compared, so a definition never adds an assumption; a
+//! definition by structural recursion is its equations, and a rewrite, so it adds none either.
 
 pub mod arith;
 pub mod block;
 pub mod check;
 pub mod datatype;
 pub mod env;
+pub mod function;
 pub mod linear;
 pub mod nlinarith;
 pub mod primitives;

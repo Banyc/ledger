@@ -26,3 +26,29 @@ lemma List_nil_or_cons:
         end
       end
     13. all u in List(A): u = List_nil || (some x in A: some l in List(A): u = List_cons(x, l)) by data_induction(2, 3, P = u = List_nil || (some x in A: some l in List(A): u = List_cons(x, l)))
+
+# The definition the sort's own recursion reads: one arm per clause, and the one recursive call on
+# the cons's tail. Its arms are its equations, so `Length(List_nil) = 0` and
+# `Length(List_cons(x, xs)) = 1 + Length(xs)` hold by reduction and no lemma says so.
+def Length(l : List) : Int =
+  match l with
+  | nil => 0
+  | cons(x, xs) => 1 + Length(xs)
+
+# The two equations at the definition's own left sides: `eq_refl` closes each, since the arm is what
+# the left side reduces to. An equality that needed a step would not be definitional.
+lemma Length_nil:
+  prove: Length(List_nil) = 0
+  proof:
+    1. Length(List_nil) = 0 by eq_refl
+
+lemma Length_cons:
+  prove: all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs)
+  proof:
+    1. all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
+      2. x in A by intro
+      3. all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
+        4. xs in List(A) by intro
+        5. Length(List_cons(x, xs)) = 1 + Length(xs) by eq_refl
+        end
+      end

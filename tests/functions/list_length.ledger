@@ -1,0 +1,22 @@
+data List(A) = nil | cons(A, List(A))
+
+def Length(l : List) : Int =
+  match l with
+  | nil => 0
+  | cons(x, xs) => 1 + Length(xs)
+
+lemma Length_nil:
+  prove: Length(List_nil) = 0
+  proof:
+    1. Length(List_nil) = 0 by eq_refl
+
+lemma Length_cons:
+  prove: all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs)
+  proof:
+    1. all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
+      2. x in A by intro
+      3. all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
+        4. xs in List(A) by intro
+        5. Length(List_cons(x, xs)) = 1 + Length(xs) by eq_refl
+        end
+      end

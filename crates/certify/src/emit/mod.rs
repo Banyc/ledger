@@ -778,6 +778,7 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
             Decl::Opaque(opaque) => provides.push(opaque.name.clone()),
             Decl::Data(data) => provides.push(data.name.clone()),
+            Decl::Function(function) => provides.push(function.name.clone()),
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(modules::Named {
                 start: match path.start {
@@ -910,6 +911,10 @@ fn module_text(
                 "Type",
                 references.backings.get(&opaque.name),
             )),
+            Decl::Function(function) => {
+                kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet)
+                    .and_then(|held| function_text(&env, &mut sorts, &held))
+            }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
             Decl::Data(_) => Ok(String::new()),
         };
@@ -1147,6 +1152,91 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     text.push_str(&cases_text(data, name));
     text.push_str(&principle_text(data, name));
     text
+}
+
+/// A definition by structural recursion as Lean's own `def`: the same name, the same arms in the same
+/// order, so Lean's kernel checks the equations and the recursion this kernel rewrites with. Every
+/// arm is written from the equations `Function::equations` reads, so the two readings are one.
+fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Result<String, String> {
+    let Some(position) = function.matched_position() else {
+        return Err(format!("{} matches on no parameter", function.name));
+    };
+    let ast::Param::Value {
+        sort: Some(SortName::Opaque(matched)),
+        ..
+    } = &function.params[position]
+    else {
+        return Err(format!("{} matches on no declared sort", function.name));
+    };
+    let Some(data) = env.datatype(matched) else {
+        return Err(format!("{matched} is no declared sort"));
+    };
+    let result = translate::sort_name(&function.result)?;
+    let mut collected = Collected::default();
+    let mut domain = Vec::new();
+    let codomain;
+    let mut parameters = Scope::default();
+    kernel::env::bind_params(&mut parameters, &function.params, sorts);
+    {
+        let empty = Recorded::default();
+        let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
+        for param in &function.params {
+            let ast::Param::Value {
+                sort: Some(sort), ..
+            } = param
+            else {
+                return Err(format!("{}'s parameter has no sort", function.name));
+            };
+            domain.push(ctx.sort(&translate::sort_name(sort)?)?);
+        }
+        codomain = ctx.sort(&result)?;
+    }
+    let mut arms = Vec::new();
+    for arm in &function.arms {
+        let Some(clause) = data
+            .constructors
+            .iter()
+            .position(|clause| clause.name == arm.constructor)
+        else {
+            continue;
+        };
+        let mut scope = parameters.clone();
+        for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
+            scope.bind(binder.clone(), translate::sort_name(&field.sort)?);
+        }
+        let mut recorded = Recorded::default();
+        kernel::env::sort_of(&arm.body, &scope, env, sorts, &mut recorded)?;
+        let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+        let body = ctx.term(&arm.body, &result)?;
+        let pattern = if arm.binders.is_empty() {
+            format!("{}.{}.{}", DATATYPES, data.emitted_name(), arm.constructor)
+        } else {
+            format!(
+                "{}.{}.{} {}",
+                DATATYPES,
+                data.emitted_name(),
+                arm.constructor,
+                arm.binders.join(" ")
+            )
+        };
+        arms.push(format!("  | {pattern} => {body}"));
+    }
+    let binders: Vec<String> = collected
+        .types()
+        .iter()
+        .map(|index| format!("α{index} : Type"))
+        .collect();
+    let mut text = format!("def {}", function.name);
+    if !binders.is_empty() {
+        text.push_str(&format!(" {{{}}}", binders.join("} {")));
+    }
+    text.push_str(&format!(" : {} → {codomain}\n", domain.join(" → ")));
+    for arm in arms {
+        text.push_str(&arm);
+        text.push('\n');
+    }
+    text.push('\n');
+    Ok(text)
 }
 
 /// The case split: every element is the first constructor, or the second applied to its fields, and so

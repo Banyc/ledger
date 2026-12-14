@@ -1,12 +1,12 @@
 use ast::{
-    Argument, Body, Constructor, Data, Decl, Def, Field, Formula, Given, Justification, Lemma,
-    LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Source,
-    Start, Step, Symbol, Value,
+    Argument, Arm, Body, Constructor, Data, Decl, Def, Field, Formula, Function, Given,
+    Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule,
+    SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
-use crate::formula::{comma_list, formula, term};
+use crate::formula::{comma_list, formula, term, term_without_union};
 use crate::lexeme::{
     component, consumed, decimal, ident, keyword, refuse, source, symbol, word, ws,
 };
@@ -49,7 +49,7 @@ pub struct ParseError {
 
 fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalResult<Decl> {
     if keyword(input, "def").is_ok() {
-        return Ok(Decl::Def(definition(input)?));
+        return definition(input);
     }
     if keyword(input, "mod").is_ok() {
         let name = component(input)?;
@@ -233,19 +233,75 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
     Ok(SortName::Opaque(ident(input)?))
 }
 
-fn definition(input: &mut &str) -> ModalResult<Def> {
+/// `def Subset(A, B) = all x in A: x in B` is a macro, and `def Length(l : List) : Int = match l with
+/// | nil => 0 | cons(x, xs) => 1 + Length(xs)` is a definition by structural recursion: the result
+/// sort after the parameters is what tells the two apart, and a macro writes none.
+fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
+    if symbol(input, ":").is_ok() {
+        let result = sort_name(input)?;
+        symbol(input, "=")?;
+        keyword(input, "match")?;
+        let matched = ident(input)?;
+        keyword(input, "with")?;
+        let arms = arms(input)?;
+        return Ok(Decl::Function(Function {
+            name,
+            params,
+            result,
+            matched,
+            arms,
+        }));
+    }
+    Ok(Decl::Def(macro_body(input, name, params)?))
+}
+
+/// The `= formula` or `= term` a macro is: the parser reads a body formula-first, and a body that is
+/// no statement is a term.
+fn macro_body(input: &mut &str, name: String, params: Vec<Param>) -> ModalResult<Def> {
     symbol(input, "=")?;
+    Ok(Def {
+        name,
+        params,
+        body: body(input)?,
+    })
+}
+
+fn body(input: &mut &str) -> ModalResult<Body> {
     let before = *input;
-    let body = match formula(input) {
+    Ok(match formula(input) {
         Ok(formula) => Body::Formula(formula),
         Err(_) => {
             *input = before;
             Body::Term(term(input)?)
         }
-    };
-    Ok(Def { name, params, body })
+    })
+}
+
+/// One arm per line, each `| constructor(binders…) => term`. A constructor of no field writes no
+/// parentheses, as a declaration's does, and the binders are one per field in the same order.
+fn arms(input: &mut &str) -> ModalResult<Vec<Arm>> {
+    let mut all = Vec::new();
+    while symbol(input, "|").is_ok() {
+        let constructor = word(input)?;
+        let mut binders = Vec::new();
+        if symbol(input, "(").is_ok() {
+            binders = comma_list(ident)(input)?;
+            symbol(input, ")")?;
+        }
+        symbol(input, "=>")?;
+        let body = term_without_union(input)?;
+        all.push(Arm {
+            constructor,
+            binders,
+            body,
+        });
+    }
+    if all.is_empty() {
+        return crate::lexeme::refuse();
+    }
+    Ok(all)
 }
 
 fn lemma_body(input: &mut &str, origin: &str, name: String) -> ModalResult<Decl> {
@@ -382,7 +438,9 @@ fn proof(input: &mut &str) -> ModalResult<Proof> {
 
 fn local(input: &mut &str) -> ModalResult<Def> {
     keyword(input, "let")?;
-    definition(input)
+    let name = ident(input)?;
+    let params = parameters(input)?;
+    macro_body(input, name, params)
 }
 
 fn steps(input: &mut &str) -> ModalResult<Vec<Step>> {
@@ -570,6 +628,29 @@ mod tests {
     use ast::{Decl, Justification, LemmaBody, Ref, Value};
 
     use super::parse_file;
+
+    /// A definition by structural recursion round-trips: the typed parameters, the result sort, the
+    /// matched parameter, and one arm per constructor with the fields it binds and the term it yields.
+    #[test]
+    fn a_definition_by_structural_recursion_prints_what_it_parsed() {
+        let source = "def Length(l : List) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n";
+        let declarations = parse_file(source).expect("a file");
+        let Decl::Function(function) = &declarations[0] else {
+            panic!("a definition by structural recursion");
+        };
+        assert_eq!(function.name, "Length");
+        assert_eq!(function.matched, "l");
+        assert_eq!(function.result.to_string(), "Int");
+        assert_eq!(function.arms.len(), 2);
+        assert_eq!(function.arms[1].constructor, "cons");
+        assert_eq!(function.arms[1].binders, ["x", "xs"]);
+        let printed = ast::render(&declarations);
+        assert_eq!(printed, format!("{source}\n"));
+        assert_eq!(
+            parse_file(&printed).expect("the printed form"),
+            declarations
+        );
+    }
 
     /// A rule's parenthesis list holds the steps it reads and the schema argument it supplies, in
     /// one shape: `seq_induction(1, 2, P = ...)` names the predicate the structural law uses.

@@ -245,9 +245,27 @@ impl<'a> Ctx<'a> {
                 let set = self.sort(&Sort::Set(Box::new(Sort::Opaque(name.clone()))))?;
                 format!("(Set.univ : {set})")
             }
+            Term::Var(name) if self.env.function(name).is_some() => {
+                return Err(format!(
+                    "`{name}` is a definition, so it is applied to its arguments and never a term on \
+                     its own"
+                ));
+            }
             Term::Var(name) => name.clone(),
             Term::Call(name, fields) if self.env.constructor(name).is_some() => {
                 self.constructor(name, fields)?
+            }
+            Term::Call(name, fields) if self.env.function(name).is_some() => {
+                let signature = self
+                    .env
+                    .function(name)
+                    .cloned()
+                    .expect("the definition is declared");
+                let mut text = self.spell(name);
+                for (argument, wanted) in fields.iter().zip(&signature.arguments) {
+                    text.push_str(&self.argument(argument, wanted)?);
+                }
+                text
             }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
@@ -835,7 +853,7 @@ fn is_sequence_constant(set: &Term) -> bool {
     matches!(ast::sort::constant_sort(set), Some(SortName::Seq(_)))
 }
 
-fn sort_name(name: &SortName) -> Result<Sort, String> {
+pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
     Ok(match name {
         SortName::Int => Sort::Int,
         SortName::Rat => Sort::Rat,

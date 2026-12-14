@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Data, Def, FBind, Formula, Lemma, Name, Opaque, Param, Predicate, SortName,
-    Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque, Param, Predicate,
+    SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
+use crate::function::Functions;
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
@@ -76,8 +77,10 @@ pub struct Env {
     /// The declared carriers: a name that is both a sort and the set constant of its elements.
     carriers: BTreeSet<Name>,
     datatypes: Datatypes,
+    functions: Functions,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
+    defining: Option<Name>,
 }
 
 impl Env {
@@ -127,6 +130,7 @@ impl Env {
             || self.predicates.contains_key(name)
             || self.carriers.contains(name)
             || self.datatypes.declares(name)
+            || self.functions.contains(name)
     }
 
     /// Record a symbol's signature. A symbol is a name no declaration may reuse, and its signature
@@ -200,6 +204,46 @@ impl Env {
         self.datatypes.parameter(name)
     }
 
+    /// Record a definition by structural recursion: its signature, and the equations its arms state.
+    /// The name is the one every other declaration is refused, since a name is one declaration.
+    pub fn declare_function(&mut self, function: &Function) -> Result<(), String> {
+        let name = &function.name;
+        if self.taken(name) {
+            return Err(format!(
+                "{name} is already a name, so it cannot be defined again"
+            ));
+        }
+        let Self {
+            functions,
+            datatypes,
+            ..
+        } = self;
+        functions.declare(function, datatypes)
+    }
+
+    /// Drop a definition an arm's sort then refused, so no later declaration reads a name nothing
+    /// accepted.
+    pub fn forget_function(&mut self, name: &str) {
+        self.functions.forget(name);
+    }
+
+    /// The name a definition's arms are being unfolded under, or `None` when no definition is: a call
+    /// to it is left for its equations and is no name this pass has to resolve.
+    pub fn defining(&mut self, name: Option<&str>) {
+        self.defining = name.map(str::to_owned);
+    }
+
+    /// Whether an application of this name is one of the definition whose arms are being unfolded.
+    fn is_defining(&self, name: &str) -> bool {
+        self.defining.as_deref() == Some(name)
+    }
+
+    /// The signature a definition by structural recursion was declared with, and `None` for a name
+    /// that is not one.
+    pub fn function(&self, name: &str) -> Option<&crate::function::Signature> {
+        self.functions.signature(name)
+    }
+
     /// The set constant a declaration's own name applied to its parameters is: `Tree(A)` names the
     /// set `Tree`, since a parameter is the set its elements belong to and not a type of its own. A
     /// declaration takes its own parameters, in the order it writes them.
@@ -267,6 +311,7 @@ impl Env {
     /// kind its body has. A name is one declaration, so no name is a term and a statement at once.
     pub fn applies_to_a_term(&self, name: &str) -> bool {
         self.is_symbol(name)
+            || self.functions.contains(name)
             || matches!(self.def(name), Some(def) if matches!(def.body, Body::Term(_)))
     }
 
@@ -362,7 +407,10 @@ impl Env {
     /// Whether the tree already declares `name`: a definition, a declared sort, or one of a declared
     /// sort's constructors. A schema argument reads such a name as a term it names, never as a hole.
     pub fn declares(&self, name: &str) -> bool {
-        self.defines(name) || self.datatypes.declares(name) || self.datatypes.parameter(name)
+        self.defines(name)
+            || self.functions.contains(name)
+            || self.datatypes.declares(name)
+            || self.datatypes.parameter(name)
     }
 
     fn def(&self, name: &str) -> Option<&Def> {
@@ -501,11 +549,15 @@ impl Env {
 
     fn normalize_term_with(&self, term: &Term, reduce: bool) -> Result<Term, String> {
         let unfolded = self.unfold_term(term)?;
-        Ok(if reduce {
-            crate::reduce::term(&unfolded)
+        let rewritten = self.functions.rewrite(&unfolded)?;
+        let reduced = if reduce {
+            crate::reduce::term(&rewritten)
         } else {
-            unfolded
-        })
+            rewritten
+        };
+        // A reduction the sequence operators make may expose a constructor at a definition's matched
+        // parameter, so the equations are read once more on what the pass left.
+        self.functions.rewrite(&reduced)
     }
 
     /// Unfold every definition in a term, leaving the sequence operations to `reduce`.
@@ -525,6 +577,14 @@ impl Env {
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
                     return Ok(Term::Opaque(self.applied_set(data, args)?));
+                }
+                if self.functions.contains(name) || self.is_defining(name) {
+                    return Ok(Term::Call(
+                        name.clone(),
+                        args.iter()
+                            .map(|arg| self.unfold_term(arg))
+                            .collect::<Result<_, _>>()?,
+                    ));
                 }
                 let Some(def) = self.def(name) else {
                     if self.constructor(name).is_some() {
@@ -789,6 +849,41 @@ fn sort_of_shadowed(
     Ok(sort)
 }
 
+/// An application of a symbol or a definition, read against the signature it was declared with: every
+/// argument at the sort the signature gives it, and the result the whole application has.
+#[allow(clippy::too_many_arguments)]
+fn applied(
+    what: &str,
+    name: &str,
+    arguments: &[Sort],
+    result: &Sort,
+    args: &[Term],
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    recorded: &mut dyn Recording,
+    shadow: &BTreeSet<Name>,
+) -> Result<Sort, String> {
+    if arguments.len() != args.len() {
+        return Err(format!(
+            "{what} {name} takes {} arguments, not {}",
+            arguments.len(),
+            args.len()
+        ));
+    }
+    for (index, (argument, wanted)) in args.iter().zip(arguments).enumerate() {
+        let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
+        let found = sorts.find(&found);
+        sorts.unify(&found, wanted).map_err(|_| {
+            format!(
+                "{what} {name} argument {position} has sort {found}, and its signature says {wanted}",
+                position = index + 1,
+            )
+        })?;
+    }
+    Ok(result.clone())
+}
+
 fn sort_of_unrecorded(
     term: &Term,
     scope: &Scope,
@@ -803,6 +898,15 @@ fn sort_of_unrecorded(
         Term::Imag(_) => Sort::Complex,
         Term::Var(name) => match scope.sort(name) {
             Some(sort) => sort.clone(),
+            None if env.function(name).is_some() => {
+                let takes = env
+                    .function(name)
+                    .map_or(0, |signature| signature.arguments.len());
+                return Err(format!(
+                    "{name} is a definition of {takes} argument(s), so it is applied and never a term \
+                     on its own"
+                ));
+            }
             None if env.constructor(name).is_some() => Sort::Opaque(
                 env.constructor(name)
                     .expect("the constructor is declared")
@@ -814,6 +918,20 @@ fn sort_of_unrecorded(
             None => return Err(format!("{name} is not in scope")),
         },
         Term::Call(name, args) => {
+            if let Some(signature) = env.function(name) {
+                return applied(
+                    "definition",
+                    name,
+                    &signature.arguments,
+                    &signature.result,
+                    args,
+                    scope,
+                    env,
+                    sorts,
+                    recorded,
+                    shadow,
+                );
+            }
             if env.datatype(name).is_some() {
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
             }
@@ -846,25 +964,18 @@ fn sort_of_unrecorded(
             let Some(signature) = env.symbol(name) else {
                 return Err(format!("{name} is not a symbol"));
             };
-            if signature.arguments.len() != args.len() {
-                return Err(format!(
-                    "symbol {name} takes {} arguments, not {}",
-                    signature.arguments.len(),
-                    args.len()
-                ));
-            }
-            for (index, (argument, wanted)) in args.iter().zip(&signature.arguments).enumerate() {
-                let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
-                let found = sorts.find(&found);
-                sorts.unify(&found, wanted).map_err(|_| {
-                    format!(
-                        "symbol {name} argument {position} has sort {found}, and its signature says \
-                         {wanted}",
-                        position = index + 1,
-                    )
-                })?;
-            }
-            signature.result.clone()
+            applied(
+                "symbol",
+                name,
+                &signature.arguments,
+                &signature.result,
+                args,
+                scope,
+                env,
+                sorts,
+                recorded,
+                shadow,
+            )?
         }
         Term::Ints
         | Term::Rats
@@ -1537,6 +1648,11 @@ fn well_sorted_atom(
             if env.is_symbol(name) {
                 return Err(format!(
                     "{name} is a symbol, and its application is a term, not a statement"
+                ));
+            }
+            if env.function(name).is_some() {
+                return Err(format!(
+                    "{name} is a definition, and its application is a term, not a statement"
                 ));
             }
             if env.defines(name) {

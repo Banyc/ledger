@@ -1,0 +1,6 @@
+data List(A) = nil | cons(A, List(A))
+
+def F(l : List) : Int =
+  match l with
+  | nil => 0
+  | cons(x, xs) => F(x)

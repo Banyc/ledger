@@ -93,6 +93,7 @@ fn source(declaration: &Decl) -> Option<&Source> {
         | Decl::Predicate(_)
         | Decl::Opaque(_)
         | Decl::Data(_)
+        | Decl::Function(_)
         | Decl::Module(_)
         | Decl::Use(_) => None,
     }

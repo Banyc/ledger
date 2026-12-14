@@ -18,6 +18,8 @@ pub enum Kind {
     Opaque,
     /// A `data` declaration: the sort it declares, its constructors, and no invented declaration.
     Data,
+    /// A definition by structural recursion: the term former its name is, and its equations.
+    Function,
 }
 
 /// A file's declarations as the replay sees them.
@@ -149,6 +151,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Opaque(_) => Kind::Opaque,
             Decl::Data(_) => Kind::Data,
+            Decl::Function(_) => Kind::Function,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -369,7 +372,7 @@ fn schedule(
     for index in pending {
         refused[index] = Some(if uses[index].contains(&index) {
             match kinds[index] {
-                Kind::Def => format!("{} mentions itself", names[index]),
+                Kind::Def | Kind::Function => format!("{} mentions itself", names[index]),
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
@@ -412,6 +415,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Predicate(predicate) => predicate.name.clone(),
         Decl::Opaque(opaque) => opaque.name.clone(),
         Decl::Data(data) => data.name.clone(),
+        Decl::Function(function) => function.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -442,6 +446,23 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
         // The declaration names its constructors and itself; a field is the declared sort or a
         // parameter, which the declaration refuses otherwise, so it names no other declaration.
         Decl::Data(_) => {}
+        Decl::Function(function) => {
+            let mut held = BTreeSet::new();
+            for param in &function.params {
+                if let ast::Param::Value {
+                    sort: Some(sort), ..
+                } = param
+                {
+                    sort_names(sort, &mut held);
+                }
+            }
+            sort_names(&function.result, &mut held);
+            for arm in &function.arms {
+                collect_term(&arm.body, &mut held);
+            }
+            held.remove(&function.name);
+            named.extend(held);
+        }
     }
 }
 fn jumps(proof: &ast::Proof, named: &mut BTreeSet<Name>) -> BTreeSet<Name> {

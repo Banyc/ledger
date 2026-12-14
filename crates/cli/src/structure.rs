@@ -145,7 +145,8 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
             | Decl::Symbol(_)
             | Decl::Predicate(_)
             | Decl::Opaque(_)
-            | Decl::Data(_) => {}
+            | Decl::Data(_)
+            | Decl::Function(_) => {}
         }
     }
     modules::Source {

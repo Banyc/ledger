@@ -33,3 +33,31 @@ lemma Tree_leaf_or_node:
         end
       end
     18. all u in Tree(A): u = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): u = Tree_node(l, x, r)) by data_induction(2, 3, P = u = Tree_leaf || (some l in Tree(A): some x in A: some r in Tree(A): u = Tree_node(l, x, r)))
+
+# The definition the sort's recursion reads at two fields: the node's size is the two subtrees' and
+# one, and the payload contributes nothing. Its arms are its equations, and each holds by reduction.
+def Size(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Size(l) + Size(r)
+
+# The two equations at the definition's own left sides: `eq_refl` closes each, and the node's arm is
+# the two recursive calls the declaration's two recursive fields give it.
+lemma Size_leaf:
+  prove: Size(Tree_leaf) = 0
+  proof:
+    1. Size(Tree_leaf) = 0 by eq_refl
+
+lemma Size_node:
+  prove: all l in Tree(A): all x in A: all r in Tree(A): Size(Tree_node(l, x, r)) = 1 + Size(l) + Size(r)
+  proof:
+    1. all l in Tree(A): all x in A: all r in Tree(A): Size(Tree_node(l, x, r)) = 1 + Size(l) + Size(r) by all_intro
+      2. l in Tree(A) by intro
+      3. all x in A: all r in Tree(A): Size(Tree_node(l, x, r)) = 1 + Size(l) + Size(r) by all_intro
+        4. x in A by intro
+        5. all r in Tree(A): Size(Tree_node(l, x, r)) = 1 + Size(l) + Size(r) by all_intro
+          6. r in Tree(A) by intro
+          7. Size(Tree_node(l, x, r)) = 1 + Size(l) + Size(r) by eq_refl
+          end
+        end
+      end

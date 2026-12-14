@@ -80,12 +80,7 @@ impl Datatypes {
 /// A constructor's term: the constructor name, and the fields' terms in the order the declaration
 /// writes them. A constructor of no fields takes no argument, so it is the name alone.
 pub fn constructor_term(data: &Data, index: usize, fields: Vec<Term>) -> Term {
-    let name = data.term_name(&data.constructors[index]);
-    if fields.is_empty() {
-        Term::Var(name)
-    } else {
-        Term::Call(name, fields)
-    }
+    data.applied(index, fields)
 }
 
 /// The set a field's binder ranges over, as the surface writes it: a sort a name holds is the set that
