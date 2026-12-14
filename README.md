@@ -21,7 +21,7 @@ A small trusted base, and a large library built on top of it.
   every declaration there is a ledger definition or a ledger proof. The Lean pin is definitions only —
   `Any`, `length`, `nth`, `Range`, `length_eq`, `gfold`, `powSeq` — and a guarded rule proves its own
   step in the emitted file.
-- **1037 declarations, 888 proved, 0 attributed** in `std/`: order and induction on the integers,
+- **1079 declarations, 921 proved, 0 attributed** in `std/`: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,
   permutations, RSA.
 - **A second, independent checker.** `ledger certify` writes the same proof out as Lean and has Lean
@@ -49,8 +49,9 @@ $ cargo build -p cli
 $ target/debug/ledger check std/main.ledger
 std/algebra/group.ledger: ok   def   Group_on
 ...
-std/data/list.ledger: 2 checked, 0 refused
-std/data/nat.ledger: 2 checked, 0 refused
+std/data/tree.ledger: 19 checked, 0 refused
+std/data/list.ledger: 18 checked, 0 refused
+std/data/nat.ledger: 17 checked, 0 refused
 
 $ target/debug/ledger rules           # the closed rule list
 $ target/debug/ledger primitives      # what is trusted, and the sorts each reads

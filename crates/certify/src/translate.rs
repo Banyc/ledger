@@ -161,6 +161,15 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// The `Datatype` block a declared sort's names stand at: the file's own, or the declaring
+    /// module's for a sort the file imports.
+    fn datatypes(&self, name: &str) -> String {
+        match self.named {
+            Some(named) => crate::emit::datatype_block(named, name),
+            None => crate::emit::DATATYPES.to_owned(),
+        }
+    }
+
     /// Whether `name` is an index an enclosing `of_fn` binds, and no binder inside it shadows it.
     /// The Lean name an index an enclosing `of_fn` binds is read by, when no binder inside it
     /// shadows that name.
@@ -519,13 +528,14 @@ impl<'a> Ctx<'a> {
     /// A constructor application as the `inductive`'s term: the emitted sort name, the clause, and
     /// each field at the sort its declaration writes, annotated by the sort when it takes parameters.
     fn constructor(&mut self, name: &Name, fields: &[Term]) -> Result<String, String> {
-        let (head, clause, declared, sort) = {
+        let (data_name, head, clause, declared, sort) = {
             let (data, index) = self
                 .env
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
             (
+                data.name.clone(),
                 data.emitted_name().to_owned(),
                 constructor.name.clone(),
                 constructor.fields.clone(),
@@ -533,7 +543,7 @@ impl<'a> Ctx<'a> {
                 (!data.params.is_empty()).then(|| Sort::Opaque(data.name.clone())),
             )
         };
-        let mut text = format!("{}.{head}.{clause}", crate::emit::DATATYPES);
+        let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
         for (field, argument) in declared.iter().zip(fields) {
             let at = sort_name(&field.sort)?;
             text.push_str(&self.argument(argument, &at)?);
@@ -634,7 +644,7 @@ impl<'a> Ctx<'a> {
         };
         let mut text = head;
         if !text.is_empty() {
-            text.insert_str(0, &format!("{}.", crate::emit::DATATYPES));
+            text = format!("{}.{text}", self.datatypes(name));
         }
         for parameter in parameters {
             let index = self.collected.opaque_type(self.sorts, &parameter);

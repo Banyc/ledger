@@ -270,6 +270,7 @@ fn lemma_text_of(
     // Every binder's sort text is composed before any type parameter is written.
     let recorded = Recorded::default();
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+    ctx.qualify(file.named);
     let mut binders = Vec::new();
     for param in &lemma.params {
         match param {
@@ -1574,7 +1575,7 @@ impl Walk<'_> {
             depth,
             &[format!(
                 "simpa only [and_assoc] using {}.{sort}_{before}_injective {}",
-                crate::emit::DATATYPES,
+                super::datatype_block(self.named, &sort),
                 arguments.join(" ")
             )],
         ))
@@ -1630,7 +1631,7 @@ impl Walk<'_> {
             depth,
             &[format!(
                 "exact {}.{sort}_{first}_{second}_apart {}",
-                crate::emit::DATATYPES,
+                super::datatype_block(self.named, &sort),
                 arguments.join(" ")
             )],
         ))
@@ -1712,7 +1713,7 @@ impl Walk<'_> {
             &[format!(
                 "exact fun {} _ => {}.{name}_principle (P := {predicate}) {} {}",
                 bind.var,
-                crate::emit::DATATYPES,
+                super::datatype_block(self.named, name),
                 givens.join(" "),
                 bind.var,
             )],

@@ -654,14 +654,16 @@ law of the `inductive`, and a step citing one emits against it: `data_inj` appli
 symmetry when the premise writes the other order), and `data_induction` supplies `P` and applies
 `X_principle`. A constructor term renders as the `inductive`'s own (`Datatype.Tree.node`), the
 sort's name as its type at one Lean type variable per parameter, and a declaration's parameters as
-type variables, so a law over `Tree(A)` emits over an arbitrary `α`. `std/data/tree.ledger`,
-`std/data/list.ledger` and `std/data/nat.ledger` each read one law off their principle: the case
-split, at `Tree(A)`, at `List(A)` and at `Nat`.
+type variables, so a law over `Tree(A)` emits over an arbitrary `α`. A sort another module declares
+stands at that module's `Datatype` namespace (`data.list.Datatype.List`), since one file per module
+is what the emitted tree imports. `std/data/tree.ledger`, `std/data/list.ledger` and
+`std/data/nat.ledger` each read their case split off their own principle — at `Tree(A)`, at `List(A)`
+and at `Nat` — and the first two read their inductions off it as well.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1050 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 898 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1079 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 921 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 63, 302 and 23 lines, and each reads its
+library declares three sorts, `Tree`, `List` and `Nat`, in 229, 302 and 350 lines, and each reads its
 laws off the declaration's principle.
 
 #### Definitions by structural recursion
@@ -719,8 +721,10 @@ The arms are the declaration's, arm for arm, so the two readings are one set of 
 `l : List`, as every signature writes one — and the emission binds one Lean type variable per
 parameter of each declared sort the signature names, so `Length` is polymorphic exactly as
 `all xs in List(A)` is. `std/data/list.ledger` carries `Length`, `Append` and `Reverse` — the third
-recursing on the tail with `Append` in the step — and `std/data/tree.ledger`'s `Size` recurses on both
-of the node's recursive fields.
+recursing on the tail with `Append` in the step — and `std/data/tree.ledger` carries `Size`, `Depth`,
+`Mirror` and `Flatten`: the first recurses on both of the node's recursive fields, `Mirror` returns
+the declaration's own sort, and `Flatten` consumes a second declared sort and returns a third value
+of it.
 
 `def P(R/2, x : S, …) = match x with | c₀ => … | c₁(f…) => …` writes no result sort, and then it is a
 *defined predicate*: its arms are statements, its equations rewrite a statement rather than a term,

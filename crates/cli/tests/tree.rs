@@ -102,7 +102,7 @@ fn the_library_tree_checks() {
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
         "std/data/mod.ledger: 0 checked",
-        "std/data/tree.ledger: 5 checked",
+        "std/data/tree.ledger: 19 checked",
         "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 17 checked",
     ] {
@@ -114,6 +114,12 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
     assert!(text.contains("ok   fun    Size"), "{text}");
+    assert!(text.contains("ok   fun    Depth"), "{text}");
+    assert!(text.contains("ok   fun    Mirror"), "{text}");
+    assert!(text.contains("ok   fun    Flatten"), "{text}");
+    assert!(text.contains("ok   lemma Mirror_involutive"), "{text}");
+    assert!(text.contains("ok   lemma Length_flatten"), "{text}");
+    assert!(text.contains("ok   lemma Size_flatten"), "{text}");
     assert!(text.contains("ok   fun    Length"), "{text}");
     assert!(text.contains("ok   lemma Length_nil"), "{text}");
     assert!(text.contains("ok   lemma Length_cons"), "{text}");

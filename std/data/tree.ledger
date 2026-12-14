@@ -1,6 +1,11 @@
 # `Tree(A)` declared: a tree is a leaf or a node of two trees and a payload, and the node's fields are
 # the declaration's own. `docs/shape.md` §2.4 states the four rules a declared sort is decided by, and
 # `docs/plan/datatype-native.md` §2 what replaced the code-set encoding.
+use crate::data::list::Append;
+use crate::data::list::Length;
+use crate::data::list::List;
+use crate::data::list::Zero_add;
+use crate::int::valuation::Max;
 
 data Tree(A) = leaf | node(Tree(A), A, Tree(A))
 
@@ -61,3 +66,164 @@ lemma Size_node:
           end
         end
       end
+
+# The depth the sort's recursion reads: the node's is one more than the deeper of its two subtrees.
+# `Max` is `std/int/valuation.ledger`'s integer greatest, a name for the `cond` it abbreviates, so
+# the definition stays a term former and the arm is that conditional.
+def Depth(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Max(Depth(l), Depth(r))
+
+# The mirror, which is a definition whose result is the declaration's own sort: the node's arm
+# builds a node, and the two recursive calls read the two recursive fields in the other order.
+def Mirror(t : Tree) : Tree =
+  match t with
+  | leaf => Tree_leaf
+  | node(l, x, r) => Tree_node(Mirror(r), x, Mirror(l))
+
+# The in-order flattening into `List(A)`, which is a definition that consumes a second declared
+# sort: `l` is carried into the leaf's arm, and the node's arm is the left subtree's flattening of
+# the payload consed onto the right subtree's. `Append` is `std/data/list.ledger`'s, and its left
+# argument here is a `cons`, so that arm's term reduces to `List_cons(x, Flatten(b, l))` and the
+# one recursive field the two calls step over is the left subtree's.
+def Flatten(t : Tree, l : List) : List =
+  match t with
+  | leaf => l
+  | node(a, x, b) => Flatten(a, Append(List_cons(x, List_nil), Flatten(b, l)))
+
+# The equations at the three definitions' own left sides: each arm is what its left side reduces
+# to, so `eq_refl` closes each and no induction is spent on a rewrite. `Flatten_node`'s right side
+# is the arm as written; `Append`'s cons equation is what reduction makes of it.
+lemma Depth_leaf:
+  prove: Depth(Tree_leaf) = 0
+  proof:
+    1. Depth(Tree_leaf) = 0 by eq_refl
+
+lemma Depth_node(l, x, r):
+  prove: Depth(Tree_node(l, x, r)) = 1 + Max(Depth(l), Depth(r))
+  proof:
+    1. Depth(Tree_node(l, x, r)) = 1 + Max(Depth(l), Depth(r)) by eq_refl
+
+lemma Mirror_leaf:
+  prove: Mirror(Tree_leaf) = Tree_leaf
+  proof:
+    1. Mirror(Tree_leaf) = Tree_leaf by eq_refl
+
+lemma Mirror_node(l, x, r):
+  prove: Mirror(Tree_node(l, x, r)) = Tree_node(Mirror(r), x, Mirror(l))
+  proof:
+    1. Mirror(Tree_node(l, x, r)) = Tree_node(Mirror(r), x, Mirror(l)) by eq_refl
+
+lemma Flatten_leaf(l):
+  prove: Flatten(Tree_leaf, l) = l
+  proof:
+    1. Flatten(Tree_leaf, l) = l by eq_refl
+
+lemma Flatten_node(a, x, b, l):
+  prove: Flatten(Tree_node(a, x, b), l) = Flatten(a, Append(List_cons(x, List_nil), Flatten(b, l)))
+  proof:
+    1. Flatten(Tree_node(a, x, b), l) = Flatten(a, Append(List_cons(x, List_nil), Flatten(b, l))) by eq_refl
+
+# `ring` decides an integer equality over `Int` names and refuses one that carries a definition's
+# application, so the two regroupings the laws below need are stated over names and each law
+# instantiates the one it reads. `Add_three` moves a node's one to the head of the sum the arms
+# leave, and `Add_zero` drops the empty list's length.
+lemma Add_three(a : Int, b : Int, c : Int):
+  prove: a + (1 + (b + c)) = 1 + a + b + c
+  proof:
+    1. a + (1 + (b + c)) = 1 + a + b + c by ring
+
+lemma Add_zero(a : Int):
+  prove: a + 0 = a
+  proof:
+    1. a + 0 = a by ring
+
+# The principle at `Tree(A)` with both premises of the node's given: the base is the leaf's arm
+# twice, and the step is the node's arm -- which swaps the subtrees -- the hypothesis at each of the
+# two recursive fields, and `Tree_node`'s own congruence. Each step rewrites one field, so the
+# subject it reads is the equation the other field leaves: the second field's is `eq_refl` at the
+# node, and the first field's is that equation one `Mirror(Mirror(…))` short of the goal.
+lemma Mirror_involutive(t):
+  prove: Mirror(Mirror(t)) = t
+  proof:
+    1. Mirror(Mirror(Tree_leaf)) = Tree_leaf by eq_refl
+    2. all f0 in Tree(A): all f1 in A: all f2 in Tree(A): (Mirror(Mirror(f0)) = f0) => ((Mirror(Mirror(f2)) = f2) => (Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2))) by all_intro
+      3. f0 in Tree(A) by intro
+      4. all f1 in A: all f2 in Tree(A): (Mirror(Mirror(f0)) = f0) => ((Mirror(Mirror(f2)) = f2) => (Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2))) by all_intro
+        5. f1 in A by intro
+        6. all f2 in Tree(A): (Mirror(Mirror(f0)) = f0) => ((Mirror(Mirror(f2)) = f2) => (Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2))) by all_intro
+          7. f2 in Tree(A) by intro
+          8. (Mirror(Mirror(f0)) = f0) => ((Mirror(Mirror(f2)) = f2) => (Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2))) by imply_intro
+            9. Mirror(Mirror(f0)) = f0 by suppose
+            10. (Mirror(Mirror(f2)) = f2) => (Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2)) by imply_intro
+              11. Mirror(Mirror(f2)) = f2 by suppose
+              12. Tree_node(f0, f1, f2) = Tree_node(f0, f1, f2) by eq_refl
+              13. Tree_node(f0, f1, Mirror(Mirror(f2))) = Tree_node(f0, f1, f2) by eq_subst(11, 12)
+              14. Mirror(Mirror(Tree_node(f0, f1, f2))) = Tree_node(f0, f1, f2) by eq_subst(9, 13)
+              end
+            end
+          end
+        end
+      end
+    15. all z in Tree(A): Mirror(Mirror(z)) = z by data_induction(1, 2, P = Mirror(Mirror(z)) = z)
+    16. t in Tree(A) by z_in
+    17. Mirror(Mirror(t)) = t by all_elim(15, 16) [t]
+
+# The principle at `Tree(A)` again, with `l` quantified inside `P` so the step consumes the
+# hypothesis at the second argument it concludes at. The base is the leaf's arm, which leaves
+# `Length(l)` against `0 + Length(l)`, and `Zero_add` is what closes it. The step is the node's
+# arm -- `Flatten(a, …)` at the left subtree and one `cons` at the right -- with the hypothesis at
+# the left subtree's field applied to the list that arm builds, the hypothesis at the right
+# subtree's field applied to the same `l`, `Length`'s cons equation, and `Add_three`.
+lemma Length_flatten(t, l):
+  prove: Length(Flatten(t, l)) = Size(t) + Length(l)
+  proof:
+    1. all m in List(A): Length(Flatten(Tree_leaf, m)) = Size(Tree_leaf) + Length(m) by all_intro
+      2. m in List(A) by intro
+      3. 0 + Length(m) = Length(m) by Zero_add(a = Length(m))
+      4. Length(m) = Length(m) by eq_refl
+      5. Length(Flatten(Tree_leaf, m)) = Size(Tree_leaf) + Length(m) by eq_subst(3, 4)
+      end
+    6. all f0 in Tree(A): all f1 in A: all f2 in Tree(A): (all m in List(A): Length(Flatten(f0, m)) = Size(f0) + Length(m)) => ((all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m)) => (all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m))) by all_intro
+      7. f0 in Tree(A) by intro
+      8. all f1 in A: all f2 in Tree(A): (all m in List(A): Length(Flatten(f0, m)) = Size(f0) + Length(m)) => ((all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m)) => (all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m))) by all_intro
+        9. f1 in A by intro
+        10. all f2 in Tree(A): (all m in List(A): Length(Flatten(f0, m)) = Size(f0) + Length(m)) => ((all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m)) => (all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m))) by all_intro
+          11. f2 in Tree(A) by intro
+          12. (all m in List(A): Length(Flatten(f0, m)) = Size(f0) + Length(m)) => ((all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m)) => (all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m))) by imply_intro
+            13. all m in List(A): Length(Flatten(f0, m)) = Size(f0) + Length(m) by suppose
+            14. (all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m)) => (all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m)) by imply_intro
+              15. all m in List(A): Length(Flatten(f2, m)) = Size(f2) + Length(m) by suppose
+              16. all m in List(A): Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m) by all_intro
+                17. m in List(A) by intro
+                18. List_cons(f1, Flatten(f2, m)) in List(A) by z_in
+                19. Length(Flatten(f0, List_cons(f1, Flatten(f2, m)))) = Size(f0) + Length(List_cons(f1, Flatten(f2, m))) by all_elim(13, 18) [List_cons(f1, Flatten(f2, m))]
+                20. Length(List_cons(f1, Flatten(f2, m))) = 1 + Length(Flatten(f2, m)) by eq_refl
+                21. Length(Flatten(f0, List_cons(f1, Flatten(f2, m)))) = Size(f0) + (1 + Length(Flatten(f2, m))) by eq_subst(20, 19)
+                22. Length(Flatten(f2, m)) = Size(f2) + Length(m) by all_elim(15, 17) [m]
+                23. Length(Flatten(f0, List_cons(f1, Flatten(f2, m)))) = Size(f0) + (1 + (Size(f2) + Length(m))) by eq_subst(22, 21)
+                24. Size(f0) + (1 + (Size(f2) + Length(m))) = 1 + Size(f0) + Size(f2) + Length(m) by Add_three(a = Size(f0), b = Size(f2), c = Length(m))
+                25. Length(Flatten(Tree_node(f0, f1, f2), m)) = Size(Tree_node(f0, f1, f2)) + Length(m) by eq_subst(24, 23)
+                end
+              end
+            end
+          end
+        end
+      end
+    26. all z in Tree(A): all m in List(A): Length(Flatten(z, m)) = Size(z) + Length(m) by data_induction(1, 6, P = all m in List(A): Length(Flatten(z, m)) = Size(z) + Length(m))
+    27. t in Tree(A) by z_in
+    28. all m in List(A): Length(Flatten(t, m)) = Size(t) + Length(m) by all_elim(26, 27) [t]
+    29. l in List(A) by z_in
+    30. Length(Flatten(t, l)) = Size(t) + Length(l) by all_elim(28, 29) [l]
+
+# The size law is the length law at the empty list: the leaf's carried list is `nil`, whose length
+# reduces to `0`, and `Add_zero` is what drops it. No second induction is spent on it.
+lemma Size_flatten(t):
+  prove: Size(t) = Length(Flatten(t, List_nil))
+  proof:
+    1. Length(Flatten(t, List_nil)) = Size(t) + Length(List_nil) by Length_flatten(t = t, l = List_nil)
+    2. Size(t) + 0 = Size(t) by Add_zero(a = Size(t))
+    3. Length(Flatten(t, List_nil)) = Size(t) by eq_subst(2, 1)
+    4. Size(t) = Size(t) by eq_refl
+    5. Size(t) = Length(Flatten(t, List_nil)) by eq_subst(3, 4)

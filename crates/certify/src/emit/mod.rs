@@ -913,7 +913,7 @@ fn module_text(
             )),
             Decl::Function(function) => {
                 match kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet) {
-                    Ok(held) => function_text(&mut env, &mut sorts, &held),
+                    Ok(held) => function_text(&mut env, &mut sorts, &held, &named),
                     Err(reason) => Err(reason),
                 }
             }
@@ -1156,21 +1156,40 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
+/// The `Datatype` block a declared sort's names stand at: the file's own, or -- for a sort another
+/// module declares -- that module's, since the emitted file imports the module and not the short
+/// name a `use` line binds.
+pub(crate) fn datatype_block(named: &BTreeMap<Name, String>, name: &str) -> String {
+    match named
+        .get(name)
+        .and_then(|qualified| qualified.rsplit_once('.'))
+    {
+        Some((module, _)) => format!("{module}.{DATATYPES}"),
+        None => DATATYPES.to_owned(),
+    }
+}
+
 /// A definition by structural recursion as Lean's own `def`, with one arm per equation in the order
 /// `Function::equations` reads them.
 fn function_text(
     env: &mut Env,
     sorts: &mut Sorts,
     function: &ast::Function,
+    named: &BTreeMap<Name, String>,
 ) -> Result<String, String> {
     // A defined predicate's arm names its parameters' relations, so they stay open names here.
     env.open_parameters(&function.params);
-    let emitted = function_body(env, sorts, function);
+    let emitted = function_body(env, sorts, function, named);
     env.close_parameters();
     emitted
 }
 
-fn function_body(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Result<String, String> {
+fn function_body(
+    env: &Env,
+    sorts: &mut Sorts,
+    function: &ast::Function,
+    named: &BTreeMap<Name, String>,
+) -> Result<String, String> {
     let Some(position) = function.matched_position() else {
         return Err(format!("{} matches on no parameter", function.name));
     };
@@ -1210,12 +1229,14 @@ fn function_body(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
                 let mut recorded = Recorded::default();
                 kernel::env::sort_of(term, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                ctx.qualify(named);
                 ctx.term(term, result)?
             }
             (ast::Body::Formula(formula), None) => {
                 let mut recorded = Recorded::default();
                 kernel::env::well_sorted(formula, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                ctx.qualify(named);
                 ctx.formula(formula)?
             }
             (ast::Body::Term(_), None) => {
@@ -1232,11 +1253,16 @@ fn function_body(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
             }
         };
         let pattern = if arm.binders.is_empty() {
-            format!("{}.{}.{}", DATATYPES, data.emitted_name(), arm.constructor)
+            format!(
+                "{}.{}.{}",
+                datatype_block(named, &data.name),
+                data.emitted_name(),
+                arm.constructor
+            )
         } else {
             format!(
                 "{}.{}.{} {}",
-                DATATYPES,
+                datatype_block(named, &data.name),
                 data.emitted_name(),
                 arm.constructor,
                 arm.binders.join(" ")
@@ -1251,6 +1277,7 @@ fn function_body(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
     {
         let empty = Recorded::default();
         let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
+        ctx.qualify(named);
         for param in &function.params {
             match param {
                 ast::Param::Value {
