@@ -348,3 +348,110 @@ lemma To_int_mul(x, y):
     44. all z in Nat: all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Mul(z, y), a * b) by data_induction(1, 12, P = all a in Z: all b in Z: To_int(z, a) => To_int(y, b) => To_int(Mul(z, y), a * b))
     45. x in Nat by z_in
     46. all a in Z: all b in Z: To_int(x, a) => To_int(y, b) => To_int(Mul(x, y), a * b) by all_elim(44, 45) [x]
+
+# `Mul` recurses on its first argument too, so the successor law that moves the increment onto the
+# other argument is a theorem of its own. `Add_swap_right` is the regrouping its step needs — two
+# `Add_assoc`/`Add_succ_right` chains that meet at one `Add_comm` — stated once for the two places
+# `Add` is open in it.
+lemma Add_swap_right(a, b, c):
+  prove: Add(Add(a, b), Nat_succ(c)) = Add(Add(a, c), Nat_succ(b))
+  proof:
+    1. Add(Add(a, b), Nat_succ(c)) = Add(a, Add(b, Nat_succ(c))) by Add_assoc(n = a, m = b, k = Nat_succ(c))
+    2. Add(b, Nat_succ(c)) = Nat_succ(Add(b, c)) by Add_succ_right(a = b, b = c)
+    3. Add(Add(a, b), Nat_succ(c)) = Add(a, Nat_succ(Add(b, c))) by eq_subst(2, 1)
+    4. Add(a, Nat_succ(Add(b, c))) = Nat_succ(Add(a, Add(b, c))) by Add_succ_right(a = a, b = Add(b, c))
+    5. Add(Add(a, b), Nat_succ(c)) = Nat_succ(Add(a, Add(b, c))) by eq_subst(4, 3)
+    6. Add(Add(a, c), Nat_succ(b)) = Add(a, Add(c, Nat_succ(b))) by Add_assoc(n = a, m = c, k = Nat_succ(b))
+    7. Add(c, Nat_succ(b)) = Nat_succ(Add(c, b)) by Add_succ_right(a = c, b = b)
+    8. Add(Add(a, c), Nat_succ(b)) = Add(a, Nat_succ(Add(c, b))) by eq_subst(7, 6)
+    9. Add(a, Nat_succ(Add(c, b))) = Nat_succ(Add(a, Add(c, b))) by Add_succ_right(a = a, b = Add(c, b))
+    10. Add(Add(a, c), Nat_succ(b)) = Nat_succ(Add(a, Add(c, b))) by eq_subst(9, 8)
+    11. all p in Nat: Add(p, c) = Add(c, p) by Add_comm(n = c)
+    12. b in Nat by z_in
+    13. Add(b, c) = Add(c, b) by all_elim(11, 12) [b]
+    14. Add(a, Add(c, b)) = Add(a, Add(c, b)) by eq_refl
+    15. Add(a, Add(b, c)) = Add(a, Add(c, b)) by eq_subst(13, 14)
+    16. Nat_succ(Add(a, Add(c, b))) = Nat_succ(Add(a, Add(c, b))) by eq_refl
+    17. Nat_succ(Add(a, Add(b, c))) = Nat_succ(Add(a, Add(c, b))) by eq_subst(15, 16)
+    18. Add(Add(a, b), Nat_succ(c)) = Nat_succ(Add(a, Add(c, b))) by eq_subst(17, 5)
+    19. Add(Add(a, b), Nat_succ(c)) = Add(Add(a, c), Nat_succ(b)) by eq_subst(10, 18)
+
+# The zero on the right, which the commutation's base reads: `Mul` writes its zero only at the left
+# argument, so `Mul(p, Nat_zero)` is an induction of its own and its step is the hypothesis under the
+# zero arm of `Add`.
+lemma Mul_zero_right(n):
+  prove: Mul(n, Nat_zero) = Nat_zero
+  proof:
+    1. Mul(Nat_zero, Nat_zero) = Nat_zero by eq_refl
+    2. all f in Nat: Mul(f, Nat_zero) = Nat_zero => Mul(Nat_succ(f), Nat_zero) = Nat_zero by all_intro
+      3. f in Nat by intro
+      4. Mul(f, Nat_zero) = Nat_zero => Mul(Nat_succ(f), Nat_zero) = Nat_zero by imply_intro
+        5. Mul(f, Nat_zero) = Nat_zero by suppose
+        6. Nat_zero = Nat_zero by eq_refl
+        7. Mul(Nat_succ(f), Nat_zero) = Nat_zero by eq_subst(5, 6)
+        end
+      end
+    8. all z in Nat: Mul(z, Nat_zero) = Nat_zero by data_induction(1, 2, P = Mul(z, Nat_zero) = Nat_zero)
+    9. n in Nat by z_in
+    10. Mul(n, Nat_zero) = Nat_zero by all_elim(8, 9) [n]
+
+# The successor law on the right: `Mul(z, Nat_succ(p))` is `Add(Mul(z, p), z)`, the induction on `z`
+# with `p` quantified inside `P`. The base reduces on both sides, and the step is the hypothesis at
+# the tail under `Add_swap_right`, which is where the two successor arguments are exchanged.
+lemma Mul_succ_right(a, b):
+  prove: Mul(a, Nat_succ(b)) = Add(Mul(a, b), a)
+  proof:
+    1. all p in Nat: Mul(Nat_zero, Nat_succ(p)) = Add(Mul(Nat_zero, p), Nat_zero) by all_intro
+      2. p in Nat by intro
+      3. Mul(Nat_zero, Nat_succ(p)) = Add(Mul(Nat_zero, p), Nat_zero) by eq_refl
+      end
+    4. all f in Nat: (all p in Nat: Mul(f, Nat_succ(p)) = Add(Mul(f, p), f)) => (all p in Nat: Mul(Nat_succ(f), Nat_succ(p)) = Add(Mul(Nat_succ(f), p), Nat_succ(f))) by all_intro
+      5. f in Nat by intro
+      6. (all p in Nat: Mul(f, Nat_succ(p)) = Add(Mul(f, p), f)) => (all p in Nat: Mul(Nat_succ(f), Nat_succ(p)) = Add(Mul(Nat_succ(f), p), Nat_succ(f))) by imply_intro
+        7. all p in Nat: Mul(f, Nat_succ(p)) = Add(Mul(f, p), f) by suppose
+        8. all p in Nat: Mul(Nat_succ(f), Nat_succ(p)) = Add(Mul(Nat_succ(f), p), Nat_succ(f)) by all_intro
+          9. p in Nat by intro
+          10. Mul(f, Nat_succ(p)) = Add(Mul(f, p), f) by all_elim(7, 9) [p]
+          11. Add(Add(Mul(f, p), f), Nat_succ(p)) = Add(Add(Mul(f, p), f), Nat_succ(p)) by eq_refl
+          12. Add(Mul(f, Nat_succ(p)), Nat_succ(p)) = Add(Add(Mul(f, p), f), Nat_succ(p)) by eq_subst(10, 11)
+          13. Add(Add(Mul(f, p), f), Nat_succ(p)) = Add(Add(Mul(f, p), p), Nat_succ(f)) by Add_swap_right(a = Mul(f, p), b = f, c = p)
+          14. Mul(Nat_succ(f), Nat_succ(p)) = Add(Mul(Nat_succ(f), p), Nat_succ(f)) by eq_subst(13, 12)
+          end
+        end
+      end
+    15. all z in Nat: all p in Nat: Mul(z, Nat_succ(p)) = Add(Mul(z, p), z) by data_induction(1, 4, P = all p in Nat: Mul(z, Nat_succ(p)) = Add(Mul(z, p), z))
+    16. a in Nat by z_in
+    17. all p in Nat: Mul(a, Nat_succ(p)) = Add(Mul(a, p), a) by all_elim(15, 16) [a]
+    18. b in Nat by z_in
+    19. Mul(a, Nat_succ(b)) = Add(Mul(a, b), a) by all_elim(17, 18) [b]
+
+# The commutation `docs/plan/data-proofs.md` P3 plans: induction on the left factor with the right one
+# quantified inside `P`. The base is `Mul_zero_right` at that arbitrary factor; the step is the
+# hypothesis at it under `Mul_succ_right`, so the two sides differ only in which successor `Mul`
+# carries the increment on.
+lemma Mul_comm(n):
+  prove: all m in Nat: Mul(n, m) = Mul(m, n)
+  proof:
+    1. all p in Nat: Mul(Nat_zero, p) = Mul(p, Nat_zero) by all_intro
+      2. p in Nat by intro
+      3. Mul(p, Nat_zero) = Nat_zero by Mul_zero_right(n = p)
+      4. Nat_zero = Nat_zero by eq_refl
+      5. Mul(Nat_zero, p) = Mul(p, Nat_zero) by eq_subst(3, 4)
+      end
+    6. all f in Nat: (all p in Nat: Mul(f, p) = Mul(p, f)) => (all p in Nat: Mul(Nat_succ(f), p) = Mul(p, Nat_succ(f))) by all_intro
+      7. f in Nat by intro
+      8. (all p in Nat: Mul(f, p) = Mul(p, f)) => (all p in Nat: Mul(Nat_succ(f), p) = Mul(p, Nat_succ(f))) by imply_intro
+        9. all p in Nat: Mul(f, p) = Mul(p, f) by suppose
+        10. all p in Nat: Mul(Nat_succ(f), p) = Mul(p, Nat_succ(f)) by all_intro
+          11. p in Nat by intro
+          12. Mul(p, Nat_succ(f)) = Add(Mul(p, f), p) by Mul_succ_right(a = p, b = f)
+          13. Add(Mul(p, f), p) = Add(Mul(p, f), p) by eq_refl
+          14. Mul(f, p) = Mul(p, f) by all_elim(9, 11) [p]
+          15. Add(Mul(f, p), p) = Add(Mul(p, f), p) by eq_subst(14, 13)
+          16. Mul(Nat_succ(f), p) = Mul(p, Nat_succ(f)) by eq_subst(12, 15)
+          end
+        end
+      end
+    17. all z in Nat: all p in Nat: Mul(z, p) = Mul(p, z) by data_induction(1, 6, P = all p in Nat: Mul(z, p) = Mul(p, z))
+    18. n in Nat by z_in
+    19. all m in Nat: Mul(n, m) = Mul(m, n) by all_elim(17, 18) [n]
