@@ -105,7 +105,7 @@ fn the_library_tree_checks() {
         "std/data/tree.ledger: 19 checked",
         "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 21 checked",
-        "std/data/seq.ledger: 32 checked",
+        "std/data/seq.ledger: 54 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -145,6 +145,14 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma To_int_mul"), "{text}");
     assert!(text.contains("ok   fun    Nth"), "{text}");
     assert!(text.contains("ok   def   Distinct"), "{text}");
+    assert!(text.contains("ok   fun    Sum"), "{text}");
+    assert!(text.contains("ok   fun    Concat"), "{text}");
+    assert!(text.contains("ok   fun    Rev"), "{text}");
+    assert!(text.contains("ok   fun    Filter"), "{text}");
+    assert!(text.contains("ok   lemma Sum_concat"), "{text}");
+    assert!(text.contains("ok   lemma Rev_involutive"), "{text}");
+    assert!(text.contains("ok   lemma Sum_rev"), "{text}");
+    assert!(text.contains("ok   lemma Filter_length"), "{text}");
     assert!(text.contains("ok   lemma Nth_append_left"), "{text}");
     assert!(text.contains("ok   lemma Nth_append_right"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");

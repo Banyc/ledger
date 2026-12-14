@@ -217,24 +217,167 @@ pub struct Equation {
     pub right: Body,
 }
 
+/// The clauses a definition's `match` reads: a `data` line's constructors, or the built-in sequence's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Clauses {
+    /// The constructors a `data` line declares.
+    Declared(Data),
+    /// The built-in sequence's `nil` and `cons`, at the element sort the matched parameter names.
+    Sequence(SortName),
+}
+
+/// One clause as a `match` reads it: the name an arm writes, and the fields it carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Clause {
+    pub name: Name,
+    pub fields: Vec<Field>,
+}
+
+impl Clauses {
+    /// The clauses of a declared sort.
+    pub fn declared(data: &Data) -> Self {
+        Clauses::Declared(data.clone())
+    }
+
+    /// The built-in sequence's two clauses, at the element sort the matched parameter names.
+    pub fn sequence(element: SortName) -> Self {
+        Clauses::Sequence(element)
+    }
+
+    /// The name the sort is written at: a declared declaration's own, or the sequence family's word.
+    pub fn name(&self) -> &str {
+        match self {
+            Clauses::Declared(data) => &data.name,
+            Clauses::Sequence(_) => SEQUENCE,
+        }
+    }
+
+    /// How many clauses the sort has, which is how many arms a definition writes.
+    pub fn count(&self) -> usize {
+        match self {
+            Clauses::Declared(data) => data.constructors.len(),
+            Clauses::Sequence(_) => 2,
+        }
+    }
+
+    /// The clause at `index`.
+    pub fn clause(&self, index: usize) -> Clause {
+        match self {
+            Clauses::Declared(data) => {
+                let constructor = &data.constructors[index];
+                Clause {
+                    name: constructor.name.clone(),
+                    fields: constructor.fields.clone(),
+                }
+            }
+            Clauses::Sequence(element) => {
+                if index == 0 {
+                    return Clause {
+                        name: "nil".to_owned(),
+                        fields: Vec::new(),
+                    };
+                }
+                Clause {
+                    name: "cons".to_owned(),
+                    fields: vec![
+                        Field {
+                            sort: element.clone(),
+                            arguments: Vec::new(),
+                        },
+                        Field {
+                            sort: SortName::Seq(Box::new(element.clone())),
+                            arguments: Vec::new(),
+                        },
+                    ],
+                }
+            }
+        }
+    }
+
+    /// Every clause, in the order the sort is written: `nil` first, then `cons`.
+    pub fn clauses(&self) -> Vec<Clause> {
+        (0..self.count()).map(|index| self.clause(index)).collect()
+    }
+
+    /// The index of the clause an arm writes, or `None` for a name no clause of the sort has.
+    pub fn position(&self, name: &str) -> Option<usize> {
+        (0..self.count()).find(|index| self.clause(*index).name == name)
+    }
+
+    /// Whether the field at `position` of the clause at `index` carries the matched sort itself, so a
+    /// recursive call may step into it.
+    pub fn recurs(&self, index: usize, position: usize) -> bool {
+        match self {
+            Clauses::Declared(data) => data.constructors[index].fields[position].recurs(data),
+            Clauses::Sequence(_) => position == 1,
+        }
+    }
+
+    /// The clause at `index` applied to these fields: the term the clause stands for. A clause of no
+    /// field takes no argument, so it is the term alone.
+    pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
+        match self {
+            Clauses::Declared(data) => data.applied(index, fields),
+            Clauses::Sequence(_) => {
+                if index == 0 {
+                    return Term::Nil;
+                }
+                let mut fields = fields.into_iter();
+                let head = fields.next().expect("cons carries its head");
+                let tail = fields.next().expect("cons carries its tail");
+                Term::Cons(head.boxed(), tail.boxed())
+            }
+        }
+    }
+
+    /// The clause a term applies, and the fields it carries, or `None` for a term no clause of this
+    /// sort builds.
+    pub fn of_term(&self, term: &Term) -> Option<(usize, Vec<Term>)> {
+        match self {
+            Clauses::Declared(data) => {
+                let (called, fields) = match term {
+                    Term::Call(called, fields) => (called, fields.clone()),
+                    Term::Var(called) => (called, Vec::new()),
+                    _ => return None,
+                };
+                let index = data
+                    .constructors
+                    .iter()
+                    .position(|clause| data.term_name(clause) == *called)?;
+                Some((index, fields))
+            }
+            Clauses::Sequence(_) => match term {
+                Term::Nil => Some((0, Vec::new())),
+                Term::Cons(head, tail) => Some((1, vec![(**head).clone(), (**tail).clone()])),
+                _ => None,
+            },
+        }
+    }
+
+    /// The term name of the clause at `index`: a declared constructor's `Sort_clause`, or the built-in
+    /// term's own spelling, `nil` and `cons`.
+    pub fn term_name(&self, index: usize) -> Name {
+        match self {
+            Clauses::Declared(data) => data.term_name(&data.constructors[index]),
+            Clauses::Sequence(_) => self.clause(index).name,
+        }
+    }
+}
+
 impl Function {
-    /// The equations this definition states, read against the declaration of the sort its `match`
-    /// reads: one per arm, in the order written, and none for an arm no clause of the declaration
-    /// writes. The kernel's rewrite and the printed form are this list.
-    pub fn equations(&self, data: &Data) -> Vec<Equation> {
+    /// The equations this definition states, read against the clauses of the sort its `match` reads:
+    /// one per arm, in the order written, and none for an arm no clause of the sort writes. The
+    /// kernel's rewrite and the printed form are this list.
+    pub fn equations(&self, clauses: &Clauses) -> Vec<Equation> {
         let mut equations = Vec::new();
         for arm in &self.arms {
-            let Some(constructor) = data
-                .constructors
-                .iter()
-                .position(|clause| clause.name == arm.constructor)
-            else {
+            let Some(constructor) = clauses.position(&arm.constructor) else {
                 continue;
             };
             let fields = arm.binders.iter().cloned().map(Term::Var).collect();
             equations.push(Equation {
                 constructor,
-                left: data.applied(constructor, fields),
+                left: clauses.applied(constructor, fields),
                 right: arm.body.clone(),
             });
         }

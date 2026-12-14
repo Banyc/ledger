@@ -11,9 +11,9 @@ pub mod term;
 mod tests;
 
 pub use decl::{
-    Argument, Arm, Body, Constructor, Data, Decl, Def, Equation, Field, Function, Given,
-    Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule,
-    SortName, Source, Start, Step, Supplied, Symbol, Value, render, supplied,
+    Argument, Arm, Body, Clause, Clauses, Constructor, Data, Decl, Def, Equation, Field, Function,
+    Given, Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
+    Ref, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value, render, supplied,
 };
 pub use decl::{POWER, SEQUENCE};
 pub use formula::{Atom, Bind, Formula};

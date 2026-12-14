@@ -3,8 +3,7 @@ use std::path::Path;
 
 use ast::{
     Argument, Atom, Bind, Body, Decl, Def, Formula, Function, Justification, Lemma, LemmaBody,
-    Name, Opaque, Param, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Step, Symbol, Term,
-    Value,
+    Name, Opaque, Param, Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -279,29 +278,24 @@ fn arms_at_the_result(
         return Ok(());
     };
     let Param::Value {
-        sort: Some(SortName::Opaque(matched)),
+        sort: Some(matched),
         ..
     } = &function.params[position]
     else {
         return Ok(());
     };
-    let Some(data) = env.datatype(matched) else {
+    let Some(clauses) = env.clauses(matched) else {
         return Ok(());
     };
-    let data = data.clone();
     let result = function.result.as_ref().map(sort_of_name);
     let mut parameters = Scope::default();
     bind_params(&mut parameters, &function.params, sorts);
     for arm in &function.arms {
-        let Some(clause) = data
-            .constructors
-            .iter()
-            .position(|clause| clause.name == arm.constructor)
-        else {
+        let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
         };
         let mut scope = parameters.clone();
-        for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
+        for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), sort_of_name(&field.sort));
         }
         match (&arm.body, &result) {

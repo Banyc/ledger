@@ -680,17 +680,27 @@ key the declaration by. The definitions and inductions of that file are stated o
 `Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
 built-in `Seq` keeps its unqualified spelling.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1115 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 952 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1137 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 970 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in 229, 302, 457 and 525
+library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in 229, 302, 457 and 910
 lines, each reading its laws off the declaration's principle.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
 the definitions a replay accepted — a signature, the parameter the `match` reads, and one arm per
-constructor of that sort's declaration — and `Function::equations` is the one list the kernel's
-rewrite and the emitted Lean both read.
+clause of that sort — and `Function::equations` is the one list the kernel's rewrite and the emitted
+Lean both read.
+
+The clauses a `match` reads are `ast::Clauses`: a `data` line's constructors, or the built-in
+sequence's two, whose terms the language already writes as `nil` and `cons` at every element sort.
+So `def Sum(xs : Seq Int) : Int = match xs with | nil => 0 | cons(x, ys) => x + Sum(ys)` is a
+structural recursion over the built-in sequence, its equations are `Sum(nil) = 0` and
+`Sum(cons(x, ys)) = x + Sum(ys)` by reduction, and the emission is Lean's `def … match` over
+`List ℤ` with `List.nil` and `List.cons` as the patterns. Induction over that sort stays
+`seq_induction` and its injectivity `cons_inj`, which `std/seq` states at every element sort; the
+four laws a declaration emits are the declared sort's, since the built-in is no `data` line.
+`std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with their six laws.
 
 The one condition is structural recursion: every call to the definition in an arm is applied to a
 *binder the arm binds for a recursive field of the matched clause*. A call on a term the arm builds

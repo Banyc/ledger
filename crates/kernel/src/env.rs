@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque, Param, Predicate,
-    SortName, Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Clauses, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque, Param,
+    Predicate, SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
@@ -192,6 +192,12 @@ impl Env {
     /// The declaration of the sort a name writes, when one declares it.
     pub fn datatype(&self, name: &str) -> Option<&Data> {
         self.datatypes.sort(name)
+    }
+
+    /// The clauses a `match` on this sort reads, when it reads any: a declared sort's constructors, or
+    /// the built-in sequence's two.
+    pub fn clauses(&self, sort: &ast::SortName) -> Option<Clauses> {
+        self.datatypes.clauses(sort)
     }
 
     /// The declaration a constructor term belongs to, and the clause that writes it.

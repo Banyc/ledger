@@ -305,11 +305,10 @@ fn a_shadowed_field_still_holds_the_declaration_s_parameters() {
     );
 }
 
-/// A keyword a declaration takes is no sort name at a use site: `l : Seq` is not a sort at all, since
-/// the family demands an element, and `l : Seq(A)` is the built-in sequence, which no `match` reads. A
-/// clause list shadows the declaration's name; a sort position has no declaration in scope to shadow.
+/// A keyword a declaration takes names the built-in family, whose two clauses `match` reads: `l : Seq`
+/// writes no sort, and `l : Seq(A)` is the built-in sequence, matched on as `nil` and `cons`.
 #[test]
-fn a_sort_a_keyword_names_is_no_sort_a_match_reads() {
+fn a_sort_a_keyword_names_reads_the_built_in_s_clauses() {
     let scratch = Scratch::new("data-keyword-sort-refused");
     let bare = scratch.write(
         "bare.ledger",
@@ -325,9 +324,31 @@ fn a_sort_a_keyword_names_is_no_sort_a_match_reads() {
          | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
     );
     let (code, text) = run(&["check", &applied.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(
-        text.contains("Length matches on l, whose sort is no declared inductive sort"),
-        "{text}"
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   fun    Length"), "{text}");
+    // The equations are the built-in's own terms, and the emission is Lean's `List`.
+    let proof = scratch.write(
+        "equation.ledger",
+        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
+         | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n\n\
+         lemma Length_nil:\n  prove: Length(nil) = 0\n  proof:\n    1. Length(nil) = 0 by eq_refl\n",
     );
+    let (code, text) = run(&["check", &proof.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &out.display().to_string(),
+        &applied.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("applied.lean")).expect("the emitted module");
+    for line in [
+        "def Length {α0 : Type} (l : List α0) : ℤ :=",
+        "  | List.nil => (0 : ℤ)",
+        "  | List.cons x xs => ((1 : ℤ) + Length xs)",
+    ] {
+        assert!(module.contains(line), "{line} is not in:\n{module}");
+    }
 }

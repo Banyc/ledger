@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Data, Field, Name, SortName, Term};
+use ast::{Clauses, Data, Field, Name, SortName, Term};
 
 /// Every declared inductive sort, and the datatype each constructor term belongs to.
 #[derive(Default)]
@@ -59,6 +59,17 @@ impl Datatypes {
     /// The sort a declaration writes, when one does.
     pub fn sort(&self, name: &str) -> Option<&Data> {
         self.sorts.get(name)
+    }
+
+    /// The clauses a `match` on a sort reads: a declared sort's constructors, or the built-in
+    /// sequence's two at the element sort. `None` for a sort no arm can be written for, and the
+    /// built-in is `Seq(A)` where the declaration's own name is `Seq`.
+    pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
+        match sort {
+            SortName::Opaque(name) => self.sorts.get(name).map(Clauses::declared),
+            SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
+            _ => None,
+        }
     }
 
     /// The sort a constructor term constructs, and the clause that writes it.

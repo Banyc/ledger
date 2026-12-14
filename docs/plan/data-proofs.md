@@ -240,3 +240,10 @@ second declaration the earlier reading needed, is gone.
   on a description term at the element sort (`Int is not A`), and two refusal fixtures pin both ends.
 - **`Nat` is an island without a bridge** (P3). The bridge cost two mixed laws and no term (§5's P3),
   so the risk was real and the cost was small.
+
+**E1, on the built-in.** `docs/plan/expressiveness-next.md` §1 landed the built-in half: `match`
+reads the sequence's own two clauses (`ast::Clauses`), so `std/data/seq.ledger` carries `Sum`,
+`Concat`, `Rev` and the relation `Filter` with seven laws, and `ledger rules` is still 68. No rule of
+the table above moves, and the reason is the one the table already gives for class (c): each blocked
+rule is about the term former `repeat`, `powers`, `of_fn` or `filter`, whose recursion a count, a
+term with a free index or a subterm formula carries, and a definition's recursion steps on a field.

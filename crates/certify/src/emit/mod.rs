@@ -1237,13 +1237,13 @@ fn function_body(
         return Err(format!("{} matches on no parameter", function.name));
     };
     let ast::Param::Value {
-        sort: Some(SortName::Opaque(matched)),
+        sort: Some(matched),
         ..
     } = &function.params[position]
     else {
         return Err(format!("{} matches on no declared sort", function.name));
     };
-    let Some(data) = env.datatype(matched).cloned() else {
+    let Some(clauses) = env.clauses(matched) else {
         return Err(format!("{matched} is no declared sort"));
     };
     let result = function
@@ -1256,15 +1256,11 @@ fn function_body(
     kernel::env::bind_params(&mut parameters, &function.params, sorts);
     let mut arms = Vec::new();
     for arm in &function.arms {
-        let Some(clause) = data
-            .constructors
-            .iter()
-            .position(|clause| clause.name == arm.constructor)
-        else {
+        let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
         };
         let mut scope = parameters.clone();
-        for (binder, field) in arm.binders.iter().zip(&data.constructors[clause].fields) {
+        for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), translate::sort_name(&field.sort)?);
         }
         let body = match (&arm.body, &result) {
@@ -1295,21 +1291,28 @@ fn function_body(
                 ));
             }
         };
-        let pattern = if arm.binders.is_empty() {
-            format!(
-                "{}.{}.{}",
-                datatype_block(named, &data.name),
-                data.emitted_name(),
-                arm.constructor
-            )
-        } else {
-            format!(
-                "{}.{}.{} {}",
-                datatype_block(named, &data.name),
-                data.emitted_name(),
-                arm.constructor,
-                arm.binders.join(" ")
-            )
+        let pattern = match &clauses {
+            ast::Clauses::Declared(data) => {
+                let applied = if arm.binders.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", arm.binders.join(" "))
+                };
+                format!(
+                    "{}.{}.{}{applied}",
+                    datatype_block(named, &data.name),
+                    data.emitted_name(),
+                    arm.constructor,
+                )
+            }
+            // The built-in sequence is Lean's `List`: its clauses are the list's own constructors.
+            ast::Clauses::Sequence(_) => {
+                if arm.binders.is_empty() {
+                    "List.nil".to_owned()
+                } else {
+                    format!("List.cons {}", arm.binders.join(" "))
+                }
+            }
         };
         arms.push(format!("  | {pattern} => {body}"));
     }

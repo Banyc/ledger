@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Arm, Atom, Bind, Body, Data, FBind, Formula, Function, Name, Param, TBind, Term};
+use ast::{Arm, Atom, Bind, Body, Clauses, FBind, Formula, Function, Name, Param, TBind, Term};
 
 use crate::datatype::Datatypes;
 use crate::env::sort_of_name;
@@ -40,8 +40,8 @@ struct Registered {
     params: Vec<Param>,
     /// The position among the parameters of the one the `match` reads.
     matched: usize,
-    /// The declaration of the sort the `match` reads: its clauses type the arms' binders.
-    data: Data,
+    /// The clauses of the sort the `match` reads: they type the arms' binders and name each left side.
+    clauses: Clauses,
     arms: Vec<(usize, Arm)>,
 }
 
@@ -83,8 +83,7 @@ impl Functions {
             ));
         };
         let Param::Value {
-            sort: Some(ast::SortName::Opaque(sort)),
-            ..
+            sort: Some(sort), ..
         } = &function.params[matched]
         else {
             return Err(format!(
@@ -92,32 +91,29 @@ impl Functions {
                 function.matched
             ));
         };
-        let Some(data) = datatypes.sort(sort) else {
+        let Some(clauses) = datatypes.clauses(sort) else {
             return Err(format!(
                 "{name} matches on {}, whose sort {sort} is no declared inductive sort",
                 function.matched
             ));
         };
-        let data = data.clone();
         let mut arms: Vec<(usize, Arm)> = Vec::with_capacity(function.arms.len());
         for arm in &function.arms {
-            let Some(constructor) = data
-                .constructors
-                .iter()
-                .position(|clause| clause.name == arm.constructor)
-            else {
+            let Some(constructor) = clauses.position(&arm.constructor) else {
                 return Err(format!(
                     "{} is no constructor of {}, and an arm is written for one",
-                    arm.constructor, data.name
+                    arm.constructor,
+                    clauses.name()
                 ));
             };
             if arms.iter().any(|(held, _)| *held == constructor) {
                 return Err(format!(
                     "{} is written twice, and one constructor of {} is one arm",
-                    arm.constructor, data.name
+                    arm.constructor,
+                    clauses.name()
                 ));
             }
-            let clause = &data.constructors[constructor];
+            let clause = clauses.clause(constructor);
             if clause.fields.len() != arm.binders.len() {
                 return Err(format!(
                     "{} carries {} field(s), and this arm binds {}",
@@ -126,15 +122,15 @@ impl Functions {
                     arm.binders.len()
                 ));
             }
-            check_arm(function, &data, constructor, arm, self)?;
+            check_arm(function, &clauses, constructor, arm, self)?;
             arms.push((constructor, arm.clone()));
         }
-        if arms.len() != data.constructors.len() {
+        if arms.len() != clauses.count() {
             return Err(format!(
                 "{name} matches on {} and writes {} arm(s), and the declaration has {} clause(s)",
-                data.name,
+                clauses.name(),
                 arms.len(),
-                data.constructors.len()
+                clauses.count()
             ));
         }
         let mut arguments = Vec::with_capacity(function.params.len());
@@ -160,7 +156,7 @@ impl Functions {
                 },
                 params,
                 matched,
-                data,
+                clauses,
                 arms,
             },
         );
@@ -350,16 +346,7 @@ impl Registered {
     /// The arm the matched argument picks, and the fields the argument carries, or `None` for an
     /// argument that is no constructor application of the matched sort.
     fn matching<'a>(&'a self, argument: &Term) -> Option<(&'a Arm, Vec<Term>)> {
-        let (called, fields) = match argument {
-            Term::Call(called, fields) => (called, fields.clone()),
-            Term::Var(called) => (called, Vec::new()),
-            _ => return None,
-        };
-        let constructor = self
-            .data
-            .constructors
-            .iter()
-            .position(|clause| &self.data.term_name(clause) == called)?;
+        let (constructor, fields) = self.clauses.of_term(argument)?;
         let (_, arm) = self.arms.iter().find(|(index, _)| *index == constructor)?;
         Some((arm, fields))
     }
@@ -367,11 +354,11 @@ impl Registered {
 
 /// The fields of the clause at `constructor`, split into the ones the match recurses into and the
 /// rest, in the declaration's order.
-fn split_fields(data: &Data, constructor: usize) -> (Vec<usize>, Vec<usize>) {
-    let clause = &data.constructors[constructor];
+fn split_fields(clauses: &Clauses, constructor: usize) -> (Vec<usize>, Vec<usize>) {
+    let clause = clauses.clause(constructor);
     let (mut recursive, mut payload) = (Vec::new(), Vec::new());
-    for (position, field) in clause.fields.iter().enumerate() {
-        if field.recurs(data) {
+    for position in 0..clause.fields.len() {
+        if clauses.recurs(constructor, position) {
             recursive.push(position);
         } else {
             payload.push(position);
@@ -381,9 +368,9 @@ fn split_fields(data: &Data, constructor: usize) -> (Vec<usize>, Vec<usize>) {
 }
 
 /// The sentence the two refusals share: which fields of the matched clause a recursive call may take.
-fn recursion(data: &Data, constructor: usize, arm: &Arm) -> String {
-    let clause = &data.constructors[constructor];
-    let (recursive, _) = split_fields(data, constructor);
+fn recursion(clauses: &Clauses, constructor: usize, arm: &Arm) -> String {
+    let clause = clauses.clause(constructor);
+    let (recursive, _) = split_fields(clauses, constructor);
     let names: Vec<Name> = recursive
         .iter()
         .map(|position| arm.binders[*position].clone())
@@ -404,7 +391,7 @@ fn recursion(data: &Data, constructor: usize, arm: &Arm) -> String {
 /// and its own argument's sort is what `sort_of` reads.
 fn check_arm(
     function: &Function,
-    data: &Data,
+    clauses: &Clauses,
     constructor: usize,
     arm: &Arm,
     functions: &Functions,
@@ -414,8 +401,8 @@ fn check_arm(
     let matched = function
         .matched_position()
         .expect("a definition the caller matched a parameter of positions that parameter");
-    let clause = &data.constructors[constructor];
-    let (recursive, _) = split_fields(data, constructor);
+    let clause = clauses.clause(constructor);
+    let (recursive, _) = split_fields(clauses, constructor);
     let recursed = |binder: &str| {
         arm.binders
             .iter()
@@ -447,10 +434,7 @@ fn check_arm(
                         None => "the call's argument is no field the arm binds, and".to_owned(),
                     },
                     Term::Call(built, _)
-                        if data
-                            .constructors
-                            .iter()
-                            .any(|clause| data.term_name(clause) == *built) =>
+                        if (0..clauses.count()).any(|index| clauses.term_name(index) == *built) =>
                     {
                         format!("`{built}` is a term this arm builds, and")
                     }
@@ -458,8 +442,8 @@ fn check_arm(
                 };
                 Err(format!(
                     "{name}'s call `{held}` is not on a field of {}: {what} {}",
-                    data.name,
-                    recursion(data, constructor, arm)
+                    clauses.name(),
+                    recursion(clauses, constructor, arm)
                 ))
             }
             Term::Var(called) if called == name || functions.contains(called) => Err(format!(
@@ -834,7 +818,7 @@ def Map(R/2, l : List, m : List) =
         let Decl::Function(function) = &declarations[1] else {
             panic!("a definition")
         };
-        let equations = function.equations(data);
+        let equations = function.equations(&ast::Clauses::declared(data));
         assert_eq!(equations.len(), 2);
         assert_eq!(equations[0].constructor, 0);
         assert_eq!(

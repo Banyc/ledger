@@ -1,0 +1,16 @@
+# The plan's measured line, at the element sort the built-in family writes: `Seq` alone names no sort,
+# and `Seq Int` is the sequence whose clauses `nil` and `cons` this `match` reads.
+def Sum(xs : Seq Int) : Int =
+  match xs with
+  | nil => 0
+  | cons(x, ys) => x + Sum(ys)
+
+lemma Sum_nil:
+  prove: Sum(nil) = 0
+  proof:
+    1. Sum(nil) = 0 by eq_refl
+
+lemma Sum_cons(x : Int, ys : Seq Int):
+  prove: Sum(cons(x, ys)) = x + Sum(ys)
+  proof:
+    1. Sum(cons(x, ys)) = x + Sum(ys) by eq_refl

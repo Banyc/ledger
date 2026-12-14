@@ -110,31 +110,20 @@ fn the_emitted_def_writes_the_kernel_s_equations() {
     let Decl::Function(function) = &declarations[1] else {
         panic!("a definition")
     };
-    let equations = function.equations(data);
+    let equations = function.equations(&ast::Clauses::declared(data));
     let written = arms(&module);
     assert_eq!(written.len(), equations.len(), "{module}");
     for (equation, arm) in equations.iter().zip(&written) {
-        let clause = &data.constructors[equation.constructor];
+        let clause = data.constructors[equation.constructor].name.clone();
         assert_eq!(
-            arm.constructor, clause.name,
+            arm.constructor, clause,
             "arm `{}` is not the clause the kernel keys `{}` on",
             arm.constructor, equation.left
         );
-        let binders: Vec<String> = match &equation.left {
-            Term::Var(_) => Vec::new(),
-            Term::Call(_, fields) => fields
-                .iter()
-                .map(|field| match field {
-                    Term::Var(name) => name.clone(),
-                    other => panic!("a left side binds a field, and `{other}` is no name"),
-                })
-                .collect(),
-            other => panic!("`{other}` is no constructor application"),
-        };
+        let binders = bound(equation);
         assert_eq!(
             arm.binders, binders,
-            "the arm for {} binds other names than the kernel's left side",
-            clause.name
+            "the arm for {clause} binds other names than the kernel's left side",
         );
         let written = format!("{} ", function.name);
         assert_eq!(
@@ -144,7 +133,7 @@ fn the_emitted_def_writes_the_kernel_s_equations() {
                 .to_string()
                 .contains(&format!("{}(", function.name)),
             "the arm for {} {} the definition's recursive call, and the kernel's right side {} it",
-            clause.name,
+            clause,
             if arm.body.contains(&written) {
                 "writes"
             } else {
@@ -194,9 +183,9 @@ fn std_root() -> PathBuf {
 }
 
 /// Every definition by structural recursion the tree declares: the Lean module its file is emitted
-/// in, the definition, and the declaration of the sort its `match` reads. The list is read off the
-/// tree, so a definition added to `std/` is covered without a second list to keep in step.
-fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, ast::Data)> {
+/// in, the definition, and the clauses of the sort its `match` reads. The list is read off the tree, so
+/// a definition added to `std/` is covered without a second list to keep in step.
+fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, ast::Clauses)> {
     let mut sorts: std::collections::BTreeMap<String, ast::Data> =
         std::collections::BTreeMap::new();
     for (_, declaration) in declarations {
@@ -214,8 +203,7 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
             .matched_position()
             .unwrap_or_else(|| panic!("{} matches on no parameter", function.name));
         let Some(ast::Param::Value {
-            sort: Some(ast::SortName::Opaque(sort)),
-            ..
+            sort: Some(sort), ..
         }) = function.params.get(position)
         else {
             panic!(
@@ -223,13 +211,20 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
                 function.name
             );
         };
-        let Some(data) = sorts.get(sort) else {
-            panic!(
-                "{sort} is no declared sort, and {} matches on it",
-                function.name
-            );
+        let clauses = match sort {
+            ast::SortName::Opaque(name) => {
+                let Some(data) = sorts.get(name) else {
+                    panic!(
+                        "{name} is no declared sort, and {} matches on it",
+                        function.name
+                    );
+                };
+                ast::Clauses::declared(data)
+            }
+            ast::SortName::Seq(element) => ast::Clauses::sequence((**element).clone()),
+            other => panic!("{} matches on the sort {other}", function.name),
         };
-        found.push((module.clone(), function.clone(), data.clone()));
+        found.push((module.clone(), function.clone(), clauses));
     }
     found
 }
@@ -281,6 +276,24 @@ fn written(module: &str, name: &str) -> Option<Written> {
     None
 }
 
+/// The constructor a left side is, and the fields it binds: a `Call` names its own, a `Cons` its
+/// head and its tail, and a bare name or `nil` binds none.
+fn bound(equation: &ast::Equation) -> Vec<String> {
+    let fields: Vec<&Term> = match &equation.left {
+        Term::Var(_) | Term::Nil => Vec::new(),
+        Term::Call(_, fields) => fields.iter().collect(),
+        Term::Cons(head, tail) => vec![head, tail],
+        other => panic!("`{other}` is no constructor application"),
+    };
+    fields
+        .into_iter()
+        .map(|field| match field {
+            Term::Var(name) => name.clone(),
+            other => panic!("a left side binds a field, and `{other}` is no name"),
+        })
+        .collect()
+}
+
 fn impl_constructor(arms: &mut Vec<Arm>, head: &str, binders: Vec<String>, body: &str) {
     arms.push(Arm {
         constructor: head.rsplit('.').next().expect("a name").to_owned(),
@@ -313,6 +326,15 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         !definitions.is_empty(),
         "the walk found no definition, so it would compare nothing"
     );
+    // A definition over the built-in sequence is covered by the same walk, so the names are read.
+    for name in ["Sum", "Concat", "Rev", "Filter"] {
+        assert!(
+            definitions
+                .iter()
+                .any(|(_, function, _)| function.name == name),
+            "the walk misses `{name}`"
+        );
+    }
     emit(std::slice::from_ref(&root), &scratch.join("lean")).expect("the tree emits");
 
     let mut modules: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
@@ -328,8 +350,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         modules.insert(module.clone(), text);
     }
-    // A constructor is `Sort_clause` in a statement and `<block>.<Sort>.<clause>` in the emitted term,
-    // so the token a body is read for is the block of the module that declares the sort.
+    // A constructor is `<block>.<Sort>.<clause>` in the emitted term, so that is the token read for.
     let constructors: Vec<(String, String, String, String)> = declarations
         .iter()
         .filter_map(|(module, declaration)| match declaration {
@@ -355,7 +376,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         .map(|(_, function, _)| function.name.clone())
         .collect();
 
-    for (module, function, data) in &definitions {
+    for (module, function, clauses) in &definitions {
         let text = &modules[module];
         let Some(written) = written(text, &function.name) else {
             panic!("{module} writes no `def {}`", function.name);
@@ -384,7 +405,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             "{}'s emitted `match` reads another parameter",
             function.name
         );
-        let equations = function.equations(data);
+        let equations = function.equations(clauses);
         assert_eq!(
             written.arms.len(),
             equations.len(),
@@ -394,27 +415,16 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             equations.len()
         );
         for (equation, arm) in equations.iter().zip(&written.arms) {
-            let clause = &data.constructors[equation.constructor];
+            let clause = clauses.clause(equation.constructor).name;
             assert_eq!(
-                arm.constructor, clause.name,
+                arm.constructor, clause,
                 "{}'s arm `{}` is not the clause the kernel keys `{}` on",
                 function.name, arm.constructor, equation.left
             );
-            let binders: Vec<String> = match &equation.left {
-                Term::Var(_) => Vec::new(),
-                Term::Call(_, fields) => fields
-                    .iter()
-                    .map(|field| match field {
-                        Term::Var(name) => name.clone(),
-                        other => panic!("a left side binds a field, and `{other}` is no name"),
-                    })
-                    .collect(),
-                other => panic!("`{other}` is no constructor application"),
-            };
+            let binders = bound(equation);
             assert_eq!(
                 arm.binders, binders,
-                "the arm for {} binds other names than the kernel's left side",
-                clause.name
+                "the arm for {clause} binds other names than the kernel's left side",
             );
             let kernel = equation.right.to_string();
             let mut named: Vec<&str> = vec![function.name.as_str()];
@@ -424,9 +434,8 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
                 assert_eq!(
                     mentions(&arm.body, name),
                     mentions(&kernel, name),
-                    "{}'s arm for {} writes `{name}` in `{}`, and the kernel's right side `{kernel}`",
+                    "{}'s arm for {clause} writes `{name}` in `{}`, and the kernel's right side `{kernel}`",
                     function.name,
-                    clause.name,
                     arm.body
                 );
             }
@@ -439,20 +448,18 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
                 let token = format!("{block}.{written_as}.{clause_name}");
                 assert!(
                     !mentions(&arm.body, &token) || mentions(&kernel, term),
-                    "{}'s arm for {} writes {term} as `{token}` in `{}`, and the kernel's right \
+                    "{}'s arm for {clause} writes {term} as `{token}` in `{}`, and the kernel's right \
                      side `{kernel}` does not",
                     function.name,
-                    clause.name,
                     arm.body
                 );
             }
             for other in &others {
                 assert!(
                     !mentions(&arm.body, other) || mentions(&kernel, other),
-                    "{}'s arm for {} writes `{other}` in `{}`, and the kernel's right side \
+                    "{}'s arm for {clause} writes `{other}` in `{}`, and the kernel's right side \
                      `{kernel}` does not",
                     function.name,
-                    clause.name,
                     arm.body
                 );
             }

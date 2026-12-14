@@ -17,6 +17,19 @@ fn a_definition_s_equations_hold_by_reduction() {
     assert!(text.contains("4 checked, 0 refused"), "{text}");
 }
 
+/// The plan's measured line: a `match` over the built-in sequence checks, and its equations are the
+/// rewrites `eq_refl` closes.
+#[test]
+fn a_definition_over_the_built_in_sequence_checks_and_reduces() {
+    let file = tree("functions/seq_sum.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   fun    Sum"), "{text}");
+    assert!(text.contains("ok   lemma Sum_nil"), "{text}");
+    assert!(text.contains("ok   lemma Sum_cons"), "{text}");
+    assert!(text.contains("3 checked, 0 refused"), "{text}");
+}
+
 /// A term the definition builds recurses on both of the node's recursive fields, and its equation
 /// holds by reduction at every payload: the sort's parameter takes no part in the recursion.
 #[test]

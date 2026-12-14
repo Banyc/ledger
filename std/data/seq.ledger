@@ -523,3 +523,388 @@ lemma Nth_append_right(xs, ys, k : Int, d):
     44. k in Z by z_in
     45. k in Range(Length(ys)) => Nth(Append(xs, ys), Length(xs) + k, d) = Nth(ys, k, d) by all_elim(43, 44) [k]
     46. Nth(Append(xs, ys), Length(xs) + k, d) = Nth(ys, k, d) by modus_ponens(1, 45)
+
+# The built-in sequence, defined: `Sum`, `Concat`, `Rev` and `Filter`.
+#
+# A definition's `match` reads its sort's clauses, and the built-in sequence's are `nil` and `cons` at
+# every element sort (`ast::Clauses::Sequence`), whose terms the language already writes. So the four
+# definitions below are structural recursions over `Seq Int` exactly as `Length` above is over the
+# declared `Seq`: `Functions` holds the two clauses, the rewrite reduces `Sum(nil)` to `0` and
+# `Sum(cons(x, ys))` to `x + Sum(ys)`, and the emitter writes Lean's own `def … match` over `List ℤ`
+# with `List.nil` and `List.cons` as the patterns. Induction stays `seq_induction` and injectivity
+# `cons_inj`: the built-in is no `data` line, so its principle is the one `std/seq` already states,
+# and the four laws a declaration emits are the declared `Seq`'s, above.
+#
+# Registering the built-in as a declared sort is the other route, and what blocks it is measured, not
+# guessed: `rules/data.rs` reads a constructor by its term name (`Datatypes::constructor("Seq_nil")`)
+# while the built-in's are `Term::Nil` and `Term::Cons` no rule constructs, `data_induction` reads the
+# sort a conclusion binds over as a name (`Datatypes::named`, a `Term::Var` or `Term::Opaque`) while
+# `all xs in Seq Int` is `Term::Seq(Int)`, and `emit::laws_text` would write `Seq_principle`,
+# `Seq_cons_injective` and `Seq_nil_cons_apart` over Lean's `List`, which are `List.rec`, `injEq` and
+# `noConfusion` already. The three rules would therefore be rewritten around `Clauses` to reach a
+# verdict `seq_induction`, `data_inj` and `data_disjoint` already give at the declared sort; the arm
+# reading is the one thing the declaration cannot supply, so it is the one thing taught here.
+#
+# `Filter` is a relation, never a function: it takes `R/2` and states that `ys` is `xs` with some
+# entries kept and the kept ones related by `R`. Its length law is the bound `Length(ys) <= Length(xs)`,
+# stated as `length(ys) < length(xs) || length(ys) = length(xs)` because the language writes a
+# non-strict bound as that disjunction. The membership law is the other candidate, and it is the one
+# the `filter_*` rules state, which is why it is not restated here: see the table below.
+#
+# | rule | its fact over these definitions | why |
+# | --- | --- | --- |
+# | `powers_length` | not a theorem: `Powers` steps on a count, not on a field | the recursion is `k - 1`, which no clause of `Seq` carries: well-founded recursion is E2's |
+# | `powers_nth` | not a theorem: same term former | same |
+# | `of_fn_length` | not a theorem: `OfFn`'s entry is a term with a free index | a definition's parameter is a value or a relation; an index-to-term family is neither |
+# | `of_fn_nth` | not a theorem: same term former | same |
+# | `filter_in` | not a theorem: `filter` reads a subterm formula `y in s`, `Filter` reads `R/2` | the two are different objects; `filter_in`'s subject is the term former, and `Filter`'s counterpart is the membership law this file states for `Nth` instead |
+# | `filter_out` | not a theorem: same | same |
+# | `filter_distinct` | not a theorem: same | same |
+#
+# So nothing is retired: `ledger rules` prints 68 before and after. What the four definitions carry is
+# what the rules never did — the sum, the concatenation, the reversal and the relation-filter with
+# their six laws.
+
+def Sum(xs : Seq Int) : Int =
+  match xs with
+  | nil => 0
+  | cons(x, ys) => x + Sum(ys)
+
+def Concat(xs : Seq Int, ys : Seq Int) : Seq Int =
+  match xs with
+  | nil => ys
+  | cons(x, zs) => cons(x, Concat(zs, ys))
+
+def Rev(xs : Seq Int) : Seq Int =
+  match xs with
+  | nil => nil
+  | cons(x, ys) => Concat(Rev(ys), cons(x, nil))
+
+def Filter(R/2, xs : Seq Int, ys : Seq Int) =
+  match xs with
+  | nil => ys = nil
+  | cons(x, zs) => (some y in Z: some w in Seq Int: R(x, y) && Filter(R, zs, w) && ys = cons(y, w)) || Filter(R, zs, ys)
+
+# The equations, each by reduction: the arm is what the left side reduces to. `Sum_one` is the one
+# that needs an integer step, since its arm is `x + 0`.
+lemma Sum_nil:
+  prove: Sum(nil) = 0
+  proof:
+    1. Sum(nil) = 0 by eq_refl
+
+lemma Sum_cons(x : Int, ys : Seq Int):
+  prove: Sum(cons(x, ys)) = x + Sum(ys)
+  proof:
+    1. Sum(cons(x, ys)) = x + Sum(ys) by eq_refl
+
+lemma Sum_one(x : Int):
+  prove: Sum(cons(x, nil)) = x
+  proof:
+    1. Sum(cons(x, nil)) = x + 0 by eq_refl
+    2. x + 0 = x by ring
+    3. Sum(cons(x, nil)) = x by eq_subst(1, 2)
+
+lemma Concat_nil(ys : Seq Int):
+  prove: Concat(nil, ys) = ys
+  proof:
+    1. Concat(nil, ys) = ys by eq_refl
+
+lemma Concat_cons(x : Int, xs : Seq Int, ys : Seq Int):
+  prove: Concat(cons(x, xs), ys) = cons(x, Concat(xs, ys))
+  proof:
+    1. Concat(cons(x, xs), ys) = cons(x, Concat(xs, ys)) by eq_refl
+
+lemma Rev_cons(x : Int, xs : Seq Int):
+  prove: Rev(cons(x, xs)) = Concat(Rev(xs), cons(x, nil))
+  proof:
+    1. Rev(cons(x, xs)) = Concat(Rev(xs), cons(x, nil)) by eq_refl
+
+lemma Filter_nil(R/2, ys : Seq Int):
+  prove: Filter(R, nil, ys) => ys = nil
+  proof:
+    1. Filter(R, nil, ys) => ys = nil by imply_intro
+      2. Filter(R, nil, ys) by suppose
+      3. ys = nil by hypothesis(2)
+      end
+
+lemma Filter_cons(R/2, x : Int, xs : Seq Int, ys : Seq Int):
+  prove: Filter(R, cons(x, xs), ys) => ((some y in Z: some w in Seq Int: R(x, y) && Filter(R, xs, w) && ys = cons(y, w)) || Filter(R, xs, ys))
+  proof:
+    1. Filter(R, cons(x, xs), ys) => ((some y in Z: some w in Seq Int: R(x, y) && Filter(R, xs, w) && ys = cons(y, w)) || Filter(R, xs, ys)) by imply_intro
+      2. Filter(R, cons(x, xs), ys) by suppose
+      3. (some y in Z: some w in Seq Int: R(x, y) && Filter(R, xs, w) && ys = cons(y, w)) || Filter(R, xs, ys) by hypothesis(2)
+      end
+
+# One regrouping for the sum law's step: the head is outside the two sums, and `ring` cannot see a
+# sequence, so the regrouping is stated over `Int` names and instantiated at `Sum`'s terms as
+# `Add_regroup` is.
+lemma Add_tail(a : Int, b : Int):
+  prove: a + (b + 0) = b + a
+  proof:
+    1. a + (b + 0) = b + a by ring
+
+# The sums of the two halves are the sum of the concatenation: the base reads `Sum(nil) = 0` and the
+# step the cons arm at both sides, the hypothesis at the tail, and `Add_regroup`. The second sequence
+# is quantified inside `P`, so the hypothesis the step consumes is about the same one.
+lemma Sum_concat(xs : Seq Int, ys : Seq Int):
+  prove: Sum(Concat(xs, ys)) = Sum(xs) + Sum(ys)
+  proof:
+    1. all n in Seq Int: Sum(Concat(nil, n)) = Sum(nil) + Sum(n) by all_intro
+      2. n in Seq Int by intro
+      3. 0 + Sum(n) = Sum(n) by Zero_add(a = Sum(n))
+      4. Sum(n) = Sum(n) by eq_refl
+      5. Sum(Concat(nil, n)) = Sum(nil) + Sum(n) by eq_subst(3, 4)
+      end
+    6. all f0 in Z: all f1 in Seq Int: (all n in Seq Int: Sum(Concat(f1, n)) = Sum(f1) + Sum(n)) => (all n in Seq Int: Sum(Concat(cons(f0, f1), n)) = Sum(cons(f0, f1)) + Sum(n)) by all_intro
+      7. f0 in Z by intro
+      8. all f1 in Seq Int: (all n in Seq Int: Sum(Concat(f1, n)) = Sum(f1) + Sum(n)) => (all n in Seq Int: Sum(Concat(cons(f0, f1), n)) = Sum(cons(f0, f1)) + Sum(n)) by all_intro
+        9. f1 in Seq Int by intro
+        10. (all n in Seq Int: Sum(Concat(f1, n)) = Sum(f1) + Sum(n)) => (all n in Seq Int: Sum(Concat(cons(f0, f1), n)) = Sum(cons(f0, f1)) + Sum(n)) by imply_intro
+          11. all n in Seq Int: Sum(Concat(f1, n)) = Sum(f1) + Sum(n) by suppose
+          12. all n in Seq Int: Sum(Concat(cons(f0, f1), n)) = Sum(cons(f0, f1)) + Sum(n) by all_intro
+            13. n in Seq Int by intro
+            14. Sum(Concat(f1, n)) = Sum(f1) + Sum(n) by all_elim(11, 13) [n]
+            15. f0 + (Sum(f1) + Sum(n)) = f0 + Sum(f1) + Sum(n) by Add_regroup(a = f0, b = Sum(f1), c = Sum(n))
+            16. Sum(Concat(cons(f0, f1), n)) = Sum(cons(f0, f1)) + Sum(n) by eq_subst(14, 15)
+            end
+          end
+        end
+      end
+    17. all z in Seq Int: all n in Seq Int: Sum(Concat(z, n)) = Sum(z) + Sum(n) by seq_induction(1, 6, P = all n in Seq Int: Sum(Concat(z, n)) = Sum(z) + Sum(n))
+    18. xs in Seq Int by z_in
+    19. all n in Seq Int: Sum(Concat(xs, n)) = Sum(xs) + Sum(n) by all_elim(17, 18) [xs]
+    20. ys in Seq Int by z_in
+    21. Sum(Concat(xs, ys)) = Sum(xs) + Sum(ys) by all_elim(19, 20) [ys]
+
+# Concatenation is associative: the base reduces to one sequence on both sides, and the step is the
+# cons arm at both sides plus the hypothesis at the tail under one `cons`.
+lemma Concat_assoc(xs : Seq Int, ys : Seq Int, zs : Seq Int):
+  prove: Concat(Concat(xs, ys), zs) = Concat(xs, Concat(ys, zs))
+  proof:
+    1. all p in Seq Int: all q in Seq Int: Concat(Concat(nil, p), q) = Concat(nil, Concat(p, q)) by all_intro
+      2. p in Seq Int by intro
+      3. all q in Seq Int: Concat(Concat(nil, p), q) = Concat(nil, Concat(p, q)) by all_intro
+        4. q in Seq Int by intro
+        5. Concat(Concat(nil, p), q) = Concat(nil, Concat(p, q)) by eq_refl
+        end
+      end
+    6. all f0 in Z: all f1 in Seq Int: (all p in Seq Int: all q in Seq Int: Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q))) => (all p in Seq Int: all q in Seq Int: Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q))) by all_intro
+      7. f0 in Z by intro
+      8. all f1 in Seq Int: (all p in Seq Int: all q in Seq Int: Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q))) => (all p in Seq Int: all q in Seq Int: Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q))) by all_intro
+        9. f1 in Seq Int by intro
+        10. (all p in Seq Int: all q in Seq Int: Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q))) => (all p in Seq Int: all q in Seq Int: Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q))) by imply_intro
+          11. all p in Seq Int: all q in Seq Int: Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q)) by suppose
+          12. all p in Seq Int: all q in Seq Int: Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q)) by all_intro
+            13. p in Seq Int by intro
+            14. all q in Seq Int: Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q)) by all_intro
+              15. q in Seq Int by intro
+              16. all q in Seq Int: Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q)) by all_elim(11, 13) [p]
+              17. Concat(Concat(f1, p), q) = Concat(f1, Concat(p, q)) by all_elim(16, 15) [q]
+              18. cons(f0, Concat(f1, Concat(p, q))) = cons(f0, Concat(f1, Concat(p, q))) by eq_refl
+              19. Concat(Concat(cons(f0, f1), p), q) = Concat(cons(f0, f1), Concat(p, q)) by eq_subst(17, 18)
+              end
+            end
+          end
+        end
+      end
+    20. all z in Seq Int: all p in Seq Int: all q in Seq Int: Concat(Concat(z, p), q) = Concat(z, Concat(p, q)) by seq_induction(1, 6, P = all p in Seq Int: all q in Seq Int: Concat(Concat(z, p), q) = Concat(z, Concat(p, q)))
+    21. xs in Seq Int by z_in
+    22. all p in Seq Int: all q in Seq Int: Concat(Concat(xs, p), q) = Concat(xs, Concat(p, q)) by all_elim(20, 21) [xs]
+    23. ys in Seq Int by z_in
+    24. all q in Seq Int: Concat(Concat(xs, ys), q) = Concat(xs, Concat(ys, q)) by all_elim(22, 23) [ys]
+    25. zs in Seq Int by z_in
+    26. Concat(Concat(xs, ys), zs) = Concat(xs, Concat(ys, zs)) by all_elim(24, 25) [zs]
+
+# The empty sequence is concatenation's right unit, which the reversal's law needs: the base is the
+# nil arm on both sides, and the step is the cons arm plus the hypothesis at the tail.
+lemma Concat_zero(xs : Seq Int):
+  prove: Concat(xs, nil) = xs
+  proof:
+    1. Concat(nil, nil) = nil by eq_refl
+    2. all f0 in Z: all f1 in Seq Int: Concat(f1, nil) = f1 => Concat(cons(f0, f1), nil) = cons(f0, f1) by all_intro
+      3. f0 in Z by intro
+      4. all f1 in Seq Int: Concat(f1, nil) = f1 => Concat(cons(f0, f1), nil) = cons(f0, f1) by all_intro
+        5. f1 in Seq Int by intro
+        6. Concat(f1, nil) = f1 => Concat(cons(f0, f1), nil) = cons(f0, f1) by imply_intro
+          7. Concat(f1, nil) = f1 by suppose
+          8. cons(f0, f1) = cons(f0, f1) by eq_refl
+          9. Concat(cons(f0, f1), nil) = cons(f0, f1) by eq_subst(7, 8)
+          end
+        end
+      end
+    10. all z in Seq Int: Concat(z, nil) = z by seq_induction(1, 2, P = Concat(z, nil) = z)
+    11. xs in Seq Int by z_in
+    12. Concat(xs, nil) = xs by all_elim(10, 11) [xs]
+
+# The reversal of a concatenation is the concatenations of the reversals, in the other order: the base
+# is `Concat_zero` and the step is the hypothesis at the tail followed by `Concat_assoc`.
+lemma Rev_concat(xs : Seq Int, ys : Seq Int):
+  prove: Rev(Concat(xs, ys)) = Concat(Rev(ys), Rev(xs))
+  proof:
+    1. all n in Seq Int: Rev(Concat(nil, n)) = Concat(Rev(n), Rev(nil)) by all_intro
+      2. n in Seq Int by intro
+      3. Concat(Rev(n), nil) = Rev(n) by Concat_zero(xs = Rev(n))
+      4. Rev(n) = Rev(n) by eq_refl
+      5. Rev(Concat(nil, n)) = Concat(Rev(n), Rev(nil)) by eq_subst(3, 4)
+      end
+    6. all f0 in Z: all f1 in Seq Int: (all n in Seq Int: Rev(Concat(f1, n)) = Concat(Rev(n), Rev(f1))) => (all n in Seq Int: Rev(Concat(cons(f0, f1), n)) = Concat(Rev(n), Rev(cons(f0, f1)))) by all_intro
+      7. f0 in Z by intro
+      8. all f1 in Seq Int: (all n in Seq Int: Rev(Concat(f1, n)) = Concat(Rev(n), Rev(f1))) => (all n in Seq Int: Rev(Concat(cons(f0, f1), n)) = Concat(Rev(n), Rev(cons(f0, f1)))) by all_intro
+        9. f1 in Seq Int by intro
+        10. (all n in Seq Int: Rev(Concat(f1, n)) = Concat(Rev(n), Rev(f1))) => (all n in Seq Int: Rev(Concat(cons(f0, f1), n)) = Concat(Rev(n), Rev(cons(f0, f1)))) by imply_intro
+          11. all n in Seq Int: Rev(Concat(f1, n)) = Concat(Rev(n), Rev(f1)) by suppose
+          12. all n in Seq Int: Rev(Concat(cons(f0, f1), n)) = Concat(Rev(n), Rev(cons(f0, f1))) by all_intro
+            13. n in Seq Int by intro
+            14. Rev(Concat(f1, n)) = Concat(Rev(n), Rev(f1)) by all_elim(11, 13) [n]
+            15. Concat(Concat(Rev(n), Rev(f1)), cons(f0, nil)) = Concat(Rev(n), Concat(Rev(f1), cons(f0, nil))) by Concat_assoc(xs = Rev(n), ys = Rev(f1), zs = cons(f0, nil))
+            16. Rev(Concat(cons(f0, f1), n)) = Concat(Rev(n), Rev(cons(f0, f1))) by eq_subst(14, 15)
+            end
+          end
+        end
+      end
+    17. all z in Seq Int: all n in Seq Int: Rev(Concat(z, n)) = Concat(Rev(n), Rev(z)) by seq_induction(1, 6, P = all n in Seq Int: Rev(Concat(z, n)) = Concat(Rev(n), Rev(z)))
+    18. xs in Seq Int by z_in
+    19. all n in Seq Int: Rev(Concat(xs, n)) = Concat(Rev(n), Rev(xs)) by all_elim(17, 18) [xs]
+    20. ys in Seq Int by z_in
+    21. Rev(Concat(xs, ys)) = Concat(Rev(ys), Rev(xs)) by all_elim(19, 20) [ys]
+
+# The reversal is an involution: the base reduces to `nil = nil`, and the step is `Rev_concat` at the
+# reversed tail and the one-element list, the hypothesis at the tail, and the cons arm of `Concat`.
+lemma Rev_involutive(xs : Seq Int):
+  prove: Rev(Rev(xs)) = xs
+  proof:
+    1. Rev(Rev(nil)) = nil by eq_refl
+    2. all f0 in Z: all f1 in Seq Int: Rev(Rev(f1)) = f1 => Rev(Rev(cons(f0, f1))) = cons(f0, f1) by all_intro
+      3. f0 in Z by intro
+      4. all f1 in Seq Int: Rev(Rev(f1)) = f1 => Rev(Rev(cons(f0, f1))) = cons(f0, f1) by all_intro
+        5. f1 in Seq Int by intro
+        6. Rev(Rev(f1)) = f1 => Rev(Rev(cons(f0, f1))) = cons(f0, f1) by imply_intro
+          7. Rev(Rev(f1)) = f1 by suppose
+          8. Concat(Rev(cons(f0, nil)), f1) = Concat(Rev(cons(f0, nil)), f1) by eq_refl
+          9. Concat(Rev(cons(f0, nil)), Rev(Rev(f1))) = Concat(Rev(cons(f0, nil)), f1) by eq_subst(7, 8)
+          10. Rev(Concat(Rev(f1), cons(f0, nil))) = Concat(Rev(cons(f0, nil)), Rev(Rev(f1))) by Rev_concat(xs = Rev(f1), ys = cons(f0, nil))
+          11. Rev(Rev(cons(f0, f1))) = cons(f0, f1) by eq_subst(10, 9)
+          end
+        end
+      end
+    12. all z in Seq Int: Rev(Rev(z)) = z by seq_induction(1, 2, P = Rev(Rev(z)) = z)
+    13. xs in Seq Int by z_in
+    14. Rev(Rev(xs)) = xs by all_elim(12, 13) [xs]
+
+# The sum is invariant under the reversal: the base reduces to `Sum(nil) = Sum(nil)`, and the step is
+# `Sum_concat` at the reversed tail, the hypothesis at the tail, and `Add_tail` for the head.
+lemma Sum_rev(xs : Seq Int):
+  prove: Sum(Rev(xs)) = Sum(xs)
+  proof:
+    1. Sum(Rev(nil)) = Sum(nil) by eq_refl
+    2. all f0 in Z: all f1 in Seq Int: Sum(Rev(f1)) = Sum(f1) => Sum(Rev(cons(f0, f1))) = Sum(cons(f0, f1)) by all_intro
+      3. f0 in Z by intro
+      4. all f1 in Seq Int: Sum(Rev(f1)) = Sum(f1) => Sum(Rev(cons(f0, f1))) = Sum(cons(f0, f1)) by all_intro
+        5. f1 in Seq Int by intro
+        6. Sum(Rev(f1)) = Sum(f1) => Sum(Rev(cons(f0, f1))) = Sum(cons(f0, f1)) by imply_intro
+          7. Sum(Rev(f1)) = Sum(f1) by suppose
+          8. Sum(Concat(Rev(f1), cons(f0, nil))) = Sum(Rev(f1)) + Sum(cons(f0, nil)) by Sum_concat(xs = Rev(f1), ys = cons(f0, nil))
+          9. Sum(f1) + (f0 + 0) = f0 + Sum(f1) by Add_tail(a = Sum(f1), b = f0)
+          10. Sum(Rev(f1)) + Sum(cons(f0, nil)) = f0 + Sum(f1) by eq_subst(7, 9)
+          11. Sum(Rev(cons(f0, f1))) = Sum(cons(f0, f1)) by eq_subst(8, 10)
+          end
+        end
+      end
+    12. all z in Seq Int: Sum(Rev(z)) = Sum(z) by seq_induction(1, 2, P = Sum(Rev(z)) = Sum(z))
+    13. xs in Seq Int by z_in
+    14. Sum(Rev(xs)) = Sum(xs) by all_elim(12, 13) [xs]
+
+# The two monotonicities the filter's bound reads, stated over `Int` names because `ring` refuses a
+# formula that carries a sequence: adding one to both sides of a bound keeps it, and a bound below a
+# value is below that value's successor.
+lemma Add_succ_both(a : Int, b : Int):
+  given 1: a < b || a = b
+  prove: 1 + a < 1 + b || 1 + a = 1 + b
+  proof:
+    2. 1 + a < 1 + b || 1 + a = 1 + b by or_elim(1)
+      3. a < b by suppose(1)
+      4. 1 + a < 1 + b by ring(3)
+      5. 1 + a < 1 + b || 1 + a = 1 + b by or_intro_l(4)
+      end
+      6. a = b by suppose(1)
+      7. 1 + a = 1 + b by ring(6)
+      8. 1 + a < 1 + b || 1 + a = 1 + b by or_intro_r(7)
+      end
+
+lemma Below_succ(a : Int, b : Int):
+  given 1: a < b || a = b
+  prove: a < 1 + b
+  proof:
+    2. a < 1 + b by or_elim(1)
+      3. a < b by suppose(1)
+      4. a < 1 + b by ring(3)
+      end
+      5. a = b by suppose(1)
+      6. a < 1 + b by ring(5)
+      end
+
+# The filter keeps no more entries than it read: the base is `Filter_nil` and the empty count, and the
+# step is `Filter_cons`'s disjunction. The kept branch is the tail's bound under one `cons`, which is
+# `Add_succ_both`; the dropped branch is the tail's at the same count, which is `Below_succ`. The bound
+# is the disjunction because a non-strict integer bound is one.
+lemma Filter_length(R/2, xs : Seq Int, ys : Seq Int):
+  given 1: Filter(R, xs, ys)
+  prove: length(ys) < length(xs) || length(ys) = length(xs)
+  proof:
+    2. all n in Seq Int: Filter(R, nil, n) => length(n) < length(nil) || length(n) = length(nil) by all_intro
+      3. n in Seq Int by intro
+      4. Filter(R, nil, n) => length(n) < length(nil) || length(n) = length(nil) by imply_intro
+        5. Filter(R, nil, n) by suppose
+        6. n = nil by hypothesis(5)
+        7. 0 = 0 by eq_refl
+        8. 0 < 0 || 0 = 0 by or_intro_r(7)
+        9. length(n) < length(nil) || length(n) = length(nil) by eq_subst(6, 8)
+        end
+      end
+    10. all f0 in Z: all f1 in Seq Int: (all n in Seq Int: Filter(R, f1, n) => length(n) < length(f1) || length(n) = length(f1)) => (all n in Seq Int: Filter(R, cons(f0, f1), n) => length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1))) by all_intro
+      11. f0 in Z by intro
+      12. all f1 in Seq Int: (all n in Seq Int: Filter(R, f1, n) => length(n) < length(f1) || length(n) = length(f1)) => (all n in Seq Int: Filter(R, cons(f0, f1), n) => length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1))) by all_intro
+        13. f1 in Seq Int by intro
+        14. (all n in Seq Int: Filter(R, f1, n) => length(n) < length(f1) || length(n) = length(f1)) => (all n in Seq Int: Filter(R, cons(f0, f1), n) => length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1))) by imply_intro
+          15. all n in Seq Int: Filter(R, f1, n) => length(n) < length(f1) || length(n) = length(f1) by suppose
+          16. all n in Seq Int: Filter(R, cons(f0, f1), n) => length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by all_intro
+            17. n in Seq Int by intro
+            18. Filter(R, cons(f0, f1), n) => length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by imply_intro
+              19. Filter(R, cons(f0, f1), n) by suppose
+              20. (some y in Z: some w in Seq Int: R(f0, y) && Filter(R, f1, w) && n = cons(y, w)) || Filter(R, f1, n) by hypothesis(19)
+              21. length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by or_elim(20)
+                22. some y in Z: some w in Seq Int: R(f0, y) && Filter(R, f1, w) && n = cons(y, w) by suppose(20)
+                23. length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by some_elim(22)
+                  24. y in Z && (some w in Seq Int: R(f0, y) && Filter(R, f1, w) && n = cons(y, w)) by witness(22)
+                  25. some w in Seq Int: R(f0, y) && Filter(R, f1, w) && n = cons(y, w) by and_elim_r(24)
+                  26. length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by some_elim(25)
+                    27. w in Seq Int && (R(f0, y) && Filter(R, f1, w) && n = cons(y, w)) by witness(25)
+                    28. w in Seq Int by and_elim_l(27)
+                    29. R(f0, y) && Filter(R, f1, w) && n = cons(y, w) by and_elim_r(27)
+                    30. R(f0, y) && Filter(R, f1, w) by and_elim_l(29)
+                    31. Filter(R, f1, w) by and_elim_r(30)
+                    32. n = cons(y, w) by and_elim_r(29)
+                    33. Filter(R, f1, w) => length(w) < length(f1) || length(w) = length(f1) by all_elim(15, 28) [w]
+                    34. length(w) < length(f1) || length(w) = length(f1) by modus_ponens(31, 33)
+                    35. 1 + length(w) < 1 + length(f1) || 1 + length(w) = 1 + length(f1) by Add_succ_both(a = length(w), b = length(f1), 34)
+                    36. length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by eq_subst(32, 35)
+                    end
+                  end
+                end
+                37. Filter(R, f1, n) by suppose(20)
+                38. Filter(R, f1, n) => length(n) < length(f1) || length(n) = length(f1) by all_elim(15, 17) [n]
+                39. length(n) < length(f1) || length(n) = length(f1) by modus_ponens(37, 38)
+                40. length(n) < 1 + length(f1) by Below_succ(a = length(n), b = length(f1), 39)
+                41. length(n) < length(cons(f0, f1)) || length(n) = length(cons(f0, f1)) by or_intro_l(40)
+                end
+              end
+            end
+          end
+        end
+      end
+    42. all z in Seq Int: all n in Seq Int: Filter(R, z, n) => length(n) < length(z) || length(n) = length(z) by seq_induction(2, 10, P = all n in Seq Int: Filter(R, z, n) => length(n) < length(z) || length(n) = length(z))
+    43. xs in Seq Int by z_in
+    44. all n in Seq Int: Filter(R, xs, n) => length(n) < length(xs) || length(n) = length(xs) by all_elim(42, 43) [xs]
+    45. ys in Seq Int by z_in
+    46. Filter(R, xs, ys) => length(ys) < length(xs) || length(ys) = length(xs) by all_elim(44, 45) [ys]
+    47. length(ys) < length(xs) || length(ys) = length(xs) by modus_ponens(1, 46)

@@ -18,20 +18,32 @@ def Sum(xs : Seq) : Int = match xs with | nil => 0 | cons(x, ys) => x + Sum(ys)
 → /tmp/sum.ledger:1:0: a declaration was expected
 ```
 
-A definition matches on a **declared** sort; the built-in sequence's constructors are not ones `match`
-can read. So `Sum`, `Concat`, `Rev`, `Map` over a sequence, `Filter`, `Powers`, `Of_fn` have no
-definitions — they exist as *rules*, and the ones that do not exist as rules cannot be written at all.
+A definition matches on a sort's **clauses**; before E1 the built-in sequence's were not ones `match`
+could read, so `Sum`, `Concat`, `Rev`, `Map` over a sequence, `Filter`, `Powers`, `Of_fn` had no
+definitions — they existed as *rules*, and the ones that did not exist as rules could not be written
+at all.
 
-This is the measured cause of most of the P5 blocked list. Of the 17 blocked `seq_*` rules,
-`powers_*`, `of_fn_*` and `filter_*` need exactly this: "a definition over the sequence". The other
-classes need items 2 and 3.
+**E1 landed** the smaller of its two routes: `ast::Clauses` is the clauses a `match` reads, a `data`
+line's constructors or the built-in sequence's two, so `def Sum(xs : Seq Int) : Int` checks and
+reduces, and `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with
+`Sum_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. Induction stays `seq_induction`, since
+registering the built-in as a declared sort would rewrite the three rules of `rules/data.rs` around
+the same `Clauses` to reach a verdict `seq_induction`, `data_inj` and `data_disjoint` already give.
+Nothing is retired: `powers_*` and `of_fn_*` step on a count and take a term family the language
+cannot pass, and `filter_*`'s subject is the built-in term former, not the relation.
 
-**The fix** is to make the built-in sequence *be* the declared sort: P5 already shows the machinery
-works (`data Seq(A) = nil | cons(A, Seq(A))` declares, recurses, and its principle is emitted). Then
-`Seq`'s facts stop being rules and become the four laws plus definitions, and `seq_induction` becomes
-`data_induction`. The constraint is that `Seq` is used everywhere in `std/`: the migration has to be a
-train that keeps the tree at 0 refused, or a second sort beside the built-in that the library is moved
-onto before the built-in's rules are retired.
+This was the measured cause of most of the P5 blocked list. Of the 17 blocked `seq_*` rules,
+`powers_*`, `of_fn_*` and `filter_*` needed exactly a definition over the sequence; the definitions
+now exist and the three classes still need items 3 and 2, which the table in `std/data/seq.ledger`
+records rule by rule.
+
+**The route taken** is the smaller one: the clauses a `match` reads, not the sort's registration.
+Registering the built-in sequence as a declared sort would have to rewrite `data_inj`,
+`data_disjoint` and `data_induction` around the same clauses — their terms are `Term::Nil` and
+`Term::Cons`, not a constructor name, and a conclusion binds over `Term::Seq`, not a name — to reach
+a verdict `seq_induction`, `data_inj` and `data_disjoint` already give at the declared sort. So the
+built-in keeps its two rules and its definitions, and the four laws a declaration emits stay the
+declared `Seq`'s, which `std/data/seq.ledger` states beside them.
 
 ## 2. Inductively defined relations — the general form of `data`
 
@@ -83,10 +95,11 @@ says what blocks it. `primitives` stays 5; nothing here adds a decision procedur
 
 ## Stages
 
-**E1 — definitions over the sequence.** Make `match` read the sequence (declare it, or teach `match`
-the built-in's constructors), then `Sum`, `Concat`, `Rev`, `Filter` as definitions with their laws,
-`Seq`'s facts as the declaration's four laws. Acceptance: the `Sum` line at the head of this plan
-checks, and `powers_*`/`of_fn_*`/`filter_*` facts are derived rather than ruled.
+**E1 — definitions over the sequence.** Landed: `match` reads the built-in's two clauses, and
+`std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and `Filter` (a relation) with `Sum_concat`,
+`Concat_assoc`, `Concat_zero`, `Rev_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. The
+`Sum` line checks and reduces. Nothing retired — the per-rule table at the definitions names what
+blocks each `powers_*`/`of_fn_*`/`filter_*` rule.
 
 **E2 — well-founded recursion.** The measure form, its refusal, `Pow`/`Div`/`Gcd` as definitions, the
 rules they replace retired and counted.
