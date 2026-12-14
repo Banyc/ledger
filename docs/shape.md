@@ -656,15 +656,16 @@ symmetry when the premise writes the other order), and `data_induction` supplies
 sort's name as its type at one Lean type variable per parameter, and a declaration's parameters as
 type variables, so a law over `Tree(A)` emits over an arbitrary `α`. A sort another module declares
 stands at that module's `Datatype` namespace (`data.list.Datatype.List`), since one file per module
-is what the emitted tree imports. `std/data/tree.ledger`, `std/data/list.ledger` and
-`std/data/nat.ledger` each read their case split off their own principle — at `Tree(A)`, at `List(A)`
-and at `Nat` — and the first two read their inductions off it as well.
+is what the emitted tree imports. `std/data/tree.ledger`, `std/data/list.ledger`,
+`std/data/nat.ledger` and `std/data/seq.ledger` each read their case split off their own principle —
+at `Tree(A)`, at `List(A)`, at `Nat` and at `Sequence(A)` — and the first two and the last read their
+inductions off it as well.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1079 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 921 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1110 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 947 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 229, 302 and 350 lines, and each reads its
-laws off the declaration's principle.
+library declares four sorts, `Tree`, `List`, `Nat` and `Sequence`, in 229, 302, 350 and 500 lines,
+and each reads its laws off the declaration's principle.
 
 #### Definitions by structural recursion
 

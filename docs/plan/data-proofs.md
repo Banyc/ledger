@@ -72,10 +72,54 @@ existing arithmetic and the new datatype be used together. Without that bridge `
 `Length_flatten`, `Size_flatten`. What it demonstrates: two recursive fields in one step, and a
 definition whose result is another declared sort.
 
-**P5 — retire `Seq`.** Declare `data Seq(A) = nil | cons(A, Seq(A))`, re-derive the facts the twenty
-`seq_*` rules carry (`nth`, `length`, `append`, `distinct`, the induction itself), and see how much of
-`std/seq` survives once the datatype provides the same facts. This is the honest end state of "the
-language is self-contained for data": the sequence would be a declaration, not a built-in.
+**P5 — measure `Seq`.** Declare the sequence, re-derive the facts the `seq_*` rules carry (`nth`,
+`length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
+carries. Measured at `std/data/seq.ledger`; nothing is retired.
+
+The name `Seq` is a keyword (`parse::lexeme`'s `KEYWORDS`), so `data Seq(A)` is refused at the parser
+(`a declaration was expected`) and never reaches the kernel. The declaration is
+`data Sequence(A) = nil | cons(A, Sequence(A))`: the clause names are the built-in terms and collide
+with nothing, since a constructor's term is `Sequence_nil`/`Sequence_cons`.
+
+A *parametric* declared sort cannot carry a `Z`-valued reader. Three refusals, verbatim:
+`cond takes two arms at one sort, and they are A and Int` (`def Nth(l, k) : Int`); `A is not Int`
+(`x * Product(xs)`); `definition Nth argument 3 has sort Int, and its signature says A` (`Nth(l, k,
+0)` where `l : Sequence`). So the reader is `Nth(l, k, d) : A`, total with the element the caller
+supplies at an index the sequence does not have, and `Distinct(xs, d)` carries the same default. The
+built-in `nth` is a family indexed by the element sort and total only inside `Range(length)`, which
+is why two of its rules carry a guard.
+
+`crates/kernel/src/rules/sequence.rs` holds two rules; `ledger rules` prints 68 blocks; twenty-four
+of the sixty-eight name a sequence term or the sequence sort.
+
+| rule | what it carries | class |
+| --- | --- | --- |
+| `seq_induction` | the principle at one `Seq T` | (a) `data_induction` |
+| `cons_inj` | `cons(a, xs) = cons(b, ys) => a = b && xs = ys` | (a) `data_inj` |
+| `nth_cons_zero` | `0 = k => nth(cons(t, xs), k) = t` | (b) `Nth_zero` |
+| `nth_cons_succ` | `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)` | (b) `Nth_cons_succ` |
+| `nth_append_left` | `k in Range(length(xs)) => nth(append(xs, ys), k) = nth(xs, k)` | (b) `Nth_append_left` |
+| `nth_append_right` | `k in Range(length(ys)) => nth(append(xs, ys), length(xs) + k) = nth(ys, k)` | (b) `Nth_append_right` |
+| `append_length` | `length(append(xs, ys)) = length(xs) + length(ys)` | (b) `Length_append` |
+| `distinct` (a definition, no rule) | no two indices below the count read one entry | (b) `Distinct` |
+| `cond_pos`, `cond_neg` | `c => cond(c, a, b) = a` and its failing case | (c) a term former of every sort |
+| `repeat_succ` | `0 <= k => repeat(a, k + 1) = cons(a, repeat(a, k))` | (c) a count, not a field |
+| `repeat_length` | `0 <= k => length(repeat(a, k)) = k` | (c) a count |
+| `repeat_nth` | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) a count |
+| `repeat_nonpos` | `!(0 < k) => repeat(a, k) = nil` | (c) a count |
+| `product_equal` | `xs = ys => product(xs) = product(ys)` | (c) `A is not Int` |
+| `product_repeat_succ` | the product of one more copy | (c) a count and `product`'s sort |
+| `gfold_cons`, `gfold_equal` | the fold's step and its congruence | (c) the operation is a function argument |
+| `powers_length`, `powers_nth` | the count and index of `powers` | (c) a count, an operation, `repeat` |
+| `of_fn_length`, `of_fn_nth` | the count and index of `of_fn` | (c) the entry is a term with a free index |
+| `filter_in`, `filter_out`, `filter_distinct` | the three filter laws | (c) the kept set is a subterm formula |
+
+Class totals over those twenty-four rules and `Distinct`: two (a), five rules and one definition
+(b), seventeen (c). The built-in carries no fact a definition cannot
+restate; what blocks the rest is the *term former* each rule is about — `repeat`, `powers`, `of_fn`
+and `filter` take a count or a formula where a structural recursion takes a field, and `gfold` takes
+its operation as a function argument, which first-order forbids. `product_equal` is blocked by the
+payload sort alone.
 
 ## 4. Stages and their acceptance
 
@@ -90,8 +134,10 @@ equations hold by `eq_refl`, and Lean builds the same `def`.
 `backend: check` with no `unbacked` line; `primitives` stays 5 and no axiom appears; `std/main.ledger`
 stays 0 refused and 0 attributed; counts reconciled to the binary.
 
-**P5.** `Seq` declared, the `seq_*` rules' facts re-derived from it, and whatever remains of `std/seq`
-stated over the declaration.
+**P5.** The sequence declared, the `seq_*` rules' facts re-derived from it where a parametric
+declaration can state them, and every rule classified with the mechanism that would be needed for the
+ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
+retired, so `ledger rules` stays 68.
 
 ## 5. Risks
 

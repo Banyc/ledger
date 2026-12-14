@@ -105,6 +105,7 @@ fn the_library_tree_checks() {
         "std/data/tree.ledger: 19 checked",
         "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 17 checked",
+        "std/data/seq.ledger: 31 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -113,6 +114,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   data   Tree"), "{text}");
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
+    assert!(text.contains("ok   data   Sequence"), "{text}");
     assert!(text.contains("ok   fun    Size"), "{text}");
     assert!(text.contains("ok   fun    Depth"), "{text}");
     assert!(text.contains("ok   fun    Mirror"), "{text}");
@@ -141,6 +143,10 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   fun    To_int"), "{text}");
     assert!(text.contains("ok   lemma To_int_add"), "{text}");
     assert!(text.contains("ok   lemma To_int_mul"), "{text}");
+    assert!(text.contains("ok   fun    Nth"), "{text}");
+    assert!(text.contains("ok   def   Distinct"), "{text}");
+    assert!(text.contains("ok   lemma Nth_append_left"), "{text}");
+    assert!(text.contains("ok   lemma Nth_append_right"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
