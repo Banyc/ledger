@@ -76,10 +76,15 @@ definition whose result is another declared sort.
 `length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
 carries. Measured at `std/data/seq.ledger`; nothing is retired.
 
-The name `Seq` is a keyword (`parse::lexeme`'s `KEYWORDS`), so `data Seq(A)` is refused at the parser
-(`a declaration was expected`) and never reaches the kernel. The declaration is
-`data Sequence(A) = nil | cons(A, Sequence(A))`: the clause names are the built-in terms and collide
-with nothing, since a constructor's term is `Sequence_nil`/`Sequence_cons`.
+The name `Seq` was the stage's first measurement, and it moved: `data Seq(A) = nil | cons(A,
+Seq(A))` is refused no longer, since a `data` clause's sort name reads a word
+(`parse::decl::declared_sort`). What the line buys is not a recursive sequence. `Seq` in every *sort*
+position is the built-in family (`parse::decl::sort_atom`), so the cons field is `Seq A` and no clause
+recurses, and `Seq` alone is no sort name at all, so no `match` reads the declared sort
+(`Length matches on l, whose sort is no declared inductive sort`). The declaration checks and
+certifies at `data.seq.Datatype.Seq`, beside the built-in `List`, and the clause names are the
+built-in terms, which collide with nothing since a constructor's term is
+`Sequence_nil`/`Sequence_cons`. The sort the library's definitions match on is `Sequence`.
 
 A *parametric* declared sort cannot carry a `Z`-valued reader. Three refusals, verbatim:
 `cond takes two arms at one sort, and they are A and Int` (`def Nth(l, k) : Int`); `A is not Int`
@@ -139,7 +144,68 @@ declaration can state them, and every rule classified with the mechanism that wo
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
 retired, so `ledger rules` stays 68.
 
-## 5. Risks
+## 5. What each stage measured
+
+**P1 — the definition form** (`std/data/list.ledger`, `crates/kernel/src/function.rs`). The form is
+`def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …`: a signature, the parameter the `match`
+reads, one arm per clause, and the arms *are* the equations. Because they are rewrites, `Length_nil`
+and `Length_cons` are `eq_refl` and no induction is spent on a rewrite. The structural check refuses
+seven shapes, one fixture each:
+
+- the call is on a term the arm builds — ``F's call `F(List_cons(x, xs))` is not on a field of List:
+  `List_cons` is a term this arm builds`` (`function_non_structural`);
+- the call is on the matched value — ``F's call `F(l)` is not on a field of List: the call's argument
+  is no field the arm binds`` (`function_call_on_the_matched_value`);
+- the call is on a field of another sort — ``F's call `F(x)` is not on a field of List: `x` is cons's
+  field of sort A`` (`function_call_on_a_payload`);
+- the definition is named and not applied — `G is a definition, so it is applied to its arguments and
+  never named alone` (`function_named_alone`);
+- an arm count other than the declaration's — `Half matches on Nat and writes 1 arm(s), and the
+  declaration has 2 clause(s)` (`function_arm_count`);
+- an arm at another sort — `succ's arm is a Nat, and Half's result is Int` (`function_arm_sort`);
+- a parameter with no sort — `n has no sort, and a definition's parameter declares the sort it takes`
+  (`function_unsorted_parameter`).
+
+**P2 — `List(A)`.** `Map` could not be a function, and two refusals are what decided it: a definition
+that writes a result sort takes values only, so the relation parameter is refused (`Map is a predicate
+parameter, and a definition takes values`, `function_predicate_parameter`), and an arm has no image term
+because the language's one description term is `the(y, …)` at `Int` while a list's element is the
+parameter (`Int is not A`, `function_element_choice`). The form that carries it writes *no* result sort
+— its arms are statements and its Lean is `def … : Prop` — so `Map(R, List_nil, m)` rewrites to `m =
+List_nil` and `Length_map` is one `data_induction` whose step inverts the cons equation. The structural
+check reads a statement's calls too (`function_predicate_recursion`). The measurement's cost: a
+list-*producing* map waits on a description term at the element sort, so the relation form carries the
+length law today and `std/data/list.ledger` spends two `Int` regroupings (`Zero_add`, `Add_regroup`)
+because `ring` refuses a formula that names a definition.
+
+**P3 — `Nat`.** `Add_comm` needed `Add_succ_right` as an inner induction because `Add` matches on its
+*first* argument: at the step's goal `Add(p, Nat_succ(f))` that argument is open, so no arm rewrites it,
+and `Add(p, Nat_succ(f)) = Nat_succ(Add(p, f))` is a theorem of its own — the induction on `p` with `f`
+fixed — which then stands alone so the outer principle stays one citation. The bridge is two mixed laws
+and not a term: `To_int(n, z)` is a defined predicate (`z = 0` at the zero arm, and `some w in Z:
+To_int(k, w) && z = w + 1` at the successor's), and `To_int_add`/`To_int_mul` carry addition and
+multiplication across it, their successor steps closing with `ring` at `a = w + 1` and at
+`(w + 1) * b = w * b + b`. `Add_comm`, `Add_assoc` and `Mul_distrib` are the three laws the stage
+planned and wrote; `Mul_comm` was planned and is not written, and `Add_mid` — a regrouping
+`Mul_distrib` reads — is the fourth that is.
+
+**P4 — `Tree(A)`.** Four measurements. `Depth` reuses `std/int/valuation.ledger`'s `Max`, a macro at the
+`cond` it abbreviates, so the arm stays a term former instead of adding a rule. `Mirror` returns the
+declaration's own sort, in its signature and in the node arm's `Tree_node`. `Flatten` consumes a second
+declared sort — `List(A)`, with `Append` from `std/data/list.ledger` — and returns one of it, and its
+node arm reduces to `List_cons(x, Flatten(b, l))`. The emission fix: an imported declared sort is written
+at its declaring module's `Datatype` block (`data.list.Datatype.List`, not `Datatype.List`) in a
+definition's pattern, domain and codomain and in a lemma's binders, while a sort the file declares itself
+keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted text. `Add_three` and
+`Add_zero` stand beside the three laws for the reason P2's last sentence gives.
+
+**P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
+`data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
+seventeen (c) rules blocked with the reason on each row, and nothing retired — `ledger rules` stays 68.
+The stage also moved the parse rule: a `data` clause's sort name reads a word now, and the collision that
+remains is the sort position's, not the name's.
+
+## 6. Risks
 
 - **Totality.** Structural recursion on a constructor field is total by construction; a recursion that
   is not structural (into a term built from the value) must be *refused*, never accepted and trusted.
@@ -149,14 +215,8 @@ retired, so `ledger rules` stays 68.
   is the byte-diff of the definition's equations against Lean's, the same discipline the cases law's
   emission already uses.
 - **Function arguments.** `Map` over a relation is fine first-order; `Map` over a *function* is not, and
-  the plan must not drift there. A relation-valued parameter (`R/2`) is the shape to use.
-  Measured at P2, the value form cannot carry it — a definition that returns a sort takes values, so a
-  predicate parameter is refused (`Map is a predicate parameter, and a definition takes values`). The
-  form that can is a definition that writes *no* result sort: its arms are statements, its equations
-  rewrite a statement, and its Lean is `def … : Prop`. That is §2's recorded fallback taken in the
-  language's own definition form rather than as a separate relation: it stays first-order because the
-  name is still a term former and not a quantifiable object. `std/data/list.ledger`'s `Map` and
-  `Length_map` are that form. A list-*producing* `Map` still waits on a description term at the
-  element sort (`Int is not A`), and the two refusal fixtures pin both ends.
-- **`Nat` is an island without a bridge** (P3). If the bridge to `Z` proves expensive, that is a
-  measurement to report, not a reason to skip it.
+  the plan must not drift there. A relation-valued parameter (`R/2`) is the shape to use, and the shape
+  that carries the map is a definition with no result sort (§5's P2). A list-*producing* map still waits
+  on a description term at the element sort (`Int is not A`), and two refusal fixtures pin both ends.
+- **`Nat` is an island without a bridge** (P3). The bridge cost two mixed laws and no term (§5's P3),
+  so the risk was real and the cost was small.
