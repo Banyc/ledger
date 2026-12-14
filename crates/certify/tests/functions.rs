@@ -97,7 +97,7 @@ fn the_emitted_def_writes_the_kernel_s_equations() {
         std::fs::read_to_string(scratch.join("lean").join("list.lean")).expect("the module");
     assert!(
         module.contains(
-            "def Length {α0 : Type} : Datatype.List α0 → ℤ\n  \
+            "def Length {α0 : Type} (l : Datatype.List α0) : ℤ :=\n  match l with\n  \
              | Datatype.List.nil => (0 : ℤ)\n  \
              | Datatype.List.cons x xs => ((1 : ℤ) + Length xs)\n"
         ),
@@ -182,7 +182,7 @@ fn the_emitted_def_builds_in_lean() {
     .unwrap_or_else(|failure| panic!("{}", failure.message()));
     let module = std::fs::read_to_string(out.join("list.lean")).expect("the module is written");
     assert!(
-        module.contains("def Length {α0 : Type} : Datatype.List α0 → ℤ"),
+        module.contains("def Length {α0 : Type} (l : Datatype.List α0) : ℤ :="),
         "{module}"
     );
     assert!(!module.contains("\naxiom "), "{module}");

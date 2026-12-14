@@ -312,6 +312,7 @@ impl Env {
     pub fn applies_to_a_term(&self, name: &str) -> bool {
         self.is_symbol(name)
             || self.functions.contains(name)
+            || self.constructor(name).is_some()
             || matches!(self.def(name), Some(def) if matches!(def.body, Body::Term(_)))
     }
 

@@ -102,5 +102,11 @@ stated over the declaration.
   emission already uses.
 - **Function arguments.** `Map` over a relation is fine first-order; `Map` over a *function* is not, and
   the plan must not drift there. A relation-valued parameter (`R/2`) is the shape to use.
+  Measured at P2, the shape is not reachable yet: a definition takes values, so a predicate parameter
+  is refused (`Map is a predicate parameter, and a definition takes values`), and an arm has no term
+  for an image element either — the one description term is `the(y, …)` at `Int`, while a declared
+  sort's element is its parameter (`Int is not A`). `Map` therefore waits on a description term at
+  the element sort; §4's `Length_map` waits with it, and `std/data/list.ledger` records the two
+  refusal fixtures that pin this.
 - **`Nat` is an island without a bridge** (P3). If the bridge to `Z` proves expensive, that is a
   measurement to report, not a reason to skip it.

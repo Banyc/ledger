@@ -1154,9 +1154,9 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
-/// A definition by structural recursion as Lean's own `def`: the same name, the same arms in the same
-/// order, so Lean's kernel checks the equations and the recursion this kernel rewrites with. Every
-/// arm is written from the equations `Function::equations` reads, so the two readings are one.
+/// A definition by structural recursion as Lean's own `def`: every parameter bound by name, since
+/// Lean's equation compiler binds no parameter an arm does not match, then the `match` and one arm
+/// per equation in the order `Function::equations` reads them.
 fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Result<String, String> {
     let Some(position) = function.matched_position() else {
         return Err(format!("{} matches on no parameter", function.name));
@@ -1230,7 +1230,16 @@ fn function_text(env: &Env, sorts: &mut Sorts, function: &ast::Function) -> Resu
     if !binders.is_empty() {
         text.push_str(&format!(" {{{}}}", binders.join("} {")));
     }
-    text.push_str(&format!(" : {} → {codomain}\n", domain.join(" → ")));
+    for (param, sort) in function.params.iter().zip(&domain) {
+        let ast::Param::Value { name, .. } = param else {
+            return Err(format!("{}'s parameter is no value", function.name));
+        };
+        text.push_str(&format!(" ({name} : {sort})"));
+    }
+    text.push_str(&format!(
+        " : {codomain} :=\n  match {} with\n",
+        function.matched
+    ));
     for arm in arms {
         text.push_str(&arm);
         text.push('\n');

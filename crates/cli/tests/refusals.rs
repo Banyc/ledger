@@ -382,10 +382,14 @@ fn each_refusal_names_its_reason() {
              recursive field is xs",
         ),
         (
-            "function_calls_another",
-            "G's call `G(xs)` is in F's body, and a definition calls itself and no other definition: \
-             cons's recursive field is xs",
+            "function_named_alone",
+            "G is a definition, so it is applied to its arguments and never named alone",
         ),
+        (
+            "function_predicate_parameter",
+            "Map is a predicate parameter, and a definition takes values",
+        ),
+        ("function_element_choice", "Int is not A"),
         (
             "function_arm_count",
             "Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)",
@@ -443,7 +447,9 @@ fn a_function_refusal_names_the_declaration_it_refuses() {
         ("function_non_structural", "F"),
         ("function_call_on_the_matched_value", "F"),
         ("function_call_on_a_payload", "F"),
-        ("function_calls_another", "F"),
+        ("function_named_alone", "F"),
+        ("function_predicate_parameter", "Map"),
+        ("function_element_choice", "Pick"),
         ("function_arm_count", "Half"),
         ("function_arm_sort", "Half"),
         ("function_unsorted_parameter", "Half"),

@@ -35,6 +35,37 @@ def Length(l : List) : Int =
   | nil => 0
   | cons(x, xs) => 1 + Length(xs)
 
+# A definition over two arguments: the one the `match` reads is the left list, the other is carried
+# unchanged into every arm the recursion does not step over, and the nil arm's term is that second
+# parameter. A definition's arm mentions its own parameters, so the rewrite supplies them.
+def Append(l : List, m : List) : List =
+  match l with
+  | nil => m
+  | cons(x, xs) => List_cons(x, Append(xs, m))
+
+# The reverse the sort's recursion reads: the naive one, whose cons arm appends the head as a
+# one-element list to the reversal of the tail. `Append` is not the definition's own name, so this
+# is the one place a definition calls another: the call is total where `Append` was declared, and
+# the recursion is still on the cons's tail.
+def Reverse(l : List) : List =
+  match l with
+  | nil => List_nil
+  | cons(x, xs) => Append(Reverse(xs), List_cons(x, List_nil))
+
+# `ring` and `arith` decide an integer equality over `Int` names and refuse a formula that carries a
+# term of a declared sort, so the three regroupings the length law needs are stated over names and
+# the law instantiates each at the `Length` it has. One authority per regrouping: `Add_regroup` is
+# the associativity, and `Length_append` is its only caller.
+lemma Zero_add(a : Int):
+  prove: 0 + a = a
+  proof:
+    1. 0 + a = a by ring
+
+lemma Add_regroup(a : Int, b : Int, c : Int):
+  prove: a + (b + c) = a + b + c
+  proof:
+    1. a + (b + c) = a + b + c by ring
+
 # The two equations at the definition's own left sides: `eq_refl` closes each, since the arm is what
 # the left side reduces to. An equality that needed a step would not be definitional.
 lemma Length_nil:
@@ -42,13 +73,175 @@ lemma Length_nil:
   proof:
     1. Length(List_nil) = 0 by eq_refl
 
-lemma Length_cons:
-  prove: all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs)
+lemma Length_cons(x, xs):
+  prove: Length(List_cons(x, xs)) = 1 + Length(xs)
   proof:
-    1. all x in A: all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
-      2. x in A by intro
-      3. all xs in List(A): Length(List_cons(x, xs)) = 1 + Length(xs) by all_intro
-        4. xs in List(A) by intro
-        5. Length(List_cons(x, xs)) = 1 + Length(xs) by eq_refl
+    1. Length(List_cons(x, xs)) = 1 + Length(xs) by eq_refl
+
+lemma Append_nil(m):
+  prove: Append(List_nil, m) = m
+  proof:
+    1. Append(List_nil, m) = m by eq_refl
+
+lemma Append_cons(x, l, m):
+  prove: Append(List_cons(x, l), m) = List_cons(x, Append(l, m))
+  proof:
+    1. Append(List_cons(x, l), m) = List_cons(x, Append(l, m)) by eq_refl
+
+# Induction on the left list alone, which is the one the definition recurses on: the base is `nil`'s
+# arm and `Zero_add`, and the step is the cons's arm, the induction hypothesis at the tail, and
+# `Add_regroup`. The second argument is universally quantified inside `P`, so the hypothesis the step
+# consumes is about the same arbitrary `m` the step concludes at.
+lemma Length_append(l, m):
+  prove: Length(Append(l, m)) = Length(l) + Length(m)
+  proof:
+    1. all n in List(A): Length(Append(List_nil, n)) = Length(List_nil) + Length(n) by all_intro
+      2. n in List(A) by intro
+      3. 0 + Length(n) = Length(n) by Zero_add(a = Length(n))
+      4. Length(n) = Length(n) by eq_refl
+      5. Length(Append(List_nil, n)) = Length(List_nil) + Length(n) by eq_subst(3, 4)
+      end
+    6. all f0 in A: all f1 in List(A): (all n in List(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in List(A): Length(Append(List_cons(f0, f1), n)) = Length(List_cons(f0, f1)) + Length(n)) by all_intro
+      7. f0 in A by intro
+      8. all f1 in List(A): (all n in List(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in List(A): Length(Append(List_cons(f0, f1), n)) = Length(List_cons(f0, f1)) + Length(n)) by all_intro
+        9. f1 in List(A) by intro
+        10. (all n in List(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in List(A): Length(Append(List_cons(f0, f1), n)) = Length(List_cons(f0, f1)) + Length(n)) by imply_intro
+          11. all n in List(A): Length(Append(f1, n)) = Length(f1) + Length(n) by suppose
+          12. all n in List(A): Length(Append(List_cons(f0, f1), n)) = Length(List_cons(f0, f1)) + Length(n) by all_intro
+            13. n in List(A) by intro
+            14. Length(Append(f1, n)) = Length(f1) + Length(n) by all_elim(11, 13) [n]
+            15. 1 + (Length(f1) + Length(n)) = 1 + Length(f1) + Length(n) by Add_regroup(a = 1, b = Length(f1), c = Length(n))
+            16. Length(Append(List_cons(f0, f1), n)) = Length(List_cons(f0, f1)) + Length(n) by eq_subst(14, 15)
+            end
+          end
         end
       end
+    17. all z in List(A): all n in List(A): Length(Append(z, n)) = Length(z) + Length(n) by data_induction(1, 6, P = all n in List(A): Length(Append(z, n)) = Length(z) + Length(n))
+    18. l in List(A) by z_in
+    19. all n in List(A): Length(Append(l, n)) = Length(l) + Length(n) by all_elim(17, 18) [l]
+    20. m in List(A) by z_in
+    21. Length(Append(l, m)) = Length(l) + Length(m) by all_elim(19, 20) [m]
+
+# Induction on the left list again, and the step is the cons's arm plus the hypothesis at the tail:
+# the head survives the step's `eq_subst`, so the goal is the hypothesis under one `cons`.
+lemma Append_zero(l):
+  prove: Append(l, List_nil) = l
+  proof:
+    1. Append(List_nil, List_nil) = List_nil by eq_refl
+    2. all f0 in A: all f1 in List(A): Append(f1, List_nil) = f1 => Append(List_cons(f0, f1), List_nil) = List_cons(f0, f1) by all_intro
+      3. f0 in A by intro
+      4. all f1 in List(A): Append(f1, List_nil) = f1 => Append(List_cons(f0, f1), List_nil) = List_cons(f0, f1) by all_intro
+        5. f1 in List(A) by intro
+        6. Append(f1, List_nil) = f1 => Append(List_cons(f0, f1), List_nil) = List_cons(f0, f1) by imply_intro
+          7. Append(f1, List_nil) = f1 by suppose
+          8. List_cons(f0, f1) = List_cons(f0, f1) by eq_refl
+          9. Append(List_cons(f0, f1), List_nil) = List_cons(f0, f1) by eq_subst(7, 8)
+          end
+        end
+      end
+    10. all z in List(A): Append(z, List_nil) = z by data_induction(1, 2, P = Append(z, List_nil) = z)
+    11. l in List(A) by z_in
+    12. Append(l, List_nil) = l by all_elim(10, 11) [l]
+
+# Induction on the left list, with both other arguments quantified inside `P`: the base reduces to
+# two instances of the nil arm, and the step is the cons arm at both sides, the hypothesis at the
+# tail for the two bound arguments, and `List_cons`'s own congruence.
+lemma Append_assoc(l, m, n):
+  prove: Append(Append(l, m), n) = Append(l, Append(m, n))
+  proof:
+    1. all p in List(A): all q in List(A): Append(Append(List_nil, p), q) = Append(List_nil, Append(p, q)) by all_intro
+      2. p in List(A) by intro
+      3. all q in List(A): Append(Append(List_nil, p), q) = Append(List_nil, Append(p, q)) by all_intro
+        4. q in List(A) by intro
+        5. Append(Append(List_nil, p), q) = Append(List_nil, Append(p, q)) by eq_refl
+        end
+      end
+    6. all f0 in A: all f1 in List(A): (all p in List(A): all q in List(A): Append(Append(f1, p), q) = Append(f1, Append(p, q))) => (all p in List(A): all q in List(A): Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q))) by all_intro
+      7. f0 in A by intro
+      8. all f1 in List(A): (all p in List(A): all q in List(A): Append(Append(f1, p), q) = Append(f1, Append(p, q))) => (all p in List(A): all q in List(A): Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q))) by all_intro
+        9. f1 in List(A) by intro
+        10. (all p in List(A): all q in List(A): Append(Append(f1, p), q) = Append(f1, Append(p, q))) => (all p in List(A): all q in List(A): Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q))) by imply_intro
+          11. all p in List(A): all q in List(A): Append(Append(f1, p), q) = Append(f1, Append(p, q)) by suppose
+          12. all p in List(A): all q in List(A): Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q)) by all_intro
+            13. p in List(A) by intro
+            14. all q in List(A): Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q)) by all_intro
+              15. q in List(A) by intro
+              16. all q in List(A): Append(Append(f1, p), q) = Append(f1, Append(p, q)) by all_elim(11, 13) [p]
+              17. Append(Append(f1, p), q) = Append(f1, Append(p, q)) by all_elim(16, 15) [q]
+              18. List_cons(f0, Append(f1, Append(p, q))) = List_cons(f0, Append(f1, Append(p, q))) by eq_refl
+              19. Append(Append(List_cons(f0, f1), p), q) = Append(List_cons(f0, f1), Append(p, q)) by eq_subst(17, 18)
+              end
+            end
+          end
+        end
+      end
+    20. all z in List(A): all p in List(A): all q in List(A): Append(Append(z, p), q) = Append(z, Append(p, q)) by data_induction(1, 6, P = all p in List(A): all q in List(A): Append(Append(z, p), q) = Append(z, Append(p, q)))
+    21. l in List(A) by z_in
+    22. all p in List(A): all q in List(A): Append(Append(l, p), q) = Append(l, Append(p, q)) by all_elim(20, 21) [l]
+    23. m in List(A) by z_in
+    24. all q in List(A): Append(Append(l, m), q) = Append(l, Append(m, q)) by all_elim(22, 23) [m]
+    25. n in List(A) by z_in
+    26. Append(Append(l, m), n) = Append(l, Append(m, n)) by all_elim(24, 25) [n]
+
+# Induction on the left list with the right one fixed. The base is `Reverse`'s nil arm, which
+# leaves `Reverse(m)` against `Append(Reverse(m), nil)`, and `Append_zero` is what closes it. The
+# step is the cons arm at both sides -- `Reverse`'s own equation, and the `Reverse` of a `cons`
+# written out -- the hypothesis at the tail, and `Append_assoc` at the three lists the two sides
+# differ by.
+lemma Reverse_app(l, m):
+  prove: Reverse(Append(l, m)) = Append(Reverse(m), Reverse(l))
+  proof:
+    1. Reverse(m) in List(A) by z_in
+    2. Append(Reverse(m), List_nil) = Reverse(m) by Append_zero(l = Reverse(m))
+    3. Reverse(m) = Reverse(m) by eq_refl
+    4. Reverse(Append(List_nil, m)) = Append(Reverse(m), Reverse(List_nil)) by eq_subst(2, 3)
+    5. all f0 in A: all f1 in List(A): (Reverse(Append(f1, m)) = Append(Reverse(m), Reverse(f1))) => (Reverse(Append(List_cons(f0, f1), m)) = Append(Reverse(m), Reverse(List_cons(f0, f1)))) by all_intro
+      6. f0 in A by intro
+      7. all f1 in List(A): (Reverse(Append(f1, m)) = Append(Reverse(m), Reverse(f1))) => (Reverse(Append(List_cons(f0, f1), m)) = Append(Reverse(m), Reverse(List_cons(f0, f1)))) by all_intro
+        8. f1 in List(A) by intro
+        9. (Reverse(Append(f1, m)) = Append(Reverse(m), Reverse(f1))) => (Reverse(Append(List_cons(f0, f1), m)) = Append(Reverse(m), Reverse(List_cons(f0, f1)))) by imply_intro
+          10. Reverse(Append(f1, m)) = Append(Reverse(m), Reverse(f1)) by suppose
+          11. Append(Append(Reverse(m), Reverse(f1)), List_cons(f0, List_nil)) = Append(Reverse(m), Append(Reverse(f1), List_cons(f0, List_nil))) by Append_assoc(l = Reverse(m), m = Reverse(f1), n = List_cons(f0, List_nil))
+          12. Reverse(Append(List_cons(f0, f1), m)) = Append(Reverse(m), Reverse(List_cons(f0, f1))) by eq_subst(10, 11)
+          end
+        end
+      end
+    13. all z in List(A): Reverse(Append(z, m)) = Append(Reverse(m), Reverse(z)) by data_induction(4, 5, P = Reverse(Append(z, m)) = Append(Reverse(m), Reverse(z)))
+    14. l in List(A) by z_in
+    15. Reverse(Append(l, m)) = Append(Reverse(m), Reverse(l)) by all_elim(13, 14) [l]
+
+# Induction on the list. The base is `nil`'s arm twice, which reduces to `List_nil = List_nil`. The
+# step is `Reverse`'s cons arm, then `Reverse_app` at the reversed tail and the one-element list,
+# which turns the outer `Reverse` into two appends; substituting the hypothesis at the tail leaves
+# `Append(List_cons(x, List_nil), l)`, whose two arms reduce it to the goal -- so the step closes on
+# the equations, not on a rule.
+lemma Reverse_involutive(l):
+  prove: Reverse(Reverse(l)) = l
+  proof:
+    1. Reverse(Reverse(List_nil)) = List_nil by eq_refl
+    2. all f0 in A: all f1 in List(A): Reverse(Reverse(f1)) = f1 => Reverse(Reverse(List_cons(f0, f1))) = List_cons(f0, f1) by all_intro
+      3. f0 in A by intro
+      4. all f1 in List(A): Reverse(Reverse(f1)) = f1 => Reverse(Reverse(List_cons(f0, f1))) = List_cons(f0, f1) by all_intro
+        5. f1 in List(A) by intro
+        6. Reverse(Reverse(f1)) = f1 => Reverse(Reverse(List_cons(f0, f1))) = List_cons(f0, f1) by imply_intro
+          7. Reverse(Reverse(f1)) = f1 by suppose
+          8. Reverse(Reverse(List_cons(f0, f1))) = Append(Reverse(List_cons(f0, List_nil)), Reverse(Reverse(f1))) by Reverse_app(l = Reverse(f1), m = List_cons(f0, List_nil))
+          9. Reverse(Reverse(List_cons(f0, f1))) = List_cons(f0, f1) by eq_subst(7, 8)
+          end
+        end
+      end
+    10. all z in List(A): Reverse(Reverse(z)) = z by data_induction(1, 2, P = Reverse(Reverse(z)) = z)
+    11. l in List(A) by z_in
+    12. Reverse(Reverse(l)) = l by all_elim(10, 11) [l]
+
+# `Map` is not here, and the measurement is why. `Map` over a relation on elements takes that
+# relation as a predicate parameter, and `def Map(R/2, l : List) : List` is refused: `Map is a
+# predicate parameter, and a definition takes values`
+# (`tests/refusals/function_predicate_parameter.ledger`). Lifting the refusal would not be enough:
+# an arm has to name the image `y` with `R(x, y)`, and the language's one description term is
+# `the(y, …)`, at `Int`, while a list's element is the opaque `A` — `List_cons(the(y, y = x), xs)`
+# is refused, `Int is not A` (`tests/refusals/function_element_choice.ledger`). A set of pairs does
+# not reach it either, and `cond` writes Lean's `if`, which needs a `Decidable` relation over the
+# element sort. So a list-producing `Map` is not first-order expressible here and `Length_map` has
+# no `Map` to state over: the plan's two fallbacks — into a set through a relation, or at `Z` with
+# `R/2` — need the same two items, a predicate parameter and a description term at the element sort.

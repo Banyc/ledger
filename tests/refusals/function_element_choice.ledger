@@ -1,0 +1,6 @@
+data List(A) = nil | cons(A, List(A))
+
+def Pick(l : List) : List =
+  match l with
+  | nil => List_nil
+  | cons(x, xs) => List_cons(the(y, y = x), xs)

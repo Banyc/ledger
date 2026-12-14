@@ -545,15 +545,19 @@ impl<'a> Ctx<'a> {
         self.sort_argument(sort)
     }
 
-    /// An argument at the sort the elaboration gave it, with the grouping Lean's left-associative
-    /// application needs: a nested application or a `𝒫` term is an argument only in parentheses.
+    /// An argument at the sort the elaboration gave it, grouped where Lean's left-associative
+    /// application needs it: a nested application is an argument only in parentheses.
     fn argument(&mut self, argument: &Term, at: &Sort) -> Result<String, String> {
         let rendered = self.term(argument, at)?;
-        Ok(match argument {
-            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) | Term::Pair(..) => {
-                format!(" ({rendered})")
-            }
-            _ => format!(" {rendered}"),
+        let applied = match argument {
+            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) | Term::Pair(..) => true,
+            Term::Call(_, fields) => !fields.is_empty(),
+            _ => false,
+        };
+        Ok(if applied {
+            format!(" ({rendered})")
+        } else {
+            format!(" {rendered}")
         })
     }
 

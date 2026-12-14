@@ -8,4 +8,4 @@ def G(l : List) : Int =
 def F(l : List) : Int =
   match l with
   | nil => 0
-  | cons(x, xs) => G(xs)
+  | cons(x, xs) => G

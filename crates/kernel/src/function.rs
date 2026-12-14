@@ -27,6 +27,8 @@ pub struct Functions {
 
 struct Registered {
     signature: Signature,
+    /// The parameters in the order the definition writes them, which the rewrite supplies.
+    params: Vec<Name>,
     /// The position among the parameters of the one the `match` reads.
     matched: usize,
     /// The declaration of the sort the `match` reads: its clauses type the arms' binders.
@@ -112,7 +114,7 @@ impl Functions {
                     arm.binders.len()
                 ));
             }
-            check_arm(&function.name, &data, constructor, arm, self)?;
+            check_arm(function, &data, constructor, arm, self)?;
             arms.push((constructor, arm.clone()));
         }
         if arms.len() != data.constructors.len() {
@@ -124,14 +126,17 @@ impl Functions {
             ));
         }
         let mut arguments = Vec::with_capacity(function.params.len());
+        let mut params = Vec::with_capacity(function.params.len());
         for param in &function.params {
             let Param::Value {
-                sort: Some(sort), ..
+                name,
+                sort: Some(sort),
             } = param
             else {
                 unreachable!("every parameter's sort is read above")
             };
             arguments.push(sort_of_name(sort));
+            params.push(name.clone());
         }
         self.registered.insert(
             function.name.clone(),
@@ -140,6 +145,7 @@ impl Functions {
                     arguments,
                     result: sort_of_name(&function.result),
                 },
+                params,
                 matched,
                 data,
                 arms,
@@ -155,8 +161,8 @@ impl Functions {
     }
 
     /// The term with every application of a definition rewritten by its equations: the matched
-    /// argument's constructor picks the arm and gives its binders the argument's fields. An argument
-    /// that is no constructor application on the matched parameter is no reduction.
+    /// argument's constructor picks the arm, the binders take its fields, and the parameters take the
+    /// application's other arguments. A matched argument that is no constructor application stays.
     pub fn rewrite(&self, term: &Term) -> Result<Term, String> {
         rebuild(term, &mut |held| self.step(held))
     }
@@ -178,11 +184,12 @@ impl Functions {
         let Some((arm, fields)) = registered.matching(&args[registered.matched]) else {
             return Ok(held.clone());
         };
-        let formals: Vec<(&str, &Term)> = arm
-            .binders
+        let formals: Vec<(&str, &Term)> = registered
+            .params
             .iter()
             .map(String::as_str)
-            .zip(fields.iter())
+            .zip(args.iter())
+            .chain(arm.binders.iter().map(String::as_str).zip(fields.iter()))
             .collect();
         let body = instantiate_term(&arm.body, &formals, &mut Fresh::default())?;
         self.rewrite(&body)
@@ -242,14 +249,21 @@ fn recursion(data: &Data, constructor: usize, arm: &Arm) -> String {
     }
 }
 
-/// Every call in the arm is the definition's own, on a field of the matched value of the same sort.
+/// Every call to the definition in the arm is on a field of the matched value of the same sort. A
+/// call to another definition is no recursive call: that definition is total where it was declared,
+/// and its own argument's sort is what `sort_of` reads.
 fn check_arm(
-    name: &str,
+    function: &Function,
     data: &Data,
     constructor: usize,
     arm: &Arm,
     functions: &Functions,
 ) -> Result<(), String> {
+    let name = function.name.as_str();
+    let arity = function.params.len();
+    let matched = function
+        .matched_position()
+        .expect("a definition the caller matched a parameter of positions that parameter");
     let clause = &data.constructors[constructor];
     let (recursive, _) = split_fields(data, constructor);
     let recursed = |binder: &str| {
@@ -261,13 +275,13 @@ fn check_arm(
     let mut visit = |held: &Term| -> Result<Term, String> {
         match held {
             Term::Call(called, args) if called == name => {
-                if args.len() != 1 {
+                if args.len() != arity {
                     return Err(format!(
-                        "{name} takes one argument, and `{held}` supplies {}",
+                        "{name} takes {arity} argument(s), and `{held}` supplies {}",
                         args.len()
                     ));
                 }
-                let argument = &args[0];
+                let argument = &args[matched];
                 if let Term::Var(binder) = argument
                     && recursed(binder).is_some()
                 {
@@ -298,11 +312,6 @@ fn check_arm(
                     recursion(data, constructor, arm)
                 ))
             }
-            Term::Call(called, _) if functions.contains(called) => Err(format!(
-                "{called}'s call `{held}` is in {name}'s body, and a definition calls itself and no \
-                 other definition: {}",
-                recursion(data, constructor, arm)
-            )),
             Term::Var(called) if called == name || functions.contains(called) => Err(format!(
                 "{called} is a definition, so it is applied to its arguments and never named alone"
             )),
@@ -501,6 +510,33 @@ def Length(l : List) : Int =
   | cons(x, xs) => 1 + Length(xs)
 ";
 
+    /// The two-argument shape: the second parameter is the nil arm's term and is carried through the
+    /// step, so the rewrite has to supply both parameters and not the fields alone.
+    const APPEND: &str = "\
+data List(A) = nil | cons(A, List(A))
+
+def Append(l : List, m : List) : List =
+  match l with
+  | nil => m
+  | cons(x, xs) => List_cons(x, Append(xs, m))
+";
+
+    /// A definition whose step calls another definition, which is no recursive call: `Reverse`'s
+    /// recursion is on the tail and `Append` is total where it stands.
+    const REVERSE: &str = "\
+data List(A) = nil | cons(A, List(A))
+
+def Append(l : List, m : List) : List =
+  match l with
+  | nil => m
+  | cons(x, xs) => List_cons(x, Append(xs, m))
+
+def Reverse(l : List) : List =
+  match l with
+  | nil => List_nil
+  | cons(x, xs) => Append(Reverse(xs), List_cons(x, List_nil))
+";
+
     /// The declarations checked the way a replay checks them: the sort registered first, then the
     /// definition through the gate both backends read.
     fn env(text: &str) -> Env {
@@ -601,8 +637,8 @@ def Length(l : List) : Int =
         assert_eq!(equations[1].right.to_string(), "1 + Length(xs)");
     }
 
-    /// A recursive call on a term the arm builds, on the matched value itself, on a field of another
-    /// sort, or on another definition is refused at the declaration, naming the call and the field.
+    /// A recursive call on a term the arm builds, on the matched value itself, or on a field of
+    /// another sort is refused at the declaration, naming the call and the field.
     #[test]
     fn a_recursion_that_is_not_on_a_field_is_refused() {
         let built = refusal(
@@ -629,13 +665,77 @@ def Length(l : List) : Int =
                 && payload.contains("cons's recursive field is xs"),
             "{payload}"
         );
-        let other = refusal(
-            "data List(A) = nil | cons(A, List(A))\n\ndef G(l : List) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => 1\n\ndef F(l : List) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => G(xs)\n",
+    }
+
+    /// A definition's parameter is in scope in every arm, so the arm's term is the parameter wherever
+    /// the rewrite has no field to supply: `Append`'s nil arm is its second argument, and the rewrite
+    /// reads it off the application rather than leaving the parameter's own name behind.
+    #[test]
+    fn an_arm_reads_the_parameters_the_application_supplies() {
+        let env = env(APPEND);
+        assert_eq!(
+            env.normalize_term(&call("Append", vec![var("List_nil"), var("m")]))
+                .expect("the term reduces"),
+            var("m")
+        );
+        assert_eq!(
+            env.normalize_term(&call("Append", vec![var("List_nil"), var("List_nil")]))
+                .expect("the term reduces"),
+            var("List_nil")
+        );
+        assert_eq!(
+            env.normalize_term(&call(
+                "Append",
+                vec![call("List_cons", vec![var("x"), var("xs")]), var("m")]
+            ))
+            .expect("the term reduces"),
+            call(
+                "List_cons",
+                vec![var("x"), call("Append", vec![var("xs"), var("m")])]
+            )
+        );
+    }
+
+    /// An application of the definition supplies one argument per parameter, and the matched one is
+    /// the argument at the parameter the `match` names.
+    #[test]
+    fn an_application_supplies_every_parameter() {
+        let short = refusal(
+            "data List(A) = nil | cons(A, List(A))\n\ndef Append(l : List, m : List) : List =\n  match l with\n  | nil => m\n  | cons(x, xs) => List_cons(x, Append(xs))\n",
         );
         assert!(
-            other.contains("G's call `G(xs)` is in F's body")
-                && other.contains("cons's recursive field is xs"),
-            "{other}"
+            short.contains("Append takes 2 argument(s), and `Append(xs)` supplies 1"),
+            "{short}"
+        );
+    }
+
+    /// A definition calls another definition: the call is total where that definition was declared,
+    /// so the refusal a recursive call at a field earns does not reach it, and the other definition's
+    /// arm rewrites inside this definition's step.
+    #[test]
+    fn a_definition_calls_another_definition() {
+        let env = env(REVERSE);
+        assert_eq!(
+            env.normalize_term(&call(
+                "Reverse",
+                vec![call("List_cons", vec![var("x"), var("List_nil")])]
+            ))
+            .expect("the term reduces"),
+            call("List_cons", vec![var("x"), var("List_nil")])
+        );
+        assert!(
+            env.normalize_term(&call("Append", vec![var("List_nil"), var("m")]))
+                .is_ok(),
+            "the other definition is a term former"
+        );
+        let bare = refusal(
+            "data List(A) = nil | cons(A, List(A))\n\ndef G(l : List) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => 1\n\ndef F(l : List) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => G\n",
+        );
+        assert!(
+            bare.contains(
+                "G is a definition, so it is applied to its arguments and never named alone"
+            ),
+            "{bare}"
         );
     }
 

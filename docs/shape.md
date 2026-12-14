@@ -658,10 +658,10 @@ type variables, so a law over `Tree(A)` emits over an arbitrary `α`. `std/data/
 `std/data/list.ledger` and `std/data/nat.ledger` each read one law off their principle: the case
 split, at `Tree(A)`, at `List(A)` and at `Nat`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1037 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 888 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1048 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 897 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares three sorts, `Tree`, `List` and `Nat`, in 63, 54 and 23 lines, and each reads its
+library declares three sorts, `Tree`, `List` and `Nat`, in 63, 247 and 23 lines, and each reads its
 laws off the declaration's principle.
 
 #### Definitions by structural recursion
@@ -672,37 +672,62 @@ the definitions a replay accepted — a signature, the parameter the `match` rea
 constructor of that sort's declaration — and `Function::equations` is the one list the kernel's
 rewrite and the emitted Lean both read.
 
-The one condition is structural recursion: every call in an arm is the definition's own, applied to a
+The one condition is structural recursion: every call to the definition in an arm is applied to a
 *binder the arm binds for a recursive field of the matched clause*. A call on a term the arm builds
-(`F(List_cons(x, xs))`), on the matched value itself (`F(l)`), on a field of another sort (`F(x)`), or
-on another definition is refused at the declaration, and the message names the call and the field:
+(`F(List_cons(x, xs))`), on the matched value itself (`F(l)`), or on a field of another sort (`F(x)`)
+is refused at the declaration, and the message names the call and the field:
 `F's call \`F(List_cons(x, xs))\` is not on a field of List: \`List_cons\` is a term this arm builds,
 and cons's recursive field is xs`. That is totality by construction — a constructor's field is smaller
 than the value it came from, so there is no measure to invent and no obligation to prove — and the
 justification is the initiality the principle already rests on: a structural recursion is the unique
 homomorphism out of the initial algebra. The form adds no trusted item, so the five of §2.5 stay five.
 
+Two facts the condition leaves open, and both are the definition's own arity. A call supplies one
+argument per parameter, and the recursive field is the argument at the parameter the `match` names —
+so `Append(l, m)`'s step calls `Append(xs, m)` and the second argument is carried, not recursed on.
+And a call to *another* definition is no recursive call: that definition was total where it was
+declared, so nothing is gained by refusing it, and `Reverse`'s step is `Append(Reverse(xs), …)`.
+
+A parameter is in scope in every arm, so an arm's term is the parameter wherever the rewrite has no
+field to supply: `Append`'s nil arm is its second parameter, and `Append(List_nil, m)` rewrites to
+`m`. Both parameters are substituted, not the arm's binders alone.
+
 `normalize_term` rewrites by those equations, so the equations hold *by reduction*:
 `Length(List_nil)` is `0` and `Length(List_cons(x, xs))` is `1 + Length(xs)`, and `eq_refl` closes
 each (`std/data/list.ledger`'s `Length_nil` and `Length_cons`). An application whose matched argument
 is no constructor application is no reduction, so a definition over an open value stays written.
 
-The emission is Lean's own `def` with its own `match`, so Lean's kernel checks the equations and the
-recursion:
+The emission is Lean's own `def` with its own `match`, every parameter bound by name so that an arm
+that mentions one has it in scope, so Lean's kernel checks the equations and the recursion:
 
 ```lean
-def Length {α0 : Type} : Datatype.List α0 → ℤ
+def Length {α0 : Type} (l : Datatype.List α0) : ℤ :=
+  match l with
   | Datatype.List.nil => (0 : ℤ)
   | Datatype.List.cons x xs => ((1 : ℤ) + Length xs)
+
+
+def Append {α1 : Type} (l : Datatype.List α1) (m : Datatype.List α1) : Datatype.List α1 :=
+  match l with
+  | Datatype.List.nil => m
+  | Datatype.List.cons x xs => (Datatype.List.cons x (Append xs m) : Datatype.List α1)
 ```
 
-The name and the arms are the declaration's, arm for arm, so the two readings are one set of
-equations; `crates/certify/tests/functions.rs` reads the emitted arms back and diffs them against
+The arms are the declaration's, arm for arm, so the two readings are one set of equations;
+`crates/certify/tests/functions.rs` reads the emitted arms back and diffs them against
 `Function::equations`. A sort in a definition's signature is written without its parameters —
 `l : List`, as every signature writes one — and the emission binds one Lean type variable per
 parameter of each declared sort the signature names, so `Length` is polymorphic exactly as
-`all xs in List(A)` is. `std/data/list.ledger`'s `Length` and `std/data/tree.ledger`'s `Size` are the
-two the law library starts from, the second recursing on both of the node's recursive fields.
+`all xs in List(A)` is. `std/data/list.ledger` carries `Length`, `Append` and `Reverse` — the third
+recursing on the tail with `Append` in the step — and `std/data/tree.ledger`'s `Size` recurses on both
+of the node's recursive fields.
+
+What the form does not reach: a `Map` over a relation on elements. A predicate parameter is not one of
+a definition's parameters (`Map is a predicate parameter, and a definition takes values`,
+`tests/refusals/function_predicate_parameter.ledger`), and an arm has no term for an image element
+either, since the one description term is `the(y, …)` at `Int` and a declared sort's parameter is
+another sort (`Int is not A`, `tests/refusals/function_element_choice.ledger`). A list-producing map
+through a relation therefore waits on a description term at the element sort.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -1392,7 +1417,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `def` with a predicate parameter | `a predicate parameter belongs to a lemma, not a macro` |
 | a definition's parameter with no sort | `n has no sort, and a definition's parameter declares the sort it takes` |
 | a recursive call on a term the arm builds, on the matched value, or on a field of another sort | `F's call `F(List_cons(x, xs))` is not on a field of List: `List_cons` is a term this arm builds, and cons's recursive field is xs` |
-| a recursive call to another definition | `G's call `G(xs)` is in F's body, and a definition calls itself and no other definition: cons's recursive field is xs` |
+| a recursive call supplying fewer arguments than the definition takes | `Append takes 2 argument(s), and `Append(xs)` supplies 1` |
+| another definition's name written where a term it applies to belongs | `G is a definition, so it is applied to its arguments and never named alone` |
+| a definition with a predicate parameter | `Map is a predicate parameter, and a definition takes values` |
+| a description term where a declared sort's element belongs | `Int is not A` |
 | a definition whose arms are not one per constructor | `Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)` |
 | a definition whose arm is not at the result sort | `succ's arm is a Nat, and Half's result is Int` |
 | a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |
