@@ -1,10 +1,18 @@
 # `Seq` as a declaration: what of the built-in sequence the declaration's four laws and a definition
 # carry, and what they do not.
 #
-# `data Seq(A) = nil | cons(A, Seq(A))` cannot be written. `Seq` is a keyword (`parse::lexeme`'s
-# `KEYWORDS`), so the word the built-in sort is named at is no declaration name: the line is refused
-# at the parser, `a declaration was expected` at its own column zero, and nothing reaches the kernel.
-# The declaration below is that shape under the one name left.
+# `data Seq(A) = nil | cons(A, Seq(A))` is written, and it parses: a `data` clause's sort name reads
+# a word (`parse::decl::declared_sort`), so a keyword is a name in that one position and `Seq` is
+# declared. What it does not buy is a recursive sequence. Every *sort* position reads `Seq` as the
+# built-in family before any name (`parse::decl::sort_atom`, `parse::formula`'s set term), so the
+# cons field is `Seq A`, the built-in sequence of the parameter, and no clause recurses; and `Seq`
+# alone is no sort name at all, since the family demands an element, so `l : Seq` is refused and no
+# `match` can read the declared sort (`parse::decl::definition` reads the matched clause of
+# `SortName::Opaque`). Both refusals are the surface's and neither is a per-name rule: the word a
+# declaration takes and the word a sort reads are two positions, and a sort named at the first is
+# reached by the second only where the sort's own name is a name there. So the declaration stands
+# for the line the plan writes — checked, certified under `data.seq.Datatype.Seq` beside the
+# built-in `List` — and the library below is `Sequence`.
 #
 # The clause names `nil` and `cons` are the built-in sequence's own terms, and they collide with
 # nothing. A declared constructor's term is the declaration's name, `_`, and the clause's, so these
@@ -59,7 +67,7 @@
 # Counts: `crates/kernel/src/rules/sequence.rs` holds two rules, `seq_induction` and `cons_inj`, and
 # `ledger rules` prints 68 blocks. Twenty-four of the sixty-eight name a sequence term or the sequence
 # sort, and the rows above are those twenty-four and `Distinct`: two (a), five rules and one
-# definition (b), seventeen (c). The count of declarations moves 1079 to 1110 and of proved items 921
+# definition (b), seventeen (c). The count of declarations moves 1079 to 1111 and of proved items 921
 # to 947.
 #
 # Nothing is retired. Retiring `seq_induction` would leave every law of `std/seq` standing on a sort
@@ -71,6 +79,11 @@ use crate::int::modular::Range;
 use crate::int::modular::Range_split;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
+
+# The plan's line, as the plan writes it: a declared `Seq` whose cons carries a sequence of the
+# parameter. The four laws stand at `data.seq.Datatype.Seq` in the emitted module, and the built-in
+# `Seq Int` of `std/seq` is Lean's own `List`, so nothing shadows anything.
+data Seq(A) = nil | cons(A, Seq(A))
 
 data Sequence(A) = nil | cons(A, Sequence(A))
 

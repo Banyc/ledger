@@ -148,7 +148,7 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
 /// takes, and its constructors. A constructor field is the datatype applied to its parameters, which
 /// is a recursive argument, or one of the parameters by name, which is that parameter's payload.
 fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
-    let name = ident(input)?;
+    let name = declared_sort(input)?;
     let mut params: Vec<String> = Vec::new();
     if symbol(input, "(").is_ok() {
         params = comma_list(ident)(input)?;
@@ -168,6 +168,13 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
         constructors,
         from: backing(input, origin)?,
     })
+}
+
+/// The sort a `data` clause declares: a word, so a keyword is a name here. `data` is the one
+/// declaration keyword, so the word after it claims the clause and nothing else reads it; the sort a
+/// keyword names is a declared sort like any other, reached by its own name and by its module's path.
+fn declared_sort(input: &mut &str) -> ModalResult<String> {
+    word(input)
 }
 
 /// One constructor: a name, and the fields it carries; none means no parentheses. After `=` or `|`

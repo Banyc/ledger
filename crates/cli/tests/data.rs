@@ -232,3 +232,62 @@ fn the_declaration_the_plan_names_checks_with_its_keyword_constructors() {
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("1 checked, 0 refused"), "{text}");
 }
+
+/// The goal's declaration with `Seq` as its sort name: a `data` clause's name reads a word, so a
+/// keyword is a declaration name there, and the module emits the `inductive` and its four laws at
+/// `data.seq.Datatype.Seq`. Its cons field is the built-in `Seq A`, so no clause recurses.
+#[test]
+fn the_goal_s_declaration_with_a_keyword_sort_checks_and_certifies() {
+    let scratch = Scratch::new("data-keyword-sort");
+    let file = scratch.write("seq.ledger", "data Seq(A) = nil | cons(A, Seq(A))\n");
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   data   Seq"), "{text}");
+    assert!(text.contains("1 checked, 0 refused"), "{text}");
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &out.display().to_string(),
+        &file.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
+    for line in [
+        "namespace Datatype",
+        "inductive Seq (A : Type) where",
+        "  | cons : A → _root_.List A → Seq A",
+        "theorem Seq_cons_injective",
+        "theorem Seq_nil_cons_apart",
+        "theorem Seq_cases",
+        "theorem Seq_principle",
+    ] {
+        assert!(module.contains(line), "{line} is not in:\n{module}");
+    }
+}
+
+/// A keyword a declaration takes is no sort name: `l : Seq` is not a sort at all, since the family
+/// demands an element, and `l : Seq(A)` is the built-in sequence, which no `match` reads.
+#[test]
+fn a_sort_a_keyword_names_is_no_sort_a_match_reads() {
+    let scratch = Scratch::new("data-keyword-sort-refused");
+    let bare = scratch.write(
+        "bare.ledger",
+        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq) : Int =\n  match l with\n  \
+         | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
+    );
+    let (code, text) = run(&["check", &bare.display().to_string()]);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("a declaration was expected"), "{text}");
+    let applied = scratch.write(
+        "applied.ledger",
+        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
+         | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
+    );
+    let (code, text) = run(&["check", &applied.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("Length matches on l, whose sort is no declared inductive sort"),
+        "{text}"
+    );
+}
