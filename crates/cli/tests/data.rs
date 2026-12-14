@@ -235,7 +235,7 @@ fn the_declaration_the_plan_names_checks_with_its_keyword_constructors() {
 
 /// The goal's declaration with `Seq` as its sort name: a `data` clause's name reads a word, so a
 /// keyword is a declaration name there, and the module emits the `inductive` and its four laws at
-/// `data.seq.Datatype.Seq`. Its cons field is the built-in `Seq A`, so no clause recurses.
+/// `data.seq.Datatype.Seq`, the cons field being the sort being declared.
 #[test]
 fn the_goal_s_declaration_with_a_keyword_sort_checks_and_certifies() {
     let scratch = Scratch::new("data-keyword-sort");
@@ -256,18 +256,58 @@ fn the_goal_s_declaration_with_a_keyword_sort_checks_and_certifies() {
     for line in [
         "namespace Datatype",
         "inductive Seq (A : Type) where",
-        "  | cons : A → _root_.List A → Seq A",
+        "  | cons : A → Seq A → Seq A",
         "theorem Seq_cons_injective",
         "theorem Seq_nil_cons_apart",
         "theorem Seq_cases",
         "theorem Seq_principle",
+        "(h_cons : ∀ (x0 : A) (x1 : Seq A), P x1 → P (Seq.cons x0 x1))",
     ] {
         assert!(module.contains(line), "{line} is not in:\n{module}");
     }
 }
 
-/// A keyword a declaration takes is no sort name: `l : Seq` is not a sort at all, since the family
-/// demands an element, and `l : Seq(A)` is the built-in sequence, which no `match` reads.
+/// The field a declaration writes with its own name is the recursive one, so a constructor stands in
+/// it: `Seq_cons(x, Seq_cons(y, xs))` is a term of the sort, and `data_inj` takes both fields apart.
+/// Read as the built-in `Seq A` the field holds no `Seq_cons`, so this line would be refused.
+#[test]
+fn a_field_that_writes_the_declaration_s_own_name_is_the_recursive_one() {
+    let scratch = Scratch::new("data-shadowed-field");
+    let file = scratch.write(
+        "seq.ledger",
+        "data Seq(A) = nil | cons(A, Seq(A))\n\n\
+         lemma Seq_cons_nested(x, y, xs, a, b):\n  \
+         given 1: Seq_cons(x, Seq_cons(y, xs)) = Seq_cons(a, b)\n  \
+         prove: x = a && Seq_cons(y, xs) = b\n  \
+         proof:\n    \
+         2. x = a && Seq_cons(y, xs) = b by data_inj(1)\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Seq_cons_nested"), "{text}");
+}
+
+/// The shadowing is the sort's name and not its word: a field that writes the declared sort at
+/// another parameter is no recursion, and a field of the built-in family the word also names is
+/// unreachable inside the declaration, since the declaration's name is the one the clause list reads.
+#[test]
+fn a_shadowed_field_still_holds_the_declaration_s_parameters() {
+    let scratch = Scratch::new("data-shadowed-parameter");
+    let file = scratch.write("seq.ledger", "data Seq(A) = nil | cons(A, Seq(Int))\n");
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "cons's field writes Seq(Int) and the declared sort is Seq(A), so a parameter varies \
+             between the declaration and its recursive field"
+        ),
+        "{text}"
+    );
+}
+
+/// A keyword a declaration takes is no sort name at a use site: `l : Seq` is not a sort at all, since
+/// the family demands an element, and `l : Seq(A)` is the built-in sequence, which no `match` reads. A
+/// clause list shadows the declaration's name; a sort position has no declaration in scope to shadow.
 #[test]
 fn a_sort_a_keyword_names_is_no_sort_a_match_reads() {
     let scratch = Scratch::new("data-keyword-sort-refused");

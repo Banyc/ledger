@@ -296,6 +296,31 @@ pub enum SortName {
     Opaque(Name),
 }
 
+/// The word the sequence family is written with: `Seq T` is one sort, and the word is its name.
+pub const SEQUENCE: &str = "Seq";
+
+/// The word the power-set family is written with: `Set T` is one sort, and the word is its name.
+pub const POWER: &str = "Set";
+
+impl SortName {
+    /// The word a sort's name is written with: a row's own, a family's, or a declared sort's, which is
+    /// the name a declaration takes. `Display` spells every one of them with this word, and `None` is
+    /// the one form no name writes, a product.
+    pub fn written_name(&self) -> Option<&str> {
+        match self {
+            SortName::Seq(_) => Some(SEQUENCE),
+            SortName::Set(_) => Some(POWER),
+            SortName::Product(..) => None,
+            SortName::Opaque(name) => Some(name),
+            named => Some(
+                crate::sort::row(named)
+                    .expect("a named sort is one row")
+                    .name,
+            ),
+        }
+    }
+}
+
 impl Display for SortName {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -303,8 +328,8 @@ impl Display for SortName {
                 let row = crate::sort::row(self).expect("a named sort is one row");
                 f.pad(row.name)
             }
-            SortName::Seq(inner) => write!(f, "Seq {}", nested(inner)),
-            SortName::Set(inner) => write!(f, "Set {}", nested(inner)),
+            SortName::Seq(inner) => write!(f, "{SEQUENCE} {}", nested(inner)),
+            SortName::Set(inner) => write!(f, "{POWER} {}", nested(inner)),
             SortName::Product(left, right) => write!(f, "{} * {}", nested(left), nested(right)),
             SortName::Opaque(name) => f.pad(name),
         }

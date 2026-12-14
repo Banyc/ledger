@@ -963,8 +963,10 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
 }
 
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:`
-/// clause writes when it writes one and at the declaration's own otherwise.
+/// clause writes when it writes one and at the declaration's own otherwise. A field's sort reads as the
+/// kernel reads it, with the declaration's name shadowing every other in its clause list.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
+    let data = &kernel::datatype::shadowed(data);
     let name = match &data.from {
         Some(source) => {
             if source.system != "lean" {

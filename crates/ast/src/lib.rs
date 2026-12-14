@@ -15,6 +15,7 @@ pub use decl::{
     Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule,
     SortName, Source, Start, Step, Supplied, Symbol, Value, render, supplied,
 };
+pub use decl::{POWER, SEQUENCE};
 pub use formula::{Atom, Bind, Formula};
 pub use term::{FBind, Ratio, TBind, Term};
 

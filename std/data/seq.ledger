@@ -1,24 +1,27 @@
 # `Seq` as a declaration: what of the built-in sequence the declaration's four laws and a definition
 # carry, and what they do not.
 #
-# `data Seq(A) = nil | cons(A, Seq(A))` is written, and it parses: a `data` clause's sort name reads
-# a word (`parse::decl::declared_sort`), so a keyword is a name in that one position and `Seq` is
-# declared. What it does not buy is a recursive sequence. Every *sort* position reads `Seq` as the
-# built-in family before any name (`parse::decl::sort_atom`, `parse::formula`'s set term), so the
-# cons field is `Seq A`, the built-in sequence of the parameter, and no clause recurses; and `Seq`
-# alone is no sort name at all, since the family demands an element, so `l : Seq` is refused and no
-# `match` can read the declared sort (`parse::decl::definition` reads the matched clause of
-# `SortName::Opaque`). Both refusals are the surface's and neither is a per-name rule: the word a
-# declaration takes and the word a sort reads are two positions, and a sort named at the first is
-# reached by the second only where the sort's own name is a name there. So the declaration stands
-# for the line the plan writes — checked, certified under `data.seq.Datatype.Seq` beside the
-# built-in `List` — and the library below is `Sequence`.
+# `data Seq(A) = nil | cons(A, Seq(A))` is written, it parses, and it recurses: the field `Seq(A)` is
+# the sort being declared. A clause list is the one position where a declaration's name stands beside
+# the declaration itself, so it is the one place the name shadows (`kernel::datatype::shadowed`):
+# `parse::decl::sort_atom` reads the word `Seq` as the built-in family, and the kernel reads that field
+# in the declaration it is written in, so the emitted `inductive` carries `cons : A → Seq A → Seq A`
+# and `Seq_principle`'s cons premise carries `P x1`.
+#
+# What the surface does not buy is a use site for that sort. A sort position and a term position are
+# parsed with no name environment at all: `parse::decl::sort_atom` reads the keyword `Seq` as the
+# family before any name, and `parse::formula`'s term reads it as the sequence set its argument
+# indexes. `l : Seq` is therefore no sort at all (`lexeme::ident` refuses a keyword) and `l : Seq(A)`
+# and `all u in Seq(A)` are the built-in family, so the declared sort is unwritable as a parameter's
+# sort: no `match` reads it (`parse::decl::definition` reads the matched clause of `SortName::Opaque`)
+# and no `data_induction` quantifies over it. The laws that need the induction hypothesis are stated
+# over `Sequence` below, which is why that declaration stays.
 #
 # The clause names `nil` and `cons` are the built-in sequence's own terms, and they collide with
 # nothing. A declared constructor's term is the declaration's name, `_`, and the clause's, so these
-# two clauses are `Sequence_nil` and `Sequence_cons`, and after `=` or `|` the parser reads a clause
-# name as a word whatever else the word means (`parse::decl::constructor`). No declared term shadows
-# `nil` or `cons`, and `Seq Int` is still the built-in sort.
+# two clauses are `Seq_nil` and `Seq_cons`, and after `=` or `|` the parser reads a clause name as a
+# word whatever else the word means (`parse::decl::constructor`). No declared term shadows `nil` or
+# `cons`, and `Seq Int` is still the built-in sort.
 #
 # Three refusals measure what a parametric declared sort carries. A value read out of a
 # `Sequence(A)` has sort `A`, and the declaration writes no `A` at the nil clause, so a reader at a
@@ -67,24 +70,36 @@
 # Counts: `crates/kernel/src/rules/sequence.rs` holds two rules, `seq_induction` and `cons_inj`, and
 # `ledger rules` prints 68 blocks. Twenty-four of the sixty-eight name a sequence term or the sequence
 # sort, and the rows above are those twenty-four and `Distinct`: two (a), five rules and one
-# definition (b), seventeen (c). The count of declarations moves 1079 to 1111 and of proved items 921
-# to 947.
+# definition (b), seventeen (c). `ledger check std/main.ledger` is 1112 declarations with 0 refused
+# and `ledger report std/main.ledger` ends `tree: 948 proved, 0 attributed`.
 #
 # Nothing is retired. Retiring `seq_induction` would leave every law of `std/seq` standing on a sort
 # no `data` line declares, and retiring `cons_inj` would leave the one `data_inj` reading its own
-# `Sequence_cons` — a loss in both directions. The declaration sits beside the built-in, so
-# `ledger rules` stays 68.
+# `Seq_cons` — a loss in both directions. The declaration sits beside the built-in, so `ledger rules`
+# stays 68.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_split;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
 
-# The plan's line, as the plan writes it: a declared `Seq` whose cons carries a sequence of the
-# parameter. The four laws stand at `data.seq.Datatype.Seq` in the emitted module, and the built-in
-# `Seq Int` of `std/seq` is Lean's own `List`, so nothing shadows anything.
+# The plan's line, as the plan writes it: a declared `Seq` whose cons carries the sort being
+# declared, so the field is `Seq A` and the four laws stand at `data.seq.Datatype.Seq` in the emitted
+# module. The built-in `Seq Int` of `std/seq` is Lean's own `List`, so nothing shadows anything.
 data Seq(A) = nil | cons(A, Seq(A))
 
+# The declaration's recursion, written out: the second field of `Seq_cons` is the declared sort, so a
+# `Seq_cons` stands in it and `data_inj` takes both fields apart. Read as the built-in `Seq A` the
+# field would hold no `Seq_cons` at all, and this line is refused.
+lemma Seq_cons_nested(x, y, xs, a, b):
+  given 1: Seq_cons(x, Seq_cons(y, xs)) = Seq_cons(a, b)
+  prove: x = a && Seq_cons(y, xs) = b
+  proof:
+    2. x = a && Seq_cons(y, xs) = b by data_inj(1)
+
+# The sort the laws below are stated over: a `match` reads a declaration's sort under its own name,
+# and `Seq` is no sort name at a use site, so the definitions and the laws that need the induction
+# hypothesis are this declaration's, beside the `Seq` above.
 data Sequence(A) = nil | cons(A, Sequence(A))
 
 # The declaration's cases and its principle, written the way `std/data/list.ledger` writes them: the

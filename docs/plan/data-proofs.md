@@ -76,15 +76,18 @@ definition whose result is another declared sort.
 `length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
 carries. Measured at `std/data/seq.ledger`; nothing is retired.
 
-The name `Seq` was the stage's first measurement, and it moved: `data Seq(A) = nil | cons(A,
+The name `Seq` was the stage's first measurement, and it moved twice: `data Seq(A) = nil | cons(A,
 Seq(A))` is refused no longer, since a `data` clause's sort name reads a word
-(`parse::decl::declared_sort`). What the line buys is not a recursive sequence. `Seq` in every *sort*
-position is the built-in family (`parse::decl::sort_atom`), so the cons field is `Seq A` and no clause
-recurses, and `Seq` alone is no sort name at all, so no `match` reads the declared sort
-(`Length matches on l, whose sort is no declared inductive sort`). The declaration checks and
-certifies at `data.seq.Datatype.Seq`, beside the built-in `List`, and the clause names are the
-built-in terms, which collide with nothing since a constructor's term is
-`Sequence_nil`/`Sequence_cons`. The sort the library's definitions match on is `Sequence`.
+(`parse::decl::declared_sort`), and its cons field is the sort being declared, a clause list being the
+one position where that name shadows (`kernel::datatype::shadowed`), so the emitted inductive is
+`cons : A → Seq A → Seq A` and the principle carries the hypothesis at that field. What the line still
+does not buy is a use site: `Seq` in every *sort* position is the built-in family
+(`parse::decl::sort_atom`), so `l : Seq` is no sort name at all and no `match` reads the declared sort
+(`Length matches on l, whose sort is no declared inductive sort`), and `all u in Seq(A)` is the
+built-in set for the same reason. The declaration checks and certifies at `data.seq.Datatype.Seq`,
+beside the built-in `List`, and the clause names are the built-in terms, which collide with nothing
+since a constructor's term is `Seq_nil`/`Seq_cons`. The sort the library's definitions match on is
+`Sequence`.
 
 A *parametric* declared sort cannot carry a `Z`-valued reader. Three refusals, verbatim:
 `cond takes two arms at one sort, and they are A and Int` (`def Nth(l, k) : Int`); `A is not Int`

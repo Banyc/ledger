@@ -20,6 +20,7 @@ impl Datatypes {
     /// Record one declaration. A sort and a constructor term each name one declaration, so a name the
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
+        let data = &shadowed(data);
         data.refusal()?;
         if self.sorts.contains_key(&data.name) {
             return Err(format!(
@@ -91,4 +92,26 @@ pub fn field_set(field: &Field) -> Term {
         SortName::Opaque(name) => Term::Var(name.clone()),
         other => ast::sort::constant(other),
     }
+}
+
+/// A declaration with its own name shadowing every other name in its clause list, so a field of
+/// `data Seq(A)` that writes `Seq(A)` is the sort being declared. The kernel and the emitter both read
+/// this, so a field's sort is one fact; a field already written as that name stays as it is.
+pub fn shadowed(data: &Data) -> Data {
+    let mut declared = data.clone();
+    for constructor in &mut declared.constructors {
+        for field in &mut constructor.fields {
+            if field.sort.written_name() != Some(data.name.as_str()) {
+                continue;
+            }
+            let arguments = match &field.sort {
+                SortName::Opaque(_) => continue,
+                SortName::Seq(inner) | SortName::Set(inner) => vec![inner.to_string()],
+                _ => field.arguments.clone(),
+            };
+            field.sort = SortName::Opaque(data.name.clone());
+            field.arguments = arguments;
+        }
+    }
+    declared
 }
