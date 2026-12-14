@@ -76,7 +76,10 @@ number`, and no primitive reads it.
 `A declared sort's three rules`). Its name is the sort a field, a lemma parameter and a quantifier's
 set constant are written at, so `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes the sort
 `Tree(A)`, the constructor terms `Tree_leaf` and `Tree_node(_, _, _)`, and nothing else: no `def`, no
-generated lemma, and no name below the line. A field is the declared sort at the declaration's own
+generated lemma, and no name below the line. The name is read as a word, so a keyword may be the
+sort's own — and a keyword that a *sort* position already reads as a built-in, `Seq`, is then no name
+any of those three positions reaches, which is a declaration of that sort and not a notation for it
+(§2.4). A field is the declared sort at the declaration's own
 parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
 carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The declaration binds its
 parameters: each is the set constant its elements belong to, as a carrier's name is and as `Nonneg`
@@ -643,31 +646,34 @@ address arithmetic injective, disjoint, closed and ranked, and concludes that th
 sort — about 270 proved declarations per shape, whose statement is the item above and whose trust is
 the coding's. One schema and one trusted statement replace the 270 declarations, and the emitter
 writes Lean's own `inductive`, so a second kernel constructs and checks the recursor: the same
-two-checker discipline the arithmetic oracles already keep. The emitter writes the sort at the head
-of its block as `inductive X (A : Type)` — every field typed by the sort its clause names, so `Z`
-is `ℤ`, `Seq Int` a `List`, a set a `Set` and the declared sort itself — then that rule's Lean as
-one step per law: `X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, `X_cases` from
-`cases u`, and `X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause.
-The four stand in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a
-law of the `inductive`, and a step citing one emits against it: `data_inj` applies
-`X_<c>_injective` to its premise, `data_disjoint` applies `X_<c>_<d>_apart` (through the equality's
-symmetry when the premise writes the other order), and `data_induction` supplies `P` and applies
-`X_principle`. A constructor term renders as the `inductive`'s own (`Datatype.Tree.node`), the
-sort's name as its type at one Lean type variable per parameter, and a declaration's parameters as
-type variables, so a law over `Tree(A)` emits over an arbitrary `α`. A sort another module declares
-stands at that module's `Datatype` namespace (`data.list.Datatype.List`), since one file per module
-is what the emitted tree imports. `std/data/tree.ledger`, `std/data/list.ledger`,
-`std/data/nat.ledger` and `std/data/seq.ledger` each read their case split off their own principle —
-at `Tree(A)`, at `List(A)`, at `Nat` and at `Sequence(A)` — and the first two and the last read their
-inductions off it as well.
+two-checker discipline the arithmetic oracles already keep. The four laws the emitter writes for a
+declaration, and the definition form that reads one, are the next subsection.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1110 declarations
+#### The definition form, and the four laws a declaration writes
+
+A `data` line writes four laws and no proof: the emitter writes the sort at the head of its block as
+`inductive X (A : Type)` — every field typed by the sort its clause names, so `Z` is `ℤ`, `Seq Int` a
+`List`, a set a `Set` and the declared sort itself — then that rule's Lean as one step per law:
+`X_c_injective` from `X.c.injEq`, `X_c_d_apart` from `cases h`, `X_cases` from `cases u`, and
+`X_principle`, whose statement is `X.rec`'s at the declaration's one given per clause. The four stand
+in a `Datatype` namespace, so a declared `List` shadows Lean's own nowhere. Each is a law of the
+`inductive`, and a step citing one emits against it: `data_inj` applies `X_<c>_injective` to its
+premise, `data_disjoint` applies `X_<c>_<d>_apart` (through the equality's symmetry when the premise
+writes the other order), and `data_induction` supplies `P` and applies `X_principle`. A constructor
+term renders as the `inductive`'s own (`Datatype.Tree.node`), the sort's name as its type at one Lean
+type variable per parameter, and a declaration's parameters as type variables, so a law over
+`Tree(A)` emits over an arbitrary `α`. A sort another module declares stands at that module's
+`Datatype` namespace (`data.list.Datatype.List`), since one file per module is what the emitted tree
+imports, and a sort the file declares itself keeps the short form. `std/data/tree.ledger`,
+`std/data/list.ledger`, `std/data/nat.ledger` and `std/data/seq.ledger` each read their case split
+off their own principle — at `Tree(A)`, at `List(A)`, at `Nat`, at `Sequence(A)` and at the `Seq`
+beside it — and the first two and the two of the last file read their inductions off it as well.
+
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1111 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 947 proved, 0 attributed`,
 `ledger rules` lists 68 rules — the three above among them — and `ledger primitives` lists 5. The
-library declares four sorts, `Tree`, `List`, `Nat` and `Sequence`, in 229, 302, 350 and 500 lines,
-and each reads its laws off the declaration's principle.
-
-#### Definitions by structural recursion
+library declares five sorts, `Tree`, `List`, `Nat`, `Seq` and `Sequence`, in 229, 302, 350 and 513
+lines, the last two in one file, and each reads its laws off the declaration's principle.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -694,6 +700,14 @@ declared, so nothing is gained by refusing it, and `Reverse`'s step is `Append(R
 A parameter is in scope in every arm, so an arm's term is the parameter wherever the rewrite has no
 field to supply: `Append`'s nil arm is its second parameter, and `Append(List_nil, m)` rewrites to
 `m`. Both parameters are substituted, not the arm's binders alone.
+
+A third fact is the surface's rather than the definition's: the parameter the `match` names writes its
+sort as one name, `l : List`, and that name is an `Opaque` sort and no family. So a `data` clause may
+take a keyword as its sort name (`parse::decl::declared_sort` reads a word) while no `match` reads
+that sort: `l : Seq(A)` is the built-in `Seq A`, and `l : Seq` is no sort at all, since the family
+demands an element. `std/data/seq.ledger` measures both ends: the literal
+`data Seq(A) = nil | cons(A, Seq(A))` checks, its four laws emit at `data.seq.Datatype.Seq`, its cons
+field is the built-in sequence of the parameter, and the library's definitions match on `Sequence`.
 
 `normalize_term` rewrites by those equations, so the equations hold *by reduction*:
 `Length(List_nil)` is `0` and `Length(List_cons(x, xs))` is `1 + Length(xs)`, and `eq_refl` closes
@@ -1123,9 +1137,12 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 (`crates/cli/tests/tree.rs`, `the_library_tree_checks`).
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
-`std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger` and
-`std/data/nat.ledger`: one `data` line each, and the laws the library reads off the sort, with no
-`use` line, since none of them cites another file.
+`std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger`,
+`std/data/nat.ledger` and `std/data/seq.ledger`: a `data` line for each declared sort, and the laws the
+library reads off one. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
+file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
+`Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
+`Nonneg`.
 `std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, defines `Size` by
 structural recursion over both recursive fields, and proves `Tree_leaf_or_node`, every tree is the
 leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.ledger` declares
@@ -1133,7 +1150,11 @@ leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.l
 `data_induction`. Each of the two reads its definition's two equations with `eq_refl`: the arms are
 what the left sides reduce to, so no lemma says what a definition means. `std/data/nat.ledger`
 declares `data Nat = zero | succ(Nat)` and proves `Nat_zero_or_succ`, every nat is the zero or a
-successor, by `data_induction`. A tree's
+successor, by `data_induction`. `std/data/seq.ledger` declares `data Sequence(A) = nil | cons(A,
+Sequence(A))`, defines `Length`, `Append`, `Nth` and `Distinct` over it, and proves its cases and its
+induction off the declaration's principle; the `data Seq(A)` line above it is the same shape under the
+name the plan writes, and its cons field is the built-in `Seq A`, since a sort position reads that word
+before any name (§2.4). A tree's
 node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
 carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:
@@ -1252,7 +1273,7 @@ decl          := "def" name params? "=" (formula | term)
                  -- every sort an argument; no result
                | "opaque" name ":" "Type" ("from" ":" source)?
                | "data" name params? "=" constructor ("|" constructor)*
-                 ("from" ":" source)?
+                 ("from" " :" source)?  -- the name is a word: a keyword is a sort name here
                | "mod" name ";"
                | "use" path ";"
 arm           := "|" name ("(" name ("," name)* ")")? "=>" term
@@ -1333,8 +1354,12 @@ another name for the sort is refused at the declaration
 sort at the declaration's own parameters`), and a field of a parameter that carries arguments is
 refused for the same reason. It parses, prints and round-trips like the other declarations, and the
 replay registers it as a sort (`kernel/src/datatype.rs`) rather than replacing it with anything
+(§2.4). The clause's sort name is read as a *word*, not as an identifier, so a keyword is a sort name
+in that one position (`crates/parse/src/decl.rs`'s `declared_sort`): `data Seq(A) = nil | cons(A,
+Seq(A))` parses and checks. What it does not buy is a recursion, since a *sort* position still reads
+`Seq` as the built-in family, so that field is `Seq A` and `l : Seq` is no sort a `match` reads
 (§2.4). A `mod`
-name and a `use` path's components are the one place `data` is read as a name rather than as a
+name and a `use` path's components are the other places `data` is read as a name rather than as a
 keyword, which is what makes `std/data/mod.ledger` reachable (`crates/parse/src/lexeme.rs`).
 
 Three statements about the addressing, which is where a proof script is easy to get wrong:
