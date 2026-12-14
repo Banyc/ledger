@@ -8,7 +8,7 @@
 # The class map of `std/int/modular.ledger` is mixed-sort: its domain is `Int` and its codomain is
 # `Set Int`, and no carrier set holds both, so the map is stated as an injection-and-surjection
 # predicate over the existing `Class` and `Classes` rather than forced into a `Graph`. The product
-# sort carries the pair: a pair of the two is an element of `pair_set(Z, power_set(Z))`, of sort
+# sort carries the pair: a pair of the two is an element of `Prod(Z, power_set(Z))`, of sort
 # `Set (Int * Set Int)`, and `Mixed` below states that membership.
 
 use crate::int::gcd::Divides;
@@ -20,6 +20,7 @@ use crate::int::modular::Congruent;
 use crate::int::modular::Range;
 use crate::order::Subset;
 use crate::order::Subset_refl;
+use crate::set::algebra::Prod;
 use crate::set::cardinality::Classes;
 use crate::set::relation::Doubleton;
 use crate::set::relation::Pair;
@@ -477,10 +478,10 @@ lemma Class_index_bijection(n : Int):
     25. ((all idx in Range(n): Class(idx, n) in Classes(n)) && (all C in Classes(n): some idx in Range(n): C = Class(idx, n))) && (all k in Range(n): all j in Range(n): Class(k, n) = Class(j, n) => k = j) by and_intro(24, 23)
 
 # The class map as a relation the product sort carries: an integer and a set of integers are of two
-# sorts, so their pair is an element of `pair_set(Z, power_set(Z))`. `Pair(A, a, b)` and everything
+# sorts, so their pair is an element of `Prod(Z, power_set(Z))`. `Pair(A, a, b)` and everything
 # below it take one set for both ends, so no carrier set states this relation; the product sort does.
 
-def Mixed(n, C) = pair(n, C) in pair_set(Z, power_set(Z))
+def Mixed(n, C) = pair(n, C) in Prod(Z, power_set(Z))
 
 lemma The_class_map_is_mixed_sorted(a : Int, n : Int):
   prove: Mixed(a, Class(a, n))
@@ -492,4 +493,4 @@ lemma The_class_map_is_mixed_sorted(a : Int, n : Int):
       end
     5. Class(a, n) in power_set(Z) by power_set_in(1)
     6. a in Z by z_in
-    7. pair(a, Class(a, n)) in pair_set(Z, power_set(Z)) by pair_in(6, 5)
+    7. pair(a, Class(a, n)) in Prod(Z, power_set(Z)) by pair_in(6, 5)
