@@ -1,0 +1,197 @@
+# Set algebra as terms: intersection, difference, complement and product are comprehensions, so each
+# one is a term former with a membership law and no rule of its own. `Inter`, `Diff` and `Compl` were
+# previously present only as the operators `&` and `-` and the comprehension `{x in U: !(x in A)}`:
+# neither operator has an introduction or an elimination, so no proof could enter or leave one, and
+# every statement about two sets was spelled `all x in A: x in B`. A comprehension's member is what
+# `comprehend_in` and `comprehend_out` give, so the four laws below are the definitions read at one
+# member and every statement about two sets can name it.
+#
+# `Prod(A, B)` is `pair_set(A, B)`: the product of two sets is already the set of pairs, and the law
+# is the pair rules composed — `pair_out` leaves it and `pair_in` under an equality enters it. The
+# algebra laws the four give are one `set_ext` each, so a proof that two sets coincide reads a
+# membership law per side instead of unfolding a comprehension per side.
+
+def Inter(A, B) = {x in A: x in B}
+
+def Diff(A, B) = {x in A: !(x in B)}
+
+def Compl(U, A) = {x in U: !(x in A)}
+
+def Prod(A, B) = pair_set(A, B)
+
+# The four membership laws. Each states both directions as one conjunction, so a proof cites one name
+# for the term and reads the direction it needs off it: `and_elim_l` leaves the term, `and_elim_r`
+# enters it. The variable's sort comes from the given, which is the set the term comprehends over.
+
+lemma In_inter(A, B, x):
+  given 1: x in A
+  prove: (x in Inter(A, B) => x in A && x in B) && (x in A && x in B => x in Inter(A, B))
+  proof:
+    2. x in Inter(A, B) => x in A && x in B by imply_intro
+      3. x in Inter(A, B) by suppose
+      4. x in A && x in B by comprehend_out(3)
+      end
+    5. x in A && x in B => x in Inter(A, B) by imply_intro
+      6. x in A && x in B by suppose
+      7. x in A by and_elim_l(6)
+      8. x in B by and_elim_r(6)
+      9. x in Inter(A, B) by comprehend_in(7, 8)
+      end
+    10. (x in Inter(A, B) => x in A && x in B) && (x in A && x in B => x in Inter(A, B)) by and_intro(2, 5)
+
+lemma In_diff(A, B, x):
+  given 1: x in A
+  prove: (x in Diff(A, B) => x in A && !(x in B)) && (x in A && !(x in B) => x in Diff(A, B))
+  proof:
+    2. x in Diff(A, B) => x in A && !(x in B) by imply_intro
+      3. x in Diff(A, B) by suppose
+      4. x in A && !(x in B) by comprehend_out(3)
+      end
+    5. x in A && !(x in B) => x in Diff(A, B) by imply_intro
+      6. x in A && !(x in B) by suppose
+      7. x in A by and_elim_l(6)
+      8. !(x in B) by and_elim_r(6)
+      9. x in Diff(A, B) by comprehend_in(7, 8)
+      end
+    10. (x in Diff(A, B) => x in A && !(x in B)) && (x in A && !(x in B) => x in Diff(A, B)) by and_intro(2, 5)
+
+lemma In_compl(U, A, x):
+  given 1: x in U
+  prove: (x in Compl(U, A) => x in U && !(x in A)) && (x in U && !(x in A) => x in Compl(U, A))
+  proof:
+    2. x in Compl(U, A) => x in U && !(x in A) by imply_intro
+      3. x in Compl(U, A) by suppose
+      4. x in U && !(x in A) by comprehend_out(3)
+      end
+    5. x in U && !(x in A) => x in Compl(U, A) by imply_intro
+      6. x in U && !(x in A) by suppose
+      7. x in U by and_elim_l(6)
+      8. !(x in A) by and_elim_r(6)
+      9. x in Compl(U, A) by comprehend_in(7, 8)
+      end
+    10. (x in Compl(U, A) => x in U && !(x in A)) && (x in U && !(x in A) => x in Compl(U, A)) by and_intro(2, 5)
+
+lemma In_prod(A, B, p):
+  given 1: p in pair_set(A, B)
+  prove: (p in Prod(A, B) => (some a in A: some b in B: p = pair(a, b))) && ((some a in A: some b in B: p = pair(a, b)) => p in Prod(A, B))
+  proof:
+    2. p in Prod(A, B) => (some a in A: some b in B: p = pair(a, b)) by imply_intro
+      3. p in Prod(A, B) by suppose
+      4. p in pair_set(A, B) by hypothesis(3)
+      5. some a in A: some b in B: p = pair(a, b) by pair_out(4)
+      end
+    6. (some a in A: some b in B: p = pair(a, b)) => p in Prod(A, B) by imply_intro
+      7. some a in A: some b in B: p = pair(a, b) by suppose
+      8. p in Prod(A, B) by some_elim(7)
+        9. a in A && (some b in B: p = pair(a, b)) by witness(7)
+        10. a in A by and_elim_l(9)
+        11. some b in B: p = pair(a, b) by and_elim_r(9)
+        12. p in Prod(A, B) by some_elim(11)
+          13. b in B && p = pair(a, b) by witness(11)
+          14. b in B by and_elim_l(13)
+          15. p = pair(a, b) by and_elim_r(13)
+          16. pair(a, b) in pair_set(A, B) by pair_in(10, 14)
+          17. p in Prod(A, B) by eq_subst(15, 16)
+          end
+        end
+      end
+    18. (p in Prod(A, B) => (some a in A: some b in B: p = pair(a, b))) && ((some a in A: some b in B: p = pair(a, b)) => p in Prod(A, B)) by and_intro(2, 6)
+
+# The laws the four make provable: intersection is symmetric, idempotent and empty against the empty
+# set, difference and complement empty themselves. Each proof reads the left side's member off
+# `comprehend_out` and enters the right side's through `In_*`'s second conjunct.
+
+lemma Inter_comm(A, B):
+  prove: Inter(A, B) = Inter(B, A)
+  proof:
+    1. all x in Inter(A, B): x in Inter(B, A) by all_intro
+      2. x in Inter(A, B) by intro
+      3. x in A && x in B by comprehend_out(2)
+      4. x in A by and_elim_l(3)
+      5. x in B by and_elim_r(3)
+      6. x in B && x in A by and_intro(5, 4)
+      7. (x in Inter(B, A) => x in B && x in A) && (x in B && x in A => x in Inter(B, A)) by In_inter(A = B, B = A, x = x, 5)
+      8. x in B && x in A => x in Inter(B, A) by and_elim_r(7)
+      9. x in Inter(B, A) by modus_ponens(6, 8)
+      end
+    10. all x in Inter(B, A): x in Inter(A, B) by all_intro
+      11. x in Inter(B, A) by intro
+      12. x in B && x in A by comprehend_out(11)
+      13. x in B by and_elim_l(12)
+      14. x in A by and_elim_r(12)
+      15. x in A && x in B by and_intro(14, 13)
+      16. (x in Inter(A, B) => x in A && x in B) && (x in A && x in B => x in Inter(A, B)) by In_inter(A = A, B = B, x = x, 14)
+      17. x in A && x in B => x in Inter(A, B) by and_elim_r(16)
+      18. x in Inter(A, B) by modus_ponens(15, 17)
+      end
+    19. Inter(A, B) = Inter(B, A) by set_ext(1, 10)
+
+lemma Inter_idem(A):
+  prove: Inter(A, A) = A
+  proof:
+    1. all x in Inter(A, A): x in A by all_intro
+      2. x in Inter(A, A) by intro
+      3. x in A && x in A by comprehend_out(2)
+      4. x in A by and_elim_l(3)
+      end
+    5. all x in A: x in Inter(A, A) by all_intro
+      6. x in A by intro
+      7. x in A && x in A by and_intro(6, 6)
+      8. (x in Inter(A, A) => x in A && x in A) && (x in A && x in A => x in Inter(A, A)) by In_inter(A = A, B = A, x = x, 6)
+      9. x in A && x in A => x in Inter(A, A) by and_elim_r(8)
+      10. x in Inter(A, A) by modus_ponens(7, 9)
+      end
+    11. Inter(A, A) = A by set_ext(1, 5)
+
+lemma Inter_empty(A):
+  prove: Inter(A, {}) = {}
+  proof:
+    1. all x in Inter(A, {}): x in {} by all_intro
+      2. x in Inter(A, {}) by intro
+      3. x in A && x in {} by comprehend_out(2)
+      4. x in {} by and_elim_r(3)
+      5. false by empty_elim(4)
+      6. x in {} by ex_falso(5)
+      end
+    7. all x in {}: x in Inter(A, {}) by all_intro
+      8. x in {} by intro
+      9. false by empty_elim(8)
+      10. x in Inter(A, {}) by ex_falso(9)
+      end
+    11. Inter(A, {}) = {} by set_ext(1, 7)
+
+lemma Diff_self(A):
+  prove: Diff(A, A) = {}
+  proof:
+    1. all x in Diff(A, A): x in {} by all_intro
+      2. x in Diff(A, A) by intro
+      3. x in A && !(x in A) by comprehend_out(2)
+      4. x in A by and_elim_l(3)
+      5. !(x in A) by and_elim_r(3)
+      6. false by not_elim(4, 5)
+      7. x in {} by ex_falso(6)
+      end
+    8. all x in {}: x in Diff(A, A) by all_intro
+      9. x in {} by intro
+      10. false by empty_elim(9)
+      11. x in Diff(A, A) by ex_falso(10)
+      end
+    12. Diff(A, A) = {} by set_ext(1, 8)
+
+lemma Compl_self(U):
+  prove: Compl(U, U) = {}
+  proof:
+    1. all x in Compl(U, U): x in {} by all_intro
+      2. x in Compl(U, U) by intro
+      3. x in U && !(x in U) by comprehend_out(2)
+      4. x in U by and_elim_l(3)
+      5. !(x in U) by and_elim_r(3)
+      6. false by not_elim(4, 5)
+      7. x in {} by ex_falso(6)
+      end
+    8. all x in {}: x in Compl(U, U) by all_intro
+      9. x in {} by intro
+      10. false by empty_elim(9)
+      11. x in Compl(U, U) by ex_falso(10)
+      end
+    12. Compl(U, U) = {} by set_ext(1, 8)
