@@ -94,6 +94,7 @@ fn source(declaration: &Decl) -> Option<&Source> {
         | Decl::Opaque(_)
         | Decl::Data(_)
         | Decl::Function(_)
+        | Decl::Relation(_)
         | Decl::Module(_)
         | Decl::Use(_) => None,
     }

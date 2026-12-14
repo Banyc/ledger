@@ -1,0 +1,4 @@
+data List(A) = nil | cons(A, List(A))
+
+relation Tagged(P/1, a : List) =
+  | same: Tagged(P, a)

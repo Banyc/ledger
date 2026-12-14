@@ -203,9 +203,12 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 }),
                 LemmaBody::Proof(_) | LemmaBody::Both { .. } => None,
             },
-            Decl::Def(_) | Decl::Data(_) | Decl::Function(_) | Decl::Module(_) | Decl::Use(_) => {
-                None
-            }
+            Decl::Def(_)
+            | Decl::Data(_)
+            | Decl::Function(_)
+            | Decl::Relation(_)
+            | Decl::Module(_)
+            | Decl::Use(_) => None,
         })
         .collect();
     found.sort_by(|left, right| left.id.cmp(&right.id));

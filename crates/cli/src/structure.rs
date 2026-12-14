@@ -168,7 +168,8 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
             | Decl::Predicate(_)
             | Decl::Opaque(_)
             | Decl::Data(_)
-            | Decl::Function(_) => {}
+            | Decl::Function(_)
+            | Decl::Relation(_) => {}
         }
     }
     modules::Source {

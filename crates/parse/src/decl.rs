@@ -1,7 +1,7 @@
 use ast::{
-    Argument, Arm, Body, Constructor, Data, Decl, Def, Field, Formula, Function, Given,
-    Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref, Rule,
-    SortName, Source, Start, Step, Symbol, Value,
+    Argument, Arm, Atom, Body, Constructor, Data, Decl, Def, Field, Formula, Function, Given,
+    Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref,
+    Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -72,6 +72,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
     }
     if keyword(input, "data").is_ok() {
         return Ok(Decl::Data(data_declaration(input, origin)?));
+    }
+    if keyword(input, "relation").is_ok() {
+        return Ok(Decl::Relation(relation_declaration(input)?));
     }
     if keyword(input, "example").is_ok() {
         *examples += 1;
@@ -241,6 +244,69 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
         }
     }
     Ok(SortName::Opaque(ident(input)?))
+}
+
+/// `relation Reachable(R/2, a : List, b : List) =` and one clause per line. A clause is an
+/// implication whose right side is the tuple it closes at; its variables take sorts from the columns
+/// they fill, unless `| cons(x : A, xs : List):` writes them.
+fn relation_declaration(input: &mut &str) -> ModalResult<Relation> {
+    let name = ident(input)?;
+    let params = parameters(input)?;
+    symbol(input, "=")?;
+    let mut clauses = Vec::new();
+    while symbol(input, "|").is_ok() {
+        let clause = ident(input)?;
+        let mut binders = Vec::new();
+        if symbol(input, "(").is_ok() {
+            binders = comma_list(|input: &mut &str| {
+                let name = ident(input)?;
+                symbol(input, ":")?;
+                Ok((name, sort_name(input)?))
+            })(input)?;
+            symbol(input, ")")?;
+        }
+        symbol(input, ":")?;
+        let (premises, conclusion) = match formula_without_union(input)? {
+            Formula::Imply(premises, conclusion) => (Some(premises), conclusion),
+            other => (None, other.boxed()),
+        };
+        let Formula::Atom(Atom::Call(called, args)) = *conclusion else {
+            return crate::lexeme::refuse();
+        };
+        if called != name {
+            return crate::lexeme::refuse();
+        }
+        clauses.push(RelationClause {
+            name: clause,
+            binders,
+            premises: premises
+                .into_iter()
+                .flat_map(|premise| conjunction(*premise))
+                .collect(),
+            args,
+        });
+    }
+    if clauses.is_empty() {
+        return crate::lexeme::refuse();
+    }
+    Ok(Relation {
+        name,
+        params,
+        clauses,
+    })
+}
+
+/// The clauses a clause's left side writes, `&&`-separated: one statement each, in the order
+/// written, so a clause's premises are the list its elimination reads one given per clause of.
+fn conjunction(stated: Formula) -> Vec<Formula> {
+    match stated {
+        Formula::And(left, right) => {
+            let mut all = conjunction(*left);
+            all.extend(conjunction(*right));
+            all
+        }
+        other => vec![other],
+    }
 }
 
 /// `def Subset(A, B) = all x in A: x in B` is a macro, and `def F(l : List) : Int = match l with …`

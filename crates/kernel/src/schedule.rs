@@ -9,17 +9,18 @@ use ast::{
     Term, Value,
 };
 
-/// Which declaration a report is about.
+/// Which declaration a report is about: a `data` line's sort and constructors, a definition's
+/// equations, a relation's clauses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Def,
     Lemma,
     Symbol,
     Opaque,
-    /// A `data` declaration: the sort it declares, its constructors, and no invented declaration.
     Data,
-    /// A definition by structural recursion: the term former its name is, and its equations.
+    /// A definition by structural recursion: its equations.
     Function,
+    Relation,
 }
 
 /// A file's declarations as the replay sees them.
@@ -152,6 +153,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Opaque(_) => Kind::Opaque,
             Decl::Data(_) => Kind::Data,
             Decl::Function(_) => Kind::Function,
+            Decl::Relation(_) => Kind::Relation,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -372,7 +374,9 @@ fn schedule(
     for index in pending {
         refused[index] = Some(if uses[index].contains(&index) {
             match kinds[index] {
-                Kind::Def | Kind::Function => format!("{} mentions itself", names[index]),
+                Kind::Def | Kind::Function | Kind::Relation => {
+                    format!("{} mentions itself", names[index])
+                }
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
@@ -416,6 +420,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Opaque(opaque) => opaque.name.clone(),
         Decl::Data(data) => data.name.clone(),
         Decl::Function(function) => function.name.clone(),
+        Decl::Relation(relation) => relation.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -466,6 +471,27 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 }
             }
             held.remove(&function.name);
+            named.extend(held);
+        }
+        Decl::Relation(relation) => {
+            let mut held = BTreeSet::new();
+            for param in &relation.params {
+                if let ast::Param::Value {
+                    sort: Some(sort), ..
+                } = param
+                {
+                    sort_names(sort, &mut held);
+                }
+            }
+            for clause in &relation.clauses {
+                for premise in &clause.premises {
+                    collect_formula(premise, &mut held);
+                }
+                for argument in &clause.args {
+                    collect_term(argument, &mut held);
+                }
+            }
+            held.remove(&relation.name);
             named.extend(held);
         }
     }

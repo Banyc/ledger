@@ -72,9 +72,16 @@ impl Elaborated {
 impl Signatures {
     /// What the declaration fixed about each of its parameters: the scope it bound them in and the
     /// sorts its translation collected.
-    fn record(&mut self, lemma: &Lemma, scope: &Scope, collected: &Collected, sorts: &mut Sorts) {
+    pub(super) fn record(
+        &mut self,
+        name: &str,
+        params: &[Param],
+        scope: &Scope,
+        collected: &Collected,
+        sorts: &mut Sorts,
+    ) {
         let mut held = BTreeMap::new();
-        for param in &lemma.params {
+        for param in params {
             let (name, elaborated) = match param {
                 Param::Value { name, .. } => {
                     let held = scope
@@ -98,14 +105,14 @@ impl Signatures {
             };
             held.insert(name.clone(), elaborated);
         }
-        self.lemmas.insert(lemma.name.clone(), held);
+        self.lemmas.insert(name.to_owned(), held);
         match collected.nil() {
             Some(nil) => {
                 let nil = sorts.settle(nil);
-                self.nils.insert(lemma.name.clone(), nil);
+                self.nils.insert(name.to_owned(), nil);
             }
             None => {
-                self.nils.remove(&lemma.name);
+                self.nils.remove(name);
             }
         }
     }
@@ -258,8 +265,13 @@ fn lemma_text_of(
         Some(proof) => walk.write(proof, 1)?,
         None => String::new(),
     };
-    walk.signatures
-        .record(lemma, &walk.scope, &walk.collected, walk.sorts);
+    walk.signatures.record(
+        &lemma.name,
+        &lemma.params,
+        &walk.scope,
+        &walk.collected,
+        walk.sorts,
+    );
     let Walk {
         env,
         sorts,
@@ -621,8 +633,8 @@ impl Walk<'_> {
         line(out, depth, &marker(&self.ledger, number, step));
     }
 
-    /// The cited theorem with its parameters in the declaration's binder order, then the premises.
-    /// A sort the callee left free is this citation's, so two citations at two sorts are two.
+    /// The cited theorem with its parameters in binder order, then the premises; a sort the callee
+    /// left free is this citation's.
     fn cite(
         &mut self,
         number: u32,
@@ -673,7 +685,12 @@ impl Walk<'_> {
         }
         let mut application = match self.named.get(lemma) {
             Some(qualified) => qualified.clone(),
-            None => lemma.to_owned(),
+            None => match self.env.relations().fact_relation(lemma) {
+                Some(relation) => {
+                    format!("{}.{lemma}", super::datatype_block(self.named, relation))
+                }
+                None => lemma.to_owned(),
+            },
         };
         for part in parts {
             application.push_str(&format!(" ({part})"));
@@ -1321,6 +1338,7 @@ impl Walk<'_> {
             Rule::DataInj => self.datatype_inj(number, refs, depth)?,
             Rule::DataDisjoint => self.datatype_disjoint(number, refs, depth)?,
             Rule::DataInduction => self.datatype_induction(number, refs, arguments, depth)?,
+            Rule::RelationInduction => self.relation_induction(number, refs, depth)?,
             Rule::ImplyIntro
             | Rule::NotIntro
             | Rule::AllIntro
@@ -1718,6 +1736,144 @@ impl Walk<'_> {
                 bind.var,
             )],
         ))
+    }
+
+    /// The inductive's own recursor at the motive the conclusion states, one case per clause.
+    fn relation_induction(
+        &mut self,
+        number: u32,
+        refs: &[Ref],
+        depth: usize,
+    ) -> Result<String, String> {
+        let statement = self.statement(number)?.clone();
+        let mut held = &statement;
+        let mut columns: Vec<(Name, Sort)> = Vec::new();
+        while let Formula::All(bind) = held {
+            let (_, set) = self.sorted(number, &bind.set)?;
+            let element = self.sorts.as_set(&set)?;
+            columns.push((bind.var.clone(), element));
+            held = &bind.body;
+        }
+        let Formula::Imply(premise, motive) = held else {
+            return Err(format!(
+                "relation_induction concludes `<relation>(…) => P`, and this line concludes \
+                 `{statement}`"
+            ));
+        };
+        let Formula::Atom(Atom::Call(name, _)) = premise.as_ref() else {
+            return Err(format!(
+                "relation_induction eliminates a relation, and `{premise}` is no application of one"
+            ));
+        };
+        let name = name.clone();
+        let (_predicates, _) = self
+            .env
+            .relation(&name)
+            .map(|shape| (shape.predicates.to_vec(), shape.columns.to_vec()))
+            .ok_or_else(|| format!("{name} is no declared relation"))?;
+        let clauses = self
+            .env
+            .relation_clauses(&name)
+            .ok_or_else(|| format!("{name} declares no clause"))?;
+        if refs.len() != clauses {
+            return Err(format!(
+                "{name} declares {clauses} clause(s), so relation_induction cites one given each, \
+                 and this line cites {}",
+                refs.len()
+            ));
+        }
+        let mut scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        for (var, sort) in &columns {
+            scope.bind(var.clone(), sort.clone());
+        }
+        let motive = {
+            let mut recorded = Recorded::default();
+            translate::elaborate(self.env, self.sorts, &mut recorded, motive, &scope)?;
+            let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+            ctx.qualify(self.named);
+            ctx.formula(motive)?
+        };
+        let names: Vec<String> = columns.iter().map(|(var, _)| var.clone()).collect();
+        let mut cases = Vec::new();
+        for index in 0..clauses {
+            let variables = self
+                .env
+                .relations()
+                .variables(&name, index)
+                .ok_or_else(|| format!("{name} declares no clause {index}"))?
+                .to_vec();
+            let premises = self
+                .env
+                .relations()
+                .premises(&name, index)
+                .ok_or_else(|| format!("{name} declares no clause {index}"))?;
+            let recursive = self
+                .env
+                .relations()
+                .recursive(&name, index)
+                .ok_or_else(|| format!("{name} declares no clause {index}"))?
+                .to_vec();
+            let mut binds = Vec::new();
+            for (var, _) in &variables {
+                binds.push(var.clone());
+            }
+            for position in 0..premises {
+                binds.push(format!("h{position}"));
+            }
+            let mut hypotheses = 0;
+            for recursive in &recursive {
+                if *recursive {
+                    binds.push(format!("ih{hypotheses}"));
+                    hypotheses += 1;
+                }
+            }
+            let mut arguments: Vec<String> = Vec::new();
+            for (var, _) in &variables {
+                // Each variable is an element of its column's set, so its membership is the next argument.
+                arguments.push(var.clone());
+                arguments.push("(by simp)".to_owned());
+            }
+            let mut hypotheses = 0;
+            for (position, recursive) in recursive.iter().enumerate() {
+                if *recursive {
+                    arguments.push(format!("ih{hypotheses}"));
+                    hypotheses += 1;
+                } else {
+                    arguments.push(format!("h{position}"));
+                }
+            }
+            let given = self.name(refs, index)?;
+            let applied = if arguments.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", arguments.join(" "))
+            };
+            // A clause that binds nothing is the given itself.
+            cases.push(if binds.is_empty() && arguments.is_empty() {
+                given
+            } else {
+                format!("fun {} => {given}{applied}", binds.join(" "))
+            });
+        }
+        let rec = format!("{}.{name}.rec", super::datatype_block(self.named, &name));
+        let binders: Vec<String> = names
+            .iter()
+            .flat_map(|var| [var.clone(), "_".to_owned()])
+            .collect();
+        let mut line = format!(
+            "exact fun {} h => {rec} (motive := fun {} _ => {motive})",
+            binders.join(" "),
+            names.join(" ")
+        );
+        for case in &cases {
+            line.push_str(&format!(" ({case})"));
+        }
+        line.push_str(" h");
+        Ok(lines_at(depth, &[line]))
     }
 
     /// A step's term as one argument of the citation its rule writes: grouped, so a term that is

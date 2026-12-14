@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
     Atom, Bind, Body, Clauses, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque, Param,
-    Predicate, SortName, Symbol, TBind, Term, Value,
+    Predicate, Relation, SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
 use crate::function::Functions;
+use crate::relation::Relations;
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
@@ -78,6 +79,7 @@ pub struct Env {
     carriers: BTreeSet<Name>,
     datatypes: Datatypes,
     functions: Functions,
+    relations: Relations,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
     defining: Option<Name>,
@@ -132,6 +134,8 @@ impl Env {
             || self.carriers.contains(name)
             || self.datatypes.declares(name)
             || self.functions.contains(name)
+            || self.relations.contains(name)
+            || self.relations.fact(name).is_some()
     }
 
     /// Record a symbol's signature. A symbol is a name no declaration may reuse, and its signature
@@ -226,6 +230,56 @@ impl Env {
             ..
         } = self;
         functions.declare(function, datatypes)
+    }
+
+    /// Record an inductively defined relation: its clauses and one introduction fact per clause.
+    pub fn declare_relation(
+        &mut self,
+        relation: &Relation,
+        sorts: &mut Sorts,
+    ) -> Result<(), String> {
+        let name = relation.name.clone();
+        if self.taken(&name) {
+            return Err(format!(
+                "{name} is already a name, so it cannot be defined again"
+            ));
+        }
+        // A clause names the fact a proof cites, so a name it already has is one name too many.
+        for clause in &relation.clauses {
+            let fact = format!("{name}_{}", clause.name);
+            if self.taken(&fact) {
+                return Err(format!(
+                    "{fact} is already a name, and it is the name of {name}'s clause {}",
+                    clause.name
+                ));
+            }
+        }
+        self.open_parameters(&relation.params);
+        let declared = crate::relation::declare(relation, self, sorts);
+        self.close_parameters();
+        let declared = declared?;
+        self.relations.accept(&name, declared);
+        Ok(())
+    }
+
+    /// Drop a relation a clause then refused, so no later declaration reads a name nothing accepted.
+    pub fn forget_relation(&mut self, name: &str) {
+        self.relations.forget(name);
+    }
+
+    /// The relation parameters and columns a declared relation is read against.
+    pub fn relation(&self, name: &str) -> Option<crate::relation::Shape<'_>> {
+        self.relations.signature(name)
+    }
+
+    /// The relations a replay accepted, so a rule reads a clause of one without a copy of it.
+    pub fn relations(&self) -> &crate::relation::Relations {
+        &self.relations
+    }
+
+    /// The clauses a declared relation writes, and `None` for a name that declares none.
+    pub fn relation_clauses(&self, name: &str) -> Option<usize> {
+        self.relations.clauses(name)
     }
 
     /// Drop a definition an arm's sort then refused, so no later declaration reads a name nothing
@@ -429,6 +483,7 @@ impl Env {
     pub fn declares(&self, name: &str) -> bool {
         self.defines(name)
             || self.functions.contains(name)
+            || self.relations.contains(name)
             || self.datatypes.declares(name)
             || self.datatypes.parameter(name)
     }
@@ -442,7 +497,7 @@ impl Env {
     }
 
     pub fn lemma(&self, name: &str) -> Option<&Signature> {
-        self.lemmas.get(name)
+        self.lemmas.get(name).or_else(|| self.relations.fact(name))
     }
 
     /// A definition's body with its parameters replaced by the arguments given.
@@ -1738,6 +1793,67 @@ fn well_sorted_atom(
                             }
                         }
                     }
+                }
+                return Ok(());
+            }
+            if let Some(shape) = env.relation(name) {
+                let (predicates, columns) = (shape.predicates, shape.columns);
+                if predicates.len() + columns.len() != args.len() {
+                    return Err(format!(
+                        "{name} takes {} argument(s), and this application supplies {}",
+                        predicates.len() + columns.len(),
+                        args.len()
+                    ));
+                }
+                let mut position = 0;
+                for (parameter, arity) in predicates {
+                    let argument = &args[position];
+                    let Term::Var(relation) = argument else {
+                        return Err(format!(
+                            "{name} takes a relation, and `{argument}` is no relation's name"
+                        ));
+                    };
+                    let found = env
+                        .parameter(relation)
+                        .or_else(|| env.relation(relation).map(|shape| shape.columns.len()));
+                    match found {
+                        Some(found) if found == *arity => {}
+                        Some(found) => {
+                            return Err(format!(
+                                "{name} takes a relation of {arity} argument(s), and {relation} \
+                                 takes {found}"
+                            ));
+                        }
+                        None => {
+                            return Err(format!(
+                                "{name}'s parameter {parameter} is a relation, and {relation} is \
+                                 none in scope"
+                            ));
+                        }
+                    }
+                    position += 1;
+                }
+                for (column, wanted) in columns {
+                    let argument = &args[position];
+                    let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
+                    let found = sorts.find(&found);
+                    let wanted = sort_of_name(wanted);
+                    sorts.unify(&found, &wanted).map_err(|_| {
+                        format!(
+                            "{name}'s column {column} is written at {wanted}, and this application \
+                             supplies {found}"
+                        )
+                    })?;
+                    position += 1;
+                }
+                // A relation parameter is applied at the columns' sorts, so the emitter reads its
+                // type from the same fact the statement's elaboration does.
+                let at: Vec<Sort> = columns.iter().map(|(_, sort)| sort_of_name(sort)).collect();
+                for i in 0..predicates.len() {
+                    let Some(Term::Var(relation)) = args.get(i) else {
+                        continue;
+                    };
+                    sorts.applied(relation, at.clone());
                 }
                 return Ok(());
             }

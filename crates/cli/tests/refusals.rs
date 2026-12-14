@@ -415,6 +415,21 @@ fn each_refusal_names_its_reason() {
             "function_measure_missing",
             "Unmeasured matches on the integer and states no `decreasing` measure",
         ),
+        (
+            "relation_unsorted_variable",
+            "Reachable's clause step names z, and only a column of Reachable or the clause's own \
+             binders give a clause variable its sort",
+        ),
+        (
+            "relation_conclusion",
+            "Reachable takes 3 argument(s), and the clause here applies it to 2: a clause of a \
+             relation is the least set's one instance, applied to the relation's own tuple",
+        ),
+        (
+            "relation_unapplied_parameter",
+            "P is applied by no clause of the relation at argument 1, so the declaration fixes no \
+             sort for it",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

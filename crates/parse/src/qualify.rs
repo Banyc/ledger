@@ -111,6 +111,17 @@ fn names(
                     body(&mut arm.body, replace)?;
                 }
             }
+            Decl::Relation(relation) => {
+                parameters(&mut relation.params, replace)?;
+                for clause in &mut relation.clauses {
+                    for premise in &mut clause.premises {
+                        formula(premise, replace)?;
+                    }
+                    for argument in &mut clause.args {
+                        term(argument, replace)?;
+                    }
+                }
+            }
             Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }

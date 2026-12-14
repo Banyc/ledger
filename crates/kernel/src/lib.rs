@@ -13,6 +13,7 @@ pub mod nlinarith;
 pub mod primitives;
 pub mod rational;
 pub mod reduce;
+pub mod relation;
 pub mod ring;
 pub mod schedule;
 pub mod site;

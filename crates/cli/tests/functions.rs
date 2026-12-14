@@ -99,3 +99,41 @@ fn a_lemma_s_name_is_no_definition_s() {
         "{text}"
     );
 }
+
+/// A relation is not a recursion: its clauses may close at a tuple its own columns build, and the
+/// pair of laws it states are the introduction and the elimination. `Closure` grows a list, which no
+/// recursion's arm can state, and `Length_closure` is the law a structural recursion reads off it.
+#[test]
+fn a_relation_s_clauses_are_its_introduction_and_its_elimination() {
+    let file = tree("functions/reachable.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   rel    Reachable"), "{text}");
+    assert!(text.contains("ok   lemma Reachable_refl"), "{text}");
+    assert!(text.contains("ok   lemma Reachable_trans"), "{text}");
+    assert!(text.contains("4 checked, 0 refused"), "{text}");
+}
+
+/// The clause names a citation writes are taken: a lemma of a relation's clause name is refused, so
+/// one fact has one name.
+#[test]
+fn a_relation_s_clause_names_are_taken() {
+    let scratch = Scratch::new("relation-clause-name");
+    let file = scratch.write(
+        "reachable.ledger",
+        "data List(A) = nil | cons(A, List(A))\n\n\
+         relation Reachable(R/2, a : List, b : List) =\n\
+         \x20 | here: Reachable(R, a, a)\n\
+         \x20 | step: R(a, c) && Reachable(R, c, b) => Reachable(R, a, b)\n\n\
+         lemma Reachable_here(R/2, a):\n  prove: Reachable(R, a, a)\n  proof:\n    \
+         1. Reachable(R, a, a) by Reachable_here()\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "Reachable_here is already a name, and it is the name of Reachable's clause here"
+        ),
+        "{text}"
+    );
+}

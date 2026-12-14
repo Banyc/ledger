@@ -10,6 +10,7 @@ mod nth;
 mod of_fn;
 mod powers;
 mod quantifiers;
+mod relation;
 mod repeat;
 mod sets;
 mod structure;
@@ -820,6 +821,7 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Opaque(opaque) => provides.push(opaque.name.clone()),
             Decl::Data(data) => provides.push(data.name.clone()),
             Decl::Function(function) => provides.push(function.name.clone()),
+            Decl::Relation(relation) => provides.push(relation.name.clone()),
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(modules::Named {
                 start: match path.start {
@@ -957,6 +959,9 @@ fn module_text(
                     Ok(held) => function_text(&mut env, &mut sorts, &held, &named),
                     Err(reason) => Err(reason),
                 }
+            }
+            Decl::Relation(relation) => {
+                relation::relation_text(&mut env, &mut sorts, relation, &named, &mut signatures)
             }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
             Decl::Data(_) => Ok(String::new()),

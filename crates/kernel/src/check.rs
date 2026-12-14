@@ -180,6 +180,7 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             | Decl::Def(_)
             | Decl::Data(_)
             | Decl::Function(_)
+            | Decl::Relation(_)
             | Decl::Module(_)
             | Decl::Use(_) => {}
         }
@@ -382,10 +383,12 @@ struct Opening<'a> {
 pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<(), String> {
     let mut definitions: Vec<&Def> = Vec::new();
     let mut functions: Vec<&Function> = Vec::new();
+    let mut relations: Vec<&ast::Relation> = Vec::new();
     for declaration in imported {
         match declaration {
             Decl::Def(def) => definitions.push(def),
             Decl::Function(function) => functions.push(function),
+            Decl::Relation(relation) => relations.push(relation),
             Decl::Lemma(lemma) => env.register_lemma(lemma)?,
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
@@ -396,6 +399,9 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     }
     for function in functions {
         declare_function(env, function, sorts, &mut Quiet)?;
+    }
+    for relation in relations {
+        env.declare_relation(relation, sorts)?;
     }
     while !definitions.is_empty() {
         let mut deferred = Vec::new();
@@ -488,10 +494,22 @@ impl Checker {
                 self.definition(def, &scope, site)
             }
             Decl::Function(function) => self.function(function, site),
+            Decl::Relation(relation) => self.relation(relation, site),
             Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
             Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
+    }
+
+    /// An inductively defined relation: its clauses, each read at the sorts its columns give them,
+    /// and the introduction fact each of them states.
+    fn relation(&mut self, relation: &ast::Relation, site: &Site) -> Result<(), Refusal> {
+        self.env
+            .declare_relation(relation, &mut self.sorts)
+            .map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })
     }
 
     /// A definition by structural recursion: its parameters, the equations its arms state, and the

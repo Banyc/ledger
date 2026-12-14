@@ -1,0 +1,56 @@
+data List(A) = nil | cons(A, List(A))
+
+# The reflexive-transitive closure as the least set closed under two clauses: `here` states the base
+# and `step` prepends one relation step, so the relation recurses in its second column.
+relation Reachable(R/2, a : List, b : List) =
+  | here: Reachable(R, a, a)
+  | step: R(a, c) && Reachable(R, c, b) => Reachable(R, a, b)
+
+# The relation's own clause is an introduction, so no rule introduces `Reachable`: the least set
+# contains every clause instance and a proof cites the clause by the name the declaration writes.
+lemma Reachable_refl(R/2, a):
+  prove: Reachable(R, a, a)
+  proof:
+    1. Reachable(R, a, a) by Reachable_here()
+
+# The elimination principle: the conclusion states the motive at the relation's own tuple and each
+# clause is one given, with the recursive premise replaced by the motive at it.
+lemma Reachable_trans(R/2, a, b, t):
+  given 1: Reachable(R, a, b)
+  given 2: Reachable(R, b, t)
+  prove: Reachable(R, a, t)
+  proof:
+    3. all x in List: Reachable(R, x, t) => Reachable(R, x, t) by all_intro
+      4. x in List by intro
+      5. Reachable(R, x, t) => Reachable(R, x, t) by imply_intro
+        6. Reachable(R, x, t) by suppose
+        7. Reachable(R, x, t) by hypothesis(6)
+        end
+      end
+    8. all a in List: all b in List: all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+      9. a in List by intro
+      10. all b in List: all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+        11. b in List by intro
+        12. all c in List: R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_intro
+          13. c in List by intro
+          14. R(a, c) => (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by imply_intro
+            15. R(a, c) by suppose
+            16. (Reachable(R, b, t) => Reachable(R, c, t)) => (Reachable(R, b, t) => Reachable(R, a, t)) by imply_intro
+              17. Reachable(R, b, t) => Reachable(R, c, t) by suppose
+              18. Reachable(R, b, t) => Reachable(R, a, t) by imply_intro
+                19. Reachable(R, b, t) by suppose
+                20. Reachable(R, c, t) by modus_ponens(19, 17)
+                21. Reachable(R, a, t) by Reachable_step(b = t, 15, 20)
+                end
+              end
+            end
+          end
+        end
+      end
+    22. all x in List: all y in List: Reachable(R, x, y) => (Reachable(R, y, t) => Reachable(R, x, t)) by relation_induction(3, 8)
+    23. a in List by z_in
+    24. all y in List: Reachable(R, a, y) => (Reachable(R, y, t) => Reachable(R, a, t)) by all_elim(22, 23) [a]
+    25. b in List by z_in
+    26. Reachable(R, a, b) => (Reachable(R, b, t) => Reachable(R, a, t)) by all_elim(24, 25) [b]
+    27. Reachable(R, b, t) => Reachable(R, a, t) by modus_ponens(1, 26)
+    28. Reachable(R, a, t) by modus_ponens(2, 27)

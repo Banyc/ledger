@@ -751,6 +751,40 @@ impl<'a> Ctx<'a> {
                 ))
             }
             Atom::Call(name, args) => {
+                if let Some(shape) = self.env.relation(name) {
+                    let (predicates, columns) = (shape.predicates.to_vec(), shape.columns.to_vec());
+                    let mut text = format!("{}.{}", self.datatypes(name), self.spell(name));
+                    let sorts = self
+                        .env
+                        .relations()
+                        .predicate_sorts(name)
+                        .map(<[Vec<Sort>]>::to_vec)
+                        .unwrap_or_else(|| vec![Vec::new(); predicates.len()]);
+                    let mut position = 0;
+                    for (index, (_predicate, arity)) in predicates.iter().enumerate() {
+                        let Term::Var(relation) = &args[position] else {
+                            return Err(format!(
+                                "{name} takes a relation, and `{}` is no relation's name",
+                                args[position]
+                            ));
+                        };
+                        text.push_str(&format!(" {relation}"));
+                        // The declaration fixes what the parameter relates, so every use site reads
+                        // the sorts the clauses applied it at.
+                        for (at, sort) in sorts[index].iter().enumerate() {
+                            let sort = self.sorts.find(sort);
+                            self.collected
+                                .applied(self.sorts, relation, at, *arity, &sort)?;
+                        }
+                        position += 1;
+                    }
+                    for _ in &columns {
+                        let sort = self.own(&args[position])?;
+                        text.push_str(&self.argument(&args[position], &sort)?);
+                        position += 1;
+                    }
+                    return Ok(text);
+                }
                 if let Some(signature) = self.env.function(name)
                     && signature.result.is_none()
                 {

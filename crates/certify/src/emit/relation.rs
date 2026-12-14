@@ -1,0 +1,230 @@
+//! The Lean side of an inductively defined relation: the `inductive` the declaration is, one
+//! constructor per clause, and one theorem per clause. Lean's kernel checks the recursor the
+//! elimination cites, and a constructor's telescope is the case's.
+
+use std::collections::BTreeMap;
+
+use ast::{Name, Param, Relation};
+use kernel::env::{Env, Recorded};
+use kernel::sort::{Scope, Sort, Sorts};
+
+use super::{DATATYPES, Signatures};
+use crate::translate::{self, Collected, Ctx};
+
+/// One clause as the constructor's telescope, its fields, its goal, and its introduction's statement.
+struct Clause {
+    name: String,
+    /// The clause's variables, at the sorts its columns or binders give them.
+    binders: Vec<(String, String)>,
+    fields: Vec<String>,
+    goal: String,
+    stated: String,
+    /// The premises, which the introduction theorem `intro`s.
+    premises: Vec<String>,
+}
+
+/// One relation as Lean's `inductive … : … → Prop`, and one theorem per clause.
+pub(super) fn relation_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    relation: &Relation,
+    named: &BTreeMap<Name, String>,
+    signatures: &mut Signatures,
+) -> Result<String, String> {
+    env.declare_relation(relation, sorts)?;
+    // The relation parameters stay open while the clauses are translated, so `R(a, c)` is a statement.
+    env.open_parameters(&relation.params);
+    let emitted = clauses_text(env, sorts, relation, named, signatures);
+    env.close_parameters();
+    emitted
+}
+
+fn clauses_text(
+    env: &Env,
+    sorts: &mut Sorts,
+    relation: &Relation,
+    named: &BTreeMap<Name, String>,
+    signatures: &mut Signatures,
+) -> Result<String, String> {
+    let name = relation.name.as_str().to_owned();
+    let columns: Vec<Sort> = relation
+        .columns()
+        .into_iter()
+        .map(|(_, sort)| {
+            let sort = sort.ok_or_else(|| format!("{name}'s column has no sort"))?;
+            translate::sort_name(sort)
+        })
+        .collect::<Result<_, String>>()?;
+    let mut collected = Collected::default();
+    let mut clauses = Vec::new();
+    for (index, clause) in relation.clauses.iter().enumerate() {
+        let Some((parameters, given, prove)) = env.relations().clause_fact(&name, index) else {
+            return Err(format!("{name} declares no clause {}", clause.name));
+        };
+        let mut scope = Scope::default();
+        let mut binders = Vec::new();
+        for param in &parameters {
+            let Param::Value {
+                name: var,
+                sort: Some(sort),
+            } = param
+            else {
+                continue;
+            };
+            let sort = translate::sort_name(sort)?;
+            scope.bind(var.clone(), sort.clone());
+            let recorded = Recorded::default();
+            let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+            ctx.qualify(named);
+            binders.push((var.clone(), ctx.sort(&sort)?));
+        }
+        let mut fields = Vec::new();
+        for premise in &given {
+            fields.push(render(env, sorts, &mut collected, named, &scope, premise)?);
+        }
+        let goal = render(env, sorts, &mut collected, named, &scope, &prove)?;
+        let mut stated = goal.clone();
+        for field in fields.iter().rev() {
+            stated = format!("{field} → {stated}");
+        }
+        let assumed: Vec<String> = (0..fields.len()).map(|at| format!("h{at}")).collect();
+        clauses.push(Clause {
+            name: clause.name.clone(),
+            binders,
+            fields,
+            goal,
+            stated,
+            premises: assumed,
+        });
+    }
+    // Every clause is translated first: a parameter's sorts are the ones the clauses apply it at.
+    for (index, clause) in relation.clauses.iter().enumerate() {
+        let Some((parameters, _, _)) = env.relations().clause_fact(&name, index) else {
+            return Err(format!("{name} declares no clause {}", clause.name));
+        };
+        let mut rec_scope = Scope::default();
+        kernel::env::bind_params(&mut rec_scope, &parameters, sorts);
+        signatures.record(
+            &format!("{name}_{}", clause.name),
+            &parameters,
+            &rec_scope,
+            &collected,
+            sorts,
+        );
+    }
+    // The relation parameters' types: the sorts each is applied at, which the clause walk recorded.
+    let mut parameters: Vec<String> = Vec::new();
+    for (predicate, arity) in relation.predicates() {
+        let held = collected
+            .parameter_sorts(predicate)
+            .map(<[Option<Sort>]>::to_vec);
+        let mut types = Vec::new();
+        for position in 0..arity {
+            let recorded = Recorded::default();
+            let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+            ctx.qualify(named);
+            match held
+                .as_ref()
+                .and_then(|held| held.get(position).cloned().flatten())
+            {
+                Some(sort) => types.push(ctx.sort(&sort)?),
+                None => types.push(ctx.fresh_sort()?),
+            }
+        }
+        parameters.push(format!(
+            "({predicate} : {})",
+            if arity == 0 {
+                "Prop".to_owned()
+            } else {
+                format!("{} → Prop", types.join(" → "))
+            }
+        ));
+    }
+    let types: Vec<String> = collected
+        .types()
+        .iter()
+        .map(|index| format!("{{α{index} : Type}}"))
+        .collect();
+    let mut codomain = Vec::new();
+    for sort in &columns {
+        let recorded = Recorded::default();
+        let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+        ctx.qualify(named);
+        codomain.push(ctx.sort(sort)?);
+    }
+    let mut text = format!("namespace {DATATYPES}\n\ninductive {name}");
+    for held in &types {
+        text.push_str(&format!(" {held}"));
+    }
+    for parameter in &parameters {
+        text.push_str(&format!(" {parameter}"));
+    }
+    text.push_str(&format!(" : {} → Prop where\n", codomain.join(" → ")));
+    for clause in &clauses {
+        text.push_str(&format!("  | {} : ", clause.name));
+        if !clause.binders.is_empty() {
+            let written: Vec<String> = clause
+                .binders
+                .iter()
+                .map(|(var, sort)| format!("({var} : {sort})"))
+                .collect();
+            text.push_str(&format!("∀ {}, ", written.join(" ")));
+        }
+        for field in &clause.fields {
+            text.push_str(&format!("{field} → "));
+        }
+        text.push_str(&format!("{}\n", clause.goal));
+    }
+    text.push('\n');
+    // One theorem per clause: its constructor applied, which is the introduction a proof cites.
+    for clause in &clauses {
+        let fact = format!("{name}_{}", clause.name);
+        let mut bound = parameters.clone();
+        for (var, sort) in &clause.binders {
+            bound.push(format!("({var} : {sort})"));
+        }
+        let mut applied: Vec<String> = clause.binders.iter().map(|(var, _)| var.clone()).collect();
+        applied.extend(clause.premises.iter().cloned());
+        let mut proof = String::from(" := by\n");
+        if !clause.premises.is_empty() {
+            proof.push_str(&format!("  intro {}\n", clause.premises.join(" ")));
+        }
+        proof.push_str(&format!(
+            "  exact {name}.{}{}\n",
+            clause.name,
+            if applied.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", applied.join(" "))
+            }
+        ));
+        text.push_str(&format!(
+            "theorem {fact}{} : {}{proof}\n",
+            if bound.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", bound.join(" "))
+            },
+            clause.stated
+        ));
+    }
+    text.push_str(&format!("end {DATATYPES}\n"));
+    Ok(text)
+}
+
+/// One statement as Lean reads it: elaborated first, so every term's sort is the one the emission
+/// writes it at, then translated.
+fn render(
+    env: &Env,
+    sorts: &mut Sorts,
+    collected: &mut Collected,
+    named: &BTreeMap<Name, String>,
+    scope: &Scope,
+    formula: &ast::Formula,
+) -> Result<String, String> {
+    let mut recorded = Recorded::default();
+    translate::elaborate(env, sorts, &mut recorded, formula, scope)?;
+    let mut ctx = Ctx::new(env, sorts, &recorded, collected);
+    ctx.qualify(named);
+    ctx.formula(formula)
+}

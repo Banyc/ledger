@@ -1,0 +1,5 @@
+data List(A) = nil | cons(A, List(A))
+
+relation Reachable(R/2, a : List, b : List) =
+  | here: Reachable(R, a, a)
+  | step: R(a, z) && Reachable(R, a, b) => Reachable(R, a, b)

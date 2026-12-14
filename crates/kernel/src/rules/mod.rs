@@ -13,6 +13,7 @@ mod of_fn;
 mod order;
 mod powers;
 mod quantifiers;
+mod relation;
 mod repeat;
 mod sequence;
 mod sets;
@@ -121,6 +122,27 @@ impl Facts<'_> {
 
     pub fn premises(&self) -> &[Formula] {
         self.refs
+    }
+
+    /// The relation parameters and the columns a declared relation is read against.
+    pub fn relation(&self, name: &str) -> Option<crate::relation::Shape<'_>> {
+        self.env.relation(name)
+    }
+
+    /// How many clauses a declared relation writes.
+    pub fn relation_clauses(&self, name: &str) -> Option<usize> {
+        self.env.relation_clauses(name)
+    }
+
+    /// The given the elimination reads for one clause of a declared relation.
+    pub fn relation_step(
+        &self,
+        name: &str,
+        index: usize,
+        motive: &Formula,
+        columns: &[Term],
+    ) -> Result<Formula, String> {
+        self.env.relations().step(name, index, motive, columns)
     }
 
     /// The formula as the statement's elaboration would write it: unfolded, sorted, its `nth`
@@ -275,6 +297,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::DataInj => data::data_inj(facts, statement),
         Rule::DataDisjoint => data::data_disjoint(facts, statement),
         Rule::DataInduction => data::data_induction(facts, statement),
+        Rule::RelationInduction => relation::relation_induction(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

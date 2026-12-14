@@ -217,7 +217,8 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
     for rule in ["data_inj", "data_disjoint", "data_induction"] {
         assert!(text.contains(&format!("{rule} ")), "{text}");
     }
-    assert_eq!(text.lines().count(), 68, "{text}");
+    assert_eq!(text.lines().count(), 69, "{text}");
+    assert!(text.contains("relation_induction "), "{text}");
 }
 
 /// The declaration the plan names, written the way the plan writes it: `nil` and `cons` are keywords

@@ -1,7 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
-use crate::formula::{Atom, Formula};
+use crate::formula::{Atom, Bind, Formula};
 use crate::term::Term;
 
 /// A top-level item.
@@ -14,6 +14,7 @@ pub enum Decl {
     Opaque(Opaque),
     Data(Data),
     Function(Function),
+    Relation(Relation),
     Module(Name),
     Use(Path),
 }
@@ -30,6 +31,7 @@ impl Decl {
             Decl::Opaque(opaque) => Some(opaque.name.as_str()),
             Decl::Data(data) => Some(data.name.as_str()),
             Decl::Function(function) => Some(function.name.as_str()),
+            Decl::Relation(relation) => Some(relation.name.as_str()),
             Decl::Module(_) | Decl::Use(_) => None,
         }
     }
@@ -512,6 +514,143 @@ impl Display for Function {
     }
 }
 
+/// An inductively defined relation: the least set of tuples closed under its clauses, first-order
+/// because the name is a term former for statements.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relation {
+    pub name: Name,
+    /// The relation parameters (`R/2`) and the columns (`a : List`), in order.
+    pub params: Vec<Param>,
+    pub clauses: Vec<RelationClause>,
+}
+
+/// One clause: its name, the variables it binds, its premises, and its tuple.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationClause {
+    pub name: Name,
+    /// The variables no column gives a sort.
+    pub binders: Vec<(Name, SortName)>,
+    pub premises: Vec<Formula>,
+    /// The conclusion's arguments, in the declaration's order.
+    pub args: Vec<Term>,
+}
+
+impl Relation {
+    /// The parameters that are relations, in the order written: a clause reads one as a statement.
+    pub fn predicates(&self) -> impl Iterator<Item = (&Name, usize)> {
+        self.params.iter().filter_map(|param| match param {
+            Param::Predicate { name, arity } => Some((name, *arity)),
+            Param::Value { .. } => None,
+        })
+    }
+
+    /// The columns: the value parameters, each at the sort it declares. A relation's tuple is one
+    /// value per column, so this is its arity and the sorts its applications are read at.
+    pub fn columns(&self) -> Vec<(&Name, Option<&SortName>)> {
+        self.params
+            .iter()
+            .filter_map(|param| match param {
+                Param::Value { name, sort } => Some((name, sort.as_ref())),
+                Param::Predicate { .. } => None,
+            })
+            .collect()
+    }
+
+    /// How many values a tuple of the relation holds.
+    pub fn arity(&self) -> usize {
+        self.params
+            .iter()
+            .filter(|param| matches!(param, Param::Value { .. }))
+            .count()
+    }
+
+    /// The statement the relation is applied to these arguments: `Reachable(R, a, b)`.
+    pub fn applied(&self, args: Vec<Term>) -> Formula {
+        Formula::Atom(Atom::Call(self.name.clone(), args))
+    }
+
+    /// The sorts of the clause's variables, in the order they first appear: a variable's sort is
+    /// the column of the relation it fills, read off every application of the relation in the
+    /// clause. A variable that fills no column is not here, and the kernel refuses it.
+    pub fn variable_sorts(&self, clause: &RelationClause) -> Vec<(Name, SortName)> {
+        let columns = self.columns();
+        let mut held: Vec<(Name, SortName)> = Vec::new();
+        let mut read = |args: &[Term]| {
+            for (argument, (_, sort)) in args.iter().zip(&columns) {
+                let (Term::Var(name), Some(sort)) = (argument, sort) else {
+                    continue;
+                };
+                if !held.iter().any(|(seen, _)| seen == name) {
+                    held.push((name.clone(), (*sort).clone()));
+                }
+            }
+        };
+        for premise in &clause.premises {
+            if let Formula::Atom(Atom::Call(name, args)) = premise
+                && *name == self.name
+            {
+                read(args);
+            }
+        }
+        read(&clause.args);
+        held
+    }
+
+    /// The clause as a statement: every variable bound at its column's sort, the premises in the
+    /// order written, and the relation applied to the clause's tuple. It is the clause the least
+    /// fixed point contains, so it is what an introduction step cites.
+    pub fn fact(&self, index: usize) -> Option<Formula> {
+        let clause = self.clauses.get(index)?;
+        let mut stated = self.applied(clause.args.clone());
+        for premise in clause.premises.iter().rev() {
+            stated = Formula::Imply(premise.clone().boxed(), stated.boxed());
+        }
+        for (name, sort) in self.variable_sorts(clause).into_iter().rev() {
+            stated = Formula::All(Bind {
+                var: name,
+                set: crate::sort::constant(&sort),
+                body: stated.boxed(),
+            });
+        }
+        Some(stated)
+    }
+
+    /// The parameters the clause's fact takes: the relation parameters, in the order written. A
+    /// column is bound by the fact itself, so it is no parameter.
+    pub fn fact_params(&self) -> Vec<Param> {
+        self.params
+            .iter()
+            .filter(|param| matches!(param, Param::Predicate { .. }))
+            .cloned()
+            .collect()
+    }
+}
+
+impl Display for Relation {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        writeln!(f, "relation {}({}) =", self.name, params_text(&self.params))?;
+        for clause in &self.clauses {
+            write!(f, "  | {}", clause.name)?;
+            if !clause.binders.is_empty() {
+                let written: Vec<String> = clause
+                    .binders
+                    .iter()
+                    .map(|(name, sort)| format!("{name} : {sort}"))
+                    .collect();
+                write!(f, "({})", written.join(", "))?;
+            }
+            write!(f, ": ")?;
+            if !clause.premises.is_empty() {
+                let written: Vec<String> =
+                    clause.premises.iter().map(ToString::to_string).collect();
+                write!(f, "{} => ", written.join(" && "))?;
+            }
+            writeln!(f, "{}", self.applied(clause.args.clone()))?;
+        }
+        Ok(())
+    }
+}
+
 /// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque sort,
 /// which the kind check treats like any other, and `Opaque` a declared one. `Seq`, `Set` and
 /// `Product` are the constructors of one, two and two sorts, and each nests.
@@ -968,11 +1107,12 @@ pub enum Rule {
     Suppose,
     Intro,
     Witness,
-    /// The three rules a declared inductive sort is decided by: its constructors are injective, two
-    /// constructors are disjoint, and the sort is its initial algebra. `datatype.rs` reads them.
+    /// A declared sort's three: its constructors are injective and disjoint, and the sort is its
+    /// initial algebra. A relation's elimination is its own recursor, one given per clause.
     DataInj,
     DataDisjoint,
     DataInduction,
+    RelationInduction,
 }
 
 /// The stable id a primitive is known by: a rule's spelling, an import's or an `axiom`'s name, and
@@ -1027,7 +1167,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 68] = [
+    pub const ALL: [Rule; 69] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1096,6 +1236,7 @@ impl Rule {
         Rule::DataInj,
         Rule::DataDisjoint,
         Rule::DataInduction,
+        Rule::RelationInduction,
     ];
 
     /// The one spelling of a rule, shared by the parser and the printer.
@@ -1169,6 +1310,7 @@ impl Rule {
             Rule::DataInj => "data_inj",
             Rule::DataDisjoint => "data_disjoint",
             Rule::DataInduction => "data_induction",
+            Rule::RelationInduction => "relation_induction",
         }
     }
 
@@ -1252,6 +1394,7 @@ impl Rule {
             | Rule::DataInj
             | Rule::DataDisjoint
             | Rule::DataInduction
+            | Rule::RelationInduction
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn
@@ -1323,6 +1466,7 @@ impl Rule {
             | Rule::DataInj
             | Rule::DataDisjoint
             | Rule::DataInduction
+            | Rule::RelationInduction
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn
@@ -1367,6 +1511,7 @@ impl Display for Decl {
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Data(data) => write!(f, "{data}"),
             Decl::Function(function) => write!(f, "{function}"),
+            Decl::Relation(relation) => write!(f, "{relation}"),
             Decl::Lemma(lemma) => {
                 let axiom = matches!(lemma.body, LemmaBody::Axiom);
                 let head = if axiom {
@@ -1567,6 +1712,7 @@ pub fn render(declarations: &[Decl]) -> String {
                 | Decl::Opaque(_)
                 | Decl::Data(_)
                 | Decl::Function(_)
+                | Decl::Relation(_)
         )
     });
     let names = declarations
