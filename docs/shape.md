@@ -877,12 +877,13 @@ justification, and none adds a rule or a trusted item:
 | --- | --- | --- | --- |
 | structural recursion | `def F(x : S) : T = match x with \| c₀ => … \| c₁(f…) => …` | `def F {α : Type} (x : Datatype.S α) : T := match x with …` | every call is on a binder the arm binds for a constructor's recursive field, so the descent is on a strictly smaller value: the initial algebra has a unique homomorphism out of it, and the equations are `eq_refl` |
 | defined predicate | `def P(R/2, x : S) = match x with \| c₀ => … \| c₁(f…) => …` | `def P (R : α → α → Prop) … : Prop := match …` | the same structural check, read over a statement: the arms rewrite a formula and the descent is the same field |
-| a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k) => (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
+| a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
 
 The measure form's `decreasing_by omega` is Lean's obligation, not a step of this kernel's: the
 kernel has already proved the descent by `ring`/`arith` where it accepted the declaration, so the
-`omega` proves the same fact a second time, independently. What `termination_by` costs is
+`omega` proves the same fact a second time, independently. The measure is a term in the definition's
+own scope, which is what `termination_by` takes. What `termination_by` costs is
 reduction: a Lean `def` with a termination proof does not reduce definitionally, so `Pow 2 0 = 1`
 is not `rfl` there while the kernel rewrites it. That is why `std/int/valuation.ledger`'s `Pow` is
 `product(repeat(a, k))` and not a measure definition (`docs/plan/expressiveness-next.md`).

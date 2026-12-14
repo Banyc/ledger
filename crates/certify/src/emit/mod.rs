@@ -1482,9 +1482,9 @@ fn function_body(
     Ok(text)
 }
 
-/// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
-/// names the `Nat` the declared measure reads at, and `decreasing_by omega` closes each call from the
-/// `if` condition its arm assumes.
+/// The measure a definition on the integer descends on, as Lean's own termination: the measured term
+/// reads at a `Nat`, and `decreasing_by omega` closes each call from the `if` its arm assumes.
+/// `termination_by` takes the term directly — a `(a, k) => …` binder list is read only for a matcher.
 fn termination_text(
     env: &Env,
     sorts: &mut Sorts,
@@ -1505,14 +1505,8 @@ fn termination_text(
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
     ctx.qualify(named);
     let measured = ctx.term(measure, &kernel::sort::Sort::Int)?;
-    let parameters: Vec<String> = function
-        .params
-        .iter()
-        .map(|param| param.name().to_owned())
-        .collect();
     Ok(format!(
-        "termination_by ({}) => ({measured}).toNat\ndecreasing_by omega\n",
-        parameters.join(", ")
+        "termination_by ({measured}).toNat\ndecreasing_by omega\n"
     ))
 }
 

@@ -55,13 +55,23 @@ def Length(l : List) : Int =
   | cons(x, xs) => 1 + Length(xs)
 ";
 
-/// One arm of the emitted `def`, read back: the constructor it names, the binders it takes, and the
-/// term it yields.
+/// One arm of the emitted `def`, read back: the whole left side the arm writes, the constructor it
+/// names, the binders it takes, and the term it yields.
 struct Arm {
+    pattern: String,
     constructor: String,
     binders: Vec<String>,
     body: String,
 }
+
+/// An integer-clause definition: the exponent is no constructor's field, so the declaration states the
+/// measure its recursive call descends on and Lean reads it as a `termination_by`.
+const INTEGER: &str = "\
+def Pow(a : Int, k : Int) : Int decreasing k =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Pow(a, m)
+";
 
 fn arms(module: &str) -> Vec<Arm> {
     let mut arms = Vec::new();
@@ -77,6 +87,7 @@ fn arms(module: &str) -> Vec<Arm> {
         let constructor = head.rsplit('.').next().expect("a name").to_owned();
         let binders = parts.map(str::to_owned).collect();
         arms.push(Arm {
+            pattern: pattern.to_owned(),
             constructor,
             binders,
             body: body.to_owned(),
@@ -150,6 +161,48 @@ fn the_emitted_def_writes_the_kernel_s_equations() {
             }
         );
     }
+}
+
+/// The measure a definition on the integer states, in the emitted text: `termination_by` takes the
+/// measured term alone, since Lean reads a `(a, k) => …` binder list only for a matcher.
+#[test]
+fn the_measured_definition_writes_a_termination_lean_reads() {
+    let scratch = Scratch::new("measure");
+    let file = scratch.write("integer.ledger", INTEGER);
+    emit(&[file], &scratch.join("lean")).expect("the definition emits");
+    let module =
+        std::fs::read_to_string(scratch.join("lean").join("integer.lean")).expect("the module");
+    assert!(
+        module.contains(
+            "def Pow (a : ℤ) (k : ℤ) : ℤ :=\n  if k ≤ 0 then (1 : ℤ) else\n  \
+             (a * Pow a (k - (1 : ℤ)))\ntermination_by (k).toNat\ndecreasing_by omega\n"
+        ),
+        "{module}"
+    );
+}
+
+/// Lean's kernel checks the definition the measure emission writes: `termination_by` and the
+/// `decreasing_by` proof are Lean's own, so the recursion and its totality are checked there.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_measured_definition_builds_in_lean() {
+    let scratch = Scratch::new("measure-builds");
+    let file = scratch.write("integer.ledger", INTEGER);
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[file],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("integer.lean")).expect("the module is written");
+    assert!(
+        module.contains("termination_by (k).toNat"),
+        "the emitted definition states no measure: {module}"
+    );
 }
 
 /// Lean's kernel checks the `def` this emission writes: the equations are Lean's own, so the recursion
@@ -263,7 +316,13 @@ fn written(module: &str, name: &str) -> Option<Written> {
             };
             let mut parts = pattern.split(' ').peekable();
             let head = parts.next().expect("a pattern names a constructor");
-            impl_constructor(&mut arms, head, parts.map(str::to_owned).collect(), body);
+            impl_constructor(
+                &mut arms,
+                pattern,
+                head,
+                parts.map(str::to_owned).collect(),
+                body,
+            );
         }
         return Some(Written {
             header: header.to_owned(),
@@ -292,12 +351,52 @@ fn bound(equation: &ast::Equation) -> Vec<String> {
         .collect()
 }
 
-fn impl_constructor(arms: &mut Vec<Arm>, head: &str, binders: Vec<String>, body: &str) {
+fn impl_constructor(
+    arms: &mut Vec<Arm>,
+    pattern: &str,
+    head: &str,
+    binders: Vec<String>,
+    body: &str,
+) {
     arms.push(Arm {
+        pattern: pattern.to_owned(),
         constructor: head.rsplit('.').next().expect("a name").to_owned(),
         binders,
         body: body.to_owned(),
     })
+}
+
+/// The left side a definition's equation is emitted at: the clause applied to the fields the kernel's
+/// left side binds, at the name the sort's `inductive` writes it. The built-in sequence is Lean's
+/// `List`, so its two are `List.nil` and `List.cons`.
+fn emitted_left(
+    equation: &ast::Equation,
+    clauses: &ast::Clauses,
+    constructors: &[(String, String, String, String)],
+    module: &str,
+) -> String {
+    let fields = bound(equation);
+    let applied = |head: String| match fields.is_empty() {
+        true => head,
+        false => format!("{head} {}", fields.join(" ")),
+    };
+    if matches!(equation.left, Term::Nil | Term::Cons(..)) {
+        return applied(match equation.left {
+            Term::Nil => "List.nil".to_owned(),
+            _ => "List.cons".to_owned(),
+        });
+    }
+    let term = clauses.term_name(equation.constructor);
+    let (_, owner, written_as, clause_name) = constructors
+        .iter()
+        .find(|(named, ..)| named == &term)
+        .unwrap_or_else(|| panic!("the tree declares no constructor `{term}`"));
+    let block = if owner == module {
+        "Datatype".to_owned()
+    } else {
+        format!("{owner}.Datatype")
+    };
+    applied(format!("{block}.{written_as}.{clause_name}"))
 }
 
 /// Whether `text` writes `name` as a word. A name that begins with `.` is a constructor's Lean
@@ -347,7 +446,6 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         modules.insert(module.clone(), text);
     }
-    // A constructor is `<block>.<Sort>.<clause>` in the emitted term, so that is the token read for.
     let constructors: Vec<(String, String, String, String)> = declarations
         .iter()
         .filter_map(|(module, declaration)| match declaration {
@@ -460,6 +558,14 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             assert_eq!(
                 arm.binders, binders,
                 "the arm for {clause} binds other names than the kernel's left side",
+            );
+            // The emission's left side is the kernel's, at the names the sort emitted.
+            let expected = emitted_left(equation, clauses, &constructors, module);
+            assert_eq!(
+                arm.pattern, expected,
+                "{}'s arm for {clause} writes the left side `{}`, and the kernel's equation states \
+                 `{}`, emitted as `{expected}`",
+                function.name, arm.pattern, equation.left
             );
             let kernel = equation.right.to_string();
             let mut named: Vec<&str> = vec![function.name.as_str()];

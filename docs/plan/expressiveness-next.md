@@ -282,7 +282,9 @@ k.toNat`) so literal exponents reduce in Lean too, or emit the equation lemmas L
 have the translation cite them instead of relying on definitional equality. Two measurements bound the
 first: `(k+1).toNat` does not reduce, so a symbolic successor still differs, and `Pow_add_univ_step` is
 exactly such a case. So `Pow` stays a macro over `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas;
-nothing is retired, and `rules` stays 68.
+nothing is retired, and `rules` stays 68. The F2 measurement at the end of this file extends it to
+`Div` and `Gcd` at any sort, to the declared-sort route, and to the one line of that emission this pin
+refuses.
 
 ## Measured: E3 landed, and the four blocked rules stay rules
 
@@ -316,3 +318,51 @@ The four rules the P5 measurement blocked on "the operation is a function argume
 
 Nothing is retired; each of the four facts is expressible as a relation clause or a one-step
 substitution, and what stands between the fact and the rule is the term former, not the form.
+
+## Measured: F2 — `Pow`, `Div` and `Gcd` as definitions
+
+`Pow`, `Div` and `Gcd` are not definitions in `std/int`, and the measurement below separates what
+`std/` decides from what Lean's equation compiler decides. `ledger rules` is **67** before and after,
+`primitives` 5, `std/` 1,155 declarations and 982 proved, 0 refused, 0 attributed. No rule is retired.
+
+**One defect the measurement found is fixed.** A definition on the integer emitted
+`termination_by (a, k) => (k).toNat`, which Lean v4.35.0 refuses — *"2 parameters bound in
+`termination_by`, but the body of `Pow` only binds 0 parameters"*: the binder list is read only for a
+definition written as a matcher. `emit::termination_text` writes the measured term alone,
+`termination_by (k).toNat`, and `crates/certify/tests/functions.rs` builds the emitted module under the
+pin (`the_measured_definition_builds_in_lean`) beside a text check on the line
+(`the_measured_definition_writes_a_termination_lean_reads`). No `decreasing` definition stood in
+`std/`, which is why the release gate never reached that line.
+
+**The representations, and the two equations each must close.** The kernel closes `Pow(a, 0) = 1` by
+the `nonpos` clause and `Pow(a, k + 1) = a * Pow(a, k)` by the `succ` clause at a non-negative `k`;
+both were measured in Lean against each representation below, a `rfl` where `rfl` closes and a
+`fail_if_success rfl` plus a real proof where it does not:
+
+| representation | `Pow 2 0 = 1` | `Pow a (k + 1) = a * Pow a k`, `0 ≤ k` |
+| --- | --- | --- |
+| `if k ≤ 0 then 1 else a * Pow a (k - 1)` with `termination_by k.toNat` — the emitter's own form | no `rfl`; `simp [Pow]` | no `rfl` |
+| `Pow a k = PowNat a k.toNat`, `PowNat` structural on Lean's `Nat` | `rfl` | no `rfl`: `(k + 1).toNat` is `k.toNat + 1` by `omega`, then `cases k` |
+| `def Pow (a : Int) : Nat → Int`, structural on the declared sort | `rfl` | `rfl` |
+| `Div` by repeated subtraction on `Nat`, `termination_by a` | `DivGo 7 2 = 3` no `rfl` | — |
+| `Gcd` by Euclid on `Nat`, `termination_by b` | `GcdGo 12 18 = 6` no `rfl` | — |
+
+The second row is the whole of the integer route: `Int.toNat` does not commute definitionally with
+`+ 1`, so the kernel's `succ` equation is a theorem there and not a definitional equality. The third
+row is the control — a declared sort's constructor is what makes `rfl` work, at a symbolic field too —
+and it is where the names cannot go:
+
+- `Pow` on a declared `Nat` closes both equations by `rfl`, but its exponent is then a `Nat`, and
+  `Pow(` is written 1,422 times in seven `std/` files at `Int` exponents
+  (`valuation` 192, `binary` 151, `rsa` 112, `factorization` 109, `subsets` 105, `fermat` 95,
+  `cardinality` 1). `Pow_nonpos_at` (`!(0 < k) => Pow(a, k) = 1`) has no `Nat` form at all, so the
+  statements do not survive the migration unchanged: the goal's blocker rule keeps the rule.
+- `Div` and `Gcd` are blocked one step earlier, at any sort: their recursive call is on `a - b` and
+  `a % b`, no constructor's field, so even a `Nat`-indexed definition is a well-founded one — and a
+  well-founded `def` is not definitionally reducing at any argument, a literal included (first row).
+
+So `product_repeat_succ` (`std/int/valuation.ledger:133`) and `product_equal`
+(`std/int/valuation.ledger:180`) stay rules, `Pow` stays `product(repeat(a, k))`, and `Div`/`Gcd` stay
+the lemmas and predicates `std/int/division.ledger` and `std/int/gcd.ledger` carry — `Division` is an
+existential statement and `Is_gcd` a predicate, so neither file holds a rule to retire. Nothing in
+`ledger rules` is a `division` or `gcd` fact.
