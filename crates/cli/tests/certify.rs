@@ -653,7 +653,7 @@ fn a_citation_argument_that_names_a_def_is_unfolded() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("schema.lean")).expect("the emitted module");
     assert!(
-        module.contains("exact Every (P := fun v => v = v)"),
+        module.contains("exact Every (P := fun (v : ℤ) => v = v)"),
         "the schema argument is unfolded: {module}"
     );
     assert!(
@@ -692,7 +692,7 @@ fn an_eq_subst_step_takes_the_direction_the_kernel_replayed() {
 
 /// The two premises of `seq_induction` over `z = z`, and the rule at them, with the conclusion's
 /// binder as the caller names it.
-fn seq_induction_rule(binder: &str) -> String {
+fn data_induction_rule(binder: &str) -> String {
     format!(
         "lemma Every_sequence_is_itself(xs):\n\
          \x20 prove: xs = xs\n\
@@ -708,7 +708,7 @@ fn seq_induction_rule(binder: &str) -> String {
          \x20         end\n\
          \x20       end\n\
          \x20     end\n\
-         \x20   9. all {binder} in Seq Int: {binder} = {binder} by seq_induction(1, 2, P = z = z)\n\
+         \x20   9. all {binder} in Seq Int: {binder} = {binder} by data_induction(1, 2, P = z = z)\n\
          \x20  10. xs in Seq Int by z_in\n\
          \x20  11. xs = xs by all_elim(9, 10) [xs]\n"
     )
@@ -718,7 +718,7 @@ fn seq_induction_rule(binder: &str) -> String {
 /// `List.cons.injEq`, so the pin checks the statement the replay read and no second theorem states
 /// what a `cons` spine is.
 #[test]
-fn a_cons_inj_step_emits_the_constructor_law() {
+fn a_data_inj_step_emits_the_constructor_law() {
     let scratch = Scratch::new("cons-inj");
     let file = scratch.write(
         "cons.ledger",
@@ -726,7 +726,7 @@ fn a_cons_inj_step_emits_the_constructor_law() {
          \x20 given 1: cons(t, xs) = cons(u, ys)\n\
          \x20 prove: t = u && xs = ys\n\
          \x20 proof:\n\
-         \x20   2. t = u && xs = ys by cons_inj(1)\n",
+         \x20   2. t = u && xs = ys by data_inj(1)\n",
     );
     let out = scratch.join("lean");
     let (code, text) = run(&[
@@ -738,14 +738,14 @@ fn a_cons_inj_step_emits_the_constructor_law() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("cons.lean")).expect("the emitted module");
     assert!(
-        module.contains("exact Eq.mp (List.cons.injEq _ _ _ _) h1"),
+        module.contains("using Ledger.seq_cons_injective t xs u ys h1"),
         "the rule is the pin's constructor law at the two spines: {module}"
     );
 }
 
 /// The same rule at the element sort `Set Int`, whose set constant is `power_set(Z)`, and at the
 /// element sort `Seq Int`, whose constant is `Seq Int` and whose members carry no membership premise.
-fn seq_induction_over(constant: &str, sequence: &str) -> String {
+fn data_induction_over(constant: &str, sequence: &str) -> String {
     format!(
         "lemma Every_sequence_is_itself(xs):\n\
          \x20 prove: xs = xs\n\
@@ -761,18 +761,19 @@ fn seq_induction_over(constant: &str, sequence: &str) -> String {
          \x20         end\n\
          \x20       end\n\
          \x20     end\n\
-         \x20   9. all D in {sequence}: D = D by seq_induction(1, 2, P = z = z)\n\
+         \x20   9. all D in {sequence}: D = D by data_induction(1, 2, P = z = z)\n\
          \x20  10. xs in {sequence} by z_in\n\
          \x20  11. xs = xs by all_elim(9, 10) [xs]\n"
     )
 }
 
-/// A `seq_induction` step is Lean's `List.rec` at the predicate argument, with both premises, and
-/// the declaration's `nil`s are the `List ℤ` the rule quantifies over.
+/// A `data_induction` step over the sequence is `Ledger.seq_principle`, the prelude's one copy of the
+/// declaration's principle at the predicate argument, and the declaration's `nil`s are the `List ℤ` the
+/// conclusion names.
 #[test]
-fn a_seq_induction_step_emits_list_rec() {
+fn a_data_induction_step_emits_the_sequences_principle() {
     let scratch = Scratch::new("seq-induction");
-    let file = scratch.write("seq.ledger", &seq_induction_rule("xs"));
+    let file = scratch.write("seq.ledger", &data_induction_rule("xs"));
     let out = scratch.join("lean");
     let (code, text) = run(&[
         "certify",
@@ -792,8 +793,8 @@ fn a_seq_induction_step_emits_list_rec() {
     );
     assert!(
         module.contains(
-            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
-             (fun a xs ih => h2 a (Set.mem_univ a) xs ih) xs"
+            "exact fun xs => Ledger.seq_principle (P := fun (z : List ℤ) => z = z) h1 \
+             (fun x0 x1 => h2 x0 (by simp) x1) xs"
         ),
         "{module}"
     );
@@ -955,22 +956,22 @@ fn a_binder_that_shadows_a_parameter_is_refused_before_lean() {
 /// emitter's, so a binder named after a premise cannot shadow it.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn a_seq_induction_rule_certifies_under_the_pinned_lean() {
+fn a_data_induction_rule_certifies_under_the_pinned_lean() {
     let scratch = Scratch::new("seq-induction-rule");
-    let file = scratch.write("seq.ledger", &seq_induction_rule("h1"));
+    let file = scratch.write("seq.ledger", &data_induction_rule("h1"));
     let (code, text) = run(&["certify", &file.display().to_string()]);
     assert_eq!(code, 0, "{text}");
 }
 
-/// The `List.rec` motive carries the element sort the conclusion names: over `Seq (Set Int)` the
+/// The principle's motive carries the element sort the conclusion names: over `Seq (Set Int)` the
 /// rule's `nil`s are `List (Set ℤ)` and the step's `a` is a `Set ℤ`, whose membership in
 /// `power_set(Z)` is the subset chain `Set.mem_univ` alone does not prove.
 #[test]
-fn a_seq_induction_step_over_sets_carries_its_element_type() {
+fn a_data_induction_step_over_sets_carries_its_element_type() {
     let scratch = Scratch::new("seq-induction-sets");
     let file = scratch.write(
         "seq.ledger",
-        &seq_induction_over("power_set(Z)", "Seq (Set Int)"),
+        &data_induction_over("power_set(Z)", "Seq (Set Int)"),
     );
     let out = scratch.join("lean");
     let (code, text) = run(&[
@@ -991,8 +992,8 @@ fn a_seq_induction_step_over_sets_carries_its_element_type() {
     );
     assert!(
         module.contains(
-            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
-             (fun a xs ih => h2 a (fun x0 _ => Set.mem_univ x0) xs ih) xs"
+            "exact fun xs => Ledger.seq_principle (P := fun (z : List (Set ℤ)) => z = z) h1 \
+             (fun x0 x1 => h2 x0 (by simp) x1) xs"
         ),
         "{module}"
     );
@@ -1001,11 +1002,11 @@ fn a_seq_induction_step_over_sets_carries_its_element_type() {
 /// A member of `Seq U` is every sequence of its sort, so the emitted binder writes no membership and
 /// the step takes none: the element sort the conclusion names is one `List` of the other.
 #[test]
-fn a_seq_induction_step_over_sequences_takes_no_membership() {
+fn a_data_induction_step_over_sequences_takes_no_membership() {
     let scratch = Scratch::new("seq-induction-sequences");
     let file = scratch.write(
         "seq.ledger",
-        &seq_induction_over("Seq Int", "Seq (Seq Int)"),
+        &data_induction_over("Seq Int", "Seq (Seq Int)"),
     );
     let out = scratch.join("lean");
     let (code, text) = run(&[
@@ -1018,24 +1019,24 @@ fn a_seq_induction_step_over_sequences_takes_no_membership() {
     let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
     assert!(
         module.contains(
-            "exact fun xs => List.rec (motive := fun z => z = z) h1 \
-             (fun a xs ih => h2 a xs ih) xs"
+            "exact fun xs => Ledger.seq_principle (P := fun (z : List (List ℤ)) => z = z) h1 \
+             (fun x0 x1 => h2 x0 x1) xs"
         ),
         "{module}"
     );
 }
 
-/// The two element sorts above are Lean's too: the emitted `List.rec` at `List (Set ℤ)` and at
+/// The two element sorts above are Lean's too: the emitted principle at `List (Set ℤ)` and at
 /// `List (List ℤ)` is checked by the pin.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn a_seq_induction_over_another_element_sort_certifies_under_the_pinned_lean() {
+fn a_data_induction_over_another_element_sort_certifies_under_the_pinned_lean() {
     for (name, constant, sequence) in [
         ("sets", "power_set(Z)", "Seq (Set Int)"),
         ("sequences", "Seq Int", "Seq (Seq Int)"),
     ] {
         let scratch = Scratch::new(&format!("seq-induction-{name}"));
-        let file = scratch.write("seq.ledger", &seq_induction_over(constant, sequence));
+        let file = scratch.write("seq.ledger", &data_induction_over(constant, sequence));
         let (code, text) = run(&["certify", &file.display().to_string()]);
         assert_eq!(code, 0, "{name}: {text}");
     }
@@ -1223,7 +1224,7 @@ fn the_sequence_translation_certifies_under_the_pinned_lean() {
         "{module}"
     );
     assert!(
-        module.contains("exact Seq_induction (P := fun z => z = z)"),
+        module.contains("exact Seq_induction (P := fun (z : List ℤ) => z = z)"),
         "{module}"
     );
     assert!(
@@ -1246,7 +1247,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 59] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 54] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1260,22 +1261,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 59] = [
         "the condition the conclusion writes",
         Layer::Lean,
     ),
-    (
-        "cons_inj",
-        "cons_inj reads `cons(a, xs) = cons(b, ys)` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "cons_inj_nil",
-        "cons_inj reads `cons(a, xs) = cons(b, ys)` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "cons_inj_other_pair",
-        "the two halves of the spine",
-        Layer::Lean,
-    ),
-    ("cons_inj_split", "the two halves of the spine", Layer::Lean),
     ("comprehend_out", "comprehend_out needs", Layer::Lean),
     ("empty_elim", "empty_elim needs", Layer::Lean),
     (
@@ -1441,7 +1426,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 59] = [
         "the_intro describes a value of",
         Layer::Lean,
     ),
-    ("seq_induction", "the step's hypothesis", Layer::Lean),
     ("set_ext", "the equality of the two sets", Layer::Lean),
     ("well_ordering", "takes an element of", Layer::Lean),
     ("some_intro", "the witness is in the set", Layer::Lean),

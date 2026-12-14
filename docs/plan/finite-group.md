@@ -66,7 +66,7 @@ In decreasing order of dependence:
 
 **Problem.** `Card(S, C, n)` is `some ys in S: Card_of(C, ys, n)`. Given
 `Card_of(D, xs, n)` and a bijection `D -> C`, nothing in the language produces `ys`.
-`Perm` and `seq_induction` are `Seq Int` only.
+`Perm` is `Seq Int` only, and the sequence's induction is `data_induction` at that element sort.
 
 **Decision.** Implement one of these, in this order of preference:
 
@@ -77,7 +77,7 @@ In decreasing order of dependence:
    Card_of(C, ys, n) &&
    all k in Range(n): [nth(xs,k), nth(ys,k)] in R
    ```
-   Binding a sequence witness is the `seq_induction`/`some_elim` pattern; it does not
+   Binding a sequence witness is the `data_induction`/`some_elim` pattern; it does not
    need a default element.
 2. A term former `Image(R, xs)` of sort `Seq T`, with a conditional successor law
    ```

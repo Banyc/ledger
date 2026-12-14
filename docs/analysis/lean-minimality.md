@@ -63,7 +63,7 @@ It is now a ledger proof, and the statement is the one the pin carried, byte for
 writes the terms the count reads: `Sub(xs, j)` is the subset of the set `xs` reads that keeps the
 entry at every index whose bit is set, `Bit` is the block predicate over `Pow(2, k)` that
 `std/int/binary.ledger` proves the halving of, and `Sub_enum(xs) = of_fn(Pow(2, length(xs)), j, Sub(xs, j))`
-is the power set's enumeration. Its two laws are `seq_induction` over `xs`, halving the index:
+is the power set's enumeration. Its two laws are induction over `xs`, halving the index:
 `Sub_covers` (every subset is the entry at an index below the width) and `Sub_distinct` (two indices
 below the width read two subsets, with `Bit`'s parity deciding which half moves).
 
@@ -116,7 +116,7 @@ enumerations at a step, which is the induction.
 
 The induction carries one conjunct besides the count: the block sequence's length is not
 negative. Index `0` of a `cons` is in `Range(length(cons(a, ws)))` only there, and
-`seq_induction` concludes over the sort's own constant, so `std/seq`'s
+`data_induction` concludes over the sort's own constant, so `std/seq`'s
 `Length_nonneg_set` — proved at `Seq (Set Int)` — is a second sort's law and says nothing
 here.
 
@@ -127,13 +127,13 @@ here.
 | index-body former | `of_fn(k, x, t)` with `of_fn_length`, `of_fn_nth` | `Image` is `of_fn(length(xs), j, s_union(...))` and `Class_seq(n)` is `of_fn(n, j, Class(j, n))`, so `Image_length`, `Image_nth` and `Classes_card_of` are ledger proofs |
 | `s_union` | `s_union_in`, `s_union_out`, read with `set_ext` | an empty family's union is `{}` and a singleton's is its member, which is the single-valuedness `Image_nth` states as a premise |
 | conditional | `cond(c, a, b)` with `cond_pos`, `cond_neg` | `Min(a, b) = cond(b < a, b, a)` and `Max` are `def`s with their laws proved, `Nat_abs(v) = cond(v < 0, 0 - v, v)`, and `Removed` drops one index |
-| induction holes | `seq_induction`, generic in the element sort | `Length_nonneg_set` is its proof at `Seq (Set Int)`; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
+| induction holes | `data_induction`, generic in the element sort | `Length_nonneg_set` is its proof at `Seq (Set Int)`; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
 | `Distinct` | `def Distinct(xs)` with `Distinct_bound` | `Pigeonhole` is the bound at `length(ys) = n + 1`, and `Card_of_unique` is it both ways since `Card_of`'s fourth conjunct makes each enumeration distinct |
 | a subsequence, and a power set from an enumeration | `filter(xs, y, F)` with `filter_in`, `filter_out`, `filter_distinct`; `Sub(xs, j)` over `Bit`, with `Sub_covers` and `Sub_distinct` | `Card_subsets` is a ledger proof: the filtered power set enumeration is `B`'s (§2.1), and `Removed` is a filter written as `cond` without one |
 | `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
 | the count law | `Count_map_val` with `Count_map_transfer` | `FTA_uniqueness` and `Exponent_formula` are ledger proofs: a count at a positive irreducible is the exponent, its converse is `Count_map_exists` and `Val_unique`, and `Count_map_not_prime` makes a value off the irreducibles count `0` |
 | a count over an append | `append_length`, `Append_index` | `Card_append_at` is a ledger proof at every element sort, with the two counts' non-negativity as premises a length can supply only at a sort a formula names; `Card_append` is its `Set Int` reading, and the count has one proof, which every element sort reads |
-| a witness under a bound index | `seq_induction` at the block sort, with `Card_append_at` and `Blocks_split` | `Card_partition` is a ledger proof: `Blocks_count` eliminates one block's `Card` witness at a concrete index and prepends it to the tail's count, so no former selects a witness from under `all k in Range(q)` (§2.2) |
+| a witness under a bound index | `data_induction` at the block sort, with `Card_append_at` and `Blocks_split` | `Card_partition` is a ledger proof: `Blocks_count` eliminates one block's `Card` witness at a concrete index and prepends it to the tail's count, so no former selects a witness from under `all k in Range(q)` (§2.2) |
 | a guarded sequence law | `nth_cons_succ`, `nth_cons_zero` | `Nth_succ` and `All_irreducible_cons` are ledger proofs, and `Perm` is a `def` over `Count` |
 
 ## 3. What a removal costs

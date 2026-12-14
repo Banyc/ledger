@@ -15,6 +15,6 @@ lemma D_only_in_the_argument:
           end
         end
       end
-    9. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = d(z))
+    9. all xs in Seq Int: xs = xs by data_induction(1, 2, P = d(z))
 
 def d(x) = x = x

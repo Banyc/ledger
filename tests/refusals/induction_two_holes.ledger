@@ -7,4 +7,4 @@ lemma A_predicate_with_two_holes:
   given 2: all a in Z: all xs in Seq Int: (0 = 0) => (0 = 0)
   prove: all xs in Seq Int: 0 = 0
   proof:
-    3. all xs in Seq Int: 0 = 0 by seq_induction(1, 2, P = u = v)
+    3. all xs in Seq Int: 0 = 0 by data_induction(1, 2, P = u = v)

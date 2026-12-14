@@ -46,7 +46,8 @@ over Lean's own `inductive`: `X_c_injective`, `X_c_d_apart`, `X_cases` and `X_pr
 ## 3. Why this is first-order, and what it costs in trust
 
 `X_induction` is a **schema over a formula**, exactly like `Induction(P/1)` in
-`std/int/induction.ledger` and `seq_induction` in the rule set. Instantiating it at a formula with
+`std/int/induction.ledger` and `seq_induction` (retired; `data_induction` is the same schema) in the
+rule set. Instantiating it at a formula with
 ordered holes is what the arity-*k* citation work already delivers
 (`docs/plan/datatype-solutions.md` §Solution A). Nothing quantifies over a function or a relation, and
 no parameter is a function, so the object logic stays first-order.

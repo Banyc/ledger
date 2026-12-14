@@ -111,11 +111,19 @@ fn the_library_tree_checks() {
         assert!(text.contains(line), "{line}: {text}");
     }
     assert!(text.contains("ok   lemma Division"), "{text}");
-    // The datatypes: each declares its sort and reads its laws off the declaration's principle.
+    // The datatypes: the sequence is the kernel's registration, so no line declares it.
     assert!(text.contains("ok   data   Tree"), "{text}");
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
-    assert!(text.contains("ok   data   Seq"), "{text}");
+    assert!(!text.contains("ok   data   Seq"), "{text}");
+    assert!(
+        text.contains("std/data/seq.ledger: ok   opaque A"),
+        "{text}"
+    );
+    assert!(
+        text.contains("std/data/seq.ledger: ok   lemma Seq_nil_or_cons"),
+        "the sequence's principle is the declaration's: {text}"
+    );
     assert!(text.contains("ok   rel    Reachable"), "{text}");
     assert!(text.contains("ok   rel    Closure"), "{text}");
     assert!(text.contains("ok   lemma Reachable_refl"), "{text}");
@@ -231,14 +239,15 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma RSA"), "{text}");
 }
 
-/// `seq_induction` is the kernel's rule, so the factorization file cites it and declares no
-/// `Seq_induction` axiom: the structural principle is not part of the trusted base.
+/// `data_induction` is the kernel's rule and the sequence is a declared sort, so the factorization
+/// file cites the principle and declares no `Seq_induction` axiom: the structural principle is not
+/// part of the trusted base.
 #[test]
-fn the_sequence_induction_principle_is_a_rule_not_an_axiom() {
+fn the_sequence_s_principle_is_a_rule_not_an_axiom() {
     let text =
         std::fs::read_to_string(library("int/factorization.ledger")).expect("a library file");
     assert!(!text.contains("axiom Seq_induction"), "{text}");
-    assert!(text.contains("by seq_induction("), "{text}");
+    assert!(text.contains("by data_induction("), "{text}");
 }
 
 /// The one declaration of a library file, from its `lemma` or `def` line to the next: a `source:`
@@ -275,7 +284,7 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     let sequence = std::fs::read_to_string(library("seq/mod.ledger")).expect("a library file");
     let proved = declaration(&sequence, "Length_nonneg_set");
     assert!(proved.contains("  proof:"), "{proved}");
-    assert!(proved.contains("by seq_induction("), "{proved}");
+    assert!(proved.contains("by data_induction("), "{proved}");
     assert!(!proved.contains("source:"), "{proved}");
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
     let appended = declaration(&text, "Card_append_at");

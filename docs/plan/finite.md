@@ -1,7 +1,7 @@
 # Finite sequences
 
 This is the plan as written, before its stages ran; the tree is the record of what
-landed. The tree holds 69 rules, 5 primitives and 1155 declarations. `Perm` is a `def`
+landed. The tree holds 67 rules, 5 primitives and 1155 declarations. `Perm` is a `def`
 over `Count` (`std/seq/perm.ledger`) with its laws proved, and `Perm_sign` is a `def`,
 so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. `std/` carries no
 `source: lean:` law and no `from:` name, so `Card_partition` and `Card_subsets` in
@@ -38,7 +38,8 @@ term    := ... | "nil" | "cons" term "," term
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
-One new inference rule is added: `seq_induction`, the 28th of the 65. `Seq` itself is a
+One new inference rule was added at the time: `seq_induction`, the 28th of the 65. It is retired:
+the built-in sequence is a declared sort, so `data_induction` is its principle. `Seq` itself is a
 sort family, not a rule, and the five primitives stay five.
 
 ## 2. Kernel
@@ -118,8 +119,9 @@ theorem Perm_product: all xs in Seq Int: all ys in Seq Int:
 
 A lemma attributed this way carries `source: lean:<Module>.<Name>`, and `certify` emits
 `theorem Name: <statement> := by exact <Module>.Name`, so the emitted statement is
-the cited theorem's own type and no `axiom` remains. The only new inference rule is
-`seq_induction`, the twenty-eighth of the 65 in `Rule::ALL`. The sequence laws of
+the cited theorem's own type and no `axiom` remains. The only new inference rule was
+`seq_induction`, the twenty-eighth of the 65 in `Rule::ALL`; it is retired, and `data_induction` is
+the declaration's principle at the sequence as at `Tree(A)`. The sequence laws of
 `std/`'s base are ledger proofs: `Perm_refl`, `Perm_symm`, `Perm_trans` and
 `Perm_eq` in `std/seq/perm.ledger`, and `Nth_succ` and `All_irreducible_cons` from
 the guarded `nth` rules. `Perm_cons`, `Perm_split`, `Perm_preserves` and
@@ -142,8 +144,8 @@ product, and `Count_map_not_prime` gives count `0` off the positive irreducibles
 `[2, -3]` and `[-2, 3]` are related, and both factor `-6`. No positivity hypothesis
 remains.
 
-`seq_induction` is the twenty-eighth rule: from `P(nil)` and
-`all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` it concludes
+The twenty-eighth rule was `seq_induction`, retired: `data_induction` at `Seq Int` reads
+`P(nil)` and `all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs))` and concludes
 `all xs in Seq Int: P(xs)`. `Seq_cases`, `Length_nonneg`, `Product_append`,
 `All_irreducible_append`, `All_irreducible_tail`, `All_positive_tail`,
 `Nonempty_range_of_product`, `Product_of_irreducibles` and
@@ -206,7 +208,8 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is one of the 69 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `seq_induction` was one rule in `Rule::ALL` and is retired; `data_induction` is the declaration's
+  principle, a rule and not an axiom.
 - `std/` declares no `axiom`. `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` of `docs/analysis/lean-minimality.md` §0 are ledger
   proofs; `well_ordering` is the only axiom of the built-in primitive

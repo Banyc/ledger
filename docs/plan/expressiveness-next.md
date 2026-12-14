@@ -26,11 +26,11 @@ at all.
 **E1 landed** the smaller of its two routes: `ast::Clauses` is the clauses a `match` reads, a `data`
 line's constructors or the built-in sequence's two, so `def Sum(xs : Seq Int) : Int` checks and
 reduces, and `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with
-`Sum_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. Induction stays `seq_induction`, since
-registering the built-in as a declared sort would rewrite the three rules of `rules/data.rs` around
-the same `Clauses` to reach a verdict `seq_induction`, `data_inj` and `data_disjoint` already give.
-Nothing is retired: `powers_*` and `of_fn_*` step on a count and take a term family the language
-cannot pass, and `filter_*`'s subject is the built-in term former, not the relation.
+`Sum_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. At that point induction was still
+`seq_induction`: registering the built-in as a declared sort had to rewrite `rules/data.rs` around the
+same `Clauses` first, which the sequence item then did. `powers_*` and `of_fn_*` step on a count and
+take a term family the language cannot pass, and `filter_*`'s subject is the built-in term former, not
+the relation, so none of those three classes is retired by either route.
 
 This was the measured cause of most of the P5 blocked list. Of the 17 blocked `seq_*` rules,
 `powers_*`, `of_fn_*` and `filter_*` needed exactly a definition over the sequence; the definitions
@@ -42,8 +42,11 @@ Registering the built-in sequence as a declared sort would have to rewrite `data
 `data_disjoint` and `data_induction` around the same clauses — their terms are `Term::Nil` and
 `Term::Cons`, not a constructor name, and a conclusion binds over `Term::Seq`, not a name — to reach
 a verdict `seq_induction`, `data_inj` and `data_disjoint` already give at the declared sort. So the
-built-in keeps its two rules and its definitions, and the four laws a declaration emits stay the
-declared `Seq`'s, which `std/data/seq.ledger` states beside them.
+built-in kept its two rules at that point. The sequence item has since taken route (a): the kernel
+registers `Seq(A) = nil | cons(A, Seq(A))`, `Datatypes::application` reads `Term::Nil`/`Term::Cons`
+as its clauses, `Datatypes::instance` reaches it from `Seq Int`, and the four laws stand once in the
+emitted prelude because Lean declares that sort as `List`. `seq_induction` and `cons_inj` are
+retired, `rules` is 67, and `std/data/seq.ledger` no longer declares a second `Seq` beside it.
 
 ## 2. Inductively defined relations — the general form of `data`
 
@@ -92,9 +95,10 @@ lemma was deleted.
 
 ## 5. What the four stages retired
 
-`ledger rules` before the four items: **68**. After: **69**. The one change is an addition, E3's
-`relation_induction`. **Rules retired across E1–E4: zero.** `primitives` is 5 before and after;
-nothing here adds a decision procedure.
+`ledger rules` before the four items: **68**. After: **69** — E3's `relation_induction` added and,
+with the later sequence item, `seq_induction` and `cons_inj` retired: **67** today. **Rules retired
+across E1–E4: zero**; the two retirements are the sequence item's, and `primitives` is 5 before and
+after, so no item here adds a decision procedure.
 
 The zero is measured, not a convenience: each item was expected to move facts from "given" to
 "derived", and each one instead found the fact blocked by a *term former* rather than by the form
@@ -102,8 +106,8 @@ of the statement. The rules the P5 measurement listed as reachable, one line eac
 
 | rule | retired? | what blocks it, or what replaced it |
 | --- | --- | --- |
-| `seq_induction` | no | route (a) was not taken: `rules/data.rs` keys constructors by term name (`Seq_nil`) where the built-in's are `Term::Nil`/`Term::Cons`, `data_induction` reads the bound sort as a name where `all xs in Seq Int` is `Term::Seq(Int)`, and `emit::laws_text` would write a `Seq_principle` over Lean's `List`, which is `List.rec` already. `seq_induction` and the declared `Seq`'s `data_induction` reach the same verdict |
-| `cons_inj` | no | the same, as `data_inj` of a declared sort that is not declared |
+| `seq_induction` | yes | retired: the built-in sequence is a declared sort, so `data_induction` is its principle at every element sort. The three blockers were solved, not routed around — `Datatypes::application` reads a constructor that is a built-in term, `Datatypes::instance` normalises the bound sort so `Seq Int` and `Seq(A)` reach one declaration, and the four laws are the prelude's one copy over Lean's `List` (`Ledger.seq_*`) rather than a second inductive or a second block |
+| `cons_inj` | yes | retired: `data_inj` reads the same spine, because the declaration's `cons` is `Term::Cons` |
 | `nth_cons_zero` | no | its subject is the built-in `nth` term former, and the declared `Seq`'s reader is `Nth(l, k, d)` — a parametric declaration cannot carry a `Z`-valued reader (`A is not Int`) |
 | `nth_cons_succ` | no | the same |
 | `nth_append_left` | no | the same |
@@ -229,7 +233,7 @@ laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today; §4 now st
 found (a live claim contradicting the tree), and the same read of the file found one more: its §3
 said mixed-sort pairs "are not needed", which the landed product sort contradicts; that sentence
 now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) are the tree's too:
-69 and 1,155.
+69 and 1,155 at the time, and 67 and 1,155 after the sequence item.
 
 ## Measured: E1 did not close the three rule classes
 
@@ -247,11 +251,12 @@ theorem, and each has a measured reason.
 | `filter_in`, `filter_out`, `filter_distinct` | their subject is the built-in `filter(xs, x, P)` **term former** over a subterm formula, not `Filter(R, xs, ys)`; replacing them needs the term former to be a definition, which the `the`-description over an opaque element sort cannot give |
 
 Route (a) — registering the built-in sequence as a declared sort, so `seq_induction` becomes
-`data_induction` — is blocked by three measured points, not by taste: `rules/data.rs` keys constructors by
-term name (`Seq_nil`) while the built-in's are `Term::Nil`/`Term::Cons`; `data_induction` reads the bound
-sort as a name (`Datatypes::named`) while `all xs in Seq Int` is `Term::Seq(Int)`; and `emit::laws_text`
-would write a `Seq_principle` over Lean's `List`, which is `List.rec` already. All three would be
-rewritten around the same `Clauses`, which is the follow-up if the count is worth it.
+`data_induction` — was blocked by three measured points, and the sequence item solved each one rather
+than routing around it: the registration accepts a constructor that is a built-in term
+(`Datatypes::application` reads `Term::Nil` and `Term::Cons`), `data_induction` reaches the declaration
+from the binder set through `Datatypes::instance`, so `Seq Int` and `Seq(A)` are one declaration at two
+elements, and the four laws are the prelude's one copy over `List` (`List.rec`, `List.cons.injEq`,
+`List.noConfusion`, `List`'s cases) rather than a second `seq_principle` over the sort Lean declares.
 
 ## Measured: E2's measure form landed, its three definitions did not
 
@@ -297,7 +302,7 @@ premise's tuple; it is the declaration's recursor and Lean checks the same recur
 `Closure(R/2, xs, ys)` — the second closing over a relation on the *element* sort, so its clauses
 recurse in a column the relation never names, and its conclusion applies a constructor — with
 `Reachable_refl`, `Reachable_trans` and `Length_closure`, the last the law a structural recursion
-states through a relation. `std/` is now 1,142 declarations, 973 proved, 69 rules, 5 primitives, 0
+states through a relation. `std/` was then 1,142 declarations, 973 proved, 69 rules, 5 primitives, 0
 refused and 0 attributed.
 
 The four rules the P5 measurement blocked on "the operation is a function argument", one line each:

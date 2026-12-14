@@ -51,4 +51,4 @@ lemma A_fixed_name_survives_the_induction(ys : Seq Int):
           end
         end
       end
-    9. all xs in Seq Int: append(xs, ys) = append(xs, ys) by seq_induction(1, 2, P = append(xs, ys) = append(xs, ys))
+    9. all xs in Seq Int: append(xs, ys) = append(xs, ys) by data_induction(1, 2, P = append(xs, ys) = append(xs, ys))

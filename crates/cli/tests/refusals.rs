@@ -246,24 +246,16 @@ fn each_refusal_names_its_reason() {
             "gfold_cons_another_carrier",
             "gfold_cons reads `some z in A:",
         ),
-        (
-            "induction_element_set",
-            "seq_induction's step ranges `a` over the set constant of Set<Int>, and this line states `a \
-             in {C in power_set(Z): C = C}`",
-        ),
+        ("induction_element_set", "the given for cons is `all f0"),
         (
             "induction_subset",
-            "seq_induction's conclusion binds `xs` over the sort's own constant, and this line binds it \
-             over `{y in Seq Int: 0 < length(y)}`",
+            "data_induction concludes over a declared sort, and `{y in Seq Int: 0 < length(y)}` names \
+             none",
         ),
-        (
-            "induction_tail",
-            "seq_induction's step ranges `xs` over Seq Int, and this line states `Seq Set Int`",
-        ),
+        ("induction_tail", "the given for cons is"),
         (
             "induction_conclusion",
-            "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes `all x in Z: x = \
-             x`",
+            "data_induction concludes over a declared sort, and `Z` names none",
         ),
         (
             "induction_predicate",
@@ -280,7 +272,7 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "induction_two_arguments",
-            "seq_induction's parameter P is cited twice, and one parameter is one argument",
+            "data_induction's parameter P is cited twice, and one parameter is one argument",
         ),
         (
             "stray_argument",

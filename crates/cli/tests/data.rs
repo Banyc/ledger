@@ -217,7 +217,13 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
     for rule in ["data_inj", "data_disjoint", "data_induction"] {
         assert!(text.contains(&format!("{rule} ")), "{text}");
     }
-    assert_eq!(text.lines().count(), 69, "{text}");
+    for retired in ["seq_induction", "cons_inj"] {
+        assert!(
+            !text.contains(&format!("{retired} ")),
+            "{retired} is retired, and `ledger rules` lists it: {text}"
+        );
+    }
+    assert_eq!(text.lines().count(), 67, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 
@@ -234,17 +240,28 @@ fn the_declaration_the_plan_names_checks_with_its_keyword_constructors() {
     assert!(text.contains("1 checked, 0 refused"), "{text}");
 }
 
-/// The goal's declaration with `Seq` as its sort name: a `data` clause's name reads a word, so a
-/// keyword is a declaration name there, and the module emits the `inductive` and its four laws at
-/// `data.seq.Datatype.Seq`, the cons field being the sort being declared.
+/// The built-in sequence is the kernel's declaration: the word `Seq` names one sort everywhere, so a
+/// `data` line at it is a second declaration of that sort, and a file states over `Seq Int` with the
+/// prelude's four laws.
 #[test]
-fn the_goal_s_declaration_with_a_keyword_sort_checks_and_certifies() {
+fn the_built_in_sequence_is_declared_once() {
     let scratch = Scratch::new("data-keyword-sort");
-    let file = scratch.write("seq.ledger", "data Seq(A) = nil | cons(A, Seq(A))\n");
-    let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 0, "{text}");
-    assert!(text.contains("ok   data   Seq"), "{text}");
-    assert!(text.contains("1 checked, 0 refused"), "{text}");
+    let again = scratch.write("seq.ledger", "data Seq(A) = nil | cons(A, Seq(A))\n");
+    let (code, text) = run(&["check", &again.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "Seq is the built-in sequence's declaration, and a `data` line does not declare it again"
+        ),
+        "{text}"
+    );
+    let file = scratch.write(
+        "use.ledger",
+        "lemma Every_sequence_is_itself(xs):\n  prove: xs = xs\n  proof:\n    \
+         1. nil = nil by eq_refl\n    \
+         2. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by hypothesis(1)\n    \
+         3. all xs in Seq Int: xs = xs by data_induction(1, 2, P = z = z)\n",
+    );
     let out = scratch.join("lean");
     let (code, text) = run(&[
         "certify",
@@ -253,57 +270,34 @@ fn the_goal_s_declaration_with_a_keyword_sort_checks_and_certifies() {
         &file.display().to_string(),
     ]);
     assert_eq!(code, 0, "{text}");
-    let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
-    for line in [
-        "namespace Datatype",
-        "inductive Seq (A : Type) where",
-        "  | cons : A → Seq A → Seq A",
-        "theorem Seq_cons_injective",
-        "theorem Seq_nil_cons_apart",
-        "theorem Seq_cases",
-        "theorem Seq_principle",
-        "(h_cons : ∀ (x0 : A) (x1 : Seq A), P x1 → P (Seq.cons x0 x1))",
-    ] {
-        assert!(module.contains(line), "{line} is not in:\n{module}");
-    }
+    let module = std::fs::read_to_string(out.join("use.lean")).expect("the emitted module");
+    assert!(
+        module.contains("Ledger.seq_principle"),
+        "the five laws are the prelude's: {module}"
+    );
+    assert!(
+        !module.contains("inductive Seq"),
+        "the sort Lean declares is emitted nowhere: {module}"
+    );
 }
 
-/// The field a declaration writes with its own name is the recursive one, so a constructor stands in
-/// it: `Seq_cons(x, Seq_cons(y, xs))` is a term of the sort, and `data_inj` takes both fields apart.
-/// Read as the built-in `Seq A` the field holds no `Seq_cons`, so this line would be refused.
+/// The field the sequence's declaration writes at the family is the recursive one, so a constructor
+/// stands in it: `cons(x, cons(y, xs))` is a term of the one sort, and `data_inj` takes both fields
+/// apart.
 #[test]
-fn a_field_that_writes_the_declaration_s_own_name_is_the_recursive_one() {
+fn a_field_that_writes_the_sequence_family_is_the_recursive_one() {
     let scratch = Scratch::new("data-shadowed-field");
     let file = scratch.write(
         "seq.ledger",
-        "data Seq(A) = nil | cons(A, Seq(A))\n\n\
-         lemma Seq_cons_nested(x, y, xs, a, b):\n  \
-         given 1: Seq_cons(x, Seq_cons(y, xs)) = Seq_cons(a, b)\n  \
-         prove: x = a && Seq_cons(y, xs) = b\n  \
+        "lemma Seq_cons_nested(x, y, xs, a, b):\n  \
+         given 1: cons(x, cons(y, xs)) = cons(a, b)\n  \
+         prove: x = a && cons(y, xs) = b\n  \
          proof:\n    \
-         2. x = a && Seq_cons(y, xs) = b by data_inj(1)\n",
+         2. x = a && cons(y, xs) = b by data_inj(1)\n",
     );
     let (code, text) = run(&["check", &file.display().to_string()]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("ok   lemma Seq_cons_nested"), "{text}");
-}
-
-/// The shadowing is the sort's name and not its word: a field that writes the declared sort at
-/// another parameter is no recursion, and a field of the built-in family the word also names is
-/// unreachable inside the declaration, since the declaration's name is the one the clause list reads.
-#[test]
-fn a_shadowed_field_still_holds_the_declaration_s_parameters() {
-    let scratch = Scratch::new("data-shadowed-parameter");
-    let file = scratch.write("seq.ledger", "data Seq(A) = nil | cons(A, Seq(Int))\n");
-    let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(
-        text.contains(
-            "cons's field writes Seq(Int) and the declared sort is Seq(A), so a parameter varies \
-             between the declaration and its recursive field"
-        ),
-        "{text}"
-    );
 }
 
 /// A keyword a declaration takes names the built-in family, whose two clauses `match` reads: `l : Seq`
@@ -313,15 +307,14 @@ fn a_sort_a_keyword_names_reads_the_built_in_s_clauses() {
     let scratch = Scratch::new("data-keyword-sort-refused");
     let bare = scratch.write(
         "bare.ledger",
-        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq) : Int =\n  match l with\n  \
-         | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
+        "def Length(l : Seq) : Int =\n  match l with\n  | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
     );
     let (code, text) = run(&["check", &bare.display().to_string()]);
     assert_eq!(code, 2, "{text}");
     assert!(text.contains("a declaration was expected"), "{text}");
     let applied = scratch.write(
         "applied.ledger",
-        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
+        "opaque A : Type\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
          | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n",
     );
     let (code, text) = run(&["check", &applied.display().to_string()]);
@@ -330,7 +323,7 @@ fn a_sort_a_keyword_names_reads_the_built_in_s_clauses() {
     // The equations are the built-in's own terms, and the emission is Lean's `List`.
     let proof = scratch.write(
         "equation.ledger",
-        "data Seq(A) = nil | cons(A, Seq(A))\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
+        "opaque A : Type\n\ndef Length(l : Seq(A)) : Int =\n  match l with\n  \
          | nil => 0\n  | cons(x, xs) => 1 + Length(xs)\n\n\
          lemma Length_nil:\n  prove: Length(nil) = 0\n  proof:\n    1. Length(nil) = 0 by eq_refl\n",
     );
@@ -346,10 +339,99 @@ fn a_sort_a_keyword_names_reads_the_built_in_s_clauses() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("applied.lean")).expect("the emitted module");
     for line in [
-        "def Length {α0 : Type} (l : List α0) : ℤ :=",
+        "def Length (l : List A) : ℤ :=",
         "  | List.nil => (0 : ℤ)",
         "  | List.cons x xs => ((1 : ℤ) + Length xs)",
     ] {
         assert!(module.contains(line), "{line} is not in:\n{module}");
+    }
+}
+
+/// The built-in sequence is a declared sort, so a proof reaches it as it reaches `Tree(A)`: one
+/// `data_induction` citation, one given per clause, and the step discharged under the clause's own
+/// binders.
+#[test]
+fn the_sequence_s_principle_checks_like_a_declared_sort_s() {
+    let scratch = Scratch::new("sequence-principle");
+    let file = scratch.write(
+        "seq.ledger",
+        "lemma Every_sequence_is_itself(xs : Seq Int):\n  \
+         prove: xs = xs\n  \
+         proof:\n    \
+         1. nil = nil by eq_refl\n    \
+         2. all a in Z: all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n      \
+         3. a in Z by intro\n      \
+         4. all xs in Seq Int: (xs = xs) => (cons(a, xs) = cons(a, xs)) by all_intro\n        \
+         5. xs in Seq Int by intro\n        \
+         6. (xs = xs) => (cons(a, xs) = cons(a, xs)) by imply_intro\n          \
+         7. xs = xs by suppose\n          \
+         8. cons(a, xs) = cons(a, xs) by eq_refl\n          \
+         end\n        \
+         end\n      \
+         end\n    \
+         9. all xs in Seq Int: xs = xs by data_induction(1, 2, P = z = z)\n   \
+         10. xs in Seq Int by z_in\n   \
+         11. xs = xs by all_elim(9, 10) [xs]\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("1 checked, 0 refused"), "{text}");
+}
+
+/// The declaration's two clauses are its constructors' terms, so the two equality rules decide them:
+/// `cons` is its fields, and `nil` is no `cons`. Both conclusions are what the declaration states,
+/// and neither needs a sequence rule.
+#[test]
+fn a_cons_spine_is_injective_and_nil_is_apart_from_cons() {
+    let scratch = Scratch::new("sequence-equations");
+    let file = scratch.write(
+        "seq.ledger",
+        "lemma Cons_spine(t : Int, xs : Seq Int, u : Int, ys : Seq Int):\n  \
+         given 1: cons(t, xs) = cons(u, ys)\n  \
+         prove: t = u && xs = ys\n  \
+         proof:\n    \
+         2. t = u && xs = ys by data_inj(1)\n\n\
+         lemma Nil_is_no_cons(t : Int, xs : Seq Int):\n  \
+         given 1: nil = cons(t, xs)\n  \
+         prove: false\n  \
+         proof:\n    \
+         2. false by data_disjoint(1)\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   lemma Cons_spine"), "{text}");
+    assert!(text.contains("ok   lemma Nil_is_no_cons"), "{text}");
+}
+
+/// The sequence's declaration is the kernel's, so the emitted tree writes no `inductive` for it: Lean
+/// declares `List`. The four laws stand once, in the prelude, and every citation reads them there.
+#[test]
+fn the_sequence_s_laws_are_the_prelude_s() {
+    let scratch = Scratch::new("sequence-emitted");
+    let out = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        &harness::library("main.ledger"),
+        "--emit-lean",
+        &out.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("data/seq.lean")).expect("the emitted module");
+    assert!(
+        !module.contains("inductive Seq"),
+        "no second inductive is written for the sequence: {module}"
+    );
+    assert!(
+        module.contains("Ledger.seq_principle") && module.contains("Ledger.seq_cons_injective"),
+        "the citations read the prelude's laws: {module}"
+    );
+    let prelude = std::fs::read_to_string(out.join("Prelude.lean")).expect("the emitted prelude");
+    for law in [
+        "theorem seq_cons_injective",
+        "theorem seq_nil_cons_apart",
+        "theorem seq_cases",
+        "theorem seq_principle",
+    ] {
+        assert!(prelude.contains(law), "{law} is not in:\n{prelude}");
     }
 }

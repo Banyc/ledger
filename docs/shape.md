@@ -405,8 +405,6 @@ no rule was added with it.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| `seq_induction` | `P(nil)`, `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` at the conclusion's element sort `T`, `S(T)` that sort's own set constant | `all xs in Seq T: P(xs)` |
-| `cons_inj` | `cons(a, xs) = cons(b, ys)` | `a = b && xs = ys` |
 | `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
 | `nth_cons_zero` | `0 = k` | `nth(cons(t, xs), k) = t` |
 | `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
@@ -516,8 +514,6 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `pair_in`, `pair_out` | `pair(a, b)`, `pair_set(A, B)`, and the `some` over the two sets it names | `A` is `Set S` and `B` is `Set T`, so `pair_set(A, B)` is `Set (S * T)`, and a member of it is a pair of one `S` first and one `T` second in that order |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written; the statement with the term substituted and the fact the step reads are compared in the normal form the gate gives every statement, so a rewrite the reducer closes on one side of the step and leaves stuck on the other (`nth(xs, 0)` at a variable sequence against `nth(cons(a, ys), 0)`) is that rewrite, since one normal form is one formula to every other rule |
-| `seq_induction` | `P`, the hole it fills, the fixed names it leaves, the conclusion's `Seq T`, and the step's two binders | the conclusion binds `xs` over `Seq T` itself, the sort's own constant, which names the element sort `T`, the step's `a` ranges over `T`'s own set constant — `Z` for `Int`, `power_set(U)` for `Set U`, `Seq U` for `Seq U` — and `xs` over the same `Seq T`, so every instance is at that sort; the hole is the one free variable the enclosing scope does not bind, so a name the goal fixes is the same term at every site |
-| `cons_inj` | the premise's two sides, `cons(a, xs)` and `cons(b, ys)`, and the two halves the conclusion writes | `Seq T` is a free datatype: `nil` and `cons` generate every sequence, `cons` is the one constructor with arguments, and the elaboration refuses an equality of two spines at two element sorts, so an equation of two spines is at one sort and is field-wise. The reducer writes a `cons` as written — it identifies no two distinct spines and it has no equation that drops a head or a tail — so the rule reads an assumption the premise already states and adds none; the conclusion is the conjunction and no single half of it |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | `nth_cons_zero` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
 | `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
@@ -613,7 +609,7 @@ constructors are names no binder and no `def` may claim.
 the premise's binders are the fields' set constants, so a recursive field ranges over `X`, a field of
 another declared sort over that sort's name, and a field of a parameter's sort over the set the
 declaration binds that parameter to. The principle is instantiated at a statement, and a
-statement's hole is supplied the way `seq_induction`'s is: `P = u = u` names its hole, and
+statement's hole is supplied the way a citation names one: `P = u = u` names its hole, and
 `P = n = Nat_zero || some m in Nat: n = Nat_succ(m)` leaves the one free variable to be read as the
 hole. The field binders are the rule's, so a citation writes no name for them and no two citations
 can fix one differently.
@@ -635,7 +631,7 @@ three is a lemma about a representation: there is no address, tag, level or card
 premises, so nothing has to be proved about a coding for the laws to hold.
 
 The principle is first-order. `X_induction(P/1)` is a schema over a *formula*, exactly as
-`Induction(P/1)` in `std/int/induction.ledger` and `seq_induction` in the rule list are; a citation
+`Induction(P/1)` in `std/int/induction.ledger` and `data_induction` in the rule list are; a citation
 supplies the formula, whose one hole is the variable the constructor's field occupies, and the kernel
 instantiates it at each constructor with the ordered holes it already substitutes for a predicate
 parameter. No parameter is a function, no quantifier ranges over a relation, and the fields are
@@ -684,9 +680,10 @@ built-in `Seq` keeps its unqualified spelling.
 
 The counts the binary prints for that reading: `ledger check std/main.ledger` is 1155 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 982 proved, 0 attributed`,
-`ledger rules` lists 69 rules — the three above and `relation_induction` among them — and
-`ledger primitives` lists 5. The library declares four sorts, `Tree`, `List`, `Nat` and `Seq`, in
-229, 302, 457 and 910 lines, each reading its laws off the declaration's principle.
+`ledger rules` lists 67 rules — the three above and `relation_induction` among them — and
+`ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
+302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
+kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -699,9 +696,12 @@ sequence's two, whose terms the language already writes as `nil` and `cons` at e
 So `def Sum(xs : Seq Int) : Int = match xs with | nil => 0 | cons(x, ys) => x + Sum(ys)` is a
 structural recursion over the built-in sequence, its equations are `Sum(nil) = 0` and
 `Sum(cons(x, ys)) = x + Sum(ys)` by reduction, and the emission is Lean's `def … match` over
-`List ℤ` with `List.nil` and `List.cons` as the patterns. Induction over that sort stays
-`seq_induction` and its injectivity `cons_inj`, which `std/seq` states at every element sort; the
-four laws a declaration emits are the declared sort's, since the built-in is no `data` line.
+`List ℤ` with `List.nil` and `List.cons` as the patterns. Induction over that sort is
+`data_induction` and its injectivity `data_inj`, at every element sort, because the sequence family IS
+a declared sort: the kernel registers `Seq(A) = nil | cons(A, Seq(A))` (`kernel::datatype::sequence`),
+`Datatypes::application` reads `Term::Nil` and `Term::Cons` as its two clauses, and
+`Datatypes::instance` reaches it from `Seq Int` and from `Seq(A)`. Its four laws are Lean's own over
+`List`, so they stand once, in the emitted prelude, and no module writes a second `inductive List`.
 `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with their six laws.
 
 The one condition is structural recursion: every call to the definition in an arm is applied to a
@@ -835,7 +835,8 @@ elimination:
   parameters are the relation's relation parameters and its clause's variables, its givens the
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
-- **Elimination** is `relation_induction`, the one rule this item adds (68 → 69). Its conclusion
+- **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
+  sequence's two retirements took the count to 67). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -941,7 +942,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 69.
+declaration kind and not a rule, so the rule count stays 67.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1025,7 +1026,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 69, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 67, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are `pair_in`/`pair_out`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
 definitions. `Inter_comm`, `Inter_idem`, `Inter_empty`, `Diff_self` and `Compl_self` are the first
@@ -1065,7 +1066,7 @@ conjunct makes each enumeration distinct. The `Seq (Set Int)` laws that inductio
 `std/seq/mod.ledger`'s: `Length_nonneg_set` is `length(xs) >= 0` at that element sort, and
 `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and `Distinct_cons_tail` are the `cons`
 and `Distinct` laws a count reads below it. A length is non-negative only at a sort a formula names,
-because `seq_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
+because `data_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
 non-negativity is a premise of every law stated at an unpinned sort: `Append_covers_at` and
 `Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `Length_nonneg_set`.
 `Card_partition` is a ledger proof of the same statement, and it needs no former out of a bounded
@@ -1075,7 +1076,7 @@ the tail's count with `Card_append_at` — so the witness the conclusion needs i
 at a time, and the family's finiteness is the enumeration's own induction. The induction carries the
 block sequence's length non-negativity besides the count, for the reason the `Set Int` laws carry
 it: index `0` of a `cons` is in `Range(length(cons(a, ws)))` only where that length is not
-negative, and `seq_induction` concludes over one element sort, so `Length_nonneg_set` says nothing at
+negative, and `data_induction` concludes over one element sort, so `Length_nonneg_set` says nothing at
 `Seq (Set (Set Int))` (`docs/analysis/lean-minimality.md` §2.2).
 `Card_subsets` is the count
 of a set of subsets: a set `B`
@@ -1184,17 +1185,21 @@ no RSA or CRT statement is imported.
 
 #### Sequence induction
 
-The rule `seq_induction` is generic in the element sort: at the element sort `T` the conclusion
-names, from `P(nil)` and `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` it concludes
-`all xs in Seq T: P(xs)`, where `S(T)` is `T`'s own set constant — `Z` for `Int`, `Rat`, `Real`,
-`Complex`, `Any` and a carrier, `power_set(U)` for `Set U`, `Seq U` for `Seq U`. The sort is the
-conclusion's, so the two premises are the instances at `nil` and at `cons(a, xs)` and nothing about
-the element sort is assumed. The conclusion binds over `Seq T` itself and not over a subset of it:
-`nil` and `cons` generate every sequence of a sort and no proper subset of them, so a conclusion over
-a subset would claim its members from the two premises alone. It is an inference rule, not an axiom
-declaration, and it is the only structural principle the sequence sort has.
+The principle is the declaration's, generic in the element sort: at the element sort `T` the
+conclusion names, from `P(nil)` and `all a in S(T): all xs in Seq T: P(xs) => P(cons(a, xs))` it
+concludes `all xs in Seq T: P(xs)`, where `S(T)` is `T`'s own set constant — `Z` for `Int`, `Rat`,
+`Real`, `Complex`, `Any` and a carrier, `power_set(U)` for `Set U`, `Seq U` for `Seq U`. Those two
+premises are `data_induction`'s givens for `Seq(A) = nil | cons(A, Seq(A))` instantiated at `T`: the
+kernel registers the family (`kernel::datatype::sequence`), `Datatypes::application` reads
+`Term::Nil` and `Term::Cons` as its two clauses, and `Datatypes::instance` reaches the declaration
+from `Seq Int` as from `Seq(A)`, so the sort is one declaration at every element. The conclusion
+binds over `Seq T` itself and not over a subset of it: `nil` and `cons` generate every sequence of a
+sort and no proper subset of them, and `data_induction` reads the declaration's own sort, so a
+conclusion over a comprehension names no declaration at all. It is the declaration read as its
+initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
+own: `seq_induction` and `cons_inj` are retired (`rules` 69 → 67).
 
-With the rule, the structural laws of the sequence sort are lemmas or imports, not
+With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's
 default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
 literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
@@ -1204,16 +1209,17 @@ is `Nth_succ` in `std/seq/mod.ledger`, proved there from the rule `nth_cons_succ
 `0 = k => nth(cons(t, xs), k) = t` is `Nth_zero_guarded` there, proved from the rule
 `nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.nth` already computes.
 
-`cons_inj` is the rule that makes the sort free rather than merely inductive: it reads
+`data_inj` is what makes the sort free rather than merely inductive: it reads
 `cons(a, xs) = cons(b, ys)` as `a = b && xs = ys`, so an equation of two spines is an equation of
 their heads and their tails, one layer at a time. It is the one rule that inverts a constructor, and
 it inverts an `=` and not a membership: `pair_out` and `comprehend_out` turn a membership into a
-`some`, which is a witness no step identifies with a component in hand. `certify` emits it as
-`Eq.mp (List.cons.injEq _ _ _ _)`, so Lean's own constructor law is what is checked and the
-ledger states nothing Lean does not. What it does not give is the other direction of the spine law:
-`nth(xs, i)` at a variable sequence is kept by the reducer, and a symbolic index reads no entry, so a
-sequence cannot be read back field-wise from `length(xs) = n` — the equation of two spines is the
-half of that law this kernel has, and a literal index reads one entry at a time.
+`some`, which is a witness no step identifies with a component in hand. `certify` emits it as the
+prelude's `Ledger.seq_cons_injective`, which is `List.cons.injEq`, so Lean's own constructor law is
+what is checked and the ledger states nothing Lean does not. What it does not give is the other
+direction of the spine law: `nth(xs, i)` at a variable sequence is kept by the reducer, and a
+symbolic index reads no entry, so a sequence cannot be read back field-wise from
+`length(xs) = n` — the equation of two spines is the half of that law this kernel has, and a literal
+index reads one entry at a time.
 
 ## 3. Deriving
 

@@ -99,13 +99,13 @@ supplies at an index the sequence does not have, and `Distinct(xs, d)` carries t
 built-in `nth` is a family indexed by the element sort and total only inside `Range(length)`, which
 is why two of its rules carry a guard.
 
-`crates/kernel/src/rules/sequence.rs` holds two rules; `ledger rules` prints 68 blocks; twenty-four
-of the sixty-eight name a sequence term or the sequence sort.
+`crates/kernel/src/rules/` holds no sequence rule; `ledger rules` prints 67 blocks; twenty-two
+of the sixty-seven name a sequence term or the sequence sort.
 
 | rule | what it carries | class |
 | --- | --- | --- |
-| `seq_induction` | the principle at one `Seq T` | (a) `data_induction` |
-| `cons_inj` | `cons(a, xs) = cons(b, ys) => a = b && xs = ys` | (a) `data_inj` |
+| `seq_induction` (retired) | the principle at one `Seq T` | (a) `data_induction`, once the built-in was a declared sort |
+| `cons_inj` (retired) | `cons(a, xs) = cons(b, ys) => a = b && xs = ys` | (a) `data_inj` |
 | `nth_cons_zero` | `0 = k => nth(cons(t, xs), k) = t` | (b) `Nth_zero` |
 | `nth_cons_succ` | `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)` | (b) `Nth_cons_succ` |
 | `nth_append_left` | `k in Range(length(xs)) => nth(append(xs, ys), k) = nth(xs, k)` | (b) `Nth_append_left` |
@@ -147,7 +147,7 @@ stays 0 refused and 0 attributed; counts reconciled to the binary.
 **P5.** The sequence declared, the `seq_*` rules' facts re-derived from it where a parametric
 declaration can state them, and every rule classified with the mechanism that would be needed for the
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
-retired, so `ledger rules` stays 68.
+retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, so `ledger rules` is 67.
 
 ## 5. What each stage measured
 
@@ -210,7 +210,7 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 
 **P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
-seventeen (c) rules blocked with the reason on each row, and nothing retired — `ledger rules` stays 68.
+seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, and `ledger rules` is 67.
 Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
 word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves
 against the module tree and the declared sorts so the declared `Seq` has a use site. The facts are
@@ -243,7 +243,7 @@ second declaration the earlier reading needed, is gone.
 
 **E1, on the built-in.** `docs/plan/expressiveness-next.md` §1 landed the built-in half: `match`
 reads the sequence's own two clauses (`ast::Clauses`), so `std/data/seq.ledger` carries `Sum`,
-`Concat`, `Rev` and the relation `Filter` with seven laws, and `ledger rules` is still 68. No rule of
+`Concat`, `Rev` and the relation `Filter` with seven laws, and `ledger rules` was still 68 there. No rule of
 the table above moves, and the reason is the one the table already gives for class (c): each blocked
 rule is about the term former `repeat`, `powers`, `of_fn` or `filter`, whose recursion a count, a
 term with a free index or a subterm formula carries, and a definition's recursion steps on a field.
