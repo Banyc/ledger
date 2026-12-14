@@ -330,6 +330,10 @@ fn infeasible(mut system: Vec<Inequality>) -> Option<bool> {
 /// Decide a constraint over a number sort from constraints as premises: the premises and the goal's
 /// negation together are infeasible, and `falsum` asks the premises alone. `infeasible` is exact over
 /// the rationals, so a linear step holds at `Int`, `Rat` and `Real` alike.
+pub fn reads(formula: &Formula) -> bool {
+    linear::formula_shape::<Poly>(formula).is_some()
+}
+
 pub fn entails(hypotheses: &[Formula], goal: &Formula) -> bool {
     if hypotheses.len() > MAX_PREMISES {
         return false;

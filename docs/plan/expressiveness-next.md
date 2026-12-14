@@ -102,7 +102,8 @@ says what blocks it. `primitives` stays 5; nothing here adds a decision procedur
 blocks each `powers_*`/`of_fn_*`/`filter_*` rule.
 
 **E2 — well-founded recursion.** The measure form, its refusal, `Pow`/`Div`/`Gcd` as definitions, the
-rules they replace retired and counted.
+rules they replace retired and counted. Landed: the form and its refusal (below); the three
+definitions did not land, and the measurement says why.
 
 **E3 — inductive relations.** The `relation` form, its least-fixed-point justification, `Reachable` and
 `Closure` over a declared sort, and the `gfold_*`/`product_*` classes re-derived as relations.
@@ -152,3 +153,29 @@ term name (`Seq_nil`) while the built-in's are `Term::Nil`/`Term::Cons`; `data_i
 sort as a name (`Datatypes::named`) while `all xs in Seq Int` is `Term::Seq(Int)`; and `emit::laws_text`
 would write a `Seq_principle` over Lean's `List`, which is `List.rec` already. All three would be
 rewritten around the same `Clauses`, which is the follow-up if the count is worth it.
+
+## Measured: E2's measure form landed, its three definitions did not
+
+Landed: `def F(… ) : S decreasing <Z-expression> = match p with …` where `p` is an integer parameter,
+whose `match` reads the integer's two clauses — `nonpos` (every `k` at most zero) and `succ(m)`
+(every `k` one more than a non-negative `m`). `ast::Clauses::Integer` is that clause list, beside the
+declared sort's and the sequence's. The kernel accepts the definition only when, for every recursive
+call, it proves `0 ≤ m(call)` and `m(call) < m(args)` from the clause's guard and the `cond`
+conditions around the call, by `ring` (a polynomial system) and `arith` (one variable); anything else
+is refused with the call and the measure named. Two fixtures pin the refusal
+(`function_measure_not_decreasing`, `function_measure_missing`), one pins the acceptance
+(`tests/functions/int_pow.ledger`), and the emitted Lean is an `if` with `termination_by` and
+`decreasing_by omega`. `std/` is untouched: 1,137 declarations, 970 proved, 68 rules, 5 primitives.
+
+What blocked `Pow`, `Div` and `Gcd` as `std/` definitions is the emission, not the kernel. A Lean `def`
+with `termination_by` does not reduce definitionally — measured, `Pow 2 0 = 1` fails by `rfl` and by
+`decide` — while the kernel does reduce `Pow(a, 0)` to `1`. Every emitted statement the kernel reduced
+therefore differs from the one Lean computes for the same term, and the release gate refused at
+`std/int/valuation.ledger:306`: `Induction`'s hypothesis is `… = Pow a k * Pow a 0` in Lean and
+`… = Pow a k * 1` in the kernel. Converting `Pow` needs one of two emitter changes, neither of which is
+a kernel change: emit the definition as a structural recursion on a `Nat` view (`Pow a k = PowGo a
+k.toNat`) so literal exponents reduce in Lean too, or emit the equation lemmas Lean's `simp` reads and
+have the translation cite them instead of relying on definitional equality. Two measurements bound the
+first: `(k+1).toNat` does not reduce, so a symbolic successor still differs, and `Pow_add_univ_step` is
+exactly such a case. So `Pow` stays a macro over `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas;
+nothing is retired, and `rules` stays 68.

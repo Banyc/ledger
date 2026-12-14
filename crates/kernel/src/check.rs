@@ -225,8 +225,7 @@ pub fn define(
     env.define(def, &outer.names().into_iter().collect::<Vec<_>>())
 }
 
-/// The gate a definition by structural recursion passes: its parameters distinct and unclaimed, its
-/// arms at the result sort, every recursive call on a field of the matched value, and its name owned.
+/// The gate a definition passes: distinct parameters, arms at the result sort, calls on a field.
 pub fn declare_function(
     env: &mut Env,
     function: &Function,
@@ -257,6 +256,43 @@ pub fn declare_function(
     });
     env.defining(None);
     normalized?;
+    // A parameter with no sort is the declaration's own refusal, and reading the clauses here would
+    // refuse it for a reason that is not the one it earns.
+    let sorted = held
+        .params
+        .iter()
+        .all(|param| matches!(param, Param::Value { sort: Some(_), .. }));
+    let measured = match held.matched_position().filter(|_| sorted) {
+        Some(position) => {
+            let Param::Value {
+                sort: Some(sort), ..
+            } = &held.params[position]
+            else {
+                return Err(format!(
+                    "{} matches on {}, whose sort is no declared inductive sort",
+                    held.name, held.matched
+                ));
+            };
+            env.clauses(sort)
+        }
+        None => None,
+    };
+    if let Some(clauses) = &measured {
+        if clauses.integer() && held.decreasing.is_none() {
+            return Err(format!(
+                "{} matches on the integer and states no `decreasing` measure, and the order's two \
+                 clauses are no constructor's fields to descend on",
+                held.name
+            ));
+        }
+        if held.decreasing.is_some() {
+            env.defining(Some(&held.name));
+            let checked =
+                crate::function::decrease(&held, clauses, &|term| env.normalize_term(term));
+            env.defining(None);
+            checked?;
+        }
+    }
     env.declare_function(&held)?;
     if let Err(reason) = arms_at_the_result(env, &held, sorts, recorded) {
         env.forget_function(&name);
@@ -266,8 +302,7 @@ pub fn declare_function(
 }
 
 /// Every arm's term at the sort the definition returns, or — for a defined predicate — every arm's
-/// statement well sorted, under the parameters and the arm's own field binders at the sorts the
-/// matched declaration gives them.
+/// statement well sorted, under the parameters and the arm's own field binders.
 fn arms_at_the_result(
     env: &mut Env,
     function: &Function,
@@ -559,6 +594,7 @@ impl Checker {
 
     fn lemma_body(&mut self, lemma: &Lemma, scope: Scope, site: Site) -> Result<(), Refusal> {
         let mut visible = BTreeMap::new();
+        let mut premises = Vec::new();
         for (index, given) in lemma.given.iter().enumerate() {
             if given.number as usize != index + 1 {
                 return Err(Refusal {
@@ -567,8 +603,25 @@ impl Checker {
                 });
             }
             let formula = self.statement(&given.formula, &scope, &site)?;
+            premises.push(formula.clone());
             visible.insert(given.number, (formula, given.formula.clone()));
         }
+        // A premise is a fact the body holds, so a clause whose guard is a formula — the integer's
+        // `succ` — is decided by it wherever the body is read.
+        self.env.presume(&premises);
+        let played = self.lemma_steps(lemma, scope, &site, visible);
+        self.env.unpresume();
+        played
+    }
+
+    fn lemma_steps(
+        &mut self,
+        lemma: &Lemma,
+        scope: Scope,
+        site: &Site,
+        visible: BTreeMap<u32, (Formula, Formula)>,
+    ) -> Result<(), Refusal> {
+        let site = site.clone();
         let mut next = lemma.given.len() as u32 + 1;
         let goal = self.statement(&lemma.prove, &scope, &site)?;
         let proof = match &lemma.body {

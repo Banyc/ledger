@@ -61,13 +61,14 @@ impl Datatypes {
         self.sorts.get(name)
     }
 
-    /// The clauses a `match` on a sort reads: a declared sort's constructors, or the built-in
-    /// sequence's two at the element sort. `None` for a sort no arm can be written for, and the
-    /// built-in is `Seq(A)` where the declaration's own name is `Seq`.
+    /// The clauses a `match` on a sort reads: a declared sort's constructors, the built-in sequence's
+    /// two at the element sort, or the integer's two, which is the order `Induction` reads. `None` for
+    /// a sort no arm can be written for.
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
         match sort {
             SortName::Opaque(name) => self.sorts.get(name).map(Clauses::declared),
             SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
+            SortName::Int => Some(Clauses::Integer),
             _ => None,
         }
     }

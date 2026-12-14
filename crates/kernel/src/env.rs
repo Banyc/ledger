@@ -81,6 +81,7 @@ pub struct Env {
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
     defining: Option<Name>,
+    premises: Vec<Formula>,
 }
 
 impl Env {
@@ -237,6 +238,18 @@ impl Env {
     /// to it is left for its equations and is no name this pass has to resolve.
     pub fn defining(&mut self, name: Option<&str>) {
         self.defining = name.map(str::to_owned);
+    }
+
+    /// The statements in force for the declaration being read: the premises a clause whose guard is a
+    /// formula is decided by. What a premise is a fact about is the declaration's, so this is set and
+    /// cleared around one lemma's body and around the emission of one lemma's statements.
+    pub fn presume(&mut self, premises: &[Formula]) {
+        self.premises = premises.to_vec();
+    }
+
+    /// Forget the statements in force, so a declaration read next holds none of them.
+    pub fn unpresume(&mut self) {
+        self.premises.clear();
     }
 
     /// Whether an application of this name is one of the definition whose arms are being unfolded.
@@ -479,7 +492,7 @@ impl Env {
 
     fn normalize_with(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
         let normalized = self.normalize_unreduced(formula, reduce)?;
-        self.functions.rewrite_formula(&normalized)
+        self.functions.rewrite_formula(&normalized, &self.premises)
     }
 
     fn normalize_unreduced(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
@@ -561,7 +574,7 @@ impl Env {
 
     fn normalize_term_with(&self, term: &Term, reduce: bool) -> Result<Term, String> {
         let unfolded = self.unfold_term(term)?;
-        let rewritten = self.functions.rewrite(&unfolded)?;
+        let rewritten = self.functions.rewrite(&unfolded, &self.premises)?;
         let reduced = if reduce {
             crate::reduce::term(&rewritten)
         } else {
@@ -569,7 +582,7 @@ impl Env {
         };
         // A reduction the sequence operators make may expose a constructor at a definition's matched
         // parameter, so the equations are read once more on what the pass left.
-        self.functions.rewrite(&reduced)
+        self.functions.rewrite(&reduced, &self.premises)
     }
 
     /// Unfold every definition in a term, leaving the sequence operations to `reduce`.

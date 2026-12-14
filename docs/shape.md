@@ -712,6 +712,17 @@ than the value it came from, so there is no measure to invent and no obligation 
 justification is the initiality the principle already rests on: a structural recursion is the unique
 homomorphism out of the initial algebra. The form adds no trusted item, so the five of §2.5 stay five.
 
+A definition whose recursion steps on something that is no constructor's field states the measure it
+descends on: `def F(a : Int, k : Int) : Int decreasing k = match k with | nonpos => … | succ(m) => …`.
+The two arms are the integer's own clauses — `nonpos` is every `k` at most zero and `succ(m)` every
+`k` one more than a non-negative `m`, so the two partition `Z` where a `data` line's constructors
+partition their sort — and `ast::Clauses::Integer` is that list, beside the declared sort's and the
+sequence's. The kernel accepts a call only when it proves `0 ≤ m(call)` and `m(call) < m(args)` from
+the clause's guard and the `cond` conditions the call sits under, by `ring` and `arith`; the order is
+`Induction`'s over `Nonneg` (`std/int/induction.ledger`), so the definition rests on a well-ordering
+the tree already states and adds no trusted item. The emitted Lean is the same two arms as an `if`,
+with `termination_by` naming the measure's `Nat` and `decreasing_by omega`.
+
 Two facts the condition leaves open, and both are the definition's own arity. A call supplies one
 argument per parameter, and the recursive field is the argument at the parameter the `match` names —
 so `Append(l, m)`'s step calls `Append(xs, m)` and the second argument is carried, not recursed on.

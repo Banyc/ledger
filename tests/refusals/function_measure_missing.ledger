@@ -1,0 +1,6 @@
+# A definition on the integer steps on the order's own clauses, which are no constructor's fields:
+# without a `decreasing` measure there is nothing the kernel can check the call against.
+def Unmeasured(a : Int, k : Int) : Int =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Unmeasured(a, m)

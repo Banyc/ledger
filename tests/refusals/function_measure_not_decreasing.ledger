@@ -1,0 +1,7 @@
+# The measure the declaration states is what a recursive call is checked against, and a call whose
+# own measure is not below it is refused: the exponent of `Bad` returns the same measure, so the
+# kernel has no reason to believe the recursion ends.
+def Bad(a : Int, k : Int) : Int decreasing k =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Bad(a, m + 1)

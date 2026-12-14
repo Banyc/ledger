@@ -186,15 +186,16 @@ impl Data {
     }
 }
 
-/// A definition by structural recursion: `def F(l : List) : Int = match l with …`, whose arms are its
-/// equations and each holds by reduction. One that writes no result sort is a defined predicate: its
-/// arms are statements, and those are what its equations rewrite.
+/// A definition by recursion over a matched value, whose arms are its equations and each holds by
+/// reduction. One whose arms recursion on more than a field states the `decreasing` measure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Function {
     pub name: Name,
     pub params: Vec<Param>,
     pub result: Option<SortName>,
     pub matched: Name,
+    /// The `Z`-valued measure a recursion descends on, checked at every call; none is structural.
+    pub decreasing: Option<Term>,
     pub arms: Vec<Arm>,
 }
 
@@ -217,13 +218,47 @@ pub struct Equation {
     pub right: Body,
 }
 
-/// The clauses a definition's `match` reads: a `data` line's constructors, or the built-in sequence's.
+/// The clauses a definition's `match` reads: a `data` line's, the sequence's two, or the integer's two.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Clauses {
-    /// The constructors a `data` line declares.
     Declared(Data),
-    /// The built-in sequence's `nil` and `cons`, at the element sort the matched parameter names.
     Sequence(SortName),
+    /// The integer's two: `nonpos` is every `k` at most zero, `succ(m)` every `k` one more than a
+    /// non-negative `m`.
+    Integer,
+}
+
+/// The integer's two clause names: every `k` at most zero, and `k = m + 1` at a non-negative `m`.
+pub const NONPOSITIVE: &str = "nonpos";
+pub const SUCCESSOR: &str = "succ";
+
+impl Clauses {
+    /// Whether the clause list is the integer's, whose clauses carry a guard the kernel decides.
+    pub fn integer(&self) -> bool {
+        matches!(self, Clauses::Integer)
+    }
+
+    /// The atoms the clause at `index` assumes: `!0 < k` for `nonpos`, and `0 < k`, `k = m + 1`,
+    /// `!(m < 0)` for `succ`. A constructor's clause carries none.
+    pub fn guard(&self, index: usize, matched: &Term, fields: &[Term]) -> Vec<Formula> {
+        if !self.integer() {
+            return Vec::new();
+        }
+        let zero = Term::Int(0);
+        let positive = Formula::Atom(Atom::Lt(zero.clone(), matched.clone()));
+        if index == 0 {
+            return vec![Formula::Not(positive.boxed())];
+        }
+        let Some(predecessor) = fields.first().cloned() else {
+            return Vec::new();
+        };
+        let step = Formula::Atom(Atom::Eq(
+            matched.clone(),
+            Term::Add(predecessor.clone().boxed(), Term::Int(1).boxed()),
+        ));
+        let nonneg = Formula::Not(Formula::Atom(Atom::Lt(predecessor, zero)).boxed());
+        vec![positive, step, nonneg]
+    }
 }
 
 /// One clause as a `match` reads it: the name an arm writes, and the fields it carries.
@@ -249,6 +284,7 @@ impl Clauses {
         match self {
             Clauses::Declared(data) => &data.name,
             Clauses::Sequence(_) => SEQUENCE,
+            Clauses::Integer => "Z",
         }
     }
 
@@ -257,6 +293,7 @@ impl Clauses {
         match self {
             Clauses::Declared(data) => data.constructors.len(),
             Clauses::Sequence(_) => 2,
+            Clauses::Integer => 2,
         }
     }
 
@@ -268,6 +305,21 @@ impl Clauses {
                 Clause {
                     name: constructor.name.clone(),
                     fields: constructor.fields.clone(),
+                }
+            }
+            Clauses::Integer => {
+                if index == 0 {
+                    return Clause {
+                        name: NONPOSITIVE.to_owned(),
+                        fields: Vec::new(),
+                    };
+                }
+                Clause {
+                    name: SUCCESSOR.to_owned(),
+                    fields: vec![Field {
+                        sort: SortName::Int,
+                        arguments: Vec::new(),
+                    }],
                 }
             }
             Clauses::Sequence(element) => {
@@ -305,19 +357,30 @@ impl Clauses {
     }
 
     /// Whether the field at `position` of the clause at `index` carries the matched sort itself, so a
-    /// recursive call may step into it.
+    /// recursive call may step into it: the sequence's tail alone. The integer's `succ` field is the
+    /// predecessor, and a call on it is the measure's, which `decreasing` justifies.
     pub fn recurs(&self, index: usize, position: usize) -> bool {
         match self {
             Clauses::Declared(data) => data.constructors[index].fields[position].recurs(data),
             Clauses::Sequence(_) => position == 1,
+            Clauses::Integer => false,
         }
     }
 
-    /// The clause at `index` applied to these fields: the term the clause stands for. A clause of no
-    /// field takes no argument, so it is the term alone.
+    /// The clause at `index` applied to these fields: the term the clause stands for. The integer's two
+    /// are the order's, `nonpos` written at the literal zero and `succ(m)` at `m + 1`, so the equations
+    /// printed for it are the instances the reduction closes.
     pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
         match self {
             Clauses::Declared(data) => data.applied(index, fields),
+            Clauses::Integer => {
+                if index == 0 {
+                    return Term::Int(0);
+                }
+                let mut fields = fields.into_iter();
+                let predecessor = fields.next().expect("succ carries its predecessor");
+                Term::Add(predecessor.boxed(), Term::Int(1).boxed())
+            }
             Clauses::Sequence(_) => {
                 if index == 0 {
                     return Term::Nil;
@@ -351,15 +414,32 @@ impl Clauses {
                 Term::Cons(head, tail) => Some((1, vec![(**head).clone(), (**tail).clone()])),
                 _ => None,
             },
+            // A literal is its own clause; `t + n` is the successor form, whose guard `step` checks.
+            Clauses::Integer => match term {
+                Term::Int(value) if *value <= 0 => Some((0, Vec::new())),
+                Term::Int(value) => Some((1, vec![Term::Int(*value - 1)])),
+                Term::Add(addend, increment) => match increment.as_ref() {
+                    Term::Int(1) => Some((1, vec![(**addend).clone()])),
+                    Term::Int(value) if 1 < *value => Some((
+                        1,
+                        vec![Term::Add(
+                            (**addend).clone().boxed(),
+                            Term::Int(value - 1).boxed(),
+                        )],
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            },
         }
     }
 
     /// The term name of the clause at `index`: a declared constructor's `Sort_clause`, or the built-in
-    /// term's own spelling, `nil` and `cons`.
+    /// term's own spelling, `nil` and `cons`, and the integer's `nonpos` and `succ`.
     pub fn term_name(&self, index: usize) -> Name {
         match self {
             Clauses::Declared(data) => data.term_name(&data.constructors[index]),
-            Clauses::Sequence(_) => self.clause(index).name,
+            Clauses::Sequence(_) | Clauses::Integer => self.clause(index).name,
         }
     }
 }
@@ -401,14 +481,23 @@ impl Function {
 
 impl Display for Function {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let decreasing = match &self.decreasing {
+            Some(measure) => format!(" decreasing {measure}"),
+            None => String::new(),
+        };
         match &self.result {
             Some(result) => writeln!(
                 f,
-                "def {}({}) : {result} =",
+                "def {}({}) : {result}{decreasing} =",
                 self.name,
                 params_text(&self.params)
             )?,
-            None => writeln!(f, "def {}({}) =", self.name, params_text(&self.params))?,
+            None => writeln!(
+                f,
+                "def {}({}){decreasing} =",
+                self.name,
+                params_text(&self.params)
+            )?,
         }
         writeln!(f, "  match {} with", self.matched)?;
         for arm in &self.arms {

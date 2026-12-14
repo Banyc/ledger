@@ -42,6 +42,20 @@ fn a_definition_over_two_recursive_fields_checks() {
     assert!(text.contains("3 checked, 0 refused"), "{text}");
 }
 
+/// A recursion that steps on an integer states the measure it descends on, and its equations are the
+/// two the order's clauses give: the exponent at most zero is `1`, and one successor multiplies by
+/// the base.
+#[test]
+fn a_measure_definition_checks_and_its_equations_reduce() {
+    let file = tree("functions/int_pow.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   fun    Pow"), "{text}");
+    assert!(text.contains("ok   lemma Pow_zero"), "{text}");
+    assert!(text.contains("ok   lemma Pow_succ"), "{text}");
+    assert!(text.contains("3 checked, 0 refused"), "{text}");
+}
+
 /// The equations are a reduction and not a trusted statement: an equality the arms do not produce is
 /// refused, so `Length(List_nil) = 0` holds because the rewrite made it `0 = 0` and for no other
 /// reason.

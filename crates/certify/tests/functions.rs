@@ -182,9 +182,6 @@ fn std_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/main.ledger")
 }
 
-/// Every definition by structural recursion the tree declares: the Lean module its file is emitted
-/// in, the definition, and the clauses of the sort its `match` reads. The list is read off the tree, so
-/// a definition added to `std/` is covered without a second list to keep in step.
 fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, ast::Clauses)> {
     let mut sorts: std::collections::BTreeMap<String, ast::Data> =
         std::collections::BTreeMap::new();
@@ -222,6 +219,7 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
                 ast::Clauses::declared(data)
             }
             ast::SortName::Seq(element) => ast::Clauses::sequence((**element).clone()),
+            ast::SortName::Int => ast::Clauses::Integer,
             other => panic!("{} matches on the sort {other}", function.name),
         };
         found.push((module.clone(), function.clone(), clauses));
@@ -315,7 +313,7 @@ fn mentions(text: &str, name: &str) -> bool {
     })
 }
 
-/// Every definition in the tree, arm for arm against the kernel.s equations.
+/// Every definition in the tree, arm for arm, and its measure.
 #[test]
 fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
     let scratch = Scratch::new("tree");
@@ -326,7 +324,6 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         !definitions.is_empty(),
         "the walk found no definition, so it would compare nothing"
     );
-    // A definition over the built-in sequence is covered by the same walk, so the names are read.
     for name in ["Sum", "Concat", "Rev", "Filter"] {
         assert!(
             definitions
@@ -376,7 +373,45 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         .map(|(_, function, _)| function.name.clone())
         .collect();
 
-    for (module, function, clauses) in &definitions {
+    // A definition on the integer is the order's two clauses, which Lean writes as an `if`.
+    for (module, function, clauses) in definitions.iter().filter(|(_, _, c)| c.integer()) {
+        let text = &modules[module];
+        let expected = format!("def {} ", function.name);
+        let at = text
+            .find(&expected)
+            .unwrap_or_else(|| panic!("{module} writes no `def {}`", function.name));
+        let emitted: String = text[at..].lines().take(6).collect::<Vec<_>>().join("\n");
+        assert!(
+            emitted.contains(&format!("if {} ≤ 0 then", function.matched)),
+            "{}'s emitted `def` splits on `{}` at zero: {emitted}",
+            function.name,
+            function.matched
+        );
+        assert!(
+            emitted.contains("termination_by") && emitted.contains("decreasing_by"),
+            "{}'s emitted `def` states no measure for Lean: {emitted}",
+            function.name
+        );
+        let equations = function.equations(clauses);
+        assert_eq!(
+            equations.len(),
+            2,
+            "{} states {} equation(s), and the integer has two clauses",
+            function.name,
+            equations.len()
+        );
+        let nonpos = equations
+            .iter()
+            .find(|equation| equation.constructor == 0)
+            .expect("the integer has a nonpos clause");
+        assert!(
+            mentions(&emitted, &format!("{}", nonpos.right)),
+            "{}'s `nonpos` arm `{}` is not in the emitted body: {emitted}",
+            function.name,
+            nonpos.right
+        );
+    }
+    for (module, function, clauses) in definitions.iter().filter(|(_, _, c)| !c.integer()) {
         let text = &modules[module];
         let Some(written) = written(text, &function.name) else {
             panic!("{module} writes no `def {}`", function.name);

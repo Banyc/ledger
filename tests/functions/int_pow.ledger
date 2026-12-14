@@ -1,0 +1,17 @@
+# A recursion that steps on the exponent, which is no constructor's field: the declaration states the
+# measure it descends on, and `Pow(a, 0)` is `1` by the `nonpos` clause the kernel decides.
+def Pow(a : Int, k : Int) : Int decreasing k =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Pow(a, m)
+
+lemma Pow_zero(a : Int):
+  prove: Pow(a, 0) = 1
+  proof:
+    1. Pow(a, 0) = 1 by eq_refl
+
+lemma Pow_succ(a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: Pow(a, k + 1) = a * Pow(a, k)
+  proof:
+    2. a * Pow(a, k) = a * Pow(a, k) by eq_refl

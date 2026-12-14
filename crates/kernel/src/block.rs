@@ -301,6 +301,15 @@ impl Frame {
         );
     }
 
+    /// The statements the frame holds, in the order their numbers give them: the fact a clause whose
+    /// guard is a formula is decided by.
+    pub fn statements(&self) -> Vec<Formula> {
+        self.visible
+            .values()
+            .map(|stated| stated.formula.clone())
+            .collect()
+    }
+
     /// Record that the block has reached this statement.
     pub fn hold(&mut self, statement: Formula) {
         self.steps.push(statement);

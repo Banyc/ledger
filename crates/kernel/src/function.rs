@@ -1,6 +1,5 @@
-//! Definitions by structural recursion: the equations a `def` with a `match` states, the check that
-//! every recursive call is on a field of the matched value, and the rewrite those equations are.
-//! `docs/shape.md` §2.4 states what such a definition is and what it trusts.
+//! Definitions by recursion: the equations a `def` with a `match` states, the check that every
+//! recursive call is on a field or below the declaration's measure, and the rewrite they are.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -177,66 +176,70 @@ impl Functions {
     }
 
     /// The term with every application of a definition rewritten by its equations: the matched
-    /// argument's constructor picks the arm, the binders take its fields, and the parameters take the
-    /// application's other arguments. A matched argument that is no constructor application stays.
-    pub fn rewrite(&self, term: &Term) -> Result<Term, String> {
-        rebuild(term, &mut |held| self.step(held))
+    /// argument's clause picks the arm — when `premises` decide the guard it carries — and the
+    /// parameters and binders take the call's arguments and the clause's fields.
+    pub fn rewrite(&self, term: &Term, premises: &[Formula]) -> Result<Term, String> {
+        rebuild(term, &mut |held| self.step(held, premises))
     }
 
     /// The statement with every application of a defined predicate rewritten by its equations, the
     /// same walk the term rewrite is: an arm's statement is the one the application reduces to.
-    pub fn rewrite_formula(&self, formula: &Formula) -> Result<Formula, String> {
+    pub fn rewrite_formula(
+        &self,
+        formula: &Formula,
+        premises: &[Formula],
+    ) -> Result<Formula, String> {
         Ok(match formula {
             Formula::Atom(Atom::Call(name, args)) if self.is_predicate(name) => {
                 let args = args
                     .iter()
-                    .map(|arg| self.rewrite(arg))
+                    .map(|arg| self.rewrite(arg, premises))
                     .collect::<Result<Vec<_>, _>>()?;
-                self.step_predicate(name, &args)?
+                self.step_predicate(name, &args, premises)?
             }
-            Formula::Atom(atom) => Formula::Atom(self.rewrite_atom(atom)?),
-            Formula::Not(inner) => Formula::Not(self.rewrite_formula(inner)?.boxed()),
+            Formula::Atom(atom) => Formula::Atom(self.rewrite_atom(atom, premises)?),
+            Formula::Not(inner) => Formula::Not(self.rewrite_formula(inner, premises)?.boxed()),
             Formula::And(a, b) => Formula::And(
-                self.rewrite_formula(a)?.boxed(),
-                self.rewrite_formula(b)?.boxed(),
+                self.rewrite_formula(a, premises)?.boxed(),
+                self.rewrite_formula(b, premises)?.boxed(),
             ),
             Formula::Or(a, b) => Formula::Or(
-                self.rewrite_formula(a)?.boxed(),
-                self.rewrite_formula(b)?.boxed(),
+                self.rewrite_formula(a, premises)?.boxed(),
+                self.rewrite_formula(b, premises)?.boxed(),
             ),
             Formula::Imply(a, b) => Formula::Imply(
-                self.rewrite_formula(a)?.boxed(),
-                self.rewrite_formula(b)?.boxed(),
+                self.rewrite_formula(a, premises)?.boxed(),
+                self.rewrite_formula(b, premises)?.boxed(),
             ),
             Formula::All(bind) => Formula::All(Bind {
                 var: bind.var.clone(),
-                set: self.rewrite(&bind.set)?,
-                body: self.rewrite_formula(&bind.body)?.boxed(),
+                set: self.rewrite(&bind.set, premises)?,
+                body: self.rewrite_formula(&bind.body, premises)?.boxed(),
             }),
             Formula::Some(bind) => Formula::Some(Bind {
                 var: bind.var.clone(),
-                set: self.rewrite(&bind.set)?,
-                body: self.rewrite_formula(&bind.body)?.boxed(),
+                set: self.rewrite(&bind.set, premises)?,
+                body: self.rewrite_formula(&bind.body, premises)?.boxed(),
             }),
         })
     }
 
-    fn rewrite_atom(&self, atom: &Atom) -> Result<Atom, String> {
+    fn rewrite_atom(&self, atom: &Atom, premises: &[Formula]) -> Result<Atom, String> {
         Ok(match atom {
-            Atom::Eq(a, b) => Atom::Eq(self.rewrite(a)?, self.rewrite(b)?),
-            Atom::Lt(a, b) => Atom::Lt(self.rewrite(a)?, self.rewrite(b)?),
-            Atom::In(a, b) => Atom::In(self.rewrite(a)?, self.rewrite(b)?),
+            Atom::Eq(a, b) => Atom::Eq(self.rewrite(a, premises)?, self.rewrite(b, premises)?),
+            Atom::Lt(a, b) => Atom::Lt(self.rewrite(a, premises)?, self.rewrite(b, premises)?),
+            Atom::In(a, b) => Atom::In(self.rewrite(a, premises)?, self.rewrite(b, premises)?),
             Atom::Call(name, args) => Atom::Call(
                 name.clone(),
                 args.iter()
-                    .map(|arg| self.rewrite(arg))
+                    .map(|arg| self.rewrite(arg, premises))
                     .collect::<Result<Vec<_>, _>>()?,
             ),
             Atom::Falsum => Atom::Falsum,
         })
     }
 
-    fn step(&self, held: &Term) -> Result<Term, String> {
+    fn step(&self, held: &Term, premises: &[Formula]) -> Result<Term, String> {
         let Term::Call(name, args) = held else {
             return Ok(held.clone());
         };
@@ -255,7 +258,7 @@ impl Functions {
                 "{name} is a defined predicate, and its application is a statement, not a set"
             ));
         }
-        let Some((arm, fields)) = registered.matching(&args[registered.matched]) else {
+        let Some((arm, fields)) = registered.matching(&args[registered.matched], premises) else {
             return Ok(held.clone());
         };
         let mut formals: Vec<(&str, &Term)> = Vec::with_capacity(registered.params.len());
@@ -271,15 +274,20 @@ impl Functions {
             ));
         };
         let body = instantiate_term(&body, &formals, &mut Fresh::default())?;
-        self.rewrite(&body)
+        self.rewrite(&body, premises)
     }
 
     /// The statement an application of a defined predicate rewrites to, by its equations.
-    fn step_predicate(&self, name: &str, args: &[Term]) -> Result<Formula, String> {
+    fn step_predicate(
+        &self,
+        name: &str,
+        args: &[Term],
+        premises: &[Formula],
+    ) -> Result<Formula, String> {
         let Some(registered) = self.registered.get(name) else {
             return Err(format!("{name} is not a definition"));
         };
-        let Some((arm, fields)) = registered.matching(&args[registered.matched]) else {
+        let Some((arm, fields)) = registered.matching(&args[registered.matched], premises) else {
             return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
         };
         let (names, instantiations) = registered.instantiations(args, arm, &fields)?;
@@ -294,7 +302,7 @@ impl Functions {
             .zip(instantiations)
             .collect();
         let body = instantiate(&body, &formals, &mut Fresh::default())?;
-        self.rewrite_formula(&body)
+        self.rewrite_formula(&body, premises)
     }
 }
 
@@ -343,12 +351,341 @@ impl Registered {
         Ok((names, instantiations))
     }
 
-    /// The arm the matched argument picks, and the fields the argument carries, or `None` for an
-    /// argument that is no constructor application of the matched sort.
-    fn matching<'a>(&'a self, argument: &Term) -> Option<(&'a Arm, Vec<Term>)> {
-        let (constructor, fields) = self.clauses.of_term(argument)?;
+    /// The arm the argument picks and its fields, or `None` when its guard is undecided.
+    fn matching<'a>(
+        &'a self,
+        argument: &Term,
+        premises: &[Formula],
+    ) -> Option<(&'a Arm, Vec<Term>)> {
+        let Some((constructor, fields)) = self.clauses.of_term(argument) else {
+            // No clause builds this argument, so the clause is the one its guard decides.
+            return self.decided(argument, premises);
+        };
+        let guards = self.clauses.guard(constructor, argument, &fields);
+        if !guards.iter().all(|guard| holds(premises, guard)) {
+            return self.decided(argument, premises);
+        }
         let (_, arm) = self.arms.iter().find(|(index, _)| *index == constructor)?;
         Some((arm, fields))
+    }
+
+    /// The clause the premises decide, for an argument no clause of the sort builds: the integer's
+    /// `nonpos` arm, whose field is empty, so `F(a, k)` is its term wherever the premises put `k` at
+    /// most zero. The `succ` arm is read only at a successor the argument writes, `t + 1`.
+    fn decided<'a>(
+        &'a self,
+        argument: &Term,
+        premises: &[Formula],
+    ) -> Option<(&'a Arm, Vec<Term>)> {
+        if !self.clauses.integer() {
+            return None;
+        }
+        let guards = self.clauses.guard(0, argument, &[]);
+        if !guards.iter().all(|guard| holds(premises, guard)) {
+            return None;
+        }
+        let (_, arm) = self.arms.iter().find(|(index, _)| *index == 0)?;
+        Some((arm, Vec::new()))
+    }
+}
+
+/// Whether the kernel can prove the statement from the premises it holds: `ring` decides a mixture of
+/// equalities and cuts and `arith` one variable's. A statement neither reads stays undecided, so the
+/// call it guards stays written, and a premise `ring` cannot read is dropped.
+pub fn holds(premises: &[Formula], statement: &Formula) -> bool {
+    let mut read = Vec::new();
+    for premise in premises {
+        expand(premise, &mut read);
+    }
+    let read: Vec<Formula> = read.into_iter().filter(crate::ring::reads).collect();
+    crate::ring::entails(&read, statement) || crate::arith::entails(&read, statement)
+}
+
+/// The constraints a premise states, read through the conjunction and the set it mentions: `a && b` is
+/// two premises, and `v in {n in Z: P}` is `v in Z` and `P` at `v`. A set a name stands for is a
+/// definition, so this is the reading the unfold makes.
+fn expand(premise: &Formula, into: &mut Vec<Formula>) {
+    match premise {
+        Formula::And(left, right) => {
+            expand(left, into);
+            expand(right, into);
+        }
+        Formula::Atom(Atom::In(value, set)) => {
+            let Term::Comprehend(bind) = set else {
+                into.push(premise.clone());
+                return;
+            };
+            into.push(Formula::Atom(Atom::In(value.clone(), bind.set.clone())));
+            let body =
+                crate::subst::substitute(&bind.body, &bind.var, value, &mut Fresh::default());
+            expand(&body, into);
+        }
+        _ => into.push(premise.clone()),
+    }
+}
+
+/// Whether every recursive call's measure is a non-negative integer strictly below the calling
+/// value's, from the clause's facts and the `cond` branches: `Induction`'s order over `Nonneg`.
+pub fn decrease(
+    function: &Function,
+    clauses: &Clauses,
+    normalize: &dyn Fn(&Term) -> Result<Term, String>,
+) -> Result<(), String> {
+    let name = function.name.as_str();
+    let Some(measure) = &function.decreasing else {
+        return Ok(());
+    };
+    let Some(position) = function.matched_position() else {
+        return Err(format!(
+            "{name} states the measure `{measure}` and matches on {}, which is no parameter",
+            function.matched
+        ));
+    };
+    let matched = function.params[position].name().to_owned();
+    for arm in &function.arms {
+        let Some(constructor) = clauses.position(&arm.constructor) else {
+            continue;
+        };
+        let fields: Vec<Term> = arm.binders.iter().cloned().map(Term::Var).collect();
+        let mut facts = clauses.guard(constructor, &Term::Var(matched.clone()), &fields);
+        // The matched parameter is the clause's own term, so `succ` measures the predecessor.
+        let bindings: Vec<(&str, Term)> = function
+            .params
+            .iter()
+            .map(|param| {
+                let bound = if param.name() == matched {
+                    clauses.applied(constructor, fields.clone())
+                } else {
+                    Term::Var(param.name().to_owned())
+                };
+                (param.name(), bound)
+            })
+            .collect();
+        let measured = substitute(measure, &bindings).ok_or_else(|| not_linear(name, measure))?;
+        let measured = normalize(&measured)?;
+        let mut walk = Measure {
+            function,
+            measure,
+            measured: &measured,
+            normalize,
+        };
+        match &arm.body {
+            Body::Term(body) => walk.term(body, &mut facts)?,
+            Body::Formula(body) => walk.formula(body, &mut facts)?,
+        }
+    }
+    Ok(())
+}
+
+/// The refusal a measure the kernel cannot read earns.
+fn not_linear(name: &str, measure: &Term) -> String {
+    format!(
+        "{name}'s measure `{measure}` is no integer expression over the parameters, and a measure is \
+         what the kernel checks a recursive call against"
+    )
+}
+
+/// One arm's body, walked with the facts in force: the clause's guard, and the conditions the `cond`
+/// branches around a call assume.
+struct Measure<'a> {
+    function: &'a Function,
+    measure: &'a Term,
+    measured: &'a Term,
+    normalize: &'a dyn Fn(&Term) -> Result<Term, String>,
+}
+
+impl Measure<'_> {
+    /// Every call in the term is below the measure.
+    fn term(&mut self, term: &Term, facts: &mut Vec<Formula>) -> Result<(), String> {
+        if let Term::Call(called, args) = term
+            && called == &self.function.name
+        {
+            self.call(term, args, facts)?;
+        }
+        self.walk(term, facts)
+    }
+
+    /// Every call in the statement is below the measure.
+    fn formula(&mut self, formula: &Formula, facts: &mut Vec<Formula>) -> Result<(), String> {
+        match formula {
+            Formula::Atom(atom) => {
+                self.atom(atom, facts)?;
+            }
+            Formula::Not(inner) => self.formula(inner, facts)?,
+            Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+                self.formula(a, facts)?;
+                self.formula(b, facts)?;
+            }
+            Formula::All(bind) | Formula::Some(bind) => {
+                self.term(&bind.set, facts)?;
+                self.formula(&bind.body, facts)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn atom(&mut self, atom: &Atom, facts: &mut Vec<Formula>) -> Result<(), String> {
+        match atom {
+            Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+                self.term(a, facts)?;
+                self.term(b, facts)?;
+            }
+            Atom::Call(name, args) => {
+                if name == &self.function.name {
+                    self.call(&Term::Call(name.clone(), args.clone()), args, facts)?;
+                }
+                for argument in args {
+                    self.term(argument, facts)?;
+                }
+            }
+            Atom::Falsum => {}
+        }
+        Ok(())
+    }
+
+    /// The subterms of a term, a `cond`'s two arms assuming its condition and its negation.
+    fn walk(&mut self, term: &Term, facts: &mut Vec<Formula>) -> Result<(), String> {
+        if let Term::Cond(condition, taken, otherwise) = term {
+            self.formula(condition, facts)?;
+            facts.push((**condition).clone());
+            self.term(taken, facts)?;
+            facts.pop();
+            facts.push(Formula::Not(condition.clone()));
+            self.term(otherwise, facts)?;
+            facts.pop();
+        }
+        for child in children(term) {
+            self.term(&child, facts)?;
+        }
+        Ok(())
+    }
+
+    /// One recursive call: its own measure is a non-negative integer below the arm's.
+    fn call(&self, written: &Term, args: &[Term], facts: &[Formula]) -> Result<(), String> {
+        let name = self.function.name.as_str();
+        let measure = self.measure;
+        if args.len() != self.function.params.len() {
+            return Err(format!(
+                "{name} takes {} argument(s), and `{written}` supplies {}",
+                self.function.params.len(),
+                args.len()
+            ));
+        }
+        let bindings: Vec<(&str, Term)> = self
+            .function
+            .params
+            .iter()
+            .zip(args)
+            .map(|(param, argument)| (param.name(), argument.clone()))
+            .collect();
+        let called = substitute(measure, &bindings).ok_or_else(|| not_linear(name, measure))?;
+        let called = (self.normalize)(&called)?;
+        let zero = Term::Int(0);
+        let nonneg = Formula::Not(less(&called, &zero).boxed());
+        let below = less(&called, self.measured);
+        if holds(facts, &nonneg) && holds(facts, &below) {
+            return Ok(());
+        }
+        Err(format!(
+            "{name}'s call `{written}` does not decrease the measure `{measure}`: the kernel cannot \
+             prove `{nonneg}` (the call's measure `{called}` is non-negative) and `{below}` from the \
+             {} fact(s) the arm assumes",
+            facts.len()
+        ))
+    }
+}
+
+/// `left < right`, as a statement.
+fn less(left: &Term, right: &Term) -> Formula {
+    Formula::Atom(Atom::Lt(left.clone(), right.clone()))
+}
+
+/// The term with each of `bindings` substituted for its name, or `None` for a term that is no integer
+/// expression: a measure is a sum, a difference, a product, or a variable.
+fn substitute(term: &Term, bindings: &[(&str, Term)]) -> Option<Term> {
+    Some(match term {
+        Term::Var(name) => match bindings.iter().find(|(held, _)| held == name) {
+            Some((_, to)) => to.clone(),
+            None => term.clone(),
+        },
+        Term::Int(_) => term.clone(),
+        Term::Add(a, b) => Term::Add(
+            substitute(a, bindings)?.boxed(),
+            substitute(b, bindings)?.boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            substitute(a, bindings)?.boxed(),
+            substitute(b, bindings)?.boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            substitute(a, bindings)?.boxed(),
+            substitute(b, bindings)?.boxed(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute(arg, bindings))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute(arg, bindings))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        _ => return None,
+    })
+}
+
+/// The subterms a walk reads: every operand a term carries. A `cond`'s arms are walked by `walk`, and
+/// the statement a `the`, a `filter` or an `of_fn` carries is no term this walk finds a call in.
+fn children(term: &Term) -> Vec<Term> {
+    match term {
+        Term::Call(_, args) | Term::Apply(_, args) => args.clone(),
+        Term::Add(a, b)
+        | Term::Mul(a, b)
+        | Term::Sub(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b)
+        | Term::Cons(a, b)
+        | Term::Nth(a, b)
+        | Term::Append(a, b)
+        | Term::Repeat(a, b) => vec![(**a).clone(), (**b).clone()],
+        Term::Power(inner) | Term::SUnion(inner) | Term::Product(inner) | Term::Length(inner) => {
+            vec![(**inner).clone()]
+        }
+        Term::Comprehend(bind) => vec![bind.set.clone()],
+        Term::Gfold(carrier, op, identity, sequence) => vec![
+            (**carrier).clone(),
+            (**op).clone(),
+            (**identity).clone(),
+            (**sequence).clone(),
+        ],
+        Term::Powers(carrier, op, identity, head, count) => vec![
+            (**carrier).clone(),
+            (**op).clone(),
+            (**identity).clone(),
+            (**head).clone(),
+            (**count).clone(),
+        ],
+        Term::OfFn(count, _) => vec![(**count).clone()],
+        Term::Filter(sequence, _) => vec![(**sequence).clone()],
+        Term::The(_) | Term::Cond(..) => Vec::new(),
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil => Vec::new(),
     }
 }
 
@@ -386,9 +723,7 @@ fn recursion(clauses: &Clauses, constructor: usize, arm: &Arm) -> String {
     }
 }
 
-/// Every call to the definition in the arm is on a field of the matched value of the same sort. A
-/// call to another definition is no recursive call: that definition is total where it was declared,
-/// and its own argument's sort is what `sort_of` reads.
+/// Every call to the definition in the arm is on a field of the matched value, or below its measure.
 fn check_arm(
     function: &Function,
     clauses: &Clauses,
@@ -417,6 +752,11 @@ fn check_arm(
                         "{name} takes {arity} argument(s), and `{held}` supplies {}",
                         args.len()
                     ));
+                }
+                // A definition that states a measure is justified by it, and `decrease` is where the
+                // call is checked: the structural reading of the arm is not its.
+                if function.decreasing.is_some() {
+                    return Ok(held.clone());
                 }
                 let argument = &args[matched];
                 if let Term::Var(binder) = argument
@@ -1007,3 +1347,4 @@ def Map(R/2, l : List, m : List) =
         );
     }
 }
+// rebuild marker

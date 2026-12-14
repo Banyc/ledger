@@ -407,6 +407,14 @@ fn each_refusal_names_its_reason() {
             "function_unsorted_parameter",
             "n has no sort, and a definition's parameter declares the sort it takes",
         ),
+        (
+            "function_measure_not_decreasing",
+            "Bad's call `Bad(a, m + 1)` does not decrease the measure `k`",
+        ),
+        (
+            "function_measure_missing",
+            "Unmeasured matches on the integer and states no `decreasing` measure",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

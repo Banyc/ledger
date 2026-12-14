@@ -244,7 +244,8 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
 }
 
 /// `def Subset(A, B) = all x in A: x in B` is a macro, and `def F(l : List) : Int = match l with …`
-/// a definition by structural recursion: the body is a `match`, and a result sort is optional.
+/// a definition by recursion: the body is a `match` and a result sort is optional. A definition whose
+/// arms recurse on more than a constructor's field states the measure: `decreasing k`.
 fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
@@ -252,6 +253,11 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
     let result = match symbol(input, ":") {
         Ok(()) => Some(sort_name(input)?),
         Err(_) => None,
+    };
+    let decreasing = if keyword(input, "decreasing").is_ok() {
+        Some(term(input)?)
+    } else {
+        None
     };
     if symbol(input, "=").is_ok() && keyword(input, "match").is_ok() {
         let matched = ident(input)?;
@@ -262,6 +268,7 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
             params,
             result,
             matched,
+            decreasing,
             arms,
         }));
     }

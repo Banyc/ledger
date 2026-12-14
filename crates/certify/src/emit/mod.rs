@@ -1254,6 +1254,11 @@ fn function_body(
     let mut collected = Collected::default();
     let mut parameters = Scope::default();
     kernel::env::bind_params(&mut parameters, &function.params, sorts);
+    let result_sort = function
+        .result
+        .as_ref()
+        .map(translate::sort_name)
+        .transpose()?;
     let mut arms = Vec::new();
     for arm in &function.arms {
         let Some(clause) = clauses.position(&arm.constructor) else {
@@ -1263,7 +1268,30 @@ fn function_body(
         for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), translate::sort_name(&field.sort)?);
         }
-        let body = match (&arm.body, &result) {
+        let body_arm = if clauses.integer() && !arm.binders.is_empty() {
+            let matched = ast::Term::Var(function.matched.clone());
+            let predecessor = ast::Term::Sub(matched.boxed(), ast::Term::Int(1).boxed());
+            let ast::Body::Term(term) = &arm.body else {
+                return Err(format!(
+                    "{}'s {} arm is no term, and the integer's clauses carry terms",
+                    function.name, arm.constructor
+                ));
+            };
+            let formals = vec![(arm.binders[0].as_str(), &predecessor)];
+            let replaced = kernel::subst::instantiate_term(
+                term,
+                &formals,
+                &mut kernel::subst::Fresh::default(),
+            )?;
+            ast::Arm {
+                constructor: arm.constructor.clone(),
+                binders: Vec::new(),
+                body: ast::Body::Term(replaced),
+            }
+        } else {
+            arm.clone()
+        };
+        let body = match (&body_arm.body, &result_sort) {
             (ast::Body::Term(term), Some(result)) => {
                 let mut recorded = Recorded::default();
                 kernel::env::sort_of(term, &scope, env, sorts, &mut recorded)?;
@@ -1305,7 +1333,7 @@ fn function_body(
                     arm.constructor,
                 )
             }
-            // The built-in sequence is Lean's `List`: its clauses are the list's own constructors.
+            // The built-in sequence is Lean's `List`.
             ast::Clauses::Sequence(_) => {
                 if arm.binders.is_empty() {
                     "List.nil".to_owned()
@@ -1313,11 +1341,19 @@ fn function_body(
                     format!("List.cons {}", arm.binders.join(" "))
                 }
             }
+            // The integer's: `nonpos` is `k ≤ 0`, and `succ` is the `else`.
+            ast::Clauses::Integer => {
+                if arm.binders.is_empty() {
+                    arms.push(format!("  if {} ≤ 0 then {body} else", function.matched));
+                } else {
+                    arms.push(format!("  {body}"));
+                }
+                continue;
+            }
         };
         arms.push(format!("  | {pattern} => {body}"));
     }
-    // The binders are written after the arms, so the sorts a relation parameter was applied at are
-    // the ones the arms recorded.
+    // The binders are written after the arms, so a relation parameter's sorts are recorded ones.
     let mut domain = Vec::new();
     let codomain;
     {
@@ -1371,6 +1407,15 @@ fn function_body(
     for (param, sort) in function.params.iter().zip(&domain) {
         text.push_str(&format!(" ({} : {sort})", param.name()));
     }
+    if clauses.integer() {
+        text.push_str(&format!(" : {codomain} :=\n"));
+        for arm in arms {
+            text.push_str(&arm);
+            text.push('\n');
+        }
+        text.push_str(&termination_text(env, sorts, function, named)?);
+        return Ok(text);
+    }
     text.push_str(&format!(
         " : {codomain} :=\n  match {} with\n",
         function.matched
@@ -1381,6 +1426,40 @@ fn function_body(
     }
     text.push('\n');
     Ok(text)
+}
+
+/// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
+/// names the `Nat` the declared measure reads at, and `decreasing_by omega` closes each call from the
+/// `if` condition its arm assumes.
+fn termination_text(
+    env: &Env,
+    sorts: &mut Sorts,
+    function: &ast::Function,
+    named: &BTreeMap<Name, String>,
+) -> Result<String, String> {
+    let Some(measure) = &function.decreasing else {
+        return Err(format!(
+            "{} matches on the integer and states no measure to descend on",
+            function.name
+        ));
+    };
+    let mut recorded = Recorded::default();
+    let mut scope = Scope::default();
+    kernel::env::bind_params(&mut scope, &function.params, sorts);
+    kernel::env::sort_of(measure, &scope, env, sorts, &mut recorded)?;
+    let mut collected = Collected::default();
+    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+    ctx.qualify(named);
+    let measured = ctx.term(measure, &kernel::sort::Sort::Int)?;
+    let parameters: Vec<String> = function
+        .params
+        .iter()
+        .map(|param| param.name().to_owned())
+        .collect();
+    Ok(format!(
+        "termination_by ({}) => ({measured}).toNat\ndecreasing_by omega\n",
+        parameters.join(", ")
+    ))
 }
 
 /// The case split: every element is the first constructor, or the second applied to its fields, and so
