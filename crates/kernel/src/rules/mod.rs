@@ -15,7 +15,6 @@ mod powers;
 mod quantifiers;
 mod relation;
 mod repeat;
-mod sequence;
 mod sets;
 mod structure;
 mod the;
@@ -24,8 +23,8 @@ use ast::{Argument, Formula, Name, Rule, Term, Value};
 
 use std::collections::BTreeSet;
 
-use crate::env::{Quiet, elaborate_open};
-use crate::sort::{Scope, Sort, Sorts};
+use crate::env::elaborate_open;
+use crate::sort::{Scope, Sorts};
 
 /// The statements a rule reads, in the order its citation names them, the terms it carries, the
 /// schema arguments it supplies, and the elaboration a substituted instance is read back through.
@@ -110,14 +109,16 @@ impl Facts<'_> {
             .ok_or_else(|| format!("{} reads the statement as it is written", self.rule))
     }
 
-    /// The declaration of the sort a name writes, when a `data` declaration wrote it.
-    pub fn datatype(&self, name: &str) -> Option<&ast::Data> {
-        self.env.datatype(name)
+    /// The declared sorts, so a rule reads a declaration and not a name: the sort a binder set names,
+    /// and the declaration a written term is a constructor of.
+    pub fn datatypes(&self) -> &crate::datatype::Datatypes {
+        self.env.datatypes()
     }
 
-    /// The declaration a constructor term belongs to, and the clause that writes it.
-    pub fn constructor(&self, name: &str) -> Option<(&ast::Data, usize)> {
-        self.env.constructor(name)
+    /// The declaration a constructor term belongs to, the clause that writes it, and the fields it
+    /// carries.
+    pub fn application(&self, term: &Term) -> Option<(&ast::Data, usize, Vec<Term>)> {
+        self.env.datatypes().application(term)
     }
 
     pub fn premises(&self) -> &[Formula] {
@@ -157,14 +158,6 @@ impl Facts<'_> {
     /// sequence operation reduced.
     pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
         self.env.normalize_term(term)
-    }
-
-    /// The sort of a term, as a copy of the sorts reads it: the comparison mints no sort the
-    /// enclosing elaboration keeps.
-    pub fn sort_of(&self, term: &Term) -> Result<Sort, String> {
-        let mut sorts = self.sorts.clone();
-        let found = crate::env::sort_of(term, self.scope, self.env, &mut sorts, &mut Quiet)?;
-        Ok(sorts.settle(&found))
     }
 
     /// The names the enclosing scope binds, so a schema argument can tell its hole, which the
@@ -223,8 +216,7 @@ impl Facts<'_> {
     }
 }
 
-/// The refusal for a rule that reads no schema argument, which is every rule but `seq_induction` and
-/// `data_induction`.
+/// The refusal for a rule that reads no schema argument, which is every rule but `data_induction`.
 pub fn arguments_refused(rule: Rule, count: usize) -> String {
     format!("{rule} takes no schema argument, and this line supplies {count}")
 }
@@ -269,8 +261,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RatArith => arithmetic::rat_arith(facts, statement),
         Rule::Ring => arithmetic::ring(facts, statement),
         Rule::WellOrdering => order::well_ordering(facts, statement),
-        Rule::SeqInduction => sequence::seq_induction(facts, statement),
-        Rule::ConsInj => sequence::cons_inj(facts, statement),
         Rule::NthConsSucc => nth::nth_cons_succ(facts, statement),
         Rule::NthConsZero => nth::nth_cons_zero(facts, statement),
         Rule::NthAppendLeft => nth::nth_append_left(facts, statement),

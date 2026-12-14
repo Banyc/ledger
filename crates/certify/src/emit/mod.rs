@@ -126,6 +126,36 @@ theorem nonneg_of_guard {k : Int} (h : (0 : ℤ) < k ∨ (0 : ℤ) = k) : 0 ≤ 
 theorem toNat_eq_zero_of_not_pos {k : Int} (h : ¬ (0 : ℤ) < k) : k.toNat = 0 := by
   omega
 
+/-
+  The sequence's four laws. The ledger's `nil` and `cons` are Lean's `List`'s, so the laws a
+  declaration's sort is decided by are `List`'s own: the recursor, the injectivity, the apartness and
+  the cases. They stand here rather than in a module's `Datatype` block, because the sort Lean
+  declares is the one the ledger's declaration writes: a module that emitted them would emit a second
+  `inductive List` and a second statement of the same four facts.
+-/
+/-- `cons` is injective: the two halves of a spine read back out of it, which is `List.cons.injEq`. -/
+theorem seq_cons_injective {α : Type} (f0 : α) (f1 : List α) (g0 : α) (g1 : List α)
+    (h : f0 :: f1 = g0 :: g1) : f0 = g0 ∧ f1 = g1 := by
+  exact (List.cons.injEq f0 f1 g0 g1).mp h
+
+/-- `nil` is apart from `cons`: no spine is the empty sequence. -/
+theorem seq_nil_cons_apart {α : Type} (g0 : α) (g1 : List α) (h : ([] : List α) = g0 :: g1) :
+    False := by
+  cases h
+
+/-- Every sequence is `nil` or a `cons` of a head and a tail. -/
+theorem seq_cases {α : Type} (u : List α) :
+    u = [] ∨ ∃ (f0 : α) (f1 : List α), u = f0 :: f1 := by
+  cases u with
+    | nil => exact Or.inl rfl
+    | cons f0 f1 => exact Or.inr ⟨f0, f1, rfl⟩
+
+/-- The sequence's principle is `List.rec`: one given per clause, the recursive field's motive
+    assumed. -/
+theorem seq_principle {α : Type} {P : List α → Prop} (h_nil : P [])
+    (h_cons : ∀ (x0 : α) (x1 : List α), P x1 → P (x0 :: x1)) : ∀ u, P u := by
+  exact List.rec h_nil (fun x0 x1 ih1 => h_cons x0 x1 ih1)
+
 /-- A member of a list is read at an index in its range. -/
 theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h : t ∈ xs) :
     ∃ k, k ∈ Range (length xs) ∧ nth xs k = t := by
@@ -1008,11 +1038,14 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
         .collect()
 }
 
-/// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:`
-/// clause writes when it writes one and at the declaration's own otherwise. A field's sort reads as the
-/// kernel reads it, with the declaration's name shadowing every other in its clause list.
+/// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause
+/// writes and at the declaration's own otherwise, a field's sort read as the kernel reads it.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
     let data = &kernel::datatype::shadowed(data);
+    // The sequence's sort is Lean's `List`: neither the `inductive` nor the four laws are written here.
+    if data.builtin() {
+        return Ok(String::new());
+    }
     let name = match &data.from {
         Some(source) => {
             if source.system != "lean" {
@@ -1202,6 +1235,22 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     text.push_str(&cases_text(data, name));
     text.push_str(&principle_text(data, name));
     text
+}
+
+/// The theorem one of a declared sort's four laws stands at: the declaration's own module and name,
+/// or — for the sequence family, whose sort Lean declares — the prelude's, which is the one copy of
+/// the four laws over `List`.
+pub(crate) fn law_text(
+    named: &BTreeMap<Name, String>,
+    builtin: bool,
+    sort: &str,
+    law: &str,
+) -> String {
+    if builtin {
+        format!("Ledger.seq_{law}")
+    } else {
+        format!("{}.{sort}_{law}", datatype_block(named, sort))
+    }
 }
 
 /// The `Datatype` block a declared sort's names stand at: the file's own, or -- for a sort another

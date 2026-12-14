@@ -68,7 +68,6 @@ fn set_constant_of(term: &Term) -> Sort {
 }
 
 /// Every declaration read so far: a definition is a macro, so nothing here is an assumption.
-#[derive(Default)]
 pub struct Env {
     defs: BTreeMap<Name, Def>,
     scoped: Vec<BTreeMap<Name, Def>>,
@@ -84,6 +83,27 @@ pub struct Env {
     parameters: Vec<BTreeMap<Name, usize>>,
     defining: Option<Name>,
     premises: Vec<Formula>,
+}
+
+impl Default for Env {
+    /// The registry every environment starts with: the built-in sequence's declaration, which no
+    /// `data` line writes and no module owns.
+    fn default() -> Env {
+        Env {
+            defs: BTreeMap::new(),
+            scoped: Vec::new(),
+            lemmas: BTreeMap::new(),
+            symbols: BTreeMap::new(),
+            predicates: BTreeMap::new(),
+            carriers: BTreeSet::new(),
+            datatypes: Datatypes::new(),
+            functions: Functions::default(),
+            relations: Relations::default(),
+            parameters: Vec::new(),
+            defining: None,
+            premises: Vec::new(),
+        }
+    }
 }
 
 impl Env {
@@ -197,6 +217,11 @@ impl Env {
     /// The declaration of the sort a name writes, when one declares it.
     pub fn datatype(&self, name: &str) -> Option<&Data> {
         self.datatypes.sort(name)
+    }
+
+    /// Every declared inductive sort, so a rule reads a declaration rather than a name.
+    pub fn datatypes(&self) -> &Datatypes {
+        &self.datatypes
     }
 
     /// The clauses a `match` on this sort reads, when it reads any: a declared sort's constructors, or
@@ -473,10 +498,12 @@ impl Env {
                 .any(|scope| scope.contains_key(name))
     }
 
-    /// Whether the tree already declares `name`: a definition, a declared sort, or one of a declared
-    /// sort's constructors. A schema argument reads such a name as a term it names, never as a hole.
+    /// Whether the tree already declares `name`: a definition, a declared sort — a carrier, or a
+    /// declaration's own name and parameter — or one of a declared sort's constructors. A schema
+    /// argument reads such a name as a term it names, never as a hole.
     pub fn declares(&self, name: &str) -> bool {
         self.defines(name)
+            || self.carriers.contains(name)
             || self.functions.contains(name)
             || self.relations.contains(name)
             || self.datatypes.declares(name)
@@ -1584,7 +1611,7 @@ pub fn elaborate_open(
     elaborate(formula, &inner, env, sorts, &mut Nils::default())
 }
 
-/// The element sort a `seq_induction` step induces at: the `Seq T` of the constant its conclusion
+/// The element sort a `data_induction` step induces at: the `Seq T` of the constant its conclusion
 /// binds over. The declaration's `nil`s are one instantiation of it, for the kernel's demand and the
 /// emitter's text alike.
 pub fn induction_element(
@@ -1606,7 +1633,8 @@ pub fn induction_element(
 
 fn not_a_sequence(found: &Sort) -> String {
     format!(
-        "seq_induction concludes `all xs in Seq T: P(xs)`, and this line concludes over `{found}`"
+        "data_induction concludes over the built-in sequence at `Seq T`, and this line concludes over \
+     `{found}`"
     )
 }
 

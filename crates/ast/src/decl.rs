@@ -65,9 +65,29 @@ pub struct Field {
 }
 
 impl Field {
-    /// Whether the field carries the declared sort, `Tree(A)` in `data Tree(A)`.
+    /// Whether the field carries the declared sort, `Tree(A)` in `data Tree(A)`. The sequence family's
+    /// declaration is the family, so there the declared sort is `Seq` at one of its parameters, which
+    /// is the one sort a clause writes of the family whose name the clause list cannot shadow.
     pub fn recurs(&self, data: &Data) -> bool {
+        if data.builtin() {
+            return matches!(self.sort, SortName::Seq(_));
+        }
         self.sort == SortName::Opaque(data.name.clone())
+    }
+
+    /// The names the field writes the declared sort at: the field's own arguments, or — for the
+    /// sequence family's declaration, whose field writes the family itself — the element it writes.
+    pub fn recursion_arguments(&self, data: &Data) -> Vec<Name> {
+        if !data.builtin() {
+            return self.arguments.clone();
+        }
+        match &self.sort {
+            SortName::Seq(inner) => match inner.as_ref() {
+                SortName::Opaque(name) => vec![name.clone()],
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
     }
 
     /// The parameter whose sort the field has, when it has one's: the payload the declaration reads.
@@ -118,22 +138,43 @@ impl Data {
         }
     }
 
-    /// The term a constructor is: the declaration's name, the separator, and the constructor's own
-    /// name, so `data Tree(A) = leaf | node(…)` writes the terms `Tree_leaf` and `Tree_node`. The one
-    /// spelling of that name, read by the rules that decide a declared sort and by the emitter.
+    /// The term a constructor is: `Tree_leaf` for `data Tree(A) = leaf | …`. The sequence family's
+    /// declaration is the built-in one, whose clauses are the terms the language already writes, so there
+    /// a constructor's term is its own name.
     pub fn term_name(&self, constructor: &Constructor) -> Name {
+        if self.builtin() {
+            return constructor.name.clone();
+        }
         format!("{}_{}", self.name, constructor.name)
     }
 
     /// The term the clause at `index` is, applied to the fields given: a constructor of no field takes
     /// no argument, so it is the name alone. The one spelling of a constructor term's application.
     pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
+        if self.builtin() {
+            return match index {
+                0 => Term::Nil,
+                _ => {
+                    let mut fields = fields.into_iter();
+                    let head = fields.next().expect("cons carries its head");
+                    let tail = fields.next().expect("cons carries its tail");
+                    Term::Cons(head.boxed(), tail.boxed())
+                }
+            };
+        }
         let name = self.term_name(&self.constructors[index]);
         if fields.is_empty() {
             Term::Var(name)
         } else {
             Term::Call(name, fields)
         }
+    }
+
+    /// Whether the declaration declares the built-in sequence family: the word `Seq` names one sort
+    /// everywhere the surface writes it, so the declaration written at that word is the family's, and
+    /// its clauses are the terms `nil` and `cons` every other production already writes.
+    pub fn builtin(&self) -> bool {
+        self.name == SEQUENCE
     }
 
     /// One constructor as the surface writes it: each field is the sort it carries, so the line reads
@@ -160,8 +201,9 @@ impl Data {
     pub fn refusal(&self) -> Result<(), String> {
         for constructor in &self.constructors {
             for field in &constructor.fields {
-                if field.recurs(self) && field.arguments != self.params {
-                    let reason = if field.arguments.len() == self.params.len() {
+                if field.recurs(self) && field.recursion_arguments(self) != self.params {
+                    let written = field.recursion_arguments(self);
+                    let reason = if written.len() == self.params.len() {
                         "a parameter varies between the declaration and its recursive field"
                     } else {
                         "a recursive field is the declared sort at the declaration's own parameters"
@@ -874,7 +916,7 @@ pub struct Step {
 
 /// A step's reason: a rule over earlier statements, an instance of a lemma, or the primitive a step
 /// invokes in its own name. A rule's arguments are the schema parameters it supplies, as a
-/// citation's are: `seq_induction(1, 2, P = ...)` names the predicate it induces on.
+/// citation's are: `data_induction(1, 2, P = ...)` names the predicate it induces on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Justification {
     Rule {
@@ -1023,8 +1065,6 @@ pub enum Rule {
     PairIn,
     PairOut,
     EmptyElim,
-    SeqInduction,
-    ConsInj,
     NthConsSucc,
     NthConsZero,
     NthAppendLeft,
@@ -1111,7 +1151,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 69] = [
+    pub const ALL: [Rule; 67] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1139,8 +1179,6 @@ impl Rule {
         Rule::EqSubst,
         Rule::Classical,
         Rule::ComprehendIn,
-        Rule::SeqInduction,
-        Rule::ConsInj,
         Rule::NthConsSucc,
         Rule::NthConsZero,
         Rule::NthAppendLeft,
@@ -1223,8 +1261,6 @@ impl Rule {
             Rule::PairIn => "pair_in",
             Rule::PairOut => "pair_out",
             Rule::EmptyElim => "empty_elim",
-            Rule::SeqInduction => "seq_induction",
-            Rule::ConsInj => "cons_inj",
             Rule::NthConsSucc => "nth_cons_succ",
             Rule::NthConsZero => "nth_cons_zero",
             Rule::NthAppendLeft => "nth_append_left",
@@ -1267,10 +1303,9 @@ impl Rule {
         matches!(self, Rule::SomeElim | Rule::OrElim)
     }
 
-    /// Whether the rule reads a schema argument: `seq_induction`'s one `P`, `data_induction`'s, and
-    /// no other rule's.
+    /// Whether the rule reads a schema argument: `data_induction`'s one `P`, and no other rule's.
     pub fn takes_arguments(self) -> bool {
-        matches!(self, Rule::SeqInduction | Rule::DataInduction)
+        matches!(self, Rule::DataInduction)
     }
 
     /// The primitive the rule reads, and `None` when the rule is an inference. Total: a new rule
@@ -1307,8 +1342,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::SeqInduction
-            | Rule::ConsInj
             | Rule::NthConsSucc
             | Rule::NthConsZero
             | Rule::NthAppendLeft
@@ -1379,8 +1412,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::SeqInduction
-            | Rule::ConsInj
             | Rule::NthConsSucc
             | Rule::NthConsZero
             | Rule::NthAppendLeft

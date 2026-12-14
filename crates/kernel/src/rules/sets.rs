@@ -287,7 +287,7 @@ pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
 
 /// Whether a term is the set constant a sort names: the term `ast::sort::constant` builds for it, or
 /// the power set of one, since `power_set` of a whole universe is again a whole universe. `z_in`
-/// concludes it and `seq_induction` requires it of the step's `a`, so the two read one table.
+/// concludes it and `data_induction` requires it of the step's `a`, so the two read one table.
 pub(super) fn is_set_constant(term: &Term) -> bool {
     ast::sort::constant_sort(term).is_some()
 }

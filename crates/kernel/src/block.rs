@@ -194,7 +194,12 @@ pub fn claimed(env: &Env, name: &str) -> Option<String> {
         ));
     }
     // A declared sort and its constructors are declarations too, and a binder of either would shadow
-    // the sort a term is read at.
+    // the sort a term is read at. A carrier is one of those, and its own reason says so.
+    if env.is_carrier(name) {
+        return Some(format!(
+            "{name} is a declared carrier, and cannot also be bound"
+        ));
+    }
     if env.declares(name) {
         return Some(format!(
             "{name} names a declaration and cannot also be bound"
@@ -205,11 +210,6 @@ pub fn claimed(env: &Env, name: &str) -> Option<String> {
     }
     if env.predicate(name).is_some() {
         return Some(format!("{name} is a predicate, and cannot also be bound"));
-    }
-    if env.is_carrier(name) {
-        return Some(format!(
-            "{name} is a declared carrier, and cannot also be bound"
-        ));
     }
     None
 }

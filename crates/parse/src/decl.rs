@@ -755,13 +755,13 @@ mod tests {
     }
 
     /// A rule's parenthesis list holds the steps it reads and the schema argument it supplies, in
-    /// one shape: `seq_induction(1, 2, P = ...)` names the predicate the structural law uses.
+    /// one shape: `data_induction(1, 2, P = ...)` names the predicate the principle uses.
     #[test]
-    fn seq_induction_takes_its_predicate_argument() {
+    fn data_induction_takes_its_predicate_argument() {
         let source = "lemma Every_sequence_is_itself:\n\
                       \x20 prove: all xs in Seq Int: xs = xs\n\
                       \x20 proof:\n\
-                      \x20   1. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z)\n";
+                      \x20   1. all xs in Seq Int: xs = xs by data_induction(1, 2, P = z = z)\n";
         let declarations = parse_file(source).expect("a file");
         let Decl::Lemma(lemma) = &declarations[0] else {
             panic!("a lemma");
@@ -778,7 +778,7 @@ mod tests {
         else {
             panic!("a rule");
         };
-        assert_eq!(rule.spelling(), "seq_induction");
+        assert_eq!(rule.spelling(), "data_induction");
         assert_eq!(refs, &[Ref::Step(1), Ref::Step(2)]);
         assert_eq!(arguments.len(), 1);
         assert_eq!(arguments[0].param, "P");
@@ -788,7 +788,7 @@ mod tests {
         }
         assert_eq!(
             proof.steps[0].justification.to_string(),
-            "seq_induction(1, 2, P = z = z)"
+            "data_induction(1, 2, P = z = z)"
         );
     }
 
@@ -799,7 +799,7 @@ mod tests {
         let source = "lemma Terms_after_the_list:\n\
                       \x20 prove: all xs in Seq Int: xs = xs\n\
                       \x20 proof:\n\
-                      \x20   1. all xs in Seq Int: xs = xs by seq_induction(1, 2, P = z = z) [3]\n";
+                      \x20   1. all xs in Seq Int: xs = xs by data_induction(1, 2, P = z = z) [3]\n";
         let declarations = parse_file(source).expect("a file");
         let Decl::Lemma(lemma) = &declarations[0] else {
             panic!("a lemma");
@@ -808,7 +808,7 @@ mod tests {
             panic!("a proof");
         };
         let written = proof.steps[0].justification.to_string();
-        assert_eq!(written, "seq_induction(1, 2, P = z = z) [3]");
+        assert_eq!(written, "data_induction(1, 2, P = z = z) [3]");
         let again = parse_file(&format!(
             "lemma Again:\n  prove: all xs in Seq Int: xs = xs\n  proof:\n    \
              1. all xs in Seq Int: xs = xs by {written}\n"

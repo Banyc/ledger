@@ -84,7 +84,7 @@ pub fn constant(sort: &SortName) -> Term {
 }
 
 /// The sort whose set constant a term is: `constant`'s inverse, so the word a file writes, the term
-/// the parser builds, the sort the elaboration gives it and the constant `z_in` and `seq_induction`
+/// the parser builds, the sort the elaboration gives it and the constant `z_in` and `data_induction`
 /// require are one fact. `None` for a term no sort names.
 pub fn constant_sort(term: &Term) -> Option<SortName> {
     match ROWS.iter().find(|row| row.constant == *term) {

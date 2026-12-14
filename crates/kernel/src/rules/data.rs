@@ -8,74 +8,60 @@ use super::{Facts, same};
 use crate::datatype::{constructor_term, field_set};
 use crate::subst::{Fresh, Holes, at_site, free_vars, predicate_holes};
 
-/// A written term as a constructor application: the term's name and the fields it is applied to. A
-/// constructor of no fields is the name alone, which the surface writes as a bare variable.
-fn application<'a>(facts: &Facts<'_>, term: &'a Term) -> Result<(&'a str, &'a [Term]), String> {
-    let (name, fields) = match term {
-        Term::Call(name, fields) => (name.as_str(), fields.as_slice()),
-        Term::Var(name) => (name.as_str(), &[] as &[Term]),
-        other => {
-            return Err(format!(
+/// A written term as a constructor application: the declaration it constructs, the clause that writes
+/// it, and the fields it carries. A constructor of no fields is the name alone, which the surface
+/// writes as a bare variable.
+fn application<'a>(
+    facts: &'a Facts<'_>,
+    term: &'a Term,
+) -> Result<(&'a Data, usize, Vec<Term>), String> {
+    let Some((data, index, fields)) = facts.application(term) else {
+        return Err(match term {
+            Term::Call(name, _) | Term::Var(name) => format!(
+                "{name} is no declared constructor, so `{term}` is no constructor application"
+            ),
+            other => format!(
                 "`{other}` is no constructor application, and a declared sort's constructors are \
                  the only terms an equality decides of itself"
-            ));
-        }
+            ),
+        });
     };
-    if facts.constructor(name).is_none() {
-        return Err(format!(
-            "{name} is no declared constructor, so `{term}` is no constructor application"
-        ));
-    }
-    Ok((name, fields))
+    Ok((data, index, fields))
 }
 
 /// The written premise's two sides as constructor applications.
 struct Pairing<'a> {
-    before: &'a str,
-    before_fields: &'a [Term],
-    after: &'a str,
-    after_fields: &'a [Term],
+    data: &'a Data,
+    before: usize,
+    before_fields: Vec<Term>,
+    after: usize,
+    after_fields: Vec<Term>,
 }
 
 /// The premise as a pairing, or the refusal naming what the rule reads.
-fn equation<'a>(facts: &Facts<'_>, premise: &'a Formula) -> Result<Pairing<'a>, String> {
+fn equation<'a>(facts: &'a Facts<'_>, premise: &'a Formula) -> Result<Pairing<'a>, String> {
     let Formula::Atom(Atom::Eq(left, right)) = premise else {
         return Err(format!(
             "the premise is an equality of two constructor applications, and this line cites \
              `{premise}`"
         ));
     };
-    let (before, before_fields) = application(facts, left)?;
-    let (after, after_fields) = application(facts, right)?;
+    let (data, before, before_fields) = application(facts, left)?;
+    let (other, after, after_fields) = application(facts, right)?;
+    if data.name != other.name {
+        return Err(format!(
+            "{left} constructs {} and {right} constructs {}, and two declared sorts hold no common \
+             term",
+            data.name, other.name
+        ));
+    }
     Ok(Pairing {
+        data,
         before,
         before_fields,
         after,
         after_fields,
     })
-}
-
-/// The declaration two applications belong to and the two clauses, refusing applications of two
-/// declared sorts.
-fn constructors<'a>(
-    facts: &'a Facts<'_>,
-    before: &str,
-    after: &str,
-) -> Result<(&'a Data, usize, usize), String> {
-    let (left, left_index) = facts
-        .constructor(before)
-        .ok_or_else(|| format!("{before} is no declared constructor"))?;
-    let (right, right_index) = facts
-        .constructor(after)
-        .ok_or_else(|| format!("{after} is no declared constructor"))?;
-    if left.name != right.name {
-        return Err(format!(
-            "{before} constructs {} and {after} constructs {}, and two declared sorts hold no \
-             common term",
-            left.name, right.name
-        ));
-    }
-    Ok((left, left_index, right_index))
 }
 
 /// A clause's fields, refusing an application that does not carry them all: `Tree_node(a, b)` is no
@@ -96,7 +82,6 @@ fn fields_of<'a>(
     }
     Ok(fields)
 }
-
 /// `c(t…) = c(u…)` yields `t₀ = u₀ && … && tₙ = uₙ`. A constructor is its fields, so two
 /// applications of one constructor are one term exactly where every field is: the conclusion is what
 /// the premise states, and the rule assumes no lemma about the sort.
@@ -104,29 +89,33 @@ pub fn data_inj(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premise = facts.written_reference(0)?;
     let pairing = equation(facts, premise)?;
     let Pairing {
+        data,
         before,
         before_fields,
         after,
         after_fields,
     } = pairing;
-    let (data, left, right) = constructors(facts, before, after)?;
-    if left != right {
+    let (before_name, after_name) = (
+        data.term_name(&data.constructors[before]),
+        data.term_name(&data.constructors[after]),
+    );
+    if before != after {
         return Err(format!(
-            "{before} and {after} are two constructors of {}, and `data_disjoint` is the rule that \
-             reads two",
+            "{before_name} and {after_name} are two constructors of {}, and `data_disjoint` is the \
+             rule that reads two",
             data.name
         ));
     }
-    let before_fields = fields_of(data, left, before_fields, before)?;
-    let after_fields = fields_of(data, right, after_fields, after)?;
+    let before_fields = fields_of(data, before, &before_fields, &before_name)?;
+    let after_fields = fields_of(data, after, &after_fields, &after_name)?;
     let mut halves = before_fields
         .iter()
         .zip(after_fields)
         .map(|(left, right)| Formula::Atom(Atom::Eq(left.clone(), right.clone())));
     let Some(first) = halves.next() else {
         return Err(format!(
-            "{before} carries no field, so two applications of it are one term and this equality \
-             concludes nothing"
+            "{before_name} carries no field, so two applications of it are one term and this \
+             equality concludes nothing"
         ));
     };
     let fields = halves.fold(first, |held, half| Formula::And(held.boxed(), half.boxed()));
@@ -140,21 +129,25 @@ pub fn data_disjoint(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     let premise = facts.written_reference(0)?;
     let pairing = equation(facts, premise)?;
     let Pairing {
+        data,
         before,
         before_fields,
         after,
         after_fields,
     } = pairing;
-    let (data, left, right) = constructors(facts, before, after)?;
-    if left == right {
+    let (before_name, after_name) = (
+        data.term_name(&data.constructors[before]),
+        data.term_name(&data.constructors[after]),
+    );
+    if before == after {
         return Err(format!(
-            "{before} and {after} are one constructor of {}, and `data_inj` is the rule that reads \
-             one",
+            "{before_name} and {after_name} are one constructor of {}, and `data_inj` is the rule \
+             that reads one",
             data.name
         ));
     }
-    fields_of(data, left, before_fields, before)?;
-    fields_of(data, right, after_fields, after)?;
+    fields_of(data, before, &before_fields, &before_name)?;
+    fields_of(data, after, &after_fields, &after_name)?;
     same(facts, &Formula::falsum(), statement, "false")
 }
 
@@ -216,19 +209,13 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         ));
     };
     let set = facts.normalize_term(&bind.set)?;
-    let Some(name) = crate::datatype::Datatypes::named(&set) else {
+    let Some((data, _)) = facts.datatypes().instance(&set) else {
         return Err(format!(
             "data_induction concludes over a declared sort, and `{}` names none",
             bind.set
         ));
     };
-    let Some(data) = facts.datatype(name) else {
-        return Err(format!(
-            "{name} is no declared inductive sort, so `all {} in {name}: …` is no principle's \
-             conclusion",
-            bind.var
-        ));
-    };
+    let name = &data.name;
     let premises = facts.premises();
     if premises.len() != data.constructors.len() {
         return Err(format!(
@@ -250,7 +237,7 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         let names: Vec<Name> = (0..constructor.fields.len())
             .map(|position| fresh.next(&format!("f{position}")))
             .collect();
-        let expected = given(data, index, &names, &body, &holes)?;
+        let expected = given(&data, index, &names, &body, &holes)?;
         same(
             facts,
             &expected,

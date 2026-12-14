@@ -98,13 +98,3 @@ fn member_at(set: &Term, name: &str, binder: &mut usize) -> String {
         _ => format!("Set.mem_univ {name}"),
     }
 }
-
-/// The proof that `name` is in `set`, for the set a quantifier's binder ranges over, or `None` where
-/// that binder writes no membership: every sequence of a `Seq T` is of its sort, so Lean's binder
-/// for one is unconditional.
-pub(super) fn z_in_member(set: &Term, name: &str) -> Option<String> {
-    match set {
-        Term::Seq(_) => None,
-        set => Some(constant_member(set, name)),
-    }
-}

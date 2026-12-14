@@ -219,7 +219,7 @@ pub fn nth_append_right(facts: &Facts<'_>, statement: &Formula) -> Result<(), St
 }
 
 /// `length(append(xs, ys)) = length(xs) + length(ys)`: the count of a concatenation is the sum of the
-/// counts, at every element sort. `seq_induction` induces at the one sort its conclusion names, and a
+/// counts, at every element sort. `data_induction` induces at the one sort its conclusion names, and a
 /// `Seq T` law is no instance of a `Seq U` one, so the law is the kernel's and not a lemma per sort.
 pub fn append_length(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let shape = "length(append(xs, ys)) = length(xs) + length(ys)";

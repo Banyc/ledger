@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Clauses, Data, Field, Name, SortName, Term};
+use ast::{Clauses, Constructor, Data, Field, Name, SortName, Term};
 
 /// Every declared inductive sort, and the datatype each constructor term belongs to.
 #[derive(Default)]
@@ -16,17 +16,65 @@ pub struct Datatypes {
     parameters: BTreeSet<Name>,
 }
 
+/// The built-in sequence family's declaration: `nil` and `cons`, the two terms the language writes at
+/// every element sort, so `data_induction`, `data_inj` and `data_disjoint` read a declaration for the
+/// sort `match` already reads the two clauses of. Lean declares the sort (`List`), so nothing emits it.
+pub fn sequence() -> Data {
+    let element = SortName::Opaque("A".to_owned());
+    Data {
+        name: ast::SEQUENCE.to_owned(),
+        params: vec!["A".to_owned()],
+        constructors: vec![
+            Constructor {
+                name: "nil".to_owned(),
+                fields: Vec::new(),
+            },
+            Constructor {
+                name: "cons".to_owned(),
+                fields: vec![
+                    Field {
+                        sort: element.clone(),
+                        arguments: Vec::new(),
+                    },
+                    Field {
+                        sort: SortName::Seq(Box::new(element)),
+                        arguments: Vec::new(),
+                    },
+                ],
+            },
+        ],
+        from: None,
+    }
+}
+
 impl Datatypes {
+    /// The registry every environment starts with: the sequence family's declaration, which no `data`
+    /// line writes and no module owns.
+    pub fn new() -> Datatypes {
+        let mut datatypes = Datatypes::default();
+        let family = sequence();
+        datatypes.sorts.insert(family.name.clone(), family);
+        datatypes
+    }
+
     /// Record one declaration. A sort and a constructor term each name one declaration, so a name the
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
         let data = &shadowed(data);
         data.refusal()?;
-        if self.sorts.contains_key(&data.name) {
-            return Err(format!(
-                "{} is declared twice, and a declared sort is one declaration",
-                data.name
-            ));
+        if let Some(held) = self.sorts.get(&data.name) {
+            return Err(if held.builtin() {
+                format!(
+                    "{} is the built-in sequence's declaration, and a `data` line does not declare \
+                     it again",
+                    data.name
+                )
+            } else {
+                format!(
+                    "{} is declared twice, and a declared sort is one declaration",
+                    data.name
+                )
+            });
         }
         for constructor in &data.constructors {
             let name = data.term_name(constructor);
@@ -61,9 +109,9 @@ impl Datatypes {
         self.sorts.get(name)
     }
 
-    /// The clauses a `match` on a sort reads: a declared sort's constructors, the built-in sequence's
-    /// two at the element sort, or the integer's two, which is the order `Induction` reads. `None` for
-    /// a sort no arm can be written for.
+    /// The clauses a `match` on a sort reads: a declared sort's constructors, the sequence's two at the
+    /// element sort, or the integer's two, which is the order `Induction` reads. `None` for a sort no arm
+    /// can be written for.
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
         match sort {
             SortName::Opaque(name) => self.sorts.get(name).map(Clauses::declared),
@@ -73,10 +121,74 @@ impl Datatypes {
         }
     }
 
-    /// The sort a constructor term constructs, and the clause that writes it.
+    /// The declaration a constructor's term name belongs to, and the clause that writes it.
     pub fn constructor(&self, name: &str) -> Option<(&Data, usize)> {
         let (sort, index) = self.constructors.get(name)?;
         Some((self.sorts.get(sort)?, *index))
+    }
+
+    /// A written term as a constructor application: the declaration, the clause and the fields. A term
+    /// names a constructor by its term name, `Tree_node`; the sequence's two are `nil` and `cons`, which
+    /// no name spells, so the registration reads them as the family declaration's clauses.
+    pub fn application(&self, term: &Term) -> Option<(&Data, usize, Vec<Term>)> {
+        match term {
+            Term::Nil | Term::Cons(..) => self.sequence(term),
+            Term::Var(name) => {
+                let (data, index) = self.constructor(name)?;
+                Some((data, index, Vec::new()))
+            }
+            Term::Call(name, fields) => {
+                let (data, index) = self.constructor(name)?;
+                Some((data, index, fields.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The family's two clauses: `nil` is the first and `cons` the second, and the declaration is the
+    /// one the word `Seq` declares.
+    fn sequence(&self, term: &Term) -> Option<(&Data, usize, Vec<Term>)> {
+        let data = self.sorts.get(ast::SEQUENCE)?;
+        if !data.builtin() {
+            return None;
+        }
+        if matches!(term, Term::Nil) {
+            return Some((data, 0, Vec::new()));
+        }
+        let Term::Cons(head, tail) = term else {
+            return None;
+        };
+        Some((data, 1, vec![(**head).clone(), (**tail).clone()]))
+    }
+
+    /// The declaration a binder set names, and the declaration written at the arguments the set is
+    /// written at: `Tree(A)` and `Tree` are the declaration at its own parameters, and `Seq Int` is the
+    /// sequence family's at `Int` — the one sort a family names beyond its own parameter.
+    pub fn instance(&self, set: &Term) -> Option<(Data, Vec<SortName>)> {
+        match set {
+            Term::Seq(element) => {
+                let data = self.sorts.get(ast::SEQUENCE)?;
+                if !data.builtin() || data.params.len() != 1 {
+                    return None;
+                }
+                let data = at(data, std::slice::from_ref(element));
+                Some((data, vec![(**element).clone()]))
+            }
+            Term::Var(name) | Term::Opaque(name) => {
+                let data = self.sorts.get(name)?;
+                let args = data.params.iter().cloned().map(SortName::Opaque).collect();
+                Some((data.clone(), args))
+            }
+            Term::Call(name, args) => {
+                let data = self.sorts.get(name)?;
+                let sorts: Vec<SortName> = args
+                    .iter()
+                    .map(crate::datatype::sort_of_term)
+                    .collect::<Option<_>>()?;
+                Some((at(data, &sorts), sorts))
+            }
+            _ => None,
+        }
     }
 
     /// The sort a term names, when the term is a written sort name: `Tree` is `Term::Var` because the
@@ -88,6 +200,60 @@ impl Datatypes {
             _ => None,
         }
     }
+}
+
+/// The declaration written at the arguments a family is applied to: a parameter's sort is the argument
+/// written there and every other sort its own, so `Seq Int` writes the element field `Int` and the
+/// recursive field `Seq Int`.
+pub fn at(data: &Data, args: &[SortName]) -> Data {
+    let substitute = |sort: &SortName| match data
+        .params
+        .iter()
+        .position(|param| sort == &SortName::Opaque(param.clone()))
+    {
+        Some(position) => args.get(position).cloned().unwrap_or_else(|| sort.clone()),
+        None => sort.clone(),
+    };
+    rewritten(data, &|field| {
+        (
+            substituted(&field.sort, &substitute),
+            field.arguments.clone(),
+        )
+    })
+}
+
+/// The declaration with every field rewritten: the one place a field's sort is written, so a
+/// shadowing and an application are one kind of change.
+fn rewritten(data: &Data, rewrite: &impl Fn(&Field) -> (SortName, Vec<Name>)) -> Data {
+    let mut declared = data.clone();
+    for constructor in &mut declared.constructors {
+        for field in &mut constructor.fields {
+            let (sort, arguments) = rewrite(field);
+            field.sort = sort;
+            field.arguments = arguments;
+        }
+    }
+    declared
+}
+
+/// A sort with its parameters replaced, down every family it is built from: `Set(Seq(A))` at `Int` is
+/// `Set(Seq Int)`.
+fn substituted(sort: &SortName, substitute: &impl Fn(&SortName) -> SortName) -> SortName {
+    match sort {
+        SortName::Seq(inner) => SortName::Seq(Box::new(substituted(inner, substitute))),
+        SortName::Set(inner) => SortName::Set(Box::new(substituted(inner, substitute))),
+        SortName::Product(left, right) => SortName::Product(
+            Box::new(substituted(left, substitute)),
+            Box::new(substituted(right, substitute)),
+        ),
+        named => substitute(named),
+    }
+}
+
+/// A term as the sort it names, for an application's arguments: `Int` is the row's constant and
+/// `Seq Int` the family's own term.
+pub fn sort_of_term(term: &Term) -> Option<SortName> {
+    ast::sort::constant_sort(term)
 }
 
 /// A constructor's term: the constructor name, and the fields' terms in the order the declaration
@@ -110,20 +276,17 @@ pub fn field_set(field: &Field) -> Term {
 /// `data Seq(A)` that writes `Seq(A)` is the sort being declared. The kernel and the emitter both read
 /// this, so a field's sort is one fact; a field already written as that name stays as it is.
 pub fn shadowed(data: &Data) -> Data {
-    let mut declared = data.clone();
-    for constructor in &mut declared.constructors {
-        for field in &mut constructor.fields {
-            if field.sort.written_name() != Some(data.name.as_str()) {
-                continue;
-            }
-            let arguments = match &field.sort {
-                SortName::Opaque(_) => continue,
-                SortName::Seq(inner) | SortName::Set(inner) => vec![inner.to_string()],
-                _ => field.arguments.clone(),
-            };
-            field.sort = SortName::Opaque(data.name.clone());
-            field.arguments = arguments;
-        }
+    if data.builtin() {
+        return data.clone();
     }
-    declared
+    rewritten(data, &|field| {
+        if field.sort.written_name() != Some(data.name.as_str()) {
+            return (field.sort.clone(), field.arguments.clone());
+        }
+        let arguments = match &field.sort {
+            SortName::Seq(inner) | SortName::Set(inner) => vec![inner.to_string()],
+            _ => field.arguments.clone(),
+        };
+        (SortName::Opaque(data.name.clone()), arguments)
+    })
 }

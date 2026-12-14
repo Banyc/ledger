@@ -837,14 +837,14 @@ impl Checker {
         }
         if let (
             Justification::Rule {
-                rule: Rule::SeqInduction,
+                rule: Rule::DataInduction,
                 ..
             },
             Formula::All(bind),
         ) = (&step.justification, statement)
         {
-            // The rule is stated at the element sort its conclusion names, so every `nil` in the
-            // declaration is one instantiation of that sort before the declaration is closed.
+            // The rule is stated at the element sort its conclusion names, so every `nil` is one
+            // instantiation of that sort; a conclusion over any other sort is refused and notes nothing.
             let Self {
                 env, sorts, nils, ..
             } = self;
@@ -3383,7 +3383,7 @@ mod sequence_rules {
 
     fn predicate() -> Justification {
         Justification::Rule {
-            rule: Rule::SeqInduction,
+            rule: Rule::DataInduction,
             refs: vec![Ref::Given(1), Ref::Given(2)],
             terms: Vec::new(),
             arguments: vec![Argument {
@@ -3423,7 +3423,7 @@ mod sequence_rules {
 
     /// The rule's two premises at the same predicate yield its conclusion.
     #[test]
-    fn seq_induction_proves_a_sequence_law() {
+    fn data_induction_proves_a_sequence_law() {
         let lemma = proved(
             "Length_of_append_nil",
             all_sequences(),
@@ -3439,7 +3439,7 @@ mod sequence_rules {
     /// The line may name the hole as a citation does, `z = z`, and the law it reaches is the same
     /// one: the hole is the free variable the conclusion's binder fills, written rather than found.
     #[test]
-    fn seq_induction_takes_its_hole_named() {
+    fn data_induction_takes_its_hole_named() {
         let mut lemma = proved(
             "Length_of_append_nil",
             all_sequences(),
@@ -3468,7 +3468,7 @@ mod sequence_rules {
     /// The rule is generic in the element sort: over `Seq (Set Int)` the step's `a` ranges over
     /// `power_set(Z)`, the set constant of `Set Int`, and the same law is reached.
     #[test]
-    fn seq_induction_proves_a_law_over_sequences_of_sets() {
+    fn data_induction_proves_a_law_over_sequences_of_sets() {
         let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
         let lemma = proved(
             "Length_of_append_nil_over_sets",
@@ -3482,10 +3482,10 @@ mod sequence_rules {
         }
     }
 
-    /// A predicate the argument does not carry one free variable for is no induction: the `nil`
-    /// premise would not be its instance.
+    /// A premise that is not `P` at the declaration's `nil` clause is not its given: the principle reads
+    /// one given per clause, the nullary one first.
     #[test]
-    fn seq_induction_needs_the_nil_premise() {
+    fn data_induction_needs_the_nil_premise() {
         let lemma = proved(
             "A_missing_nil_premise",
             all_sequences(),
@@ -3497,13 +3497,13 @@ mod sequence_rules {
             .result
             .expect_err("the nil premise is not P(nil)")
             .reason;
-        assert!(reason.contains("the `nil` premise is"), "{reason}");
+        assert!(reason.contains("the given for nil is"), "{reason}");
     }
 
-    /// The step ranges `a` over the set constant of the element sort the conclusion names: `Z` is
-    /// no constant of `Rat`, and nothing wider is assumed.
+    /// The step binds `a` over the set constant of the element sort the conclusion names: `Z` is no
+    /// constant of `Rat`, so the given for `cons` is written over `Rat` and the step is not it.
     #[test]
-    fn seq_induction_needs_the_step_at_the_conclusions_element_sort() {
+    fn data_induction_needs_the_step_at_the_conclusions_element_sort() {
         let rationals = all_over(sequence_of(SortName::Rat));
         let lemma = proved(
             "A_rational_conclusion",
@@ -3516,17 +3516,13 @@ mod sequence_rules {
             .result
             .expect_err("the step ranges `a` over Z")
             .reason;
-        assert!(
-            reason
-                .contains("ranges `a` over the set constant of Rat, and this line states `a in Z`"),
-            "{reason}"
-        );
+        assert!(reason.contains("the given for cons is"), "{reason}");
     }
 
-    /// A set of the element sort that is no sort constant is not the set the rule induces over: the
-    /// step's `a` ranges over the whole universe of the element sort, not over a proper subset.
+    /// A set of the element sort that is no sort constant is not the given's binder: the declaration's
+    /// field is the whole universe of the element sort, not a proper subset of it.
     #[test]
-    fn seq_induction_needs_the_set_constant_and_no_other_set() {
+    fn data_induction_needs_the_set_constant_and_no_other_set() {
         let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
         let proper = Term::Comprehend(Box::new(Bind {
             var: "C".to_owned(),
@@ -3544,17 +3540,13 @@ mod sequence_rules {
             .result
             .expect_err("the step ranges `a` over a comprehension")
             .reason;
-        assert!(
-            reason.contains("ranges `a` over the set constant of Set<Int>"),
-            "{reason}"
-        );
+        assert!(reason.contains("the given for cons is"), "{reason}");
     }
 
-    /// The conclusion binds over `Seq T` itself, the element sort's own constant: `nil` and `cons`
-    /// generate every sequence of a sort and no proper subset of them, so a conclusion over a subset
-    /// claims its members from the `nil` premise and the step alone.
+    /// The conclusion binds over the sort the declaration declares: a comprehension over `Seq T` names
+    /// no declaration, so the principle has no sort to read.
     #[test]
-    fn seq_induction_concludes_over_the_whole_sequence_sort() {
+    fn data_induction_concludes_over_a_declared_sort() {
         let subset = Term::Comprehend(Box::new(Bind {
             var: "y".to_owned(),
             set: sequence_of(SortName::Int),
@@ -3571,19 +3563,13 @@ mod sequence_rules {
             .result
             .expect_err("the conclusion binds over a subset of Seq Int")
             .reason;
-        assert!(
-            reason.contains(
-                "binds `xs` over the sort's own constant, and this line binds it over `{y in Seq Int: \
-                 0 < length(y)}`"
-            ),
-            "{reason}"
-        );
+        assert!(reason.contains("names none"), "{reason}");
     }
 
     /// The step's `xs` is the conclusion's own `Seq T`: a step bounding a sequence of another sort
-    /// is no instance of it.
+    /// writes a binder the given does not.
     #[test]
-    fn seq_induction_needs_the_step_tail_at_the_conclusions_sequence() {
+    fn data_induction_needs_the_step_tail_at_the_conclusions_sequence() {
         let sets = sequence_of(SortName::Set(Box::new(SortName::Int)));
         let widest = equals(var("xs"), var("xs"));
         let step = Formula::All(Bind {
@@ -3607,15 +3593,13 @@ mod sequence_rules {
             .result
             .expect_err("the step's tail is not Seq Int")
             .reason;
-        assert!(
-            reason.contains("ranges `xs` over Seq Int, and this line states `Seq Set Int`"),
-            "{reason}"
-        );
+        assert!(reason.contains("the given for cons is"), "{reason}");
     }
 
-    /// The conclusion is `all xs in Seq T`, and a binder over another set is no sequence law.
+    /// The conclusion is `all xs in Seq T`, and a binder over a set no declaration names is no
+    /// principle's conclusion.
     #[test]
-    fn seq_induction_concludes_over_a_sequence_sort() {
+    fn data_induction_concludes_over_a_sequence_sort() {
         let conclusion = Formula::All(Bind {
             var: "x".to_owned(),
             set: Term::Ints,
@@ -3633,7 +3617,7 @@ mod sequence_rules {
             .expect_err("`all x in Z` is no sequence law")
             .reason;
         assert!(
-            reason.contains("seq_induction concludes `all xs in Seq T: P(xs)`"),
+            reason.contains("data_induction concludes over a declared sort, and `Z` names none"),
             "{reason}"
         );
     }

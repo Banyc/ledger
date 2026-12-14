@@ -14,8 +14,8 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
-    Citation, SourceLines, arith, blocks, connectives, equality, fold, line, lines_at, marker, nth,
-    of_fn, powers, quantifiers, repeat, sets,
+    Citation, SourceLines, arith, blocks, connectives, equality, fold, law_text, line, lines_at,
+    marker, nth, of_fn, powers, quantifiers, repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -419,6 +419,8 @@ struct Walk<'a> {
 /// fields, which the injectivity and the apartness law are applied to.
 struct Pairing {
     sort: Name,
+    /// Whether the declaration is the sequence family's, whose four laws are the prelude's `List` ones.
+    builtin: bool,
     before: Name,
     before_fields: Vec<String>,
     after: Name,
@@ -497,11 +499,12 @@ impl Walk<'_> {
             if matches!(
                 &step.justification,
                 Justification::Rule {
-                    rule: Rule::SeqInduction,
+                    rule: Rule::DataInduction,
                     ..
                 }
             ) {
-                // The rule is stated at the element sort its conclusion names.
+                // The rule is stated at the element sort its conclusion names, and a conclusion over
+                // any other declared sort names none.
                 if let Ok(element) = self.induction_element(step.number) {
                     self.collected.nil_sort(self.sorts, &element);
                 }
@@ -519,13 +522,13 @@ impl Walk<'_> {
         }
     }
 
-    /// The element sort a `seq_induction` step induces at: the `Seq T` its conclusion names, as the
+    /// The element sort a `data_induction` step induces at: the `Seq T` its conclusion names, as the
     /// elaboration that read the statement sorted it.
     fn induction_element(&mut self, number: u32) -> Result<Sort, String> {
         let statement = self.statement(number)?.clone();
         let Formula::All(bind) = &statement else {
             return Err(format!(
-                "seq_induction concludes `all xs in Seq T: P(xs)`, not `{statement}`"
+                "data_induction concludes `all xs in Seq T: P(xs)`, not `{statement}`"
             ));
         };
         let scope = self
@@ -796,9 +799,8 @@ impl Walk<'_> {
         }
     }
 
-    /// A predicate argument as the lambda over its holes, at the sorts the declaration fixed for its
-    /// arguments. The holes are the kernel's answer for the body as written; a `None` argument is one
-    /// the declaration never applied, so its sort is fresh.
+    /// A predicate argument as the lambda over its holes, at the sorts the declaration fixed; a `None`
+    /// argument takes a fresh sort.
     fn predicate_text(
         &mut self,
         number: u32,
@@ -821,6 +823,7 @@ impl Walk<'_> {
             named,
         )?;
         let mut bound = Vec::new();
+        let mut sorts = Vec::new();
         if let Some(holes) = holes {
             for (position, hole) in holes.holes.iter().enumerate() {
                 let element = match arguments.get(position).and_then(Option::as_ref) {
@@ -830,8 +833,9 @@ impl Walk<'_> {
                     },
                     None => self.sorts.fresh(),
                 };
-                scope.bind(hole.clone(), element);
+                scope.bind(hole.clone(), element.clone());
                 bound.push(hole.clone());
+                sorts.push(element);
             }
         }
         let body = &self.env.normalize(body)?;
@@ -839,11 +843,16 @@ impl Walk<'_> {
         translate::elaborate(self.env, self.sorts, &mut recorded, body, &scope)?;
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
+        // Each binder carries its type, so Lean solves the motive's element from it.
+        let mut binders = Vec::new();
+        for (hole, sort) in bound.iter().zip(&sorts) {
+            binders.push(format!("({hole} : {})", ctx.sort(sort)?));
+        }
         let text = ctx.formula(body)?;
-        Ok(if bound.is_empty() {
+        Ok(if binders.is_empty() {
             text
         } else {
-            format!("fun {} => {text}", bound.join(" "))
+            format!("fun {} => {text}", binders.join(" "))
         })
     }
 
@@ -991,66 +1000,6 @@ impl Walk<'_> {
                 let inside = self.name(refs, 0)?;
                 let condition = self.name(refs, 1)?;
                 lines_at(depth, &sets::comprehend_in(&inside, &condition))
-            }
-            Rule::SeqInduction => {
-                let argument = arguments
-                    .iter()
-                    .find(|argument| argument.param == "P")
-                    .ok_or_else(|| "seq_induction needs its `P = ...` argument".to_owned())?;
-                let mut named = Vec::new();
-                for extra in arguments.iter().filter(|extra| extra.param != "P") {
-                    let Some(hole) = extra.hole() else {
-                        return Err(format!(
-                            "seq_induction takes one argument, and this line supplies {}",
-                            arguments.len()
-                        ));
-                    };
-                    named.push(hole.clone());
-                }
-                let Value::Formula(body) = &argument.value else {
-                    return Err(format!(
-                        "seq_induction's {} is a term, and a predicate argument is a statement",
-                        argument.param
-                    ));
-                };
-                let statement = self.statement(number)?;
-                if !matches!(statement, Formula::All(_)) {
-                    return Err(format!(
-                        "seq_induction concludes `all xs in Seq T: P(xs)`, not `{statement}`"
-                    ));
-                }
-                let sequence = Sort::Seq(Box::new(self.induction_element(number)?));
-                let motive =
-                    self.predicate_text(number, &argument.param, &[Some(sequence)], body, &named)?;
-                let nil = self.name(refs, 0)?;
-                let step = self.name(refs, 1)?;
-                let premise = self.fact(refs, 1)?.clone();
-                let Formula::All(head) = &premise else {
-                    return Err(format!(
-                        "seq_induction's step is a quantifier, and `{premise}` is not one"
-                    ));
-                };
-                // The membership the binder's own line writes, which a `Seq` binder has none of.
-                let range = match sets::z_in_member(&head.set, "a") {
-                    Some(member) => format!(" a ({member})"),
-                    None => " a".to_owned(),
-                };
-                // The four names are the emitter's, not the writer's: the conclusion's binder may
-                // be any name, and reusing it would bind `a` or `ih` twice or shadow a premise.
-                lines_at(
-                    depth,
-                    &[format!(
-                        "exact fun xs => List.rec (motive := {motive}) {nil} \
-                         (fun a xs ih => {step}{range} xs ih) xs"
-                    )],
-                )
-            }
-            Rule::ConsInj => {
-                let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &[format!("exact Eq.mp (List.cons.injEq _ _ _ _) {held}")],
-                )
             }
             Rule::NthConsSucc => {
                 let (head, tail, index) = self.cons_succ(number)?;
@@ -1500,33 +1449,31 @@ impl Walk<'_> {
         ctx.term(&bind.set, &Sort::Set(Box::new(Sort::Int)))
     }
 
-    /// One side of a constructor equality, as the `inductive` writes it: the sort it constructs, the
-    /// clause, and the fields' text in the order the declaration writes them.
+    /// One side of a constructor equality, as the `inductive` writes it: the sort it constructs, whether
+    /// that sort is the sequence family's, the clause, and the fields' text in the order the declaration
+    /// writes them.
     fn application(
         &mut self,
         number: u32,
         term: &Term,
-    ) -> Result<(Name, Name, Vec<String>), String> {
-        let (name, fields) = match term {
-            Term::Call(name, fields) => (name.as_str(), fields.as_slice()),
-            Term::Var(name) => (name.as_str(), &[] as &[Term]),
-            other => {
-                return Err(format!(
+    ) -> Result<(Name, bool, Name, Vec<String>), String> {
+        let Some((data, index, fields)) = self.env.datatypes().application(term) else {
+            return Err(match term {
+                Term::Call(name, _) | Term::Var(name) => format!(
+                    "{name} is no declared constructor, so `{term}` is no constructor application"
+                ),
+                other => format!(
                     "`{other}` is no constructor application, and a declared sort's constructors \
                      are the only terms an equality decides of itself"
-                ));
-            }
-        };
-        let Some((data, index)) = self.env.constructor(name) else {
-            return Err(format!(
-                "{name} is no declared constructor, so `{term}` is no constructor application"
-            ));
+                ),
+            });
         };
         let sort = data.name.clone();
+        let builtin = data.builtin();
         let clause = data.constructors[index].name.clone();
         let declared = data.constructors[index].fields.clone();
         let mut written = Vec::new();
-        for argument in fields {
+        for argument in &fields {
             let (recorded, at) = self.sorted(number, argument)?;
             let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
             ctx.qualify(self.named);
@@ -1534,12 +1481,12 @@ impl Walk<'_> {
         }
         if written.len() != declared.len() {
             return Err(format!(
-                "{name} carries {} field(s), and this application supplies {}",
+                "{sort}_{clause} carries {} field(s), and this application supplies {}",
                 declared.len(),
                 written.len()
             ));
         }
-        Ok((sort, clause, written))
+        Ok((sort, builtin, clause, written))
     }
 
     /// The two sides of a constructor equality: the statement's premise, and the two applications.
@@ -1551,8 +1498,8 @@ impl Walk<'_> {
                  `{premise}`"
             ));
         };
-        let (sort, before, before_fields) = self.application(number, left)?;
-        let (other, after, after_fields) = self.application(number, right)?;
+        let (sort, builtin, before, before_fields) = self.application(number, left)?;
+        let (other, _, after, after_fields) = self.application(number, right)?;
         if sort != other {
             return Err(format!(
                 "{before} constructs {sort} and {after} constructs {other}, and two declared sorts \
@@ -1561,6 +1508,7 @@ impl Walk<'_> {
         }
         Ok(Pairing {
             sort,
+            builtin,
             before,
             before_fields,
             after,
@@ -1573,6 +1521,7 @@ impl Walk<'_> {
     fn datatype_inj(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
         let Pairing {
             sort,
+            builtin,
             before,
             before_fields,
             after,
@@ -1584,6 +1533,7 @@ impl Walk<'_> {
                  rule that reads two"
             ));
         }
+        let law = law_text(self.named, builtin, &sort, &format!("{before}_injective"));
         let held = self.name(refs, 0)?;
         let mut arguments = before_fields;
         arguments.extend(after_fields);
@@ -1592,8 +1542,7 @@ impl Walk<'_> {
         Ok(lines_at(
             depth,
             &[format!(
-                "simpa only [and_assoc] using {}.{sort}_{before}_injective {}",
-                super::datatype_block(self.named, &sort),
+                "simpa only [and_assoc] using {law} {}",
                 arguments.join(" ")
             )],
         ))
@@ -1608,6 +1557,7 @@ impl Walk<'_> {
     ) -> Result<String, String> {
         let Pairing {
             sort,
+            builtin,
             before,
             before_fields,
             after,
@@ -1642,20 +1592,22 @@ impl Walk<'_> {
                 format!("({held}).symm"),
             )
         };
+        let law = law_text(
+            self.named,
+            builtin,
+            &sort,
+            &format!("{first}_{second}_apart"),
+        );
         let mut arguments = first_fields;
         arguments.extend(second_fields);
         arguments.push(held);
         Ok(lines_at(
             depth,
-            &[format!(
-                "exact {}.{sort}_{first}_{second}_apart {}",
-                super::datatype_block(self.named, &sort),
-                arguments.join(" ")
-            )],
+            &[format!("exact {law} {}", arguments.join(" "))],
         ))
     }
 
-    /// The sort's principle: the recursor, applied to the step's one given per constructor.
+    /// The sort's principle: its recursor, or the prelude's `Ledger.seq_principle` at the sequence.
     fn datatype_induction(
         &mut self,
         number: u32,
@@ -1670,55 +1622,72 @@ impl Walk<'_> {
                  concludes `{statement}`"
             ));
         };
-        let Some(name) = kernel::datatype::Datatypes::named(&bind.set) else {
+        let Some((data, _)) = self.env.datatypes().instance(&bind.set) else {
             return Err(format!(
                 "data_induction concludes over a declared sort, and `{}` names none",
                 bind.set
             ));
         };
+        let name = data.name.clone();
+        let law = law_text(self.named, data.builtin(), &name, "principle");
         let Some(argument) = arguments.iter().find(|argument| argument.param == "P") else {
             return Err("data_induction needs the statement its `P` is".to_owned());
         };
         let Value::Formula(predicate) = &argument.value else {
             return Err("data_induction takes a statement for P".to_owned());
         };
+        let mut named = Vec::new();
+        for extra in arguments.iter().filter(|extra| extra.param != "P") {
+            let Some(hole) = extra.hole() else {
+                return Err(format!(
+                    "data_induction takes one statement argument, and this line supplies {}",
+                    extra.param
+                ));
+            };
+            named.push(hole.clone());
+        }
         let (_, set) = self.sorted(number, &bind.set)?;
         let Sort::Set(element) = self.sorts.find(&set) else {
             return Err(format!("`{}` is {set}, and not a set", bind.set));
         };
+        let over_sequences = matches!(self.sorts.find(&element), Sort::Seq(_));
         let predicate = self.predicate_text(
             number,
             "P",
-            &[Some(*element)],
+            &[Some((*element).clone())],
             &predicate.clone(),
-            std::slice::from_ref(&bind.var),
+            &named,
         )?;
-        // A given binds its fields over a set, and the principle's over their sorts.
-        let arities: Vec<usize> = self
-            .env
-            .datatype(name)
-            .map(|data| {
-                data.constructors
+        let memberships: Vec<Vec<bool>> = data
+            .constructors
+            .iter()
+            .map(|constructor| {
+                constructor
+                    .fields
                     .iter()
-                    .map(|constructor| constructor.fields.len())
+                    .map(|field| !matches!(ast::sort::constant(&field.sort), ast::Term::Seq(_)))
                     .collect()
             })
-            .unwrap_or_default();
+            .collect();
         let mut givens = Vec::new();
         for index in 0..refs.len() {
             let held = self.name(refs, index)?;
-            let Some(arity) = arities.get(index).copied() else {
+            let Some(fields) = memberships.get(index) else {
                 return Err(format!("{name} declares no constructor {index}"));
             };
-            if arity == 0 {
+            if fields.is_empty() {
                 givens.push(held);
                 continue;
             }
-            let names: Vec<String> = (0..arity).map(|position| format!("x{position}")).collect();
+            let names: Vec<String> = (0..fields.len())
+                .map(|position| format!("x{position}"))
+                .collect();
             let mut applied = vec![held];
-            for name in &names {
+            for (name, member) in names.iter().zip(fields) {
                 applied.push(name.clone());
-                applied.push("(by simp)".to_owned());
+                if *member {
+                    applied.push("(by simp)".to_owned());
+                }
             }
             givens.push(format!(
                 "(fun {} => {})",
@@ -1726,14 +1695,21 @@ impl Walk<'_> {
                 applied.join(" ")
             ));
         }
+        // A sequence field and a sequence conclusion write no membership; the binder is the emitter's.
+        let mut binder = "xs".to_owned();
+        while predicate.contains(&binder) || givens.iter().any(|given| given.contains(&binder)) {
+            binder.push('0');
+        }
+        let armed = if over_sequences {
+            binder.clone()
+        } else {
+            format!("{binder} _")
+        };
         Ok(lines_at(
             depth,
             &[format!(
-                "exact fun {} _ => {}.{name}_principle (P := {predicate}) {} {}",
-                bind.var,
-                super::datatype_block(self.named, name),
+                "exact fun {armed} => {law} (P := {predicate}) {} {binder}",
                 givens.join(" "),
-                bind.var,
             )],
         ))
     }
