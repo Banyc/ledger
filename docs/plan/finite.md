@@ -1,7 +1,7 @@
 # Finite sequences
 
 This is the plan as written, before its stages ran; the tree is the record of what
-landed. The tree holds 68 rules, 5 primitives and 1137 declarations. `Perm` is a `def`
+landed. The tree holds 69 rules, 5 primitives and 1155 declarations. `Perm` is a `def`
 over `Count` (`std/seq/perm.ledger`) with its laws proved, and `Perm_sign` is a `def`,
 so `FTA_uniqueness` and `Exponent_formula` are ledger proofs. `std/` carries no
 `source: lean:` law and no `from:` name, so `Card_partition` and `Card_subsets` in
@@ -206,7 +206,7 @@ is not needed and is not part of this plan.
 ## 7. Trusted base
 
 - F1 adds terms, not rules. It adds no assumption.
-- `seq_induction` is one of the 68 rules in `Rule::ALL`; it is a rule, not an axiom.
+- `seq_induction` is one of the 69 rules in `Rule::ALL`; it is a rule, not an axiom.
 - `std/` declares no `axiom`. `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` of `docs/analysis/lean-minimality.md` §0 are ledger
   proofs; `well_ordering` is the only axiom of the built-in primitive

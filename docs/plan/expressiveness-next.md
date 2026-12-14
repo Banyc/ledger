@@ -78,20 +78,110 @@ recorded.
 
 ## 4. Set algebra as terms
 
-Measured: `std/set` has no `def` for intersection, difference, complement or cartesian product as
-*terms* — the operations appear only as membership characterisations inside lemmas
-(`rg '^def (Inter|Union|Diff|Compl|Cart)' std/set/*.ledger` finds nothing, while `A ×ˢ B` and
-`power_set` do exist as terms). Every statement about two sets is therefore written with
-`all x in A: x in B` or an enumeration, which is where the length of `std/set` comes from.
+Measured at `main`: `std/set` had no `def` for intersection, difference, complement or cartesian
+product as *terms* — the operations appeared only as membership characterisations inside lemmas
+(`rg '^def (Inter|Union|Diff|Compl|Cart)' std/set/*.ledger` found nothing, while `pair_set` and
+`power_set` exist as terms).
 
 These are definitions over comprehensions, so they need no new mechanism — only the terms and their
-membership laws. Smallest item, largest readability win.
+membership laws. E4 landed them in `std/set/algebra.ledger`, and the rewrite they paid for is
+statement-level: the intersection a partition's overlap witness is read from, and the product a
+mixed-sort relation sits at. What the measurement did *not* confirm is the size of the win — see
+§5's E4 table: the tree never carried one of the four as a term, so no proof lost a step and no
+lemma was deleted.
 
-## 5. Retire what the four items make derivable
+## 5. What the four stages retired
 
-Each of items 1–4 moves rules from "given" to "derived". The last stage counts them: `ledger rules`
-before and after, one line per rule retired and what replaced it, and a rule that cannot be retired
-says what blocks it. `primitives` stays 5; nothing here adds a decision procedure.
+`ledger rules` before the four items: **68**. After: **69**. The one change is an addition, E3's
+`relation_induction`. **Rules retired across E1–E4: zero.** `primitives` is 5 before and after;
+nothing here adds a decision procedure.
+
+The zero is measured, not a convenience: each item was expected to move facts from "given" to
+"derived", and each one instead found the fact blocked by a *term former* rather than by the form
+of the statement. The rules the P5 measurement listed as reachable, one line each:
+
+| rule | retired? | what blocks it, or what replaced it |
+| --- | --- | --- |
+| `seq_induction` | no | route (a) was not taken: `rules/data.rs` keys constructors by term name (`Seq_nil`) where the built-in's are `Term::Nil`/`Term::Cons`, `data_induction` reads the bound sort as a name where `all xs in Seq Int` is `Term::Seq(Int)`, and `emit::laws_text` would write a `Seq_principle` over Lean's `List`, which is `List.rec` already. `seq_induction` and the declared `Seq`'s `data_induction` reach the same verdict |
+| `cons_inj` | no | the same, as `data_inj` of a declared sort that is not declared |
+| `nth_cons_zero` | no | its subject is the built-in `nth` term former, and the declared `Seq`'s reader is `Nth(l, k, d)` — a parametric declaration cannot carry a `Z`-valued reader (`A is not Int`) |
+| `nth_cons_succ` | no | the same |
+| `nth_append_left` | no | the same |
+| `nth_append_right` | no | the same |
+| `append_length` | no | the same: `Length_append` is the declared sort's law, and no equation turns `length(append(xs, ys))` into it |
+| `cond_pos` | no | `cond` is a term former at every sort, not a definition over one clause list |
+| `cond_neg` | no | the same |
+| `repeat_succ` | no | `repeat` steps on a **count**, not on a constructor's field; E2's measure form descends on a measure of an integer *parameter*, and `repeat(a, k)` is not a recursion the declaration reads |
+| `repeat_length` | no | the same |
+| `repeat_nth` | no | the same |
+| `repeat_nonpos` | no | the same |
+| `product_repeat_succ` | no | `product` is `Term::Product` and the one citation of this fact (`std/int/valuation.ledger:133`, `Pow(a, k + 1) = a * Pow(a, k)`) is a term equation about the macro `Pow`; re-pointing means making `Pow` a relation in a 35-declaration file and proving `Product_functional` |
+| `product_equal` | no | the same: `std/int/valuation.ledger:180` is `Pow(a, k) = 1`, a term equation |
+| `gfold_cons` | no | `gfold` is a term former used in 82 declarations of `std/algebra/power.ledger` (`PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`, `nth(gfold(…), i)`), and a relation is not a term, so the relation form states the fact and converts nothing |
+| `gfold_equal` | no | the same conversion, plus `Gfold_functional` where the rule has `congrArg` |
+| `powers_length` | no | `powers` steps on a count and takes an operation as a function argument |
+| `powers_nth` | no | the same |
+| `of_fn_length` | no | `of_fn` takes a term family with a **free index**, which is neither a field nor a relation |
+| `of_fn_nth` | no | the same |
+| `filter_in` | no | its subject is the built-in `filter(xs, x, P)` term former over a subterm formula, not the relation `Filter(R, xs, ys)`; the term former's replacement needs the `the`-description at an opaque element sort, which `Map`'s refusal records (`Int is not A`) |
+| `filter_out` | no | the same |
+| `filter_distinct` | no | the same |
+
+Twenty-four of the sixty-nine rules are in that table, which is the set the four items were aimed
+at. The other forty-five are the logic and set rules, the three datatype rules, the arithmetic oracles,
+`relation_induction`, and the set and pair rules — none of them states a fact about a definition, so
+no item could retire one. `Inter`, `Diff`, `Compl` and `Prod` add no rule either: a comprehension's
+members are `comprehend_in`/`comprehend_out` and a pair set's are `pair_in`/`pair_out`.
+
+### What each stage measured
+
+**E1 — `match` reads the sequence's clauses.** 8 definitions and 8 equation lemmas in
+`std/data/seq.ledger` (`Sum`, `Concat`, `Rev`, `Filter` and their equations), 7 laws, `rules` stayed
+68 at that point. The measurement: of the 17 blocked `seq_*` rules, the three classes needed a
+definition *and* still need E2's or E3's form, because the rule's subject is the built-in term
+former and not the definition.
+
+**E2 — the measure form.** Landed: `ast::Clauses::Integer`, the `decreasing` declaration, the refusal
+(two fixtures) and the acceptance (`tests/functions/int_pow.ledger`); `rules` stayed 68, `std/`
+untouched at 1,137 declarations. The measurement: a Lean `def` with `termination_by` does not reduce
+definitionally, so the release gate refused at `std/int/valuation.ledger:306` — `Induction`'s
+hypothesis is `… = Pow a k * Pow a 0` in Lean and `… = Pow a k * 1` in the kernel. `Pow` therefore
+stays `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas; the form is there for a definition whose
+statements the tree does not have to re-emit.
+
+**E3 — `relation`.** Landed: the declaration, `Reachable` and `Closure`, three laws, and
+`relation_induction` — `rules` 68 → 69. The measurement: `relation_induction` *is* the declaration's
+recursor (`Reachable.rec`), so elimination adds no trusted item; and the four `gfold_*`/`product_*`
+rules stay rules because their subject is a **term former** whose usage count is the blocker —
+`gfold` appears in 82 declarations of `std/algebra/power.ledger`, `product` across the 35 declarations of
+`std/int/valuation.ledger` — not the form of the fact, which each rule's row above shows a relation
+stating.
+
+**E4 — set algebra.** Landed: `std/set/algebra.ledger`, 13 declarations — `Inter`, `Diff`, `Compl`,
+`Prod`, their four membership laws, and five algebra laws — with no rule added. The measurement is
+that the rewrite is **statement-level and costs no declarations**:
+
+| file | before | after | what changed |
+| --- | --- | --- | --- |
+| `std/set/algebra.ledger` | — | 13 | new: the four terms and their nine laws |
+| `std/set/relation.ledger` | 46 | 46 | `Is_partition`'s overlap conjunct is `some x in Inter(C, D): x in A`, one bound variable instead of two memberships beside each other |
+| `std/set/function.ledger` | 34 | 34 | `Mixed` states the class map at `Prod(Z, power_set(Z))` |
+| `std/algebra/hom.ledger` | 9 | 9 | `Embed` and its three statements write `Prod(Z, Rat)` |
+| `std/set/cardinality.ledger` | 76 | 76 | unchanged |
+| `std/set/subsets.ledger` | 38 | 38 | unchanged |
+| `std/set/image.ledger` | 29 | 29 | unchanged |
+| `std/algebra/finite.ledger` | 31 | 31 | unchanged |
+| the other 40 files | | | unchanged |
+| `std/` total | 1,142 | 1,155 | 973 → 982 proved, 0 refused, 0 attributed |
+
+No lemma was deleted: none existed to unfold one of the four combinations, because none of them
+appeared as a term in the tree. The reason is measured rather than assumed — the kernel's `&` and
+`-` already parse as set terms and have no introduction or elimination rule, so a proof that needed
+one wrote `all x in A: x in B` or a comprehension instead, and where the tree spells disjointness it
+writes `all x in D: !(x in C)`, which `all_elim` and `not_elim` read in two steps against the three
+`Inter(D, C) = {}` would take. So the four terms are the library's spelling from here on, not a
+shortening of what was already written: the plan's "smallest item, largest readability win" was the
+one claim in this document the tree did not confirm.
 
 ## Stages
 
@@ -110,11 +200,13 @@ definitions did not land, and the measurement says why.
 `gfold_*`/`product_*` classes are expressible as relations and stay rules, for the reason the
 measurement below records.
 
-**E4 — set algebra.** Intersection, difference, complement, cartesian product as terms with their
-membership laws, and `std/set` rewritten to use them.
+**E4 — set algebra.** Landed: intersection, difference, complement and product as terms with their
+four membership laws and five algebra laws in `std/set/algebra.ledger`, three files re-spelled to
+use them, and no rule added.
 
-**E5 — the record.** The retired-rule table, the counts, and the boundary written down: no function
-sort, no lambdas, no quantification over functions; mutual and nested recursion refused with messages.
+**E5 — the record.** The retired-rule table above, the counts, and the boundary written down: no
+function sort, no lambdas, no quantification over functions; mutual and nested recursion refused with
+messages.
 
 ## Acceptance for the whole
 
@@ -127,12 +219,17 @@ sort, no lambdas, no quantification over functions; mutual and nested recursion 
 - The release gate is green with the new definitions emitted, and every count in `README.md`, `docs/`
   and `crates/cli/tests/tree.rs` equals the binary.
 
-## Two stale statements to fix on the way
+## Two stale statements, corrected
 
-`docs/plan/expressiveness.md` §4 still writes `symbol Pow … from: lean:Test.Seq` with "Lean proves its
-laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today. Its "Out of scope" still lists
-mixed-sort ordered pairs, which `docs/plan/product-sort.md` landed. Both are the same class of defect
-the last audit found (a live claim contradicting the tree).
+`docs/plan/expressiveness.md` §4 wrote `symbol Pow … from: lean:Test.Seq` with "Lean proves its
+laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today; §4 now states the tree's three
+`def`s and the zero. Its "Out of scope" listed mixed-sort ordered pairs, which
+`docs/plan/product-sort.md` landed; the item is now recorded as closed, with
+`std/set/function.ledger`'s `Mixed` as the use site. Both were the class of defect the last audit
+found (a live claim contradicting the tree), and the same read of the file found one more: its §3
+said mixed-sort pairs "are not needed", which the landed product sort contradicts; that sentence
+now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) are the tree's too:
+69 and 1,155.
 
 ## Measured: E1 did not close the three rule classes
 

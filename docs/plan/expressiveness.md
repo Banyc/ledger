@@ -9,7 +9,7 @@ landed. Every stage landed, and the tree records:
 - `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are ledger proofs
   (`docs/analysis/lean-minimality.md`).
-- The tree holds 68 rules, 5 primitives and 1137 declarations, and a relation across two
+- The tree holds 69 rules, 5 primitives and 1155 declarations, and a relation across two
   sorts is the product sort of `docs/plan/product-sort.md`.
 
 Four statements in the algebra note were outside the surface when this plan was written: a literal
@@ -107,15 +107,19 @@ This is enough for index maps where domain and codomain have one sort. The
 class map `k ↦ Class(k,n)` is already stated as `Classes_are_indexed`, because
 domain `Int` and codomain `Set Int` have different sorts. A first-class
 `Fun A B` sort with lambdas and `funext` is a larger extension; it is not needed
-for the four statements and is out of scope here.
+for the four statements and is out of scope here. The mixed-sort pair is not out
+of scope: `docs/plan/product-sort.md` landed `pair_set(A, B)` at the sort
+`A * B`, so the class map is a relation over `Pair`'s product-sort spelling —
+`std/set/function.ledger`'s `Mixed(a, Class(a, n))` is the pair
+`pair(a, Class(a, n))` in `Prod(Z, power_set(Z))`.
 
 ## 4. Exponents and infinite products
 
 The literal infinite product `2^v2 · 3^v3 · …` is not added. The finite-support
 form is equivalent and is what the note's formulas mean.
 
-Planned as three Lean-backed terms from a pin module named `Test.Seq`, and the tree writes them as
-`def`s with their laws proved (`std/int/valuation.ledger`):
+Planned as three Lean-backed terms from a pin module named `Test.Seq`, with Lean proving their laws.
+The plan's block was:
 
 ```
 symbol Pow : Int -> Int -> Int from: lean:Test.Seq.pow
@@ -123,8 +127,17 @@ symbol Min : Int -> Int -> Int from: lean:Test.Seq.imin
 symbol Max : Int -> Int -> Int from: lean:Test.Seq.imax
 ```
 
-with `pow(a,k)` for `k >= 0` and `1` below `0`. Lean proves its laws;
-no ledger `axiom` is introduced.
+No pin was written: `source: lean:` in `std/` counts zero, and the tree writes the three as ledger
+`def`s with ledger proofs of their laws (`std/int/valuation.ledger`):
+
+```
+def Min(a : Int, b : Int) = cond(b < a, b, a)
+def Max(a : Int, b : Int) = cond(b < a, a, b)
+def Pow(a : Int, k : Int) = product(repeat(a, k))
+```
+
+`Pow(a, k)` is `1` below `0`, since `repeat` is `nil` there. No ledger `axiom` is introduced,
+`Gcd_exponents` and `Lcm_exponents` are ledger proofs over the three, and `primitives` stays 5.
 
 Then:
 
@@ -170,10 +183,10 @@ proof over the same constants.
   `Bijection`; prove graph laws and the class indexing as a bijection. No
   first-class function sort.
 - **E4 — exponent term.** Add `Pow`, `Min` and `Max` (planned as Lean-backed
-  `from: lean:` symbols, and the tree writes them as `def`s with their laws
-  proved), add `Valuation`, `Count` and the `Is_lcm` dual of `Is_gcd`, and state
-  the finite-support exponent formula with the `gcd`/`lcm` min/max corollaries.
-  Acceptance: no ledger `axiom`, `certify` passes.
+  `from: lean:` symbols; the tree writes them as `def`s with ledger proofs of
+  their laws), add `Valuation`, `Count` and the `Is_lcm` dual of `Is_gcd`, and
+  state the finite-support exponent formula with the `gcd`/`lcm` min/max
+  corollaries. Acceptance: no ledger `axiom`, `certify` passes.
 - **E5 — docs and gates.** `docs/shape.md` records the new terms and the generic
   `nth` default; `docs/analysis/algebra.md` moves the four limits to checked.
   Gates: fmt, clippy, full nextest, `ax comments`, `ax gate`, `verify`, and
@@ -185,5 +198,7 @@ proof over the same constants.
 - A literal infinite product term; only finite-support formulas are stated.
 - A primitive `card`; cardinality is `Card(S, A, n)` over the sequences `S`
   names.
-- Mixed-sort ordered pairs: `Pair(A, a, b)` keeps both components in `A`, and
-  `docs/plan/product-sort.md` is the construct that carries a relation across two sorts.
+
+The plan's fourth out-of-scope item is closed, not out of scope: `docs/plan/product-sort.md`
+landed the mixed-sort pair, so `pair_set(Z, Rat)` is a term at the sort `Int * Rat` and
+`std/set/function.ledger` states the class map over it (`Mixed(a, Class(a, n))`).
