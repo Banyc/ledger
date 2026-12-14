@@ -4,5 +4,6 @@
 pub mod decl;
 pub mod formula;
 pub mod lexeme;
+pub mod qualify;
 
 pub use decl::{ParseError, parse_file};

@@ -249,3 +249,33 @@ pub fn word(input: &mut &str) -> ModalResult<String> {
     *input = &input[taken.len()..];
     Ok(taken)
 }
+
+/// `name::name::…`, and nothing for a word that writes no `::`: a sort written by the module path that
+/// declares it and its own name, which is how a sort a keyword already reads (`Seq`) is written at a
+/// use site. Components are words, so a path may name the `data` module.
+pub fn qualified(input: &mut &str) -> ModalResult<Option<String>> {
+    let before = *input;
+    let Ok(first) = word(input) else {
+        return Ok(None);
+    };
+    let mut path = first;
+    let mut segments = 1;
+    while symbol(input, "::").is_ok() {
+        match word(input) {
+            Ok(segment) => {
+                path.push_str("::");
+                path.push_str(&segment);
+                segments += 1;
+            }
+            Err(_) => {
+                *input = before;
+                return Ok(None);
+            }
+        }
+    }
+    if segments < 2 {
+        *input = before;
+        return Ok(None);
+    }
+    Ok(Some(path))
+}

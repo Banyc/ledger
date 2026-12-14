@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 ast.workspace = true
+modules.workspace = true
 winnow.workspace = true

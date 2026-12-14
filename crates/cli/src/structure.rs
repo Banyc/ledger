@@ -109,7 +109,29 @@ pub fn tree(root: &Path) -> Result<Tree, Failure> {
         files.insert(path, Read { text, declarations });
     }
     let layout = modules::Layout::build(name, sources).map_err(Failure::Refused)?;
-    Ok(Tree { layout, files })
+    let mut tree = Tree { layout, files };
+    tree.qualify()?;
+    Ok(tree)
+}
+
+impl Tree {
+    /// Resolve every qualified sort name the tree writes, each file against the modules this tree lays
+    /// out: a sort whose name is also a keyword (`Seq`) is written `data::seq::Seq` where it is used,
+    /// and the kernel and the emission both read the name the declaration took.
+    fn qualify(&mut self) -> Result<(), Failure> {
+        let mut by_file: BTreeMap<String, modules::Module> = BTreeMap::new();
+        for (module, path) in self.layout.modules() {
+            by_file.insert(path.to_owned(), module.clone());
+        }
+        let mut declarations = Vec::new();
+        for (path, read) in self.files.iter_mut() {
+            if let Some(module) = by_file.get(path) {
+                declarations.push((module.clone(), &mut read.declarations));
+            }
+        }
+        parse::qualify::resolve(&mut declarations, &self.layout)
+            .map_err(|reason| Failure::Refused(vec![modules::Error::new("a sort", reason)]))
+    }
 }
 
 /// The tree of modules, one line per module, with what it imports under it.

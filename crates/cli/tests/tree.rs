@@ -105,7 +105,7 @@ fn the_library_tree_checks() {
         "std/data/tree.ledger: 19 checked",
         "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 21 checked",
-        "std/data/seq.ledger: 33 checked",
+        "std/data/seq.ledger: 32 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -114,7 +114,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   data   Tree"), "{text}");
     assert!(text.contains("ok   data   List"), "{text}");
     assert!(text.contains("ok   data   Nat"), "{text}");
-    assert!(text.contains("ok   data   Sequence"), "{text}");
+    assert!(text.contains("ok   data   Seq"), "{text}");
     assert!(text.contains("ok   fun    Size"), "{text}");
     assert!(text.contains("ok   fun    Depth"), "{text}");
     assert!(text.contains("ok   fun    Mirror"), "{text}");

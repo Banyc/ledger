@@ -3,7 +3,7 @@ use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
 use crate::decl::sort_name;
-use crate::lexeme::{ident, integer, keyword, ratio, refuse, symbol};
+use crate::lexeme::{ident, integer, keyword, qualified, ratio, refuse, symbol};
 
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
@@ -341,7 +341,10 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         Ok(value) => return Ok(Term::Int(value)),
         Err(_) => *input = before,
     }
-    let name = ident(input)?;
+    let name = match qualified(input)? {
+        Some(path) => path,
+        None => ident(input)?,
+    };
     let arguments = opt(delimited(
         |i: &mut &str| symbol(i, "("),
         comma_list(term),

@@ -8,7 +8,7 @@ use winnow::{ModalResult, Parser};
 
 use crate::formula::{comma_list, formula, formula_without_union, term, term_without_union};
 use crate::lexeme::{
-    component, consumed, decimal, ident, keyword, refuse, source, symbol, word, ws,
+    component, consumed, decimal, ident, keyword, qualified, refuse, source, symbol, word, ws,
 };
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
@@ -206,9 +206,9 @@ fn field(input: &mut &str) -> ModalResult<Field> {
     Ok(Field { sort, arguments })
 }
 
-/// A sort: a name, a family applied to one element sort, or a product of two sorts. `*` nests to the
-/// right, and a family's argument is one atom, so `Seq Int * Rat` is the product of `Seq Int` and
-/// `Rat` and `Seq (Int * Rat)` is the sequence of pairs.
+/// A sort: a name, a module path naming a declared sort (`data::seq::Seq`), a family applied to one
+/// element sort, or a product. `*` nests to the right, and a family's argument is one atom, so
+/// `Seq Int * Rat` is the product of `Seq Int` and `Rat` and `Seq (Int * Rat)` is the sequence of pairs.
 pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
     let left = sort_atom(input)?;
     if symbol(input, "*").is_err() {
@@ -225,6 +225,9 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
         let inner = sort_name(input)?;
         symbol(input, ")")?;
         return Ok(inner);
+    }
+    if let Some(path) = qualified(input)? {
+        return Ok(SortName::Opaque(path));
     }
     if keyword(input, "Seq").is_ok() {
         return Ok(SortName::Seq(Box::new(sort_atom(input)?)));

@@ -211,6 +211,7 @@ name = "parse"
 version = "0.0.0"
 dependencies = [
  "ast",
+ "modules",
  "winnow",
 ]
 

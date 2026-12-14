@@ -8,14 +8,16 @@
 # in the declaration it is written in, so the emitted `inductive` carries `cons : A → Seq A → Seq A`
 # and `Seq_principle`'s cons premise carries `P x1`.
 #
-# What the surface does not buy is a use site for that sort. A sort position and a term position are
-# parsed with no name environment at all: `parse::decl::sort_atom` reads the keyword `Seq` as the
-# family before any name, and `parse::formula`'s term reads it as the sequence set its argument
-# indexes. `l : Seq` is therefore no sort at all (`lexeme::ident` refuses a keyword) and `l : Seq(A)`
-# and `all u in Seq(A)` are the built-in family, so the declared sort is unwritable as a parameter's
-# sort: no `match` reads it (`parse::decl::definition` reads the matched clause of `SortName::Opaque`)
-# and no `data_induction` quantifies over it. The laws that need the induction hypothesis are stated
-# over `Sequence` below, which is why that declaration stays.
+# A use site needs the qualified form. A sort position reads a keyword before any name
+# (`parse::decl::sort_atom`) and a term position reads `Seq` as the sequence set its argument indexes
+# (`parse::formula`), so the bare word is the built-in in both: `l : Seq` is no sort at all
+# (`lexeme::ident` refuses a keyword). The surface therefore writes a sort by the module path that
+# declares it and the sort's own name — `data::seq::Seq` — and `parse::qualify` resolves that path
+# against the module tree and the declared sorts, rewriting it to `Seq`, the name the kernel keys the
+# declaration by. The definitions and every law below are stated over `Seq` in that spelling, so the
+# induction they read is this declaration's own: each `data_induction` step emits
+# `data.seq.Datatype.Seq_principle`. The built-in `Seq` keeps its unqualified spelling everywhere
+# else, and `std/seq` still reads `Seq Int` as Lean's own `List`.
 #
 # The clause names `nil` and `cons` are the built-in sequence's own terms, and they collide with
 # nothing. A declared constructor's term is the declaration's name, `_`, and the clause's, so these
@@ -24,14 +26,14 @@
 # `cons`, and `Seq Int` is still the built-in sort.
 #
 # Three refusals measure what a parametric declared sort carries. A value read out of a
-# `Sequence(A)` has sort `A`, and the declaration writes no `A` at the nil clause, so a reader at a
+# `data::seq::Seq(A)` has sort `A`, and the declaration writes no `A` at the nil clause, so a reader at a
 # fixed result sort has no term for that arm, and a `Z` argument does not pin the parameter:
 #
-#   def Nth(l : Sequence, k : Int) : Int = … cond(k = 0, x, Nth(xs, k - 1))
+#   def Nth(l : data::seq::Seq, k : Int) : Int = … cond(k = 0, x, Nth(xs, k - 1))
 #     `cond takes two arms at one sort, and they are A and Int`
-#   def Product(l : Sequence) : Int = … x * Product(xs)
+#   def Product(l : data::seq::Seq) : Int = … x * Product(xs)
 #     `A is not Int`
-#   Nth(l, k, 0) at a lemma's own `l : Sequence`
+#   Nth(l, k, 0) at a lemma's own `l : data::seq::Seq`
 #     `definition Nth argument 3 has sort Int, and its signature says A`
 #
 # So the reader is `Nth(l, k, d) : A`, total, answering the element the caller supplies at an index
@@ -70,8 +72,8 @@
 # Counts: `crates/kernel/src/rules/sequence.rs` holds two rules, `seq_induction` and `cons_inj`, and
 # `ledger rules` prints 68 blocks. Twenty-four of the sixty-eight name a sequence term or the sequence
 # sort, and the rows above are those twenty-four and `Distinct`: two (a), five rules and one
-# definition (b), seventeen (c). `ledger check std/main.ledger` is 1112 declarations with 0 refused
-# and `ledger report std/main.ledger` ends `tree: 948 proved, 0 attributed`.
+# definition (b), seventeen (c). `ledger check std/main.ledger` is 1115 declarations with 0 refused
+# and `ledger report std/main.ledger` ends `tree: 952 proved, 0 attributed`.
 #
 # Nothing is retired. Retiring `seq_induction` would leave every law of `std/seq` standing on a sort
 # no `data` line declares, and retiring `cons_inj` would leave the one `data_inj` reading its own
@@ -97,52 +99,47 @@ lemma Seq_cons_nested(x, y, xs, a, b):
   proof:
     2. x = a && Seq_cons(y, xs) = b by data_inj(1)
 
-# The sort the laws below are stated over: a `match` reads a declaration's sort under its own name,
-# and `Seq` is no sort name at a use site, so the definitions and the laws that need the induction
-# hypothesis are this declaration's, beside the `Seq` above.
-data Sequence(A) = nil | cons(A, Sequence(A))
-
 # The declaration's cases and its principle, written the way `std/data/list.ledger` writes them: the
 # base is the nil clause's own disjunct and the step is the cons's, witnessed by its two fields.
-lemma Sequence_nil_or_cons:
-  prove: all u in Sequence(A): u = Sequence_nil || (some x in A: some l in Sequence(A): u = Sequence_cons(x, l))
+lemma Seq_nil_or_cons:
+  prove: all u in data::seq::Seq(A): u = Seq_nil || (some x in A: some l in data::seq::Seq(A): u = Seq_cons(x, l))
   proof:
-    1. Sequence_nil = Sequence_nil by eq_refl
-    2. Sequence_nil = Sequence_nil || (some x in A: some l in Sequence(A): Sequence_nil = Sequence_cons(x, l)) by or_intro_l(1)
-    3. all f0 in A: all f1 in Sequence(A): (f1 = Sequence_nil || (some x in A: some l in Sequence(A): f1 = Sequence_cons(x, l))) => (Sequence_cons(f0, f1) = Sequence_nil || (some x in A: some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(x, l))) by all_intro
+    1. Seq_nil = Seq_nil by eq_refl
+    2. Seq_nil = Seq_nil || (some x in A: some l in data::seq::Seq(A): Seq_nil = Seq_cons(x, l)) by or_intro_l(1)
+    3. all f0 in A: all f1 in data::seq::Seq(A): (f1 = Seq_nil || (some x in A: some l in data::seq::Seq(A): f1 = Seq_cons(x, l))) => (Seq_cons(f0, f1) = Seq_nil || (some x in A: some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(x, l))) by all_intro
       4. f0 in A by intro
-      5. all f1 in Sequence(A): (f1 = Sequence_nil || (some x in A: some l in Sequence(A): f1 = Sequence_cons(x, l))) => (Sequence_cons(f0, f1) = Sequence_nil || (some x in A: some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(x, l))) by all_intro
-        6. f1 in Sequence(A) by intro
-        7. (f1 = Sequence_nil || (some x in A: some l in Sequence(A): f1 = Sequence_cons(x, l))) => (Sequence_cons(f0, f1) = Sequence_nil || (some x in A: some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(x, l))) by imply_intro
-          8. f1 = Sequence_nil || (some x in A: some l in Sequence(A): f1 = Sequence_cons(x, l)) by suppose
-          9. Sequence_cons(f0, f1) = Sequence_cons(f0, f1) by eq_refl
-          10. some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(f0, l) by some_intro(6, 9) [f1]
-          11. some x in A: some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(x, l) by some_intro(4, 10) [f0]
-          12. Sequence_cons(f0, f1) = Sequence_nil || (some x in A: some l in Sequence(A): Sequence_cons(f0, f1) = Sequence_cons(x, l)) by or_intro_r(11)
+      5. all f1 in data::seq::Seq(A): (f1 = Seq_nil || (some x in A: some l in data::seq::Seq(A): f1 = Seq_cons(x, l))) => (Seq_cons(f0, f1) = Seq_nil || (some x in A: some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(x, l))) by all_intro
+        6. f1 in data::seq::Seq(A) by intro
+        7. (f1 = Seq_nil || (some x in A: some l in data::seq::Seq(A): f1 = Seq_cons(x, l))) => (Seq_cons(f0, f1) = Seq_nil || (some x in A: some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(x, l))) by imply_intro
+          8. f1 = Seq_nil || (some x in A: some l in data::seq::Seq(A): f1 = Seq_cons(x, l)) by suppose
+          9. Seq_cons(f0, f1) = Seq_cons(f0, f1) by eq_refl
+          10. some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(f0, l) by some_intro(6, 9) [f1]
+          11. some x in A: some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(x, l) by some_intro(4, 10) [f0]
+          12. Seq_cons(f0, f1) = Seq_nil || (some x in A: some l in data::seq::Seq(A): Seq_cons(f0, f1) = Seq_cons(x, l)) by or_intro_r(11)
           end
         end
       end
-    13. all u in Sequence(A): u = Sequence_nil || (some x in A: some l in Sequence(A): u = Sequence_cons(x, l)) by data_induction(2, 3, P = u = Sequence_nil || (some x in A: some l in Sequence(A): u = Sequence_cons(x, l)))
+    13. all u in data::seq::Seq(A): u = Seq_nil || (some x in A: some l in data::seq::Seq(A): u = Seq_cons(x, l)) by data_induction(2, 3, P = u = Seq_nil || (some x in A: some l in data::seq::Seq(A): u = Seq_cons(x, l)))
 
 # The count of a sequence, one arm per clause. It reads no element, so it is a definition at the
 # declaration's own parameter.
-def Length(l : Sequence) : Int =
+def Length(l : data::seq::Seq) : Int =
   match l with
   | nil => 0
   | cons(x, xs) => 1 + Length(xs)
 
 # The concatenation: the nil arm is the second parameter, the cons arm one `cons` of the head onto
 # the concatenation of the tail.
-def Append(l : Sequence, m : Sequence) : Sequence =
+def Append(l : data::seq::Seq, m : data::seq::Seq) : data::seq::Seq =
   match l with
   | nil => m
-  | cons(x, xs) => Sequence_cons(x, Append(xs, m))
+  | cons(x, xs) => Seq_cons(x, Append(xs, m))
 
 # One index's entry. The built-in `nth` is guarded because it is total only inside the range; this one
 # is total at every index, so both arms answer: the nil clause answers `d`, the element the caller
 # supplies for an index the sequence does not have, and a `cons` answers its head exactly where the
 # index is zero. `cond` is the term former the language has for that.
-def Nth(l : Sequence, k : Int, d : A) : A =
+def Nth(l : data::seq::Seq, k : Int, d : A) : A =
   match l with
   | nil => d
   | cons(x, xs) => cond(0 = k, x, Nth(xs, k - 1, d))
@@ -150,57 +147,57 @@ def Nth(l : Sequence, k : Int, d : A) : A =
 # No two indices below the count read the same entry, stated over `Nth` and `Length`. The built-in's
 # `Distinct` is the same statement on `nth` and `length`; here it is a definition, because the
 # declaration has no `nth` to state it on.
-def Distinct(xs : Sequence, d : A) =
+def Distinct(xs : data::seq::Seq, d : A) =
   all k in Range(Length(xs)): all j in Range(Length(xs)): Nth(xs, k, d) = Nth(xs, j, d) => k = j
 
 # The equations, each by reduction: the arm is what the left side reduces to.
 lemma Length_nil:
-  prove: Length(Sequence_nil) = 0
+  prove: Length(Seq_nil) = 0
   proof:
-    1. Length(Sequence_nil) = 0 by eq_refl
+    1. Length(Seq_nil) = 0 by eq_refl
 
 lemma Length_cons(x, xs):
-  prove: Length(Sequence_cons(x, xs)) = 1 + Length(xs)
+  prove: Length(Seq_cons(x, xs)) = 1 + Length(xs)
   proof:
-    1. Length(Sequence_cons(x, xs)) = 1 + Length(xs) by eq_refl
+    1. Length(Seq_cons(x, xs)) = 1 + Length(xs) by eq_refl
 
 lemma Append_nil(m):
-  prove: Append(Sequence_nil, m) = m
+  prove: Append(Seq_nil, m) = m
   proof:
-    1. Append(Sequence_nil, m) = m by eq_refl
+    1. Append(Seq_nil, m) = m by eq_refl
 
 lemma Append_cons(x, l, m):
-  prove: Append(Sequence_cons(x, l), m) = Sequence_cons(x, Append(l, m))
+  prove: Append(Seq_cons(x, l), m) = Seq_cons(x, Append(l, m))
   proof:
-    1. Append(Sequence_cons(x, l), m) = Sequence_cons(x, Append(l, m)) by eq_refl
+    1. Append(Seq_cons(x, l), m) = Seq_cons(x, Append(l, m)) by eq_refl
 
 # The empty sequence answers `d` at every index: the one equation the built-in's guarded `nth` cannot
 # state, and the reason a total reader carries the default.
 lemma Nth_nil(k : Int, d):
-  prove: Nth(Sequence_nil, k, d) = d
+  prove: Nth(Seq_nil, k, d) = d
   proof:
-    1. Nth(Sequence_nil, k, d) = d by eq_refl
+    1. Nth(Seq_nil, k, d) = d by eq_refl
 
 # The zero law needs no range: the condition is the literal the arm tests, and `cond_pos` reads the
 # head out of it.
 lemma Nth_zero(x, xs, d):
-  prove: Nth(Sequence_cons(x, xs), 0, d) = x
+  prove: Nth(Seq_cons(x, xs), 0, d) = x
   proof:
     1. 0 = 0 by eq_refl
-    2. Nth(Sequence_cons(x, xs), 0, d) = x by cond_pos(1)
+    2. Nth(Seq_cons(x, xs), 0, d) = x by cond_pos(1)
 
 # The successor law at the index the arm tests, `k - 1`: the condition has to fail, and `!(0 = k)` is
 # the whole of that. The built-in states it at `k + 1` under a range guard; `Nth_cons_succ` is this
 # law moved there, under `0 < k` alone.
 lemma Nth_succ(x, xs, k : Int, d):
   given 1: !(0 = k)
-  prove: Nth(Sequence_cons(x, xs), k, d) = Nth(xs, k - 1, d)
+  prove: Nth(Seq_cons(x, xs), k, d) = Nth(xs, k - 1, d)
   proof:
-    2. Nth(Sequence_cons(x, xs), k, d) = Nth(xs, k - 1, d) by cond_neg(1)
+    2. Nth(Seq_cons(x, xs), k, d) = Nth(xs, k - 1, d) by cond_neg(1)
 
 lemma Nth_cons_succ(x, xs, k : Int, d):
   given 1: 0 < k
-  prove: Nth(Sequence_cons(x, xs), k + 1, d) = Nth(xs, k, d)
+  prove: Nth(Seq_cons(x, xs), k + 1, d) = Nth(xs, k, d)
   proof:
     2. !(0 = k + 1) by not_intro
       3. 0 = k + 1 by suppose
@@ -208,8 +205,8 @@ lemma Nth_cons_succ(x, xs, k : Int, d):
       end
     5. (k + 1) - 1 = k by ring
     6. Nth(xs, (k + 1) - 1, d) = Nth(xs, k, d) by Nth_cong(xs = xs, a = (k + 1) - 1, b = k, d = d, 5)
-    7. Nth(Sequence_cons(x, xs), k + 1, d) = Nth(xs, (k + 1) - 1, d) by Nth_succ(x = x, xs = xs, k = k + 1, d = d, 2)
-    8. Nth(Sequence_cons(x, xs), k + 1, d) = Nth(xs, k, d) by eq_subst(6, 7)
+    7. Nth(Seq_cons(x, xs), k + 1, d) = Nth(xs, (k + 1) - 1, d) by Nth_succ(x = x, xs = xs, k = k + 1, d = d, 2)
+    8. Nth(Seq_cons(x, xs), k + 1, d) = Nth(xs, k, d) by eq_subst(6, 7)
 
 # `ring` and `arith` refuse a formula that carries a term of a declared sort, so a regrouping the
 # proofs below need is a lemma over `Int` names and the proof instantiates it. One authority per
@@ -286,19 +283,19 @@ lemma Not_one_lt(k : Int):
 # A sequence's count at the empty clause is zero, and `arith` cannot read the equation itself: it
 # carries a term of the declared sort. This is the one place the library needs the reduction.
 lemma Nil_lt_zero(k : Int):
-  given 1: k < Length(Sequence_nil)
+  given 1: k < Length(Seq_nil)
   prove: k < 0
   proof:
     2. k < 0 by hypothesis(1)
 
 # No index of the empty sequence: the range of its count is empty.
 lemma Nil_index(k : Int):
-  given 1: k in Range(Length(Sequence_nil))
+  given 1: k in Range(Length(Seq_nil))
   prove: false
   proof:
-    2. k in Z && ((0 < k || 0 = k) && k < Length(Sequence_nil)) by comprehend_out(1)
-    3. (0 < k || 0 = k) && k < Length(Sequence_nil) by and_elim_r(2)
-    4. k < Length(Sequence_nil) by and_elim_r(3)
+    2. k in Z && ((0 < k || 0 = k) && k < Length(Seq_nil)) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < Length(Seq_nil) by and_elim_r(2)
+    4. k < Length(Seq_nil) by and_elim_r(3)
     5. 0 < k || 0 = k by and_elim_l(3)
     6. k < 0 by Nil_lt_zero(4)
     7. false by arith(6, 5)
@@ -316,31 +313,31 @@ lemma Nth_cong(xs, a : Int, b : Int, d):
 lemma Length_append(l, m):
   prove: Length(Append(l, m)) = Length(l) + Length(m)
   proof:
-    1. all n in Sequence(A): Length(Append(Sequence_nil, n)) = Length(Sequence_nil) + Length(n) by all_intro
-      2. n in Sequence(A) by intro
+    1. all n in data::seq::Seq(A): Length(Append(Seq_nil, n)) = Length(Seq_nil) + Length(n) by all_intro
+      2. n in data::seq::Seq(A) by intro
       3. 0 + Length(n) = Length(n) by Zero_add(a = Length(n))
       4. Length(n) = Length(n) by eq_refl
-      5. Length(Append(Sequence_nil, n)) = Length(Sequence_nil) + Length(n) by eq_subst(3, 4)
+      5. Length(Append(Seq_nil, n)) = Length(Seq_nil) + Length(n) by eq_subst(3, 4)
       end
-    6. all f0 in A: all f1 in Sequence(A): (all n in Sequence(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in Sequence(A): Length(Append(Sequence_cons(f0, f1), n)) = Length(Sequence_cons(f0, f1)) + Length(n)) by all_intro
+    6. all f0 in A: all f1 in data::seq::Seq(A): (all n in data::seq::Seq(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in data::seq::Seq(A): Length(Append(Seq_cons(f0, f1), n)) = Length(Seq_cons(f0, f1)) + Length(n)) by all_intro
       7. f0 in A by intro
-      8. all f1 in Sequence(A): (all n in Sequence(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in Sequence(A): Length(Append(Sequence_cons(f0, f1), n)) = Length(Sequence_cons(f0, f1)) + Length(n)) by all_intro
-        9. f1 in Sequence(A) by intro
-        10. (all n in Sequence(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in Sequence(A): Length(Append(Sequence_cons(f0, f1), n)) = Length(Sequence_cons(f0, f1)) + Length(n)) by imply_intro
-          11. all n in Sequence(A): Length(Append(f1, n)) = Length(f1) + Length(n) by suppose
-          12. all n in Sequence(A): Length(Append(Sequence_cons(f0, f1), n)) = Length(Sequence_cons(f0, f1)) + Length(n) by all_intro
-            13. n in Sequence(A) by intro
+      8. all f1 in data::seq::Seq(A): (all n in data::seq::Seq(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in data::seq::Seq(A): Length(Append(Seq_cons(f0, f1), n)) = Length(Seq_cons(f0, f1)) + Length(n)) by all_intro
+        9. f1 in data::seq::Seq(A) by intro
+        10. (all n in data::seq::Seq(A): Length(Append(f1, n)) = Length(f1) + Length(n)) => (all n in data::seq::Seq(A): Length(Append(Seq_cons(f0, f1), n)) = Length(Seq_cons(f0, f1)) + Length(n)) by imply_intro
+          11. all n in data::seq::Seq(A): Length(Append(f1, n)) = Length(f1) + Length(n) by suppose
+          12. all n in data::seq::Seq(A): Length(Append(Seq_cons(f0, f1), n)) = Length(Seq_cons(f0, f1)) + Length(n) by all_intro
+            13. n in data::seq::Seq(A) by intro
             14. Length(Append(f1, n)) = Length(f1) + Length(n) by all_elim(11, 13) [n]
             15. 1 + (Length(f1) + Length(n)) = 1 + Length(f1) + Length(n) by Add_regroup(a = 1, b = Length(f1), c = Length(n))
-            16. Length(Append(Sequence_cons(f0, f1), n)) = Length(Sequence_cons(f0, f1)) + Length(n) by eq_subst(14, 15)
+            16. Length(Append(Seq_cons(f0, f1), n)) = Length(Seq_cons(f0, f1)) + Length(n) by eq_subst(14, 15)
             end
           end
         end
       end
-    17. all z in Sequence(A): all n in Sequence(A): Length(Append(z, n)) = Length(z) + Length(n) by data_induction(1, 6, P = all n in Sequence(A): Length(Append(z, n)) = Length(z) + Length(n))
-    18. l in Sequence(A) by z_in
-    19. all n in Sequence(A): Length(Append(l, n)) = Length(l) + Length(n) by all_elim(17, 18) [l]
-    20. m in Sequence(A) by z_in
+    17. all z in data::seq::Seq(A): all n in data::seq::Seq(A): Length(Append(z, n)) = Length(z) + Length(n) by data_induction(1, 6, P = all n in data::seq::Seq(A): Length(Append(z, n)) = Length(z) + Length(n))
+    18. l in data::seq::Seq(A) by z_in
+    19. all n in data::seq::Seq(A): Length(Append(l, n)) = Length(l) + Length(n) by all_elim(17, 18) [l]
+    20. m in data::seq::Seq(A) by z_in
     21. Length(Append(l, m)) = Length(l) + Length(m) by all_elim(19, 20) [m]
 
 # The law `seq_induction` states at `Seq (Set Int)` in `std/seq`, here from the declaration's own
@@ -350,39 +347,39 @@ lemma Length_nonneg(l):
   proof:
     1. 0 = 0 by eq_refl
     2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < Length(Sequence_nil) || 0 = Length(Sequence_nil) by hypothesis(2)
-    4. all a in A: all xs in Sequence(A): (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Sequence_cons(a, xs)) || 0 = Length(Sequence_cons(a, xs))) by all_intro
+    3. 0 < Length(Seq_nil) || 0 = Length(Seq_nil) by hypothesis(2)
+    4. all a in A: all xs in data::seq::Seq(A): (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Seq_cons(a, xs)) || 0 = Length(Seq_cons(a, xs))) by all_intro
       5. a in A by intro
-      6. all xs in Sequence(A): (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Sequence_cons(a, xs)) || 0 = Length(Sequence_cons(a, xs))) by all_intro
-        7. xs in Sequence(A) by intro
-        8. (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Sequence_cons(a, xs)) || 0 = Length(Sequence_cons(a, xs))) by imply_intro
+      6. all xs in data::seq::Seq(A): (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Seq_cons(a, xs)) || 0 = Length(Seq_cons(a, xs))) by all_intro
+        7. xs in data::seq::Seq(A) by intro
+        8. (0 < Length(xs) || 0 = Length(xs)) => (0 < Length(Seq_cons(a, xs)) || 0 = Length(Seq_cons(a, xs))) by imply_intro
           9. 0 < Length(xs) || 0 = Length(xs) by suppose
           10. 0 < 1 + Length(xs) || 0 = 1 + Length(xs) by Pos_succ(a = Length(xs), 9)
-          11. 0 < Length(Sequence_cons(a, xs)) || 0 = Length(Sequence_cons(a, xs)) by hypothesis(10)
+          11. 0 < Length(Seq_cons(a, xs)) || 0 = Length(Seq_cons(a, xs)) by hypothesis(10)
           end
         end
       end
-    12. all z in Sequence(A): 0 < Length(z) || 0 = Length(z) by data_induction(3, 4, P = 0 < Length(z) || 0 = Length(z))
-    13. l in Sequence(A) by z_in
+    12. all z in data::seq::Seq(A): 0 < Length(z) || 0 = Length(z) by data_induction(3, 4, P = 0 < Length(z) || 0 = Length(z))
+    13. l in data::seq::Seq(A) by z_in
     14. 0 < Length(l) || 0 = Length(l) by all_elim(12, 13) [l]
 
 # The empty sequence has no repeat below its count, so the distinctness statement holds of it
 # vacuously: the nil arm of the definition and the empty range.
 lemma Distinct_nil(d):
-  prove: Distinct(Sequence_nil, d)
+  prove: Distinct(Seq_nil, d)
   proof:
-    1. all k in Range(Length(Sequence_nil)): all j in Range(Length(Sequence_nil)): Nth(Sequence_nil, k, d) = Nth(Sequence_nil, j, d) => k = j by all_intro
-      2. k in Range(Length(Sequence_nil)) by intro
-      3. all j in Range(Length(Sequence_nil)): Nth(Sequence_nil, k, d) = Nth(Sequence_nil, j, d) => k = j by all_intro
-        4. j in Range(Length(Sequence_nil)) by intro
-        5. Nth(Sequence_nil, k, d) = Nth(Sequence_nil, j, d) => k = j by imply_intro
-          6. Nth(Sequence_nil, k, d) = Nth(Sequence_nil, j, d) by suppose
+    1. all k in Range(Length(Seq_nil)): all j in Range(Length(Seq_nil)): Nth(Seq_nil, k, d) = Nth(Seq_nil, j, d) => k = j by all_intro
+      2. k in Range(Length(Seq_nil)) by intro
+      3. all j in Range(Length(Seq_nil)): Nth(Seq_nil, k, d) = Nth(Seq_nil, j, d) => k = j by all_intro
+        4. j in Range(Length(Seq_nil)) by intro
+        5. Nth(Seq_nil, k, d) = Nth(Seq_nil, j, d) => k = j by imply_intro
+          6. Nth(Seq_nil, k, d) = Nth(Seq_nil, j, d) by suppose
           7. false by Nil_index(2)
           8. k = j by ex_falso(7)
           end
         end
       end
-    9. Distinct(Sequence_nil, d) by hypothesis(1)
+    9. Distinct(Seq_nil, d) by hypothesis(1)
 
 # `nth_append_left`: the step is the cons arm at both sides, the hypothesis at the tail, and the
 # index of the tail is the one `Range_split` takes off the front. The second sequence and the index
@@ -391,35 +388,35 @@ lemma Nth_append_left(xs, ys, k : Int, d):
   given 1: k in Range(Length(xs))
   prove: Nth(Append(xs, ys), k, d) = Nth(xs, k, d)
   proof:
-    2. all n in Sequence(A): all m in Z: m in Range(Length(Sequence_nil)) => Nth(Append(Sequence_nil, n), m, d) = Nth(Sequence_nil, m, d) by all_intro
-      3. n in Sequence(A) by intro
-      4. all m in Z: m in Range(Length(Sequence_nil)) => Nth(Append(Sequence_nil, n), m, d) = Nth(Sequence_nil, m, d) by all_intro
+    2. all n in data::seq::Seq(A): all m in Z: m in Range(Length(Seq_nil)) => Nth(Append(Seq_nil, n), m, d) = Nth(Seq_nil, m, d) by all_intro
+      3. n in data::seq::Seq(A) by intro
+      4. all m in Z: m in Range(Length(Seq_nil)) => Nth(Append(Seq_nil, n), m, d) = Nth(Seq_nil, m, d) by all_intro
         5. m in Z by intro
-        6. m in Range(Length(Sequence_nil)) => Nth(Append(Sequence_nil, n), m, d) = Nth(Sequence_nil, m, d) by imply_intro
-          7. m in Range(Length(Sequence_nil)) by suppose
+        6. m in Range(Length(Seq_nil)) => Nth(Append(Seq_nil, n), m, d) = Nth(Seq_nil, m, d) by imply_intro
+          7. m in Range(Length(Seq_nil)) by suppose
           8. false by Nil_index(k = m, 7)
-          9. Nth(Append(Sequence_nil, n), m, d) = Nth(Sequence_nil, m, d) by ex_falso(8)
+          9. Nth(Append(Seq_nil, n), m, d) = Nth(Seq_nil, m, d) by ex_falso(8)
           end
         end
       end
-    10. all f0 in A: all f1 in Sequence(A): (all n in Sequence(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in Sequence(A): all m in Z: m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d)) by all_intro
+    10. all f0 in A: all f1 in data::seq::Seq(A): (all n in data::seq::Seq(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in data::seq::Seq(A): all m in Z: m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d)) by all_intro
       11. f0 in A by intro
-      12. all f1 in Sequence(A): (all n in Sequence(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in Sequence(A): all m in Z: m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d)) by all_intro
-        13. f1 in Sequence(A) by intro
-        14. (all n in Sequence(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in Sequence(A): all m in Z: m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d)) by imply_intro
-          15. all n in Sequence(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d) by suppose
-          16. all n in Sequence(A): all m in Z: m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by all_intro
-            17. n in Sequence(A) by intro
-            18. all m in Z: m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by all_intro
+      12. all f1 in data::seq::Seq(A): (all n in data::seq::Seq(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in data::seq::Seq(A): all m in Z: m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d)) by all_intro
+        13. f1 in data::seq::Seq(A) by intro
+        14. (all n in data::seq::Seq(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d)) => (all n in data::seq::Seq(A): all m in Z: m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d)) by imply_intro
+          15. all n in data::seq::Seq(A): all m in Z: m in Range(Length(f1)) => Nth(Append(f1, n), m, d) = Nth(f1, m, d) by suppose
+          16. all n in data::seq::Seq(A): all m in Z: m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by all_intro
+            17. n in data::seq::Seq(A) by intro
+            18. all m in Z: m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by all_intro
               19. m in Z by intro
-              20. m in Range(Length(Sequence_cons(f0, f1))) => Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by imply_intro
-                21. m in Range(Length(Sequence_cons(f0, f1))) by suppose
+              20. m in Range(Length(Seq_cons(f0, f1))) => Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by imply_intro
+                21. m in Range(Length(Seq_cons(f0, f1))) by suppose
                 22. m in Range(1 + Length(f1)) by hypothesis(21)
                 23. m in Z && ((0 < m || 0 = m) && m < 1 + Length(f1)) by comprehend_out(22)
                 24. (0 < m || 0 = m) && m < 1 + Length(f1) by and_elim_r(23)
                 25. 0 < m || 0 = m by and_elim_l(24)
                 26. m < 1 + Length(f1) by and_elim_r(24)
-                27. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by or_elim(25)
+                27. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by or_elim(25)
                   28. 0 < m by suppose(25)
                   29. !(0 = m) by Not_zero(k = m, 28)
                   30. !(m < 1) by Not_one_lt(k = m, 28)
@@ -428,27 +425,27 @@ lemma Nth_append_left(xs, ys, k : Int, d):
                   33. all m0 in Z: m0 in Range(Length(f1)) => Nth(Append(f1, n), m0, d) = Nth(f1, m0, d) by all_elim(15, 17) [n]
                   34. m - 1 in Range(Length(f1)) => Nth(Append(f1, n), m - 1, d) = Nth(f1, m - 1, d) by all_elim(33, 32) [m - 1]
                   35. Nth(Append(f1, n), m - 1, d) = Nth(f1, m - 1, d) by modus_ponens(31, 34)
-                  36. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Append(f1, n), m - 1, d) by Nth_succ(x = f0, xs = Append(f1, n), k = m, d = d, 29)
-                  37. Nth(Sequence_cons(f0, f1), m, d) = Nth(f1, m - 1, d) by Nth_succ(x = f0, xs = f1, k = m, d = d, 29)
-                  38. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(f1, m - 1, d) by eq_subst(36, 35)
-                  39. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by eq_subst(37, 38)
+                  36. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Append(f1, n), m - 1, d) by Nth_succ(x = f0, xs = Append(f1, n), k = m, d = d, 29)
+                  37. Nth(Seq_cons(f0, f1), m, d) = Nth(f1, m - 1, d) by Nth_succ(x = f0, xs = f1, k = m, d = d, 29)
+                  38. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(f1, m - 1, d) by eq_subst(36, 35)
+                  39. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. Nth(Sequence_cons(f0, f1), m, d) = f0 by cond_pos(40)
-                  42. Nth(Append(Sequence_cons(f0, f1), n), m, d) = f0 by cond_pos(40)
-                  43. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by eq_subst(41, 42)
+                  41. Nth(Seq_cons(f0, f1), m, d) = f0 by cond_pos(40)
+                  42. Nth(Append(Seq_cons(f0, f1), n), m, d) = f0 by cond_pos(40)
+                  43. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by eq_subst(41, 42)
                   end
-                44. Nth(Append(Sequence_cons(f0, f1), n), m, d) = Nth(Sequence_cons(f0, f1), m, d) by hypothesis(27)
+                44. Nth(Append(Seq_cons(f0, f1), n), m, d) = Nth(Seq_cons(f0, f1), m, d) by hypothesis(27)
                 end
               end
             end
           end
         end
       end
-    45. all z in Sequence(A): all n in Sequence(A): all m in Z: m in Range(Length(z)) => Nth(Append(z, n), m, d) = Nth(z, m, d) by data_induction(2, 10, P = all n in Sequence(A): all m in Z: m in Range(Length(z)) => Nth(Append(z, n), m, d) = Nth(z, m, d))
-    46. xs in Sequence(A) by z_in
-    47. all n in Sequence(A): all m in Z: m in Range(Length(xs)) => Nth(Append(xs, n), m, d) = Nth(xs, m, d) by all_elim(45, 46) [xs]
-    48. ys in Sequence(A) by z_in
+    45. all z in data::seq::Seq(A): all n in data::seq::Seq(A): all m in Z: m in Range(Length(z)) => Nth(Append(z, n), m, d) = Nth(z, m, d) by data_induction(2, 10, P = all n in data::seq::Seq(A): all m in Z: m in Range(Length(z)) => Nth(Append(z, n), m, d) = Nth(z, m, d))
+    46. xs in data::seq::Seq(A) by z_in
+    47. all n in data::seq::Seq(A): all m in Z: m in Range(Length(xs)) => Nth(Append(xs, n), m, d) = Nth(xs, m, d) by all_elim(45, 46) [xs]
+    48. ys in data::seq::Seq(A) by z_in
     49. all m in Z: m in Range(Length(xs)) => Nth(Append(xs, ys), m, d) = Nth(xs, m, d) by all_elim(47, 48) [ys]
     50. k in Z by z_in
     51. k in Range(Length(xs)) => Nth(Append(xs, ys), k, d) = Nth(xs, k, d) by all_elim(49, 50) [k]
@@ -457,13 +454,13 @@ lemma Nth_append_left(xs, ys, k : Int, d):
 # The base of the law below: the empty sequence's count is zero, so the index `Length(nil) + j` is
 # `0 + j`, and `Zero_add` is what `Nth_cong` moves inside the reader.
 lemma Nth_nil_offset(m, j : Int, d):
-  prove: Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d)
+  prove: Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d)
   proof:
-    1. Length(Sequence_nil) + j = 0 + j by eq_refl
+    1. Length(Seq_nil) + j = 0 + j by eq_refl
     2. 0 + j = j by Zero_add(a = j)
     3. Nth(m, 0 + j, d) = Nth(m, j, d) by Nth_cong(xs = m, a = 0 + j, b = j, d = d, 2)
-    4. Nth(m, Length(Sequence_nil) + j, d) = Nth(m, j, d) by eq_subst(1, 3)
-    5. Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d) by hypothesis(4)
+    4. Nth(m, Length(Seq_nil) + j, d) = Nth(m, j, d) by eq_subst(1, 3)
+    5. Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d) by hypothesis(4)
 
 # `nth_append_right`: the index of the second sequence is the first count plus an index of the
 # second, so the induction on the left sequence needs only that its count is non-negative. The step
@@ -472,27 +469,27 @@ lemma Nth_append_right(xs, ys, k : Int, d):
   given 1: k in Range(Length(ys))
   prove: Nth(Append(xs, ys), Length(xs) + k, d) = Nth(ys, k, d)
   proof:
-    2. all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d) by all_intro
-      3. m in Sequence(A) by intro
-      4. all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d) by all_intro
+    2. all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d) by all_intro
+      3. m in data::seq::Seq(A) by intro
+      4. all j in Z: j in Range(Length(m)) => Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d) by all_intro
         5. j in Z by intro
-        6. j in Range(Length(m)) => Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d) by imply_intro
+        6. j in Range(Length(m)) => Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d) by imply_intro
           7. j in Range(Length(m)) by suppose
-          8. Nth(Append(Sequence_nil, m), Length(Sequence_nil) + j, d) = Nth(m, j, d) by Nth_nil_offset(m = m, j = j, d = d)
+          8. Nth(Append(Seq_nil, m), Length(Seq_nil) + j, d) = Nth(m, j, d) by Nth_nil_offset(m = m, j = j, d = d)
           end
         end
       end
-    9. all f0 in A: all f1 in Sequence(A): (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d)) by all_intro
+    9. all f0 in A: all f1 in data::seq::Seq(A): (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d)) by all_intro
       10. f0 in A by intro
-      11. all f1 in Sequence(A): (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d)) by all_intro
-        12. f1 in Sequence(A) by intro
-        13. (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d)) by imply_intro
-          14. all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d) by suppose
-          15. all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d) by all_intro
-            16. m in Sequence(A) by intro
-            17. all j in Z: j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d) by all_intro
+      11. all f1 in data::seq::Seq(A): (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d)) by all_intro
+        12. f1 in data::seq::Seq(A) by intro
+        13. (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d)) => (all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d)) by imply_intro
+          14. all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d) by suppose
+          15. all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d) by all_intro
+            16. m in data::seq::Seq(A) by intro
+            17. all j in Z: j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d) by all_intro
               18. j in Z by intro
-              19. j in Range(Length(m)) => Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d) by imply_intro
+              19. j in Range(Length(m)) => Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d) by imply_intro
                 20. j in Range(Length(m)) by suppose
                 21. j in Z && ((0 < j || 0 = j) && j < Length(m)) by comprehend_out(20)
                 22. (0 < j || 0 = j) && j < Length(m) by and_elim_r(21)
@@ -503,25 +500,25 @@ lemma Nth_append_right(xs, ys, k : Int, d):
                 27. !(0 = 1 + (Length(f1) + j)) by Not_zero(k = 1 + (Length(f1) + j), 26)
                 28. 1 + (Length(f1) + j) = 1 + Length(f1) + j by Add_regroup(a = 1, b = Length(f1), c = j)
                 29. !(0 = 1 + Length(f1) + j) by eq_subst(28, 27)
-                30. Nth(Sequence_cons(f0, Append(f1, m)), 1 + Length(f1) + j, d) = Nth(Append(f1, m), (1 + Length(f1) + j) - 1, d) by Nth_succ(x = f0, xs = Append(f1, m), k = 1 + Length(f1) + j, d = d, 29)
+                30. Nth(Seq_cons(f0, Append(f1, m)), 1 + Length(f1) + j, d) = Nth(Append(f1, m), (1 + Length(f1) + j) - 1, d) by Nth_succ(x = f0, xs = Append(f1, m), k = 1 + Length(f1) + j, d = d, 29)
                 31. (1 + Length(f1) + j) - 1 = Length(f1) + j by Sub_succ(a = Length(f1), b = j)
                 32. Nth(Append(f1, m), (1 + Length(f1) + j) - 1, d) = Nth(Append(f1, m), Length(f1) + j, d) by Nth_cong(xs = Append(f1, m), a = (1 + Length(f1) + j) - 1, b = Length(f1) + j, d = d, 31)
-                33. Nth(Append(Sequence_cons(f0, f1), m), 1 + Length(f1) + j, d) = Nth(Append(f1, m), Length(f1) + j, d) by eq_subst(32, 30)
+                33. Nth(Append(Seq_cons(f0, f1), m), 1 + Length(f1) + j, d) = Nth(Append(f1, m), Length(f1) + j, d) by eq_subst(32, 30)
                 34. all j0 in Z: j0 in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j0, d) = Nth(m, j0, d) by all_elim(14, 16) [m]
                 35. j in Range(Length(m)) => Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d) by all_elim(34, 18) [j]
                 36. Nth(Append(f1, m), Length(f1) + j, d) = Nth(m, j, d) by modus_ponens(20, 35)
-                37. Nth(Append(Sequence_cons(f0, f1), m), 1 + Length(f1) + j, d) = Nth(m, j, d) by eq_subst(36, 33)
-                38. Nth(Append(Sequence_cons(f0, f1), m), Length(Sequence_cons(f0, f1)) + j, d) = Nth(m, j, d) by hypothesis(37)
+                37. Nth(Append(Seq_cons(f0, f1), m), 1 + Length(f1) + j, d) = Nth(m, j, d) by eq_subst(36, 33)
+                38. Nth(Append(Seq_cons(f0, f1), m), Length(Seq_cons(f0, f1)) + j, d) = Nth(m, j, d) by hypothesis(37)
                 end
               end
             end
           end
         end
       end
-    39. all z in Sequence(A): all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(z, m), Length(z) + j, d) = Nth(m, j, d) by data_induction(2, 9, P = all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(z, m), Length(z) + j, d) = Nth(m, j, d))
-    40. xs in Sequence(A) by z_in
-    41. all m in Sequence(A): all j in Z: j in Range(Length(m)) => Nth(Append(xs, m), Length(xs) + j, d) = Nth(m, j, d) by all_elim(39, 40) [xs]
-    42. ys in Sequence(A) by z_in
+    39. all z in data::seq::Seq(A): all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(z, m), Length(z) + j, d) = Nth(m, j, d) by data_induction(2, 9, P = all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(z, m), Length(z) + j, d) = Nth(m, j, d))
+    40. xs in data::seq::Seq(A) by z_in
+    41. all m in data::seq::Seq(A): all j in Z: j in Range(Length(m)) => Nth(Append(xs, m), Length(xs) + j, d) = Nth(m, j, d) by all_elim(39, 40) [xs]
+    42. ys in data::seq::Seq(A) by z_in
     43. all j in Z: j in Range(Length(ys)) => Nth(Append(xs, ys), Length(xs) + j, d) = Nth(ys, j, d) by all_elim(41, 42) [ys]
     44. k in Z by z_in
     45. k in Range(Length(ys)) => Nth(Append(xs, ys), Length(xs) + k, d) = Nth(ys, k, d) by all_elim(43, 44) [k]

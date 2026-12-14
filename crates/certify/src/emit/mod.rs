@@ -357,6 +357,24 @@ struct Used<'a> {
 }
 
 impl Rooted {
+    /// Resolve every qualified sort name the tree writes, each file against the modules this tree lays
+    /// out: a sort whose name is also a keyword (`Seq`) is written `data::seq::Seq` where it is used,
+    /// and the kernel and the emission both read the name the declaration took.
+    fn qualify(&mut self) -> Result<(), Failure> {
+        let mut by_file: BTreeMap<String, modules::Module> = BTreeMap::new();
+        for (module, path) in self.layout.modules() {
+            by_file.insert(path.to_owned(), module.clone());
+        }
+        let mut files = Vec::new();
+        for (path, read) in self.files.iter_mut() {
+            if let Some(module) = by_file.get(path) {
+                files.push((module.clone(), &mut read.declarations));
+            }
+        }
+        parse::qualify::resolve(&mut files, &self.layout)
+            .map_err(|reason| Failure::Refused(vec![refusal(&self.root, &reason)]))
+    }
+
     /// The Lean module a module is named by.
     fn lean(&self, module: &modules::Module) -> String {
         let path = self
@@ -498,6 +516,27 @@ impl SourceLines {
             .and_then(|steps| steps.get(&number))
             .copied()
     }
+}
+
+/// Every declaration the tree at `root` reaches, with the Lean module each is emitted in: the walk
+/// `tree` writes from, so a test that reads the declarations reads the files the emission reads, in
+/// the order the emission writes them.
+pub fn declared(root: &Path) -> Result<Vec<(String, Decl)>, Failure> {
+    let rooted = read_tree(root)?;
+    let mut all = Vec::new();
+    for module in rooted.order()? {
+        let lean = rooted.lean(&module);
+        let Some(path) = rooted.layout.file_of(&module) else {
+            continue;
+        };
+        let Some(read) = rooted.files.get(path) else {
+            continue;
+        };
+        for declaration in &read.declarations {
+            all.push((lean.clone(), declaration.clone()));
+        }
+    }
+    Ok(all)
 }
 
 /// Write the Lean tree a certify request names.
@@ -690,11 +729,13 @@ fn read_tree(root: &Path) -> Result<Rooted, Failure> {
                 .join("\n"),
         )
     })?;
-    Ok(Rooted {
+    let mut rooted = Rooted {
         layout,
         root: root_key,
         files,
-    })
+    };
+    rooted.qualify()?;
+    Ok(rooted)
 }
 
 fn key(path: &Path, directory: &Path) -> String {
