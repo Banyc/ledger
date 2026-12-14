@@ -7,3 +7,4 @@ crates/certify/lean/.lake/
 _baseline/
 _reports/
 _scratch/
+/.target-gate/
