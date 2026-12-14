@@ -558,7 +558,7 @@ lemma Append_in(D, C, xs, ys, m : Int, n : Int, s : Int):
 # A member of the union is read at the index its own enumeration gives it, and that index is one of
 # the concatenation's: the left part's index below `m`, the right part's at `length(xs)` plus one.
 # Neither index stays below the sum without the other part's count being non-negative, and a length is
-# non-negative only at a sort a formula names: `seq_induction` concludes `all xs in Seq T` over the
+# non-negative only at a sort a formula names: `data_induction` concludes `all xs in Seq T` over the
 # sort's own constant, so `T` is written, never an unresolved parameter's. The two counts carry that
 # premise here, which is what leaves `D` and `C` unpinned; `Append_covers` reads the law where
 # `Length_nonneg_set` supplies it.
@@ -868,7 +868,7 @@ def Blocks_cover(z : Seq (Set (Set Int)), Q : Set (Set Int), m : Int) =
 def Tail_union(ws : Seq (Set (Set Int)), Q : Set (Set Int)) =
   {x in Q: some j in Range(length(ws)): x in nth(ws, j)}
 
-# The range's two cons laws are written in `std/seq` at the `Set Int` element sort, and `seq_induction`
+# The range's two cons laws are written in `std/seq` at the `Set Int` element sort, and `data_induction`
 # concludes over the sort's own constant, so a block sequence's index `0` and index `k + 1` are this
 # sort's own reading: `Length_cons` gives the length, `Range_add_right` the successor, and index `0`
 # reads the tail's length non-negative, which is the one premise it takes.
@@ -986,7 +986,7 @@ lemma Card_nil(Q : Set (Set Int), m : Int):
 # the head's own count, and the tail's is the hypothesis at the tail's union.
 #
 # The step reads index `0` of a `cons`, which is in the range only where the tail's length is not
-# negative, so the conclusion carries that non-negativity as well: `seq_induction` fixes the element
+# negative, so the conclusion carries that non-negativity as well: `data_induction` fixes the element
 # sort and no law in `std/seq` states a length non-negative at this one.
 lemma Blocks_count(m : Int):
   prove: all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)):
@@ -1222,7 +1222,7 @@ lemma Blocks_count(m : Int):
           end
         end
       end
-    190. all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))) by seq_induction(1, 20, P = all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))))
+    190. all z in Seq (Set (Set Int)): all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))) by data_induction(1, 20, P = all Q in power_set(power_set(Z)): Blocks_cover(z, Q, m) => ((0 < length(z) || 0 = length(z)) && Card(Seq (Set Int), Q, m * length(z))))
 
 # disjoint and cover `P`; the conclusion is `P`'s own count, `Card` reading the enumeration `Card_of`
 # presents. The carrier is named `P` and not `A` so that a citation may substitute
@@ -1999,7 +1999,7 @@ lemma Distinct_bound(D : Set Set Int, ws : Seq (Set Int), ys : Seq (Set Int), n 
           end
         end
       end
-    90. all xq in Seq (Set Int): all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by seq_induction(4, 23, P = all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1))
+    90. all xq in Seq (Set Int): all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by data_induction(4, 23, P = all u in Z: u = length(xq) => Distinct(xq) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(xq, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1))
     91. ws in Seq (Set Int) by z_in
     92. all u in Z: u = length(ws) => Distinct(ws) => (all E in power_set(power_set(Z)): (all k in Range(u): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => u < m + 1) by all_elim(90, 91) [ws]
     93. length(ws) in Z by z_in

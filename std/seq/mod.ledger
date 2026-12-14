@@ -2,8 +2,9 @@
 # identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
 # the successor law holds only inside the range and the zero law only at an index the guard fixes at
 # zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards. The count of a
-# concatenation is the rule `append_length` rather than a lemma: `seq_induction` induces at the one sort
-# its conclusion names, so a per-sort lemma would be a second authority for one law.
+# concatenation is the rule `append_length` rather than a lemma: `data_induction` states the sequence's
+# principle once at the element sort its conclusion names, so a per-sort lemma would be a second
+# authority for one law.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_add_right;
@@ -161,7 +162,7 @@ lemma Filter_distinct(s : Set (Set Int), xs : Seq (Set Int)):
 # The laws a count reads of a `cons` and of `Distinct`: a sequence of sets has a non-negative length, an
 # index of the tail is an index of the sequence one entry on, and a repeat is neither at the head nor
 # in the tail. Each is at the sets-and-sequences sort, because `nth` is the only term a repeat is
-# written with there: `Length_nonneg_set` is `seq_induction`'s proof at that sort, and the three below
+# written with there: `Length_nonneg_set` is `data_induction`'s proof at that sort, and the three below
 # it read `Range`'s two cons laws.
 lemma Length_nonneg_set:
   prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
@@ -197,7 +198,7 @@ lemma Length_nonneg_set:
         end
       end
     26. (0 < length(nil) || 0 = length(nil)) && (all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
+    27. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by data_induction(3, 8, P = 0 < length(z) || 0 = length(z))
 
 lemma Length_in_Nonneg(ws : Seq (Set Int)):
   prove: length(ws) in Nonneg
@@ -209,7 +210,7 @@ lemma Length_in_Nonneg(ws : Seq (Set Int)):
     5. length(ws) in Nonneg by comprehend_in(4, 3)
 
 
-# The same law at the `Int` element sort: `seq_induction` concludes over the sort's own constant, so
+# The same law at the `Int` element sort: `data_induction` concludes over the sort's own constant, so
 # `Length_nonneg_set` is `Seq (Set Int)`'s reading of the law and this is `Seq Int`'s. An address
 # block's count reads it, so the two readings are one law and not two: the parameterized form is the
 # one a caller instantiates, and the induction is written once here.
@@ -247,7 +248,7 @@ lemma Length_nonneg_int(ws : Seq Int):
         end
       end
     26. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by seq_induction(3, 8, P = 0 < length(z) || 0 = length(z))
+    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by data_induction(3, 8, P = 0 < length(z) || 0 = length(z))
     28. ws in Seq Int by z_in
     29. 0 < length(ws) || 0 = length(ws) by all_elim(27, 28) [ws]
 lemma Range_cons_zero(xx : Set Int, ws : Seq (Set Int)):

@@ -65,7 +65,7 @@ use crate::algebra::ring_basic::Eq_trans;
 #
 # The trusted addition is `Nth_succ` and `Nth_zero_guarded` from `crate::seq`, the two guarded halves
 # of the `cons` read; every sequence law this file states is a lemma proved here, and the structural
-# principle `seq_induction` is a rule of the kernel.
+# principle is `data_induction`, one rule for every declared sort.
 def All_positive(xs : Seq Int) = all j in Range(length(xs)): 0 < nth(xs, j)
 
 def All_irreducible(xs : Seq Int) = all j in Range(length(xs)): Irreducible(nth(xs, j))
@@ -215,7 +215,7 @@ lemma Seq_cases:
         end
       end
     13. (nil = nil || (some p in Z: some ys in Seq Int: nil = cons(p, ys))) && (all a in Z: all xs in Seq Int: (xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys))) => (cons(a, xs) = nil || (some p in Z: some ys in Seq Int: cons(a, xs) = cons(p, ys)))) by and_intro(2, 3)
-    14. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by seq_induction(2, 3, P = xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)))
+    14. all xs in Seq Int: xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)) by data_induction(2, 3, P = xs = nil || (some p in Z: some ys in Seq Int: xs = cons(p, ys)))
 
 lemma Length_nonneg(xs : Seq Int):
   prove: length(xs) in Nonneg
@@ -244,7 +244,7 @@ lemma Length_nonneg(xs : Seq Int):
         end
       end
     19. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 4)
-    20. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by seq_induction(3, 4, P = 0 < length(z) || 0 = length(z))
+    20. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by data_induction(3, 4, P = 0 < length(z) || 0 = length(z))
     21. xs in Seq Int by z_in
     22. 0 < length(xs) || 0 = length(xs) by all_elim(20, 21) [xs]
     23. length(xs) in Z by z_in
@@ -465,7 +465,7 @@ lemma Nonempty_range_of_product:
       16. all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs)))) by hypothesis(7)
       end
     17. (1 < product(nil) => 0 in Range(length(nil))) && (all a in Z: all xs in Seq Int: (1 < product(xs) => 0 in Range(length(xs))) => (1 < product(cons(a, xs)) => 0 in Range(length(cons(a, xs))))) by and_intro(1, 5)
-    18. all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs)) by seq_induction(1, 5, P = 1 < product(z) => 0 in Range(length(z)))
+    18. all xs in Seq Int: 1 < product(xs) => 0 in Range(length(xs)) by data_induction(1, 5, P = 1 < product(z) => 0 in Range(length(z)))
 
 lemma Product_append:
   prove: all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)
@@ -490,7 +490,7 @@ lemma Product_append:
         end
       end
     15. (all ys in Seq Int: product(append(nil, ys)) = product(nil) * product(ys)) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys)) => (all ys in Seq Int: product(append(cons(a, xs), ys)) = product(cons(a, xs)) * product(ys))) by and_intro(1, 4)
-    16. all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by seq_induction(1, 4, P = all ys in Seq Int: product(append(z, ys)) = product(z) * product(ys))
+    16. all xs in Seq Int: all ys in Seq Int: product(append(xs, ys)) = product(xs) * product(ys) by data_induction(1, 4, P = all ys in Seq Int: product(append(z, ys)) = product(z) * product(ys))
 
 lemma All_irreducible_append:
   prove: all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))
@@ -538,7 +538,7 @@ lemma All_irreducible_append:
       end
     35. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys))) by hypothesis(7)
     36. (all ys in Seq Int: All_irreducible(nil) && All_irreducible(ys) => All_irreducible(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys))) => (all ys in Seq Int: All_irreducible(cons(a, xs)) && All_irreducible(ys) => All_irreducible(append(cons(a, xs), ys)))) by and_intro(1, 7)
-    37. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by seq_induction(1, 7, P = all ys in Seq Int: All_irreducible(z) && All_irreducible(ys) => All_irreducible(append(z, ys)))
+    37. all xs in Seq Int: all ys in Seq Int: All_irreducible(xs) && All_irreducible(ys) => All_irreducible(append(xs, ys)) by data_induction(1, 7, P = all ys in Seq Int: All_irreducible(z) && All_irreducible(ys) => All_irreducible(append(z, ys)))
 
 lemma All_positive_cons:
   prove:
@@ -624,7 +624,7 @@ lemma All_positive_append:
       end
     35. all a in Z: all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys))) by hypothesis(7)
     36. (all ys in Seq Int: All_positive(nil) && All_positive(ys) => All_positive(append(nil, ys))) && (all a in Z: all xs in Seq Int: (all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys))) => (all ys in Seq Int: All_positive(cons(a, xs)) && All_positive(ys) => All_positive(append(cons(a, xs), ys)))) by and_intro(1, 7)
-    37. all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by seq_induction(1, 7, P = all ys in Seq Int: All_positive(z) && All_positive(ys) => All_positive(append(z, ys)))
+    37. all xs in Seq Int: all ys in Seq Int: All_positive(xs) && All_positive(ys) => All_positive(append(xs, ys)) by data_induction(1, 7, P = all ys in Seq Int: All_positive(z) && All_positive(ys) => All_positive(append(z, ys)))
 
 lemma All_positive_tail:
   prove: all a in Z: all xs in Seq Int: All_positive(cons(a, xs)) => All_positive(xs)
@@ -708,7 +708,7 @@ lemma Product_of_irreducibles:
         end
       end
     41. ((All_positive(nil) && All_irreducible(nil) => (product(nil) = 1 && nil = nil) || 1 < product(nil)) && (all a in Z: all xs in Seq Int: (All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs)) => (All_positive(cons(a, xs)) && All_irreducible(cons(a, xs)) => (product(cons(a, xs)) = 1 && cons(a, xs) = nil) || 1 < product(cons(a, xs))))) by and_intro(1, 7)
-    42. all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by seq_induction(1, 7, P = All_positive(z) && All_irreducible(z) => (product(z) = 1 && z = nil) || 1 < product(z))
+    42. all xs in Seq Int: All_positive(xs) && All_irreducible(xs) => (product(xs) = 1 && xs = nil) || 1 < product(xs) by data_induction(1, 7, P = All_positive(z) && All_irreducible(z) => (product(z) = 1 && z = nil) || 1 < product(z))
 
 lemma Irreducible_divides_product:
   prove: all xs in Seq Int: All_irreducible(xs) =>
@@ -811,7 +811,7 @@ lemma Irreducible_divides_product:
       end
     80. all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p) by hypothesis(29)
     81. ((All_irreducible(nil) => all p in Z: Irreducible(p) && Divides(p, product(nil)) => some k in Range(length(nil)): nth(nil, k) = p || nth(nil, k) = 0 - p) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p) => (All_irreducible(cons(a, xs)) => all p in Z: Irreducible(p) && Divides(p, product(cons(a, xs))) => some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = p || nth(cons(a, xs), k) = 0 - p))) by and_intro(1, 29)
-    82. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by seq_induction(1, 29, P = All_irreducible(z) => all p in Z: Irreducible(p) && Divides(p, product(z)) => some k in Range(length(z)): nth(z, k) = p || nth(z, k) = 0 - p)
+    82. all xs in Seq Int: All_irreducible(xs) => all p in Z: Irreducible(p) && Divides(p, product(xs)) => some k in Range(length(xs)): nth(xs, k) = p || nth(xs, k) = 0 - p by data_induction(1, 29, P = All_irreducible(z) => all p in Z: Irreducible(p) && Divides(p, product(z)) => some k in Range(length(z)): nth(z, k) = p || nth(z, k) = 0 - p)
 
 # Each law is cited through one wrapper: the wrapper's parameters are the law's quantified
 # variables, so a citation substitutes and normalizes in one step.
@@ -2782,7 +2782,7 @@ lemma Count_map_exists(xs : Seq Int, p : Int):
         end
       end
     35. (Has_count(nil, p)) && (all a in Z: all xs in Seq Int: Has_count(xs, p) => Has_count(cons(a, xs), p)) by and_intro(6, 7)
-    36. all xs in Seq Int: Has_count(xs, p) by seq_induction(6, 7, P = some e in Z: (0 < e || 0 = e) && Count(Map(z), p, e))
+    36. all xs in Seq Int: Has_count(xs, p) by data_induction(6, 7, P = some e in Z: (0 < e || 0 = e) && Count(Map(z), p, e))
     37. xs in Seq Int by z_in
     38. Has_count(xs, p) by all_elim(36, 37) [xs]
 
@@ -2959,7 +2959,7 @@ lemma Count_map_val(xs : Seq Int, p : Int, c : Int):
         end
       end
     71. (All_irreducible(nil) => all f in Z: Count(Map(nil), p, f) => Valuation(p, product(nil), f)) && (all a in Z: all xs in Seq Int: (All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f)) => (All_irreducible(cons(a, xs)) => all f in Z: Count(Map(cons(a, xs)), p, f) => Valuation(p, product(cons(a, xs)), f))) by and_intro(5, 18)
-    72. all xs in Seq Int: All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by seq_induction(5, 18, P = All_irreducible(z) => all f in Z: Count(Map(z), p, f) => Valuation(p, product(z), f))
+    72. all xs in Seq Int: All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by data_induction(5, 18, P = All_irreducible(z) => all f in Z: Count(Map(z), p, f) => Valuation(p, product(z), f))
     73. xs in Seq Int by z_in
     74. All_irreducible(xs) => all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by all_elim(72, 73) [xs]
     75. all f in Z: Count(Map(xs), p, f) => Valuation(p, product(xs), f) by modus_ponens(1, 74)

@@ -4,7 +4,7 @@
 # so `of_fn(Pow(2, length(xs)), j, Sub(xs, j))` is an enumeration of the power set of `A`, and
 # `filter(…, C, C in B)` one of `B`. The two laws a count reads are `Sub_covers` (every subset of `A`
 # is the entry at an index) and `Sub_distinct` (two indices below the width read two subsets), and both
-# are `seq_induction` over `xs`: a halving of the index moves the head out of the block.
+# are `data_induction` over `xs`: a halving of the index moves the head out of the block.
 #
 # Nothing here is chosen or assumed: the entry at an index is a comprehension over the enumeration, the
 # halving is arithmetic on `Division` and `nth`, and the two laws are induction over the library's own
@@ -536,7 +536,7 @@ lemma Sub_covers:
           end
         end
       end
-    37. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by seq_induction(1, 30, P = all C in power_set(power_set(Z)): (all u in C: some k in Range(length(z)): nth(z, k) = u) => some j in Range(Pow(2, length(z))): Sub(z, j) = C)
+    37. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by data_induction(1, 30, P = all C in power_set(power_set(Z)): (all u in C: some k in Range(length(z)): nth(z, k) = u) => some j in Range(Pow(2, length(z))): Sub(z, j) = C)
 
 # Two indices with one bit are one index: `Bit` at a renamed bit is `Bit` at the name, which is `Pow`'s
 # own congruence under the digit's witness.
@@ -949,7 +949,7 @@ lemma Sub_distinct:
           end
         end
       end
-    29. all xs in Seq (Set Int): Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by seq_induction(1, 20, P = Distinct(z) => all n in Range(Pow(2, length(z))): all o in Range(Pow(2, length(z))): Sub(z, n) = Sub(z, o) => n = o)
+    29. all xs in Seq (Set Int): Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by data_induction(1, 20, P = Distinct(z) => all n in Range(Pow(2, length(z))): all o in Range(Pow(2, length(z))): Sub(z, n) = Sub(z, o) => n = o)
 
 # The power set of the set `xs` reads, enumerated: index `j` below `Pow(2, length(xs))` reads the subset
 # that keeps the entry at every index whose bit is set. `Sub_covers` puts every subset at an index and
