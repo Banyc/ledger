@@ -1318,11 +1318,20 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger`,
-`std/data/nat.ledger` and `std/data/seq.ledger`: a `data` line for each declared sort, and the laws the
-library reads off one. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
+`std/data/nat.ledger`, `std/data/seq.ledger` and `std/data/described.ledger`: a `data` line for each
+declared sort, the laws the library reads off one, and the filter as a described term. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
 file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
 `Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
-`Nonneg`.
+`Nonneg`; `described.ledger` reaches `std/logic/excluded_middle.ledger`'s `Excluded_middle` and
+nothing else.
+
+`std/data/described.ledger` is the one module that writes a description at a sort other than `Z`:
+`relation Filter(R/1, xs : Seq Int, ys : Seq Int)` is the filtered sequence as a relation, with the
+kept and dropped head assuming `R(x)` and `!R(x)`, and `def Filtered(xs : Seq Int, R/1) : Seq Int =
+the(ys, Filter(R, xs, ys))` is the term `the` names. `Filter_total`, `Filter_nil`, `Filter_case` and
+`Filter_unique` discharge the existence and uniqueness `the_intro` reads, and `Filter_described`
+states the relation at the description. A description is a term former, so nothing here is a new
+form: the relation is §2.4's, `the` is §2.4's, and the module adds no rule and no trusted item.
 `std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, defines `Size` by
 structural recursion over both recursive fields, and proves `Tree_leaf_or_node`, every tree is the
 leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.ledger` declares
