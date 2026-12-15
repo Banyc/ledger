@@ -2465,28 +2465,40 @@ mod tests {
         );
     }
 
-    /// A sequence operation no rule matches is left exactly as it is. `nth` consumes a `cons` at a
-    /// literal nonnegative index, so an index it does not match keeps the list the writer gave it:
-    /// normalization rewrites a term into an equal one, never into another.
+    /// A symbolic index on a `cons` reads its guard: the term is the conditional the `Nth`
+    /// definition's cons arm states, and a literal negative index keeps the list it wrote.
     #[test]
-    fn an_unmatched_sequence_operation_keeps_its_list() {
+    fn an_unmatched_sequence_operation_reduces_to_its_definition() {
         let env = Env::default();
         let list = || Term::Cons(var("x").boxed(), var("xs").boxed());
-        let cases = [
-            Term::Nth(list().boxed(), var("i").boxed()),
-            Term::Nth(
-                list().boxed(),
-                Term::Add(var("k").boxed(), Term::Int(1).boxed()).boxed(),
-            ),
-            Term::Nth(
-                list().boxed(),
-                Term::Add(var("k").boxed(), Term::Int(2).boxed()).boxed(),
-            ),
-            Term::Nth(list().boxed(), Term::Int(-1).boxed()),
+        let symbolic = [
+            var("i"),
+            Term::Add(var("k").boxed(), Term::Int(1).boxed()),
+            Term::Add(var("k").boxed(), Term::Int(2).boxed()),
         ];
-        for term in cases {
-            assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
+        for index in symbolic {
+            let term = Term::Nth(list().boxed(), index.clone().boxed());
+            let expected = Term::Cond(
+                Formula::Atom(Atom::Eq(Term::Int(0), index.clone())).boxed(),
+                var("x").boxed(),
+                Term::Nth(
+                    var("xs").boxed(),
+                    Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed(),
+                )
+                .boxed(),
+            );
+            assert_eq!(
+                env.normalize_term(&term).expect("a term"),
+                expected,
+                "{term:?}"
+            );
         }
+        let negative = Term::Nth(list().boxed(), Term::Int(-1).boxed());
+        assert_eq!(
+            env.normalize_term(&negative).expect("a term"),
+            negative,
+            "{negative:?}"
+        );
     }
 
     /// The literal index is the one `nth` consumes: `nth(cons(x, xs), 2)` is `nth(xs, 1)`, and the

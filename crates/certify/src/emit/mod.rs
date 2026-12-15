@@ -40,6 +40,17 @@ import Ledger
 
 namespace Ledger
 
+/-- The sequence read: `nil` is the default, and a `cons` reads its head at index zero and its tail
+at every other index. -/
+def seq_nth [Inhabited α] : List α → Int → α
+  | [], _ => default
+  | a :: xs, k => if 0 = k then a else seq_nth xs (k - 1)
+
+/-- The fold of an empty sequence is its identity. -/
+@[simp] theorem gfold_nil (A : Set (Set Int)) (O : Set (List (Set Int))) (e : Set Int) :
+    gfold A O e [] = e := by
+  simp [gfold]
+
 /-- The entries of a list its predicate accepts, in the order the list reads them. -/
 def filter (xs : List α) (p : α → Prop) [DecidablePred p] : List α :=
   xs.filter (fun x => decide (p x))
@@ -73,28 +84,35 @@ theorem ofNat_mem_range {α : Type} (xs : List α) {k : Nat} (h : k < xs.length)
   · rw [length_eq, Int.ofNat_eq_natCast]
     exact_mod_cast h
 
-/-- `nth` at a `Nat` index inside the list is the list's element there. -/
+/-- `seq_nth` at a `Nat` index inside the list is the list's element there. -/
 theorem nth_ofNat_eq_get {α : Type} [Inhabited α] (xs : List α) (k : Nat) (h : k < xs.length) :
-    nth xs (Int.ofNat k) = xs.get ⟨k, h⟩ := by
+    seq_nth xs (Int.ofNat k) = xs.get ⟨k, h⟩ := by
   induction xs generalizing k with
   | nil => simp at h
   | cons a xs ih =>
     cases k with
     | zero => rfl
     | succ k =>
-      show nth xs (Int.ofNat k) = (a :: xs).get ⟨k + 1, h⟩
+      have hne : ¬ (0 : ℤ) = Int.ofNat (k + 1) := by
+        rw [Int.ofNat_eq_natCast]
+        exact_mod_cast Nat.succ_ne_zero k
+      have hsub : Int.ofNat (k + 1) - (1 : ℤ) = Int.ofNat k := by
+        rw [Int.ofNat_eq_natCast, Int.ofNat_eq_natCast]
+        push_cast
+        ring
+      simp only [seq_nth, hne, ite_false, hsub]
       rw [ih k (by simpa using h)]
       rfl
 
-/-- `nth` at an index in the range is the list's element there. -/
+/-- `seq_nth` at an index in the range is the list's element there. -/
 theorem nth_eq_get {α : Type} [Inhabited α] (xs : List α) {k : Int}
-    (h : k ∈ Range (length xs)) : nth xs k = xs.get ⟨k.toNat, lt_length_of_range xs h⟩ := by
+    (h : k ∈ Range (length xs)) : seq_nth xs k = xs.get ⟨k.toNat, lt_length_of_range xs h⟩ := by
   conv_lhs => rw [← Int.toNat_of_nonneg (range_nonneg h)]
   exact nth_ofNat_eq_get xs k.toNat (lt_length_of_range xs h)
 
 /-- An index in the range reads an element of the list. -/
 theorem nth_mem {α : Type} [Inhabited α] {xs : List α} {k : Int}
-    (h : k ∈ Range (length xs)) : nth xs k ∈ xs := by
+    (h : k ∈ Range (length xs)) : seq_nth xs k ∈ xs := by
   rw [nth_eq_get xs h]
   exact List.get_mem xs ⟨k.toNat, lt_length_of_range xs h⟩
 
@@ -122,6 +140,20 @@ theorem nonneg_of_guard {k : Int} (h : (0 : ℤ) < k ∨ (0 : ℤ) = k) : 0 ≤ 
 /-- A count no positive integer is reads as zero: the premise `repeat_nonpos` carries. -/
 theorem toNat_eq_zero_of_not_pos {k : Int} (h : ¬ (0 : ℤ) < k) : k.toNat = 0 := by
   omega
+
+/-- A count at most zero repeats nothing. -/
+@[simp] theorem replicate_eq_nil_of_not_pos {α : Type} {k : Int} (a : α)
+    (h : ¬ (0 : ℤ) < k) : List.replicate k.toNat a = [] := by
+  rw [toNat_eq_zero_of_not_pos h]
+  rfl
+
+/-- One more copy conses the entry onto the count before it. -/
+@[simp] theorem replicate_succ_of_nonneg {α : Type} {k : Int} (a : α)
+    (h : (0 : ℤ) < k ∨ (0 : ℤ) = k) :
+    List.replicate (k + 1).toNat a = a :: List.replicate k.toNat a := by
+  have hk : 0 ≤ k := nonneg_of_guard h
+  have hcast : (k + (1 : ℤ)).toNat = k.toNat + 1 := by omega
+  rw [hcast, List.replicate_succ]
 
 /-
   The sequence's four laws. The ledger's `nil` and `cons` are Lean's `List`'s, so the laws a
@@ -155,7 +187,7 @@ theorem seq_principle {α : Type} {P : List α → Prop} (h_nil : P [])
 
 /-- A member of a list is read at an index in its range. -/
 theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h : t ∈ xs) :
-    ∃ k, k ∈ Range (length xs) ∧ nth xs k = t := by
+    ∃ k, k ∈ Range (length xs) ∧ seq_nth xs k = t := by
   obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp h
   refine ⟨Int.ofNat i, ofNat_mem_range xs hi, ?_⟩
   rw [nth_ofNat_eq_get xs i hi]
@@ -165,8 +197,8 @@ theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h 
 predicate accepts it. -/
 theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
     {t : α} :
-    (∃ k, k ∈ Range (length (filter xs p)) ∧ nth (filter xs p) k = t) ↔
-      (∃ j, j ∈ Range (length xs) ∧ nth xs j = t ∧ p t) := by
+    (∃ k, k ∈ Range (length (filter xs p)) ∧ seq_nth (filter xs p) k = t) ↔
+      (∃ j, j ∈ Range (length xs) ∧ seq_nth xs j = t ∧ p t) := by
   constructor
   · rintro ⟨k, hk, hread⟩
     have hmem : t ∈ filter xs p := hread ▸ nth_mem hk
@@ -180,15 +212,15 @@ theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [
 
 /-- A list that reads no entry twice reads no entry of its filter twice. -/
 theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
-    (h : ∀ k, k ∈ Range (length xs) → ∀ j, j ∈ Range (length xs) → nth xs k = nth xs j → k = j) :
+    (h : ∀ k, k ∈ Range (length xs) → ∀ j, j ∈ Range (length xs) → seq_nth xs k = seq_nth xs j → k = j) :
     ∀ k, k ∈ Range (length (filter xs p)) → ∀ j, j ∈ Range (length (filter xs p)) →
-      nth (filter xs p) k = nth (filter xs p) j → k = j := by
+      seq_nth (filter xs p) k = seq_nth (filter xs p) j → k = j := by
   have hnd : xs.Nodup := by
     rw [List.nodup_iff_injective_getElem]
     intro i j hij
     have hi : (Int.ofNat (i : Nat)) ∈ Range (length xs) := ofNat_mem_range xs i.2
     have hj : (Int.ofNat (j : Nat)) ∈ Range (length xs) := ofNat_mem_range xs j.2
-    have hread : nth xs (Int.ofNat (i : Nat)) = nth xs (Int.ofNat (j : Nat)) := by
+    have hread : seq_nth xs (Int.ofNat (i : Nat)) = seq_nth xs (Int.ofNat (j : Nat)) := by
       rw [nth_ofNat_eq_get xs i.1 i.2, nth_ofNat_eq_get xs j.1 j.2]
       exact hij
     exact Fin.ext (Int.ofNat.inj (h _ hi _ hj hread))

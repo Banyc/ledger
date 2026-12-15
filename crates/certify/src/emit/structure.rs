@@ -652,7 +652,7 @@ impl Walk<'_> {
             return Ok(out);
         }
         let list = format!(
-            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
+            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.seq_nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
             self.equations.join(", ")
         );
         let expand = format!(

@@ -26,7 +26,7 @@ pub(super) fn of_fn_nth(element: &str, index: &str, count: &str, guard: &str) ->
         "  omega".to_owned(),
         format!(
             "have hnat : ∀ (xs : List {element}) (m : Nat) (hm : m < xs.length), \
-             Ledger.nth xs (Int.ofNat m) = xs[m] := by"
+             Ledger.seq_nth xs (Int.ofNat m) = xs[m] := by"
         ),
         "  intro xs m".to_owned(),
         "  induction xs generalizing m with".to_owned(),
@@ -35,7 +35,16 @@ pub(super) fn of_fn_nth(element: &str, index: &str, count: &str, guard: &str) ->
         "    intro hm".to_owned(),
         "    cases m with".to_owned(),
         "    | zero => rfl".to_owned(),
-        "    | succ m => exact ih m (by simpa using hm)".to_owned(),
+        "    | succ m =>".to_owned(),
+        "      have hne : ¬ (0 : ℤ) = Int.ofNat (m + 1) := by".to_owned(),
+        "        rw [Int.ofNat_eq_natCast]".to_owned(),
+        "        exact_mod_cast Nat.succ_ne_zero m".to_owned(),
+        "      have hsub : Int.ofNat (m + 1) - (1 : ℤ) = Int.ofNat m := by".to_owned(),
+        "        rw [Int.ofNat_eq_natCast, Int.ofNat_eq_natCast]".to_owned(),
+        "        push_cast".to_owned(),
+        "        ring".to_owned(),
+        "      simp only [Ledger.seq_nth, hne, ite_false, hsub]".to_owned(),
+        "      exact ih m (by simpa using hm)".to_owned(),
         format!("rw [show {index} = Int.ofNat {index}.toNat from (Int.toNat_of_nonneg hi0).symm]"),
         format!("rw [hnat _ {index}.toNat (by simpa using hik), List.getElem_ofFn]"),
         "simp only [Fin.val_mk]".to_owned(),

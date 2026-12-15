@@ -494,13 +494,13 @@ lemma nth_cons_ne(t, xs, k : Int):
   given 1: !(0 = k)
   prove: nth(cons(t, xs), k) = nth(xs, k - 1)
   proof:
-    2. nth(cons(t, xs), k) = nth(xs, k - 1) by eq_refl
+    2. nth(cons(t, xs), k) = nth(xs, k - 1) by cond_neg(1)
 
 lemma nth_cons_zero(t, xs, k : Int):
   given 1: 0 = k
   prove: nth(cons(t, xs), k) = t
   proof:
-    2. nth(cons(t, xs), k) = t by eq_refl
+    2. nth(cons(t, xs), k) = t by cond_pos(1)
 
 lemma nth_cons_succ(t, xs, k : Int):
   given 1: k in Range(length(xs))
@@ -669,9 +669,9 @@ lemma nth_append_left(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
                   39. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. nth(cons(f0, f1), m) = f0 by eq_refl
-                  42. nth(append(cons(f0, f1), n), m) = f0 by eq_refl
-                  43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_refl
+                  41. nth(cons(f0, f1), m) = f0 by cond_pos(40)
+                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(40)
+                  43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(41, 42)
                   end
                 44. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by hypothesis(27)
                 end
@@ -796,9 +796,9 @@ lemma nth_append_left_int(xs : Seq Int, ys : Seq Int, k : Int):
                   39. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. nth(cons(f0, f1), m) = f0 by eq_refl
-                  42. nth(append(cons(f0, f1), n), m) = f0 by eq_refl
-                  43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_refl
+                  41. nth(cons(f0, f1), m) = f0 by cond_pos(40)
+                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(40)
+                  43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(41, 42)
                   end
                 44. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by hypothesis(27)
                 end

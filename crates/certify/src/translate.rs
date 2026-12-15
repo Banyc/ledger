@@ -418,7 +418,7 @@ impl<'a> Ctx<'a> {
                 let sequence = self.own(list)?;
                 self.collected.reads_nth(self.sorts, &sequence);
                 format!(
-                    "(Ledger.nth{}{})",
+                    "(Ledger.seq_nth{}{})",
                     self.argument(list, &sequence)?,
                     self.argument(index, &Sort::Int)?
                 )
@@ -1717,7 +1717,7 @@ mod tests {
                 ),
                 &scope
             ),
-            "(Ledger.nth xs (0 : ℤ)) = (1 : ℤ)"
+            "(Ledger.seq_nth xs (0 : ℤ)) = (1 : ℤ)"
         );
         assert_eq!(
             text(&eq(Term::Append(xs().boxed(), xs().boxed()), xs()), &scope),
@@ -1755,7 +1755,7 @@ mod tests {
                 ),
                 &[("xs", seq(int())), ("k", int())]
             ),
-            "(Ledger.nth xs k) = (0 : ℤ)"
+            "(Ledger.seq_nth xs k) = (0 : ℤ)"
         );
     }
 

@@ -81,11 +81,16 @@ pub fn term(given: &Term) -> Term {
             var: described.var.clone(),
             body: formula(&described.body).boxed(),
         })),
-        Term::Cond(condition, first, second) => Term::Cond(
-            formula(condition).boxed(),
-            term(first).boxed(),
-            term(second).boxed(),
-        ),
+        Term::Cond(condition, first, second) => {
+            let condition = formula(condition);
+            let first = term(first);
+            let second = term(second);
+            match &condition {
+                Formula::Atom(Atom::Eq(Term::Int(a), Term::Int(b))) if a == b => first,
+                Formula::Atom(Atom::Eq(Term::Int(_), Term::Int(_))) => second,
+                _ => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
+            }
+        }
     }
 }
 
@@ -147,7 +152,12 @@ fn nth(list: Term, index: Term) -> Term {
         Term::Cons(head, tail) => match index {
             Term::Int(0) => *head,
             Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1)),
-            index => Term::Nth(Term::Cons(head, tail).boxed(), index.boxed()),
+            Term::Int(n) => Term::Nth(Term::Cons(head, tail).boxed(), Term::Int(n).boxed()),
+            index => Term::Cond(
+                Formula::Atom(Atom::Eq(Term::Int(0), index.clone())).boxed(),
+                head,
+                Term::Nth(tail, Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed()).boxed(),
+            ),
         },
         Term::Powers(carrier, op, identity, head, count) => {
             let inside = match (count.as_ref(), &index) {
@@ -308,23 +318,10 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
         ),
         Term::Product(inner) => Term::Product(repeat_guarded(inner, premises).boxed()),
         Term::Length(inner) => Term::Length(repeat_guarded(inner, premises).boxed()),
-        Term::Nth(a, b) => {
-            let list = repeat_guarded(a, premises);
-            let index = repeat_guarded(b, premises);
-            match list {
-                Term::Cons(head, tail) if !matches!(index, Term::Int(_)) => {
-                    let zero = Formula::Atom(Atom::Eq(Term::Int(0), index.clone()));
-                    if guard(zero.clone()) {
-                        *head
-                    } else if guard(Formula::Not(zero.boxed())) {
-                        Term::Nth(tail, Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed())
-                    } else {
-                        Term::Nth(Term::Cons(head, tail).boxed(), index.boxed())
-                    }
-                }
-                list => Term::Nth(list.boxed(), index.boxed()),
-            }
-        }
+        Term::Nth(a, b) => Term::Nth(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
         Term::Append(a, b) => Term::Append(
             repeat_guarded(a, premises).boxed(),
             repeat_guarded(b, premises).boxed(),

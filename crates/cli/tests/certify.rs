@@ -1168,7 +1168,7 @@ fn the_sequence_translation_certifies_under_the_pinned_lean() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
     assert!(
-        module.contains("axiom Nth_total: ∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) → ((Ledger.nth xs k) = (Ledger.nth xs k))"),
+        module.contains("axiom Nth_total: ∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) → ((Ledger.seq_nth xs k) = (Ledger.seq_nth xs k))"),
         "{module}"
     );
     assert!(

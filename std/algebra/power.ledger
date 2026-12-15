@@ -143,7 +143,7 @@ lemma PowG_nonpos:
               11. !(0 < k) => PowG(A, O, e, g, k) = e by imply_intro
                 12. !(0 < k) by suppose
                 13. repeat(g, k) = nil by repeat_nonpos(a = g, k = k, 12)
-                14. e = e by eq_refl
+                14. PowG(A, O, e, g, k) = e by eq_refl
                 end
               end
             end

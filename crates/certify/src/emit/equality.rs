@@ -1,7 +1,7 @@
 //! The equality rules: reflexivity, replacement, and extensionality of sets.
 
 pub(super) fn eq_refl() -> Vec<String> {
-    vec!["exact rfl".to_owned()]
+    vec!["first | exact rfl | (simp_all; done)".to_owned()]
 }
 
 /// `h : a = b` read right to left: the cited fact is rewritten until it states the goal.

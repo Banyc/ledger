@@ -193,8 +193,7 @@ lemma Nth_nil(k : Int, d):
 lemma Nth_zero(x, xs, d):
   prove: Nth(cons(x, xs), 0, d) = x
   proof:
-    1. 0 = 0 by eq_refl
-    2. Nth(cons(x, xs), 0, d) = x by cond_pos(1)
+    1. x = x by eq_refl
 
 # The successor law at the index the arm tests, `k - 1`: the condition has to fail, and `!(0 = k)` is
 # the whole of that. The built-in states it at `k + 1` under a range guard; `Nth_cons_succ` is this
