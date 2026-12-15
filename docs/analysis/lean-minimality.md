@@ -15,7 +15,7 @@ No file under `std/` carries a `source: lean:` pin and no term there cites a
 `from: lean:` name: 0 pins, 0 `from:`.
 
 `ledger rules` lists 63, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 1167 declarations with 0 refused.
+`ledger check std/main.ledger` checks 1169 declarations with 0 refused.
 `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,

@@ -9,7 +9,7 @@ landed. Every stage landed, and the tree records:
 - `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are ledger proofs
   (`docs/analysis/lean-minimality.md`).
-- The tree holds 63 rules, 5 primitives and 1167 declarations, and a relation across two
+- The tree holds 63 rules, 5 primitives and 1169 declarations, and a relation across two
   sorts is the product sort of `docs/plan/product-sort.md`.
 
 Four statements in the algebra note were outside the surface when this plan was written: a literal
@@ -133,11 +133,17 @@ No pin was written: `source: lean:` in `std/` counts zero, and the tree writes t
 ```
 def Min(a : Int, b : Int) = cond(b < a, b, a)
 def Max(a : Int, b : Int) = cond(b < a, a, b)
-def Pow(a : Int, k : Int) = product(repeat(a, k))
+def Pow(a : Int, k : Int) : Int decreasing k =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Pow(a, m)
 ```
 
-`Pow(a, k)` is `1` below `0`, since `repeat` is `nil` there. No ledger `axiom` is introduced,
-`Gcd_exponents` and `Lcm_exponents` are ledger proofs over the three, and `primitives` stays 5.
+`Pow(a, k)` is `1` below `0` by the `nonpos` arm, and its equations are emitted as `@[simp]`
+theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`) because Lean's
+`termination_by` definition does not reduce by `rfl`. `Div` and `Gcd` are the same measured form in
+`std/int/division.ledger` and `std/int/gcd.ledger`. No ledger `axiom` is introduced, `Gcd_exponents`
+and `Lcm_exponents` are ledger proofs over the three, and `primitives` stays 5.
 
 Then:
 

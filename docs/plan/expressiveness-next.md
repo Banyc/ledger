@@ -46,7 +46,8 @@ built-in kept its two rules at that point. The sequence item has since taken rou
 registers `Seq(A) = nil | cons(A, Seq(A))`, `Datatypes::application` reads `Term::Nil`/`Term::Cons`
 as its clauses, `Datatypes::instance` reaches it from `Seq Int`, and the four laws stand once in the
 emitted prelude because Lean declares that sort as `List`. `seq_induction` and `cons_inj` are
-retired, `rules` is 67, and `std/data/seq.ledger` no longer declares a second `Seq` beside it.
+retired, `rules` is 63 at §Final tally, and `std/data/seq.ledger` no longer declares a second
+`Seq` beside it.
 
 ## 2. Inductively defined relations — the general form of `data`
 
@@ -69,9 +70,9 @@ the emitted Lean is an `inductive … : Prop` whose own kernel checks the elimin
 ## 3. Well-founded recursion with a stated measure
 
 Structural recursion descends only on a constructor's field. So `Pow(a, k)` by exponent, `Div` by
-repeated subtraction, `Gcd` by remainder and `Valuation` by division are not definable — they are
-axiomatised in `std/int` as rules and lemmas today. That is the second-largest gap in the same sense as
-item 1: a fact that should be a definition is a rule.
+repeated subtraction, `Gcd` by remainder and `Valuation` by division were not definable before the
+measure form — they were axiomatised in `std/int` as rules and lemmas. That was the second-largest gap
+in the same sense as item 1: a fact that should be a definition is a rule.
 
 The extension: allow a definition whose recursive call is on a term **strictly below** the matched value
 in an order the language already has (`Induction`'s well-ordering of the integers, or a measure given as
@@ -95,14 +96,18 @@ lemma was deleted.
 
 ## 5. What the four stages retired
 
-`ledger rules` before the four items: **68**. After: **69** — E3's `relation_induction` added and,
-with the later sequence item, `seq_induction` and `cons_inj` retired: **67** today. **Rules retired
-across E1–E4: zero**; the two retirements are the sequence item's, and `primitives` is 5 before and
-after, so no item here adds a decision procedure.
+This is the stage measurement at the time; §Final tally is the current state.
 
-The zero is measured, not a convenience: each item was expected to move facts from "given" to
-"derived", and each one instead found the fact blocked by a *term former* rather than by the form
-of the statement. The rules the P5 measurement listed as reachable, one line each:
+`ledger rules` before the four items: **68**. E3's `relation_induction` added one (69); the later
+sequence item retired `seq_induction` and `cons_inj` (67); G1/G2 retired `product_repeat_succ` and
+`product_equal` (65); the `PowSeq` definitions retired `powers_length` and `powers_nth` (63, §Final
+tally). The four items themselves retired no rule; `primitives` is 5 before and after, so no item here
+adds a decision procedure.
+
+The four items retired no rule is measured, not a convenience: each was expected to move facts from
+"given" to "derived", and each one instead found the fact blocked by a *term former* rather than by
+the form of the statement. The rules the P5 measurement listed as reachable, one line each, with the
+current state of each:
 
 | rule | retired? | what blocks it, or what replaced it |
 | --- | --- | --- |
@@ -119,9 +124,9 @@ of the statement. The rules the P5 measurement listed as reachable, one line eac
 | `repeat_length` | no | the same |
 | `repeat_nth` | no | the same |
 | `repeat_nonpos` | no | the same |
-| `product_repeat_succ` | no | `product` is `Term::Product` and the one citation of this fact (`std/int/valuation.ledger:133`, `Pow(a, k + 1) = a * Pow(a, k)`) is a term equation about the macro `Pow`; re-pointing means making `Pow` a relation in a 35-declaration file and proving `Product_functional` |
-| `product_equal` | no | the same: `std/int/valuation.ledger:180` is `Pow(a, k) = 1`, a term equation |
-| `gfold_cons` | no | `gfold` is a term former used in 82 declarations of `std/algebra/power.ledger` (`PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`, `nth(gfold(…), i)`), and a relation is not a term, so the relation form states the fact and converts nothing |
+| `product_repeat_succ` | yes | retired: `Pow` is a measure definition and its equation `Pow_eq_succ` replaces the citation `Pow(a, k + 1) = a * Pow(a, k)` (`std/int/valuation.ledger`) |
+| `product_equal` | yes | retired: `Pow_eq_zero`/`Pow_eq_succ` replace the citation `Pow(a, k) = 1`; no rule reads a product equality at variables |
+| `gfold_cons` | no | `gfold` is a term former used in `std/algebra/power.ledger` (`PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`, `nth(gfold(…), i)`), and a relation is not a term, so the relation form states the fact and converts nothing |
 | `gfold_equal` | no | the same conversion, plus `Gfold_functional` where the rule has `congrArg` |
 | `powers_length` | yes | retired: `PowSeq` is a definition by the stated measure `k`, and `PowSeq_length` is proved by `Induction` |
 | `powers_nth` | yes | retired: `PowSeq_nth` is proved by `Induction` over the same definition |
@@ -131,13 +136,16 @@ of the statement. The rules the P5 measurement listed as reachable, one line eac
 | `filter_out` | no | the same |
 | `filter_distinct` | no | the same |
 
-Twenty-four of the sixty-nine rules are in that table, which is the set the four items were aimed
-at. The other forty-five are the logic and set rules, the three datatype rules, the arithmetic oracles,
-`relation_induction`, and the set and pair rules — none of them states a fact about a definition, so
-no item could retire one. `Inter`, `Diff`, `Compl` and `Prod` add no rule either: a comprehension's
-members are `comprehend_in`/`comprehend_out` and a pair set's are `pair_in`/`pair_out`.
+Twenty-four of the sixty-nine rules at that measurement are in that table, which is the set the four
+items were aimed at. The other forty-five are the logic and set rules, the three datatype rules, the
+arithmetic oracles, `relation_induction`, and the set and pair rules — none of them states a fact
+about a definition, so no item could retire one. `Inter`, `Diff`, `Compl` and `Prod` add no rule
+either: a comprehension's members are `comprehend_in`/`comprehend_out` and a pair set's are
+`pair_in`/`pair_out`.
 
 ### What each stage measured
+
+Each stage paragraph below is the measurement at that time; §Final tally is the current state.
 
 **E1 — `match` reads the sequence's clauses.** 8 definitions and 8 equation lemmas in
 `std/data/seq.ledger` (`Sum`, `Concat`, `Rev`, `Filter` and their equations), 7 laws, `rules` stayed
@@ -149,17 +157,18 @@ former and not the definition.
 (two fixtures) and the acceptance (`tests/functions/int_pow.ledger`); `rules` stayed 68, `std/`
 untouched at 1,137 declarations. The measurement: a Lean `def` with `termination_by` does not reduce
 definitionally, so the release gate refused at `std/int/valuation.ledger:306` — `Induction`'s
-hypothesis is `… = Pow a k * Pow a 0` in Lean and `… = Pow a k * 1` in the kernel. `Pow` therefore
-stays `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas; the form is there for a definition whose
-statements the tree does not have to re-emit.
+hypothesis is `… = Pow a k * Pow a 0` in Lean and `… = Pow a k * 1` in the kernel. At that stage
+`Pow` therefore stayed `product(repeat(a, k))` and `Div`, `Gcd` stayed lemmas; G1/G2 later landed
+all three definitions and retired the two product rules (§Final tally).
 
 **E3 — `relation`.** Landed: the declaration, `Reachable` and `Closure`, three laws, and
 `relation_induction` — `rules` 68 → 69. The measurement: `relation_induction` *is* the declaration's
-recursor (`Reachable.rec`), so elimination adds no trusted item; and the four `gfold_*`/`product_*`
-rules stay rules because their subject is a **term former** whose usage count is the blocker —
-`gfold` appears in 82 declarations of `std/algebra/power.ledger`, `product` across the 35 declarations of
-`std/int/valuation.ledger` — not the form of the fact, which each rule's row above shows a relation
-stating.
+recursor (`Reachable.rec`), so elimination adds no trusted item; and at that stage the four
+`gfold_*`/`product_*` rules stayed rules because their subject is a **term former** whose usage count
+is the blocker — `gfold` appeared in 82 declarations of `std/algebra/power.ledger` and `product`
+across the 35 declarations of `std/int/valuation.ledger` at that measurement — not the form of the
+fact, which each rule's row above shows a relation stating; G1/G2 later retired the two product rules
+(§Final tally).
 
 **E4 — set algebra.** Landed: `std/set/algebra.ledger`, 13 declarations — `Inter`, `Diff`, `Compl`,
 `Prod`, their four membership laws, and five algebra laws — with no rule added. The measurement is
@@ -189,6 +198,8 @@ one claim in this document the tree did not confirm.
 
 ## Stages
 
+Each stage below records the state at that stage; §Final tally is the current state.
+
 **E1 — definitions over the sequence.** Landed: `match` reads the built-in's two clauses, and
 `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and `Filter` (a relation) with `Sum_concat`,
 `Concat_assoc`, `Concat_zero`, `Rev_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. The
@@ -196,13 +207,15 @@ one claim in this document the tree did not confirm.
 blocks each `powers_*`/`of_fn_*`/`filter_*` rule.
 
 **E2 — well-founded recursion.** The measure form, its refusal, `Pow`/`Div`/`Gcd` as definitions, the
-rules they replace retired and counted. Landed: the form and its refusal (below); the three
-definitions did not land, and the measurement says why.
+rules they replace retired and counted. At that stage the form and its refusal landed (below); the
+three definitions did not land then, and the measurement says why; G1/G2 later landed them (§Final
+tally).
 
 **E3 — inductive relations.** Landed: the `relation` form, its least-fixed-point justification,
-`Reachable` and `Closure` over a declared sort, and the three laws the form states. The
-`gfold_*`/`product_*` classes are expressible as relations and stay rules, for the reason the
-measurement below records.
+`Reachable` and `Closure` over a declared sort, and the three laws the form states. The `gfold_*`
+and `product_*` classes were expressible as relations and at that stage stayed rules, for the reason
+the measurement below records; G1/G2 later retired `product_repeat_succ` and `product_equal` (§Final
+tally).
 
 **E4 — set algebra.** Landed: intersection, difference, complement and product as terms with their
 four membership laws and five algebra laws in `std/set/algebra.ledger`, three files re-spelled to
@@ -232,17 +245,20 @@ laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today; §4 now st
 `std/set/function.ledger`'s `Mixed` as the use site. Both were the class of defect the last audit
 found (a live claim contradicting the tree), and the same read of the file found one more: its §3
 said mixed-sort pairs "are not needed", which the landed product sort contradicts; that sentence
-now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) are the tree's too:
-69 and 1,155 at the time, and 67 and 1,155 after the sequence item.
+now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) were the tree's then:
+69 and 1,155 at the time, 67 and 1,155 after the sequence item, and 63 and 1,169 at §Final tally.
 
 ## Measured: E1 did not close the three rule classes
+
+This is the stage measurement at that time; §Final tally is the current state.
 
 E1 landed `match` on the sequence (route (b): `ast::Clauses` is the clause list a `match` reads, so
 `def Sum(xs : Seq Int) : Int = match xs with …` checks, reduces, and emits `List.nil`/`List.cons`
 patterns), with `Sum`, `Concat`, `Rev` and `Filter(R/2, …)` as definitions, eight equation lemmas, and
 seven laws (`Sum_concat`, `Concat_assoc`, `Concat_zero`, `Rev_concat`, `Rev_involutive`, `Sum_rev`,
-`Filter_length`). `ledger rules` stayed **68**: none of the seven rules below was retired or became a
-theorem, and each has a measured reason.
+`Filter_length`). `ledger rules` stayed **68** at that stage: none of the seven rules below was
+retired then, and each has a measured reason; the `PowSeq` definitions later retired `powers_length`
+and `powers_nth` (§Final tally).
 
 | rule | why the definitions do not replace it |
 | --- | --- |
@@ -259,6 +275,8 @@ elements, and the four laws are the prelude's one copy over `List` (`List.rec`, 
 `List.noConfusion`, `List`'s cases) rather than a second `seq_principle` over the sort Lean declares.
 
 ## Measured: E2's measure form landed, its three definitions did not
+
+This is the stage measurement at that time; §Final tally is the current state.
 
 Landed: `def F(… ) : S decreasing <Z-expression> = match p with …` where `p` is an integer parameter,
 whose `match` reads the integer's two clauses — `nonpos` (every `k` at most zero) and `succ(m)`
@@ -281,12 +299,15 @@ a kernel change: emit the definition as a structural recursion on a `Nat` view (
 k.toNat`) so literal exponents reduce in Lean too, or emit the equation lemmas Lean's `simp` reads and
 have the translation cite them instead of relying on definitional equality. Two measurements bound the
 first: `(k+1).toNat` does not reduce, so a symbolic successor still differs, and `Pow_add_univ_step` is
-exactly such a case. So `Pow` stays a macro over `product(repeat(a, k))` and `Div`, `Gcd` stay lemmas;
-nothing is retired, and `rules` stays 68. The F2 measurement at the end of this file extends it to
-`Div` and `Gcd` at any sort, to the declared-sort route, and to the one line of that emission this pin
-refuses.
+exactly such a case. So at that stage `Pow` stayed a macro over `product(repeat(a, k))` and `Div`,
+`Gcd` stayed lemmas; nothing was retired then, and `rules` stayed 68. The F2 measurement below extends
+it to `Div` and `Gcd` at any sort, to the declared-sort route, and to the one line of that emission
+this pin refuses; G1/G2 then made all three definitions and retired `product_repeat_succ` and
+`product_equal` (§Final tally).
 
-## Measured: E3 landed, and the four blocked rules stay rules
+## Measured: E3 landed, and the four blocked rules stayed rules at that stage
+
+This is the stage measurement at that time; §Final tally is the current state.
 
 Landed. `relation Name(R/2, a : List, b : List) =` and one clause per line, each clause an
 implication whose right side is the relation applied to its tuple; the clauses are a monotone operator
@@ -311,19 +332,23 @@ The four rules the P5 measurement blocked on "the operation is a function argume
 
 | rule | is its fact a theorem over a relation? | what blocks retiring it |
 | --- | --- | --- |
-| `gfold_cons` | yes: `Gfold(A, O, e, xs, v)` with `\| nil: Gfold(A, O, e, nil, e)` and `\| cons: Gfold(A, O, e, xs, v) && O(v, x, w) => Gfold(A, O, e, cons(x, xs), w)` states it, and the fact is that clause's introduction — the `some z in A` the rule chooses from is the relation's one more column | `gfold` is a *term* former: `std/algebra/power.ledger` writes `PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))` and `nth(gfold(…), i)` in 82 declarations, and a relation is not a term, so re-pointing means converting `PowG` and every law about it to the value-variable form |
+| `gfold_cons` | yes: `Gfold(A, O, e, xs, v)` with `\| nil: Gfold(A, O, e, nil, e)` and `\| cons: Gfold(A, O, e, xs, v) && O(v, x, w) => Gfold(A, O, e, cons(x, xs), w)` states it, and the fact is that clause's introduction — the `some z in A` the rule chooses from is the relation's one more column | `gfold` is a *term* former: `std/algebra/power.ledger` writes `PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))` and `nth(gfold(…), i)` (82 declarations at that measurement), and a relation is not a term, so re-pointing means converting `PowG` and every law about it to the value-variable form |
 | `gfold_equal` | yes, once `Gfold` is single-valued: `Gfold(…, xs, v) && Gfold(…, ys, v) => xs = ys` is not the law, and the law `xs = ys => Gfold(…, xs, v) => Gfold(…, ys, v)` is one substitution, so the content is the relation's | the same term-former conversion, plus `Gfold_functional` (two folds of one sequence are one value) where the rule has `congrArg` — the relation states it and proves it, and `std/` has no relational fold to state it about |
-| `product_repeat_succ` | yes: `Product(xs, v)` with `\| cons: Product(xs, v) && w = x * v => Product(cons(x, xs), w)`, then the fact is `Product(repeat(a, k), v) => Product(repeat(a, k + 1), v * a)`, proved by the elimination over `repeat` | `product` is `Term::Product`, and the one citation (`std/int/valuation.ledger:133`, `Pow(a, k + 1) = a * Pow(a, k)`) is a *term equation* about the macro `Pow`; re-pointing means making `Pow` a relation in a 35-declaration file and proving `Product_functional` |
-| `product_equal` | yes, the same relation: `xs = ys => Product(xs, v) => Product(ys, v)` is one substitution | the same: `std/int/valuation.ledger:180` is `Pow(a, k) = 1`, a term equation |
+| `product_repeat_succ` | yes: `Product(xs, v)` with `\| cons: Product(xs, v) && w = x * v => Product(cons(x, xs), w)`, then the fact is `Product(repeat(a, k), v) => Product(repeat(a, k + 1), v * a)`, proved by the elimination over `repeat` | at that stage `product` was `Term::Product` and the one citation (`std/int/valuation.ledger`, `Pow(a, k + 1) = a * Pow(a, k)`) was a *term equation* about the macro `Pow`; G1/G2 retired this rule by making `Pow` a measure definition (§Final tally) |
+| `product_equal` | yes, the same relation: `xs = ys => Product(xs, v) => Product(ys, v)` is one substitution | at that stage `std/int/valuation.ledger` had `Pow(a, k) = 1` as a term equation; G1/G2 retired this rule with `Pow`'s definition (§Final tally) |
 
-Nothing is retired; each of the four facts is expressible as a relation clause or a one-step
-substitution, and what stands between the fact and the rule is the term former, not the form.
+At that stage nothing was retired; each of the four facts was expressible as a relation clause or a
+one-step substitution, and what stood between the fact and the rule was the term former, not the
+form. G1/G2 later retired the two product rules; the two `gfold_*` rules remain rules (§Final tally).
 
 ## Measured: F2 — `Pow`, `Div` and `Gcd` as definitions
 
-`Pow`, `Div` and `Gcd` are not definitions in `std/int`, and the measurement below separates what
-`std/` decides from what Lean's equation compiler decides. `ledger rules` is **67** before and after,
-`primitives` 5, `std/` 1,155 declarations and 982 proved, 0 refused, 0 attributed. No rule is retired.
+This is the stage measurement at that time; §Final tally is the current state.
+
+At that measurement `Pow`, `Div` and `Gcd` were not definitions in `std/int`, and the measurement
+below separates what `std/` decides from what Lean's equation compiler decides. `ledger rules` was
+**67** before and after, `primitives` 5, `std/` 1,155 declarations and 982 proved, 0 refused, 0
+attributed; no rule was retired then.
 
 **One defect the measurement found is fixed.** A definition on the integer emitted
 `termination_by (a, k) => (k).toNat`, which Lean v4.35.0 refuses — *"2 parameters bound in
@@ -361,18 +386,19 @@ and it is where the names cannot go:
   `a % b`, no constructor's field, so even a `Nat`-indexed definition is a well-founded one — and a
   well-founded `def` is not definitionally reducing at any argument, a literal included (first row).
 
-So `product_repeat_succ` (`std/int/valuation.ledger:133`) and `product_equal`
-(`std/int/valuation.ledger:180`) stay rules, `Pow` stays `product(repeat(a, k))`, and `Div`/`Gcd` stay
-the lemmas and predicates `std/int/division.ledger` and `std/int/gcd.ledger` carry — `Division` is an
-existential statement and `Is_gcd` a predicate, so neither file holds a rule to retire. Nothing in
-`ledger rules` is a `division` or `gcd` fact.
+So at that stage `product_repeat_succ` and `product_equal` stayed rules, `Pow` stayed
+`product(repeat(a, k))`, and `Div`/`Gcd` stayed the lemmas and predicates
+`std/int/division.ledger` and `std/int/gcd.ledger` carry — `Division` is an existential statement
+and `Is_gcd` a predicate, so neither file held a rule to retire. Nothing in `ledger rules` is a
+`division` or `gcd` fact. G1/G2 then made all three definitions, moved `Div` and `Gcd` into those two
+library files, and retired the two product rules (§Final tally).
 
 ## Landed: G1 and G2 — the measure definitions' equations are emitted theorems
 
-`Pow` in `std/int/valuation.ledger` is now `def Pow(a : Int, k : Int) : Int decreasing k`, and
-`Div` and `Gcd` are the same form in `tests/functions/measured.ledger` (decreasing on the dividend
-and on the second argument; each call is bounded by the `cond` guards its arm assumes, so the
-measure check is unchanged from E2).
+`Pow` in `std/int/valuation.ledger` is now `def Pow(a : Int, k : Int) : Int decreasing k`; `Div`
+in `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger` are the same form (decreasing on the
+dividend and on the second argument; each call is bounded by the `cond` guards its arm assumes, so
+the measure check is unchanged from E2).
 
 A definition that states a measure emits its equations as `@[simp]` theorems beside its `def`:
 `<name>_eq_nonpos`, `<name>_eq_succ_pos` (at `0 < k`), `<name>_eq_succ` (at `k' + 1`) and
@@ -380,10 +406,12 @@ A definition that states a measure emits its equations as `@[simp]` theorems bes
 equality, so the emitter writes the statements in the tree's written form (a measure definition's
 equations are not reduced in an emitted statement) and each emitted step re-reads a goal or a cited
 fact through those theorems where the kernel reduced it. `Pow 2 3 = 8` is decided in Lean from
-them (`Pow_8` in the fixture).
+them (`Pow_8` in `crates/certify/tests/functions.rs`, which takes the three definitions from the
+library files).
 
 The two rules the definition replaced are retired: `product_repeat_succ` and `product_equal`
-(`rules` 67 → 65; `primitives` 5; `std/` 1,155 declarations, 982 proved, 0 refused, 0 attributed).
+(`rules` 67 → 65; `primitives` 5; after moving `Div` and `Gcd` into `std/int`, `std/` 1,169
+declarations, 992 proved, 0 refused, 0 attributed).
 The two citations in `valuation` — `Pow(a, k + 1) = a * Pow(a, k)` and `Pow(a, k) = 1` — are
 `eq_refl` over the definition's equations. No `division` or `gcd` rule existed to retire: `Division`
 is a definition and `Is_gcd` a predicate. The kernel's rewrite now reads the hypotheses a block
@@ -393,7 +421,9 @@ inside that binder; both are what make `Pow` reduce where the tree's proofs read
 ## Final tally
 
 The binary at the tip: **63 rules** (from 69 at the start of this revision), `primitives` 5, `std/`
-**1,167 declarations**, 992 proved, 0 refused, 0 attributed.
+**1,169 declarations**, 992 proved, 0 refused, 0 attributed. `Pow` lives in
+`std/int/valuation.ledger`, `Div` in `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger`,
+each a measure definition whose equations are emitted `@[simp]` theorems.
 
 Six rules retired, each with its replacement:
 

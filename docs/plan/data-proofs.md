@@ -74,7 +74,7 @@ definition whose result is another declared sort.
 
 **P5 — measure `Seq`.** Declare the sequence, re-derive the facts the `seq_*` rules carry (`nth`,
 `length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
-carries. Measured at `std/data/seq.ledger`; nothing is retired.
+carries. Measured at `std/data/seq.ledger`; at that measurement nothing is retired.
 
 The name `Seq` was the stage's first measurement, and it moved three times: `data Seq(A) = nil |
 cons(A, Seq(A))` is refused no longer, since a `data` clause's sort name reads a word
@@ -99,8 +99,8 @@ supplies at an index the sequence does not have, and `Distinct(xs, d)` carries t
 built-in `nth` is a family indexed by the element sort and total only inside `Range(length)`, which
 is why two of its rules carry a guard.
 
-`crates/kernel/src/rules/` holds no sequence rule; `ledger rules` prints 67 blocks; twenty-two
-of the sixty-seven name a sequence term or the sequence sort.
+`crates/kernel/src/rules/` holds no sequence rule; at that measurement `ledger rules` printed 67
+blocks, and twenty-two of the sixty-seven named a sequence term or the sequence sort.
 
 | rule | what it carries | class |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ stays 0 refused and 0 attributed; counts reconciled to the binary.
 **P5.** The sequence declared, the `seq_*` rules' facts re-derived from it where a parametric
 declaration can state them, and every rule classified with the mechanism that would be needed for the
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
-retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, so `ledger rules` is 67.
+retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, taking `ledger rules` to 67 then and 63 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 
 ## 5. What each stage measured
 
@@ -210,7 +210,7 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 
 **P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
-seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, and `ledger rules` is 67.
+seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, taking `ledger rules` to 67 then and 63 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
 word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves
 against the module tree and the declared sorts so the declared `Seq` has a use site. The facts are

@@ -250,20 +250,18 @@ name.
 term as deep as the count. Its successor is the guarded law `repeat_succ` of §2.4 rather than a
 reduction, because the step is false at `k = -1`: there `repeat(a, 0)` is `nil`, and the
 unconditional equation would make it `cons(a, nil)`. The same guard bounds the length law
-`repeat_length`, the read law `repeat_nth`, and the fold `product_repeat_succ`; the law
-`repeat_nonpos` states the reduction at a literal count at a symbolic one, which is what makes
-a non-positive count read `nil`. `repeat` is `List.replicate k.toNat a`, and the emitted
-term is that `List` recursion.
+`repeat_length` and the read law `repeat_nth`; the fold rule `product_repeat_succ` is retired, and
+the guard is the `0 <= k` hypothesis of `Pow_eq_succ`. The law `repeat_nonpos` states the reduction
+at a literal count at a symbolic one, which is what makes a non-positive count read `nil`. `repeat`
+is `List.replicate k.toNat a`, and the emitted term is that `List` recursion.
 
-`product` folds an integer sequence, so it is a function of its sequence and names no count: the law
-`product_equal` of §2.4 carries `xs = ys` to `product(xs) = product(ys)`. It is a rule and not a
-rewrite, because the fold reads no count and the reducer has no equation at a variable sequence;
-`eq_subst` reaches the conclusion only from the conclusion's own instance
-`product(xs) = product(xs)`, which is `eq_refl`'s. `gfold_equal` is not the same authority: it reads
-a `gfold` at a named carrier, which `product` is not. The two laws are all `product` reads, and
-neither implies the other. Both state their equation in the order the cited equality gives it, so the
-reverse equation is `Eq_symm` of the step and not the step: the emitted proof is one `congrArg` at the
-cited fact.
+`product` folds an integer sequence, so it is a function of its sequence and names no count; the
+reducer reduces it at literal `nil` and `cons`. The rule `product_equal` of §2.4 is retired: the two
+citations it served now read `Pow`'s measure equation `Pow_eq_succ`, and no rule carries an equality
+of two product terms at variable sequences. `gfold_equal` is a separate authority: it reads a
+`gfold` at a named carrier, which `product` is not. The law states its equation in the order the
+cited equality gives it, so the reverse equation is `Eq_symm` of the step and not the step: the
+emitted proof is one `congrArg` at the cited fact.
 
 `gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
 the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
@@ -516,11 +514,12 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written; the statement with the term substituted and the fact the step reads are compared in the normal form the gate gives every statement, so a rewrite the reducer closes on one side of the step and leaves stuck on the other (`nth(xs, 0)` at a variable sequence against `nth(cons(a, ys), 0)`) is that rewrite, since one normal form is one formula to every other rule |
 | `nth_cons_succ`, `nth_append_left`, `nth_append_right` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | `nth_cons_zero` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
-| `repeat_succ`, `product_repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it, and the product of one more copy is the entry times the product of the fewer; at `k = -1` the count opens no copy, so both equations are false there and the guard is the whole of their hypothesis |
+| `repeat_succ` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it; at `k = -1` the count opens no copy, so the equation is false there and the guard is the whole of its hypothesis |
 | `repeat_length` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `repeat_nth` | the count `j` the equation's sequence repeats, the index `i`, and the premise as the elaborated `Range(j)` | the count opens the positions `0` through `j - 1`, and every one of them reads the one repeated entry, so an index below the count reads `a`; past it the sequence has no entry to read |
 | `repeat_nonpos` | the count `k` the equation repeats and the premise `!(0 < k)` | `repeat(a, k)` is `nil` at every count at most zero, which is the reduction's own fact at a literal count; a positive count opens a copy and is not `nil`, so the negation is the whole of the hypothesis |
-| `product_equal` | the two products of the equation and the premise as an equality of the two sequences, read in the order the premise states them | the product is a function of its sequence, so two terms of one integer sequence that are one value fold to one value; the rule reads no count, so it identifies no two products an equality of their sequences does not give, and the same length is not the same sequence |
+| ~~`product_repeat_succ`~~ retired | the count `k` and the repeated entry | retired: `Pow` is a measure definition and its equation `Pow_eq_succ` states the successor step under the same guard |
+| ~~`product_equal`~~ retired | the two products of the equation and the premise as an equality of the two sequences | retired: the citations now read `Pow`'s measure equation, and no rule reads a product equality at variables |
 | `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
 | `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
@@ -676,7 +675,7 @@ key the declaration by. The definitions and inductions of that file are stated o
 `Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
 built-in `Seq` keeps its unqualified spelling.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1167 declarations
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1169 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`,
 `ledger rules` lists 63 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
@@ -684,13 +683,16 @@ with 0 refused, `ledger report std/main.ledger` ends `tree: 992 proved, 0 attrib
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
 
 The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a definition by a stated
-measure (`def Pow(a, k) : Int decreasing k`), emitted together with its equations as `@[simp]`
-theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`), and the two citations
-in `valuation` are `eq_refl` over the definition. `product_repeat_succ` and `product_equal` were the
-only two citations, so the rule count fell to 65; `primitives` is 5. `powers_length` and `powers_nth`
-are retired the same way: `PowSeq` in `std/algebra/power.ledger` is now a definition by the stated
-measure `k` (a successor appends `PowG` at its predecessor), and `PowSeq_length` and `PowSeq_nth`
-are proved by `Induction`, taking the rule count to 63.
+measure (`def Pow(a : Int, k : Int) : Int decreasing k`), emitted together with its equations as
+`@[simp]` theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`), and the two
+citations in `valuation` are `eq_refl` over the definition. `product_repeat_succ` and `product_equal`
+were the only two citations, so the rule count fell to 65; `primitives` is 5. `Div` in
+`std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger` are the same measured form beside the
+`Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
+function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
+`std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule
+count to 63.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -843,7 +845,7 @@ elimination:
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
 - **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
-  sequence's two retirements took the count to 67). Its conclusion
+  six retirements took the count to 63, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -875,9 +877,9 @@ and its relation parameters are relations the caller supplies at the arity they 
 exactly as a defined predicate's are. Mutual and nested relations are not written; a relation whose
 clause binds a variable at no sort is refused with the variable named.
 
-#### The four forms, in one place
+#### The five forms, in one place
 
-A declaration defines something by one of four forms. Each is a term or formula former with its own
+A declaration defines something by one of five forms. Each is a term or formula former with its own
 justification, and none adds a rule or a trusted item:
 
 | form | written as | emitted Lean | why it is sound |
@@ -886,20 +888,25 @@ justification, and none adds a rule or a trusted item:
 | defined predicate | `def P(R/2, x : S) = match x with \| c₀ => … \| c₁(f…) => …` | `def P (R : α → α → Prop) … : Prop := match …` | the same structural check, read over a statement: the arms rewrite a formula and the descent is the same field |
 | a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
+| a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
 The measure form's `decreasing_by omega` is Lean's obligation, not a step of this kernel's: the
 kernel has already proved the descent by `ring`/`arith` where it accepted the declaration, so the
 `omega` proves the same fact a second time, independently. The measure is a term in the definition's
 own scope, which is what `termination_by` takes. What `termination_by` costs is
 reduction: a Lean `def` with a termination proof does not reduce definitionally, so `Pow 2 0 = 1`
-is not `rfl` there while the kernel rewrites it. That is why `std/int/valuation.ledger`'s `Pow` is
-`product(repeat(a, k))` and not a measure definition (`docs/plan/expressiveness-next.md`).
+is not `rfl` there while the kernel rewrites it. The fifth form is that gap closed at emission: the
+emitter writes the definition's equations as `@[simp]` theorems beside the `def`, and emits each
+statement or cited fact in the tree's written form, re-reading it through those theorems wherever
+the kernel had reduced it. `std/int/valuation.ledger`'s `Pow`, `std/int/division.ledger`'s `Div` and
+`std/int/gcd.ledger`'s `Gcd` are measure definitions with these emitted equation theorems, and the
+kernel and Lean agree on each equation because both read the same accepted arm.
 
 The relation form's two directions are named and neither is a rule beyond the one elimination:
 introduction is the clause, cited by `<relation>_<clause>`, and elimination is `relation_induction`,
 the declaration's recursor. A relation is not a term, so nothing substitutes one for a value: the
-four forms cover a value former, a formula former, a value former with an obligation, and a formula
-former generated by clauses.
+five forms cover a value former, a formula former, a value former with an obligation, a formula
+former generated by clauses, and a measure definition whose equations are emitted as theorems.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -950,7 +957,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 67.
+declaration kind and not a rule, so the rule count stays 63.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1033,7 +1040,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 67, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 63, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are `pair_in`/`pair_out`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
 definitions. `Inter_comm`, `Inter_idem`, `Inter_empty`, `Diff_self` and `Compl_self` are the first
@@ -1103,15 +1110,21 @@ partition and `Coset_order` as the block size.
 #### Exponents
 
 `std/int/valuation.ledger` defines the two comparisons the exponent formulas read, each an `if` of
-its own: `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)`. It
-defines `Pow(a, k) = product(repeat(a, k))`: `k` copies of `a`, multiplied. `Pow` is total at every
-integer exponent — `repeat(a, k)` is `nil` at a count at most zero, and `product(nil)` is `1` — so
-`Valuation(p, n, e)` states the exponent without a guard, and `Count(xs, p, c)` reads a sequence's
-occurrences of `p` through `Card`. `Pow_zero` and `Pow_succ` are ledger proofs, not a symbol's
-recursion: `Pow(a, 0) = 1` reduces, and `Pow(a, k + 1) = a * Pow(a, k)` is the guarded rule
-`product_repeat_succ` at a non-negative `k`. Both are stated over integers and integer arithmetic
-alone, and neither names a group. `Pow_nonpos_at` states the same value at a count at most zero:
-`repeat_nonpos` gives the empty sequence and `product_equal` carries its equation into the product.
+its own: `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)`. It defines
+`Pow(a : Int, k : Int) : Int` by the stated measure `decreasing k`: a non-positive exponent is `1`
+and a successor multiplies one more copy of `a`. `Pow` is total at every integer exponent — the
+`nonpos` arm is `1` and the `succ` arm multiplies — so `Valuation(p, n, e)` states the exponent
+without a guard, and `Count(xs, p, c)` reads a sequence's occurrences of `p` through `Card`.
+`Pow_zero` and `Pow_succ` are ledger proofs by `eq_refl` over the definition's equations: the
+kernel reduces `Pow(a, 0) = 1` and `Pow(a, k + 1) = a * Pow(a, k)` at a non-negative `k` by the two
+arms. Both are stated over integers and integer arithmetic alone, and neither names a group. The
+emission writes those equations as `@[simp]` theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`,
+`Pow_eq_succ`, `Pow_eq_zero`) because Lean's `termination_by` definition does not reduce by `rfl`;
+the retirements `product_repeat_succ` and `product_equal` are exactly those equations replacing the
+two former rules. `Pow_nonpos_at` states the non-positive arm, also by `eq_refl` over the `nonpos`
+equation. `Div` in `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger` are the same measured
+form, decreasing on the dividend and on the second argument and emitting the same four equation
+theorems.
 `Gcd_exponents` and `Lcm_exponents` are ledger proofs of the `Min`/`Max` corollaries: the gcd's
 exponent is the lesser of the two, so the lesser power divides each input's power and `Divides_Pow`
 names the multiple, and the lcm's is the greater, bounded above because the lcm divides every common
@@ -1204,7 +1217,8 @@ binds over `Seq T` itself and not over a subset of it: `nil` and `cons` generate
 sort and no proper subset of them, and `data_induction` reads the declaration's own sort, so a
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
-own: `seq_induction` and `cons_inj` are retired (`rules` 69 → 67).
+own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
+to 63, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's
