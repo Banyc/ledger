@@ -389,3 +389,33 @@ The two citations in `valuation` — `Pow(a, k + 1) = a * Pow(a, k)` and `Pow(a,
 is a definition and `Is_gcd` a predicate. The kernel's rewrite now reads the hypotheses a block
 assumes beside a lemma's premises, and a premise naming a bound variable does not decide a clause
 inside that binder; both are what make `Pow` reduce where the tree's proofs read it and nowhere else.
+
+## Final tally
+
+The binary at the tip: **63 rules** (from 69 at the start of this revision), `primitives` 5, `std/`
+**1,167 declarations**, 992 proved, 0 refused, 0 attributed.
+
+Six rules retired, each with its replacement:
+
+| rule | replaced by |
+| --- | --- |
+| `seq_induction` | `data_induction` over the declared `Seq` |
+| `cons_inj` | `data_inj` over the declared `Seq` |
+| `product_repeat_succ` | `Pow`'s equation `Pow_eq_succ` |
+| `product_equal` | `Pow`'s equation `Pow_eq_succ` at equal arguments |
+| `powers_length` | `PowSeq_length`, by `Induction` over the definition `PowSeq` |
+| `powers_nth` | `PowSeq_nth`, by `Induction` over the same definition |
+
+Five kept, with the statement that a definition or relation cannot carry unchanged:
+
+| rule | statement | blocker |
+| --- | --- | --- |
+| `gfold_cons` | `some z in A: Is_op(O, gfold(A,O,e,xs), x, z) => Is_op(O, gfold(A,O,e,xs), x, gfold(A,O,e,cons(x,xs))) && gfold(A,O,e,cons(x,xs)) in A` | `PowG` is defined by `gfold` and `power.ledger` uses `gfold` as a term |
+| `gfold_equal` | `xs = ys => gfold(A,O,e,xs) = gfold(A,O,e,ys)` | same |
+| `of_fn_length` | `0 < k || 0 = k => length(of_fn(k,j,b)) = k` | `of_fn` takes a term family with a free index |
+| `of_fn_nth` | `i in Range(k) => nth(of_fn(k,j,b), i) = b[j := i]` | same |
+| `filter_in`, `filter_out`, `filter_distinct` | the three generic `filter(xs,y,F)` laws | the formula parameter `F` is neither a value nor a relation, and the membership-only `Filter` would weaken the statement |
+
+The three earlier sections of this file ("Measured: E1…", "Measured: E2…", "Measured: F2…") record why
+each stage landed the mechanism without the retirements it planned; the two sections after them record
+what G1–G4 then did.
