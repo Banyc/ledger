@@ -30,12 +30,12 @@ reduces, and `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relati
 `seq_induction`: registering the built-in as a declared sort had to rewrite `rules/data.rs` around the
 same `Clauses` first, which the sequence item then did. `powers_*` and `of_fn_*` step on a count and
 take a term family the language cannot pass, and `filter_*`'s subject is the built-in term former, not
-the relation, so none of those three classes is retired by either route.
+the relation, so none of those three classes was retired by E1.
 
 This was the measured cause of most of the P5 blocked list. Of the 17 blocked `seq_*` rules,
-`powers_*`, `of_fn_*` and `filter_*` needed exactly a definition over the sequence; the definitions
-now exist and the three classes still need items 3 and 2, which the table in `std/data/seq.ledger`
-records rule by rule.
+`powers_*`, `of_fn_*` and `filter_*` needed exactly a definition over the sequence. The `PowSeq`
+definitions later retired `powers_length` and `powers_nth`; `of_fn_*` and `filter_*` still need
+items 3 and 2, which the table in `std/data/seq.ledger` records rule by rule.
 
 **The route taken** is the smaller one: the clauses a `match` reads, not the sort's registration.
 Registering the built-in sequence as a declared sort would have to rewrite `data_inj`,
@@ -203,8 +203,9 @@ Each stage below records the state at that stage; §Final tally is the current s
 **E1 — definitions over the sequence.** Landed: `match` reads the built-in's two clauses, and
 `std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and `Filter` (a relation) with `Sum_concat`,
 `Concat_assoc`, `Concat_zero`, `Rev_concat`, `Rev_involutive`, `Sum_rev` and `Filter_length`. The
-`Sum` line checks and reduces. Nothing retired — the per-rule table at the definitions names what
-blocks each `powers_*`/`of_fn_*`/`filter_*` rule.
+`Sum` line checks and reduces. Nothing was retired at that stage: the per-rule table records
+`of_fn_*` and `filter_*` as blocked then, and the later `PowSeq` definitions retired `powers_*`
+(§Final tally).
 
 **E2 — well-founded recursion.** The measure form, its refusal, `Pow`/`Div`/`Gcd` as definitions, the
 rules they replace retired and counted. At that stage the form and its refusal landed (below); the
@@ -262,7 +263,7 @@ and `powers_nth` (§Final tally).
 
 | rule | why the definitions do not replace it |
 | --- | --- |
-| `powers_length`, `powers_nth` | retired: `PowSeq` is a definition by the stated measure `k` and both laws are proved by `Induction` |
+| `powers_length`, `powers_nth` | retired later (§Final tally): `PowSeq` is a definition by the stated measure `k` and both laws are proved by `Induction` |
 | `of_fn_length`, `of_fn_nth` | `of_fn` takes a term family with a **free index**, not a relation — that is E3's form |
 | `filter_in`, `filter_out`, `filter_distinct` | their subject is the built-in `filter(xs, x, P)` **term former** over a subterm formula, not `Filter(R, xs, ys)`; replacing them needs the term former to be a definition, which the `the`-description over an opaque element sort cannot give |
 

@@ -70,7 +70,9 @@ file states but does not decide, and no primitive reads it (§2.5).
 A declared carrier `G` is the named opaque sort an `opaque G : Type` declaration introduces: its
 name is both the sort a signature may take and the set constant `G` a quantifier or membership
 reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a
-number`, and no primitive reads it.
+number`, and no primitive reads it. `carrier A` names a parameter a declared sort binds — the
+built-in `Seq`'s `A` — so it is backed by that declaration, adds no trusted item, and the emitter
+reads it as the type parameter rather than an axiom.
 
 `data X(p…) = c₀ | c₁(fields…)` declares a sort, its constructors and its principle (§2.4,
 `A declared sort's three rules`). Its name is the sort a field, a lemma parameter and a quantifier's
@@ -276,16 +278,12 @@ written two ways folds to one value; it says nothing about a product, and it ide
 two sequences only where an equality gives them. `PowG` is a definition over it in
 `std/algebra/power.ledger`: `PowG(A, O, e, g, k)` is `gfold(A, O, e, repeat(g, k))`.
 
-`powers(A, O, e, g, k)` is the index-reading sequence: its entry at `i` is the fold at `i` copies of
-`g`, so it names `[g^0, ..., g^(k-1)]` without a `cons` spine as long as the count. It is `nil` at
-every count at most zero, as `repeat` is, so `nth` and `length` stay total; every other count keeps
-the operator, since building the entries would be a term as deep as the count. Its two laws are the
-retired `powers_length` and `powers_nth` of §2.4, because at `k = -1` the length is `0` and not `k`,
-and past the count there is no entry to read. A count and an index that are both literal are the
-reducer's: `length(powers(A, O, e, g, n))` is `n` at `0 <= n`, and the entry at a literal index
-inside a literal count is the fold at that index. The former carries the fold's carrier, operation
-and identity because each entry is a fold's value: a term that named none of them could name no
-entry. `PowSeq` is a definition over it in `std/algebra/power.ledger`.
+`PowSeq(A, O, e, g, k)` is the power sequence `[g^0, ..., g^(k-1)]`, a definition by the stated
+measure `k` in `std/algebra/power.ledger`: `nil` at a non-positive exponent and
+`append(PowSeq(A, O, e, g, m), cons(PowG(A, O, e, g, m), nil))` at a successor `m`, so entry `i` is
+`PowG(A, O, e, g, i)` in order. Its two laws, `PowSeq_length` and `PowSeq_nth`, are proved there by
+`Induction`; they replace the retired `powers_length` and `powers_nth` of §2.4, whose `powers`
+former is not what the definition is written over.
 
 `of_fn(k, x, t)` is the index-body sequence: one entry per index below `k`, and the entry at `i` is
 `t` with `i` written for the binder `x`. It is the only former whose body is a term that names an
@@ -666,14 +664,11 @@ type variable per parameter, and a declaration's parameters as type variables, s
 `Datatype` namespace (`data.list.Datatype.List`), since one file per module is what the emitted tree
 imports, and a sort the file declares itself keeps the short form. `std/data/tree.ledger`,
 `std/data/list.ledger`, `std/data/nat.ledger` and `std/data/seq.ledger` each read their case split
-off their own principle — at `Tree(A)`, at `List(A)`, at `Nat` and at `Seq` — and the `data_inj` of
-the last reads `Seq_cons`. `Seq` is the one sort whose name is also a keyword, so a sort position
-reads it as the built-in family and a term position as the sequence set: the surface writes it by the
-module path that declares it, `data::seq::Seq`, and `parse::qualify` resolves that path against the
-module tree and the declared sorts and rewrites it to `Seq`, which is what the kernel and the emission
-key the declaration by. The definitions and inductions of that file are stated over the declared
-`Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
-built-in `Seq` keeps its unqualified spelling.
+off their own principle — at `Tree(A)`, at `List(A)`, at `Nat` and at `Seq(A)` — and the `data_inj`
+of the last reads `Seq_cons_nested`. `Seq` is the one sort whose name is also a keyword, so a sort
+position reads it as the built-in family and a term position as the sequence set; the built-in `Seq`
+keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
+`carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
 The counts the binary prints for that reading: `ledger check std/main.ledger` is 1169 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`,
@@ -746,13 +741,12 @@ field to supply: `Append`'s nil arm is its second parameter, and `Append(List_ni
 
 A third fact is the surface's rather than the definition's: the parameter the `match` names writes its
 sort as one name, `l : List`, and that name is an `Opaque` sort and no family. So a `data` clause may
-take a keyword as its sort name (`parse::decl::declared_sort` reads a word), and such a sort is named
-in a sort or a term position by the module path that declares it: `l : data::seq::Seq` and `all u in
-data::seq::Seq(A)`, which `parse::qualify` resolves to `Seq`, a name the `match` reads and
-`data_induction` quantifies over. The bare word stays the built-in family. `std/data/seq.ledger` is
-that end to end: the literal `data Seq(A) = nil | cons(A, Seq(A))` checks and its four laws emit at
-`data.seq.Datatype.Seq`, its cons field is the sort being declared, and the library's definitions and
-inductions are stated over `Seq` in the qualified spelling.
+take a keyword as its sort name (`parse::decl::declared_sort` reads a word), and such a sort would be
+named in a sort or a term position by the module path that declares it: `l : data::seq::Seq` and
+`all u in data::seq::Seq(A)`, which `parse::qualify` resolves to `Seq`, a name the `match` reads and
+`data_induction` quantifies over. The bare word stays the built-in family, and `std/data/seq.ledger`
+does not declare `Seq` a second time: it writes `carrier A` for the declaration's parameter and states
+its definitions and inductions over the built-in `Seq(A)`.
 
 `normalize_term` rewrites by those equations, so the equations hold *by reduction*:
 `Length(List_nil)` is `0` and `Length(List_cons(x, xs))` is `1 + Length(xs)`, and `eq_refl` closes
@@ -1145,10 +1139,10 @@ statement reached. The five laws are ledger proofs and cite no Lean theorem: `Po
 group, a subgroup, a coset or a divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved
 here: `Op_total` names the unique product inside `A` and the step law reads it back, so a group step
 is a ledger theorem and not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence
-`[g^0, ..., g^(k-1)]`: `def PowSeq(A, O, e, g, k) = powers(A, O, e, g, k)` over the index-reading
-former, whose entry at `i` is the fold at `i` copies of `g`. `PowSeq_length` and `PowSeq_nth` are
-retired rules `powers_length` and `powers_nth` of §2.4, both proved by `Induction` over `PowSeq` and before retirement mentioning list
-construction and `nth` alone. `PowG_in_A` places every
+`[g^0, ..., g^(k-1)]`, a definition by the stated measure `k`: `nil` at a non-positive exponent and
+`append(PowSeq(A, O, e, g, m), cons(PowG(A, O, e, g, m), nil))` at a successor, so entry `i` is
+`PowG(A, O, e, g, i)`. `PowSeq_length` and `PowSeq_nth` are proved there by `Induction`, replacing
+the retired rules `powers_length` and `powers_nth` of §2.4. `PowG_in_A` places every
 non-negative power in the carrier, `PowG_add` is `g^k * g^j = g^(k+j)`, and `PowG_mul` carries
 `g^d = e` to `g^(d*q) = e`; each is proved here, over the group's associativity and totality, so no
 Lean import states a group fact.
@@ -1321,11 +1315,10 @@ leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.l
 `data_induction`. Each of the two reads its definition's two equations with `eq_refl`: the arms are
 what the left sides reduce to, so no lemma says what a definition means. `std/data/nat.ledger`
 declares `data Nat = zero | succ(Nat)` and proves `Nat_zero_or_succ`, every nat is the zero or a
-successor, by `data_induction`. `std/data/seq.ledger` declares `data Seq(A) = nil | cons(A,
-Seq(A))`, defines `Length`, `Append`, `Nth` and `Distinct` over it in the qualified spelling
-`data::seq::Seq`, and proves its cases and its induction off the declaration's principle; its cons
-field is the sort being declared, since a clause list is where that name shadows (§2.4), and the name
-is a keyword, which is why the use site is a module path. A tree's
+successor, by `data_induction`. `std/data/seq.ledger` binds the built-in sequence declaration's parameter with `carrier A`, defines
+`Length`, `Append`, `Nth` and `Distinct` over `Seq(A)`, and proves its cases and its induction off
+`data_induction`, whose sequence step emits the prelude's `Ledger.seq_principle`; no second
+`data Seq` line stands beside the kernel's registration. A tree's
 node carries a parameter's payload, so its principle quantifies a field no set names (§2.4); a nat's
 carries none, so its principle is citable. The spine, `std/order/mod.ledger` and
 `std/int/induction.ledger`:
