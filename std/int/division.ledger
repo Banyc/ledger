@@ -1,6 +1,13 @@
 use crate::logic::excluded_middle::Excluded_middle;
 use crate::int::order::Product_neg;
 
+# The quotient by repeated subtraction: the dividend is no constructor's field, so the declaration
+# states the measure it descends on and the equations are the two clauses'.
+def Div(a : Int, b : Int) : Int decreasing a =
+  match a with
+  | nonpos => 0
+  | succ(m) => cond(0 < b, cond(b < a || b = a, 1 + Div(a - b, b), 0), 0)
+
 def Nonneg = {n in Z: 0 < n || 0 = n}
 
 lemma Division(a : Int, b : Int):

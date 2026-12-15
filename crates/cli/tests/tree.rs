@@ -77,8 +77,8 @@ fn the_library_tree_checks() {
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
-        "std/int/division.ledger: 9 checked",
-        "std/int/gcd.ledger: 16 checked",
+        "std/int/division.ledger: 10 checked",
+        "std/int/gcd.ledger: 17 checked",
         "std/int/euclid.ledger: 7 checked",
         "std/int/modular.ledger: 27 checked",
         "std/int/prime.ledger: 14 checked",
@@ -110,6 +110,7 @@ fn the_library_tree_checks() {
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
+    assert!(text.contains("ok   fun    Div"), "{text}");
     assert!(text.contains("ok   lemma Division"), "{text}");
     // The datatypes: the sequence is the kernel's registration, so no line declares it.
     assert!(text.contains("ok   data   Tree"), "{text}");
@@ -174,6 +175,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Filter_length"), "{text}");
     assert!(text.contains("ok   lemma Nth_append_left"), "{text}");
     assert!(text.contains("ok   lemma Nth_append_right"), "{text}");
+    assert!(text.contains("ok   fun    Gcd"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");

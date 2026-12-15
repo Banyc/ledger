@@ -192,6 +192,26 @@ fn the_measured_definition_writes_a_termination_lean_reads() {
     }
 }
 
+/// One `def` block from a library file, so the pin checks the definitions the library carries and
+/// not a second copy beside it.
+fn library_definition(file: &str, name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../std/int")
+        .join(file);
+    let text = std::fs::read_to_string(&path).expect("a library file");
+    let start = text
+        .lines()
+        .position(|line| {
+            line.starts_with(&format!("def {name}(")) || line.starts_with(&format!("def {name} "))
+        })
+        .unwrap_or_else(|| panic!("{file} defines no {name}"));
+    text.lines()
+        .skip(start)
+        .take_while(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Lean's kernel checks the definitions that state a measure with their equation theorems, and
 /// decides a closed instance (`Pow 2 3 = 8`) from those theorems: `Pow_2_3` is the kernel's
 /// reduction at a literal exponent, and `Pow_8` reaches the number through the arithmetic.
@@ -199,8 +219,20 @@ fn the_measured_definition_writes_a_termination_lean_reads() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_measured_definitions_and_their_equations_build_in_lean() {
     let scratch = Scratch::new("measured-definitions");
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/functions/measured.ledger");
+    let definitions = format!(
+        "{}\n\n{}\n\n{}\n",
+        library_definition("valuation.ledger", "Pow"),
+        library_definition("division.ledger", "Div"),
+        library_definition("gcd.ledger", "Gcd")
+    );
+    let lemmas = "\
+lemma Pow_2_3:\n  prove: Pow(2, 3) = 2 * (2 * (2 * 1))\n  proof:\n    \
+        1. Pow(2, 3) = 2 * (2 * (2 * 1)) by eq_refl\n\n\
+lemma Pow_8:\n  prove: Pow(2, 3) = 8\n  proof:\n    \
+        1. Pow(2, 3) = 2 * (2 * (2 * 1)) by Pow_2_3()\n    \
+        2. 2 * (2 * (2 * 1)) = 8 by ring\n    \
+        3. Pow(2, 3) = 8 by eq_subst(2, 1)\n";
+    let fixture = scratch.write("measured.ledger", &format!("{definitions}\n{lemmas}"));
     let out = scratch.join("lean");
     run(&Request {
         roots: &[fixture],
