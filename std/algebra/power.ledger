@@ -45,6 +45,11 @@ use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
 use crate::seq::Length_nonneg_set;
+use crate::seq::append_length;
+use crate::seq::nth_append_left;
+use crate::seq::nth_append_right;
+use crate::seq::repeat_nonpos;
+use crate::seq::repeat_succ;
 use crate::set::cardinality::Pigeonhole;
 use crate::algebra::finite::Finite_group_on;
 use crate::algebra::cyclic::Cyclic_generated;
@@ -137,8 +142,8 @@ lemma PowG_nonpos:
               10. k in Z by intro
               11. !(0 < k) => PowG(A, O, e, g, k) = e by imply_intro
                 12. !(0 < k) by suppose
-                13. repeat(g, k) = nil by repeat_nonpos(12)
-                14. PowG(A, O, e, g, k) = e by gfold_equal(13)
+                13. repeat(g, k) = nil by repeat_nonpos(a = g, k = k, 12)
+                14. e = e by eq_refl
                 end
               end
             end
@@ -187,7 +192,7 @@ lemma PowG_succ_eq:
                         25. Is_op(O, gfold(A, O, e, repeat(g, k)), g, gfold(A, O, e, cons(g, repeat(g, k)))) => Is_op(O, gfold(A, O, e, repeat(g, k)), g, z) => gfold(A, O, e, cons(g, repeat(g, k))) = z by all_elim(24, 18) [z]
                         26. Is_op(O, gfold(A, O, e, repeat(g, k)), g, z) => gfold(A, O, e, cons(g, repeat(g, k))) = z by modus_ponens(22, 25)
                         27. gfold(A, O, e, cons(g, repeat(g, k))) = z by modus_ponens(20, 26)
-                        28. repeat(g, k + 1) = cons(g, repeat(g, k)) by repeat_succ(12)
+                        28. repeat(g, k + 1) = cons(g, repeat(g, k)) by repeat_succ(a = g, k = k, 12)
                         29. PowG(A, O, e, g, k + 1) = z by eq_subst(28, 27)
                         end
                       end
@@ -364,7 +369,7 @@ lemma PowG_succ_mem_op:
                 13. (some z in A: Is_op(O, PowG(A, O, e, g, k), g, z)) => (Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) && PowG(A, O, e, g, k + 1) in A) by imply_intro
                   14. some z in A: Is_op(O, PowG(A, O, e, g, k), g, z) by suppose
                   15. Is_op(O, gfold(A, O, e, repeat(g, k)), g, gfold(A, O, e, cons(g, repeat(g, k)))) && gfold(A, O, e, cons(g, repeat(g, k))) in A by gfold_cons(14)
-                  16. repeat(g, k + 1) = cons(g, repeat(g, k)) by repeat_succ(12)
+                  16. repeat(g, k + 1) = cons(g, repeat(g, k)) by repeat_succ(a = g, k = k, 12)
                   17. Is_op(O, gfold(A, O, e, repeat(g, k)), g, gfold(A, O, e, repeat(g, k + 1))) && gfold(A, O, e, repeat(g, k + 1)) in A by eq_subst(16, 15)
                   end
                 end
@@ -433,13 +438,13 @@ def PowSeq_nth_holds(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set 
 lemma Seq_append_len_set(xs : Seq (Set Int), ys : Seq (Set Int)):
   prove: length(append(xs, ys)) = length(xs) + length(ys)
   proof:
-    1. length(append(xs, ys)) = length(xs) + length(ys) by append_length
+    1. length(append(xs, ys)) = length(xs) + length(ys) by append_length(xs = xs, ys = ys)
 
 lemma Seq_append_nth_right_set(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
   given 1: k in Range(length(ys))
   prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
   proof:
-    2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)
+    2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(xs = xs, ys = ys, k = k, 1)
 
 lemma PowSeq_add_zero(x : Int):
   prove: x + 0 = x
@@ -608,7 +613,7 @@ lemma PowSeq_nth_step(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
         16. (0 < r || 0 = r) && r < n by and_intro(11, 15)
         17. r in Range(n) by comprehend_in(9, 16)
         18. r in Range(length(PowSeq(A, O, e, g, n))) by eq_subst(7, 17)
-        19. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = nth(PowSeq(A, O, e, g, n), r) by nth_append_left(18)
+        19. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = nth(PowSeq(A, O, e, g, n), r) by nth_append_left(xs = PowSeq(A, O, e, g, n), ys = cons(PowG(A, O, e, g, n), nil), k = r, 18)
         20. all r0 in Range(n): nth(PowSeq(A, O, e, g, n), r0) = PowG(A, O, e, g, r0) by hypothesis(2)
         21. nth(PowSeq(A, O, e, g, n), r) = PowG(A, O, e, g, r) by all_elim(20, 17) [r]
         22. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = PowG(A, O, e, g, r) by eq_subst(19, 21)

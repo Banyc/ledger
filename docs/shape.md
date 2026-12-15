@@ -401,19 +401,19 @@ no rule was added with it.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| `nth_cons_succ` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
-| `nth_cons_zero` | `0 = k` | `nth(cons(t, xs), k) = t` |
-| `nth_append_left` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
-| `nth_append_right` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
-| `append_length` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
-| `repeat_succ` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
-| `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
-| `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
-| `repeat_nonpos` | `!(0 < k)` | `repeat(a, k) = nil` |
-| ~~`product_repeat_succ`~~ retired (63 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
-| ~~`product_equal`~~ retired (63 rules) | `xs = ys` | `product(xs) = product(ys)` |
-| ~~`powers_length`~~ retired (63 rules) | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
-| ~~`powers_nth`~~ retired (63 rules) | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
+| ~~`nth_cons_succ`~~ retired (54 rules): named theorem `nth_cons_succ` in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
+| ~~`nth_cons_zero`~~ retired (54 rules): named theorem `nth_cons_zero` in `std/seq/mod.ledger` | `0 = k` | `nth(cons(t, xs), k) = t` |
+| ~~`nth_append_left`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
+| ~~`nth_append_right`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
+| ~~`append_length`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
+| ~~`repeat_succ`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
+| ~~`repeat_length`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
+| ~~`repeat_nth`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
+| ~~`repeat_nonpos`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `!(0 < k)` | `repeat(a, k) = nil` |
+| ~~`product_repeat_succ`~~ retired (54 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| ~~`product_equal`~~ retired (54 rules) | `xs = ys` | `product(xs) = product(ys)` |
+| ~~`powers_length`~~ retired (54 rules) | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
+| ~~`powers_nth`~~ retired (54 rules) | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
 | `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
@@ -670,9 +670,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1169 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`,
-`ledger rules` lists 63 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1196 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1018 proved, 0 attributed`,
+`ledger rules` lists 54 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -686,8 +686,11 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule
-count to 63.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 63.
+The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
+`nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
+`repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
+`std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`, taking the count to 54.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -839,7 +842,7 @@ elimination:
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
 - **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
-  six retirements took the count to 63, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
+  six retirements took the count to 54, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -951,7 +954,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 63.
+declaration kind and not a rule, so the rule count stays 54.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1007,12 +1010,8 @@ step carries is the guard that proof is applied under.
 
 | rule | the fact its step is |
 | --- | --- |
-| `nth_cons_succ` | `Ledger.nth`'s `cons` successor equation, definitional, after `Ledger.ofNat_toNat` reads the index's `Nat` |
-| `nth_append_left` | `List.getElem_append_left` at an index inside the first sequence |
-| `nth_append_right` | `List.getElem_append_right'` at the first length plus an index of the second |
-| `append_length` | `List.length_append` under `Ledger.length_eq` |
-| `repeat_succ`, `repeat_nonpos` | `List.replicate`'s successor and its zero case |
-| `repeat_length`, `repeat_nth` | `List.length_replicate` and `List.getElem_replicate` |
+| ~~`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`, `nth_append_right`, `append_length`~~ retired | named theorems in `std/seq/mod.ledger` over the `Append` and `Nth` definitions |
+| ~~`repeat_succ`, `repeat_nonpos`, `repeat_length`, `repeat_nth`~~ retired | named theorems in `std/seq/mod.ledger` over the `Repeat` definition |
 | ~~`product_repeat_succ`~~ retired | `List.prod`'s `cons` step |
 | ~~`product_equal`~~ retired | `congrArg List.prod` at the cited equality of sequences |
 | `of_fn_length`, `of_fn_nth` | `List.length_ofFn` and `List.getElem_ofFn` under the range premise |
@@ -1034,7 +1033,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 63, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 54, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are `pair_in`/`pair_out`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
 definitions. `Inter_comm`, `Inter_idem`, `Inter_empty`, `Diff_self` and `Compl_self` are the first
@@ -1212,7 +1211,7 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
-to 63, `docs/plan/expressiveness-next.md` §Final tally).
+to 54, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

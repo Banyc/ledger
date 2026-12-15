@@ -1,4 +1,4 @@
-# The rest of first-order expressiveness, after 63 rules
+# The rest of first-order expressiveness, after 54 rules
 
 Six rules were retired by definitions (`seq_induction`, `cons_inj`, `product_repeat_succ`,
 `product_equal`, `powers_length`, `powers_nth`) and three forms added: a definition by structural
@@ -7,7 +7,7 @@ recursion, a definition by a stated measure whose equations are `@[simp]` theore
 
 What is left is one shape, repeated: **the sequence's operations are still keywords, not definitions**,
 and so are the set term formers. A keyword has no equations the kernel can rewrite, so every fact
-about it has to be a rule. The rule list at the tip (63) carries eighteen such rules for the sequence
+about it has to be a rule. The rule list at the tip (54) carries eighteen such rules for the sequence
 alone:
 
 | term former | rules |

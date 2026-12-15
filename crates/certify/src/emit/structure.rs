@@ -15,7 +15,7 @@ use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
     Citation, SourceLines, arith, blocks, connectives, equality, fold, law_text, line, lines_at,
-    marker, nth, of_fn, quantifiers, repeat, sets,
+    marker, of_fn, quantifiers, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -376,25 +376,10 @@ struct Nesting<'a> {
     frame: &'a kernel::block::Frame,
 }
 
-/// The equation a `nth` law concludes, and the refusal that names the law's shape: the left side's
-/// list and index, which the law reads, and the right side.
+/// The equation a `nth` law concludes: the left side's list and index, which the law reads.
 struct Concluded {
-    number: u32,
-    rule: Rule,
-    shape: &'static str,
-    statement: String,
     list: Term,
     index: Term,
-    right: Term,
-}
-
-impl Concluded {
-    fn refused(&self) -> String {
-        format!(
-            "{} concludes `{}`, and step {} states `{}`",
-            self.rule, self.shape, self.number, self.statement
-        )
-    }
 }
 
 struct Walk<'a> {
@@ -1209,73 +1194,6 @@ impl Walk<'_> {
                 let condition = self.name(refs, 1)?;
                 lines_at(depth, &sets::comprehend_in(&inside, &condition))
             }
-            Rule::NthConsSucc => {
-                let (head, tail, index) = self.cons_succ(number)?;
-                let head = self.cited_term(number, &head)?;
-                let tail = self.cited_term(number, &tail)?;
-                let index = self.cited_term(number, &index)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &nth::nth_cons_succ(&head, &tail, &index, &held))
-            }
-            Rule::NthConsZero => {
-                self.cons_zero(number)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &nth::nth_cons_zero(&held))
-            }
-            Rule::NthAppendLeft => {
-                let (first, second, index) = self.appended(number, Rule::NthAppendLeft)?;
-                let first = self.cited_term(number, &first)?;
-                let second = self.cited_term(number, &second)?;
-                let index = self.cited_term(number, &index)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &nth::nth_append_left(&first, &second, &index, &held))
-            }
-            Rule::NthAppendRight => {
-                let (first, second, index) = self.appended(number, Rule::NthAppendRight)?;
-                let first = self.cited_term(number, &first)?;
-                let second = self.cited_term(number, &second)?;
-                let index = self.cited_term(number, &index)?;
-                let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &nth::nth_append_right(&first, &second, &index, &held),
-                )
-            }
-            Rule::AppendLength => {
-                let (first, second) = self.append_length_parts(number)?;
-                let lines = nth::append_length(&first, &second);
-                lines_at(depth, &lines)
-            }
-            Rule::RepeatSucc => {
-                let (head, count) = self.repeated(number, Rule::RepeatSucc)?;
-                let head = self.cited_term(number, &head)?;
-                let count = self.cited_term(number, &count)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::repeat_succ(&head, &count, &held))
-            }
-            Rule::RepeatLength => {
-                let (head, count) = self.repeated(number, Rule::RepeatLength)?;
-                let head = self.cited_term(number, &head)?;
-                let count = self.cited_term(number, &count)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::repeat_length(&head, &count, &held))
-            }
-            Rule::RepeatNth => {
-                let (head, count) = self.repeated(number, Rule::RepeatNth)?;
-                let index = self.read_index(number)?;
-                let head = self.cited_term(number, &head)?;
-                let count = self.cited_term(number, &count)?;
-                let index = self.cited_term(number, &index)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::repeat_nth(&head, &count, &index, &held))
-            }
-            Rule::RepeatNonpos => {
-                let (head, count) = self.repeated(number, Rule::RepeatNonpos)?;
-                let head = self.cited_term(number, &head)?;
-                let count = self.cited_term(number, &count)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::repeat_nonpos(&head, &count, &held))
-            }
             Rule::GfoldCons => {
                 let (carrier, op, identity, sequence, head) = self.folded_cons(number)?;
                 let carrier = self.cited_term(number, &carrier)?;
@@ -2058,105 +1976,6 @@ impl Walk<'_> {
         Ok((recorded, sort))
     }
 
-    /// The head, the tail and the index of `nth(cons(t, xs), k + 1) = nth(xs, k)`.
-    fn cons_succ(&self, number: u32) -> Result<(Term, Term, Term), String> {
-        let read = self.concluded(
-            number,
-            Rule::NthConsSucc,
-            "nth(cons(t, xs), k + 1) = nth(xs, k)",
-        )?;
-        let Term::Cons(head, tail) = &read.list else {
-            return Err(read.refused());
-        };
-        let Term::Add(inner, _) = &read.index else {
-            return Err(read.refused());
-        };
-        Ok(((**head).clone(), (**tail).clone(), (**inner).clone()))
-    }
-
-    /// The statement `nth(cons(t, xs), k) = t` the zero law concludes: a list that is not a `cons`
-    /// has no head to read, and a right side that is not the head states another equation.
-    fn cons_zero(&self, number: u32) -> Result<(), String> {
-        let read = self.concluded(number, Rule::NthConsZero, "nth(cons(t, xs), k) = t")?;
-        let Term::Cons(head, _) = &read.list else {
-            return Err(read.refused());
-        };
-        if read.right != **head {
-            return Err(read.refused());
-        }
-        Ok(())
-    }
-
-    /// The two sequences of `length(append(xs, ys)) = length(xs) + length(ys)`, which the induction
-    /// over the first names: the shape check is `nth::append_length_parts`'s.
-    fn append_length_parts(&mut self, number: u32) -> Result<(String, String), String> {
-        let (first, second) = nth::append_length_parts(self.statement(number)?)?;
-        let first = self.cited_term(number, &first)?;
-        let second = self.cited_term(number, &second)?;
-        Ok((first, second))
-    }
-
-    /// The two sequences of `nth(append(xs, ys), ...) = ...`, and the index the law reduces at: the
-    /// `nth` index for the left law, and the second summand for the right law, whose index is that
-    /// summand added to the first length.
-    fn appended(&self, number: u32, rule: Rule) -> Result<(Term, Term, Term), String> {
-        let read = self.concluded(number, rule, "nth(append(xs, ys), ...)")?;
-        let Term::Append(first, second) = &read.list else {
-            return Err(read.refused());
-        };
-        let index = match (rule, &read.index) {
-            (Rule::NthAppendRight, Term::Add(_, summand)) => (**summand).clone(),
-            _ => read.index.clone(),
-        };
-        Ok(((**first).clone(), (**second).clone(), index))
-    }
-
-    /// The repeated entry and the count `k` of `repeat(a, k + 1) = cons(a, repeat(a, k))`,
-    /// `length(repeat(a, k)) = k`, and `nth(repeat(a, j), i) = a`: the summand the successor law
-    /// adds one to, and the law's own count otherwise.
-    fn repeated(&self, number: u32, rule: Rule) -> Result<(Term, Term), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            let shape = match rule {
-                Rule::RepeatSucc => "repeat(a, k + 1) = cons(a, repeat(a, k))",
-                Rule::RepeatLength => "length(repeat(a, k)) = k",
-                Rule::RepeatNonpos => "repeat(a, k) = nil",
-                _ => "nth(repeat(a, j), i) = a",
-            };
-            format!("{rule} concludes `{shape}`, and step {number} states `{statement}`")
-        };
-        let Formula::Atom(Atom::Eq(left, _)) = statement else {
-            return Err(refused());
-        };
-        match (rule, left) {
-            (Rule::RepeatSucc, Term::Repeat(head, count)) => {
-                let Term::Add(step, one) = &**count else {
-                    return Err(refused());
-                };
-                if **one != Term::Int(1) {
-                    return Err(refused());
-                }
-                Ok(((**head).clone(), (**step).clone()))
-            }
-            (Rule::RepeatLength, Term::Length(inner)) => {
-                let Term::Repeat(head, count) = &**inner else {
-                    return Err(refused());
-                };
-                Ok(((**head).clone(), (**count).clone()))
-            }
-            (Rule::RepeatNth, Term::Nth(list, _)) => {
-                let Term::Repeat(head, count) = &**list else {
-                    return Err(refused());
-                };
-                Ok(((**head).clone(), (**count).clone()))
-            }
-            (Rule::RepeatNonpos, Term::Repeat(head, count)) => {
-                Ok(((**head).clone(), (**count).clone()))
-            }
-            _ => Err(refused()),
-        }
-    }
-
     /// The carrier, the operation, the identity, the sequence and the entry of a `gfold_cons` step.
     fn folded_cons(&self, number: u32) -> Result<(Term, Term, Term, Term, Term), String> {
         let statement = self.statement(number)?;
@@ -2231,34 +2050,20 @@ impl Walk<'_> {
         Ok((carrier, op, identity, first, second))
     }
 
-    /// The index of `nth(repeat(a, j), i) = a`.
-    fn read_index(&self, number: u32) -> Result<Term, String> {
-        let read = self.concluded(number, Rule::RepeatNth, "nth(repeat(a, j), i) = a")?;
-        let Term::Repeat(..) = &read.list else {
-            return Err(read.refused());
-        };
-        Ok(read.index)
-    }
-
     /// The equation a `nth` law concludes, read once for every law that concludes one.
     fn concluded(&self, number: u32, rule: Rule, shape: &'static str) -> Result<Concluded, String> {
         let statement = self.statement(number)?;
         let refused =
             || format!("{rule} concludes `{shape}`, and step {number} states `{statement}`");
-        let Formula::Atom(Atom::Eq(left, right)) = statement else {
+        let Formula::Atom(Atom::Eq(left, _)) = statement else {
             return Err(refused());
         };
         let Term::Nth(list, index) = left else {
             return Err(refused());
         };
         Ok(Concluded {
-            number,
-            rule,
-            shape,
-            statement: statement.to_string(),
             list: (**list).clone(),
             index: (**index).clone(),
-            right: right.clone(),
         })
     }
 

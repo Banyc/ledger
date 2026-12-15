@@ -147,7 +147,7 @@ stays 0 refused and 0 attributed; counts reconciled to the binary.
 **P5.** The sequence declared, the `seq_*` rules' facts re-derived from it where a parametric
 declaration can state them, and every rule classified with the mechanism that would be needed for the
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
-retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, taking `ledger rules` to 67 then and 63 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
+retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, taking `ledger rules` to 67 then and 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 
 ## 5. What each stage measured
 
@@ -210,7 +210,7 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 
 **P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
-seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, taking `ledger rules` to 67 then and 63 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
+seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, taking `ledger rules` to 67 then and 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
 word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves
 against the module tree and the declared sorts so the declared `Seq` has a use site. The facts are

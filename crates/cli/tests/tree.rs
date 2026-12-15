@@ -67,9 +67,9 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 25 checked",
+        "std/seq/mod.ledger: 45 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 76 checked",
+        "std/set/cardinality.ledger: 82 checked",
         "std/set/subsets.ledger: 38 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
@@ -105,7 +105,7 @@ fn the_library_tree_checks() {
         "std/data/tree.ledger: 19 checked",
         "std/data/list.ledger: 18 checked",
         "std/data/nat.ledger: 21 checked",
-        "std/data/seq.ledger: 54 checked",
+        "std/data/seq.ledger: 55 checked",
         "std/data/relation.ledger: 5 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
@@ -290,7 +290,7 @@ fn the_rule_proves_the_length_of_a_sequence_of_sets() {
     assert!(!proved.contains("source:"), "{proved}");
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");
     let appended = declaration(&text, "Card_append_at");
-    assert!(appended.contains("by append_length"), "{appended}");
+    assert!(appended.contains("by append_length("), "{appended}");
     assert!(!appended.contains("source:"), "{appended}");
     let at_set_int = declaration(&text, "Card_append");
     assert!(

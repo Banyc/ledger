@@ -229,18 +229,8 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "citation_reads_a_rebound_name",
-            "step 1 states `k in {j in Z: (0 < j || 0 = j) && j < length(xs)}`, and the block that \
+            "step 1 states `k in Z`, and the block that \
              cites it binds k again",
-        ),
-        (
-            "nth_succ_unguarded",
-            "the proof ends at `nth(xs, k) = nth(xs, k)`, and the lemma states `nth(cons(x, xs), k + \
-             1) = nth(xs, k)`",
-        ),
-        (
-            "nth_cons_succ_tail",
-            "nth_cons_succ concludes `nth(cons(t, xs), k + 1) = nth(xs, k)`, and this line concludes \
-             `nth(cons(t, xs), k + 1) = nth(ys, k)`",
         ),
         (
             "gfold_cons_another_carrier",

@@ -247,6 +247,206 @@ fn filtered(sequence: Term, entry: &FBind) -> Term {
     }
 }
 
+/// Reduces each `repeat(a, k)` the premises decide by the definition's arms: `nil` at a count no
+/// positive integer is, and `cons(a, repeat(a, k))` at `k + 1` with non-negative `k`.
+pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
+    let guard = |formula: Formula| premises.contains(&formula);
+    match given {
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil => given.clone(),
+        Term::Call(name, args) => Term::Call(name.clone(), guarded_terms(args, premises)),
+        Term::Apply(name, args) => Term::Apply(name.clone(), guarded_terms(args, premises)),
+        Term::Add(a, b) => Term::Add(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(repeat_guarded(inner, premises).boxed()),
+        Term::SUnion(inner) => Term::SUnion(repeat_guarded(inner, premises).boxed()),
+        Term::PairSet(a, b) => Term::PairSet(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Pair(a, b) => Term::Pair(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(Bind {
+            var: bind.var.clone(),
+            set: repeat_guarded(&bind.set, premises),
+            body: repeat_guarded_formula(&bind.body, premises).boxed(),
+        })),
+        Term::Cons(a, b) => Term::Cons(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Product(inner) => Term::Product(repeat_guarded(inner, premises).boxed()),
+        Term::Length(inner) => Term::Length(repeat_guarded(inner, premises).boxed()),
+        Term::Nth(a, b) => {
+            let list = repeat_guarded(a, premises);
+            let index = repeat_guarded(b, premises);
+            match list {
+                Term::Cons(head, tail) if !matches!(index, Term::Int(_)) => {
+                    let zero = Formula::Atom(Atom::Eq(Term::Int(0), index.clone()));
+                    if guard(zero.clone()) {
+                        *head
+                    } else if guard(Formula::Not(zero.boxed())) {
+                        Term::Nth(tail, Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed())
+                    } else {
+                        Term::Nth(Term::Cons(head, tail).boxed(), index.boxed())
+                    }
+                }
+                list => Term::Nth(list.boxed(), index.boxed()),
+            }
+        }
+        Term::Append(a, b) => Term::Append(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+        Term::Repeat(head, count) => {
+            let head = repeat_guarded(head, premises);
+            let count = repeat_guarded(count, premises);
+            let not_positive =
+                Formula::Not(Formula::Atom(Atom::Lt(Term::Int(0), count.clone())).boxed());
+            if guard(not_positive) {
+                return Term::Nil;
+            }
+            if let Term::Add(inner, one) = &count
+                && **one == Term::Int(1)
+            {
+                let nonneg = Formula::Or(
+                    Formula::Atom(Atom::Lt(Term::Int(0), (**inner).clone())).boxed(),
+                    Formula::Atom(Atom::Eq(Term::Int(0), (**inner).clone())).boxed(),
+                );
+                if guard(nonneg) {
+                    return Term::Cons(
+                        head.clone().boxed(),
+                        Term::Repeat(head.boxed(), (**inner).clone().boxed()).boxed(),
+                    );
+                }
+            }
+            Term::Repeat(head.boxed(), count.boxed())
+        }
+        Term::Gfold(a, b, c, d) => Term::Gfold(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+            repeat_guarded(c, premises).boxed(),
+            repeat_guarded(d, premises).boxed(),
+        ),
+        Term::Powers(a, b, c, d, e) => Term::Powers(
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+            repeat_guarded(c, premises).boxed(),
+            repeat_guarded(d, premises).boxed(),
+            repeat_guarded(e, premises).boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            repeat_guarded(count, premises).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: repeat_guarded(&index.body, premises).boxed(),
+            }),
+        ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            repeat_guarded(sequence, premises).boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: repeat_guarded_formula(&entry.body, premises).boxed(),
+            }),
+        ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: repeat_guarded_formula(&described.body, premises).boxed(),
+        })),
+        Term::Cond(condition, a, b) => Term::Cond(
+            repeat_guarded_formula(condition, premises).boxed(),
+            repeat_guarded(a, premises).boxed(),
+            repeat_guarded(b, premises).boxed(),
+        ),
+    }
+}
+
+/// The formula with every `repeat(a, k)` the premises decide reduced by its two definition arms.
+pub fn formula_repeat_guarded(given: &Formula, premises: &[Formula]) -> Formula {
+    repeat_guarded_formula(given, premises)
+}
+
+fn guarded_terms(items: &[Term], premises: &[Formula]) -> Vec<Term> {
+    items
+        .iter()
+        .map(|term| repeat_guarded(term, premises))
+        .collect()
+}
+
+fn repeat_guarded_formula(given: &Formula, premises: &[Formula]) -> Formula {
+    match given {
+        Formula::Atom(Atom::Eq(a, b)) => Formula::Atom(Atom::Eq(
+            repeat_guarded(a, premises),
+            repeat_guarded(b, premises),
+        )),
+        Formula::Atom(Atom::Lt(a, b)) => Formula::Atom(Atom::Lt(
+            repeat_guarded(a, premises),
+            repeat_guarded(b, premises),
+        )),
+        Formula::Atom(Atom::In(a, b)) => Formula::Atom(Atom::In(
+            repeat_guarded(a, premises),
+            repeat_guarded(b, premises),
+        )),
+        Formula::Atom(Atom::Call(name, args)) => {
+            Formula::Atom(Atom::Call(name.clone(), guarded_terms(args, premises)))
+        }
+        Formula::Atom(Atom::Falsum) => Formula::Atom(Atom::Falsum),
+        Formula::Not(inner) => Formula::Not(repeat_guarded_formula(inner, premises).boxed()),
+        Formula::And(a, b) => Formula::And(
+            repeat_guarded_formula(a, premises).boxed(),
+            repeat_guarded_formula(b, premises).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            repeat_guarded_formula(a, premises).boxed(),
+            repeat_guarded_formula(b, premises).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            repeat_guarded_formula(a, premises).boxed(),
+            repeat_guarded_formula(b, premises).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(Bind {
+            var: bind.var.clone(),
+            set: repeat_guarded(&bind.set, premises),
+            body: repeat_guarded_formula(&bind.body, premises).boxed(),
+        }),
+        Formula::Some(bind) => Formula::Some(Bind {
+            var: bind.var.clone(),
+            set: repeat_guarded(&bind.set, premises),
+            body: repeat_guarded_formula(&bind.body, premises).boxed(),
+        }),
+    }
+}
 #[cfg(test)]
 mod tests {
     use ast::Term;

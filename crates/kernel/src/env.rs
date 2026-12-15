@@ -739,7 +739,9 @@ impl Env {
         let unfolded = self.unfold_term(term)?;
         let rewritten = self.functions.rewrite(&unfolded, premises)?;
         let reduced = if reduce {
-            crate::reduce::term(&rewritten)
+            let reduced = crate::reduce::term(&rewritten);
+            let guarded = crate::reduce::repeat_guarded(&reduced, premises);
+            crate::reduce::term(&guarded)
         } else {
             rewritten
         };

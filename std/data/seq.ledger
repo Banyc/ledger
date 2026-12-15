@@ -146,6 +146,14 @@ def Nth(l : Seq(A), k : Int, d : A) : A =
   | nil => d
   | cons(x, xs) => cond(0 = k, x, Nth(xs, k - 1, d))
 
+# The repeated element: a non-positive count opens no copy, and a successor conses one more copy
+# onto the predecessor's sequence. The count is no constructor's field, so the measure `k` states
+# why the recursion terminates.
+def Repeat(x : A, k : Int) : Seq(A) decreasing k =
+  match k with
+  | nonpos => nil
+  | succ(m) => cons(x, Repeat(x, m))
+
 # No two indices below the count read the same entry, stated over `Nth` and `Length`. The built-in's
 # `Distinct` is the same statement on `nth` and `length`; here it is a definition, because the
 # declaration has no `nth` to state it on.

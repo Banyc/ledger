@@ -205,94 +205,6 @@ lemma A_complex_constraint_over_a_monomial(x : Complex, y : Complex):
   proof:
     2. x * x + x * x = y * y + y * y by ring(1)
 
-# The four guarded `nth` laws read `Range(length(xs))` or `0 = k` as their premise and the equation's
-# own index arithmetic as the whole of the rest. `def Range` is `std/int/modular.ledger`'s, restated
-# here because a shape fixture is a file of its own; the rule reads the elaborated comprehension, not
-# the name.
-def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
-
-lemma The_successor_sheds_the_head(t : Int, xs : Seq Int, k : Int):
-  given 1: k in Range(length(xs))
-  prove: nth(cons(t, xs), k + 1) = nth(xs, k)
-  proof:
-    2. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ(1)
-
-lemma Below_the_first_length(xs : Seq Int, ys : Seq Int, k : Int):
-  given 1: k in Range(length(xs))
-  prove: nth(append(xs, ys), k) = nth(xs, k)
-  proof:
-    2. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(1)
-
-lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):
-  given 1: k in Range(length(ys))
-  prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
-  proof:
-    2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)
-
-lemma The_count_of_a_concatenation(xs : Seq (Set Int), ys : Seq (Set Int)):
-  prove: length(append(xs, ys)) = length(xs) + length(ys)
-  proof:
-    1. length(append(xs, ys)) = length(xs) + length(ys) by append_length
-
-# The zero law reads the guard's direction: the index the premise fixes at zero is the literal the
-# reducer reads a `cons`'s head at, so the equation is that reduction stated at a symbolic index.
-lemma The_zero_index_is_the_head(t : Int, xs : Seq Int, k : Int):
-  given 1: 0 = k
-  prove: nth(cons(t, xs), k) = t
-  proof:
-    2. nth(cons(t, xs), k) = t by nth_cons_zero(1)
-
-# The four guarded `repeat` laws read a non-negative count, or an index inside it, as the premise
-# that makes them true: `repeat(a, -1)` is `nil`, so unguarded the successor reads a `cons` off no
-# copies, the length reads `-1`, and the read names an entry the sequence has not got. The product
-# law is the fold of that step, stated on its own because no reduced fact holds the `cons` the
-# composition with `product`'s own step would replace.
-lemma One_more_copy(a : Int, k : Int):
-  given 1: 0 < k || 0 = k
-  prove: repeat(a, k + 1) = cons(a, repeat(a, k))
-  proof:
-    2. repeat(a, k + 1) = cons(a, repeat(a, k)) by repeat_succ(1)
-
-lemma As_many_positions_as_copies(a : Int, k : Int):
-  given 1: 0 < k || 0 = k
-  prove: length(repeat(a, k)) = k
-  proof:
-    2. length(repeat(a, k)) = k by repeat_length(1)
-
-lemma Every_position_reads_the_entry(a : Int, j : Int, idx : Int):
-  given 1: idx in Range(j)
-  prove: nth(repeat(a, j), idx) = a
-  proof:
-    2. nth(repeat(a, j), idx) = a by repeat_nth(1)
-lemma One_nil_written_by_its_cons_head(x):
-  prove: cons(x, nil) = cons(x, nil)
-  proof:
-    1. cons(x, nil) = cons(x, nil) by eq_refl
-
-# The guarded fold. Its step states the triple the fold's value at a `cons` forms with the fold at
-# the tail, and only where the carrier holds that product; `gfold_equal` states that the fold reads
-# its sequence alone, which is the law a count at most zero needs. Both are stated over the unfolded
-# membership, because a shape fixture is a file of its own.
-lemma The_step_of_a_fold(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, x : Set Int, xs : Seq (Set Int)):
-  given 1: some z in A: [gfold(A, O, e, xs), x, z] in O
-  prove: [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A
-  proof:
-    2. [gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))] in O && gfold(A, O, e, cons(x, xs)) in A by gfold_cons(1)
-
-lemma A_fold_reads_its_sequence(A : Set Set Int, O : Set Seq (Set Int), e : Set Int, xs : Seq (Set Int), ys : Seq (Set Int)):
-  given 1: xs = ys
-  prove: gfold(A, O, e, xs) = gfold(A, O, e, ys)
-  proof:
-    2. gfold(A, O, e, xs) = gfold(A, O, e, ys) by gfold_equal(1)
-
-# A count at most zero repeats no entry, which is the reduction at a literal count stated at a
-# symbolic one: without it the fold of `repeat(a, k)` cannot reach the empty sequence.
-lemma No_copy_at_a_non_positive_count(a : Int, k : Int):
-  given 1: !(0 < k)
-  prove: repeat(a, k) = nil
-  proof:
-    2. repeat(a, k) = nil by repeat_nonpos(1)
-
 # `nlinarith` is the one primitive no rule reads, so a step writes it in its own name. It reads two
 # shapes — a factor of a product equal to zero, and a sign a product multiplies out of its factors —
 # at `Int`, `Rat` and `Real`, where `<` orders the terms a sign is stated at. The certificate is the
@@ -462,6 +374,8 @@ lemma A_complex_product_is_zero(x : Complex, y : Complex):
   prove: y = 0/1 i
   proof:
     3. y = 0/1 i by nlinarith(1, 2)
+
+def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}
 
 # The index-body former: the sequence has one position per count the guard admits, and the entry at
 # an index below that count is the body with the index written for the binder. Its two laws are the

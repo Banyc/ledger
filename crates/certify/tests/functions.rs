@@ -192,6 +192,64 @@ fn the_measured_definition_writes_a_termination_lean_reads() {
     }
 }
 
+/// One definition as the library writes it, read from `std/data/seq.ledger` so the pin checks the
+/// definition the tree carries and not a second copy beside it.
+fn sequence_definition(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/data/seq.ledger");
+    let text = std::fs::read_to_string(&path).expect("a library file");
+    let start = text
+        .lines()
+        .position(|line| line.starts_with(&format!("def {name}(")))
+        .unwrap_or_else(|| panic!("std/data/seq.ledger defines no {name}"));
+    text.lines()
+        .skip(start)
+        .take_while(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The sequence definitions Lean checks: `Append`, `Nth` and `Repeat` emit Lean `def`s, and the
+/// measure definition `Repeat` emits its four equation theorems beside them.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_sequence_definitions_and_their_equations_build_in_lean() {
+    let scratch = Scratch::new("sequence-definitions");
+    let fixture = scratch.write(
+        "sequence.ledger",
+        &format!(
+            "carrier A\n\n{}\n\n{}\n\n{}\n",
+            sequence_definition("Append"),
+            sequence_definition("Nth"),
+            sequence_definition("Repeat")
+        ),
+    );
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[fixture],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("sequence.lean")).expect("the module is written");
+    for name in ["Append", "Nth", "Repeat"] {
+        assert!(
+            module.contains(&format!("def {name} ")),
+            "the module writes no `def {name}`: {module}"
+        );
+    }
+    for clause in ["nonpos", "succ_pos", "succ", "zero"] {
+        let theorem = format!("@[simp] theorem Repeat_eq_{clause}");
+        assert!(
+            module.contains(&theorem),
+            "Repeat emits no `{theorem}`: {module}"
+        );
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
 /// One `def` block from a library file, so the pin checks the definitions the library carries and
 /// not a second copy beside it.
 fn library_definition(file: &str, name: &str) -> String {
@@ -501,7 +559,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         !definitions.is_empty(),
         "the walk found no definition, so it would compare nothing"
     );
-    for name in ["Sum", "Concat", "Rev", "Filter"] {
+    for name in ["Sum", "Concat", "Rev", "Filter", "Append", "Nth", "Repeat"] {
         assert!(
             definitions
                 .iter()

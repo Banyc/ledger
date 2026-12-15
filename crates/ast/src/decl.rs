@@ -1080,15 +1080,6 @@ pub enum Rule {
     PairIn,
     PairOut,
     EmptyElim,
-    NthConsSucc,
-    NthConsZero,
-    NthAppendLeft,
-    NthAppendRight,
-    AppendLength,
-    RepeatSucc,
-    RepeatLength,
-    RepeatNth,
-    RepeatNonpos,
     GfoldCons,
     GfoldEqual,
     OfFnLength,
@@ -1162,7 +1153,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 63] = [
+    pub const ALL: [Rule; 54] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1190,15 +1181,6 @@ impl Rule {
         Rule::EqSubst,
         Rule::Classical,
         Rule::ComprehendIn,
-        Rule::NthConsSucc,
-        Rule::NthConsZero,
-        Rule::NthAppendLeft,
-        Rule::NthAppendRight,
-        Rule::AppendLength,
-        Rule::RepeatSucc,
-        Rule::RepeatLength,
-        Rule::RepeatNth,
-        Rule::RepeatNonpos,
         Rule::GfoldCons,
         Rule::GfoldEqual,
         Rule::OfFnLength,
@@ -1268,15 +1250,6 @@ impl Rule {
             Rule::PairIn => "pair_in",
             Rule::PairOut => "pair_out",
             Rule::EmptyElim => "empty_elim",
-            Rule::NthConsSucc => "nth_cons_succ",
-            Rule::NthConsZero => "nth_cons_zero",
-            Rule::NthAppendLeft => "nth_append_left",
-            Rule::NthAppendRight => "nth_append_right",
-            Rule::AppendLength => "append_length",
-            Rule::RepeatSucc => "repeat_succ",
-            Rule::RepeatLength => "repeat_length",
-            Rule::RepeatNth => "repeat_nth",
-            Rule::RepeatNonpos => "repeat_nonpos",
             Rule::GfoldCons => "gfold_cons",
             Rule::GfoldEqual => "gfold_equal",
             Rule::OfFnLength => "of_fn_length",
@@ -1345,15 +1318,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::NthConsSucc
-            | Rule::NthConsZero
-            | Rule::NthAppendLeft
-            | Rule::NthAppendRight
-            | Rule::AppendLength
-            | Rule::RepeatSucc
-            | Rule::RepeatLength
-            | Rule::RepeatNth
-            | Rule::RepeatNonpos
             | Rule::GfoldCons
             | Rule::GfoldEqual
             | Rule::OfFnLength
@@ -1411,15 +1375,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::NthConsSucc
-            | Rule::NthConsZero
-            | Rule::NthAppendLeft
-            | Rule::NthAppendRight
-            | Rule::AppendLength
-            | Rule::RepeatSucc
-            | Rule::RepeatLength
-            | Rule::RepeatNth
-            | Rule::RepeatNonpos
             | Rule::GfoldCons
             | Rule::GfoldEqual
             | Rule::OfFnLength

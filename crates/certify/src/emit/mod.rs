@@ -6,11 +6,9 @@ mod blocks;
 mod connectives;
 mod equality;
 mod fold;
-mod nth;
 mod of_fn;
 mod quantifiers;
 mod relation;
-mod repeat;
 mod sets;
 mod structure;
 

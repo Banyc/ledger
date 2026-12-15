@@ -1,23 +1,13 @@
-//! The guarded `nth` laws, each carrying the premise that makes it true, and the count of a
-//! concatenation. Without the guard the successor forces `t = nth(xs, -1)`, each append reads the
-//! other sequence, and the zero law reads a head off a `nil`.
+//! The `nth` shape shared by the filter and `of_fn` laws: an equation `nth(list, index) = right`
+//! and the range premise that bounds its index.
 
 use ast::{Atom, Formula, Rule, SortName, Term};
 
-use super::Facts;
 use crate::subst::{Fresh, substitute};
 
-/// The refusal that names the equation a rule reduces.
+/// The refusal that names the equation a rule reads.
 fn equation(rule: Rule, shape: &str, statement: &Formula) -> String {
     format!("{rule} concludes `{shape}`, and this line concludes `{statement}`")
-}
-
-/// The equation's index, and the sequence whose length the guard bounds: the tail of the `cons` the
-/// successor law sheds, the first sequence of an `append` read on the left, and the second read at the
-/// first length plus an index.
-struct Indexed {
-    sequence: Term,
-    index: Term,
 }
 
 /// The equation a law concludes, `nth(list, index) = right`, as the elaboration wrote it. Every shape
@@ -42,58 +32,6 @@ impl<'a> Concluded<'a> {
             return Err(refused());
         };
         Ok(Concluded { list, index, right })
-    }
-}
-
-/// The sequence and index of the equation the successor and append laws reduce. Every shape those
-/// laws do not state is refused here, so what each accepts is exactly what it concludes.
-fn sides(rule: Rule, shape: &str, statement: &Formula) -> Result<Indexed, String> {
-    let refused = || equation(rule, shape, statement);
-    let conclusion = Concluded::read(rule, shape, statement)?;
-    let Term::Nth(sequence, read) = conclusion.right else {
-        return Err(refused());
-    };
-    match (rule, conclusion.list) {
-        (Rule::NthConsSucc, Term::Cons(_, tail)) => {
-            let Term::Add(step, one) = conclusion.index else {
-                return Err(refused());
-            };
-            if step == read && **one == Term::Int(1) && sequence == tail {
-                Ok(Indexed {
-                    sequence: (**tail).clone(),
-                    index: (**step).clone(),
-                })
-            } else {
-                Err(refused())
-            }
-        }
-        (Rule::NthAppendLeft, Term::Append(first, _)) => {
-            if conclusion.index == &**read && sequence == first {
-                Ok(Indexed {
-                    sequence: (**first).clone(),
-                    index: conclusion.index.clone(),
-                })
-            } else {
-                Err(refused())
-            }
-        }
-        (Rule::NthAppendRight, Term::Append(first, second)) => {
-            let Term::Add(length, step) = conclusion.index else {
-                return Err(refused());
-            };
-            let Term::Length(counted) = &**length else {
-                return Err(refused());
-            };
-            if counted == first && step == read && sequence == second {
-                Ok(Indexed {
-                    sequence: (**second).clone(),
-                    index: (**step).clone(),
-                })
-            } else {
-                Err(refused())
-            }
-        }
-        _ => Err(refused()),
     }
 }
 
@@ -137,109 +75,4 @@ pub(super) fn ranged(rule: Rule, premise: &Formula) -> Result<(Term, Term), Stri
         ));
     }
     Ok((index.clone(), bound.clone()))
-}
-
-/// The premise's range is the one the equation needs: its index is the equation's, and its bound is
-/// the length of the sequence `nth` reads.
-fn guard(facts: &Facts<'_>, rule: Rule, shape: &str, statement: &Formula) -> Result<(), String> {
-    let read = sides(rule, shape, statement)?;
-    let premise = facts.reference(0)?;
-    let (guarded, bound) = ranged(rule, premise)?;
-    if guarded != read.index {
-        return Err(format!(
-            "{rule}'s premise guards `{guarded}`, and the equation it concludes indexes `{}`",
-            read.index
-        ));
-    }
-    let length = Term::Length(read.sequence.clone().boxed());
-    if bound != length {
-        return Err(format!(
-            "{rule}'s premise guards `{guarded}` below `{bound}`, and the index is inside the \
-             sequence only below `{length}`"
-        ));
-    }
-    Ok(())
-}
-
-/// `k in Range(length(xs))` yields `nth(cons(t, xs), k + 1) = nth(xs, k)`: the head is `k + 1` steps
-/// from the index, so the successor sheds it and the tail is the same sequence one shorter.
-pub fn nth_cons_succ(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let shape = "nth(cons(t, xs), k + 1) = nth(xs, k)";
-    guard(facts, Rule::NthConsSucc, shape, statement)
-}
-
-/// `0 = k` yields `nth(cons(t, xs), k) = t`: the guard fixes the index at the literal the reducer
-/// reads a `cons`'s head at, so the rule states that reduction at a symbolic index. Another list or
-/// right side has no such head, and an index the premise does not fix at zero is another law's.
-pub fn nth_cons_zero(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let shape = "nth(cons(t, xs), k) = t";
-    let refused = || equation(Rule::NthConsZero, shape, statement);
-    let conclusion = Concluded::read(Rule::NthConsZero, shape, statement)?;
-    let Term::Cons(head, _) = conclusion.list else {
-        return Err(refused());
-    };
-    if conclusion.right != &**head {
-        return Err(refused());
-    }
-    let premise = facts.reference(0)?;
-    let Formula::Atom(Atom::Eq(zero, guarded)) = premise else {
-        return Err(format!(
-            "{} reads `0 = k` as its premise, and this line cites `{premise}`",
-            Rule::NthConsZero
-        ));
-    };
-    if *zero != Term::Int(0) {
-        return Err(format!(
-            "{} reads `0 = k` as its premise, and this premise states `{zero} = {guarded}`",
-            Rule::NthConsZero
-        ));
-    }
-    if *guarded != *conclusion.index {
-        return Err(format!(
-            "{}'s premise fixes `{guarded}` at zero, and the equation it concludes indexes `{}`",
-            Rule::NthConsZero,
-            conclusion.index
-        ));
-    }
-    Ok(())
-}
-
-/// `k in Range(length(xs))` yields `nth(append(xs, ys), k) = nth(xs, k)`: below the first length the
-/// concatenation reads the first sequence.
-pub fn nth_append_left(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let shape = "nth(append(xs, ys), k) = nth(xs, k)";
-    guard(facts, Rule::NthAppendLeft, shape, statement)
-}
-
-/// `k in Range(length(ys))` yields `nth(append(xs, ys), length(xs) + k) = nth(ys, k)`: at the first
-/// length plus an index of the second, the concatenation reads the second sequence.
-pub fn nth_append_right(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let shape = "nth(append(xs, ys), length(xs) + k) = nth(ys, k)";
-    guard(facts, Rule::NthAppendRight, shape, statement)
-}
-
-/// `length(append(xs, ys)) = length(xs) + length(ys)`: the count of a concatenation is the sum of the
-/// counts, at every element sort. `data_induction` induces at the one sort its conclusion names, and a
-/// `Seq T` law is no instance of a `Seq U` one, so the law is the kernel's and not a lemma per sort.
-pub fn append_length(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let shape = "length(append(xs, ys)) = length(xs) + length(ys)";
-    let refused =
-        || format!("append_length concludes `{shape}`, and this line concludes `{statement}`");
-    let Formula::Atom(Atom::Eq(left, right)) = statement else {
-        return Err(refused());
-    };
-    let Term::Length(appended) = left else {
-        return Err(refused());
-    };
-    let Term::Append(first, second) = appended.as_ref() else {
-        return Err(refused());
-    };
-    let sum = Term::Add(
-        Term::Length(first.clone()).boxed(),
-        Term::Length(second.clone()).boxed(),
-    );
-    if *right != sum {
-        return Err(refused());
-    }
-    Ok(())
 }

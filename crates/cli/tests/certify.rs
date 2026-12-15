@@ -247,7 +247,7 @@ fn a_generic_lemma_binds_the_type_its_own_text_names() {
         .get("set/cardinality.lean")
         .unwrap_or_else(|| panic!("the tree writes set/cardinality.lean: {:?}", tree.keys()));
     let module = String::from_utf8_lossy(module);
-    for law in ["Append_in", "Append_covers_at", "Card_append_at"] {
+    for law in ["Card_length", "Card_in", "Card_covers"] {
         let header = module
             .lines()
             .find(|line| line.starts_with(&format!("theorem {law} ")))
@@ -800,55 +800,7 @@ fn a_data_induction_step_emits_the_sequences_principle() {
     );
 }
 
-/// The three guarded `nth` laws over one `def Range`: a standalone file states the range for
-/// itself, as the shape fixture does.
-fn guarded_nth_rules() -> String {
-    "def Range(n : Int) = {k in Z: (0 < k || 0 = k) && k < n}\n\n\
-     lemma The_successor_sheds_the_head(t : Int, xs : Seq Int, k : Int):\n\
-     \x20 given 1: k in Range(length(xs))\n\
-     \x20 prove: nth(cons(t, xs), k + 1) = nth(xs, k)\n\
-     \x20 proof:\n\
-     \x20   2. nth(cons(t, xs), k + 1) = nth(xs, k) by nth_cons_succ(1)\n\n\
-     lemma Below_the_first_length(xs : Seq Int, ys : Seq Int, k : Int):\n\
-     \x20 given 1: k in Range(length(xs))\n\
-     \x20 prove: nth(append(xs, ys), k) = nth(xs, k)\n\
-     \x20 proof:\n\
-     \x20   2. nth(append(xs, ys), k) = nth(xs, k) by nth_append_left(1)\n\n\
-     lemma At_the_first_length_plus_an_index(xs : Seq Int, ys : Seq Int, k : Int):\n\
-     \x20 given 1: k in Range(length(ys))\n\
-     \x20 prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)\n\
-     \x20 proof:\n\
-     \x20   2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(1)\n"
-        .to_owned()
-}
-
-/// A guarded `nth` step is Lean's own `List` library at the equation's terms: the index reads the
-/// list's element where it came from, and the append laws split at that element. Nothing is cited from
-/// the pin here, so the terms the rule read are the ones Lean is given.
-#[test]
-fn a_guarded_nth_step_emits_the_pinned_law() {
-    let scratch = Scratch::new("guarded-nth");
-    let file = scratch.write("guarded.ledger", &guarded_nth_rules());
-    let out = scratch.join("lean");
-    let (code, text) = run(&[
-        "certify",
-        &file.display().to_string(),
-        "--emit-lean",
-        &out.display().to_string(),
-    ]);
-    assert_eq!(code, 0, "{text}");
-    let module = std::fs::read_to_string(out.join("guarded.lean")).expect("the emitted module");
-    for expected in [
-        "have hk : (0 : ℤ) ≤ k := Ledger.range_nonneg h1",
-        "  _ = Ledger.nth xs k := congrArg (Ledger.nth xs) hone",
-        "  _ = xs[k.toNat] := List.getElem_append_left hlt",
-        "  _ = ys[k.toNat] := (List.getElem_append_right' xs hlt).symm",
-    ] {
-        assert!(module.contains(expected), "{expected}: {module}");
-    }
-}
-
-/// An `of_fn` whose count holds a set constant of its own: the entry law's guard is a range membership
+/// An `of_fn`/// An `of_fn` whose count holds a set constant of its own: the entry law's guard is a range membership
 /// over that count, so the emitted proof reads one spelling of it. The sequence counts `lv = 0`, and
 /// `premise` is the count the premise states: `0` is that count, `1` is another one.
 fn count_holding_a_set_constant(premise: u8) -> String {
@@ -1247,7 +1199,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 37] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1306,46 +1258,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
         "nlinarith reads a sign only where `<` orders the terms",
         Layer::Emitter,
     ),
-    (
-        "nth_append_left",
-        "nth_append_left needs a reference",
-        Layer::Emitter,
-    ),
-    (
-        "nth_append_right",
-        "nth_append_right needs a reference",
-        Layer::Emitter,
-    ),
-    (
-        "nth_cons_zero",
-        "nth_cons_zero reads `0 = k` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "nth_cons_zero_guard",
-        "nth_cons_zero's premise fixes",
-        Layer::Lean,
-    ),
-    (
-        "nth_cons_zero_head",
-        "nth_cons_zero concludes `nth(cons(t, xs), k) = t`",
-        Layer::Emitter,
-    ),
-    (
-        "nth_cons_zero_list",
-        "nth_cons_zero concludes `nth(cons(t, xs), k) = t`",
-        Layer::Emitter,
-    ),
-    (
-        "nth_cons_zero_unguarded",
-        "nth_cons_zero needs a reference",
-        Layer::Emitter,
-    ),
-    (
-        "nth_cons_succ",
-        "nth_cons_succ needs a reference",
-        Layer::Emitter,
-    ),
     ("power_set_in", "every member of the subset", Layer::Lean),
     ("power_set_out", "every member of the subset", Layer::Lean),
     (
@@ -1364,7 +1276,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
         "s_union_out needs a family union",
         Layer::Lean,
     ),
-    ("append_length", "append_length concludes", Layer::Emitter),
     (
         "pair_in",
         "the second component is in the second set",
@@ -1372,26 +1283,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 50] = [
     ),
     ("pair_out", "the pair its two components form", Layer::Lean),
     ("rat_arith", "rat_arith does not decide", Layer::Lean),
-    (
-        "repeat_length",
-        "repeat_length reads `0 < k || 0 = k` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "repeat_nth",
-        "repeat_nth's premise guards `idx` below `j + 1`",
-        Layer::Lean,
-    ),
-    (
-        "repeat_nonpos",
-        "repeat_nonpos reads `!(0 < k)` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "repeat_succ",
-        "repeat_succ needs a reference",
-        Layer::Emitter,
-    ),
     ("ring", "ring does not decide", Layer::Lean),
     ("the_intro", "the_intro reads", Layer::Lean),
     (

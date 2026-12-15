@@ -224,13 +224,22 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
         "product_repeat_succ",
         "powers_length",
         "powers_nth",
+        "nth_cons_succ",
+        "nth_cons_zero",
+        "nth_append_left",
+        "nth_append_right",
+        "append_length",
+        "repeat_succ",
+        "repeat_length",
+        "repeat_nth",
+        "repeat_nonpos",
     ] {
         assert!(
             !text.contains(&format!("{retired} ")),
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 63, "{text}");
+    assert_eq!(text.lines().count(), 54, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 
