@@ -861,8 +861,11 @@ inductive Reachable {α0 : Type} (R : Datatype.List α0 → Datatype.List α0 �
 
 One constructor per clause, in the order the clauses are written, and the clause's variables as the
 constructor's own telescope so the case the recursor hands `relation_induction` is the telescope the
-ledger side binds. Lean's kernel is what checks the recursor, and `relation_induction` emits
-`Reachable.rec` at the motive the conclusion states.
+ledger side binds. A column at a sequence's sort is the exception in the written form only: `all xs
+in Seq T` binds a typed variable and no membership — the sequence's members are the whole type — so
+the principle's lambda binds that column alone and its case passes the variable without a membership
+proof, which is the same split the `all`'s own emission makes. Lean's kernel is what checks the
+recursor, and `relation_induction` emits `Reachable.rec` at the motive the conclusion states.
 
 The `inductive` pins `inductive.autoPromoteIndices` off, and the reason is the arity of the motive.
 Lean promotes a prefix of an inductive's indices to parameters when every clause binds them itself,

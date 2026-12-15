@@ -330,3 +330,29 @@ fn the_relation_principle_of_a_one_clause_relation_builds_in_lean() {
         "the principle's proof is not emitted: {module}"
     );
 }
+
+/// A relation over the declared `Seq`'s columns: `all xs in Seq T` writes a typed binder, so the
+/// principle's case takes the column alone and its arguments carry no membership proof.
+#[test]
+fn a_relation_over_sequences_emits_its_cases_at_the_typed_binder() {
+    let scratch = Scratch::new("relation-seq");
+    let main = installed_as(&scratch, "relation_sequence_column.ledger", "seqrel");
+    emit(&[main], &scratch.join("lean")).expect("the fixture emits");
+    let module = std::fs::read_to_string(scratch.join("lean").join("seqrel.lean"))
+        .expect("the module is written");
+    for line in [
+        "(motive := fun a b _ => Datatype.Near R a b)",
+        "(fun x xs ys h0 h1 ih0 => h2 x (by simp) xs ys h0 ih0)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}
+
+/// The same with Lean behind it: the principle at a `Seq`-column relation checks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_relation_principle_over_sequences_builds_in_lean() {
+    let scratch = Scratch::new("relation-seq-lean");
+    let (_, module) = certified(&scratch, "relation_sequence_column.ledger", "seqrel");
+    assert!(module.contains("theorem Near_refl"), "{module}");
+}

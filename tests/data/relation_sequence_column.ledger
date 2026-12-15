@@ -1,0 +1,28 @@
+# A relation whose columns are the declared `Seq`'s. `all xs in Seq T` writes a typed binder and no
+# membership — a sequence's members are the whole type — so the recursor's case takes the column alone
+# and the case's arguments are the clause's variables, not a variable and a membership proof.
+relation Near(R/2, xs : Seq Int, ys : Seq Int) =
+  | base: Near(R, nil, nil)
+  | step(x : Int, xs : Seq Int, ys : Seq Int): R(x, x) && Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys))
+
+lemma Near_refl(R/2):
+  prove: all a in Seq Int: all b in Seq Int: Near(R, a, b) => Near(R, a, b)
+  proof:
+    1. Near(R, nil, nil) by Near_base()
+    2. all x in Z: all xs in Seq Int: all ys in Seq Int: R(x, x) => Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys)) by all_intro
+      3. x in Z by intro
+      4. all xs in Seq Int: all ys in Seq Int: R(x, x) => Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys)) by all_intro
+        5. xs in Seq Int by intro
+        6. all ys in Seq Int: R(x, x) => Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys)) by all_intro
+          7. ys in Seq Int by intro
+          8. R(x, x) => Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys)) by imply_intro
+            9. R(x, x) by suppose
+            10. Near(R, xs, ys) => Near(R, cons(x, xs), cons(x, ys)) by imply_intro
+              11. Near(R, xs, ys) by suppose
+              12. Near(R, cons(x, xs), cons(x, ys)) by Near_step(x = x, xs = xs, ys = ys, 9, 11)
+              end
+            end
+          end
+        end
+      end
+    13. all a in Seq Int: all b in Seq Int: Near(R, a, b) => Near(R, a, b) by relation_induction(1, 2)

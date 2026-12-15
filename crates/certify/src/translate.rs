@@ -994,6 +994,12 @@ fn is_sequence_constant(set: &Term) -> bool {
     matches!(ast::sort::constant_sort(set), Some(SortName::Seq(_)))
 }
 
+/// Whether a sort's members are the whole type, which a sequence's are: `all x in Seq T` writes a
+/// typed binder and no membership, so a rule whose conclusion binds the sort passes none.
+pub(crate) fn typed_binder(sort: &Sort) -> bool {
+    matches!(sort, Sort::Seq(_))
+}
+
 pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
     Ok(match name {
         SortName::Int => Sort::Int,

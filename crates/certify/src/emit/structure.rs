@@ -1898,10 +1898,12 @@ impl Walk<'_> {
                 }
             }
             let mut arguments: Vec<String> = Vec::new();
-            for (var, _) in &variables {
-                // Each variable is an element of its column's set, so its membership is the next argument.
+            for (var, sort) in &variables {
+                // A membership is the next argument, and a sequence column binds no membership.
                 arguments.push(var.clone());
-                arguments.push("(by simp)".to_owned());
+                if !translate::typed_binder(&translate::sort_name(sort)?) {
+                    arguments.push("(by simp)".to_owned());
+                }
             }
             let mut hypotheses = 0;
             for (position, recursive) in recursive.iter().enumerate() {
@@ -1926,9 +1928,15 @@ impl Walk<'_> {
             });
         }
         let rec = format!("{}.{name}.rec", super::datatype_block(self.named, &name));
-        let binders: Vec<String> = names
+        let binders: Vec<String> = columns
             .iter()
-            .flat_map(|var| [var.clone(), "_".to_owned()])
+            .flat_map(|(var, sort)| {
+                if translate::typed_binder(sort) {
+                    vec![var.clone()]
+                } else {
+                    vec![var.clone(), "_".to_owned()]
+                }
+            })
             .collect();
         let mut line = format!(
             "exact fun {} h => {rec} (motive := fun {} _ => {motive})",
