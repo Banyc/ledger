@@ -415,7 +415,7 @@ no rule was added with it.
 | ~~`powers_length`~~ retired (54 rules) | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
 | ~~`powers_nth`~~ retired (54 rules) | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
-| `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
+| ~~`gfold_equal`~~ retired (53 rules): named theorem `gfold_equal` in `std/algebra/power.ledger` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
 | `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
 | `filter_in` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` |
@@ -519,7 +519,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | ~~`product_repeat_succ`~~ retired | the count `k` and the repeated entry | retired: `Pow` is a measure definition and its equation `Pow_eq_succ` states the successor step under the same guard |
 | ~~`product_equal`~~ retired | the two products of the equation and the premise as an equality of the two sequences | retired: the citations now read `Pow`'s measure equation, and no rule reads a product equality at variables |
 | `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
-| `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
+| ~~`gfold_equal`~~ retired (53 rules): named theorem `gfold_equal` in `std/algebra/power.ledger` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
 | `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
 | `filter_in`, `filter_out` | the filter `filter(xs, y, F)`, the sequence `xs` it reads, the entry `t` read at the index, and the premise as an elaborated `some` under the range of the sequence it reads | an entry sits at an index of a filter exactly where `xs` reads it at an index and `F` accepts it, so the two rules are the one biconditional at the former; the guard is `Range(length(xs))` and `Range(length(filter(xs, y, F)))`, so an index of another bound is no index of either. Without the acceptance conjunct the filter would keep every entry, and without the index the entry would sit nowhere |
@@ -670,9 +670,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1196 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1018 proved, 0 attributed`,
-`ledger rules` lists 54 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1197 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1019 proved, 0 attributed`,
+`ledger rules` lists 53 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.

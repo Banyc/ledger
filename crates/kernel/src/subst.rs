@@ -1814,6 +1814,190 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
     }
 }
 
+/// Replace a relation-parameter name by the relation name supplied for it throughout a formula.
+pub fn substitute_relation_formula(formula: &Formula, formal: &str, actual: &str) -> Formula {
+    let walk = |atom: &Atom| match atom {
+        Atom::Eq(a, b) => Atom::Eq(
+            substitute_relation_term(a, formal, actual),
+            substitute_relation_term(b, formal, actual),
+        ),
+        Atom::Lt(a, b) => Atom::Lt(
+            substitute_relation_term(a, formal, actual),
+            substitute_relation_term(b, formal, actual),
+        ),
+        Atom::In(a, b) => Atom::In(
+            substitute_relation_term(a, formal, actual),
+            substitute_relation_term(b, formal, actual),
+        ),
+        Atom::Call(name, args) => Atom::Call(
+            if name == formal {
+                actual.to_owned()
+            } else {
+                name.clone()
+            },
+            args.iter()
+                .map(|arg| substitute_relation_term(arg, formal, actual))
+                .collect(),
+        ),
+        Atom::Falsum => Atom::Falsum,
+    };
+    match formula {
+        Formula::Atom(atom) => Formula::Atom(walk(atom)),
+        Formula::Not(inner) => {
+            Formula::Not(substitute_relation_formula(inner, formal, actual).boxed())
+        }
+        Formula::And(a, b) => Formula::And(
+            substitute_relation_formula(a, formal, actual).boxed(),
+            substitute_relation_formula(b, formal, actual).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            substitute_relation_formula(a, formal, actual).boxed(),
+            substitute_relation_formula(b, formal, actual).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            substitute_relation_formula(a, formal, actual).boxed(),
+            substitute_relation_formula(b, formal, actual).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(relation_bind(bind, formal, actual)),
+        Formula::Some(bind) => Formula::Some(relation_bind(bind, formal, actual)),
+    }
+}
+
+fn relation_bind(bind: &Bind, formal: &str, actual: &str) -> Bind {
+    Bind {
+        var: bind.var.clone(),
+        set: substitute_relation_term(&bind.set, formal, actual),
+        body: substitute_relation_formula(&bind.body, formal, actual).boxed(),
+    }
+}
+
+/// Replace a relation-parameter name by the relation name supplied for it throughout a term.
+pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term {
+    match term {
+        Term::Var(name) if name == formal => Term::Var(actual.to_owned()),
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute_relation_term(arg, formal, actual))
+                .collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute_relation_term(arg, formal, actual))
+                .collect(),
+        ),
+        Term::Int(value) => Term::Int(*value),
+        Term::Rat(value) => Term::Rat(*value),
+        Term::Imag(value) => Term::Imag(*value),
+        Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Reals => Term::Reals,
+        Term::Complexes => Term::Complexes,
+        Term::Any => Term::Any,
+        Term::Opaque(name) => Term::Opaque(name.clone()),
+        Term::Empty => Term::Empty,
+        Term::Add(a, b) => Term::Add(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Union(a, b) => Term::Union(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Inter(a, b) => Term::Inter(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(substitute_relation_term(inner, formal, actual).boxed()),
+        Term::SUnion(inner) => {
+            Term::SUnion(substitute_relation_term(inner, formal, actual).boxed())
+        }
+        Term::PairSet(a, b) => Term::PairSet(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Pair(a, b) => Term::Pair(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(Bind {
+            var: bind.var.clone(),
+            set: substitute_relation_term(&bind.set, formal, actual),
+            body: substitute_relation_formula(&bind.body, formal, actual).boxed(),
+        })),
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Cons(a, b) => Term::Cons(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Product(inner) => {
+            Term::Product(substitute_relation_term(inner, formal, actual).boxed())
+        }
+        Term::Length(inner) => {
+            Term::Length(substitute_relation_term(inner, formal, actual).boxed())
+        }
+        Term::Nth(a, b) => Term::Nth(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Append(a, b) => Term::Append(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Repeat(a, b) => Term::Repeat(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+        ),
+        Term::Gfold(a, b, c, d) => Term::Gfold(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+            substitute_relation_term(c, formal, actual).boxed(),
+            substitute_relation_term(d, formal, actual).boxed(),
+        ),
+        Term::Powers(a, b, c, d, e) => Term::Powers(
+            substitute_relation_term(a, formal, actual).boxed(),
+            substitute_relation_term(b, formal, actual).boxed(),
+            substitute_relation_term(c, formal, actual).boxed(),
+            substitute_relation_term(d, formal, actual).boxed(),
+            substitute_relation_term(e, formal, actual).boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            substitute_relation_term(count, formal, actual).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: substitute_relation_term(&index.body, formal, actual).boxed(),
+            }),
+        ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            substitute_relation_term(sequence, formal, actual).boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: substitute_relation_formula(&entry.body, formal, actual).boxed(),
+            }),
+        ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: substitute_relation_formula(&described.body, formal, actual).boxed(),
+        })),
+        Term::Cond(condition, first, second) => Term::Cond(
+            substitute_relation_formula(condition, formal, actual).boxed(),
+            substitute_relation_term(first, formal, actual).boxed(),
+            substitute_relation_term(second, formal, actual).boxed(),
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ast::{Atom, Bind, Formula, SortName, Term};

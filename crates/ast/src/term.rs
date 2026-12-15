@@ -154,19 +154,19 @@ pub struct FBind {
 
 /// The name a description's uniqueness binder carries, under the name the description binds. `#` is
 /// in no surface identifier and no invented name, so it captures nothing.
-fn uniqueness(var: &str) -> Name {
+pub fn uniqueness(var: &str) -> Name {
     format!("{var}#the")
 }
 
 impl FBind {
-    /// The statement a description's premise carries: the formula holds at one `Int` of the sort's own
-    /// constant and at no other. What `the_intro` reads, and the condition its emission tests.
-    pub fn described(&self) -> Formula {
+    /// The statement a description's premise carries: the formula holds at one value of `set` and
+    /// at no other. What `the_intro` reads, and the condition its emission tests.
+    pub fn described(&self, set: &Term) -> Formula {
         let other = uniqueness(&self.var);
         let elsewhere = self.body.rename(&self.var, &other);
         let unique = Formula::All(Bind {
             var: other.clone(),
-            set: Term::Ints,
+            set: set.clone(),
             body: Formula::Imply(
                 elsewhere.boxed(),
                 Formula::Atom(Atom::Eq(Term::Var(other), Term::Var(self.var.clone()))).boxed(),
@@ -175,7 +175,7 @@ impl FBind {
         });
         Formula::Some(Bind {
             var: self.var.clone(),
-            set: Term::Ints,
+            set: set.clone(),
             body: Formula::And(self.body.clone(), unique.boxed()).boxed(),
         })
     }

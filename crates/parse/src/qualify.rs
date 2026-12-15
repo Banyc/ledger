@@ -175,6 +175,9 @@ fn definition(
     replace: &mut dyn FnMut(&str) -> Result<Option<String>, String>,
 ) -> Result<(), String> {
     parameters(&mut def.params, replace)?;
+    if let Some(sort) = &mut def.result {
+        sort_name(sort, replace)?;
+    }
     body(&mut def.body, replace)
 }
 

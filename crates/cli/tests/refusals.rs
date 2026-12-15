@@ -371,7 +371,6 @@ fn each_refusal_names_its_reason() {
             "function_predicate_parameter",
             "Map is a predicate parameter, and a definition takes values",
         ),
-        ("function_element_choice", "Int is not A"),
         (
             "function_predicate_recursion",
             "Map's call `Map(R, List_cons(y, xs), m)` is not on a field of List: `List_cons` is a \
@@ -459,7 +458,6 @@ fn a_function_refusal_names_the_declaration_it_refuses() {
         ("function_call_on_a_payload", "F"),
         ("function_named_alone", "F"),
         ("function_predicate_parameter", "Map"),
-        ("function_element_choice", "Pick"),
         ("function_predicate_recursion", "Map"),
         ("function_arm_count", "Half"),
         ("function_arm_sort", "Half"),

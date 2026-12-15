@@ -325,7 +325,6 @@ fn conjunction(stated: Formula) -> Vec<Formula> {
 fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
-    let before = *input;
     let result = match symbol(input, ":") {
         Ok(()) => Some(sort_name(input)?),
         Err(_) => None,
@@ -335,6 +334,7 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
     } else {
         None
     };
+    let body_start = *input;
     if symbol(input, "=").is_ok() && keyword(input, "match").is_ok() {
         let matched = ident(input)?;
         keyword(input, "with")?;
@@ -348,20 +348,23 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
             arms,
         }));
     }
-    *input = before;
-    if result.is_some() {
-        return crate::lexeme::refuse();
-    }
-    Ok(Decl::Def(macro_body(input, name, params)?))
+    *input = body_start;
+    Ok(Decl::Def(macro_body(input, name, params, result)?))
 }
 
 /// The `= formula` or `= term` a macro is: the parser reads a body formula-first, and a body that is
 /// no statement is a term.
-fn macro_body(input: &mut &str, name: String, params: Vec<Param>) -> ModalResult<Def> {
+fn macro_body(
+    input: &mut &str,
+    name: String,
+    params: Vec<Param>,
+    result: Option<SortName>,
+) -> ModalResult<Def> {
     symbol(input, "=")?;
     Ok(Def {
         name,
         params,
+        result,
         body: body(input)?,
     })
 }
@@ -549,7 +552,7 @@ fn local(input: &mut &str) -> ModalResult<Def> {
     keyword(input, "let")?;
     let name = ident(input)?;
     let params = parameters(input)?;
-    macro_body(input, name, params)
+    macro_body(input, name, params, None)
 }
 
 fn steps(input: &mut &str) -> ModalResult<Vec<Step>> {

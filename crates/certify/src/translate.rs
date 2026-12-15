@@ -505,13 +505,15 @@ impl<'a> Ctx<'a> {
                 let body = self.beneath(&described.var, |ctx| ctx.formula(&described.body))?;
                 let var = described.var.as_str();
                 let other = format!("«{var}#the»");
-                let int = self.sort(&Sort::Int)?;
-                let set = format!("(Set.univ : Set {int})");
+                let at = self.sorts.find(&at);
+                let sort_text = self.sort(&at)?;
+                let set = format!("(Set.univ : Set {sort_text})");
                 let membership = |held: &str| format!("{held} ∈ {set}");
+                let fallback = self.default_of(&at)?;
                 format!(
-                    "(if «the:h» : (∃ {var} : {int}, {} ∧ (({body}) ∧ (∀ {other} : {int}, {} → \
+                    "(if «the:h» : (∃ {var} : {sort_text}, {} ∧ (({body}) ∧ (∀ {other} : {sort_text}, {} → \
                      (((fun {var} => ({body})) {other}) → ({other} = {var}))))) then \
-                     Classical.choose «the:h» else (0 : {int}))",
+                     Classical.choose «the:h» else {fallback})",
                     membership(var),
                     membership(&other),
                 )
@@ -599,6 +601,68 @@ impl<'a> Ctx<'a> {
             _ => return Ok(None),
         };
         Ok((own != *at && own.at_most(at)).then_some(own))
+    }
+
+    /// A default value of a settled sort, for the fallback arm of a description term.
+    fn default_of(&mut self, sort: &Sort) -> Result<String, String> {
+        match self.sorts.find(sort) {
+            Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => {
+                Ok(format!("(0 : {})", self.sort(sort)?))
+            }
+            Sort::Set(inner) => {
+                let element = self.sort_argument(&inner)?;
+                Ok(format!("(∅ : Set {element})"))
+            }
+            Sort::Seq(inner) => {
+                let element = self.sort_argument(&inner)?;
+                Ok(format!("([] : List {element})"))
+            }
+            Sort::Product(left, right) => {
+                let first = self.default_of(&left)?;
+                let second = self.default_of(&right)?;
+                Ok(format!("({first}, {second})"))
+            }
+            Sort::Opaque(name) => {
+                let Some(data) = self.env.datatype(&name) else {
+                    return Err(format!(
+                        "a description at {name} has no default value for its fallback arm"
+                    ));
+                };
+                let field = data
+                    .constructors
+                    .first()
+                    .ok_or_else(|| format!("{name} has no constructor to default"))?
+                    .clone();
+                let mut parts = Vec::new();
+                for field_sort in &field.fields {
+                    let field_sort = sort_name(&field_sort.sort)?;
+                    parts.push(self.default_of(&field_sort)?);
+                }
+                let head = if data.builtin() {
+                    if parts.is_empty() {
+                        "[]".to_owned()
+                    } else {
+                        format!("List.cons {}", parts.join(" "))
+                    }
+                } else {
+                    let block = self.datatypes(&name);
+                    let rendered = data.emitted_name().to_owned();
+                    format!("{block}.{rendered}.{}", field.name)
+                };
+                Ok(format!(
+                    "({head}{})",
+                    if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {}", parts.join(" "))
+                    }
+                ))
+            }
+            Sort::Any | Sort::Var(_) => Err(format!(
+                "a description at {} has no default value for its fallback arm",
+                self.sorts.find(sort)
+            )),
+        }
     }
 
     /// A type parameter for a sort the elaboration never fixed, for a binder whose type no

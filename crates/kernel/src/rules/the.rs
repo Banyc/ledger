@@ -8,7 +8,7 @@ use super::{Facts, same};
 use crate::subst::{Fresh, canonical_formula, free_vars, substitute};
 
 /// The statement a description's premise states, as the rule writes it in a refusal.
-pub const PREMISE: &str = "some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)";
+pub const PREMISE: &str = "some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)";
 
 /// The formula a description holds of, and the variable it binds: the premise without the uniqueness
 /// conjunct, which the rule has already read off it.
@@ -25,12 +25,6 @@ impl Described {
         let Formula::Some(bind) = canonical_formula(&held) else {
             return Err(refused(&format!("this line cites `{held}`")));
         };
-        if bind.set != Term::Ints {
-            return Err(format!(
-                "the_intro describes a value of `Z`, and this line's `some` ranges over `{}`",
-                bind.set
-            ));
-        }
         let Formula::And(body, unique) = bind.body.as_ref() else {
             return Err(refused(&format!("`{held}` carries no uniqueness conjunct")));
         };
@@ -38,9 +32,10 @@ impl Described {
             var: bind.var.clone(),
             body: body.clone(),
         };
-        if canonical_formula(&described.described()) != Formula::Some(bind.clone()) {
+        if canonical_formula(&described.described(&bind.set)) != Formula::Some(bind.clone()) {
             return Err(refused(&format!(
-                "`{unique}` is not `all lv2 in Z: P(lv2) => lv2 = lv` at `{body}`"
+                "`{unique}` is not `all lv2 in {}: P(lv2) => lv2 = lv` at `{body}`",
+                bind.set
             )));
         }
         if !free_vars(body).contains(&bind.var) {
@@ -229,33 +224,33 @@ mod tests {
         );
     }
 
-    /// A `some` over a set that is not `Z` describes a value of another sort, and the term is an
-    /// `Int`: the rule refuses rather than reading one sort's witness as another's.
+    /// A description at another sort: the binder set fixes the sort, and the term has it.
     #[test]
-    fn a_description_of_another_sort_is_refused() {
-        let predicate = Formula::Atom(Atom::Call(named("P"), vec![var("lv")]));
-        let refused = proves(
-            &[Formula::Some(Bind {
-                var: named("lv"),
-                set: Term::Rats,
-                body: Formula::And(
-                    predicate.clone().boxed(),
-                    Formula::All(Bind {
-                        var: named("lv2"),
-                        set: Term::Rats,
-                        body: Formula::Imply(
-                            predicate.rename("lv", &named("lv2")).boxed(),
-                            Formula::Atom(Atom::Eq(var("lv2"), var("lv"))).boxed(),
-                        )
-                        .boxed(),
-                    })
+    fn a_description_at_another_sort_holds() {
+        let body = Formula::Atom(Atom::In(var("lv"), Term::Rats));
+        let premise = Formula::Some(Bind {
+            var: named("lv"),
+            set: Term::Rats,
+            body: Formula::And(
+                body.clone().boxed(),
+                Formula::All(Bind {
+                    var: named("lv2"),
+                    set: Term::Rats,
+                    body: Formula::Imply(
+                        body.rename("lv", &named("lv2")).boxed(),
+                        Formula::Atom(Atom::Eq(var("lv2"), var("lv"))).boxed(),
+                    )
                     .boxed(),
-                )
+                })
                 .boxed(),
-            })],
-            &at_the(predicate),
+            )
+            .boxed(),
+        });
+        let held = proves(&[premise], &at_the(body));
+        assert!(
+            held.is_ok(),
+            "a rational description holds at its sort: {held:?}"
         );
-        assert!(refused.is_err(), "a rational description is no Int term");
     }
 
     /// A formula with no free `lv` describes nothing: uniqueness at a formula no value satisfies is a

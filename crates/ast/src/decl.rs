@@ -812,6 +812,7 @@ pub struct Path {
 pub struct Def {
     pub name: Name,
     pub params: Vec<Param>,
+    pub result: Option<SortName>,
     pub body: Body,
 }
 
@@ -1153,7 +1154,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 54] = [
+    pub const ALL: [Rule; 53] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1182,7 +1183,6 @@ impl Rule {
         Rule::Classical,
         Rule::ComprehendIn,
         Rule::GfoldCons,
-        Rule::GfoldEqual,
         Rule::OfFnLength,
         Rule::OfFnNth,
         Rule::FilterIn,
@@ -1422,8 +1422,12 @@ impl Display for Decl {
         match self {
             Decl::Def(def) => write!(
                 f,
-                "def {} = {}",
+                "def {}{} = {}",
                 header(&def.name, &def.params),
+                match &def.result {
+                    Some(sort) => format!(" : {sort}"),
+                    None => String::new(),
+                },
                 match &def.body {
                     Body::Formula(formula) => formula.to_string(),
                     Body::Term(term) => term.to_string(),

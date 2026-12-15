@@ -97,7 +97,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring_examples.ledger: 20 checked",
         "std/algebra/finite.ledger: 31 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 94 checked",
+        "std/algebra/power.ledger: 95 checked",
         "std/algebra/hom.ledger: 9 checked",
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
@@ -454,4 +454,17 @@ fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
         "{text}"
     );
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}
+
+/// `gfold_equal` is a named theorem in `std/algebra/power.ledger`, not a rule: the list the binary
+/// prints has no line for it, and the count it prints is one smaller.
+#[test]
+fn the_retired_gfold_equal_is_not_a_rule() {
+    let (code, text) = run(&["rules"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        !text.lines().any(|line| line.starts_with("gfold_equal ")),
+        "{text}"
+    );
+    assert_eq!(text.lines().count(), 53, "{text}");
 }

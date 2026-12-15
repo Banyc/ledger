@@ -10,7 +10,7 @@ divisibility, groups, rings, cardinality, permutations — is a `.ledger` file p
 
 A small trusted base, and a large library built on top of it.
 
-- **54 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and
+- **53 rules, one function each**, in `crates/kernel/src/rules/`. A rule is handed premises and
   terms already elaborated and answers yes or no; it takes no context of the replay, so it can be
   read — and doubted — on its own.
 - **The kernel cannot see the parser.** No rule can look at source text, so a `def` can never become a
@@ -21,7 +21,7 @@ A small trusted base, and a large library built on top of it.
   every declaration there is a ledger definition or a ledger proof. The Lean pin is definitions only —
   `Any`, `length`, `nth`, `Range`, `length_eq`, `gfold`, `powSeq` — and a guarded rule proves its own
   step in the emitted file.
-- **1196 declarations, 1018 proved, 0 attributed** in `std/`: order and induction on the integers,
+- **1197 declarations, 1019 proved, 0 attributed** in `std/`: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,
   permutations, RSA.
 - **A second, independent checker.** `ledger certify` writes the same proof out as Lean and has Lean

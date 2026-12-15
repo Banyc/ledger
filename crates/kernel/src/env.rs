@@ -111,16 +111,6 @@ impl Default for Env {
 impl Env {
     /// A definition may name this tree's statements and sets, and nothing may reuse its name.
     pub fn define(&mut self, def: &Def, bound: &[Name]) -> Result<(), String> {
-        if def
-            .params
-            .iter()
-            .any(|param| matches!(param, Param::Predicate { .. }))
-        {
-            return Err(format!(
-                "def {}: a predicate parameter belongs to a lemma, not a macro",
-                def.name
-            ));
-        }
         self.refuse_reused(&def.name, bound)?;
         let mut resolved = def.clone();
         resolved.body = self.resolve_body(def)?;
@@ -582,12 +572,22 @@ impl Env {
                 args.len()
             ));
         }
-        let mut formals = Vec::with_capacity(args.len());
+        let mut formals: Vec<(&str, &Term)> = Vec::new();
+        let mut relations: Vec<(&str, Name)> = Vec::new();
         for (param, arg) in def.params.iter().zip(args) {
-            let Param::Value { name: variable, .. } = param else {
-                return Err(format!("def {name}: a macro takes values only"));
-            };
-            formals.push((variable.as_str(), arg));
+            match param {
+                Param::Value { name: variable, .. } => {
+                    formals.push((variable.as_str(), arg));
+                }
+                Param::Predicate { name: variable, .. } => {
+                    let Term::Var(relation) = arg else {
+                        return Err(format!(
+                            "def {name} takes a relation for {variable}, and `{arg}` is no relation's name"
+                        ));
+                    };
+                    relations.push((variable.as_str(), relation.clone()));
+                }
+            }
         }
         let mut fresh = Fresh::default();
         match body {
@@ -596,9 +596,19 @@ impl Env {
                     .iter()
                     .map(|(variable, arg)| (*variable, Instantiation::Value((*arg).clone())))
                     .collect();
-                Ok(Body::Formula(instantiate(formula, &params, &mut fresh)?))
+                let mut held = instantiate(formula, &params, &mut fresh)?;
+                for (formal, relation) in &relations {
+                    held = crate::subst::substitute_relation_formula(&held, formal, relation);
+                }
+                Ok(Body::Formula(held))
             }
-            Body::Term(term) => Ok(Body::Term(instantiate_term(term, &formals, &mut fresh)?)),
+            Body::Term(term) => {
+                let mut held = instantiate_term(term, &formals, &mut fresh)?;
+                for (formal, relation) in &relations {
+                    held = crate::subst::substitute_relation_term(&held, formal, relation);
+                }
+                Ok(Body::Term(held))
+            }
         }
     }
 
@@ -1422,11 +1432,12 @@ fn sort_of_unrecorded(
             Sort::Seq(Box::new(element))
         }
         Term::The(described) => {
+            let sort = sorts.fresh();
             let mut inner = scope.clone();
-            inner.bind(described.var.clone(), Sort::Int);
+            inner.bind(described.var.clone(), sort.clone());
             let deeper = beneath(shadow, &described.var);
             well_sorted_shadowed(&described.body, &inner, env, sorts, recorded, &deeper)?;
-            Sort::Int
+            sorts.find(&sort)
         }
         Term::Cond(condition, first, second) => {
             well_sorted_shadowed(condition, scope, env, sorts, recorded, shadow)?;

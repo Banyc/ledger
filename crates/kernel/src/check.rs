@@ -215,17 +215,39 @@ pub fn define(
         }
     }
     bind_params(&mut scope, &def.params, sorts);
-    let body = env.read_as_declared(&def.body);
-    match &body {
-        Body::Formula(body) => {
-            let body = env.normalize_shallow(body)?;
-            well_sorted(&body, &scope, env, sorts, recorded)?;
+    env.open_parameters(&def.params);
+    let checked: Result<(), String> = (|| {
+        let body = env.read_as_declared(&def.body);
+        match &body {
+            Body::Formula(body) => {
+                let body = env.normalize_shallow(body)?;
+                well_sorted(&body, &scope, env, sorts, recorded)?;
+                if def.result.is_some() {
+                    return Err(format!(
+                        "def {} is a statement and writes a result sort",
+                        def.name
+                    ));
+                }
+            }
+            Body::Term(body) => {
+                let body = env.normalize_term_shallow(body)?;
+                let found = sort_of(&body, &scope, env, sorts, recorded)?;
+                if let Some(result) = &def.result {
+                    let wanted = sort_of_name(result);
+                    let found = sorts.find(&found);
+                    sorts.unify(&found, &wanted).map_err(|_| {
+                        format!(
+                            "def {} writes result {}, and its body is {found}",
+                            def.name, result
+                        )
+                    })?;
+                }
+            }
         }
-        Body::Term(body) => {
-            let body = env.normalize_term_shallow(body)?;
-            sort_of(&body, &scope, env, sorts, recorded)?;
-        }
-    }
+        Ok(())
+    })();
+    env.close_parameters();
+    checked?;
     env.define(def, &outer.names().into_iter().collect::<Vec<_>>())
 }
 
@@ -1153,7 +1175,8 @@ impl Checker {
             }
             Term::The(described) => {
                 let mut inner = scope.clone();
-                inner.bind(described.var.clone(), Sort::Int);
+                let sort = self.sorts.fresh();
+                inner.bind(described.var.clone(), sort);
                 self.read_formula(name, declared, &described.body, &inner)
             }
             Term::Cond(condition, first, second) => {
@@ -1937,6 +1960,7 @@ mod tests {
         let nothing = Decl::Def(Def {
             name: "Nothing".to_owned(),
             params: Vec::new(),
+            result: None,
             body: Body::Term(Term::Comprehend(Box::new(Bind {
                 var: "x".to_owned(),
                 set: Term::Ints,
@@ -3219,6 +3243,7 @@ mod tests {
         let boxed = Decl::Def(Def {
             name: "Boxed".to_owned(),
             params: Vec::new(),
+            result: None,
             body: Body::Term(Term::Comprehend(Box::new(Bind {
                 var: "u".to_owned(),
                 set: Term::Ints,
@@ -3274,6 +3299,7 @@ mod tests {
         let duo = Decl::Def(Def {
             name: "Duo".to_owned(),
             params: Vec::new(),
+            result: None,
             body: Body::Term(Term::Comprehend(Box::new(Bind {
                 var: "u".to_owned(),
                 set: Term::Ints,
@@ -3877,6 +3903,7 @@ mod import_tests {
         Decl::Def(Def {
             name: name.to_owned(),
             params: Vec::new(),
+            result: None,
             body: Body::Term(body),
         })
     }

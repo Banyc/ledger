@@ -464,17 +464,16 @@ fn check_clause(
     }
     relation_variables(name, clause, &clause.args, held, &mut variables, env)?;
     for premise in &clause.premises {
-        let Formula::Atom(atom) = premise else {
-            return Err(format!(
-                "{name}'s clause {} assumes `{premise}`, and a premise is one statement: the least \
-                 set is closed under one instance per clause",
-                clause.name
-            ));
-        };
-        if let Atom::Call(called, args) = atom
+        if let Formula::Atom(Atom::Call(called, args)) = premise
             && *called == name
         {
             relation_variables(name, clause, args, held, &mut variables, env)?;
+        } else if crate::subst::mentions(premise, name) {
+            return Err(format!(
+                "{name}'s clause {} assumes `{premise}`, and a relation recurs only as a premise of \
+                 its own application",
+                clause.name
+            ));
         }
     }
     let mut scope = Scope::default();
@@ -484,10 +483,7 @@ fn check_clause(
     let mut premises = Vec::with_capacity(clause.premises.len());
     let mut recursive = Vec::with_capacity(clause.premises.len());
     for premise in &clause.premises {
-        let Formula::Atom(atom) = premise else {
-            unreachable!("every premise is an atom, read above")
-        };
-        if let Atom::Call(called, args) = atom
+        if let Formula::Atom(Atom::Call(called, args)) = premise
             && *called == name
         {
             // An application of the relation is one premise, and its tuple is bound.
