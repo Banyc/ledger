@@ -1152,11 +1152,21 @@ fn sort_of_unrecorded(
                 for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
                 {
                     let crate::function::Formal::Value(wanted) = formal else {
-                        return Err(format!(
-                            "definition {name} takes a relation at argument {position}, and `{argument}` \
-                             is no relation",
-                            position = index + 1,
-                        ));
+                        let Term::Var(named) = argument else {
+                            return Err(format!(
+                                "{name} takes a predicate at argument {position}, and `{argument}` \
+                                 is no predicate's name",
+                                position = index + 1,
+                            ));
+                        };
+                        if env.parameter(named).is_none() && env.relation(named).is_none() {
+                            return Err(format!(
+                                "{name} takes a predicate at argument {position}, and `{argument}` \
+                                 names no predicate",
+                                position = index + 1,
+                            ));
+                        }
+                        continue;
                     };
                     let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);

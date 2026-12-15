@@ -1,6 +1,6 @@
 data List(A) = nil | cons(A, List(A))
 
-def Map(R/2, l : List) : List =
+def All_of(P/1, l : List) : List =
   match l with
   | nil => List_nil
-  | cons(x, xs) => Map(R, xs)
+  | cons(x, xs) => cond(P(x, xs), List_cons(x, All_of(P, xs)), All_of(P, xs))

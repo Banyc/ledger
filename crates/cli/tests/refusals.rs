@@ -369,7 +369,7 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "function_predicate_parameter",
-            "Map is a predicate parameter, and a definition takes values",
+            "parameter P takes 1 arguments, not 2",
         ),
         (
             "function_predicate_recursion",
@@ -457,7 +457,7 @@ fn a_function_refusal_names_the_declaration_it_refuses() {
         ("function_call_on_the_matched_value", "F"),
         ("function_call_on_a_payload", "F"),
         ("function_named_alone", "F"),
-        ("function_predicate_parameter", "Map"),
+        ("function_predicate_parameter", "All_of"),
         ("function_predicate_recursion", "Map"),
         ("function_arm_count", "Half"),
         ("function_arm_sort", "Half"),

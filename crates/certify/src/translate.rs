@@ -279,9 +279,13 @@ impl<'a> Ctx<'a> {
                 let mut text = self.spell(name);
                 for (argument, formal) in fields.iter().zip(&signature.arguments) {
                     let kernel::function::Formal::Value(wanted) = formal else {
-                        return Err(format!(
-                            "`{name}` takes a relation, and `{argument}` is no term"
-                        ));
+                        let Term::Var(named) = argument else {
+                            return Err(format!(
+                                "`{name}` takes a predicate, and `{argument}` is no predicate's name"
+                            ));
+                        };
+                        text.push_str(&format!(" ({})", self.spell(named)));
+                        continue;
                     };
                     text.push_str(&self.argument(argument, wanted)?);
                 }

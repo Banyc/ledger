@@ -272,7 +272,21 @@ pub fn declare_function(
         }
     }
     let mut held = function.clone();
-    env.defining(Some(&name));
+    env.open_parameters(&function.params);
+    let declared = declare_opened(env, &mut held, sorts, recorded, &name);
+    env.close_parameters();
+    declared
+}
+
+/// The rest of `declare_function`, with the declaration's predicate parameters open.
+fn declare_opened(
+    env: &mut Env,
+    held: &mut Function,
+    sorts: &mut Sorts,
+    recorded: &mut dyn crate::env::Recording,
+    name: &str,
+) -> Result<Function, String> {
+    env.defining(Some(name));
     let normalized: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
         arm.body = match &arm.body {
             Body::Term(term) => Body::Term(env.normalize_term_shallow(term)?),
@@ -314,17 +328,17 @@ pub fn declare_function(
         if held.decreasing.is_some() {
             env.defining(Some(&held.name));
             let checked =
-                crate::function::decrease(&held, clauses, &|term| env.normalize_term(term));
+                crate::function::decrease(held, clauses, &|term| env.normalize_term(term));
             env.defining(None);
             checked?;
         }
     }
-    env.declare_function(&held)?;
-    if let Err(reason) = arms_at_the_result(env, &held, sorts, recorded) {
-        env.forget_function(&name);
+    env.declare_function(held)?;
+    if let Err(reason) = arms_at_the_result(env, held, sorts, recorded) {
+        env.forget_function(name);
         return Err(reason);
     }
-    Ok(held)
+    Ok(held.clone())
 }
 
 /// Every arm's term at the sort the definition returns, or — for a defined predicate — every arm's

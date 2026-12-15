@@ -1611,3 +1611,47 @@ fn the_product_sort_emits_prod_mk_and_the_set_product() {
         "{module}"
     );
 }
+
+/// A definition's parameter may be a predicate: `P/1` is bound for the arms, applied in one as
+/// `P(x)`, and emitted as the `… → Prop` argument the recursive calls pass on. The interpretation it
+/// drives is `cond`'s condition, so the arm's equation is `cond_pos`'s law rather than a reduction.
+fn a_parameter_that_is_a_predicate() -> String {
+    "def Count_of(P/1, xs : Seq Int) : Int =\n\
+     \x20 match xs with\n\
+     \x20 | nil => 0\n\
+     \x20 | cons(x, zs) => cond(P(x), 1 + Count_of(P, zs), Count_of(P, zs))\n\n\
+     lemma Count_of_nil(P/1):\n\
+     \x20 prove: Count_of(P, nil) = 0\n\
+     \x20 proof:\n\
+     \x20   1. Count_of(P, nil) = 0 by eq_refl\n\n\
+     lemma Count_of_cons(P/1, x : Int, xs : Seq Int):\n\
+     \x20 given 1: P(x)\n\
+     \x20 prove: Count_of(P, cons(x, xs)) = 1 + Count_of(P, xs)\n\
+     \x20 proof:\n\
+     \x20   2. Count_of(P, cons(x, xs)) = 1 + Count_of(P, xs) by cond_pos(1)\n"
+        .to_owned()
+}
+
+/// The parameter is a `Prop`-valued function in Lean, and the arm that reads it reduces `cond` at it.
+#[test]
+fn a_definition_parameter_that_is_a_predicate_emits_a_prop_argument() {
+    let scratch = Scratch::new("predicate-parameter");
+    let file = scratch.write("counted.ledger", &a_parameter_that_is_a_predicate());
+    let path = file.display().to_string();
+    let (code, text) = run(&["check", &path]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains(", 0 refused"), "{text}");
+    let out = scratch.join("lean");
+    let (code, text) = run(&["certify", &path, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("counted.lean")).expect("the emitted module");
+    assert!(
+        module.contains("def Count_of (P : ℤ → Prop) (xs : List ℤ) : ℤ := by")
+            || module.contains("def Count_of (P : ℤ → Prop) (xs : List ℤ) : ℤ :="),
+        "the parameter is a proposition over the element sort: {module}"
+    );
+    assert!(
+        module.contains("else Count_of (P) zs"),
+        "the recursive call passes the predicate on: {module}"
+    );
+}

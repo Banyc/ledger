@@ -83,11 +83,7 @@ impl Functions {
                         "{name} has no sort, and a definition's parameter declares the sort it takes"
                     ));
                 }
-                Param::Predicate { .. } if !function.is_predicate() => {
-                    return Err(format!(
-                        "{name} is a predicate parameter, and a definition takes values"
-                    ));
-                }
+                Param::Predicate { .. } => {}
                 _ => {}
             }
         }
