@@ -67,10 +67,10 @@
 # | `filter_out` | an entry of `filter(xs, y, F)` is an accepted entry of `xs` | (c) same |
 # | `filter_distinct` | `Distinct(xs) => Distinct(filter(xs, y, F))` | (c) same |
 #
-# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 63 blocks.
-# The rows above and `Distinct` are the sequence's own; four of the rows are retired rules.
-# `ledger check std/main.ledger` is 1169 declarations with 0 refused and
-# `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`.
+# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 53 blocks.
+# The rows above and `Distinct` are the sequence's own; six of the rows are retired rules.
+# `ledger check std/main.ledger` is 1204 declarations with 0 refused and
+# `ledger report std/main.ledger` ends `tree: 1024 proved, 0 attributed`.
 #
 # Two rules are retired: `seq_induction` became the declaration's `data_induction` and `cons_inj` its
 # `data_inj`, so every law below cites one rule for every declared sort. `rules` went 69 → 67 and
@@ -562,13 +562,13 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 # | `powers_nth` | retired: `PowSeq_nth` is proved by `Induction` over the same definition | same |
 # | `of_fn_length` | not a theorem: `OfFn`'s entry is a term with a free index | a definition's parameter is a value or a relation; an index-to-term family is neither |
 # | `of_fn_nth` | not a theorem: same term former | same |
-# | `filter_in` | not a theorem: `filter` reads a subterm formula `y in s`, `Filter` reads `R/2` | the two are different objects; `filter_in`'s subject is the term former, and `Filter`'s counterpart is the membership law this file states for `Nth` instead |
-# | `filter_out` | not a theorem: same | same |
-# | `filter_distinct` | not a theorem: same | same |
+# | `filter_in` | `std/data/described.ledger` states the same fact over `Filtered`, the described term | the rule stays: a call site writes `filter(xs, y, F)`, and the description takes the relation `R` that `F` would have to become, which no term former writes |
+# | `filter_out` | same | same |
+# | `filter_distinct` | same | same |
 #
-# So nothing is retired: `ledger rules` prints 68 before and after. What the four definitions carry is
+# So nothing is retired: `ledger rules` prints 53 before and after. What the four definitions carry is
 # what the rules never did — the sum, the concatenation, the reversal and the relation-filter with
-# their six laws.
+# their six laws; and what `std/data/described.ledger` adds is the filter as a described term.
 
 def Sum(xs : Seq Int) : Int =
   match xs with

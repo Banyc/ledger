@@ -1274,9 +1274,10 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(
                     depth,
-                    &[format!(
-                        "exact (dite_eq_left {held}).symm ▸ (Classical.choose_spec {held}).2.1"
-                    )],
+                    &[
+                        format!("rw [dif_pos {held}]"),
+                        format!("exact (Classical.choose_spec {held}).2.1"),
+                    ],
                 )
             }
             Rule::ComprehendOut => {

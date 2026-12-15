@@ -387,7 +387,6 @@ impl<'a> Ctx<'a> {
                 };
                 let held = self.collected.nil_sort(self.sorts, &element);
                 let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
-                // A settled element sort is written out; an open one is left bare for the `cons` head.
                 match self.sorts.find(&at) {
                     Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
                         format!("([] : List {})", self.sort_argument(&inner)?)
@@ -507,15 +506,21 @@ impl<'a> Ctx<'a> {
                 let other = format!("«{var}#the»");
                 let at = self.sorts.find(&at);
                 let sort_text = self.sort(&at)?;
-                let set = format!("(Set.univ : Set {sort_text})");
-                let membership = |held: &str| format!("{held} ∈ {set}");
+                let set = format!("(Set.univ : Set ({sort_text}))");
+                // The uniqueness binder is an `all` at the sort: a sequence's binds typed.
+                let unique = if typed_binder(&at) {
+                    format!(
+                        "∀ {other} : {sort_text}, (((fun {var} => ({body})) {other}) → ({other} = {var}))"
+                    )
+                } else {
+                    format!(
+                        "∀ {other}, {other} ∈ {set} → (((fun {var} => ({body})) {other}) → ({other} = {var}))"
+                    )
+                };
                 let fallback = self.default_of(&at)?;
                 format!(
-                    "(if «the:h» : (∃ {var} : {sort_text}, {} ∧ (({body}) ∧ (∀ {other} : {sort_text}, {} → \
-                     (((fun {var} => ({body})) {other}) → ({other} = {var}))))) then \
-                     Classical.choose «the:h» else {fallback})",
-                    membership(var),
-                    membership(&other),
+                    "(if «the:h» : (∃ {var} : {sort_text}, {var} ∈ {set} ∧ (({body}) ∧ {unique})) then \
+                     Classical.choose «the:h» else {fallback})"
                 )
             }
             Term::Cond(condition, first, second) => {

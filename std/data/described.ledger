@@ -1,0 +1,315 @@
+# A described term at the sequence's sort. `filter` is a keyword: its second argument is a formula
+# with a free variable, which no first-order definition parameter can take, so the tree states its
+# laws as three rules. The same sequence is a relation the language can write —
+# `Filter(R/1, xs, ys)` is `ys` with the entries `R` accepts, in order — and the relation's value is
+# unique, so `the` describes it: `Filtered(xs, R)` is the filtered sequence, a term of `Seq Int` and
+# not a keyword application. `the_intro` then states the relation at the description, which is the
+# law a filter's call site reads.
+#
+# What this carries that a rule cannot: the description is a definition, so a fact about the filter
+# is a theorem about a term, and `Filter_described` states it once for every `R`. The three
+# `filter_*` rules stay, because a call site writes `filter(xs, y, F)` and the description takes the
+# relation `R` the formula would have to become — a term former the language does not have.
+use crate::logic::excluded_middle::Excluded_middle;
+
+# The filter as a relation: the empty sequence, the kept head, and the dropped head. The keep and drop
+# clauses assume `R(x)` and `!R(x)`, so the two are exclusive at every head and the relation's value
+# is unique without any premise on `R` — the property a description needs.
+relation Filter(R/1, xs : Seq Int, ys : Seq Int) =
+  | empty: Filter(R, nil, nil)
+  | keep(x : Int, xs : Seq Int, ys : Seq Int): R(x) && Filter(R, xs, ys) => Filter(R, cons(x, xs), cons(x, ys))
+  | drop(x : Int, xs : Seq Int, ys : Seq Int): !R(x) && Filter(R, xs, ys) => Filter(R, cons(x, xs), ys)
+
+lemma Filter_nil(R/1, ys : Seq Int):
+  given 1: Filter(R, nil, ys)
+  prove: ys = nil
+  proof:
+    2. nil = nil => nil = nil by imply_intro
+      3. nil = nil by suppose
+      4. nil = nil by eq_refl
+      end
+    5. all x in Z: all xs in Seq Int: all ys in Seq Int: R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+      6. x in Z by intro
+      7. all xs in Seq Int: all ys in Seq Int: R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+        8. xs in Seq Int by intro
+        9. all ys in Seq Int: R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+          10. ys in Seq Int by intro
+          11. R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+            12. R(x) by suppose
+            13. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+              14. xs = nil => ys = nil by suppose
+              15. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                16. cons(x, xs) = nil by suppose
+                17. false by data_disjoint(16)
+                18. cons(x, ys) = nil by ex_falso(17)
+                end
+              end
+            end
+          end
+        end
+      end
+    19. all x in Z: all xs in Seq Int: all ys in Seq Int: !R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by all_intro
+      20. x in Z by intro
+      21. all xs in Seq Int: all ys in Seq Int: !R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by all_intro
+        22. xs in Seq Int by intro
+        23. all ys in Seq Int: !R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by all_intro
+          24. ys in Seq Int by intro
+          25. !R(x) => (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by imply_intro
+            26. !R(x) by suppose
+            27. (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by imply_intro
+              28. xs = nil => ys = nil by suppose
+              29. cons(x, xs) = nil => ys = nil by imply_intro
+                30. cons(x, xs) = nil by suppose
+                31. false by data_disjoint(30)
+                32. ys = nil by ex_falso(31)
+                end
+              end
+            end
+          end
+        end
+      end
+    33. all a in Seq Int: all b in Seq Int: Filter(R, a, b) => (a = nil => b = nil) by relation_induction(2, 5, 19)
+    34. nil in Seq Int by z_in
+    35. all b in Seq Int: Filter(R, nil, b) => (nil = nil => b = nil) by all_elim(33, 34) [nil]
+    36. ys in Seq Int by z_in
+    37. Filter(R, nil, ys) => (nil = nil => ys = nil) by all_elim(35, 36) [ys]
+    38. nil = nil => ys = nil by modus_ponens(1, 37)
+    39. nil = nil by eq_refl
+    40. ys = nil by modus_ponens(39, 38)
+
+lemma Filter_case(R/1, w : Int, ws : Seq Int, zs : Seq Int):
+  given 1: Filter(R, cons(w, ws), zs)
+  prove: (some v in Seq Int: R(w) && Filter(R, ws, v) && zs = cons(w, v)) || (!R(w) && Filter(R, ws, zs))
+  proof:
+    2. Filter(R, nil, nil) by Filter_empty()
+    3. nil = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && nil = cons(w, v)) || (!R(w) && Filter(R, ws, nil))) by imply_intro
+      4. nil = cons(w, ws) by suppose
+      5. false by data_disjoint(4)
+      6. (some v in Seq Int: R(w) && Filter(R, ws, v) && nil = cons(w, v)) || (!R(w) && Filter(R, ws, nil)) by ex_falso(5)
+      end
+    7. Filter(R, nil, nil) && (nil = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && nil = cons(w, v)) || (!R(w) && Filter(R, ws, nil)))) by and_intro(2, 3)
+    8. all y in Z: all a in Seq Int: all b in Seq Int: R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))))) by all_intro
+      9. y in Z by intro
+      10. all a in Seq Int: all b in Seq Int: R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))))) by all_intro
+        11. a in Seq Int by intro
+        12. all b in Seq Int: R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))))) by all_intro
+          13. b in Seq Int by intro
+          14. R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))))) by imply_intro
+            15. R(y) by suppose
+            16. (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))))) by imply_intro
+              17. Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b)))) by suppose
+              18. Filter(R, a, b) by and_elim_l(17)
+              19. Filter(R, cons(y, a), cons(y, b)) by Filter_keep(x = y, xs = a, ys = b, 15, 18)
+              20. cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b)))) by imply_intro
+                21. cons(y, a) = cons(w, ws) by suppose
+                22. y = w && a = ws by data_inj(21)
+                23. y = w by and_elim_l(22)
+                24. a = ws by and_elim_r(22)
+                25. R(w) by eq_subst(23, 15)
+                26. Filter(R, ws, b) by eq_subst(24, 18)
+                27. R(w) && Filter(R, ws, b) by and_intro(25, 26)
+                28. cons(y, b) = cons(y, b) by eq_refl
+                29. cons(y, b) = cons(w, b) by eq_subst(23, 28)
+                30. R(w) && Filter(R, ws, b) && cons(y, b) = cons(w, b) by and_intro(27, 29)
+                31. some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v) by some_intro(13, 30) [b]
+                32. (some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b))) by or_intro_l(31)
+                end
+              33. Filter(R, cons(y, a), cons(y, b)) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && cons(y, b) = cons(w, v)) || (!R(w) && Filter(R, ws, cons(y, b))))) by and_intro(19, 20)
+              end
+            end
+          end
+        end
+      end
+    34. all y in Z: all a in Seq Int: all b in Seq Int: !R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by all_intro
+      35. y in Z by intro
+      36. all a in Seq Int: all b in Seq Int: !R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by all_intro
+        37. a in Seq Int by intro
+        38. all b in Seq Int: !R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by all_intro
+          39. b in Seq Int by intro
+          40. !R(y) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by imply_intro
+            41. !R(y) by suppose
+            42. (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) => (Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by imply_intro
+              43. Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b)))) by suppose
+              44. Filter(R, a, b) by and_elim_l(43)
+              45. Filter(R, cons(y, a), b) by Filter_drop(x = y, xs = a, ys = b, 41, 44)
+              46. cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))) by imply_intro
+                47. cons(y, a) = cons(w, ws) by suppose
+                48. y = w && a = ws by data_inj(47)
+                49. y = w by and_elim_l(48)
+                50. a = ws by and_elim_r(48)
+                51. !R(w) by eq_subst(49, 41)
+                52. Filter(R, ws, b) by eq_subst(50, 44)
+                53. !R(w) && Filter(R, ws, b) by and_intro(51, 52)
+                54. (some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b)) by or_intro_r(53)
+                end
+              55. Filter(R, cons(y, a), b) && (cons(y, a) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b)))) by and_intro(45, 46)
+              end
+            end
+          end
+        end
+      end
+    56. all a in Seq Int: all b in Seq Int: Filter(R, a, b) => (Filter(R, a, b) && (a = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by relation_induction(7, 8, 34)
+    57. cons(w, ws) in Seq Int by z_in
+    58. all b in Seq Int: Filter(R, cons(w, ws), b) => (Filter(R, cons(w, ws), b) && (cons(w, ws) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && b = cons(w, v)) || (!R(w) && Filter(R, ws, b))))) by all_elim(56, 57) [cons(w, ws)]
+    59. zs in Seq Int by z_in
+    60. Filter(R, cons(w, ws), zs) => (Filter(R, cons(w, ws), zs) && (cons(w, ws) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && zs = cons(w, v)) || (!R(w) && Filter(R, ws, zs))))) by all_elim(58, 59) [zs]
+    61. Filter(R, cons(w, ws), zs) && (cons(w, ws) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && zs = cons(w, v)) || (!R(w) && Filter(R, ws, zs)))) by modus_ponens(1, 60)
+    62. cons(w, ws) = cons(w, ws) => ((some v in Seq Int: R(w) && Filter(R, ws, v) && zs = cons(w, v)) || (!R(w) && Filter(R, ws, zs))) by and_elim_r(61)
+    63. cons(w, ws) = cons(w, ws) by eq_refl
+    64. (some v in Seq Int: R(w) && Filter(R, ws, v) && zs = cons(w, v)) || (!R(w) && Filter(R, ws, zs)) by modus_ponens(63, 62)
+
+lemma Filter_unique(R/1, xs : Seq Int, ys : Seq Int):
+  given 1: Filter(R, xs, ys)
+  prove: all c in Seq Int: Filter(R, xs, c) => c = ys
+  proof:
+    2. all b in Seq Int: Filter(R, nil, b) => (all c in Seq Int: Filter(R, nil, c) => c = b) by all_intro
+      3. b in Seq Int by intro
+      4. Filter(R, nil, b) => (all c in Seq Int: Filter(R, nil, c) => c = b) by imply_intro
+        5. Filter(R, nil, b) by suppose
+        6. b = nil by Filter_nil(ys = b, 5)
+        7. all c in Seq Int: Filter(R, nil, c) => c = b by all_intro
+          8. c in Seq Int by intro
+          9. Filter(R, nil, c) => c = b by imply_intro
+            10. Filter(R, nil, c) by suppose
+            11. c = nil by Filter_nil(ys = c, 10)
+            12. c = b by eq_subst(6, 11)
+            end
+          end
+        end
+      end
+    13. all f0 in Z: all f1 in Seq Int: (all b in Seq Int: Filter(R, f1, b) => (all c in Seq Int: Filter(R, f1, c) => c = b)) => (all b in Seq Int: Filter(R, cons(f0, f1), b) => (all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b)) by all_intro
+      14. f0 in Z by intro
+      15. all f1 in Seq Int: (all b in Seq Int: Filter(R, f1, b) => (all c in Seq Int: Filter(R, f1, c) => c = b)) => (all b in Seq Int: Filter(R, cons(f0, f1), b) => (all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b)) by all_intro
+        16. f1 in Seq Int by intro
+        17. (all b in Seq Int: Filter(R, f1, b) => (all c in Seq Int: Filter(R, f1, c) => c = b)) => (all b in Seq Int: Filter(R, cons(f0, f1), b) => (all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b)) by imply_intro
+          18. all b in Seq Int: Filter(R, f1, b) => (all c in Seq Int: Filter(R, f1, c) => c = b) by suppose
+          19. all b in Seq Int: Filter(R, cons(f0, f1), b) => (all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b) by all_intro
+            20. b in Seq Int by intro
+            21. Filter(R, cons(f0, f1), b) => (all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b) by imply_intro
+              22. Filter(R, cons(f0, f1), b) by suppose
+              23. (some v in Seq Int: R(f0) && Filter(R, f1, v) && b = cons(f0, v)) || (!R(f0) && Filter(R, f1, b)) by Filter_case(w = f0, ws = f1, zs = b, 22)
+              24. all c in Seq Int: Filter(R, cons(f0, f1), c) => c = b by all_intro
+                25. c in Seq Int by intro
+                26. Filter(R, cons(f0, f1), c) => c = b by imply_intro
+                  27. Filter(R, cons(f0, f1), c) by suppose
+                  28. (some v in Seq Int: R(f0) && Filter(R, f1, v) && c = cons(f0, v)) || (!R(f0) && Filter(R, f1, c)) by Filter_case(w = f0, ws = f1, zs = c, 27)
+                  29. c = b by or_elim(23)
+                    30. some v in Seq Int: R(f0) && Filter(R, f1, v) && b = cons(f0, v) by suppose(23)
+                    31. c = b by some_elim(30)
+                      32. v in Seq Int && (R(f0) && Filter(R, f1, v) && b = cons(f0, v)) by witness(30)
+                      33. v in Seq Int by and_elim_l(32)
+                      34. R(f0) && Filter(R, f1, v) && b = cons(f0, v) by and_elim_r(32)
+                      35. R(f0) && Filter(R, f1, v) by and_elim_l(34)
+                      36. R(f0) by and_elim_l(35)
+                      37. Filter(R, f1, v) by and_elim_r(35)
+                      38. b = cons(f0, v) by and_elim_r(34)
+                      39. c = b by or_elim(28)
+                        40. some v2 in Seq Int: R(f0) && Filter(R, f1, v2) && c = cons(f0, v2) by suppose(28)
+                        41. c = b by some_elim(40)
+                          42. v2 in Seq Int && (R(f0) && Filter(R, f1, v2) && c = cons(f0, v2)) by witness(40)
+                          43. v2 in Seq Int by and_elim_l(42)
+                          44. R(f0) && Filter(R, f1, v2) && c = cons(f0, v2) by and_elim_r(42)
+                          45. R(f0) && Filter(R, f1, v2) by and_elim_l(44)
+                          46. Filter(R, f1, v2) by and_elim_r(45)
+                          47. c = cons(f0, v2) by and_elim_r(44)
+                          48. Filter(R, f1, v) => (all z in Seq Int: Filter(R, f1, z) => z = v) by all_elim(18, 33) [v]
+                          49. all z in Seq Int: Filter(R, f1, z) => z = v by modus_ponens(37, 48)
+                          50. Filter(R, f1, v2) => v2 = v by all_elim(49, 43) [v2]
+                          51. v2 = v by modus_ponens(46, 50)
+                          52. c = cons(f0, v) by eq_subst(51, 47)
+                          53. c = b by eq_subst(38, 52)
+                          end
+                        end
+                        54. !R(f0) && Filter(R, f1, c) by suppose(28)
+                        55. !R(f0) by and_elim_l(54)
+                        56. false by not_elim(36, 55)
+                        57. c = b by ex_falso(56)
+                        end
+                      end
+                    end
+                    58. !R(f0) && Filter(R, f1, b) by suppose(23)
+                    59. Filter(R, f1, b) by and_elim_r(58)
+                    60. !R(f0) by and_elim_l(58)
+                    61. c = b by or_elim(28)
+                      62. some v in Seq Int: R(f0) && Filter(R, f1, v) && c = cons(f0, v) by suppose(28)
+                      63. c = b by some_elim(62)
+                        64. v in Seq Int && (R(f0) && Filter(R, f1, v) && c = cons(f0, v)) by witness(62)
+                        65. R(f0) && Filter(R, f1, v) && c = cons(f0, v) by and_elim_r(64)
+                        66. R(f0) && Filter(R, f1, v) by and_elim_l(65)
+                        67. R(f0) by and_elim_l(66)
+                        68. false by not_elim(67, 60)
+                        69. c = b by ex_falso(68)
+                        end
+                      end
+                      70. !R(f0) && Filter(R, f1, c) by suppose(28)
+                      71. Filter(R, f1, c) by and_elim_r(70)
+                      72. Filter(R, f1, b) => (all z in Seq Int: Filter(R, f1, z) => z = b) by all_elim(18, 20) [b]
+                      73. all z in Seq Int: Filter(R, f1, z) => z = b by modus_ponens(59, 72)
+                      74. Filter(R, f1, c) => c = b by all_elim(73, 25) [c]
+                      75. c = b by modus_ponens(71, 74)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    76. all a in Seq Int: (all b in Seq Int: Filter(R, a, b) => (all c in Seq Int: Filter(R, a, c) => c = b)) by data_induction(2, 13, P = all b in Seq Int: Filter(R, a, b) => (all c in Seq Int: Filter(R, a, c) => c = b))
+    77. xs in Seq Int by z_in
+    78. all b in Seq Int: Filter(R, xs, b) => (all c in Seq Int: Filter(R, xs, c) => c = b) by all_elim(76, 77) [xs]
+    79. ys in Seq Int by z_in
+    80. Filter(R, xs, ys) => (all c in Seq Int: Filter(R, xs, c) => c = ys) by all_elim(78, 79) [ys]
+    81. all c in Seq Int: Filter(R, xs, c) => c = ys by modus_ponens(1, 80)
+
+lemma Filter_total(R/1):
+  prove: all a in Seq Int: some ys in Seq Int: Filter(R, a, ys)
+  proof:
+    1. nil in Seq Int by z_in
+    2. Filter(R, nil, nil) by Filter_empty()
+    3. some ys in Seq Int: Filter(R, nil, ys) by some_intro(1, 2) [nil]
+    4. all f0 in Z: all f1 in Seq Int: (some ys in Seq Int: Filter(R, f1, ys)) => (some ys in Seq Int: Filter(R, cons(f0, f1), ys)) by all_intro
+      5. f0 in Z by intro
+      6. all f1 in Seq Int: (some ys in Seq Int: Filter(R, f1, ys)) => (some ys in Seq Int: Filter(R, cons(f0, f1), ys)) by all_intro
+        7. f1 in Seq Int by intro
+        8. (some ys in Seq Int: Filter(R, f1, ys)) => (some ys in Seq Int: Filter(R, cons(f0, f1), ys)) by imply_intro
+          9. some ys in Seq Int: Filter(R, f1, ys) by suppose
+          10. some ys in Seq Int: Filter(R, cons(f0, f1), ys) by some_elim(9)
+            11. ys in Seq Int && Filter(R, f1, ys) by witness(9)
+            12. ys in Seq Int by and_elim_l(11)
+            13. Filter(R, f1, ys) by and_elim_r(11)
+            14. R(f0) || !R(f0) by Excluded_middle(P = R(a), x = f0)
+            15. some ys in Seq Int: Filter(R, cons(f0, f1), ys) by or_elim(14)
+              16. R(f0) by suppose(14)
+              17. cons(f0, ys) in Seq Int by z_in
+              18. Filter(R, cons(f0, f1), cons(f0, ys)) by Filter_keep(x = f0, xs = f1, ys = ys, 16, 13)
+              19. some ys in Seq Int: Filter(R, cons(f0, f1), ys) by some_intro(17, 18) [cons(f0, ys)]
+              end
+              20. !R(f0) by suppose(14)
+              21. Filter(R, cons(f0, f1), ys) by Filter_drop(x = f0, xs = f1, ys = ys, 20, 13)
+              22. some ys in Seq Int: Filter(R, cons(f0, f1), ys) by some_intro(12, 21) [ys]
+              end
+            end
+          end
+        end
+      end
+    23. all a in Seq Int: some ys in Seq Int: Filter(R, a, ys) by data_induction(3, 4, P = some ys in Seq Int: Filter(R, a, ys))
+
+def Filtered(xs : Seq Int, R/1) : Seq Int = the(ys, Filter(R, xs, ys))
+
+lemma Filter_described(R/1, xs : Seq Int):
+  prove: Filter(R, xs, Filtered(xs, R))
+  proof:
+    1. all a in Seq Int: some ys in Seq Int: Filter(R, a, ys) by Filter_total()
+    2. xs in Seq Int by z_in
+    3. some ys in Seq Int: Filter(R, xs, ys) by all_elim(1, 2) [xs]
+    4. some ys in Seq Int: Filter(R, xs, ys) && (all zs in Seq Int: Filter(R, xs, zs) => zs = ys) by some_elim(3)
+      5. ys in Seq Int && Filter(R, xs, ys) by witness(3)
+      6. ys in Seq Int by and_elim_l(5)
+      7. Filter(R, xs, ys) by and_elim_r(5)
+      8. all c in Seq Int: Filter(R, xs, c) => c = ys by Filter_unique(xs = xs, ys = ys, 7)
+      9. Filter(R, xs, ys) && (all zs in Seq Int: Filter(R, xs, zs) => zs = ys) by and_intro(7, 8)
+      10. some ys in Seq Int: Filter(R, xs, ys) && (all zs in Seq Int: Filter(R, xs, zs) => zs = ys) by some_intro(6, 9) [ys]
+      end
+    11. Filter(R, xs, Filtered(xs, R)) by the_intro(4)
