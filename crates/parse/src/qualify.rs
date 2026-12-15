@@ -122,7 +122,7 @@ fn names(
                     }
                 }
             }
-            Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     Ok(())

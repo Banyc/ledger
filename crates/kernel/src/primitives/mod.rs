@@ -204,6 +204,7 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
                 LemmaBody::Proof(_) | LemmaBody::Both { .. } => None,
             },
             Decl::Def(_)
+            | Decl::Carrier(_)
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)

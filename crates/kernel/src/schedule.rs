@@ -17,6 +17,7 @@ pub enum Kind {
     Lemma,
     Symbol,
     Opaque,
+    Carrier,
     Data,
     /// A definition by structural recursion: its equations.
     Function,
@@ -70,8 +71,14 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     }
     let mut carriers: BTreeSet<Name> = BTreeSet::new();
     for declaration in &declarations {
-        if let Decl::Opaque(opaque) = declaration {
-            carriers.insert(opaque.name.clone());
+        match declaration {
+            Decl::Opaque(opaque) => {
+                carriers.insert(opaque.name.clone());
+            }
+            Decl::Carrier(carrier) => {
+                carriers.insert(carrier.name.clone());
+            }
+            _ => {}
         }
     }
     let mut reached: BTreeMap<Name, Option<&Data>> = BTreeMap::new();
@@ -79,6 +86,9 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         match declaration {
             Decl::Opaque(opaque) => {
                 reached.insert(opaque.name.clone(), None);
+            }
+            Decl::Carrier(carrier) => {
+                reached.insert(carrier.name.clone(), None);
             }
             Decl::Data(data) => {
                 reached.insert(data.name.clone(), Some(data));
@@ -151,6 +161,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Lemma(_) => Kind::Lemma,
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Opaque(_) => Kind::Opaque,
+            Decl::Carrier(_) => Kind::Carrier,
             Decl::Data(_) => Kind::Data,
             Decl::Function(_) => Kind::Function,
             Decl::Relation(_) => Kind::Relation,
@@ -380,7 +391,7 @@ fn schedule(
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
-                Kind::Symbol | Kind::Opaque | Kind::Data => {
+                Kind::Symbol | Kind::Opaque | Kind::Carrier | Kind::Data => {
                     unreachable!("a declaration with no body is never pending")
                 }
             }
@@ -418,6 +429,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Symbol(symbol) => symbol.name.clone(),
         Decl::Predicate(predicate) => predicate.name.clone(),
         Decl::Opaque(opaque) => opaque.name.clone(),
+        Decl::Carrier(carrier) => carrier.name.clone(),
         Decl::Data(data) => data.name.clone(),
         Decl::Function(function) => function.name.clone(),
         Decl::Relation(relation) => relation.name.clone(),
@@ -446,8 +458,12 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 LemmaBody::Import(_) | LemmaBody::Axiom => {}
             }
         }
-        Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Module(_) | Decl::Use(_) => {
-        }
+        Decl::Symbol(_)
+        | Decl::Predicate(_)
+        | Decl::Opaque(_)
+        | Decl::Carrier(_)
+        | Decl::Module(_)
+        | Decl::Use(_) => {}
         // The declaration names its constructors and itself; a field is the declared sort or a
         // parameter, which the declaration refuses otherwise, so it names no other declaration.
         Decl::Data(_) => {}

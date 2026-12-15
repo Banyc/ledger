@@ -118,7 +118,7 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   data   Nat"), "{text}");
     assert!(!text.contains("ok   data   Seq"), "{text}");
     assert!(
-        text.contains("std/data/seq.ledger: ok   opaque A"),
+        text.contains("std/data/seq.ledger: ok   carrier A"),
         "{text}"
     );
     assert!(

@@ -848,6 +848,7 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Symbol(symbol) => provides.push(symbol.name.clone()),
             Decl::Predicate(predicate) => provides.push(predicate.name.clone()),
             Decl::Opaque(opaque) => provides.push(opaque.name.clone()),
+            Decl::Carrier(carrier) => provides.push(carrier.name.clone()),
             Decl::Data(data) => provides.push(data.name.clone()),
             Decl::Function(function) => provides.push(function.name.clone()),
             Decl::Relation(relation) => provides.push(relation.name.clone()),
@@ -1006,6 +1007,7 @@ fn module_text(
                 "Type",
                 references.backings.get(&opaque.name),
             )),
+            Decl::Carrier(_) => Ok(String::new()),
             Decl::Function(function) => {
                 match kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet) {
                     Ok(held) => function_text(&mut env, &mut sorts, &held, &named),

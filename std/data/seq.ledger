@@ -9,8 +9,9 @@
 #
 # The sort is the built-in family, so `Seq Int` and `Seq (Set Int)` are the same declaration at
 # another element sort: a principle's givens are its clauses with each parameter replaced by the
-# argument the binder set writes. Here the element is the carrier this file declares, so its laws are
-# `Seq(A)`'s; `std/seq`'s are `Seq Int`'s and `std/set`'s are `Seq (Set Int)`'s.
+# argument the binder set writes. Here the element is the carrier the declaration's parameter binds,
+# so its laws are `Seq(A)`'s; `std/seq`'s are `Seq Int`'s and `std/set`'s are `Seq (Set Int)`'s.
+# `carrier A` names that bound parameter as a carrier; it declares no new type.
 #
 # The two clauses are the terms `nil` and `cons` the language already writes at every element sort, so
 # no term spelling shadows another and `data_inj` reads a written `cons` spine without a name for it
@@ -66,10 +67,9 @@
 # | `filter_out` | an entry of `filter(xs, y, F)` is an accepted entry of `xs` | (c) same |
 # | `filter_distinct` | `Distinct(xs) => Distinct(filter(xs, y, F))` | (c) same |
 #
-# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 67 blocks.
-# Twenty-two of the sixty-seven name a sequence term or the sequence sort, and the rows above are
-# those twenty-two and `Distinct`: two retired (a), five rules and one definition (b), seventeen (c).
-# `ledger check std/main.ledger` is 1167 declarations with 0 refused and
+# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 63 blocks.
+# The rows above and `Distinct` are the sequence's own; four of the rows are retired rules.
+# `ledger check std/main.ledger` is 1169 declarations with 0 refused and
 # `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`.
 #
 # Two rules are retired: `seq_induction` became the declaration's `data_induction` and `cons_inj` its
@@ -89,8 +89,9 @@ use crate::int::order::Nonneg_add;
 # from `List.rec`, `List.cons.injEq`, `List.noConfusion` and `List`'s own cases.
 #
 # The sort is parametric, so a declaration over it names the element sort: `Seq(A)` here, with `A` the
-# carrier this file declares, and `Seq Int` in `std/seq` — the same declaration at another element.
-opaque A : Type
+# carrier the declaration's parameter binds, and `Seq Int` in `std/seq` — the same declaration at
+# another element.
+carrier A
 
 # The declaration's recursion, written out: the second field of `cons` is the family itself, so a
 # `cons` stands in it and `data_inj` takes both fields apart.

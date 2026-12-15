@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Clauses, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque, Param,
-    Predicate, Relation, SortName, Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque,
+    Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
@@ -76,6 +76,7 @@ pub struct Env {
     predicates: BTreeMap<Name, Vec<Sort>>,
     /// The declared carriers: a name that is both a sort and the set constant of its elements.
     carriers: BTreeSet<Name>,
+    bound: BTreeSet<Name>,
     datatypes: Datatypes,
     functions: Functions,
     relations: Relations,
@@ -96,6 +97,7 @@ impl Default for Env {
             symbols: BTreeMap::new(),
             predicates: BTreeMap::new(),
             carriers: BTreeSet::new(),
+            bound: BTreeSet::new(),
             datatypes: Datatypes::new(),
             functions: Functions::default(),
             relations: Relations::default(),
@@ -199,6 +201,35 @@ impl Env {
         Ok(())
     }
 
+    /// Record a carrier a declared sort's own parameter binds. It is backed by that declaration, so
+    /// no name outside the declaration's parameter table may claim it.
+    pub fn declare_carrier(&mut self, carrier: &Carrier) -> Result<(), String> {
+        let name = &carrier.name;
+        if !self.is_declared_sort_parameter(name) {
+            return Err(format!(
+                "{name} is not a parameter of a declared sort, so `carrier {name}` names no binding"
+            ));
+        }
+        if self.taken(name) {
+            return Err(format!(
+                "{name} is already a name, so it cannot be declared as a carrier"
+            ));
+        }
+        self.carriers.insert(name.clone());
+        self.bound.insert(name.clone());
+        Ok(())
+    }
+
+    /// Whether a name is a parameter of a declared sort, a `data` line's or the built-in sequence
+    /// declaration's own, which no `data` line registers.
+    fn is_declared_sort_parameter(&self, name: &str) -> bool {
+        self.datatypes.parameter(name)
+            || self
+                .datatypes
+                .sort(ast::SEQUENCE)
+                .is_some_and(|family| family.params.iter().any(|param| param == name))
+    }
+
     /// Whether a name is a declared carrier, whose set constant a term of that sort names.
     pub fn is_carrier(&self, name: &str) -> bool {
         self.carriers.contains(name)
@@ -235,9 +266,10 @@ impl Env {
         self.datatypes.constructor(name)
     }
 
-    /// Whether a name is a sort parameter of a declared sort.
+    /// Whether a name is a sort parameter of a declared sort: one a `data` line binds, or one a
+    /// `carrier` line binds to the built-in sequence declaration's parameter.
     pub fn datatype_parameter(&self, name: &str) -> bool {
-        self.datatypes.parameter(name)
+        self.datatypes.parameter(name) || self.bound.contains(name)
     }
 
     /// Record a definition by structural recursion: its signature, and the equations its arms state.

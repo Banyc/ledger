@@ -35,6 +35,7 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
             | Decl::Symbol(_)
             | Decl::Predicate(_)
             | Decl::Opaque(_)
+            | Decl::Carrier(_)
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)
@@ -65,6 +66,7 @@ pub fn print(
                     | Decl::Symbol(_)
                     | Decl::Predicate(_)
                     | Decl::Opaque(_)
+                    | Decl::Carrier(_)
                     | Decl::Data(_)
                     | Decl::Function(_)
                     | Decl::Relation(_)
@@ -273,6 +275,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Lemma => "lemma",
         Kind::Symbol => "symbol",
         Kind::Opaque => "opaque",
+        Kind::Carrier => "carrier",
         Kind::Data => "data  ",
         Kind::Function => "fun   ",
         Kind::Relation => "rel   ",

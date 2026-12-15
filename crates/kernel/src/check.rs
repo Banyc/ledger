@@ -176,6 +176,9 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             Decl::Opaque(opaque) => {
                 refused[index] = declare_opaque(env, opaque).err();
             }
+            Decl::Carrier(carrier) => {
+                refused[index] = env.declare_carrier(carrier).err();
+            }
             Decl::Lemma(_)
             | Decl::Def(_)
             | Decl::Data(_)
@@ -393,6 +396,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
+            Decl::Carrier(carrier) => env.declare_carrier(carrier)?,
             Decl::Data(data) => env.declare_datatype(data)?,
             Decl::Module(_) | Decl::Use(_) => {}
         }
@@ -496,7 +500,7 @@ impl Checker {
             Decl::Function(function) => self.function(function, site),
             Decl::Relation(relation) => self.relation(relation, site),
             Decl::Lemma(lemma) => self.lemma(position, lemma),
-            Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) => Ok(()),
+            Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Carrier(_) => Ok(()),
             Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }

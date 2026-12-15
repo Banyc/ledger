@@ -12,6 +12,7 @@ pub enum Decl {
     Symbol(Symbol),
     Predicate(Predicate),
     Opaque(Opaque),
+    Carrier(Carrier),
     Data(Data),
     Function(Function),
     Relation(Relation),
@@ -29,6 +30,7 @@ impl Decl {
             Decl::Symbol(symbol) => Some(symbol.name.as_str()),
             Decl::Predicate(predicate) => Some(predicate.name.as_str()),
             Decl::Opaque(opaque) => Some(opaque.name.as_str()),
+            Decl::Carrier(carrier) => Some(carrier.name.as_str()),
             Decl::Data(data) => Some(data.name.as_str()),
             Decl::Function(function) => Some(function.name.as_str()),
             Decl::Relation(relation) => Some(relation.name.as_str()),
@@ -718,6 +720,19 @@ impl Display for Opaque {
             Some(source) => write!(f, " from: {source}"),
             None => Ok(()),
         }
+    }
+}
+
+/// A carrier the parameter of a declared sort binds: `carrier A` names the parameter `A` of the
+/// built-in sequence declaration, so a file can state its laws over `Seq(A)` without an `opaque`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Carrier {
+    pub name: Name,
+}
+
+impl Display for Carrier {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "carrier {}", self.name)
     }
 }
 
@@ -1464,6 +1479,7 @@ impl Display for Decl {
             Decl::Symbol(symbol) => write!(f, "{symbol}"),
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
+            Decl::Carrier(carrier) => write!(f, "{carrier}"),
             Decl::Data(data) => write!(f, "{data}"),
             Decl::Function(function) => write!(f, "{function}"),
             Decl::Relation(relation) => write!(f, "{relation}"),
@@ -1665,6 +1681,7 @@ pub fn render(declarations: &[Decl]) -> String {
                 | Decl::Symbol(_)
                 | Decl::Predicate(_)
                 | Decl::Opaque(_)
+                | Decl::Carrier(_)
                 | Decl::Data(_)
                 | Decl::Function(_)
                 | Decl::Relation(_)

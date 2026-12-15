@@ -1,7 +1,7 @@
 use ast::{
-    Argument, Arm, Atom, Body, Constructor, Data, Decl, Def, Field, Formula, Function, Given,
-    Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof, Ref,
-    Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Def, Field, Formula, Function,
+    Given, Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
+    Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -69,6 +69,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
     }
     if keyword(input, "opaque").is_ok() {
         return Ok(Decl::Opaque(opaque_declaration(input, origin)?));
+    }
+    if keyword(input, "carrier").is_ok() {
+        return Ok(Decl::Carrier(carrier_declaration(input)?));
     }
     if keyword(input, "data").is_ok() {
         return Ok(Decl::Data(data_declaration(input, origin)?));
@@ -144,6 +147,13 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
     Ok(Opaque {
         name,
         from: backing(input, origin)?,
+    })
+}
+
+/// `carrier A`: the parameter name of a declared sort, in scope as a carrier in this file.
+fn carrier_declaration(input: &mut &str) -> ModalResult<Carrier> {
+    Ok(Carrier {
+        name: ident(input)?,
     })
 }
 
