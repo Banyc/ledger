@@ -123,8 +123,8 @@ of the statement. The rules the P5 measurement listed as reachable, one line eac
 | `product_equal` | no | the same: `std/int/valuation.ledger:180` is `Pow(a, k) = 1`, a term equation |
 | `gfold_cons` | no | `gfold` is a term former used in 82 declarations of `std/algebra/power.ledger` (`PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`, `nth(gfold(…), i)`), and a relation is not a term, so the relation form states the fact and converts nothing |
 | `gfold_equal` | no | the same conversion, plus `Gfold_functional` where the rule has `congrArg` |
-| `powers_length` | no | `powers` steps on a count and takes an operation as a function argument |
-| `powers_nth` | no | the same |
+| `powers_length` | yes | retired: `PowSeq` is a definition by the stated measure `k`, and `PowSeq_length` is proved by `Induction` |
+| `powers_nth` | yes | retired: `PowSeq_nth` is proved by `Induction` over the same definition |
 | `of_fn_length` | no | `of_fn` takes a term family with a **free index**, which is neither a field nor a relation |
 | `of_fn_nth` | no | the same |
 | `filter_in` | no | its subject is the built-in `filter(xs, x, P)` term former over a subterm formula, not the relation `Filter(R, xs, ys)`; the term former's replacement needs the `the`-description at an opaque element sort, which `Map`'s refusal records (`Int is not A`) |
@@ -246,7 +246,7 @@ theorem, and each has a measured reason.
 
 | rule | why the definitions do not replace it |
 | --- | --- |
-| `powers_length`, `powers_nth` | `powers` steps on a **count**, not on a constructor's field — that is E2's measure form |
+| `powers_length`, `powers_nth` | retired: `PowSeq` is a definition by the stated measure `k` and both laws are proved by `Induction` |
 | `of_fn_length`, `of_fn_nth` | `of_fn` takes a term family with a **free index**, not a relation — that is E3's form |
 | `filter_in`, `filter_out`, `filter_distinct` | their subject is the built-in `filter(xs, x, P)` **term former** over a subterm formula, not `Filter(R, xs, ys)`; replacing them needs the term former to be a definition, which the `the`-description over an opaque element sort cannot give |
 

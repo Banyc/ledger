@@ -282,7 +282,7 @@ two sequences only where an equality gives them. `PowG` is a definition over it 
 `g`, so it names `[g^0, ..., g^(k-1)]` without a `cons` spine as long as the count. It is `nil` at
 every count at most zero, as `repeat` is, so `nth` and `length` stay total; every other count keeps
 the operator, since building the entries would be a term as deep as the count. Its two laws are the
-guarded `powers_length` and `powers_nth` of §2.4, because at `k = -1` the length is `0` and not `k`,
+retired `powers_length` and `powers_nth` of §2.4, because at `k = -1` the length is `0` and not `k`,
 and past the count there is no entry to read. A count and an index that are both literal are the
 reducer's: `length(powers(A, O, e, g, n))` is `n` at `0 <= n`, and the entry at a literal index
 inside a literal count is the fold at that index. The former carries the fold's carrier, operation
@@ -377,7 +377,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty-nine rules, and each one either reads statements, replays a nested proof, or eliminates a
+Sixty-three rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -414,12 +414,12 @@ no rule was added with it.
 | `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
 | `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
 | `repeat_nonpos` | `!(0 < k)` | `repeat(a, k) = nil` |
-| ~~`product_repeat_succ`~~ retired (65 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
-| ~~`product_equal`~~ retired (65 rules) | `xs = ys` | `product(xs) = product(ys)` |
+| ~~`product_repeat_succ`~~ retired (63 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| ~~`product_equal`~~ retired (63 rules) | `xs = ys` | `product(xs) = product(ys)` |
+| ~~`powers_length`~~ retired (63 rules) | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
+| ~~`powers_nth`~~ retired (63 rules) | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
 | `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
-| `powers_length` | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
-| `powers_nth` | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
 | `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
 | `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
 | `filter_in` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` |
@@ -523,8 +523,6 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `product_equal` | the two products of the equation and the premise as an equality of the two sequences, read in the order the premise states them | the product is a function of its sequence, so two terms of one integer sequence that are one value fold to one value; the rule reads no count, so it identifies no two products an equality of their sequences does not give, and the same length is not the same sequence |
 | `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
 | `gfold_equal` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
-| `powers_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1`. The count is a literal the reducer reaches, and the law is the same equation at a symbolic one |
-| `powers_nth` | the count `k` the sequence opens, the index `i`, and the premise as the elaborated `Range(k)` | the entries below the count are the folds at the indices below it, so an index inside the count reads the fold at that index; past it the sequence has no entry, so the negation of the guard is a read no law gives. The literal index and count are the reduction's, and the law is the same equation at a symbolic pair |
 | `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
 | `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
 | `filter_in`, `filter_out` | the filter `filter(xs, y, F)`, the sequence `xs` it reads, the entry `t` read at the index, and the premise as an elaborated `some` under the range of the sequence it reads | an entry sits at an index of a filter exactly where `xs` reads it at an index and `F` accepts it, so the two rules are the one biconditional at the former; the guard is `Range(length(xs))` and `Range(length(filter(xs, y, F)))`, so an index of another bound is no index of either. Without the acceptance conjunct the filter would keep every entry, and without the index the entry would sit nowhere |
@@ -678,9 +676,9 @@ key the declaration by. The definitions and inductions of that file are stated o
 `Seq` in that spelling, so each `data_induction` step emits `data.seq.Datatype.Seq_principle`, and the
 built-in `Seq` keeps its unqualified spelling.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1155 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 982 proved, 0 attributed`,
-`ledger rules` lists 65 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1167 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`,
+`ledger rules` lists 63 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -689,7 +687,10 @@ The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a defi
 measure (`def Pow(a, k) : Int decreasing k`), emitted together with its equations as `@[simp]`
 theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`), and the two citations
 in `valuation` are `eq_refl` over the definition. `product_repeat_succ` and `product_equal` were the
-only two citations, so the rule count is 65; `primitives` is 5.
+only two citations, so the rule count fell to 65; `primitives` is 5. `powers_length` and `powers_nth`
+are retired the same way: `PowSeq` in `std/algebra/power.ledger` is now a definition by the stated
+measure `k` (a successor appends `PowG` at its predecessor), and `PowSeq_length` and `PowSeq_nth`
+are proved by `Induction`, taking the rule count to 63.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -1015,7 +1016,6 @@ step carries is the guard that proof is applied under.
 | ~~`product_equal`~~ retired | `congrArg List.prod` at the cited equality of sequences |
 | `of_fn_length`, `of_fn_nth` | `List.length_ofFn` and `List.getElem_ofFn` under the range premise |
 | `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
-| `powers_length`, `powers_nth` | `List.length_ofFn` and `List.getElem_ofFn` |
 
 `nth_cons_zero` cites none, because its step is the guard's direction and `rfl`.
 
@@ -1134,7 +1134,7 @@ here: `Op_total` names the unique product inside `A` and the step law reads it b
 is a ledger theorem and not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence
 `[g^0, ..., g^(k-1)]`: `def PowSeq(A, O, e, g, k) = powers(A, O, e, g, k)` over the index-reading
 former, whose entry at `i` is the fold at `i` copies of `g`. `PowSeq_length` and `PowSeq_nth` are
-ledger proofs of its two guarded rules, `powers_length` and `powers_nth`, and both mention list
+retired rules `powers_length` and `powers_nth` of §2.4, both proved by `Induction` over `PowSeq` and before retirement mentioning list
 construction and `nth` alone. `PowG_in_A` places every
 non-negative power in the carrier, `PowG_add` is `g^k * g^j = g^(k+j)`, and `PowG_mul` carries
 `g^d = e` to `g^(d*q) = e`; each is proved here, over the group's associativity and totality, so no

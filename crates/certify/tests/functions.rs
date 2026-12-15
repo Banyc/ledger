@@ -548,8 +548,10 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             .iter()
             .find(|equation| equation.constructor == 0)
             .expect("the integer has a nonpos clause");
+        let arm = format!("{}", nonpos.right);
+        let needle = if arm == "nil" { "[]" } else { arm.as_str() };
         assert!(
-            mentions(&emitted, &format!("{}", nonpos.right)),
+            mentions(&emitted, needle),
             "{}'s `nonpos` arm `{}` is not in the emitted body: {emitted}",
             function.name,
             nonpos.right

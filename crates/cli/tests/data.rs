@@ -222,13 +222,15 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
         "cons_inj",
         "product_equal",
         "product_repeat_succ",
+        "powers_length",
+        "powers_nth",
     ] {
         assert!(
             !text.contains(&format!("{retired} ")),
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 65, "{text}");
+    assert_eq!(text.lines().count(), 63, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 

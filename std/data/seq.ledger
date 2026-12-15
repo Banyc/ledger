@@ -58,8 +58,8 @@
 
 # | `gfold_cons` | `(∃z. Is_op(O, gfold(A, O, e, xs), x, z)) => gfold(A, O, e, cons(x, xs)) = z` | (c) the operation is a function argument |
 # | `gfold_equal` | `xs = ys => gfold(A, O, e, xs) = gfold(A, O, e, ys)` | (c) the operation is a function argument |
-# | `powers_length` | `0 <= k => length(powers(A, O, e, g, k)) = k` | (c) a count and an operation |
-# | `powers_nth` | `i in Range(k) => nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` | (c) a count, an operation and `repeat` |
+# | `powers_length` (retired) | `0 <= k => length(powers(A, O, e, g, k)) = k` | (b) `PowSeq` definition and `PowSeq_length` by `Induction` |
+# | `powers_nth` (retired) | `i in Range(k) => nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` | (b) `PowSeq` definition and `PowSeq_nth` by `Induction` |
 # | `of_fn_length` | `0 <= k => length(of_fn(k, j, b)) = k` | (c) the entry is a term with a free index |
 # | `of_fn_nth` | `i in Range(k) => nth(of_fn(k, j, b), i) = b[j := i]` | (c) same |
 # | `filter_in` | an accepted entry of `xs` is an entry of `filter(xs, y, F)` | (c) the kept set is a subterm formula |
@@ -69,8 +69,8 @@
 # Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 67 blocks.
 # Twenty-two of the sixty-seven name a sequence term or the sequence sort, and the rows above are
 # those twenty-two and `Distinct`: two retired (a), five rules and one definition (b), seventeen (c).
-# `ledger check std/main.ledger` is 1155 declarations with 0 refused and
-# `ledger report std/main.ledger` ends `tree: 982 proved, 0 attributed`.
+# `ledger check std/main.ledger` is 1167 declarations with 0 refused and
+# `ledger report std/main.ledger` ends `tree: 992 proved, 0 attributed`.
 #
 # Two rules are retired: `seq_induction` became the declaration's `data_induction` and `cons_inj` its
 # `data_inj`, so every law below cites one rule for every declared sort. `rules` went 69 → 67 and
@@ -550,8 +550,8 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 #
 # | rule | its fact over these definitions | why |
 # | --- | --- | --- |
-# | `powers_length` | not a theorem: `Powers` steps on a count, not on a field | the recursion is `k - 1`, which no clause of `Seq` carries: well-founded recursion is E2's |
-# | `powers_nth` | not a theorem: same term former | same |
+# | `powers_length` | retired: `PowSeq` in `std/algebra/power.ledger` is a definition by a stated measure and `PowSeq_length` is proved by `Induction` | the definition steps on the exponent, not on a sequence field |
+# | `powers_nth` | retired: `PowSeq_nth` is proved by `Induction` over the same definition | same |
 # | `of_fn_length` | not a theorem: `OfFn`'s entry is a term with a free index | a definition's parameter is a value or a relation; an index-to-term family is neither |
 # | `of_fn_nth` | not a theorem: same term former | same |
 # | `filter_in` | not a theorem: `filter` reads a subterm formula `y in s`, `Filter` reads `R/2` | the two are different objects; `filter_in`'s subject is the term former, and `Filter`'s counterpart is the membership law this file states for `Nth` instead |

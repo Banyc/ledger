@@ -97,7 +97,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring_examples.ledger: 20 checked",
         "std/algebra/finite.ledger: 31 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 82 checked",
+        "std/algebra/power.ledger: 94 checked",
         "std/algebra/hom.ledger: 9 checked",
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",

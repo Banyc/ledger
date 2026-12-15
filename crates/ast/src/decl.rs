@@ -1076,8 +1076,6 @@ pub enum Rule {
     RepeatNonpos,
     GfoldCons,
     GfoldEqual,
-    PowersLength,
-    PowersNth,
     OfFnLength,
     OfFnNth,
     FilterIn,
@@ -1149,7 +1147,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 65] = [
+    pub const ALL: [Rule; 63] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1188,8 +1186,6 @@ impl Rule {
         Rule::RepeatNonpos,
         Rule::GfoldCons,
         Rule::GfoldEqual,
-        Rule::PowersLength,
-        Rule::PowersNth,
         Rule::OfFnLength,
         Rule::OfFnNth,
         Rule::FilterIn,
@@ -1268,8 +1264,6 @@ impl Rule {
             Rule::RepeatNonpos => "repeat_nonpos",
             Rule::GfoldCons => "gfold_cons",
             Rule::GfoldEqual => "gfold_equal",
-            Rule::PowersLength => "powers_length",
-            Rule::PowersNth => "powers_nth",
             Rule::OfFnLength => "of_fn_length",
             Rule::OfFnNth => "of_fn_nth",
             Rule::FilterIn => "filter_in",
@@ -1347,8 +1341,6 @@ impl Rule {
             | Rule::RepeatNonpos
             | Rule::GfoldCons
             | Rule::GfoldEqual
-            | Rule::PowersLength
-            | Rule::PowersNth
             | Rule::OfFnLength
             | Rule::OfFnNth
             | Rule::FilterIn
@@ -1415,8 +1407,6 @@ impl Rule {
             | Rule::RepeatNonpos
             | Rule::GfoldCons
             | Rule::GfoldEqual
-            | Rule::PowersLength
-            | Rule::PowersNth
             | Rule::OfFnLength
             | Rule::OfFnNth
             | Rule::FilterIn

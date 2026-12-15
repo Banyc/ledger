@@ -11,7 +11,6 @@ mod fold;
 mod nth;
 mod of_fn;
 mod order;
-mod powers;
 mod quantifiers;
 mod relation;
 mod repeat;
@@ -272,8 +271,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RepeatNonpos => repeat::repeat_nonpos(facts, statement),
         Rule::GfoldCons => fold::gfold_cons(facts, statement),
         Rule::GfoldEqual => fold::gfold_equal(facts, statement),
-        Rule::PowersLength => powers::powers_length(facts, statement),
-        Rule::PowersNth => powers::powers_nth(facts, statement),
         Rule::OfFnLength => of_fn::of_fn_length(facts, statement),
         Rule::OfFnNth => of_fn::of_fn_nth(facts, statement),
         Rule::FilterIn => filter::filter_in(facts, statement),

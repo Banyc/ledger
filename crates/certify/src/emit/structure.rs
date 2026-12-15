@@ -15,7 +15,7 @@ use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
     Citation, SourceLines, arith, blocks, connectives, equality, fold, law_text, line, lines_at,
-    marker, nth, of_fn, powers, quantifiers, repeat, sets,
+    marker, nth, of_fn, quantifiers, repeat, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -363,10 +363,6 @@ fn lemma_text_of(
 /// The number a lemma's conclusion is kept under: the premises and the steps are numbered from one.
 const CONCLUSION: u32 = 0;
 
-/// The two shapes the index-reading former's laws conclude, as the rules state them.
-const POWERS_LENGTH: &str = "length(powers(A, O, e, g, k)) = k";
-const POWERS_NTH: &str = "nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))";
-
 /// The two shapes the index-body former's laws conclude, as the rules state them.
 const OF_FN_LENGTH: &str = "length(of_fn(k, j, b)) = k";
 const OF_FN_NTH: &str = "nth(of_fn(k, j, b), i) = b[j := i]";
@@ -671,7 +667,7 @@ impl Walk<'_> {
             return Ok(out);
         }
         let list = format!(
-            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
+            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
             self.equations.join(", ")
         );
         let expand = format!(
@@ -1300,31 +1296,6 @@ impl Walk<'_> {
                 let identity = self.cited_term(number, &identity)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &fold::gfold_equal(&carrier, &op, &identity, &held))
-            }
-            Rule::PowersLength => {
-                let found = self.powered(number, Rule::PowersLength)?;
-                let count = self.cited_term(number, &found.count)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &powers::powers_length(&count, &held))
-            }
-            Rule::PowersNth => {
-                let found = self.powered(number, Rule::PowersNth)?;
-                let index = found.index.clone().ok_or_else(|| {
-                    "powers_nth concludes `nth(powers(A, O, e, g, k), i) = ...`, and this line reads \
-                     no index"
-                        .to_owned()
-                })?;
-                let carrier = self.cited_term(number, &found.carrier)?;
-                let op = self.cited_term(number, &found.op)?;
-                let identity = self.cited_term(number, &found.identity)?;
-                let head = self.cited_term(number, &found.head)?;
-                let count = self.cited_term(number, &found.count)?;
-                let index = self.cited_term(number, &index)?;
-                let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &powers::powers_nth(&carrier, &op, &identity, &head, &count, &index, &held),
-                )
             }
             Rule::OfFnLength => {
                 let statement = self.statement(number)?.clone();
@@ -2138,44 +2109,6 @@ impl Walk<'_> {
             _ => read.index.clone(),
         };
         Ok(((**first).clone(), (**second).clone(), index))
-    }
-
-    /// The five arguments of the index-reading former the step's equation names, and the index the
-    /// read law states. The read law's equation is a `nth` conclusion, which `concluded` reads; the
-    /// length law's is a `length`, which no other law concludes.
-    fn powered(&self, number: u32, rule: Rule) -> Result<powers::Powered, String> {
-        let (sequence, index) = match rule {
-            Rule::PowersLength => {
-                let statement = self.statement(number)?;
-                let refused = || {
-                    format!(
-                        "{rule} concludes `{}`, and step {number} states `{statement}`",
-                        POWERS_LENGTH
-                    )
-                };
-                let Formula::Atom(Atom::Eq(Term::Length(inner), _)) = statement else {
-                    return Err(refused());
-                };
-                ((**inner).clone(), None)
-            }
-            _ => {
-                let read = self.concluded(number, Rule::PowersNth, POWERS_NTH)?;
-                (read.list, Some(read.index))
-            }
-        };
-        let Term::Powers(carrier, op, identity, head, count) = sequence else {
-            return Err(format!(
-                "{rule} concludes `powers(A, O, e, g, k)`, and step {number} reads `{sequence}`"
-            ));
-        };
-        Ok(powers::Powered {
-            carrier: carrier.as_ref().clone(),
-            op: op.as_ref().clone(),
-            identity: identity.as_ref().clone(),
-            head: head.as_ref().clone(),
-            count: count.as_ref().clone(),
-            index,
-        })
     }
 
     /// The repeated entry and the count `k` of `repeat(a, k + 1) = cons(a, repeat(a, k))`,
