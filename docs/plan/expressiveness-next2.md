@@ -112,3 +112,57 @@ A function sort, lambdas, `funext`, quantification over a function or a relation
 or nested recursion between two sorts; coinduction; a general termination prover; a decision procedure
 beyond the five primitives; `source: lean:`; the `Z` → `Int` rename. Each has been refused on the same
 grounds before: it would step outside first-order or add trust.
+
+## Measured: H1 landed, H2 landed in part
+
+**H1 — the sequence's operations are definitions.** `Append(l, m)`, `Nth(l, k, d)` (index-guarded,
+with a default) and `Repeat(x, k)` (`decreasing k`) are `Decl::Function`s over the declared `Seq` in
+`std/data/seq.ledger`, and the keyword spelling stays as **notation that elaborates to them**, so no
+`std/` site moved. Nine rules retired: `nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
+`nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos`,
+each fact now a named theorem in `std/seq/mod.ledger` with its statement unchanged. `ledger rules`
+63 → 54.
+
+**H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
+described variable at a sort unified from the body and the use site, `the_intro` reads
+`some x in S: P(x)` with uniqueness at that same `S`, and the emitter writes `Set.univ : Set S` with a
+per-sort fallback (a declared data sort is now a legal description site, so the formerly refused
+`function_element_choice` fixture became an acceptance fixture).
+
+Three defects had to be fixed before any relation over the sequence could certify, and each is pinned:
+- **Lean promotes an inductive's indices to parameters** when every clause binds them, so a relation
+  whose clause carries no recursive premise emitted a recursor whose motive takes the proof alone, two
+  binders short of `relation_induction`'s conclusion. Fixed by `set_option inductive.autoPromoteIndices
+  false in` on the emitted `inductive`; reproduction `tests/data/relation_single_clause.ledger`.
+- `relation_induction` passed a **membership proof per column** where `all xs in Seq T` binds typed.
+- `the` at the sequence sort wrote `Set List ℤ` with an untyped binder and emitted `dite_eq_left ▸`,
+  which cannot match the description's condition — now `Set (List ℤ)`, typed binder, `rw [dif_pos]` +
+  `choose_spec`.
+
+With those, `Filter(R/1, xs, ys)` is a relation with `Filter_nil`, `Filter_case`, `Filter_unique` (by
+`relation_induction`) and `Filter_total` (by `data_induction`), and `def Filtered(xs, R) = the(ys,
+Filter(R, xs, ys))` is its described term with `Filter_described` discharging the description's
+premises. `gfold_equal` retired (54 → 53).
+
+**A definition's parameter may be a predicate.** `def Count_of(P/1, xs : Seq Int) : Int = match xs with
+| nil => 0 | cons(x, zs) => cond(P(x), 1 + Count_of(P, zs), Count_of(P, zs))` checks, sorts `P(x)` as a
+statement inside the arms, and emits `def Count_of (P : ℤ → Prop) (xs : List ℤ)`; the misapplication is
+refused naming the arity (`parameter P takes 1 arguments, not 2`).
+
+**Six rules kept, and why — each measured, none weakened.**
+- `filter_in`, `filter_out`, `filter_distinct`: a `P/1` column cannot carry a *term*, and
+  `std/set/cardinality.ledger`'s `Card_subsets` writes `filter(Sub_enum(xs), u, u in B)` with `B` bound
+  inside the proof, so the described filter needs a **set-indexed** description. That was built and
+  checked in a scratch workspace; `relation_induction` then binds the set as a third column, which
+  re-indents every induction block in `Filter_nil`/`Filter_case`, and the three restatements are each an
+  induction over `Filter`'s derivation plus two membership inductions. Not landed — budget, not design.
+- `of_fn_length`, `of_fn_nth`: the keyword's third argument is a **term with a free index**; a
+  definition's parameter is a value or a predicate, and a predicate parameter is substituted only where
+  a citation supplies its holes, so it cannot carry a family.
+- `gfold_cons`: the described value is unique only if `O` is functional, a premise the statement does
+  not carry.
+
+**The next concrete step for the three `filter_*` rules** is the set-indexed description: state
+`Filter(S : Set A, xs, ys)` with the set as a column, keep `Filtered(xs, S) = the(ys, Filter(S, xs, ys))`,
+and re-prove `Filter_nil`/`Filter_case`/`Filter_unique` at the three-column motive before restating the
+three facts — a bounded piece of proof work with the design already checked.
