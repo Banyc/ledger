@@ -264,24 +264,6 @@ lemma Every_position_reads_the_entry(a : Int, j : Int, idx : Int):
   prove: nth(repeat(a, j), idx) = a
   proof:
     2. nth(repeat(a, j), idx) = a by repeat_nth(1)
-
-lemma The_fold_of_one_more_copy(a : Int, k : Int):
-  given 1: 0 < k || 0 = k
-  prove: product(repeat(a, k + 1)) = a * product(repeat(a, k))
-  proof:
-    2. product(repeat(a, k + 1)) = a * product(repeat(a, k)) by product_repeat_succ(1)
-
-# The product is a function of its sequence: two terms of one integer sequence that are one value
-# fold to one value, which is the law that carries a `repeat` into a `product` at a count at most
-# zero. Its equation is the citation's own: the reversed one is `Eq_symm` of this step.
-lemma One_product_of_one_sequence(xs : Seq Int, ys : Seq Int):
-  given 1: xs = ys
-  prove: product(xs) = product(ys)
-  proof:
-    2. product(xs) = product(ys) by product_equal(1)
-
-# A `cons` head writes the `[]` it holds: the tail is a bare `[]` Lean reads the element type of off
-# the head beside it, which is the one position such a `nil` is written at.
 lemma One_nil_written_by_its_cons_head(x):
   prove: cons(x, nil) = cons(x, nil)
   proof:

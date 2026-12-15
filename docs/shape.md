@@ -414,8 +414,8 @@ no rule was added with it.
 | `repeat_length` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
 | `repeat_nth` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
 | `repeat_nonpos` | `!(0 < k)` | `repeat(a, k) = nil` |
-| `product_repeat_succ` | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
-| `product_equal` | `xs = ys` | `product(xs) = product(ys)` |
+| ~~`product_repeat_succ`~~ retired (65 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| ~~`product_equal`~~ retired (65 rules) | `xs = ys` | `product(xs) = product(ys)` |
 | `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
 | `gfold_equal` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | `powers_length` | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
@@ -680,10 +680,16 @@ built-in `Seq` keeps its unqualified spelling.
 
 The counts the binary prints for that reading: `ledger check std/main.ledger` is 1155 declarations
 with 0 refused, `ledger report std/main.ledger` ends `tree: 982 proved, 0 attributed`,
-`ledger rules` lists 67 rules — the three above and `relation_induction` among them — and
+`ledger rules` lists 65 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
+
+The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a definition by a stated
+measure (`def Pow(a, k) : Int decreasing k`), emitted together with its equations as `@[simp]`
+theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`), and the two citations
+in `valuation` are `eq_refl` over the definition. `product_repeat_succ` and `product_equal` were the
+only two citations, so the rule count is 65; `primitives` is 5.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -1005,8 +1011,8 @@ step carries is the guard that proof is applied under.
 | `append_length` | `List.length_append` under `Ledger.length_eq` |
 | `repeat_succ`, `repeat_nonpos` | `List.replicate`'s successor and its zero case |
 | `repeat_length`, `repeat_nth` | `List.length_replicate` and `List.getElem_replicate` |
-| `product_repeat_succ` | `List.prod`'s `cons` step |
-| `product_equal` | `congrArg List.prod` at the cited equality of sequences |
+| ~~`product_repeat_succ`~~ retired | `List.prod`'s `cons` step |
+| ~~`product_equal`~~ retired | `congrArg List.prod` at the cited equality of sequences |
 | `of_fn_length`, `of_fn_nth` | `List.length_ofFn` and `List.getElem_ofFn` under the range premise |
 | `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
 | `powers_length`, `powers_nth` | `List.length_ofFn` and `List.getElem_ofFn` |

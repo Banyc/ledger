@@ -1,0 +1,31 @@
+# Three recursions whose measure is no constructor's field: the power steps on its exponent, the
+# quotient on its dividend and the gcd on its second argument. Each declaration states the measure it
+# descends on, and the emission writes its equations as theorems beside its `def`.
+def Pow(a : Int, k : Int) : Int decreasing k =
+  match k with
+  | nonpos => 1
+  | succ(m) => a * Pow(a, m)
+
+def Div(a : Int, b : Int) : Int decreasing a =
+  match a with
+  | nonpos => 0
+  | succ(m) => cond(0 < b, cond(b < a || b = a, 1 + Div(a - b, b), 0), 0)
+
+def Gcd(a : Int, b : Int) : Int decreasing b =
+  match b with
+  | nonpos => a
+  | succ(m) => cond(0 < a, cond(a < b, Gcd(b, a), cond(b < a || b = a, cond(0 < a - b, cond(a - b < b, Gcd(b, a - b), a - b), a - b), a)), a)
+
+# The power at a closed exponent, which the kernel reduces by the definition's equations.
+lemma Pow_2_3:
+  prove: Pow(2, 3) = 2 * (2 * (2 * 1))
+  proof:
+    1. Pow(2, 3) = 2 * (2 * (2 * 1)) by eq_refl
+
+# The same closed instance as a number: the equation above and the arithmetic settle it.
+lemma Pow_8:
+  prove: Pow(2, 3) = 8
+  proof:
+    1. Pow(2, 3) = 2 * (2 * (2 * 1)) by Pow_2_3()
+    2. 2 * (2 * (2 * 1)) = 8 by ring
+    3. Pow(2, 3) = 8 by eq_subst(2, 1)

@@ -46,25 +46,6 @@ pub(super) fn repeat_nth(head: &str, count: &str, index: &str, guard: &str) -> V
     ]
 }
 
-/// One more copy folds to the entry times the `k`-copy fold: `List.prod` of a `cons` is the entry
-/// times the product of the tail, and the successor is the same count `repeat_succ` reads.
-pub(super) fn product_repeat_succ(_head: &str, count: &str, guard: &str) -> Vec<String> {
-    vec![
-        format!("have hnat : ({count} + (1 : ℤ)).toNat = {count}.toNat + 1 := by"),
-        format!("  have hnn : (0 : ℤ) ≤ {count} := Ledger.nonneg_of_guard {guard}"),
-        "  omega".to_owned(),
-        "rw [hnat]".to_owned(),
-        "rfl".to_owned(),
-    ]
-}
-
-/// The product is a function of its sequence, so the step is `List.prod` applied to the cited
-/// equality: the kernel states the equation in that equality's own order, so the one guard is the
-/// whole of the proof.
-pub(super) fn product_equal(guard: &str) -> Vec<String> {
-    vec![format!("exact congrArg List.prod {guard}")]
-}
-
 /// A count at most zero repeats no entry: the guard reads the `Nat` count as zero, and
 /// `List.replicate 0` is the empty sequence.
 pub(super) fn repeat_nonpos(_head: &str, count: &str, guard: &str) -> Vec<String> {

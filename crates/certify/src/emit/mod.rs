@@ -18,7 +18,7 @@ mod structure;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ast::{Decl, Name, Predicate, SortName, Symbol};
+use ast::{Decl, NONPOSITIVE, Name, Predicate, SUCCESSOR, SortName, Symbol};
 use kernel::check;
 use kernel::env::{Env, Quiet, Recorded};
 use kernel::schedule;
@@ -905,6 +905,7 @@ fn module_text(
     let declarations: Vec<&Decl> = used.iter().map(|entry| entry.declaration).collect();
     check::import(&mut env, &mut sorts, &declarations)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
+    env.stable();
     let ordered = schedule::build_with(&read.declarations, &declarations);
     for data in &ordered.datatypes {
         if data.refusal().is_ok() {
@@ -926,11 +927,33 @@ fn module_text(
         .iter()
         .map(|entry| (entry.short.clone(), entry.qualified.clone()))
         .collect();
+    let mut measured: Vec<String> = env
+        .measured()
+        .iter()
+        .map(|name| named.get(name).cloned().unwrap_or_else(|| name.clone()))
+        .collect();
+    for declaration in &read.declarations {
+        if let Decl::Function(function) = declaration
+            && function.decreasing.is_some()
+            && !measured.contains(&function.name)
+        {
+            measured.push(function.name.clone());
+        }
+    }
+    let equations: Vec<String> = measured
+        .iter()
+        .flat_map(|name| {
+            [NONPOSITIVE, "succ_pos", SUCCESSOR, "zero"]
+                .iter()
+                .map(move |clause| format!("{name}_eq_{clause}"))
+        })
+        .collect();
     let file = structure::File {
         path: &read.path,
         lines: &read.lines,
         named: &named,
         citations: &references.citations,
+        equations: &equations,
     };
     // A declaration the schedule dropped sits at no sequence position, so its reason is reported here.
     for (position, reason) in refused.iter().enumerate() {
@@ -1314,6 +1337,9 @@ fn function_body(
         .map(translate::sort_name)
         .transpose()?;
     let mut arms = Vec::new();
+    let mut clause_bodies: Vec<(bool, String)> = Vec::new();
+    let mut zero_body: Option<String> = None;
+    let mut succ_equation_body: Option<String> = None;
     for arm in &function.arms {
         let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
@@ -1373,6 +1399,61 @@ fn function_body(
                 ));
             }
         };
+        if clauses.integer() {
+            let ast::Body::Term(term) = &arm.body else {
+                return Err(format!(
+                    "{}'s {} arm is no term, and the integer's clauses carry terms",
+                    function.name, arm.constructor
+                ));
+            };
+            let result = result_sort
+                .as_ref()
+                .expect("an integer clause's arm is a term");
+            if arm.binders.is_empty() {
+                let zero = ast::Term::Int(0);
+                let formals = vec![(function.matched.as_str(), &zero)];
+                let replaced = kernel::subst::instantiate_term(
+                    term,
+                    &formals,
+                    &mut kernel::subst::Fresh::default(),
+                )?;
+                zero_body = Some(arm_term(
+                    &replaced,
+                    &scope,
+                    env,
+                    sorts,
+                    &mut collected,
+                    named,
+                    result,
+                )?);
+            } else {
+                let prime = format!("{}'", function.matched);
+                let predecessor = ast::Term::Var(prime.clone());
+                let successor =
+                    ast::Term::Add(predecessor.clone().boxed(), ast::Term::Int(1).boxed());
+                let formals = vec![
+                    (arm.binders[0].as_str(), &predecessor),
+                    (function.matched.as_str(), &successor),
+                ];
+                let replaced = kernel::subst::instantiate_term(
+                    term,
+                    &formals,
+                    &mut kernel::subst::Fresh::default(),
+                )?;
+                let mut equation_scope = scope.clone();
+                equation_scope.bind(prime, translate::sort_name(&ast::SortName::Int)?);
+                succ_equation_body = Some(arm_term(
+                    &replaced,
+                    &equation_scope,
+                    env,
+                    sorts,
+                    &mut collected,
+                    named,
+                    result,
+                )?);
+            }
+            clause_bodies.push((arm.binders.is_empty(), body.clone()));
+        }
         let pattern = match &clauses {
             ast::Clauses::Declared(data) => {
                 let applied = if arm.binders.is_empty() {
@@ -1468,6 +1549,14 @@ fn function_body(
             text.push('\n');
         }
         text.push_str(&termination_text(env, sorts, function, named)?);
+        text.push_str(&equation_text(
+            function,
+            &binders,
+            &domain,
+            &clause_bodies,
+            succ_equation_body.as_deref(),
+            zero_body.as_deref(),
+        )?);
         return Ok(text);
     }
     text.push_str(&format!(
@@ -1482,9 +1571,9 @@ fn function_body(
     Ok(text)
 }
 
-/// The measure a definition on the integer descends on, as Lean's own termination: the measured term
-/// reads at a `Nat`, and `decreasing_by omega` closes each call from the `if` its arm assumes.
-/// `termination_by` takes the term directly — a `(a, k) => …` binder list is read only for a matcher.
+/// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
+/// takes the measured term directly, and `decreasing_by` closes each call from the `if` its arm
+/// assumes.
 fn termination_text(
     env: &Env,
     sorts: &mut Sorts,
@@ -1506,8 +1595,133 @@ fn termination_text(
     ctx.qualify(named);
     let measured = ctx.term(measure, &kernel::sort::Sort::Int)?;
     Ok(format!(
-        "termination_by ({measured}).toNat\ndecreasing_by omega\n"
+        "termination_by ({measured}).toNat\ndecreasing_by all_goals (first | omega | \
+         (rw [Int.toNat_lt_toNat (by omega)]; omega))\n"
     ))
+}
+
+/// One arm's body as Lean text, at the scope the declaration's parameters and the arm's binders set.
+fn arm_term(
+    term: &ast::Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &mut Sorts,
+    collected: &mut Collected,
+    named: &BTreeMap<Name, String>,
+    result: &kernel::sort::Sort,
+) -> Result<String, String> {
+    let mut recorded = Recorded::default();
+    kernel::env::sort_of(term, scope, env, sorts, &mut recorded)?;
+    let mut ctx = Ctx::new(env, sorts, &recorded, collected);
+    ctx.qualify(named);
+    ctx.term(term, result)
+}
+
+/// The equations a definition that states a measure emits beside its `def`: `@[simp]` theorems for
+/// the `nonpos` clause, the `succ` clause at `0 < k` and at `k' + 1`, and the `nonpos` clause at the
+/// literal zero. They are the rules each emitted step re-reads a reduced statement through.
+fn equation_text(
+    function: &ast::Function,
+    binders: &[String],
+    domain: &[String],
+    clause_bodies: &[(bool, String)],
+    succ_equation_body: Option<&str>,
+    zero_body: Option<&str>,
+) -> Result<String, String> {
+    let name = function.name.as_str();
+    let matched = function.matched.as_str();
+    let prime = format!("{matched}'");
+    let params: String = function
+        .params
+        .iter()
+        .zip(domain)
+        .map(|(param, sort)| format!(" ({} : {sort})", param.name()))
+        .collect();
+    let primed_params: String = function
+        .params
+        .iter()
+        .zip(domain)
+        .map(|(param, sort)| {
+            if param.name() == matched {
+                format!(" ({prime} : {sort})")
+            } else {
+                format!(" ({} : {sort})", param.name())
+            }
+        })
+        .collect();
+    let typed: String = if binders.is_empty() {
+        String::new()
+    } else {
+        format!(" {{{}}}", binders.join("} {"))
+    };
+    let args: Vec<String> = function
+        .params
+        .iter()
+        .map(|param| param.name().to_owned())
+        .collect();
+    let applied = format!("{name} {}", args.join(" "));
+    let primed_args: Vec<String> = function
+        .params
+        .iter()
+        .map(|param| {
+            if param.name() == matched {
+                format!("({prime} + 1)")
+            } else {
+                param.name().to_owned()
+            }
+        })
+        .collect();
+    let primed_applied = format!("{name} {}", primed_args.join(" "));
+    let nonpos = clause_bodies
+        .iter()
+        .find(|(is_nonpos, _)| *is_nonpos)
+        .map(|(_, body)| body.as_str())
+        .ok_or_else(|| format!("{name} writes no {NONPOSITIVE} arm"))?;
+    let succ = succ_equation_body.ok_or_else(|| format!("{name} writes no {SUCCESSOR} arm"))?;
+    let else_body = clause_bodies
+        .iter()
+        .find(|(is_nonpos, _)| !*is_nonpos)
+        .map(|(_, body)| body.as_str())
+        .ok_or_else(|| format!("{name} writes no {SUCCESSOR} arm"))?;
+    let mut text = format!(
+        "@[simp] theorem {name}_eq_{NONPOSITIVE}{typed}{params} (h_{matched} : {matched} ≤ 0) : \
+         {applied} = {nonpos} := by\n  rw [{name}.eq_1]\n  rw [if_pos h_{matched}]\n\n"
+    );
+    text.push_str(&format!(
+        "@[simp] theorem {name}_eq_{SUCCESSOR}_pos{typed}{params} (h_{matched} : 0 < {matched}) : \
+         {applied} = {else_body} := by\n  rw [{name}.eq_1]\n  rw [if_neg (by omega)]\n\n"
+    ));
+    text.push_str(&format!(
+        "@[simp] theorem {name}_eq_{SUCCESSOR}{typed}{primed_params} (h_{prime} : 0 ≤ {prime}) : \
+         {primed_applied} = {succ} := by\n  rw [{name}.eq_1]\n  \
+         rw [if_neg (by omega)]\n  all_goals simp\n\n"
+    ));
+    if let Some(zero) = zero_body {
+        let at_zero: Vec<String> = function
+            .params
+            .iter()
+            .map(|param| {
+                if param.name() == matched {
+                    "(0 : ℤ)".to_owned()
+                } else {
+                    param.name().to_owned()
+                }
+            })
+            .collect();
+        let kept: String = function
+            .params
+            .iter()
+            .zip(domain)
+            .filter(|(param, _)| param.name() != matched)
+            .map(|(param, sort)| format!(" ({} : {sort})", param.name()))
+            .collect();
+        let call = at_zero.join(" ");
+        text.push_str(&format!(
+            "@[simp] theorem {name}_eq_zero{typed}{kept} : {name} {call} = {zero} := by\n  \
+             exact {name}_eq_{NONPOSITIVE} {call} (by omega)\n\n"
+        ));
+    }
+    Ok(text)
 }
 
 /// The case split: every element is the first constructor, or the second applied to its fields, and so
@@ -1805,6 +2019,7 @@ mod tests {
             lines: &lines,
             named: &named,
             citations: &citations,
+            equations: &[],
         };
         let mut env = Env::default();
         let sequence = || SortName::Seq(Box::new(SortName::Int));

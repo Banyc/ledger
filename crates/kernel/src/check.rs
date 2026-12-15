@@ -802,6 +802,9 @@ impl Checker {
                 });
             }
             *next += 1;
+            // The clause a definition's equation picks is decided by the hypotheses in force, which
+            // are the declaration's premises and the assumptions of the blocks around this step.
+            self.env.presume(frame.assumed());
             let statement = self.step_statement(&step.statement, &frame.scope, &here)?;
             self.justify(step, &statement, frame, next, &here)?;
             frame.see(step.number, statement.clone(), step.statement.clone());

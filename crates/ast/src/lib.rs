@@ -16,6 +16,7 @@ pub use decl::{
     Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value,
     render, supplied,
 };
+pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};
 pub use formula::{Atom, Bind, Formula};
 pub use term::{FBind, Ratio, TBind, Term};

@@ -366,3 +366,26 @@ So `product_repeat_succ` (`std/int/valuation.ledger:133`) and `product_equal`
 the lemmas and predicates `std/int/division.ledger` and `std/int/gcd.ledger` carry — `Division` is an
 existential statement and `Is_gcd` a predicate, so neither file holds a rule to retire. Nothing in
 `ledger rules` is a `division` or `gcd` fact.
+
+## Landed: G1 and G2 — the measure definitions' equations are emitted theorems
+
+`Pow` in `std/int/valuation.ledger` is now `def Pow(a : Int, k : Int) : Int decreasing k`, and
+`Div` and `Gcd` are the same form in `tests/functions/measured.ledger` (decreasing on the dividend
+and on the second argument; each call is bounded by the `cond` guards its arm assumes, so the
+measure check is unchanged from E2).
+
+A definition that states a measure emits its equations as `@[simp]` theorems beside its `def`:
+`<name>_eq_nonpos`, `<name>_eq_succ_pos` (at `0 < k`), `<name>_eq_succ` (at `k' + 1`) and
+`<name>_eq_zero`. Lean's equation compiler reads the recursion as a theorem and not a definitional
+equality, so the emitter writes the statements in the tree's written form (a measure definition's
+equations are not reduced in an emitted statement) and each emitted step re-reads a goal or a cited
+fact through those theorems where the kernel reduced it. `Pow 2 3 = 8` is decided in Lean from
+them (`Pow_8` in the fixture).
+
+The two rules the definition replaced are retired: `product_repeat_succ` and `product_equal`
+(`rules` 67 → 65; `primitives` 5; `std/` 1,155 declarations, 982 proved, 0 refused, 0 attributed).
+The two citations in `valuation` — `Pow(a, k + 1) = a * Pow(a, k)` and `Pow(a, k) = 1` — are
+`eq_refl` over the definition's equations. No `division` or `gcd` rule existed to retire: `Division`
+is a definition and `Is_gcd` a predicate. The kernel's rewrite now reads the hypotheses a block
+assumes beside a lemma's premises, and a premise naming a bound variable does not decide a clause
+inside that binder; both are what make `Pow` reduce where the tree's proofs read it and nowhere else.

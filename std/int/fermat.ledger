@@ -47,6 +47,7 @@ use crate::int::residue::Is_field;
 use crate::int::residue::Is_unit;
 use crate::int::residue::Prime_imp_field;
 use crate::int::valuation::Pow;
+use crate::int::valuation::Pow_exp;
 use crate::int::valuation::Pow_succ_at;
 use crate::int::valuation::Pow_zero_at;
 use crate::set::cardinality::Card;
@@ -845,9 +846,9 @@ lemma Fermat(p : Int, aa : Int):
     4. Congruent(Pow(aa, p), aa, p) by or_elim(3)
       5. Divides(p, aa) by suppose(3)
       6. 0 < p - 1 || 0 = p - 1 by arith(1)
-      7. (p - 1) + 1 = p by arith(1)
-      8. Pow(aa, (p - 1) + 1) = aa * Pow(aa, p - 1) by Pow_succ_at(a = aa, k = p - 1, 6)
-      9. Pow(aa, p) = aa * Pow(aa, p - 1) by eq_subst(7, 8)
+      7. p = (p - 1) + 1 by arith(1)
+      8. Pow(aa, p) = Pow(aa, (p - 1) + 1) by Pow_exp(7, a = aa, k = p, j = (p - 1) + 1)
+      9. Pow(aa, p) = aa * Pow(aa, p - 1) by hypothesis(8)
       10. some k in Z: aa = p * k by hypothesis(5)
       11. Congruent(Pow(aa, p), aa, p) by some_elim(10)
         12. k in Z && aa = p * k by witness(10)
@@ -868,9 +869,9 @@ lemma Fermat(p : Int, aa : Int):
       25. Congruent(aa, aa, p) by Congruent_refl(a = aa, n = p)
       26. Congruent(Pow(aa, p - 1) * aa, 1 * aa, p) by Congruent_mul(24, 25, a = nth([Pow(aa, p - 1)], 0), a2 = 1, b = aa, b2 = aa, n = p)
       27. 0 < p - 1 || 0 = p - 1 by arith(1)
-      28. (p - 1) + 1 = p by arith(1)
-      29. Pow(aa, (p - 1) + 1) = aa * Pow(aa, p - 1) by Pow_succ_at(a = aa, k = p - 1, 27)
-      30. Pow(aa, p) = aa * Pow(aa, p - 1) by eq_subst(28, 29)
+      28. p = (p - 1) + 1 by arith(1)
+      29. Pow(aa, p) = Pow(aa, (p - 1) + 1) by Pow_exp(28, a = aa, k = p, j = (p - 1) + 1)
+      30. Pow(aa, p) = aa * Pow(aa, p - 1) by hypothesis(29)
       31. Pow(aa, p - 1) * aa = aa * Pow(aa, p - 1) by Product_comm(xx = nth([Pow(aa, p - 1)], 0), yy = aa)
       32. Pow(aa, p - 1) * aa = Pow(aa, p) by eq_subst(30, 31)
       33. 1 * aa = aa by ring

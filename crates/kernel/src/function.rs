@@ -8,7 +8,7 @@ use ast::{Arm, Atom, Bind, Body, Clauses, FBind, Formula, Function, Name, Param,
 use crate::datatype::Datatypes;
 use crate::env::sort_of_name;
 use crate::sort::Sort;
-use crate::subst::{Fresh, Holes, Instantiation, instantiate, instantiate_term};
+use crate::subst::{Fresh, Holes, Instantiation, free_vars, instantiate, instantiate_term};
 
 /// One parameter of a definition: a value at the sort it declares, or a relation of the arity it
 /// writes, which only a defined predicate takes.
@@ -31,23 +31,39 @@ pub struct Signature {
 #[derive(Default)]
 pub struct Functions {
     registered: BTreeMap<Name, Registered>,
+    /// Whether the equations of a definition that states a measure are left unwritten: the emitted
+    /// statements are the tree's written form, and Lean reaches a reduced form through the theorems.
+    stable: bool,
 }
 
 struct Registered {
     signature: Signature,
-    /// The parameters in the order the definition writes them, which the rewrite supplies.
     params: Vec<Param>,
-    /// The position among the parameters of the one the `match` reads.
     matched: usize,
-    /// The clauses of the sort the `match` reads: they type the arms' binders and name each left side.
     clauses: Clauses,
     arms: Vec<(usize, Arm)>,
+    measured: bool,
 }
 
 impl Functions {
     /// Whether the name is a definition by structural recursion.
     pub fn contains(&self, name: &str) -> bool {
         self.registered.contains_key(name)
+    }
+
+    /// Leave every measure's equations unwritten from here on: the statement text is the written form.
+    pub fn stable(&mut self) {
+        self.stable = true;
+    }
+
+    /// The definitions whose declaration states a measure: Lean reads their equations as theorems,
+    /// not as definitional equalities, so an emitted step re-normalises with the theorem's name.
+    pub fn measured(&self) -> Vec<Name> {
+        self.registered
+            .iter()
+            .filter(|(_, held)| held.measured)
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 
     /// The signature a definition was declared with, and `None` for a name that is not one.
@@ -157,6 +173,7 @@ impl Functions {
                 matched,
                 clauses,
                 arms,
+                measured: function.decreasing.is_some(),
             },
         );
         Ok(())
@@ -214,12 +231,16 @@ impl Functions {
             Formula::All(bind) => Formula::All(Bind {
                 var: bind.var.clone(),
                 set: self.rewrite(&bind.set, premises)?,
-                body: self.rewrite_formula(&bind.body, premises)?.boxed(),
+                body: self
+                    .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
+                    .boxed(),
             }),
             Formula::Some(bind) => Formula::Some(Bind {
                 var: bind.var.clone(),
                 set: self.rewrite(&bind.set, premises)?,
-                body: self.rewrite_formula(&bind.body, premises)?.boxed(),
+                body: self
+                    .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
+                    .boxed(),
             }),
         })
     }
@@ -246,6 +267,9 @@ impl Functions {
         let Some(registered) = self.registered.get(name) else {
             return Ok(held.clone());
         };
+        if self.stable && registered.measured {
+            return Ok(held.clone());
+        }
         if args.len() != registered.signature.arguments.len() {
             return Err(format!(
                 "{name} takes {} argument(s), and this application supplies {}",
@@ -287,6 +311,9 @@ impl Functions {
         let Some(registered) = self.registered.get(name) else {
             return Err(format!("{name} is not a definition"));
         };
+        if self.stable && registered.measured {
+            return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
+        }
         let Some((arm, fields)) = registered.matching(&args[registered.matched], premises) else {
             return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
         };
@@ -387,6 +414,16 @@ impl Registered {
         let (_, arm) = self.arms.iter().find(|(index, _)| *index == 0)?;
         Some((arm, Vec::new()))
     }
+}
+
+/// The premises a binder leaves in force: one that names the bound variable is about another
+/// variable, so a clause guard inside the binder is not decided by it.
+pub(crate) fn scoped(premises: &[Formula], variable: &str) -> Vec<Formula> {
+    premises
+        .iter()
+        .filter(|premise| !free_vars(premise).contains(variable))
+        .cloned()
+        .collect()
 }
 
 /// Whether the kernel can prove the statement from the premises it holds: `ring` decides a mixture of

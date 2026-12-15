@@ -169,15 +169,15 @@ impl Signatures {
     }
 }
 
-/// What one emitted file reads besides its declarations: the `.ledger` source its markers name, the
-/// Lean name each imported name is spelled by, and the declaration each of its `source: lean:`
-/// clauses cites.
+/// What one emitted file reads besides its declarations: its source lines, the Lean name each
+/// imported name is spelled by, its citations, and the equation theorems of its measures.
 #[derive(Clone, Copy)]
 pub(super) struct File<'a> {
     pub path: &'a Path,
     pub lines: &'a SourceLines,
     pub named: &'a BTreeMap<ast::Name, String>,
     pub citations: &'a BTreeMap<ast::Name, Citation>,
+    pub equations: &'a [String],
 }
 
 /// A lemma's Lean declaration: a theorem for a proof, a theorem for a `lean:` import the Lean tree
@@ -211,6 +211,8 @@ fn lemma_text_of(
         recorded: Recorded::default(),
         collected: Collected::default(),
         statements: BTreeMap::new(),
+        premises: BTreeMap::new(),
+        held: BTreeMap::new(),
         scopes: BTreeMap::new(),
         scope: scope.clone(),
         ledger: file.path.to_path_buf(),
@@ -218,8 +220,10 @@ fn lemma_text_of(
         lemma: lemma.name.clone(),
         signatures,
         named: file.named,
+        equations: file.equations,
     };
     let mut visible = BTreeMap::new();
+    walk.env.unpresume();
     for (index, given) in lemma.given.iter().enumerate() {
         if given.number as usize != index + 1 {
             return Err(format!(
@@ -397,22 +401,24 @@ impl Concluded {
     }
 }
 
-/// The walk that writes a lemma's steps in the replay's order.
 struct Walk<'a> {
     env: &'a mut Env,
     sorts: &'a mut Sorts,
     recorded: Recorded,
     collected: Collected,
     statements: BTreeMap<u32, Box<Formula>>,
-    /// The scope each prepared statement was elaborated in, for a citation's arguments.
+    /// The hypotheses in force at each step, for a rule that re-reads a statement at emit time.
+    premises: BTreeMap<u32, Vec<Formula>>,
+    /// The Lean names those hypotheses are bound under.
+    held: BTreeMap<u32, Vec<String>>,
     scopes: BTreeMap<u32, Scope>,
     scope: Scope,
     ledger: PathBuf,
     lines: &'a SourceLines,
     lemma: String,
     signatures: &'a mut Signatures,
-    /// The Lean name of each imported name, by the short name the file spells it with.
     named: &'a BTreeMap<ast::Name, String>,
+    equations: &'a [String],
 }
 
 /// The two sides of a constructor equality: the sort both construct, and each side's clause and
@@ -549,8 +555,32 @@ impl Walk<'_> {
             .steps
             .last()
             .ok_or_else(|| "the proof has no steps".to_owned())?;
-        out.push_str(&lines_at(depth, &blocks::close(last.number)));
+        out.push_str(&self.close(last.number, depth));
         Ok(out)
+    }
+
+    /// The line that hands a block's last statement to the conclusion it owes: `exact hN`, or the
+    /// same re-read through the equation theorems of a definition that states a measure.
+    fn close(&self, last: u32, depth: usize) -> String {
+        if self.equations.is_empty() {
+            return lines_at(depth, &blocks::close(last));
+        }
+        let mut out = String::new();
+        line(&mut out, depth, "first");
+        line(&mut out, depth + 1, "| (");
+        out.push_str(&lines_at(depth + 2, &blocks::close(last)));
+        line(&mut out, depth + 2, ")");
+        line(&mut out, depth + 1, "| (");
+        line(
+            &mut out,
+            depth + 3,
+            &format!(
+                "simpa (discharger := omega) only [{}] using h{last}",
+                self.equations.join(", ")
+            ),
+        );
+        line(&mut out, depth + 2, ")");
+        out
     }
 
     /// Write the steps after a block's opening line, then close at what the block reaches.
@@ -563,12 +593,15 @@ impl Walk<'_> {
             .steps
             .last()
             .ok_or_else(|| "the nested proof has no steps".to_owned())?;
-        out.push_str(&lines_at(depth, &blocks::close(last.number)));
+        out.push_str(&self.close(last.number, depth));
         Ok(out)
     }
 
     /// One numbered step: a named hypothesis whose tactic is the rule's, or a block's recipe.
     fn step(&mut self, step: &Step, depth: usize) -> Result<String, String> {
+        if let Some(held) = self.premises.get(&step.number).cloned() {
+            self.env.presume(&held);
+        }
         let primitive = match &step.justification {
             Justification::Rule { rule, .. } => rule.primitive(),
             Justification::Invoked { primitive, .. } => Some(primitive.clone()),
@@ -590,36 +623,193 @@ impl Walk<'_> {
             depth + 1,
             &format!("-- {}", translate::justification(&step.justification)),
         );
-        match &step.justification {
+        // A measure definition states its equations as theorems, not definitional equalities, so
+        // the rule's own tactic runs first and a step it cannot close is re-read through them.
+        let tactic = match &step.justification {
             Justification::Rule {
                 rule,
                 refs,
                 terms,
                 arguments,
             } => {
-                out.push_str(&self.rule(step.number, *rule, refs, terms, arguments, depth + 1)?);
+                if self.equations.is_empty() {
+                    self.rule(step.number, *rule, refs, terms, arguments, depth + 1)?
+                } else {
+                    self.rule(step.number, *rule, refs, terms, arguments, depth + 4)?
+                }
             }
             Justification::Block {
                 rule, refs, blocks, ..
             } => {
-                out.push_str(&self.block(step.number, *rule, refs, blocks, depth + 1)?);
+                if self.equations.is_empty() {
+                    self.block(step.number, *rule, refs, blocks, depth + 1)?
+                } else {
+                    self.block(step.number, *rule, refs, blocks, depth + 4)?
+                }
             }
             Justification::Cite {
                 lemma,
                 refs,
                 arguments,
             } => {
-                out.push_str(&self.cite(step.number, lemma, refs, arguments, depth + 1)?);
+                if self.equations.is_empty() {
+                    self.cite(step.number, lemma, refs, arguments, depth + 1)?
+                } else {
+                    self.cite(step.number, lemma, refs, arguments, depth + 4)?
+                }
             }
             Justification::Invoked { refs, .. } => {
-                out.push_str(&self.invoked(step.number, refs, depth + 1)?);
+                if self.equations.is_empty() {
+                    self.invoked(step.number, refs, depth + 1)?
+                } else {
+                    self.invoked(step.number, refs, depth + 4)?
+                }
             }
+        };
+        if self.equations.is_empty() {
+            out.push_str(&tactic);
+            return Ok(out);
+        }
+        let list = format!(
+            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
+            self.equations.join(", ")
+        );
+        let expand = format!(
+            "try simp only [Set.mem_setOf_eq, Set.mem_univ, true_and] at {}",
+            self.held
+                .get(&step.number)
+                .map(|names| names.join(" "))
+                .unwrap_or_default()
+        );
+        let expand = if self
+            .held
+            .get(&step.number)
+            .is_some_and(|names| names.is_empty())
+        {
+            String::new()
+        } else {
+            expand
+        };
+        let names: Vec<String> = match &step.justification {
+            Justification::Rule { refs, .. }
+            | Justification::Cite { refs, .. }
+            | Justification::Invoked { refs, .. } => {
+                refs.iter().map(translate::reference).collect()
+            }
+            _ => Vec::new(),
+        };
+        match &step.justification {
+            Justification::Rule {
+                rule: Rule::EqRefl, ..
+            } => {
+                line(&mut out, depth + 1, "first");
+                line(&mut out, depth + 2, "| (");
+                out.push_str(&tactic);
+                line(&mut out, depth + 3, ")");
+                line(&mut out, depth + 2, "| (");
+                if !expand.is_empty() {
+                    line(&mut out, depth + 4, &expand);
+                }
+                line(
+                    &mut out,
+                    depth + 4,
+                    &format!("simp (discharger := omega) only [{list}]"),
+                );
+                line(&mut out, depth + 3, ")");
+            }
+            Justification::Rule { .. } => {
+                let application = if tactic.lines().count() == 1 {
+                    tactic
+                        .trim_start()
+                        .strip_prefix("exact ")
+                        .map(str::to_owned)
+                } else {
+                    None
+                };
+                let Some(application) = application else {
+                    out.push_str(&tactic);
+                    return Ok(out);
+                };
+                let wrapped = wrap_terms(&application, &names, &list);
+                let sole = names.iter().any(|name| *name == application.trim());
+                line(&mut out, depth + 1, "first");
+                line(&mut out, depth + 2, "| (");
+                out.push_str(&tactic);
+                line(&mut out, depth + 3, ")");
+                line(&mut out, depth + 2, "| (");
+                if !expand.is_empty() {
+                    line(&mut out, depth + 4, &expand);
+                }
+                if sole {
+                    line(
+                        &mut out,
+                        depth + 4,
+                        &format!("simpa (discharger := omega) only [{list}] using {application}"),
+                    );
+                } else {
+                    line(&mut out, depth + 4, &format!("exact {wrapped}"));
+                }
+                line(&mut out, depth + 3, ")");
+            }
+            Justification::Cite { .. } | Justification::Invoked { .. } => {
+                let application = tactic
+                    .lines()
+                    .next()
+                    .and_then(|rule| rule.trim_start().strip_prefix("exact "))
+                    .map(str::to_owned);
+                let Some(application) = application else {
+                    out.push_str(&tactic);
+                    return Ok(out);
+                };
+                let suffix = if names.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", names.join(" "))
+                };
+                let wrapped = application.strip_suffix(&suffix).map(|head| {
+                    let mut held = head.to_owned();
+                    for name in &names {
+                        held.push_str(&format!(
+                            " (by simpa (discharger := omega) only [{list}] using {name})"
+                        ));
+                    }
+                    held
+                });
+                line(&mut out, depth + 1, "first");
+                line(&mut out, depth + 2, "| (");
+                out.push_str(&tactic);
+                line(&mut out, depth + 3, ")");
+                line(&mut out, depth + 2, "| (");
+                if !expand.is_empty() {
+                    line(&mut out, depth + 4, &expand);
+                }
+                if let Some(wrapped) = &wrapped {
+                    line(&mut out, depth + 4, &format!("exact {wrapped}"));
+                } else {
+                    line(
+                        &mut out,
+                        depth + 4,
+                        &format!("simpa (discharger := omega) only [{list}] using {application}"),
+                    );
+                }
+                line(&mut out, depth + 3, ")");
+                if wrapped.is_some() {
+                    line(&mut out, depth + 2, "| (");
+                    if !expand.is_empty() {
+                        line(&mut out, depth + 4, &expand);
+                    }
+                    line(
+                        &mut out,
+                        depth + 4,
+                        &format!("simpa (discharger := omega) only [{list}] using {application}"),
+                    );
+                    line(&mut out, depth + 3, ")");
+                }
+            }
+            _ => out.push_str(&tactic),
         }
         Ok(out)
     }
-
-    /// A step that names the primitive it reads: the certificate is the shape the kernel read,
-    /// written as the tactic Lean checks.
     fn invoked(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
         let goal = self.statement(number)?.clone();
         let at = self.comparison(number);
@@ -740,7 +930,13 @@ impl Walk<'_> {
 
     /// A value term at the cited parameter's sort, unfolded first as the replay unfolds it.
     fn value_text(&mut self, number: u32, wanted: &Sort, term: &Term) -> Result<String, String> {
-        let term = self.env.normalize_term(term)?;
+        // The argument reads at the stable form the statements are emitted in: a citation's value
+        // argument stands beside the hypotheses those statements wrote, so both spell the term one way.
+        let held = self.env.premises();
+        self.env.unpresume();
+        let normalized = self.env.normalize_term(term);
+        self.env.presume(&held);
+        let term = normalized?;
         let (recorded, at) = self.positioned(number, wanted, &term)?;
         self.render(&recorded, &term, &at)
     }
@@ -953,42 +1149,58 @@ impl Walk<'_> {
             }
             Rule::EqRefl => lines_at(depth, &equality::eq_refl()),
             Rule::EqSubst => {
-                let equality = self.fact(refs, 0)?.clone();
-                let subject = self.fact(refs, 1)?.clone();
+                // The three formulas at the stable form the statements are emitted in: Lean reads
+                // the step's text, so the direction the tactic rewrites is the one that text gives.
+                let held_premises = self.env.premises();
+                self.env.unpresume();
+                let chosen = (|| -> Result<Vec<String>, String> {
+                    let equality = self.env.normalize(self.fact(refs, 0)?)?;
+                    let subject = self.env.normalize(self.fact(refs, 1)?)?;
+                    let goal = self.env.normalize(self.statement(number)?)?;
+                    let Formula::Atom(Atom::Eq(left, right)) = &equality else {
+                        return Err(format!("eq_subst needs an equality, not `{equality}`"));
+                    };
+                    let mut fresh = Fresh::default();
+                    let forwards = self
+                        .env
+                        .normalize(&replace_term(&subject, left, right, &mut fresh))?;
+                    let mut fresh = Fresh::default();
+                    let backwards = self
+                        .env
+                        .normalize(&replace_term(&subject, right, left, &mut fresh))?;
+                    let mut fresh = Fresh::default();
+                    let substituted_forwards = self
+                        .env
+                        .normalize(&replace_term(&goal, left, right, &mut fresh))?;
+                    let mut fresh = Fresh::default();
+                    let substituted_back = self
+                        .env
+                        .normalize(&replace_term(&goal, right, left, &mut fresh))?;
+                    if same_rewrite(&forwards, &goal) {
+                        Ok(vec!["forward".to_owned()])
+                    } else if same_rewrite(&backwards, &goal) {
+                        Ok(vec!["back".to_owned()])
+                    } else if same_rewrite(&substituted_forwards, &subject) {
+                        Ok(vec!["goal_forward".to_owned()])
+                    } else if same_rewrite(&substituted_back, &subject) {
+                        Ok(vec!["goal_back".to_owned()])
+                    } else {
+                        Err(format!(
+                            "eq_subst finds no `{goal}` in `{subject}` with `{equality}`"
+                        ))
+                    }
+                })();
+                self.env.presume(&held_premises);
+                let direction = chosen?.remove(0);
                 let held = self.name(refs, 0)?;
                 let content = self.name(refs, 1)?;
-                let goal = self.statement(number)?.clone();
-                let Formula::Atom(Atom::Eq(left, right)) = &equality else {
-                    return Err(format!("eq_subst needs an equality, not `{equality}`"));
-                };
-                let mut fresh = Fresh::default();
-                let forwards = self
-                    .env
-                    .normalize(&replace_term(&subject, left, right, &mut fresh))?;
-                let mut fresh = Fresh::default();
-                let backwards = self
-                    .env
-                    .normalize(&replace_term(&subject, right, left, &mut fresh))?;
-                let mut fresh = Fresh::default();
-                let substituted_forwards = self
-                    .env
-                    .normalize(&replace_term(&goal, left, right, &mut fresh))?;
-                let mut fresh = Fresh::default();
-                let substituted_back = self
-                    .env
-                    .normalize(&replace_term(&goal, right, left, &mut fresh))?;
-                if same_rewrite(&forwards, &goal) {
-                    lines_at(depth, &equality::eq_subst_forward(&held, &content))
-                } else if same_rewrite(&backwards, &goal) {
-                    lines_at(depth, &equality::eq_subst_back(&held, &content))
-                } else if same_rewrite(&substituted_forwards, &subject) {
-                    lines_at(depth, &equality::eq_subst_goal_forward(&held, &content))
-                } else if same_rewrite(&substituted_back, &subject) {
-                    lines_at(depth, &equality::eq_subst_goal_back(&held, &content))
-                } else {
-                    return Err(format!(
-                        "eq_subst finds no `{goal}` in `{subject}` with `{equality}`"
-                    ));
+                match direction.as_str() {
+                    "forward" => lines_at(depth, &equality::eq_subst_forward(&held, &content)),
+                    "back" => lines_at(depth, &equality::eq_subst_back(&held, &content)),
+                    "goal_forward" => {
+                        lines_at(depth, &equality::eq_subst_goal_forward(&held, &content))
+                    }
+                    _ => lines_at(depth, &equality::eq_subst_goal_back(&held, &content)),
                 }
             }
             Rule::SetExt => {
@@ -1088,17 +1300,6 @@ impl Walk<'_> {
                 let identity = self.cited_term(number, &identity)?;
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &fold::gfold_equal(&carrier, &op, &identity, &held))
-            }
-            Rule::ProductRepeatSucc => {
-                let (head, count) = self.repeated(number, Rule::ProductRepeatSucc)?;
-                let head = self.cited_term(number, &head)?;
-                let count = self.cited_term(number, &count)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::product_repeat_succ(&head, &count, &held))
-            }
-            Rule::ProductEqual => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &repeat::product_equal(&held))
             }
             Rule::PowersLength => {
                 let found = self.powered(number, Rule::PowersLength)?;
@@ -1986,7 +2187,6 @@ impl Walk<'_> {
             let shape = match rule {
                 Rule::RepeatSucc => "repeat(a, k + 1) = cons(a, repeat(a, k))",
                 Rule::RepeatLength => "length(repeat(a, k)) = k",
-                Rule::ProductRepeatSucc => "product(repeat(a, k + 1)) = a * product(repeat(a, k))",
                 Rule::RepeatNonpos => "repeat(a, k) = nil",
                 _ => "nth(repeat(a, j), i) = a",
             };
@@ -2016,18 +2216,6 @@ impl Walk<'_> {
                     return Err(refused());
                 };
                 Ok(((**head).clone(), (**count).clone()))
-            }
-            (Rule::ProductRepeatSucc, Term::Product(inner)) => {
-                let Term::Repeat(head, count) = &**inner else {
-                    return Err(refused());
-                };
-                let Term::Add(step, one) = &**count else {
-                    return Err(refused());
-                };
-                if **one != Term::Int(1) {
-                    return Err(refused());
-                }
-                Ok(((**head).clone(), (**step).clone()))
             }
             (Rule::RepeatNonpos, Term::Repeat(head, count)) => {
                 Ok(((**head).clone(), (**count).clone()))
@@ -2225,6 +2413,17 @@ impl Walk<'_> {
                 ));
             }
             *next += 1;
+            self.premises.insert(step.number, frame.assumed().to_vec());
+            self.held.insert(
+                step.number,
+                frame
+                    .numbers()
+                    .into_iter()
+                    .map(|number| format!("h{number}"))
+                    .collect(),
+            );
+            // The statement text is the written form: no clause guard is decided here.
+            self.env.unpresume();
             let normalized = self.prepare_step(step.number, &step.statement, frame.outer())?;
             frame.see(step.number, normalized.clone(), step.statement.clone());
             frame.hold(normalized.clone());
@@ -2282,6 +2481,7 @@ impl Walk<'_> {
                 self.sorts,
             )?;
             let mut child = nesting.frame.fork(opened.scope);
+            child.supposes(opened.assumption.clone());
             self.play(nested, &mut child, next)?;
         }
         Ok(())
@@ -2486,6 +2686,41 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
 /// comparison the kernel's `eq_subst` makes, since a capture-avoiding rename is the rewrite read.
 fn same_rewrite(left: &Formula, right: &Formula) -> bool {
     kernel::subst::canonical_formula(left) == kernel::subst::canonical_formula(right)
+}
+
+/// One `exact` application's facts, each re-read through the equation theorems where the type the
+/// application gives it differs from the type the fact was stated at. A name is a whole word of the
+/// application, so a hypothesis the statement shares a prefix with is left alone.
+fn wrap_terms(application: &str, names: &[String], lemmas: &str) -> String {
+    let mut out = String::new();
+    let bytes = application.as_bytes();
+    let mut at = 0;
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    while at < bytes.len() {
+        let starts = !word(bytes[at]) || at == 0 || !word(bytes[at - 1]);
+        let matched = if starts && at != 0 {
+            names.iter().find(|name| {
+                application[at..].starts_with(name.as_str())
+                    && (at + name.len() == bytes.len() || !word(bytes[at + name.len()]))
+            })
+        } else {
+            None
+        };
+        match matched {
+            Some(name) => {
+                out.push_str(&format!(
+                    "(by simpa (discharger := omega) only [{lemmas}] using {name})"
+                ));
+                at += name.len();
+            }
+            None => {
+                let ch = application[at..].chars().next().expect("a character");
+                out.push(ch);
+                at += ch.len_utf8();
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

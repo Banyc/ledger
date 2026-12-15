@@ -270,8 +270,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RepeatLength => repeat::repeat_length(facts, statement),
         Rule::RepeatNth => repeat::repeat_nth(facts, statement),
         Rule::RepeatNonpos => repeat::repeat_nonpos(facts, statement),
-        Rule::ProductRepeatSucc => repeat::product_repeat_succ(facts, statement),
-        Rule::ProductEqual => repeat::product_equal(facts, statement),
         Rule::GfoldCons => fold::gfold_cons(facts, statement),
         Rule::GfoldEqual => fold::gfold_equal(facts, statement),
         Rule::PowersLength => powers::powers_length(facts, statement),

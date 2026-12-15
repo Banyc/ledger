@@ -230,11 +230,12 @@ struct Stated {
     written: Formula,
 }
 
-/// A block's frame: the scope its statements are sorted in, every statement it has stated, and the
-/// step-number map that says which statement each number names and which are in scope.
+/// A block's frame: the scope its statements are sorted in, every statement it has stated, the
+/// step-number map, and `assumed`, the hypotheses its definitional equations are read under.
 pub struct Frame {
     pub scope: Scope,
     steps: Vec<Formula>,
+    assumed: Vec<Formula>,
     visible: BTreeMap<u32, Stated>,
 }
 
@@ -245,6 +246,10 @@ impl Frame {
         let mut frame = Frame {
             scope,
             steps: Vec::new(),
+            assumed: visible
+                .values()
+                .map(|(formula, _)| formula.clone())
+                .collect(),
             visible: BTreeMap::new(),
         };
         for (number, (formula, written)) in visible {
@@ -288,6 +293,11 @@ impl Frame {
         Ok(&stated.written)
     }
 
+    /// The step numbers the frame holds, so an emitted step can name the hypotheses in scope.
+    pub fn numbers(&self) -> Vec<u32> {
+        self.visible.keys().copied().collect()
+    }
+
     /// Record that a step states this, so a later step may cite it by number.
     pub fn see(&mut self, number: u32, statement: Formula, written: Formula) {
         let at = self.scope.depth();
@@ -301,13 +311,17 @@ impl Frame {
         );
     }
 
-    /// The statements the frame holds, in the order their numbers give them: the fact a clause whose
-    /// guard is a formula is decided by.
-    pub fn statements(&self) -> Vec<Formula> {
-        self.visible
-            .values()
-            .map(|stated| stated.formula.clone())
-            .collect()
+    /// Record that the block assumes this statement: a clause whose guard is a formula is decided by
+    /// the hypotheses in force, and a block's opening line is one of them.
+    pub fn supposes(&mut self, statement: Formula) {
+        self.assumed.push(statement);
+    }
+
+    /// The hypotheses in force: the premises the declaration binds and the assumptions of the
+    /// blocks around this step. A clause whose guard is a formula is decided by these, and a derived
+    /// step's statement is no hypothesis, so a step that states an equation keeps its two sides.
+    pub fn assumed(&self) -> &[Formula] {
+        &self.assumed
     }
 
     /// Record that the block has reached this statement.
@@ -323,9 +337,12 @@ impl Frame {
     /// A nested block's frame: its own scope, its opening line already stated, and every fact its
     /// enclosing frame held.
     pub fn branch(&self, scope: Scope, number: u32, opening: Formula, written: Formula) -> Frame {
+        let mut assumed = self.assumed.clone();
+        assumed.push(opening.clone());
         let mut frame = Frame {
             scope,
             steps: vec![opening.clone()],
+            assumed,
             visible: self.visible.clone(),
         };
         frame.see(number, opening, written);
@@ -343,6 +360,7 @@ impl Frame {
         Frame {
             scope,
             steps: Vec::new(),
+            assumed: self.assumed.clone(),
             visible: self.visible.clone(),
         }
     }

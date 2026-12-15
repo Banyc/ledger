@@ -117,8 +117,8 @@ of the sixty-seven name a sequence term or the sequence sort.
 | `repeat_length` | `0 <= k => length(repeat(a, k)) = k` | (c) a count |
 | `repeat_nth` | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) a count |
 | `repeat_nonpos` | `!(0 < k) => repeat(a, k) = nil` | (c) a count |
-| `product_equal` | `xs = ys => product(xs) = product(ys)` | (c) `A is not Int` |
-| `product_repeat_succ` | the product of one more copy | (c) a count and `product`'s sort |
+| `product_equal` (retired: `Pow` is a definition) | `xs = ys => product(xs) = product(ys)` | (c) `A is not Int` |
+| `product_repeat_succ` (retired: `Pow` is a definition) | the product of one more copy | (c) a count and `product`'s sort |
 | `gfold_cons`, `gfold_equal` | the fold's step and its congruence | (c) the operation is a function argument |
 | `powers_length`, `powers_nth` | the count and index of `powers` | (c) a count, an operation, `repeat` |
 | `of_fn_length`, `of_fn_nth` | the count and index of `of_fn` | (c) the entry is a term with a free index |

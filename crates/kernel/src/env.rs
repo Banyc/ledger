@@ -314,11 +314,15 @@ impl Env {
         self.defining = name.map(str::to_owned);
     }
 
-    /// The statements in force for the declaration being read: the premises a clause whose guard is a
-    /// formula is decided by. What a premise is a fact about is the declaration's, so this is set and
-    /// cleared around one lemma's body and around the emission of one lemma's statements.
+    /// The statements in force: a lemma's premises and, at each step, the facts the proof holds
+    /// there. A clause whose guard is a formula is decided by them.
     pub fn presume(&mut self, premises: &[Formula]) {
         self.premises = premises.to_vec();
+    }
+
+    /// The statements in force, so a caller that reads a term at the stable form can put them back.
+    pub fn premises(&self) -> Vec<Formula> {
+        self.premises.clone()
     }
 
     /// Forget the statements in force, so a declaration read next holds none of them.
@@ -335,6 +339,18 @@ impl Env {
     /// that is not one.
     pub fn function(&self, name: &str) -> Option<&crate::function::Signature> {
         self.functions.signature(name)
+    }
+
+    /// The definitions that state a `decreasing` measure, which Lean's equation theorems are the
+    /// equations of.
+    pub fn measured(&self) -> Vec<Name> {
+        self.functions.measured()
+    }
+
+    /// Leave every measure's equations unwritten in the statements read from here on: the emitted
+    /// text is the tree's written form, and Lean reads a reduced form through the theorems.
+    pub fn stable(&mut self) {
+        self.functions.stable();
     }
 
     /// The set constant a declaration's own name applied to its parameters is: `Tree(A)` names the
@@ -557,82 +573,111 @@ impl Env {
     /// Unfold every definition and reduce every sequence operation, so a statement never compares
     /// a macro against its body and a sequence law is the identity it reduces to.
     pub fn normalize(&self, formula: &Formula) -> Result<Formula, String> {
-        self.normalize_with(formula, true)
+        self.normalize_with(formula, true, &self.premises)
     }
 
     /// Unfold every definition but leave the sequence operations unreduced. The sort gate reads
     /// this, so the `Seq Rat` argument of `product(cons(1/3, nil))` is still visible and refused:
     /// the reduction to `1/3 * 1` sorts as a `Rat`, and the refusal would be lost.
     pub fn normalize_shallow(&self, formula: &Formula) -> Result<Formula, String> {
-        self.normalize_with(formula, false)
+        self.normalize_with(formula, false, &self.premises)
     }
 
-    fn normalize_with(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
-        let normalized = self.normalize_unreduced(formula, reduce)?;
-        self.functions.rewrite_formula(&normalized, &self.premises)
+    fn normalize_with(
+        &self,
+        formula: &Formula,
+        reduce: bool,
+        premises: &[Formula],
+    ) -> Result<Formula, String> {
+        let normalized = self.normalize_unreduced(formula, reduce, premises)?;
+        self.functions.rewrite_formula(&normalized, premises)
     }
 
-    fn normalize_unreduced(&self, formula: &Formula, reduce: bool) -> Result<Formula, String> {
+    fn normalize_unreduced(
+        &self,
+        formula: &Formula,
+        reduce: bool,
+        premises: &[Formula],
+    ) -> Result<Formula, String> {
         match formula {
             Formula::Atom(Atom::Call(name, args)) => {
                 let Some(def) = self.def(name) else {
                     return Ok(Formula::Atom(Atom::Call(
                         name.clone(),
                         args.iter()
-                            .map(|arg| self.normalize_term_with(arg, reduce))
+                            .map(|arg| self.normalize_term_at(arg, reduce, premises))
                             .collect::<Result<_, _>>()?,
                     )));
                 };
                 let Body::Formula(body) = self.unfold(name, args, &def.body.clone())? else {
                     return Err(format!("{name} is a set, not a statement"));
                 };
-                self.normalize_with(&body, reduce)
+                self.normalize_with(&body, reduce, premises)
             }
-            Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom, reduce)?)),
-            Formula::Not(inner) => Ok(Formula::Not(self.normalize_with(inner, reduce)?.boxed())),
+            Formula::Atom(atom) => Ok(Formula::Atom(self.normalize_atom(atom, reduce, premises)?)),
+            Formula::Not(inner) => Ok(Formula::Not(
+                self.normalize_unreduced(inner, reduce, premises)?.boxed(),
+            )),
             Formula::And(a, b) => Ok(Formula::And(
-                self.normalize_with(a, reduce)?.boxed(),
-                self.normalize_with(b, reduce)?.boxed(),
+                self.normalize_unreduced(a, reduce, premises)?.boxed(),
+                self.normalize_unreduced(b, reduce, premises)?.boxed(),
             )),
             Formula::Or(a, b) => Ok(Formula::Or(
-                self.normalize_with(a, reduce)?.boxed(),
-                self.normalize_with(b, reduce)?.boxed(),
+                self.normalize_unreduced(a, reduce, premises)?.boxed(),
+                self.normalize_unreduced(b, reduce, premises)?.boxed(),
             )),
             Formula::Imply(a, b) => Ok(Formula::Imply(
-                self.normalize_with(a, reduce)?.boxed(),
-                self.normalize_with(b, reduce)?.boxed(),
+                self.normalize_unreduced(a, reduce, premises)?.boxed(),
+                self.normalize_unreduced(b, reduce, premises)?.boxed(),
             )),
-            Formula::All(bind) => Ok(Formula::All(self.normalize_bind(bind, reduce)?)),
-            Formula::Some(bind) => Ok(Formula::Some(self.normalize_bind(bind, reduce)?)),
+            Formula::All(bind) => Ok(Formula::All(self.normalize_bind(bind, reduce, premises)?)),
+            Formula::Some(bind) => Ok(Formula::Some(self.normalize_bind(bind, reduce, premises)?)),
         }
     }
 
-    fn normalize_bind(&self, bind: &Bind, reduce: bool) -> Result<Bind, String> {
+    fn normalize_bind(
+        &self,
+        bind: &Bind,
+        reduce: bool,
+        premises: &[Formula],
+    ) -> Result<Bind, String> {
+        // A premise that names the bound variable is about another one, so the body reads without it.
         Ok(Bind {
             var: bind.var.clone(),
-            set: self.normalize_term_with(&bind.set, reduce)?,
-            body: self.normalize_with(&bind.body, reduce)?.boxed(),
+            set: self.normalize_term_at(&bind.set, reduce, premises)?,
+            body: self
+                .normalize_unreduced(
+                    &bind.body,
+                    reduce,
+                    &crate::function::scoped(premises, &bind.var),
+                )?
+                .boxed(),
         })
     }
 
-    fn normalize_atom(&self, atom: &Atom, reduce: bool) -> Result<Atom, String> {
+    fn normalize_atom(
+        &self,
+        atom: &Atom,
+        reduce: bool,
+        premises: &[Formula],
+    ) -> Result<Atom, String> {
         Ok(match atom {
             Atom::Eq(a, b) => Atom::Eq(
-                self.normalize_term_with(a, reduce)?,
-                self.normalize_term_with(b, reduce)?,
+                self.normalize_term_at(a, reduce, premises)?,
+                self.normalize_term_at(b, reduce, premises)?,
             ),
             Atom::Lt(a, b) => Atom::Lt(
-                self.normalize_term_with(a, reduce)?,
-                self.normalize_term_with(b, reduce)?,
+                self.normalize_term_at(a, reduce, premises)?,
+                self.normalize_term_at(b, reduce, premises)?,
             ),
             Atom::In(a, b) => Atom::In(
-                self.normalize_term_with(a, reduce)?,
-                self.normalize_term_with(b, reduce)?,
+                self.normalize_term_at(a, reduce, premises)?,
+                self.normalize_term_at(b, reduce, premises)?,
             ),
             Atom::Call(name, args) => Atom::Call(
                 name.clone(),
                 args.iter()
-                    .map(|arg| self.normalize_term_with(arg, reduce))
+                    .map(|arg| self.normalize_term_at(arg, reduce, premises))
                     .collect::<Result<_, _>>()?,
             ),
             Atom::Falsum => Atom::Falsum,
@@ -650,8 +695,17 @@ impl Env {
     }
 
     fn normalize_term_with(&self, term: &Term, reduce: bool) -> Result<Term, String> {
+        self.normalize_term_at(term, reduce, &self.premises)
+    }
+
+    fn normalize_term_at(
+        &self,
+        term: &Term,
+        reduce: bool,
+        premises: &[Formula],
+    ) -> Result<Term, String> {
         let unfolded = self.unfold_term(term)?;
-        let rewritten = self.functions.rewrite(&unfolded, &self.premises)?;
+        let rewritten = self.functions.rewrite(&unfolded, premises)?;
         let reduced = if reduce {
             crate::reduce::term(&rewritten)
         } else {
@@ -659,7 +713,7 @@ impl Env {
         };
         // A reduction the sequence operators make may expose a constructor at a definition's matched
         // parameter, so the equations are read once more on what the pass left.
-        self.functions.rewrite(&reduced, &self.premises)
+        self.functions.rewrite(&reduced, premises)
     }
 
     /// Unfold every definition in a term, leaving the sequence operations to `reduce`.
@@ -798,15 +852,27 @@ impl Env {
                 self.unfold_term(sequence)?.boxed(),
                 Box::new(FBind {
                     var: entry.var.clone(),
-                    body: self.normalize_with(&entry.body, false)?.boxed(),
+                    body: self
+                        .normalize_with(
+                            &entry.body,
+                            false,
+                            &crate::function::scoped(&self.premises, &entry.var),
+                        )?
+                        .boxed(),
                 }),
             ),
             Term::The(described) => Term::The(Box::new(FBind {
                 var: described.var.clone(),
-                body: self.normalize_with(&described.body, false)?.boxed(),
+                body: self
+                    .normalize_with(
+                        &described.body,
+                        false,
+                        &crate::function::scoped(&self.premises, &described.var),
+                    )?
+                    .boxed(),
             })),
             Term::Cond(condition, first, second) => Term::Cond(
-                Box::new(self.normalize_with(condition, false)?),
+                Box::new(self.normalize_with(condition, false, &self.premises)?),
                 self.unfold_term(first)?.boxed(),
                 self.unfold_term(second)?.boxed(),
             ),
@@ -818,7 +884,13 @@ impl Env {
         Ok(Bind {
             var: bind.var.clone(),
             set: self.unfold_term(&bind.set)?,
-            body: self.normalize_with(&bind.body, false)?.boxed(),
+            body: self
+                .normalize_with(
+                    &bind.body,
+                    false,
+                    &crate::function::scoped(&self.premises, &bind.var),
+                )?
+                .boxed(),
         })
     }
 }

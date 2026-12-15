@@ -217,13 +217,18 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
     for rule in ["data_inj", "data_disjoint", "data_induction"] {
         assert!(text.contains(&format!("{rule} ")), "{text}");
     }
-    for retired in ["seq_induction", "cons_inj"] {
+    for retired in [
+        "seq_induction",
+        "cons_inj",
+        "product_equal",
+        "product_repeat_succ",
+    ] {
         assert!(
             !text.contains(&format!("{retired} ")),
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 67, "{text}");
+    assert_eq!(text.lines().count(), 65, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 

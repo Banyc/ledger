@@ -175,9 +175,55 @@ fn the_measured_definition_writes_a_termination_lean_reads() {
     assert!(
         module.contains(
             "def Pow (a : ℤ) (k : ℤ) : ℤ :=\n  if k ≤ 0 then (1 : ℤ) else\n  \
-             (a * Pow a (k - (1 : ℤ)))\ntermination_by (k).toNat\ndecreasing_by omega\n"
+                     (a * Pow a (k - (1 : ℤ)))\ntermination_by (k).toNat\n"
         ),
         "{module}"
+    );
+    for theorem in [
+        "@[simp] theorem Pow_eq_nonpos (a : ℤ) (k : ℤ) (h_k : k ≤ 0) : Pow a k = (1 : ℤ)",
+        "@[simp] theorem Pow_eq_succ_pos (a : ℤ) (k : ℤ) (h_k : 0 < k) : Pow a k = (a * Pow a (k - (1 : ℤ)))",
+        "@[simp] theorem Pow_eq_succ (a : ℤ) (k' : ℤ) (h_k' : 0 ≤ k') : Pow a (k' + 1) = (a * Pow a k')",
+        "@[simp] theorem Pow_eq_zero (a : ℤ) : Pow a (0 : ℤ) = (1 : ℤ)",
+    ] {
+        assert!(
+            module.contains(theorem),
+            "the definition states no equation theorem `{theorem}`: {module}"
+        );
+    }
+}
+
+/// Lean's kernel checks the definitions that state a measure with their equation theorems, and
+/// decides a closed instance (`Pow 2 3 = 8`) from those theorems: `Pow_2_3` is the kernel's
+/// reduction at a literal exponent, and `Pow_8` reaches the number through the arithmetic.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_measured_definitions_and_their_equations_build_in_lean() {
+    let scratch = Scratch::new("measured-definitions");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/functions/measured.ledger");
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[fixture],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("measured.lean")).expect("the module is written");
+    for name in ["Pow", "Div", "Gcd"] {
+        for clause in ["nonpos", "succ_pos", "succ", "zero"] {
+            let theorem = format!("@[simp] theorem {name}_eq_{clause}");
+            assert!(
+                module.contains(&theorem),
+                "{name} emits no `{theorem}`: {module}"
+            );
+        }
+    }
+    assert!(
+        module.contains("theorem Pow_8: Pow (2 : ℤ) (3 : ℤ) = (8 : ℤ)"),
+        "the closed instance is not stated: {module}"
     );
 }
 
@@ -508,6 +554,14 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             function.name,
             nonpos.right
         );
+        for clause in ["nonpos", "succ_pos", "succ", "zero"] {
+            let theorem = format!("@[simp] theorem {}_eq_{clause}", function.name);
+            assert!(
+                text.contains(&theorem),
+                "{} emits no equation theorem `{theorem}`: {text}",
+                function.name
+            );
+        }
     }
     for (module, function, clauses) in definitions.iter().filter(|(_, _, c)| !c.integer()) {
         let text = &modules[module];
