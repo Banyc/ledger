@@ -298,3 +298,35 @@ fn the_named_list_declaration_builds_in_lean() {
     }
     assert!(!module.contains("\naxiom "), "{module}");
 }
+
+/// A relation whose one clause carries no recursive premise: Lean promotes the columns to
+/// parameters of the inductive, so the emission pins the promotion off and the recursor keeps the
+/// tuple's arity — the statement `relation_induction` writes.
+#[test]
+fn a_relation_with_one_clause_emits_its_columns_as_indices() {
+    let scratch = Scratch::new("relation-single");
+    let main = installed_as(&scratch, "relation_single_clause.ledger", "single");
+    emit(&[main], &scratch.join("lean")).expect("the fixture emits");
+    let module = std::fs::read_to_string(scratch.join("lean").join("single.lean"))
+        .expect("the module is written");
+    for line in [
+        "set_option inductive.autoPromoteIndices false in\ninductive Single ",
+        "| mk : ∀ (xs : data.list.Datatype.List ",
+        "(motive := fun x y _ => R x y)",
+        "(fun xs ys h0 => h2 xs (by simp) ys (by simp) h0)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}
+
+/// The same emission with Lean behind it: the recursor at the relation's full tuple arity checks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_relation_principle_of_a_one_clause_relation_builds_in_lean() {
+    let scratch = Scratch::new("relation-single-lean");
+    let (_, module) = certified(&scratch, "relation_single_clause.ledger", "single");
+    assert!(
+        module.contains("theorem Single_holds"),
+        "the principle's proof is not emitted: {module}"
+    );
+}

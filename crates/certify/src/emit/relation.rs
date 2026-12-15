@@ -1,6 +1,6 @@
 //! The Lean side of an inductively defined relation: the `inductive` the declaration is, one
-//! constructor per clause, and one theorem per clause. Lean's kernel checks the recursor the
-//! elimination cites, and a constructor's telescope is the case's.
+//! constructor per clause, and one theorem per clause — Lean's kernel checks the recursor the
+//! elimination cites, at the tuple's arity, which pinning `inductive.autoPromoteIndices` keeps.
 
 use std::collections::BTreeMap;
 
@@ -152,7 +152,9 @@ fn clauses_text(
         ctx.qualify(named);
         codomain.push(ctx.sort(sort)?);
     }
-    let mut text = format!("namespace {DATATYPES}\n\ninductive {name}");
+    let mut text = format!(
+        "namespace {DATATYPES}\n\nset_option inductive.autoPromoteIndices false in\ninductive {name}"
+    );
     for held in &types {
         text.push_str(&format!(" {held}"));
     }

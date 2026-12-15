@@ -1,0 +1,32 @@
+# The elimination principle of a relation whose one clause carries no recursive premise. `Single`'s
+# single clause binds both columns as its own variables and its premise is `R`'s, so Lean's index
+# promotion makes the tuple's arguments parameters of the inductive and the recursor's motive takes
+# the proof alone. `relation_induction` states the motive under one `all` per column, so the emission
+# pins the promotion off and the recursor stays at the tuple's own arity.
+use crate::data::list::List;
+
+relation Single(R/2, xs : List, ys : List) =
+  | mk(xs : List, ys : List): R(xs, ys) => Single(R, xs, ys)
+
+# A relation's one clause is its elimination principle's one given: the clause's columns, its premise,
+# and the motive at the tuple the clause concludes.
+lemma Single_holds(R/2, xs, ys):
+  given 1: Single(R, xs, ys)
+  prove: R(xs, ys)
+  proof:
+    2. all f0 in List: all f1 in List: R(f0, f1) => R(f0, f1) by all_intro
+      3. f0 in List by intro
+      4. all f1 in List: R(f0, f1) => R(f0, f1) by all_intro
+        5. f1 in List by intro
+        6. R(f0, f1) => R(f0, f1) by imply_intro
+          7. R(f0, f1) by suppose
+          8. R(f0, f1) by hypothesis(7)
+          end
+        end
+      end
+    9. all x in List: all y in List: Single(R, x, y) => R(x, y) by relation_induction(2)
+    10. xs in List by z_in
+    11. all y in List: Single(R, xs, y) => R(xs, y) by all_elim(9, 10) [xs]
+    12. ys in List by z_in
+    13. Single(R, xs, ys) => R(xs, ys) by all_elim(11, 12) [ys]
+    14. R(xs, ys) by modus_ponens(1, 13)

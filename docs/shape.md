@@ -862,7 +862,20 @@ inductive Reachable {α0 : Type} (R : Datatype.List α0 → Datatype.List α0 �
 One constructor per clause, in the order the clauses are written, and the clause's variables as the
 constructor's own telescope so the case the recursor hands `relation_induction` is the telescope the
 ledger side binds. Lean's kernel is what checks the recursor, and `relation_induction` emits
-`Reachable.rec` at the motive the conclusion states. Each clause is emitted beside it as a theorem
+`Reachable.rec` at the motive the conclusion states.
+
+The `inductive` pins `inductive.autoPromoteIndices` off, and the reason is the arity of the motive.
+Lean promotes a prefix of an inductive's indices to parameters when every clause binds them itself,
+which a relation whose clauses carry no recursive premise does: `relation Single(R/2, xs : List, ys :
+List) = | mk(xs : List, ys : List): R(xs, ys) => Single(R, xs, ys)` promotes both columns, and the
+recursor at a promoted column takes that column as a fixed parameter — `Single.rec {xs ys} {motive :
+Single R xs ys → Prop} …` binds no column in the motive and no column in the case. `relation_induction`
+concludes under one `all` per column and states the clause's variables as the case's telescope, so the
+promoted form is a different statement and Lean refuses it at the motive's arity. Pinning the option
+keeps every column an index, the recursor's motive at the tuple's arity plus the proof, and the
+emission's one motive shape — `fun <columns> _ => P` — right at every relation.
+`tests/data/relation_single_clause.ledger` is the shape that pins it, emitted and checked by
+`crates/certify/tests/data.rs`. Each clause is emitted beside it as a theorem
 applying its constructor, which is the fact a citation names. `std/data/relation.ledger` carries
 `Reachable` and `Closure` — the second closing over a relation on the *element* sort, so its clauses
 recurse in a column the relation never names — with `Reachable_refl`, `Reachable_trans` and
