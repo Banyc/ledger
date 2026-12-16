@@ -46,7 +46,7 @@ built-in kept its two rules at that point. The sequence item has since taken rou
 registers `Seq(A) = nil | cons(A, Seq(A))`, `Datatypes::application` reads `Term::Nil`/`Term::Cons`
 as its clauses, `Datatypes::instance` reaches it from `Seq Int`, and the four laws stand once in the
 emitted prelude because Lean declares that sort as `List`. `seq_induction` and `cons_inj` are
-retired, `rules` is 63 at §Final tally, and `std/data/seq.ledger` no longer declares a second
+retired, `rules` is 48 at §Final tally, and `std/data/seq.ledger` no longer declares a second
 `Seq` beside it.
 
 ## 2. Inductively defined relations — the general form of `data`
@@ -247,7 +247,7 @@ laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today; §4 now st
 found (a live claim contradicting the tree), and the same read of the file found one more: its §3
 said mixed-sort pairs "are not needed", which the landed product sort contradicts; that sentence
 now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) were the tree's then:
-69 and 1,155 at the time, 67 and 1,155 after the sequence item, and 63 and 1,319 at §Final tally.
+69 and 1,155 at the time, 67 and 1,155 after the sequence item, and 48 and 1,319 at §Final tally.
 
 ## Measured: E1 did not close the three rule classes
 
