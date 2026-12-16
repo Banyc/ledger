@@ -22,6 +22,7 @@ pub enum Kind {
     /// A definition by structural recursion: its equations.
     Function,
     Relation,
+    Quotient,
 }
 
 /// A file's declarations as the replay sees them.
@@ -57,6 +58,15 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             }
             refused.push(data.refusal().err());
             datatypes.push(data.clone());
+            declarations.push(declaration.clone());
+            continue;
+        }
+        if let Decl::Quotient(quotient) = declaration {
+            let position = declarations.len();
+            for name in quotient_names(quotient) {
+                introduced.insert(name, position);
+            }
+            refused.push(None);
             declarations.push(declaration.clone());
             continue;
         }
@@ -165,6 +175,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Data(_) => Kind::Data,
             Decl::Function(_) => Kind::Function,
             Decl::Relation(_) => Kind::Relation,
+            Decl::Quotient(_) => Kind::Quotient,
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
@@ -391,7 +402,7 @@ fn schedule(
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
-                Kind::Symbol | Kind::Opaque | Kind::Carrier | Kind::Data => {
+                Kind::Symbol | Kind::Opaque | Kind::Carrier | Kind::Data | Kind::Quotient => {
                     unreachable!("a declaration with no body is never pending")
                 }
             }
@@ -422,6 +433,14 @@ fn names_of(data: &Data) -> Vec<Name> {
     names
 }
 
+fn quotient_names(quotient: &ast::Quotient) -> Vec<Name> {
+    vec![
+        quotient.name.clone(),
+        quotient.map.clone(),
+        quotient.law_name(),
+    ]
+}
+
 fn declaration_name(declaration: &Decl) -> String {
     match declaration {
         Decl::Def(def) => def.name.clone(),
@@ -433,6 +452,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Data(data) => data.name.clone(),
         Decl::Function(function) => function.name.clone(),
         Decl::Relation(relation) => relation.name.clone(),
+        Decl::Quotient(quotient) => quotient.name.clone(),
         Decl::Module(name) => format!("mod {name}"),
         Decl::Use(path) => format!("use {path}"),
     }
@@ -508,6 +528,16 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                 }
             }
             held.remove(&relation.name);
+            named.extend(held);
+        }
+        Decl::Quotient(quotient) => {
+            let mut held = BTreeSet::new();
+            held.insert(quotient.base.clone());
+            held.insert(quotient.relation.clone());
+            for obligation in [&quotient.refl, &quotient.symm, &quotient.trans] {
+                held.insert(obligation.lemma.clone());
+                collect_formula(&obligation.statement, &mut held);
+            }
             named.extend(held);
         }
     }

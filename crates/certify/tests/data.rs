@@ -356,3 +356,46 @@ fn the_relation_principle_over_sequences_builds_in_lean() {
     let (_, module) = certified(&scratch, "relation_sequence_column.ledger", "seqrel");
     assert!(module.contains("theorem Near_refl"), "{module}");
 }
+
+/// A quotient declaration emits Lean's own `Quot`, a `Setoid` whose three fields are the checked
+/// obligation theorems, the class map as `Quot.mk`, and the generated law from `Quot.sound` and
+/// `Quotient.exact`. The lift rule emits a proof that uses `Quot.lift`.
+#[test]
+fn a_quotient_emits_quot_and_the_checked_setoid() {
+    let scratch = Scratch::new("quotient-emit");
+    let main = installed_as(&scratch, "quotient_sort.ledger", "quotient_sort");
+    emit(&[main], &scratch.join("lean")).expect("the quotient fixture emits");
+    let module = std::fs::read_to_string(scratch.join("lean").join("quotient_sort.lean"))
+        .expect("the module is written");
+    for line in [
+        "def BitMod_setoid : Setoid Datatype.Bit where",
+        "r := fun a b => Datatype.Same a b",
+        "refl := fun a => Same_refl_law a (by simp)",
+        "abbrev BitMod : Type := Quot BitMod_setoid.r",
+        "def Bit_q (a : Datatype.Bit) : BitMod := Quot.mk BitMod_setoid.r a",
+        "theorem BitMod_q_eq (a b : Datatype.Bit)",
+        "Quotient.exact h",
+        "Quot.sound h",
+        "Quot.lift f (fun x y hxy =>",
+        "theorem Lifted_identity",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the quotient declaration and its lift rule build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_declaration_and_its_lift_rule_build_in_lean() {
+    let scratch = Scratch::new("quotient-lean");
+    let (_, module) = certified(&scratch, "quotient_sort.ledger", "quotient_sort");
+    for line in [
+        "abbrev BitMod : Type := Quot BitMod_setoid.r",
+        "theorem BitMod_q_eq",
+        "Quot.lift f",
+        "theorem Lifted_identity",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}

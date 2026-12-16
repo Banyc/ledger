@@ -373,7 +373,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-Sixty-three rules, and each one either reads statements, replays a nested proof, or eliminates a
+Fifty-four rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -588,6 +588,7 @@ with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside 
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
 | `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, then `P(c₁(f…))` | `all u in X: P(u)` |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
+| `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |
 
 A constructor is its fields, so two applications of one constructor are one term exactly where every
 field is, and two constructors construct different terms. That is `X_inj` and `X_disjoint` without a
@@ -613,6 +614,24 @@ A field whose sort is a parameter of the declaration ranges over the set the dec
 parameter to, so a family states its principle as a sort does: `data Tree(A) = leaf |
 node(Tree(A), A, Tree(A))` states `all u in Tree(A): P(u)` from `P(Tree_leaf)` and the node's given
 under `all f0 in Tree(A): all f1 in A: all f2 in Tree(A)`.
+
+#### A quotient declaration
+
+A `quotient Q(X = Base, R = Rel, q = map)` declaration names a declared sort `Base`, a relation
+`Rel` of two columns at `Base`, and the class map `map : Base -> Q`. Its three obligations are written
+in the declaration as closed formulas — reflexivity, symmetry and transitivity — and each must be
+discharged by a proved lemma whose statement is exactly that law; an `axiom` or an import is refused
+as an assumption. The declaration introduces the quotient sort `Q`, whose set constant is the domain
+of quantifiers, the class map `map`, and one generated law fact `Q_q_eq(a, b)` stating
+`(map(a) = map(b) => Rel(a, b)) && (Rel(a, b) => map(a) = map(b))`. Nothing is assumed: the three laws
+are checked proof objects, and the emitted Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid`
+instance whose `r` is `Rel` and whose three `iseqv` fields are the obligation theorems; `map` is
+`Quot.mk Rel_setoid.r`, `Q_q_eq` uses `Quot.sound` and `Quotient.exact`. The one new rule,
+`quotient_lift`, states the computation of a function on the quotient lifted from a term family `F(x)`
+that respects `Rel`: the description `the(y, some x in Base: q(a) = q(x) && y = F(x))` is `F(a)`, and
+its emitted proof builds the lifted function with `Quot.lift`. No function is quantified over and no
+lambda is added to the surface; the rule is first-order and sound because Lean's `Quot.lift`
+constructs the value.
 
 #### Why the principle is the sort's initiality
 
@@ -670,9 +689,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1229 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1048 proved, 0 attributed`,
-`ledger rules` lists 53 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1243 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1057 proved, 0 attributed`,
+`ledger rules` lists 54 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.

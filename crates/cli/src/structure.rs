@@ -170,7 +170,8 @@ fn source(path: String, declarations: &[Decl]) -> modules::Source {
             | Decl::Carrier(_)
             | Decl::Data(_)
             | Decl::Function(_)
-            | Decl::Relation(_) => {}
+            | Decl::Relation(_)
+            | Decl::Quotient(_) => {}
         }
     }
     modules::Source {

@@ -418,6 +418,11 @@ fn each_refusal_names_its_reason() {
             "P is applied by no clause of the relation at argument 1, so the declaration fixes no \
              sort for it",
         ),
+        (
+            "quotient_transitivity",
+            "TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation \
+             is assumed rather than checked",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

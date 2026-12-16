@@ -39,6 +39,7 @@ pub fn lemmas(declarations: &[Decl]) -> BTreeMap<&str, &Lemma> {
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)
+            | Decl::Quotient(_)
             | Decl::Module(_)
             | Decl::Use(_) => None,
         })
@@ -70,6 +71,7 @@ pub fn print(
                     | Decl::Data(_)
                     | Decl::Function(_)
                     | Decl::Relation(_)
+                    | Decl::Quotient(_)
             )
         })
         .collect();
@@ -279,6 +281,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Data => "data  ",
         Kind::Function => "fun   ",
         Kind::Relation => "rel   ",
+        Kind::Quotient => "quot  ",
     }
 }
 

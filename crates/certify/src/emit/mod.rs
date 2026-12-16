@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 
 use ast::{Decl, NONPOSITIVE, Name, Predicate, SUCCESSOR, SortName, Symbol};
 use kernel::check;
-use kernel::env::{Env, Quiet, Recorded};
+use kernel::env::{Env, Quiet, Recorded, bind_params};
+use kernel::quotient::QuotientInfo;
 use kernel::schedule;
 use kernel::sort::{Scope, Sorts};
 use kernel::{Refusal, Site};
@@ -882,6 +883,7 @@ fn source(path: &str, declarations: &[Decl]) -> modules::Source {
             Decl::Data(data) => provides.push(data.name.clone()),
             Decl::Function(function) => provides.push(function.name.clone()),
             Decl::Relation(relation) => provides.push(relation.name.clone()),
+            Decl::Quotient(quotient) => provides.push(quotient.name.clone()),
             Decl::Module(name) => declares.push(name.clone()),
             Decl::Use(path) => uses.push(modules::Named {
                 start: match path.start {
@@ -1047,6 +1049,31 @@ fn module_text(
             Decl::Relation(relation) => {
                 relation::relation_text(&mut env, &mut sorts, relation, &named, &mut signatures)
             }
+            Decl::Quotient(quotient) => {
+                let info = QuotientInfo {
+                    name: quotient.name.clone(),
+                    base: quotient.base.clone(),
+                    relation: quotient.relation.clone(),
+                    map: quotient.map.clone(),
+                };
+                match env.declare_quotient(&info) {
+                    Ok(()) => {
+                        let params = info.law_params();
+                        let mut scope = Scope::default();
+                        bind_params(&mut scope, &params, &mut sorts);
+                        let collected = Collected::default();
+                        signatures.record(
+                            &info.law_name(),
+                            &params,
+                            &scope,
+                            &collected,
+                            &mut sorts,
+                        );
+                        Ok(quotient_text(quotient, &info, &named))
+                    }
+                    Err(reason) => Err(reason),
+                }
+            }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
             Decl::Data(_) => Ok(String::new()),
         };
@@ -1090,6 +1117,47 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
                 .or_else(|| gated[position].clone())
         })
         .collect()
+}
+
+/// A quotient declaration: Lean's own `Quot`, its Setoid instance whose three fields are the checked
+/// obligation theorems, the class map `Quot.mk`, and the one generated law theorem from `Quot.sound`
+/// and `Quotient.exact`.
+fn quotient_text(
+    quotient: &ast::Quotient,
+    info: &QuotientInfo,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let base_type = format!(
+        "{}.{}",
+        datatype_block(named, &quotient.base),
+        quotient.base
+    );
+    let relation = format!(
+        "{}.{}",
+        datatype_block(named, &quotient.relation),
+        quotient.relation
+    );
+    let lemma = |name: &str| named.get(name).cloned().unwrap_or_else(|| name.to_owned());
+    let name = &quotient.name;
+    let q = &quotient.map;
+    let refl = lemma(&quotient.refl.lemma);
+    let symm = lemma(&quotient.symm.lemma);
+    let trans = lemma(&quotient.trans.lemma);
+    format!(
+        "def {name}_setoid : Setoid {base_type} where\n  \
+         r := fun a b => {relation} a b\n  \
+         iseqv := {{\n    \
+         refl := fun a => {refl} a (by simp)\n    \
+         symm := fun {{a b}} h => {symm} a (by simp) b (by simp) h\n    \
+         trans := fun {{a b c}} h1 h2 => {trans} a (by simp) b (by simp) c (by simp) (And.intro h1 h2)\n  \
+         }}\n\n\
+         abbrev {name} : Type := Quot {name}_setoid.r\n\n\
+         def {q} (a : {base_type}) : {name} := Quot.mk {name}_setoid.r a\n\n\
+         theorem {law} (a b : {base_type}) :\n    \
+         ({q} a = {q} b → {relation} a b) ∧ ({relation} a b → {q} a = {q} b) :=\n  \
+         And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n",
+        law = info.law_name(),
+    )
 }
 
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause

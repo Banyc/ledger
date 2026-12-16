@@ -238,3 +238,37 @@ pinned in `crates/cli/tests/refusals.rs`.
 
 Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1229
 declarations with 0 refused, `ledger report` ends `tree: 1048 proved, 0 attributed`, audit 0 unbacked.
+
+## Measured: H4 landed — a quotient of a declared sort
+
+**The surface.** `quotient Q(X = Base, R = Rel, q = map)` names a parameterless declared sort `Base`,
+a relation `Rel/2` on it with both columns at `Base`, and the class map. Its three obligations are
+written in the declaration as closed formulas with `by <lemma>`, and the kernel checks each formula is
+the canonical reflexivity/symmetry/transitivity law, checks the cited lemma's statement is exactly
+that law, and refuses a lemma that is an `axiom` or an import: the obligations are proved, not
+assumed. The declaration introduces the quotient sort `Q` (a carrier for quantifiers), the class map
+`map`, and the generated law fact `Q_q_eq(a, b)`:
+`(map(a) = map(b) => Rel(a, b)) && (Rel(a, b) => map(a) = map(b))`.
+
+**The emission.** The emitted Lean is `def Q_setoid : Setoid Base` with `r := fun a b => Rel a b` and
+`iseqv` whose three fields are the checked obligation theorems, `abbrev Q : Type := Quot Q_setoid.r`,
+`def map := Quot.mk Q_setoid.r`, and the law theorem from `Quot.sound` and `Quotient.exact`. No axiom
+is added. The one new rule, `quotient_lift`, states that a term family `F(x)` respecting `Rel` has the
+description `the(y, some x in Base: q(a) = q(x) && y = F(x)) = F(a)`; the emitted proof constructs the
+lifted function with `Quot.lift`, so the rule is sound by Lean's own elimination, not an assumption.
+The rule list is 54.
+
+**The library use.** `std/int/modular.ledger` gains `data ModPoint = mod_point(Int, Int)`,
+`relation ModEq`, its checked laws `ModEq_refl/symm/trans`, the quotient `Residue`, and
+`Class_q(k, n) = Residue_q(ModPoint_mod_point(n, k))`. `Class_q_eq_iff` states
+`Class_q(a,n) = Class_q(b,n) <=> Congruent(a,b,n)`, and `Classes_are_indexed_q` /
+`Classes_are_indexed_q_by_range` carry the indexing over the quotient. `Class(k,n)` and
+`Classes_are_indexed` are kept unchanged: `std/set/cardinality.ledger`, `std/set/function.ledger` and
+`std/algebra/ring_examples.ledger` state them as sets of integers, so changing their sort would change
+every one of those statements; the quotient statements are added beside them. A transitivity-failing
+fixture, `tests/refusals/quotient_transitivity.ledger`, is refused with
+`TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation is assumed
+rather than checked`.
+
+Counts: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1243 declarations with 0
+refused, `ledger report` ends `tree: 1057 proved, 0 attributed`, audit 0 unbacked.

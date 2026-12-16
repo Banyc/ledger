@@ -85,7 +85,7 @@ fn clauses_text(
         let goal = render(env, sorts, &mut collected, named, &scope, &prove)?;
         let mut stated = goal.clone();
         for field in fields.iter().rev() {
-            stated = format!("{field} → {stated}");
+            stated = format!("{} → {stated}", premise_text(field));
         }
         let assumed: Vec<String> = (0..fields.len()).map(|at| format!("h{at}")).collect();
         clauses.push(Clause {
@@ -173,7 +173,7 @@ fn clauses_text(
             text.push_str(&format!("∀ {}, ", written.join(" ")));
         }
         for field in &clause.fields {
-            text.push_str(&format!("{field} → "));
+            text.push_str(&format!("{} → ", premise_text(field)));
         }
         text.push_str(&format!("{}\n", clause.goal));
     }
@@ -212,6 +212,16 @@ fn clauses_text(
     }
     text.push_str(&format!("end {DATATYPES}\n"));
     Ok(text)
+}
+
+/// A premise field as Lean reads it in an arrow telescope: a quantifier or an implication is one
+/// premise, so it stands in parentheses before the arrow.
+fn premise_text(field: &str) -> String {
+    if field.contains('→') || field.starts_with('∃') || field.starts_with('∀') {
+        format!("({field})")
+    } else {
+        field.to_owned()
+    }
 }
 
 /// One statement as Lean reads it: elaborated first, so every term's sort is the one the emission

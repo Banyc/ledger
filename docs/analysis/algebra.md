@@ -79,9 +79,12 @@ file records which of its statements have a checked ledger proof, and which do n
 - **A cardinality term.** There is no `|A|`; `Card(S, A, n)` is a
   four-conjunct definition over a sequence whose sort the caller names, so
   `|Z/nZ| = n` is `Card_classes` and not a term.
-- **A quotient sort.** A relation is a set of Kuratowski pairs inside one `A`,
-  so mixed-sort pairs and a quotient type are absent; the quotient is the set
-  of classes.
+- **A quotient sort as a term former.** A `quotient` declaration introduces a first-order quotient
+  `Q` of a declared sort by a checked equivalence relation, with its class map and elimination law
+  (`quotient_lift`); `std/int/modular.ledger` restates the residue classes as `Class_q(k, n)` over
+  the quotient `Residue` by `ModPoint`, and proves `Classes_are_indexed_q_by_range`. The existing
+  set-of-classes `Class` and `Classes_are_indexed` stay, because downstream files state them as
+  sets of integers; the quotient forms are added beside them.
 - **A first-class function sort.** There are no lambdas, no function equality,
   and no `funext`; a function is a functional relation over one `A` and one
   `B`.

@@ -1,0 +1,41 @@
+# A relation that is reflexive and symmetric but not transitive: t0 is related to t1, and t1 to
+# t2, and t0 is related to no t2. Its transitivity obligation is claimed only as an axiom, and a
+# quotient's obligations are checked, never assumed.
+data Trip = t0 | t1 | t2
+
+relation Near(a : Trip, b : Trip) =
+  | n00: Near(Trip_t0, Trip_t0)
+  | n11: Near(Trip_t1, Trip_t1)
+  | n22: Near(Trip_t2, Trip_t2)
+  | n01: Near(Trip_t0, Trip_t1)
+  | n10: Near(Trip_t1, Trip_t0)
+  | n12: Near(Trip_t1, Trip_t2)
+  | n21: Near(Trip_t2, Trip_t1)
+
+lemma Near_refl:
+  prove: all a in Trip: Near(a, a)
+  proof:
+    1. Near(Trip_t0, Trip_t0) by Near_n00()
+    2. Near(Trip_t1, Trip_t1) by Near_n11()
+    3. Near(Trip_t2, Trip_t2) by Near_n22()
+    4. all a in Trip: Near(a, a) by data_induction(1, 2, 3, P = Near(u, u))
+
+lemma Near_symm:
+  prove: all a in Trip: all b in Trip: Near(a, b) => Near(b, a)
+  proof:
+    1. Near(Trip_t0, Trip_t0) by Near_n00()
+    2. Near(Trip_t1, Trip_t1) by Near_n11()
+    3. Near(Trip_t2, Trip_t2) by Near_n22()
+    4. Near(Trip_t1, Trip_t0) by Near_n10()
+    5. Near(Trip_t0, Trip_t1) by Near_n01()
+    6. Near(Trip_t2, Trip_t1) by Near_n21()
+    7. Near(Trip_t1, Trip_t2) by Near_n12()
+    8. all a in Trip: all b in Trip: Near(a, b) => Near(b, a) by relation_induction(1, 2, 3, 4, 5, 6, 7)
+
+axiom Near_trans:
+  all a in Trip: all b in Trip: all c in Trip: Near(a, b) && Near(b, c) => Near(a, c)
+
+quotient TripMod(X = Trip, R = Near, q = Trip_q)
+  refl: all a in Trip: Near(a, a) by Near_refl
+  symm: all a in Trip: all b in Trip: Near(a, b) => Near(b, a) by Near_symm
+  trans: all a in Trip: all b in Trip: all c in Trip: Near(a, b) && Near(b, c) => Near(a, c) by Near_trans

@@ -240,7 +240,7 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 53, "{text}");
+    assert_eq!(text.lines().count(), 54, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 
@@ -450,5 +450,25 @@ fn the_sequence_s_laws_are_the_prelude_s() {
         "theorem seq_principle",
     ] {
         assert!(prelude.contains(law), "{law} is not in:\n{prelude}");
+    }
+}
+
+/// A quotient declaration checks its base sort, its two-column relation and three proved
+/// equivalence obligations, and introduces the class map and its equality law.
+#[test]
+fn a_quotient_declaration_checks_with_its_obligations() {
+    let file = tree("data/quotient_sort.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bit",
+        "ok   rel    Same",
+        "ok   quot   BitMod",
+        "ok   lemma Bit_q_cong",
+        "ok   lemma Bit_q_exact",
+        "ok   lemma Lifted_identity",
+        "10 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }

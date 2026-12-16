@@ -389,3 +389,275 @@ lemma Classes_disjoint_or_equal(a : Int, b : Int, n : Int):
         end
       22. Class(a, n) = Class(b, n) || !(some x in Z: x in Class(a, n) && x in Class(b, n)) by or_intro_r(10)
       end
+
+# The residue classes as a quotient sort: `ModPoint` carries a modulus and a representative, and
+# `ModEq` relates two points exactly when their representatives are congruent modulo their common
+# modulus. The three equivalence laws are proved here and checked by the quotient declaration.
+data ModPoint = mod_point(Int, Int)
+
+relation ModEq(a : ModPoint, b : ModPoint) =
+  | same(modulus : Int, left : Int, right : Int):
+      (some k in Z: right - left = modulus * k) => ModEq(ModPoint_mod_point(modulus, left), ModPoint_mod_point(modulus, right))
+
+lemma ModEq_refl:
+  prove: all a in ModPoint: ModEq(a, a)
+  proof:
+    1. all n in Z: all x in Z: ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(n, x)) by all_intro
+      2. n in Z by intro
+      3. all x in Z: ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(n, x)) by all_intro
+        4. x in Z by intro
+        5. Congruent(x, x, n) by Congruent_refl(a = x, n = n)
+        6. ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(n, x)) by ModEq_same(modulus = n, left = x, right = x, 5)
+        end
+      end
+    7. all a in ModPoint: ModEq(a, a) by data_induction(1, P = ModEq(u, u))
+
+lemma ModEq_symm:
+  prove: all a in ModPoint: all b in ModPoint: ModEq(a, b) => ModEq(b, a)
+  proof:
+    1. all n in Z: all x in Z: all y in Z: Congruent(x, y, n) => ModEq(ModPoint_mod_point(n, y), ModPoint_mod_point(n, x)) by all_intro
+      2. n in Z by intro
+      3. all x in Z: all y in Z: Congruent(x, y, n) => ModEq(ModPoint_mod_point(n, y), ModPoint_mod_point(n, x)) by all_intro
+        4. x in Z by intro
+        5. all y in Z: Congruent(x, y, n) => ModEq(ModPoint_mod_point(n, y), ModPoint_mod_point(n, x)) by all_intro
+          6. y in Z by intro
+          7. Congruent(x, y, n) => ModEq(ModPoint_mod_point(n, y), ModPoint_mod_point(n, x)) by imply_intro
+            8. Congruent(x, y, n) by suppose
+            9. Congruent(y, x, n) by Congruent_symm(8, a = x, b = y, n = n)
+            10. ModEq(ModPoint_mod_point(n, y), ModPoint_mod_point(n, x)) by ModEq_same(modulus = n, left = y, right = x, 9)
+            end
+          end
+        end
+      end
+    11. all a in ModPoint: all b in ModPoint: ModEq(a, b) => ModEq(b, a) by relation_induction(1)
+
+lemma ModEq_out(a : ModPoint, b : ModPoint):
+  given 1: ModEq(a, b)
+  prove: some n in Z: some x in Z: some y in Z: a = ModPoint_mod_point(n, x) && b = ModPoint_mod_point(n, y) && Congruent(x, y, n)
+  proof:
+    2. all n in Z: all x in Z: all y in Z: Congruent(x, y, n) => some m in Z: some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(m, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(m, v) && Congruent(u, v, m) by all_intro
+      3. n in Z by intro
+      4. all x in Z: all y in Z: Congruent(x, y, n) => some m in Z: some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(m, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(m, v) && Congruent(u, v, m) by all_intro
+        5. x in Z by intro
+        6. all y in Z: Congruent(x, y, n) => some m in Z: some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(m, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(m, v) && Congruent(u, v, m) by all_intro
+          7. y in Z by intro
+          8. Congruent(x, y, n) => some m in Z: some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(m, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(m, v) && Congruent(u, v, m) by imply_intro
+            9. Congruent(x, y, n) by suppose
+            10. ModPoint_mod_point(n, x) = ModPoint_mod_point(n, x) by eq_refl
+            11. ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) by eq_refl
+            12. ModPoint_mod_point(n, x) = ModPoint_mod_point(n, x) && ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) by and_intro(10, 11)
+            13. (ModPoint_mod_point(n, x) = ModPoint_mod_point(n, x) && ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y)) && Congruent(x, y, n) by and_intro(12, 9)
+            14. some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(n, x) && ModPoint_mod_point(n, y) = ModPoint_mod_point(n, v) && Congruent(x, v, n) by some_intro(7, 13) [y]
+            15. some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(n, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(n, v) && Congruent(u, v, n) by some_intro(5, 14) [x]
+            16. some m in Z: some u in Z: some v in Z: ModPoint_mod_point(n, x) = ModPoint_mod_point(m, u) && ModPoint_mod_point(n, y) = ModPoint_mod_point(m, v) && Congruent(u, v, m) by some_intro(3, 15) [n]
+            end
+          end
+        end
+      end
+    17. all a in ModPoint: all b in ModPoint: ModEq(a, b) => some n in Z: some x in Z: some y in Z: a = ModPoint_mod_point(n, x) && b = ModPoint_mod_point(n, y) && Congruent(x, y, n) by relation_induction(2)
+    18. a in ModPoint by z_in
+    19. all b in ModPoint: ModEq(a, b) => some n in Z: some x in Z: some y in Z: a = ModPoint_mod_point(n, x) && b = ModPoint_mod_point(n, y) && Congruent(x, y, n) by all_elim(17, 18) [a]
+    20. b in ModPoint by z_in
+    21. ModEq(a, b) => some n in Z: some x in Z: some y in Z: a = ModPoint_mod_point(n, x) && b = ModPoint_mod_point(n, y) && Congruent(x, y, n) by all_elim(19, 20) [b]
+    22. some n in Z: some x in Z: some y in Z: a = ModPoint_mod_point(n, x) && b = ModPoint_mod_point(n, y) && Congruent(x, y, n) by modus_ponens(1, 21)
+
+lemma ModEq_step(n : Int, x : Int, y : Int, c : ModPoint):
+  given 1: Congruent(x, y, n)
+  given 2: ModEq(ModPoint_mod_point(n, y), c)
+  prove: ModEq(ModPoint_mod_point(n, x), c)
+  proof:
+    3. all m in Z: all u in Z: all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) => ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by all_intro
+      4. m in Z by intro
+      5. all u in Z: all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) => ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by all_intro
+        6. u in Z by intro
+        7. all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) => ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by all_intro
+          8. v in Z by intro
+          9. Congruent(u, v, m) => ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) => ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by imply_intro
+            10. Congruent(u, v, m) by suppose
+            11. ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) => ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by imply_intro
+              12. ModPoint_mod_point(n, y) = ModPoint_mod_point(m, u) by suppose
+              13. n = m && y = u by data_inj(12)
+              14. n = m by and_elim_l(13)
+              15. y = u by and_elim_r(13)
+              16. Congruent(y, v, m) by eq_subst(15, 10)
+              17. Congruent(y, v, n) by eq_subst(14, 16)
+              18. Congruent(x, v, n) by Congruent_trans(1, 17, a = x, b = y, c = v, n = n)
+              19. ModPoint_mod_point(n, v) = ModPoint_mod_point(n, v) by eq_refl
+              20. ModPoint_mod_point(m, v) = ModPoint_mod_point(n, v) by eq_subst(14, 19)
+              21. ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(n, v)) by ModEq_same(modulus = n, left = x, right = v, 18)
+              22. ModEq(ModPoint_mod_point(n, x), ModPoint_mod_point(m, v)) by eq_subst(20, 21)
+              end
+            end
+          end
+        end
+      end
+    23. all u in ModPoint: all v in ModPoint: ModEq(u, v) => ModPoint_mod_point(n, y) = u => ModEq(ModPoint_mod_point(n, x), v) by relation_induction(3)
+    24. ModPoint_mod_point(n, y) in ModPoint by z_in
+    25. all v in ModPoint: ModEq(ModPoint_mod_point(n, y), v) => ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) => ModEq(ModPoint_mod_point(n, x), v) by all_elim(23, 24) [ModPoint_mod_point(n, y)]
+    26. c in ModPoint by z_in
+    27. ModEq(ModPoint_mod_point(n, y), c) => ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) => ModEq(ModPoint_mod_point(n, x), c) by all_elim(25, 26) [c]
+    28. ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) => ModEq(ModPoint_mod_point(n, x), c) by modus_ponens(2, 27)
+    29. ModPoint_mod_point(n, y) = ModPoint_mod_point(n, y) by eq_refl
+    30. ModEq(ModPoint_mod_point(n, x), c) by modus_ponens(29, 28)
+
+lemma ModEq_trans:
+  prove: all a in ModPoint: all b in ModPoint: all c in ModPoint: ModEq(a, b) && ModEq(b, c) => ModEq(a, c)
+  proof:
+    1. all n in Z: all x in Z: all y in Z: Congruent(x, y, n) => all c in ModPoint: ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by all_intro
+      2. n in Z by intro
+      3. all x in Z: all y in Z: Congruent(x, y, n) => all c in ModPoint: ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by all_intro
+        4. x in Z by intro
+        5. all y in Z: Congruent(x, y, n) => all c in ModPoint: ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by all_intro
+          6. y in Z by intro
+          7. Congruent(x, y, n) => all c in ModPoint: ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by imply_intro
+            8. Congruent(x, y, n) by suppose
+            9. all c in ModPoint: ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by all_intro
+              10. c in ModPoint by intro
+              11. ModEq(ModPoint_mod_point(n, y), c) => ModEq(ModPoint_mod_point(n, x), c) by imply_intro
+                12. ModEq(ModPoint_mod_point(n, y), c) by suppose
+                13. ModEq(ModPoint_mod_point(n, x), c) by ModEq_step(n = n, x = x, y = y, c = c, 8, 12)
+                end
+              end
+            end
+          end
+        end
+      end
+    14. all a in ModPoint: all b in ModPoint: ModEq(a, b) => all c in ModPoint: ModEq(b, c) => ModEq(a, c) by relation_induction(1)
+    15. all a in ModPoint: all b in ModPoint: all c in ModPoint: ModEq(a, b) && ModEq(b, c) => ModEq(a, c) by all_intro
+      16. a in ModPoint by intro
+      17. all b in ModPoint: all c in ModPoint: ModEq(a, b) && ModEq(b, c) => ModEq(a, c) by all_intro
+        18. b in ModPoint by intro
+        19. all c in ModPoint: ModEq(a, b) && ModEq(b, c) => ModEq(a, c) by all_intro
+          20. c in ModPoint by intro
+          21. ModEq(a, b) && ModEq(b, c) => ModEq(a, c) by imply_intro
+            22. ModEq(a, b) && ModEq(b, c) by suppose
+            23. ModEq(a, b) by and_elim_l(22)
+            24. ModEq(b, c) by and_elim_r(22)
+            25. all b in ModPoint: ModEq(a, b) => all c in ModPoint: ModEq(b, c) => ModEq(a, c) by all_elim(14, 16) [a]
+            26. ModEq(a, b) => all c in ModPoint: ModEq(b, c) => ModEq(a, c) by all_elim(25, 18) [b]
+            27. all c in ModPoint: ModEq(b, c) => ModEq(a, c) by modus_ponens(23, 26)
+            28. ModEq(b, c) => ModEq(a, c) by all_elim(27, 20) [c]
+            29. ModEq(a, c) by modus_ponens(24, 28)
+            end
+          end
+        end
+      end
+
+lemma ModEq_congruent(n : Int, a : Int, b : Int):
+  given 1: ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b))
+  prove: Congruent(a, b, n)
+  proof:
+    2. all m in Z: all u in Z: all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) => ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by all_intro
+      3. m in Z by intro
+      4. all u in Z: all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) => ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by all_intro
+        5. u in Z by intro
+        6. all v in Z: Congruent(u, v, m) => ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) => ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by all_intro
+          7. v in Z by intro
+          8. Congruent(u, v, m) => ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) => ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by imply_intro
+            9. Congruent(u, v, m) by suppose
+            10. ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) => ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by imply_intro
+              11. ModPoint_mod_point(n, a) = ModPoint_mod_point(m, u) by suppose
+              12. ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) => Congruent(a, b, n) by imply_intro
+                13. ModPoint_mod_point(n, b) = ModPoint_mod_point(m, v) by suppose
+                14. n = m && a = u by data_inj(11)
+                15. n = m by and_elim_l(14)
+                16. a = u by and_elim_r(14)
+                17. n = m && b = v by data_inj(13)
+                18. b = v by and_elim_r(17)
+                19. Congruent(a, v, m) by eq_subst(16, 9)
+                20. Congruent(a, b, m) by eq_subst(18, 19)
+                21. Congruent(a, b, n) by eq_subst(15, 20)
+                end
+              end
+            end
+          end
+        end
+      end
+    22. all x in ModPoint: all y in ModPoint: ModEq(x, y) => ModPoint_mod_point(n, a) = x => ModPoint_mod_point(n, b) = y => Congruent(a, b, n) by relation_induction(2)
+    23. ModPoint_mod_point(n, a) in ModPoint by z_in
+    24. all y in ModPoint: ModEq(ModPoint_mod_point(n, a), y) => ModPoint_mod_point(n, a) = ModPoint_mod_point(n, a) => ModPoint_mod_point(n, b) = y => Congruent(a, b, n) by all_elim(22, 23) [ModPoint_mod_point(n, a)]
+    25. ModPoint_mod_point(n, b) in ModPoint by z_in
+    26. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => ModPoint_mod_point(n, a) = ModPoint_mod_point(n, a) => ModPoint_mod_point(n, b) = ModPoint_mod_point(n, b) => Congruent(a, b, n) by all_elim(24, 25) [ModPoint_mod_point(n, b)]
+    27. ModPoint_mod_point(n, a) = ModPoint_mod_point(n, a) => ModPoint_mod_point(n, b) = ModPoint_mod_point(n, b) => Congruent(a, b, n) by modus_ponens(1, 26)
+    28. ModPoint_mod_point(n, a) = ModPoint_mod_point(n, a) by eq_refl
+    29. ModPoint_mod_point(n, b) = ModPoint_mod_point(n, b) => Congruent(a, b, n) by modus_ponens(28, 27)
+    30. ModPoint_mod_point(n, b) = ModPoint_mod_point(n, b) by eq_refl
+    31. Congruent(a, b, n) by modus_ponens(30, 29)
+
+quotient Residue(X = ModPoint, R = ModEq, q = Residue_q)
+  refl: all a in ModPoint: ModEq(a, a) by ModEq_refl
+  symm: all a in ModPoint: all b in ModPoint: ModEq(a, b) => ModEq(b, a) by ModEq_symm
+  trans: all a in ModPoint: all b in ModPoint: all c in ModPoint: ModEq(a, b) && ModEq(b, c) => ModEq(a, c) by ModEq_trans
+
+def Class_q(k : Int, n : Int) = Residue_q(ModPoint_mod_point(n, k))
+
+lemma ModEq_point_congruent(n : Int, a : Int, b : Int):
+  prove: (ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Congruent(a, b, n)) && (Congruent(a, b, n) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)))
+  proof:
+    1. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Congruent(a, b, n) by imply_intro
+      2. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by suppose
+      3. Congruent(a, b, n) by ModEq_congruent(n = n, a = a, b = b, 2)
+      end
+    4. Congruent(a, b, n) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by imply_intro
+      5. Congruent(a, b, n) by suppose
+      6. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by ModEq_same(modulus = n, left = a, right = b, 5)
+      end
+    7. (ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Congruent(a, b, n)) && (Congruent(a, b, n) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b))) by and_intro(1, 4)
+
+lemma Class_q_eq_iff(a : Int, b : Int, n : Int):
+  prove: (Class_q(a, n) = Class_q(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class_q(a, n) = Class_q(b, n))
+  proof:
+    1. Class_q(a, n) = Class_q(b, n) => Congruent(a, b, n) by imply_intro
+      2. Class_q(a, n) = Class_q(b, n) by suppose
+      3. (Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b)) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b))) && (ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b))) by Residue_q_eq(a = ModPoint_mod_point(n, a), b = ModPoint_mod_point(n, b))
+      4. Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b)) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by and_elim_l(3)
+      5. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by modus_ponens(2, 4)
+      6. Congruent(a, b, n) by ModEq_congruent(n = n, a = a, b = b, 5)
+      end
+    7. Congruent(a, b, n) => Class_q(a, n) = Class_q(b, n) by imply_intro
+      8. Congruent(a, b, n) by suppose
+      9. (ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Congruent(a, b, n)) && (Congruent(a, b, n) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b))) by ModEq_point_congruent(n = n, a = a, b = b)
+      10. Congruent(a, b, n) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by and_elim_r(9)
+      11. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) by modus_ponens(8, 10)
+      12. (Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b)) => ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b))) && (ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b))) by Residue_q_eq(a = ModPoint_mod_point(n, a), b = ModPoint_mod_point(n, b))
+      13. ModEq(ModPoint_mod_point(n, a), ModPoint_mod_point(n, b)) => Residue_q(ModPoint_mod_point(n, a)) = Residue_q(ModPoint_mod_point(n, b)) by and_elim_r(12)
+      14. Class_q(a, n) = Class_q(b, n) by modus_ponens(11, 13)
+      end
+    15. (Class_q(a, n) = Class_q(b, n) => Congruent(a, b, n)) && (Congruent(a, b, n) => Class_q(a, n) = Class_q(b, n)) by and_intro(1, 7)
+
+def Classes_are_indexed_q(n : Int) =
+  (all a in Z: some r in Range(n): Class_q(a, n) = Class_q(r, n)) &&
+  (all k in Range(n): all j in Range(n): Class_q(k, n) = Class_q(j, n) => k = j)
+
+lemma Classes_are_indexed_q_by_range(n : Int):
+  given 1: 0 < n
+  prove: Classes_are_indexed_q(n)
+  proof:
+    2. all a in Z: some r in Range(n): Class_q(a, n) = Class_q(r, n) by all_intro
+      3. a in Z by intro
+      4. some r in Range(n): Congruent(a, r, n) by Class_has_range_rep(1, a = a)
+      5. some r in Range(n): Class_q(a, n) = Class_q(r, n) by some_elim(4)
+        6. r in Range(n) && Congruent(a, r, n) by witness(4)
+        7. r in Range(n) by and_elim_l(6)
+        8. Congruent(a, r, n) by and_elim_r(6)
+        9. (Class_q(a, n) = Class_q(r, n) => Congruent(a, r, n)) && (Congruent(a, r, n) => Class_q(a, n) = Class_q(r, n)) by Class_q_eq_iff(a = a, b = r, n = n)
+        10. Congruent(a, r, n) => Class_q(a, n) = Class_q(r, n) by and_elim_r(9)
+        11. Class_q(a, n) = Class_q(r, n) by modus_ponens(8, 10)
+        12. some r in Range(n): Class_q(a, n) = Class_q(r, n) by some_intro(7, 11) [r]
+        end
+      end
+    13. all k in Range(n): all j in Range(n): Class_q(k, n) = Class_q(j, n) => k = j by all_intro
+      14. k in Range(n) by intro
+      15. all j in Range(n): Class_q(k, n) = Class_q(j, n) => k = j by all_intro
+        16. j in Range(n) by intro
+        17. Class_q(k, n) = Class_q(j, n) => k = j by imply_intro
+          18. Class_q(k, n) = Class_q(j, n) by suppose
+          19. (Class_q(k, n) = Class_q(j, n) => Congruent(k, j, n)) && (Congruent(k, j, n) => Class_q(k, n) = Class_q(j, n)) by Class_q_eq_iff(a = k, b = j, n = n)
+          20. Class_q(k, n) = Class_q(j, n) => Congruent(k, j, n) by and_elim_l(19)
+          21. Congruent(k, j, n) by modus_ponens(18, 20)
+          22. Class(k, n) = Class(j, n) by Congruent_class_eq(21, a = k, b = j, n = n)
+          23. k = j by Range_classes_distinct(1, 14, 16, 22, l = j)
+          end
+        end
+      end
+    24. Classes_are_indexed_q(n) by and_intro(2, 13)

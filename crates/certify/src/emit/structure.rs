@@ -1379,6 +1379,7 @@ impl Walk<'_> {
             Rule::DataDisjoint => self.datatype_disjoint(number, refs, depth)?,
             Rule::DataInduction => self.datatype_induction(number, refs, arguments, depth)?,
             Rule::RelationInduction => self.relation_induction(number, refs, depth)?,
+            Rule::QuotientLift => self.quotient_lift(number, refs, depth)?,
             Rule::ImplyIntro
             | Rule::NotIntro
             | Rule::AllIntro
@@ -2057,6 +2058,147 @@ impl Walk<'_> {
             return Err(refused());
         };
         Ok((carrier, op, identity, first, second))
+    }
+
+    /// `quotient_lift`: the description at a representative computes as the term family there, and
+    /// Lean's `Quot.lift` is the function the description is shown to name.
+    fn quotient_lift(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
+        let statement = self.statement(number)?.clone();
+        let refused = || {
+            format!(
+                "quotient_lift concludes `all a in X: the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)`, and step {number} states `{statement}`"
+            )
+        };
+        let Formula::Atom(Atom::Eq(lhs, rhs)) = &statement else {
+            return Err(refused());
+        };
+        let Term::The(described) = lhs else {
+            return Err(refused());
+        };
+        let y = described.var.clone();
+        let Formula::Some(inner) = described.body.as_ref() else {
+            return Err(refused());
+        };
+        let x = inner.var.clone();
+        let Formula::And(first, second) = inner.body.as_ref() else {
+            return Err(refused());
+        };
+        let class_part = |part: &Formula| -> Option<(String, String, bool)> {
+            let Formula::Atom(Atom::Eq(left, right)) = part else {
+                return None;
+            };
+            let head = |side: &Term| match side {
+                Term::Call(name, args)
+                    if args.len() == 1 && self.env.quotient_of_map(name).is_some() =>
+                {
+                    match &args[0] {
+                        Term::Var(var) => Some((name.clone(), var.clone())),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            let (q1, u1) = head(left)?;
+            let (q2, u2) = head(right)?;
+            if q1 != q2 {
+                return None;
+            }
+            if u2 == x && u1 != x {
+                Some((q1, u1, true))
+            } else if u1 == x && u2 != x {
+                Some((q1, u2, false))
+            } else {
+                None
+            }
+        };
+        let (map, a, forward, other) = if let Some((map, a, forward)) = class_part(first) {
+            (map, a, forward, second.as_ref().clone())
+        } else if let Some((map, a, forward)) = class_part(second) {
+            (map, a, forward, first.as_ref().clone())
+        } else {
+            return Err(refused());
+        };
+        let info = self
+            .env
+            .quotient_of_map(&map)
+            .cloned()
+            .ok_or_else(|| format!("{map} is no quotient class map"))?;
+        let Formula::Atom(Atom::Eq(left, right)) = other else {
+            return Err(refused());
+        };
+        let template = if left == Term::Var(y.clone()) {
+            right
+        } else if right == Term::Var(y.clone()) {
+            left
+        } else {
+            return Err(refused());
+        };
+        let (_recorded_rhs, out_sort) = self.sorted(number, rhs)?;
+        let out_sort = self.sorts.find(&out_sort);
+        let base_sort = Sort::Opaque(info.base.clone());
+        let mut template_scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        template_scope.bind(x.clone(), base_sort.clone());
+        let mut recorded = Recorded::default();
+        kernel::env::sort_of(
+            &template,
+            &template_scope,
+            self.env,
+            self.sorts,
+            &mut recorded,
+        )?;
+        let map_lean = self.named.get(&map).cloned().unwrap_or_else(|| map.clone());
+        let q_a_text = format!("{map_lean} {a}");
+        let q_x_text = format!("{map_lean} {x}");
+        let q_b_text = format!("{map_lean} b");
+        let (base_type, out_type, fx_text) = {
+            let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+            ctx.qualify(self.named);
+            let base_type = ctx.sort(&base_sort)?;
+            let out_type = ctx.sort(&out_sort)?;
+            let fx = ctx.term(&template, &out_sort)?;
+            (base_type, out_type, fx)
+        };
+        let held = self.name(refs, 0)?;
+        let info_name = info.name.clone();
+        let hq = if forward {
+            "hq".to_owned()
+        } else {
+            "hq.symm".to_owned()
+        };
+        let lines = vec![
+            format!("let f : {base_type} → {out_type} := fun {x} : {base_type} => {fx_text}"),
+            format!(
+                "have hresp : ∀ b, b ∈ (Set.univ : Set {base_type}) → {q_a_text} = {q_b_text} → f {a} = f b := by"
+            ),
+            "  intro b hb hq".to_owned(),
+            format!("  exact {held} {a} (by simp) b hb (Quotient.exact {hq})"),
+            format!(
+                "let g : {info_name} → {out_type} := Quot.lift f (fun x y hxy => {held} x (by simp) y (by simp) hxy)"
+            ),
+            format!("have hthe : ∃ y : {out_type}, y ∈ (Set.univ : Set {out_type}) ∧"),
+            format!(
+                "  ((∃ x : {base_type}, x ∈ (Set.univ : Set {base_type}) ∧ ({q_a_text} = {q_x_text} ∧ y = f {x})) ∧"
+            ),
+            format!("   (∀ y2 : {out_type}, y2 ∈ (Set.univ : Set {out_type}) →"),
+            format!(
+                "     ((∃ x : {base_type}, x ∈ (Set.univ : Set {base_type}) ∧ ({q_a_text} = {q_x_text} ∧ y2 = f {x})) → y2 = y))) := by"
+            ),
+            format!("  refine ⟨g ({q_a_text}), by simp, ?_⟩"),
+            format!("  refine ⟨⟨{a}, by simp, rfl, rfl⟩, ?_⟩"),
+            "  intro y2 hy2 hsome".to_owned(),
+            "  rcases hsome with ⟨x, hx, hq, heq⟩".to_owned(),
+            "  rw [heq]".to_owned(),
+            format!("  exact (hresp x hx {hq}).symm"),
+            "rw [dif_pos hthe]".to_owned(),
+            format!(
+                "exact ((Classical.choose_spec hthe).2.2 (f {a}) (by simp) ⟨{a}, by simp, rfl, rfl⟩).symm"
+            ),
+        ];
+        Ok(lines_at(depth, &lines))
     }
 
     /// The equation a `nth` law concludes, read once for every law that concludes one.

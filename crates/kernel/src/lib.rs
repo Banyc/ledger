@@ -11,6 +11,7 @@ pub mod function;
 pub mod linear;
 pub mod nlinarith;
 pub mod primitives;
+pub mod quotient;
 pub mod rational;
 pub mod reduce;
 pub mod relation;

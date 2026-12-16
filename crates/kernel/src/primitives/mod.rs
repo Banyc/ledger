@@ -208,6 +208,7 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)
+            | Decl::Quotient(_)
             | Decl::Module(_)
             | Decl::Use(_) => None,
         })

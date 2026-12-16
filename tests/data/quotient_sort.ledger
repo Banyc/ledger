@@ -1,0 +1,96 @@
+data Bit = zero | one
+
+relation Same(a : Bit, b : Bit) =
+  | refl(z : Bit): Same(z, z)
+
+lemma Same_refl_law:
+  prove: all a in Bit: Same(a, a)
+  proof:
+    1. all a in Bit: Same(a, a) by all_intro
+      2. a in Bit by intro
+      3. Same(a, a) by Same_refl(z = a)
+      end
+
+lemma Same_symm_law:
+  prove: all a in Bit: all b in Bit: Same(a, b) => Same(b, a)
+  proof:
+    1. all z in Bit: Same(z, z) by all_intro
+      2. z in Bit by intro
+      3. Same(z, z) by Same_refl(z = z)
+      end
+    4. all x in Bit: all y in Bit: Same(x, y) => Same(y, x) by relation_induction(1)
+    5. all a in Bit: all b in Bit: Same(a, b) => Same(b, a) by hypothesis(4)
+
+lemma Same_trans_law:
+  prove: all a in Bit: all b in Bit: all c in Bit: Same(a, b) && Same(b, c) => Same(a, c)
+  proof:
+    1. all z in Bit: all c in Bit: Same(z, c) => Same(z, c) by all_intro
+      2. z in Bit by intro
+      3. all c in Bit: Same(z, c) => Same(z, c) by all_intro
+        4. c in Bit by intro
+        5. Same(z, c) => Same(z, c) by imply_intro
+          6. Same(z, c) by suppose
+          7. Same(z, c) by hypothesis(6)
+          end
+        end
+      end
+    8. all x in Bit: all y in Bit: Same(x, y) => all c in Bit: Same(y, c) => Same(x, c) by relation_induction(1)
+    9. all a in Bit: all b in Bit: all c in Bit: Same(a, b) && Same(b, c) => Same(a, c) by all_intro
+      10. a in Bit by intro
+      11. all b in Bit: all c in Bit: Same(a, b) && Same(b, c) => Same(a, c) by all_intro
+        12. b in Bit by intro
+        13. all c in Bit: Same(a, b) && Same(b, c) => Same(a, c) by all_intro
+          14. c in Bit by intro
+          15. Same(a, b) && Same(b, c) => Same(a, c) by imply_intro
+            16. Same(a, b) && Same(b, c) by suppose
+            17. Same(a, b) by and_elim_l(16)
+            18. Same(b, c) by and_elim_r(16)
+            19. all y in Bit: Same(a, y) => all c in Bit: Same(y, c) => Same(a, c) by all_elim(8, 10) [a]
+            20. Same(a, b) => all c in Bit: Same(b, c) => Same(a, c) by all_elim(19, 12) [b]
+            21. all c in Bit: Same(b, c) => Same(a, c) by modus_ponens(17, 20)
+            22. Same(b, c) => Same(a, c) by all_elim(21, 14) [c]
+            23. Same(a, c) by modus_ponens(18, 22)
+            end
+          end
+        end
+      end
+
+quotient BitMod(X = Bit, R = Same, q = Bit_q)
+  refl: all a in Bit: Same(a, a) by Same_refl_law
+  symm: all a in Bit: all b in Bit: Same(a, b) => Same(b, a) by Same_symm_law
+  trans: all a in Bit: all b in Bit: all c in Bit: Same(a, b) && Same(b, c) => Same(a, c) by Same_trans_law
+
+lemma Bit_q_cong(a : Bit, b : Bit):
+  given 1: Same(a, b)
+  prove: Bit_q(a) = Bit_q(b)
+  proof:
+    2. (Bit_q(a) = Bit_q(b) => Same(a, b)) && (Same(a, b) => Bit_q(a) = Bit_q(b)) by BitMod_q_eq(a = a, b = b)
+    3. Same(a, b) => Bit_q(a) = Bit_q(b) by and_elim_r(2)
+    4. Bit_q(a) = Bit_q(b) by modus_ponens(1, 3)
+
+lemma Bit_q_exact(a : Bit, b : Bit):
+  given 1: Bit_q(a) = Bit_q(b)
+  prove: Same(a, b)
+  proof:
+    2. (Bit_q(a) = Bit_q(b) => Same(a, b)) && (Same(a, b) => Bit_q(a) = Bit_q(b)) by BitMod_q_eq(a = a, b = b)
+    3. Bit_q(a) = Bit_q(b) => Same(a, b) by and_elim_l(2)
+    4. Same(a, b) by modus_ponens(1, 3)
+
+lemma Identity_respects:
+  prove: all a in Bit: all b in Bit: Same(a, b) => a = b
+  proof:
+    1. all z in Bit: z = z by all_intro
+      2. z in Bit by intro
+      3. z = z by eq_refl
+      end
+    4. all x in Bit: all y in Bit: Same(x, y) => x = y by relation_induction(1)
+    5. all a in Bit: all b in Bit: Same(a, b) => a = b by hypothesis(4)
+
+lemma Lifted_identity:
+  given 1: all a in Bit: all b in Bit: Same(a, b) => a = b
+  prove: all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a
+  proof:
+    2. all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a by all_intro
+      3. a in Bit by intro
+      4. the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a by quotient_lift(1)
+      end

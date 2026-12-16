@@ -7,6 +7,7 @@ use ast::{
 
 use crate::datatype::Datatypes;
 use crate::function::Functions;
+use crate::quotient::QuotientInfo;
 use crate::relation::Relations;
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
@@ -80,6 +81,9 @@ pub struct Env {
     datatypes: Datatypes,
     functions: Functions,
     relations: Relations,
+    quotients: BTreeMap<Name, QuotientInfo>,
+    quotient_maps: BTreeMap<Name, Name>,
+    proved: BTreeSet<Name>,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
     defining: Option<Name>,
@@ -101,6 +105,9 @@ impl Default for Env {
             datatypes: Datatypes::new(),
             functions: Functions::default(),
             relations: Relations::default(),
+            quotients: BTreeMap::new(),
+            quotient_maps: BTreeMap::new(),
+            proved: BTreeSet::new(),
             parameters: Vec::new(),
             defining: None,
             premises: Vec::new(),
@@ -147,6 +154,8 @@ impl Env {
             || self.datatypes.declares(name)
             || self.functions.contains(name)
             || self.relations.contains(name)
+            || self.quotients.contains_key(name)
+            || self.quotient_maps.contains_key(name)
             || self.relations.fact(name).is_some()
     }
 
@@ -233,6 +242,56 @@ impl Env {
         self.carriers.insert(data.name.clone());
         self.carriers.extend(data.params.iter().cloned());
         Ok(())
+    }
+
+    /// Record a quotient declaration after its obligations were checked: the quotient sort is a
+    /// carrier whose set constant a quantifier ranges over, the class map is a term former, and
+    /// the one law fact states both directions of the class map equality.
+    pub fn declare_quotient(&mut self, info: &QuotientInfo) -> Result<(), String> {
+        let law = info.law_name();
+        for name in [&info.name, &info.map, &law] {
+            if self.taken(name) {
+                return Err(format!(
+                    "{name} is already a name, so it cannot be declared as a quotient{}",
+                    if name == &info.name { " sort" } else { "" }
+                ));
+            }
+        }
+        self.carriers.insert(info.name.clone());
+        self.quotients.insert(info.name.clone(), info.clone());
+        self.quotient_maps
+            .insert(info.map.clone(), info.name.clone());
+        self.lemmas.insert(
+            law,
+            Signature {
+                params: info.law_params(),
+                given: Vec::new(),
+                prove: info.law_formula(),
+            },
+        );
+        Ok(())
+    }
+
+    /// The quotient a class map returns, when the name is one.
+    pub fn quotient_of_map(&self, name: &str) -> Option<&QuotientInfo> {
+        self.quotient_maps
+            .get(name)
+            .and_then(|sort| self.quotients.get(sort))
+    }
+
+    /// The quotient a sort name names, when it is one.
+    pub fn quotient(&self, name: &str) -> Option<&QuotientInfo> {
+        self.quotients.get(name)
+    }
+
+    /// Record a lemma as proved in this tree, so a quotient obligation cannot be an axiom or an
+    /// import.
+    pub fn mark_proved(&mut self, name: &Name) {
+        self.proved.insert(name.clone());
+    }
+
+    pub fn is_proved(&self, name: &str) -> bool {
+        self.proved.contains(name)
     }
 
     /// The declaration of the sort a name writes, when one declares it.
@@ -443,6 +502,7 @@ impl Env {
     pub fn applies_to_a_term(&self, name: &str) -> bool {
         self.is_symbol(name)
             || self.functions.contains(name)
+            || self.quotient_of_map(name).is_some()
             || self.constructor(name).is_some()
             || matches!(self.def(name), Some(def) if matches!(def.body, Body::Term(_)))
     }
@@ -542,6 +602,7 @@ impl Env {
     pub fn declares(&self, name: &str) -> bool {
         self.defines(name)
             || self.carriers.contains(name)
+            || self.quotient_of_map(name).is_some()
             || self.functions.contains(name)
             || self.relations.contains(name)
             || self.datatypes.declares(name)
@@ -777,6 +838,14 @@ impl Env {
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
                     return Ok(Term::Opaque(self.applied_set(data, args)?));
+                }
+                if self.quotient_of_map(name).is_some() {
+                    return Ok(Term::Call(
+                        name.clone(),
+                        args.iter()
+                            .map(|arg| self.unfold_term(arg))
+                            .collect::<Result<_, _>>()?,
+                    ));
                 }
                 if self.functions.contains(name) || self.is_defining(name) {
                     return Ok(Term::Call(
@@ -1179,6 +1248,23 @@ fn sort_of_unrecorded(
                     })?;
                 }
                 return Ok(result);
+            }
+            if let Some(quotient) = env.quotient_of_map(name) {
+                if args.len() != 1 {
+                    return Err(format!(
+                        "{name} is a quotient class map, and it takes 1 argument, not {}",
+                        args.len()
+                    ));
+                }
+                let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
+                let wanted = Sort::Opaque(quotient.base.clone());
+                sorts.unify(&found, &wanted).map_err(|_| {
+                    format!(
+                        "quotient class map {name} takes an element of {}, and the argument is {found}",
+                        quotient.base
+                    )
+                })?;
+                return Ok(Sort::Opaque(quotient.name.clone()));
             }
             if env.datatype(name).is_some() {
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));

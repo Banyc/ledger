@@ -3,7 +3,8 @@ use std::path::Path;
 
 use ast::{
     Argument, Atom, Bind, Body, Decl, Def, Formula, Function, Justification, Lemma, LemmaBody,
-    Name, Opaque, Param, Predicate, PrimitiveId, Proof, Ref, Rule, Step, Symbol, Term, Value,
+    Name, Opaque, Param, Predicate, PrimitiveId, Proof, Ref, Rule, SortName, Step, Symbol, Term,
+    Value,
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
@@ -11,6 +12,7 @@ use crate::env::{
     Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
     well_sorted,
 };
+use crate::quotient::{QuotientInfo, obligation};
 use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
@@ -184,6 +186,7 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)
+            | Decl::Quotient(_)
             | Decl::Module(_)
             | Decl::Use(_) => {}
         }
@@ -423,11 +426,13 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     let mut definitions: Vec<&Def> = Vec::new();
     let mut functions: Vec<&Function> = Vec::new();
     let mut relations: Vec<&ast::Relation> = Vec::new();
+    let mut quotients: Vec<&ast::Quotient> = Vec::new();
     for declaration in imported {
         match declaration {
             Decl::Def(def) => definitions.push(def),
             Decl::Function(function) => functions.push(function),
             Decl::Relation(relation) => relations.push(relation),
+            Decl::Quotient(quotient) => quotients.push(quotient),
             Decl::Lemma(lemma) => env.register_lemma(lemma)?,
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
@@ -442,6 +447,14 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     }
     for relation in relations {
         env.declare_relation(relation, sorts)?;
+    }
+    for quotient in quotients {
+        env.declare_quotient(&QuotientInfo {
+            name: quotient.name.clone(),
+            base: quotient.base.clone(),
+            relation: quotient.relation.clone(),
+            map: quotient.map.clone(),
+        })?;
     }
     while !definitions.is_empty() {
         let mut deferred = Vec::new();
@@ -535,6 +548,7 @@ impl Checker {
             }
             Decl::Function(function) => self.function(function, site),
             Decl::Relation(relation) => self.relation(relation, site),
+            Decl::Quotient(quotient) => self.quotient(quotient, site),
             Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Carrier(_) => Ok(()),
             Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
@@ -562,6 +576,104 @@ impl Checker {
                 site: site.clone(),
                 reason,
             })
+    }
+
+    /// A quotient declaration: its base sort, its relation on that sort, and its three stated
+    /// obligations, each discharged by a proved lemma whose statement is exactly the law.
+    fn quotient(&mut self, quotient: &ast::Quotient, site: &Site) -> Result<(), Refusal> {
+        let refused = |reason: String| Refusal {
+            site: site.clone(),
+            reason,
+        };
+        let Some(data) = self.env.datatype(&quotient.base) else {
+            return Err(refused(format!(
+                "{} names {} as its base, and {} is no declared sort",
+                quotient.name, quotient.base, quotient.base
+            )));
+        };
+        if !data.params.is_empty() {
+            return Err(refused(format!(
+                "{} quotients {}, which takes parameters, and a quotient base is a parameterless sort",
+                quotient.name, quotient.base
+            )));
+        }
+        let Some(shape) = self.env.relation(&quotient.relation) else {
+            return Err(refused(format!(
+                "{} names {} as its relation, and {} is no declared relation",
+                quotient.name, quotient.relation, quotient.relation
+            )));
+        };
+        if !shape.predicates.is_empty() {
+            return Err(refused(format!(
+                "{} is a relation with predicate parameters, and a quotient relation relates elements of {} alone",
+                quotient.relation, quotient.base
+            )));
+        }
+        if shape.columns.len() != 2 {
+            return Err(refused(format!(
+                "{} states {} column(s), and a quotient relation is a relation of two columns",
+                quotient.relation,
+                shape.columns.len()
+            )));
+        }
+        for (index, (column, sort)) in shape.columns.iter().enumerate() {
+            let wanted = SortName::Opaque(quotient.base.clone());
+            if *sort != wanted {
+                return Err(refused(format!(
+                    "{}'s column {column} is {sort}, and a quotient relation's column {} is written at {}",
+                    quotient.relation,
+                    index + 1,
+                    quotient.base
+                )));
+            }
+        }
+        for (kind, held) in [
+            ("refl", &quotient.refl),
+            ("symm", &quotient.symm),
+            ("trans", &quotient.trans),
+        ] {
+            let canonical = obligation(kind, &quotient.base, &quotient.relation);
+            let normalized = self.env.normalize(&canonical).map_err(&refused)?;
+            let stated = self.env.normalize(&held.statement).map_err(&refused)?;
+            if canonical_formula(&stated) != canonical_formula(&normalized) {
+                return Err(refused(format!(
+                    "{}'s {kind} obligation is `{canonical}`, and the declaration states `{}`",
+                    quotient.name, held.statement
+                )));
+            }
+            let Some(signature) = self.env.lemma(&held.lemma) else {
+                return Err(refused(format!(
+                    "{}'s {kind} obligation cites {}, which is no lemma",
+                    quotient.name, held.lemma
+                )));
+            };
+            if !signature.params.is_empty() || !signature.given.is_empty() {
+                return Err(refused(format!(
+                    "{}'s {kind} obligation cites {}, which takes parameters or premises, and an obligation is a closed statement",
+                    quotient.name, held.lemma
+                )));
+            }
+            let proved = self.env.normalize(&signature.prove).map_err(&refused)?;
+            if canonical_formula(&proved) != canonical_formula(&normalized) {
+                return Err(refused(format!(
+                    "{}'s {kind} obligation is `{canonical}`, and {} proves `{}`",
+                    quotient.name, held.lemma, signature.prove
+                )));
+            }
+            if !self.env.is_proved(&held.lemma) {
+                return Err(refused(format!(
+                    "{}'s {kind} obligation cites {}, which is not proved here, so the obligation is assumed rather than checked",
+                    quotient.name, held.lemma
+                )));
+            }
+        }
+        let info = QuotientInfo {
+            name: quotient.name.clone(),
+            base: quotient.base.clone(),
+            relation: quotient.relation.clone(),
+            map: quotient.map.clone(),
+        };
+        self.env.declare_quotient(&info).map_err(&refused)
     }
 
     fn lemma(&mut self, position: usize, lemma: &Lemma) -> Result<(), Refusal> {
@@ -603,6 +715,9 @@ impl Checker {
         if checked.is_ok() {
             let parameters = self.parameters(lemma, &scope);
             self.resolved.insert(position, parameters);
+            if matches!(lemma.body, LemmaBody::Proof(_)) {
+                self.env.mark_proved(&lemma.name);
+            }
         }
         checked
     }

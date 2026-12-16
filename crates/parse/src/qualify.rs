@@ -16,8 +16,14 @@ pub fn resolve(files: &mut [(Module, &mut Vec<Decl>)], layout: &Layout) -> Resul
     let mut sorts: BTreeSet<(String, String)> = BTreeSet::new();
     for (module, declarations) in files.iter() {
         for declaration in declarations.iter() {
-            if let Decl::Data(data) = declaration {
-                sorts.insert((module.to_string(), data.name.clone()));
+            match declaration {
+                Decl::Data(data) => {
+                    sorts.insert((module.to_string(), data.name.clone()));
+                }
+                Decl::Quotient(quotient) => {
+                    sorts.insert((module.to_string(), quotient.name.clone()));
+                }
+                _ => {}
             }
         }
     }
@@ -121,6 +127,11 @@ fn names(
                         term(argument, replace)?;
                     }
                 }
+            }
+            Decl::Quotient(quotient) => {
+                formula(&mut quotient.refl.statement, replace)?;
+                formula(&mut quotient.symm.statement, replace)?;
+                formula(&mut quotient.trans.statement, replace)?;
             }
             Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
         }

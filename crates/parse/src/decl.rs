@@ -1,7 +1,8 @@
 use ast::{
     Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Def, Field, Formula, Function,
     Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId,
-    Proof, Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Proof, Quotient, QuotientObligation, Ref, Relation, RelationClause, Rule, SortName, Source,
+    Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -78,6 +79,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
     }
     if keyword(input, "relation").is_ok() {
         return Ok(Decl::Relation(relation_declaration(input)?));
+    }
+    if keyword(input, "quotient").is_ok() {
+        return Ok(Decl::Quotient(Box::new(quotient_declaration(input)?)));
     }
     if keyword(input, "example").is_ok() {
         *examples += 1;
@@ -303,6 +307,45 @@ fn relation_declaration(input: &mut &str) -> ModalResult<Relation> {
         name,
         params,
         clauses,
+    })
+}
+
+/// `quotient Q(X = Base, R = Rel, q = map)` followed by its three obligations, each stated as a
+/// formula and discharged by a proved lemma named after `by`.
+fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
+    let name = ident(input)?;
+    symbol(input, "(")?;
+    keyword(input, "X")?;
+    symbol(input, "=")?;
+    let base = ident(input)?;
+    symbol(input, ",")?;
+    keyword(input, "R")?;
+    symbol(input, "=")?;
+    let relation = ident(input)?;
+    symbol(input, ",")?;
+    keyword(input, "q")?;
+    symbol(input, "=")?;
+    let map = ident(input)?;
+    symbol(input, ")")?;
+    let mut obligation = |kind: &str| -> ModalResult<QuotientObligation> {
+        keyword(input, kind)?;
+        symbol(input, ":")?;
+        let statement = formula(input)?;
+        keyword(input, "by")?;
+        let lemma = ident(input)?;
+        Ok(QuotientObligation { statement, lemma })
+    };
+    let refl = obligation("refl")?;
+    let symm = obligation("symm")?;
+    let trans = obligation("trans")?;
+    Ok(Quotient {
+        name,
+        base,
+        relation,
+        map,
+        refl,
+        symm,
+        trans,
     })
 }
 

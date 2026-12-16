@@ -16,6 +16,7 @@ pub enum Decl {
     Data(Data),
     Function(Function),
     Relation(Relation),
+    Quotient(Box<Quotient>),
     Module(Name),
     Use(Path),
 }
@@ -34,6 +35,7 @@ impl Decl {
             Decl::Data(data) => Some(data.name.as_str()),
             Decl::Function(function) => Some(function.name.as_str()),
             Decl::Relation(relation) => Some(relation.name.as_str()),
+            Decl::Quotient(quotient) => Some(quotient.name.as_str()),
             Decl::Module(_) | Decl::Use(_) => None,
         }
     }
@@ -593,6 +595,52 @@ impl Display for Function {
     }
 }
 
+/// A quotient of a declared sort by a checked equivalence relation: the quotient sort, its class
+/// map, and the three obligation proofs that discharge the equivalence laws, first-order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quotient {
+    pub name: Name,
+    pub base: Name,
+    pub relation: Name,
+    pub map: Name,
+    pub refl: QuotientObligation,
+    pub symm: QuotientObligation,
+    pub trans: QuotientObligation,
+}
+
+impl Quotient {
+    /// The one generated law fact of the quotient declaration: `q(a) = q(b) <=> R(a, b)`.
+    pub fn law_name(&self) -> Name {
+        format!("{}_q_eq", self.name)
+    }
+}
+
+/// One equivalence obligation: the formula it states, and the proved lemma that discharges it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuotientObligation {
+    pub statement: Formula,
+    pub lemma: Name,
+}
+
+impl Display for Quotient {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "quotient {}(X = {}, R = {}, q = {})\n  refl: {} by {}\n  symm: {} by {}\n  trans: {} by {}",
+            self.name,
+            self.base,
+            self.relation,
+            self.map,
+            self.refl.statement,
+            self.refl.lemma,
+            self.symm.statement,
+            self.symm.lemma,
+            self.trans.statement,
+            self.trans.lemma,
+        )
+    }
+}
+
 /// An inductively defined relation: the least set of tuples closed under its clauses, first-order
 /// because the name is a term former for statements.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -664,8 +712,16 @@ impl Display for Relation {
             }
             write!(f, ": ")?;
             if !clause.premises.is_empty() {
-                let written: Vec<String> =
-                    clause.premises.iter().map(ToString::to_string).collect();
+                let written: Vec<String> = clause
+                    .premises
+                    .iter()
+                    .map(|premise| match premise {
+                        Formula::Imply(..) | Formula::All(..) | Formula::Some(..) => {
+                            format!("({premise})")
+                        }
+                        other => other.to_string(),
+                    })
+                    .collect();
                 write!(f, "{} => ", written.join(" && "))?;
             }
             writeln!(f, "{}", self.applied(clause.args.clone()))?;
@@ -1135,6 +1191,7 @@ pub enum Rule {
     DataDisjoint,
     DataInduction,
     RelationInduction,
+    QuotientLift,
 }
 
 /// The stable id a primitive is known by: a rule's spelling, an import's or an `axiom`'s name, and
@@ -1189,7 +1246,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 53] = [
+    pub const ALL: [Rule; 54] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1243,6 +1300,7 @@ impl Rule {
         Rule::DataDisjoint,
         Rule::DataInduction,
         Rule::RelationInduction,
+        Rule::QuotientLift,
     ];
 
     /// The one spelling of a rule, shared by the parser and the printer.
@@ -1302,6 +1360,7 @@ impl Rule {
             Rule::DataDisjoint => "data_disjoint",
             Rule::DataInduction => "data_induction",
             Rule::RelationInduction => "relation_induction",
+            Rule::QuotientLift => "quotient_lift",
         }
     }
 
@@ -1370,6 +1429,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
+            | Rule::QuotientLift
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn
@@ -1427,6 +1487,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
+            | Rule::QuotientLift
             | Rule::UnionIn
             | Rule::UnionOut
             | Rule::SUnionIn
@@ -1477,6 +1538,7 @@ impl Display for Decl {
             Decl::Data(data) => write!(f, "{data}"),
             Decl::Function(function) => write!(f, "{function}"),
             Decl::Relation(relation) => write!(f, "{relation}"),
+            Decl::Quotient(quotient) => write!(f, "{quotient}"),
             Decl::Lemma(lemma) => {
                 let axiom = matches!(lemma.body, LemmaBody::Axiom);
                 let head = if axiom {

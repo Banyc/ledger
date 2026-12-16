@@ -291,6 +291,18 @@ impl<'a> Ctx<'a> {
                 }
                 text
             }
+            Term::Call(name, fields) if self.env.quotient_of_map(name).is_some() => {
+                let map = self
+                    .env
+                    .quotient_of_map(name)
+                    .expect("the class map is declared");
+                let base = Sort::Opaque(map.base.clone());
+                let mut text = self.spell(name);
+                for argument in fields {
+                    text.push_str(&self.argument(argument, &base)?);
+                }
+                text
+            }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }

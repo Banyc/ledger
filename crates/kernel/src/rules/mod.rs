@@ -12,6 +12,7 @@ mod nth;
 mod of_fn;
 mod order;
 mod quantifiers;
+mod quotient;
 mod relation;
 mod repeat;
 mod sets;
@@ -124,7 +125,11 @@ impl Facts<'_> {
         self.refs
     }
 
-    /// The relation parameters and the columns a declared relation is read against.
+    /// The quotient a class map returns, when the name is one.
+    pub fn quotient_of_map(&self, name: &str) -> Option<&crate::quotient::QuotientInfo> {
+        self.env.quotient_of_map(name)
+    }
+
     pub fn relation(&self, name: &str) -> Option<crate::relation::Shape<'_>> {
         self.env.relation(name)
     }
@@ -274,6 +279,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::DataDisjoint => data::data_disjoint(facts, statement),
         Rule::DataInduction => data::data_induction(facts, statement),
         Rule::RelationInduction => relation::relation_induction(facts, statement),
+        Rule::QuotientLift => quotient::quotient_lift(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))
         }

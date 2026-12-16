@@ -81,7 +81,7 @@ fn the_library_tree_checks() {
         "std/int/division.ledger: 10 checked",
         "std/int/gcd.ledger: 17 checked",
         "std/int/euclid.ledger: 7 checked",
-        "std/int/modular.ledger: 27 checked",
+        "std/int/modular.ledger: 41 checked",
         "std/int/prime.ledger: 14 checked",
         "std/int/valuation.ledger: 35 checked",
         "std/int/factorization.ledger: 116 checked",
@@ -242,6 +242,19 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Fermat_unit"), "{text}");
     assert!(text.contains("ok   lemma Fermat"), "{text}");
     assert!(text.contains("ok   lemma RSA"), "{text}");
+    assert!(text.contains("ok   data   ModPoint"), "{text}");
+    assert!(text.contains("ok   rel    ModEq"), "{text}");
+    assert!(text.contains("ok   lemma ModEq_refl"), "{text}");
+    assert!(text.contains("ok   lemma ModEq_symm"), "{text}");
+    assert!(text.contains("ok   lemma ModEq_trans"), "{text}");
+    assert!(text.contains("ok   quot   Residue"), "{text}");
+    assert!(text.contains("ok   def   Class_q"), "{text}");
+    assert!(text.contains("ok   lemma Class_q_eq_iff"), "{text}");
+    assert!(text.contains("ok   def   Classes_are_indexed_q"), "{text}");
+    assert!(
+        text.contains("ok   lemma Classes_are_indexed_q_by_range"),
+        "{text}"
+    );
 }
 
 /// `data_induction` is the kernel's rule and the sequence is a declared sort, so the factorization
@@ -469,5 +482,5 @@ fn the_retired_gfold_equal_is_not_a_rule() {
         !text.lines().any(|line| line.starts_with("gfold_equal ")),
         "{text}"
     );
-    assert_eq!(text.lines().count(), 53, "{text}");
+    assert_eq!(text.lines().count(), 54, "{text}");
 }
