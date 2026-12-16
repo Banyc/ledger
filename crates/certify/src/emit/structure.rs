@@ -14,8 +14,8 @@ use kernel::sort::{Scope, Sort, Sorts};
 use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
-    Citation, SourceLines, arith, blocks, connectives, equality, fold, law_text, line, lines_at,
-    marker, of_fn, quantifiers, sets,
+    Citation, SourceLines, arith, blocks, connectives, equality, law_text, line, lines_at, marker,
+    quantifiers, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -363,10 +363,6 @@ fn lemma_text_of(
 /// The number a lemma's conclusion is kept under: the premises and the steps are numbered from one.
 const CONCLUSION: u32 = 0;
 
-/// The two shapes the index-body former's laws conclude, as the rules state them.
-const OF_FN_LENGTH: &str = "length(of_fn(k, j, b)) = k";
-const OF_FN_NTH: &str = "nth(of_fn(k, j, b), i) = b[j := i]";
-
 /// What the enclosing step says about its nested proofs.
 struct Nesting<'a> {
     rule: &'a Rule,
@@ -374,12 +370,6 @@ struct Nesting<'a> {
     blocks: &'a [Proof],
     statement: &'a Formula,
     frame: &'a kernel::block::Frame,
-}
-
-/// The equation a `nth` law concludes: the left side's list and index, which the law reads.
-struct Concluded {
-    list: Term,
-    index: Term,
 }
 
 struct Walk<'a> {
@@ -420,16 +410,6 @@ impl Walk<'_> {
             "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.seq_nth, Int.add_sub_cancel, Ledger.gfold_nil, {}, ← Int.add_assoc",
             self.equations.join(", ")
         )
-    }
-
-    /// The theorem beside an imported `Nth` definition relating it to the prelude's sequence read,
-    /// when the file imports `Nth`.
-    fn nth_bridge(&self) -> Option<String> {
-        let qualified = self.named.get("Nth")?;
-        Some(match qualified.rsplit_once('.') {
-            Some((module, _)) => format!("{module}.Nth_eq_seq_nth"),
-            None => "Nth_eq_seq_nth".to_owned(),
-        })
     }
 
     /// A declaration's own statement — a `given:` line, or the `prove:` line — reads the scope, so a
@@ -1221,87 +1201,6 @@ impl Walk<'_> {
                 let condition = self.name(refs, 1)?;
                 lines_at(depth, &sets::comprehend_in(&inside, &condition))
             }
-            Rule::GfoldCons => {
-                let (carrier, op, identity, sequence, head) = self.folded_cons(number)?;
-                let carrier = self.cited_term(number, &carrier)?;
-                let op = self.cited_term(number, &op)?;
-                let identity = self.cited_term(number, &identity)?;
-                let sequence = self.cited_term(number, &sequence)?;
-                let head = self.cited_term(number, &head)?;
-                let held = self.name(refs, 0)?;
-                lines_at(
-                    depth,
-                    &fold::gfold_cons(&carrier, &op, &identity, &sequence, &head, &held),
-                )
-            }
-            Rule::GfoldEqual => {
-                let (carrier, op, identity, _, _) = self.folded_equal(number)?;
-                let carrier = self.cited_term(number, &carrier)?;
-                let op = self.cited_term(number, &op)?;
-                let identity = self.cited_term(number, &identity)?;
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &fold::gfold_equal(&carrier, &op, &identity, &held))
-            }
-            Rule::OfFnLength => {
-                let statement = self.statement(number)?.clone();
-                let refused = || {
-                    format!(
-                        "{rule} concludes `{OF_FN_LENGTH}`, and step {number} states `{statement}`"
-                    )
-                };
-                let Formula::Atom(Atom::Eq(Term::Length(inner), _)) = &statement else {
-                    return Err(refused());
-                };
-                let Term::OfFn(count, _) = inner.as_ref() else {
-                    return Err(refused());
-                };
-                let count = (**count).clone();
-                let count = self.cited_term(number, &count)?;
-                lines_at(depth, &of_fn::of_fn_length(&count))
-            }
-            Rule::OfFnNth => {
-                let read = self.concluded(number, Rule::OfFnNth, OF_FN_NTH)?;
-                let Term::OfFn(count, _) = &read.list else {
-                    return Err(format!(
-                        "{rule} concludes `of_fn(k, j, b)`, and step {number} reads `{}`",
-                        read.list
-                    ));
-                };
-                let count_term = (**count).clone();
-                let count = self.cited_term(number, &count_term)?;
-                let index_term = read.index.clone();
-                let index = self.cited_term(number, &index_term)?;
-                let element = self.element_text(number, &read.list)?;
-                let held = self.name(refs, 0)?;
-                let bridge = self.nth_bridge();
-                lines_at(
-                    depth,
-                    &of_fn::of_fn_nth(&element, &index, &count, &held, bridge.as_deref()),
-                )
-            }
-            Rule::FilterIn | Rule::FilterOut => {
-                let held = self.name(refs, 0)?;
-                let direction = if rule == Rule::FilterIn { "mpr" } else { "mp" };
-                let line = match self.nth_bridge() {
-                    Some(bridge) => format!(
-                        "simpa only [{bridge}] using Ledger.filter_iff.{direction} \
-                         (by simpa only [{bridge}] using {held})"
-                    ),
-                    None => format!("exact Ledger.filter_iff.{direction} {held}"),
-                };
-                lines_at(depth, &[line])
-            }
-            Rule::FilterDistinct => {
-                let held = self.name(refs, 0)?;
-                let line = match self.nth_bridge() {
-                    Some(bridge) => format!(
-                        "simpa only [{bridge}] using Ledger.distinct_filter \
-                         (by simpa only [{bridge}] using {held})"
-                    ),
-                    None => format!("exact Ledger.distinct_filter {held}"),
-                };
-                lines_at(depth, &[line])
-            }
             Rule::CondPos | Rule::CondNeg => {
                 self.conditional(number)?;
                 let held = self.name(refs, 0)?;
@@ -1994,28 +1893,6 @@ impl Walk<'_> {
         Ok(lines_at(depth, &[line]))
     }
 
-    /// A step's term as one argument of the citation its rule writes: grouped, so a term that is
-    /// itself an application is not read as one more argument of the rule's name.
-    fn cited_term(&mut self, number: u32, term: &Term) -> Result<String, String> {
-        let (recorded, sort) = self.sorted(number, term)?;
-        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
-        ctx.qualify(self.named);
-        ctx.cited(term, &sort)
-    }
-
-    /// The element sort of a sequence a step reads, as the type argument Lean writes it: the
-    /// `List` an `of_fn` reads its entries off is one `List` of that element.
-    fn element_text(&mut self, number: u32, list: &Term) -> Result<String, String> {
-        let (recorded, sort) = self.sorted(number, list)?;
-        let found = self.sorts.find(&sort);
-        let Sort::Seq(element) = found else {
-            return Err(format!("`{list}` is {found}, and not a sequence"));
-        };
-        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
-        ctx.qualify(self.named);
-        ctx.type_argument(&element)
-    }
-
     /// A step's term with the sort that step's own elaboration recorded for it.
     fn sorted(&mut self, number: u32, term: &Term) -> Result<(Recorded, Sort), String> {
         let scope = self
@@ -2026,80 +1903,6 @@ impl Walk<'_> {
         let mut recorded = Recorded::default();
         let sort = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
         Ok((recorded, sort))
-    }
-
-    /// The carrier, the operation, the identity, the sequence and the entry of a `gfold_cons` step.
-    fn folded_cons(&self, number: u32) -> Result<(Term, Term, Term, Term, Term), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "gfold_cons concludes `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, \
-                 xs))) && gfold(A, O, e, cons(x, xs)) in A`, and step {number} states `{statement}`"
-            )
-        };
-        let Formula::And(triple, membership) = statement else {
-            return Err(refused());
-        };
-        let Formula::Atom(Atom::In(held, _)) = triple.as_ref() else {
-            return Err(refused());
-        };
-        let (_, head, value) = folded_triple(held).ok_or_else(refused)?;
-        let Formula::Atom(Atom::In(member, _)) = membership.as_ref() else {
-            return Err(refused());
-        };
-        if member != value {
-            return Err(refused());
-        }
-        let Term::Gfold(carrier, op, identity, sequence) = value else {
-            return Err(refused());
-        };
-        let Term::Cons(entry, tail) = sequence.as_ref() else {
-            return Err(refused());
-        };
-        if entry.as_ref() != head {
-            return Err(refused());
-        }
-        Ok((
-            carrier.as_ref().clone(),
-            op.as_ref().clone(),
-            identity.as_ref().clone(),
-            tail.as_ref().clone(),
-            head.clone(),
-        ))
-    }
-
-    /// The carrier `A`, operation `O`, identity `e`, and the two sequences of a `gfold_equal` step.
-    /// A side the reducer has already read as the identity names the empty sequence, which is the
-    /// sequence the fold of none reads.
-    fn folded_equal(&self, number: u32) -> Result<(Term, Term, Term, Term, Term), String> {
-        let statement = self.statement(number)?;
-        let refused = || {
-            format!(
-                "gfold_equal concludes `gfold(A, O, e, xs) = gfold(A, O, e, ys)`, and step {number} \
-                 states `{statement}`"
-            )
-        };
-        let Formula::Atom(Atom::Eq(from, to)) = statement else {
-            return Err(refused());
-        };
-        let (carrier, op, identity) = match (from, to) {
-            (Term::Gfold(carrier, op, identity, _), _)
-            | (_, Term::Gfold(carrier, op, identity, _)) => (
-                carrier.as_ref().clone(),
-                op.as_ref().clone(),
-                identity.as_ref().clone(),
-            ),
-            _ => return Err(refused()),
-        };
-        let sequence = |term: &Term| match term {
-            Term::Gfold(_, _, _, held) => Some(held.as_ref().clone()),
-            other if other == &identity => Some(Term::Nil),
-            _ => None,
-        };
-        let (Some(first), Some(second)) = (sequence(from), sequence(to)) else {
-            return Err(refused());
-        };
-        Ok((carrier, op, identity, first, second))
     }
 
     /// `quotient_lift`: the description at a representative computes as the term family there, and
@@ -2241,23 +2044,6 @@ impl Walk<'_> {
             ),
         ];
         Ok(lines_at(depth, &lines))
-    }
-
-    /// The equation a `nth` law concludes, read once for every law that concludes one.
-    fn concluded(&self, number: u32, rule: Rule, shape: &'static str) -> Result<Concluded, String> {
-        let statement = self.statement(number)?;
-        let refused =
-            || format!("{rule} concludes `{shape}`, and step {number} states `{statement}`");
-        let Formula::Atom(Atom::Eq(left, _)) = statement else {
-            return Err(refused());
-        };
-        let Term::Nth(list, index) = left else {
-            return Err(refused());
-        };
-        Ok(Concluded {
-            list: (**list).clone(),
-            index: (**index).clone(),
-        })
     }
 
     fn statement(&self, number: u32) -> Result<&Formula, String> {
@@ -2487,23 +2273,6 @@ pub(super) fn unresolved(
         }
     });
     found
-}
-
-/// The three members of the triple `[x, y, z]`, and `None` for any other sequence.
-fn folded_triple(term: &Term) -> Option<(&Term, &Term, &Term)> {
-    let Term::Cons(first, rest) = term else {
-        return None;
-    };
-    let Term::Cons(second, rest) = rest.as_ref() else {
-        return None;
-    };
-    let Term::Cons(third, rest) = rest.as_ref() else {
-        return None;
-    };
-    if rest.as_ref() != &Term::Nil {
-        return None;
-    }
-    Some((first, second, third))
 }
 
 fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {

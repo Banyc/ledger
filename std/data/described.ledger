@@ -1,18 +1,23 @@
-# A described term at the sequence's sort. `filter` is a keyword: its second argument is a formula
-# with a free variable, which no first-order definition parameter can take. The same sequence is a
-# relation the language can write — `Filter(S, xs, ys)` is `ys` with the entries `S` holds, in order
-# — and the relation's value is unique, so `the` describes it: `Filtered(xs, S)` is the filtered
-# sequence, a term of `Seq (Set (Set Int))` and not a keyword application. `the_intro` then states the
-# relation at the description, which is the law a filter's call site reads.
+# A described term at the sequence's sort. The filtered sequence is a relation the language can
+# write — `Filter(S, xs, ys)` is `ys` with the entries `S` holds, in order — and the relation's value
+# is unique, so `the` describes it: `Filtered(xs, S)` is the filtered sequence, a term of
+# `Seq (Set (Set Int))` and not a keyword application. `the_intro` then states the relation at the
+# description, which is the law a filter's call site reads.
 #
 # The set is a column and not a relation parameter: a parameter is applied (`R(x)`), a column holds a
 # term, so a filter over a set a proof binds is one description at that set.
 #
 # The element sort is written out and not a `carrier`: a carrier names one abstract sort and no
 # citation instantiates it at another, so `Seq (Set Int)` and `Seq (Set (Set Int))` are two
-# descriptions. This is the sort `std/set/cardinality.ledger` reads, which is the site the retirement
-# of the `filter_*` rules is for; the two membership laws are theorems in `std/data/filter.ledger`.
+# descriptions. This is the sort `std/set/cardinality.ledger` reads; the two membership laws and
+# distinctness law are theorems in `std/data/filter.ledger`, retiring the three `filter_*` rules.
+use crate::data::seq::Nth;
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
 use crate::logic::excluded_middle::Excluded_middle;
+use crate::seq::Range_nonneg_bound;
+use crate::seq::nth_cons_ne;
+use crate::seq::nth_cons_zero;
 
 # The filter as a relation: the empty sequence, the kept head, and the dropped head. The keep and drop
 # clauses assume membership and its negation, so the two are exclusive at every head and the
@@ -371,3 +376,490 @@ lemma Filtered_drop(x : Set (Set Int), xs : Seq (Set (Set Int)), S : Set (Set (S
     9. Filtered(xs, S) = Filtered(xs, S) by eq_refl
     10. Filtered(cons(x, xs), S) = Filtered(xs, S) by eq_subst(8, 9)
 
+
+# The fold of a sequence as a relation over the declared `Seq`: the empty sequence folds to `e`, and
+# a `cons` folds to a value the operation `O` produces from the fold of the tail and the head. The
+# described term `Gfold_val` reads the unique value; `gfold_cons` states the step under the
+# functional-operation premise uniqueness needs.
+relation Gfold(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq (Set Int), v : Set Int) =
+  | empty: Gfold(A, O, e, nil, e)
+  | step(x : Set Int, xs : Seq (Set Int), v : Set Int, w : Set Int): Gfold(A, O, e, xs, v) && [v, x, w] in O => Gfold(A, O, e, cons(x, xs), w)
+
+def Gfold_val(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq (Set Int)) : Set Int =
+  the(v, Gfold(A, O, e, xs, v))
+
+lemma gfold_cons(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq (Set Int), x : Set Int):
+  given 1: all u in power_set(Z): all q in power_set(Z): all w1 in power_set(Z): all w2 in power_set(Z): [u, q, w1] in O => [u, q, w2] in O => w1 = w2
+  given 2: Gfold(A, O, e, xs, Gfold_val(A, O, e, xs))
+  given 3: all v in power_set(Z): all w in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => Gfold(A, O, e, cons(x, xs), w) => v = w
+  given 4: some z in A: [Gfold_val(A, O, e, xs), x, z] in O
+  prove: [Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O && Gfold_val(A, O, e, cons(x, xs)) in A
+  proof:
+    5. [Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O && Gfold_val(A, O, e, cons(x, xs)) in A by some_elim(4)
+      6. z in A && [Gfold_val(A, O, e, xs), x, z] in O by witness(4)
+      7. z in A by and_elim_l(6)
+      8. [Gfold_val(A, O, e, xs), x, z] in O by and_elim_r(6)
+      9. Gfold(A, O, e, cons(x, xs), z) by Gfold_step(A = A, O = O, e = e, x = x, xs = xs, v = Gfold_val(A, O, e, xs), w = z, 2, 8)
+      10. z in power_set(Z) by z_in
+      11. all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z by all_intro
+        12. v in power_set(Z) by intro
+        13. Gfold(A, O, e, cons(x, xs), v) => v = z by imply_intro
+          14. Gfold(A, O, e, cons(x, xs), v) by suppose
+          15. all w in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => Gfold(A, O, e, cons(x, xs), w) => v = w by all_elim(3, 12) [v]
+          16. Gfold(A, O, e, cons(x, xs), v) => Gfold(A, O, e, cons(x, xs), z) => v = z by all_elim(15, 10) [z]
+          17. Gfold(A, O, e, cons(x, xs), z) => v = z by modus_ponens(14, 16)
+          18. v = z by modus_ponens(9, 17)
+          end
+        end
+      19. Gfold(A, O, e, cons(x, xs), z) && (all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z) by and_intro(9, 11)
+      20. some z0 in power_set(Z): Gfold(A, O, e, cons(x, xs), z0) && (all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z0) by some_intro(10, 19) [z]
+      21. Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) by the_intro(20)
+      22. Gfold_val(A, O, e, cons(x, xs)) in power_set(Z) by z_in
+      23. all w in power_set(Z): Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) => Gfold(A, O, e, cons(x, xs), w) => Gfold_val(A, O, e, cons(x, xs)) = w by all_elim(3, 22) [Gfold_val(A, O, e, cons(x, xs))]
+      24. Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) => Gfold(A, O, e, cons(x, xs), z) => Gfold_val(A, O, e, cons(x, xs)) = z by all_elim(23, 10) [z]
+      25. Gfold(A, O, e, cons(x, xs), z) => Gfold_val(A, O, e, cons(x, xs)) = z by modus_ponens(21, 24)
+      26. Gfold_val(A, O, e, cons(x, xs)) = z by modus_ponens(9, 25)
+      27. [Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O by eq_subst(26, 8)
+      28. Gfold_val(A, O, e, cons(x, xs)) in A by eq_subst(26, 7)
+      29. [Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O && Gfold_val(A, O, e, cons(x, xs)) in A by and_intro(27, 28)
+
+      end
+
+# The family read along the index as a relation with a predicate parameter `B/2`: `B(j, x)` is the
+# family's value at `j`. The described term `Of_fn_val` reads the sequence, and the two laws state
+# its length and entry under the family's premises.
+relation Of_fn(B/2, a : Int, k : Int, xs : Seq Int) =
+  | empty(a : Int, k : Int): !(0 < k) => Of_fn(B, a, k, nil)
+  | step(a : Int, k : Int, x : Int, xs : Seq Int): 0 < k && B(a, x) && Of_fn(B, a + 1, k - 1, xs) => Of_fn(B, a, k, cons(x, xs))
+
+def Of_fn_val(B/2, k : Int) : Seq Int = the(xs, Of_fn(B, 0, k, xs))
+lemma of_fn_length(B/2, a : Int, k : Int, xs : Seq Int):
+  given 1: Of_fn(B, a, k, xs)
+  given 2: 0 < k || 0 = k
+  prove: length(xs) = k
+  proof:
+    3. all a0 in Z: all k0 in Z: !(0 < k0) => (0 < k0 || 0 = k0) => length(nil) = k0 by all_intro
+      4. a0 in Z by intro
+      5. all k0 in Z: !(0 < k0) => (0 < k0 || 0 = k0) => length(nil) = k0 by all_intro
+        6. k0 in Z by intro
+        7. !(0 < k0) => (0 < k0 || 0 = k0) => length(nil) = k0 by imply_intro
+          8. !(0 < k0) by suppose
+          9. (0 < k0 || 0 = k0) => length(nil) = k0 by imply_intro
+            10. 0 < k0 || 0 = k0 by suppose
+            11. 0 = k0 by or_elim(10)
+              12. 0 < k0 by suppose(10)
+              13. false by not_elim(12, 8)
+              14. 0 = k0 by ex_falso(13)
+              end
+              15. 0 = k0 by suppose(10)
+              end
+            16. length(nil) = 0 by eq_refl
+            17. length(nil) = k0 by eq_subst(11, 16)
+            end
+          end
+        end
+      end
+    18. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by all_intro
+      19. a0 in Z by intro
+      20. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by all_intro
+        21. k0 in Z by intro
+        22. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by all_intro
+          23. x0 in Z by intro
+          24. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by all_intro
+            25. xs0 in Seq Int by intro
+            26. 0 < k0 => B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by imply_intro
+              27. 0 < k0 by suppose
+              28. B(a0, x0) => ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by imply_intro
+                29. B(a0, x0) by suppose
+                30. ((0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1) => (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by imply_intro
+                  31. (0 < k0 - 1 || 0 = k0 - 1) => length(xs0) = k0 - 1 by suppose
+                  32. (0 < k0 || 0 = k0) => length(cons(x0, xs0)) = k0 by imply_intro
+                    33. 0 < k0 || 0 = k0 by suppose
+                    34. 0 < k0 - 1 || 0 = k0 - 1 by arith(27)
+                    35. length(xs0) = k0 - 1 by modus_ponens(34, 31)
+                    36. length(cons(x0, xs0)) = 1 + length(xs0) by eq_refl
+                    37. length(cons(x0, xs0)) = 1 + (k0 - 1) by eq_subst(35, 36)
+                    38. 1 + (k0 - 1) = k0 by ring
+                    39. length(cons(x0, xs0)) = k0 by eq_subst(38, 37)
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    40. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => (0 < k0 || 0 = k0) => length(xs0) = k0 by relation_induction(3, 18)
+    41. a in Z by z_in
+    42. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => (0 < k0 || 0 = k0) => length(xs0) = k0 by all_elim(40, 41) [a]
+    43. k in Z by z_in
+    44. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => (0 < k || 0 = k) => length(xs0) = k by all_elim(42, 43) [k]
+    45. xs in Seq Int by z_in
+    46. Of_fn(B, a, k, xs) => (0 < k || 0 = k) => length(xs) = k by all_elim(44, 45) [xs]
+    47. (0 < k || 0 = k) => length(xs) = k by modus_ponens(1, 46)
+    48. length(xs) = k by modus_ponens(2, 47)
+
+lemma of_fn_nth(B/2, a : Int, k : Int, xs : Seq Int, idx : Int):
+  given 1: Of_fn(B, a, k, xs)
+  given 2: idx in Range(k)
+  prove: B(a + idx, nth(xs, idx))
+  proof:
+    3. all a0 in Z: all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+      4. a0 in Z by intro
+      5. all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+        6. k0 in Z by intro
+        7. !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by imply_intro
+          8. !(0 < k0) by suppose
+          9. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+            10. i0 in Z by intro
+            11. i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by imply_intro
+              12. i0 in Range(k0) by suppose
+              13. i0 in Z && ((0 < i0 || 0 = i0) && i0 < k0) by comprehend_out(12)
+              14. (0 < i0 || 0 = i0) && i0 < k0 by and_elim_r(13)
+              15. 0 < i0 || 0 = i0 by and_elim_l(14)
+              16. i0 < k0 by and_elim_r(14)
+              17. 0 < k0 || 0 = k0 by Range_nonneg_bound(k = i0, n = k0, 12)
+              18. 0 = k0 by or_elim(17)
+                19. 0 < k0 by suppose(17)
+                20. false by not_elim(19, 8)
+                21. 0 = k0 by ex_falso(20)
+                end
+                22. 0 = k0 by suppose(17)
+                end
+              23. i0 < 0 by eq_subst(18, 16)
+              24. false by or_elim(15)
+                25. 0 < i0 by suppose(15)
+                26. false by arith(25, 23)
+                end
+                27. 0 = i0 by suppose(15)
+                28. false by arith(27, 23)
+                end
+              29. B(a0 + i0, nth(nil, i0)) by ex_falso(24)
+              end
+            end
+          end
+        end
+      end
+    30. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+      31. a0 in Z by intro
+      32. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+        33. k0 in Z by intro
+        34. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+          35. x0 in Z by intro
+          36. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+            37. xs0 in Seq Int by intro
+            38. 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
+              39. 0 < k0 by suppose
+              40. B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
+                41. B(a0, x0) by suppose
+                42. (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
+                  43. all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0)) by suppose
+                  44. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0)) by all_intro
+                    45. i0 in Z by intro
+                    46. i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0)) by imply_intro
+                      47. i0 in Range(k0) by suppose
+                      48. i0 in Z && ((0 < i0 || 0 = i0) && i0 < k0) by comprehend_out(47)
+                      49. (0 < i0 || 0 = i0) && i0 < k0 by and_elim_r(48)
+                      50. 0 < i0 || 0 = i0 by and_elim_l(49)
+                      51. i0 < k0 by and_elim_r(49)
+                      52. B(a0 + i0, nth(cons(x0, xs0), i0)) by or_elim(50)
+                        53. 0 < i0 by suppose(50)
+                        54. !(0 = i0) by not_intro
+                          55. 0 = i0 by suppose
+                          56. false by arith(53, 55)
+                          end
+                        57. nth(cons(x0, xs0), i0) = nth(xs0, i0 - 1) by nth_cons_ne(t = x0, xs = xs0, k = i0, 54)
+                        58. 0 < i0 - 1 || 0 = i0 - 1 by arith(53)
+                        59. i0 - 1 < k0 - 1 by ring(51)
+                        60. i0 - 1 in Range(k0 - 1) by Range_in(s = i0 - 1, b = k0 - 1, 58, 59)
+                        61. i0 - 1 in Z by z_in
+                        62. i0 - 1 in Range(k0 - 1) => B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1)) by all_elim(43, 61) [i0 - 1]
+                        63. B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1)) by modus_ponens(60, 62)
+                        64. (a0 + 1) + (i0 - 1) = a0 + i0 by ring
+                        65. B((a0 + 1) + (i0 - 1), nth(cons(x0, xs0), i0)) by eq_subst(57, 63)
+                        66. B(a0 + i0, nth(cons(x0, xs0), i0)) by eq_subst(64, 65)
+                        end
+                        67. 0 = i0 by suppose(50)
+                        68. nth(cons(x0, xs0), i0) = x0 by nth_cons_zero(t = x0, xs = xs0, k = i0, 67)
+                        69. a0 + i0 = a0 by ring(67)
+                        70. B(a0 + i0, x0) by eq_subst(69, 41)
+                        71. B(a0 + i0, nth(cons(x0, xs0), i0)) by eq_subst(68, 70)
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    72. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(xs0, i0)) by relation_induction(3, 30)
+    73. a in Z by z_in
+    74. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a + i0, nth(xs0, i0)) by all_elim(72, 73) [a]
+    75. k in Z by z_in
+    76. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs0, i0)) by all_elim(74, 75) [k]
+    77. xs in Seq Int by z_in
+    78. Of_fn(B, a, k, xs) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0)) by all_elim(76, 77) [xs]
+    79. all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0)) by modus_ponens(1, 78)
+    80. idx in Z by z_in
+    81. idx in Range(k) => B(a + idx, nth(xs, idx)) by all_elim(79, 80) [idx]
+    82. B(a + idx, nth(xs, idx)) by modus_ponens(2, 81)
+
+lemma Of_fn_empty_intro(B/2, a : Int, k : Int):
+  given 1: !(0 < k)
+  prove: Of_fn(B, a, k, nil)
+  proof:
+    2. Of_fn(B, a, k, nil) by Of_fn_empty(a = a, k = k, 1)
+
+lemma Of_fn_step_intro(B/2, a : Int, k : Int, x : Int, xs : Seq Int):
+  given 1: 0 < k
+  given 2: B(a, x)
+  given 3: Of_fn(B, a + 1, k - 1, xs)
+  prove: Of_fn(B, a, k, cons(x, xs))
+  proof:
+    4. Of_fn(B, a, k, cons(x, xs)) by Of_fn_step(a = a, k = k, x = x, xs = xs, 1, 2, 3)
+
+lemma Of_fn_case_nonpos(B/2, a : Int, k : Int, xs : Seq Int):
+  given 1: Of_fn(B, a, k, xs)
+  given 2: !(0 < k)
+  prove: xs = nil
+  proof:
+    3. all a0 in Z: all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && (!(0 < k0) => nil = nil)) by all_intro
+      4. a0 in Z by intro
+      5. all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && (!(0 < k0) => nil = nil)) by all_intro
+        6. k0 in Z by intro
+        7. !(0 < k0) => (Of_fn(B, a0, k0, nil) && (!(0 < k0) => nil = nil)) by imply_intro
+          8. !(0 < k0) by suppose
+          9. Of_fn(B, a0, k0, nil) by Of_fn_empty_intro(a = a0, k = k0, 8)
+          10. !(0 < k0) => nil = nil by imply_intro
+            11. !(0 < k0) by suppose
+            12. nil = nil by eq_refl
+            end
+          13. Of_fn(B, a0, k0, nil) && (!(0 < k0) => nil = nil) by and_intro(9, 10)
+          end
+        end
+      end
+    14. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by all_intro
+      15. a0 in Z by intro
+      16. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by all_intro
+        17. k0 in Z by intro
+        18. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by all_intro
+          19. x0 in Z by intro
+          20. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by all_intro
+            21. xs0 in Seq Int by intro
+            22. 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by imply_intro
+              23. 0 < k0 by suppose
+              24. B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by imply_intro
+                25. B(a0, x0) by suppose
+                26. (Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil)) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil)) by imply_intro
+                  27. Of_fn(B, a0 + 1, k0 - 1, xs0) && (!(0 < k0 - 1) => xs0 = nil) by suppose
+                  28. Of_fn(B, a0 + 1, k0 - 1, xs0) by and_elim_l(27)
+                  29. Of_fn(B, a0, k0, cons(x0, xs0)) by Of_fn_step_intro(a = a0, k = k0, x = x0, xs = xs0, 23, 25, 28)
+                  30. !(0 < k0) => cons(x0, xs0) = nil by imply_intro
+                    31. !(0 < k0) by suppose
+                    32. false by not_elim(23, 31)
+                    33. cons(x0, xs0) = nil by ex_falso(32)
+                    end
+                  34. Of_fn(B, a0, k0, cons(x0, xs0)) && (!(0 < k0) => cons(x0, xs0) = nil) by and_intro(29, 30)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    35. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => (Of_fn(B, a0, k0, xs0) && (!(0 < k0) => xs0 = nil)) by relation_induction(3, 14)
+    36. a in Z by z_in
+    37. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => (Of_fn(B, a, k0, xs0) && (!(0 < k0) => xs0 = nil)) by all_elim(35, 36) [a]
+    38. k in Z by z_in
+    39. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => (Of_fn(B, a, k, xs0) && (!(0 < k) => xs0 = nil)) by all_elim(37, 38) [k]
+    40. xs in Seq Int by z_in
+    41. Of_fn(B, a, k, xs) => (Of_fn(B, a, k, xs) && (!(0 < k) => xs = nil)) by all_elim(39, 40) [xs]
+    42. Of_fn(B, a, k, xs) && (!(0 < k) => xs = nil) by modus_ponens(1, 41)
+    43. !(0 < k) => xs = nil by and_elim_r(42)
+    44. xs = nil by modus_ponens(2, 43)
+
+lemma Of_fn_case_pos(B/2, a : Int, k : Int, xs : Seq Int):
+  given 1: Of_fn(B, a, k, xs)
+  given 2: 0 < k
+  prove: some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs = cons(x, ys)
+  proof:
+    3. all a0 in Z: all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys))) by all_intro
+      4. a0 in Z by intro
+      5. all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys))) by all_intro
+        6. k0 in Z by intro
+        7. !(0 < k0) => (Of_fn(B, a0, k0, nil) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys))) by imply_intro
+          8. !(0 < k0) by suppose
+          9. Of_fn(B, a0, k0, nil) by Of_fn_empty_intro(a = a0, k = k0, 8)
+          10. 0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys) by imply_intro
+            11. 0 < k0 by suppose
+            12. false by not_elim(11, 8)
+            13. some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys) by ex_falso(12)
+            end
+          14. Of_fn(B, a0, k0, nil) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && nil = cons(x, ys)) by and_intro(9, 10)
+          end
+        end
+      end
+    15. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by all_intro
+      16. a0 in Z by intro
+      17. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by all_intro
+        18. k0 in Z by intro
+        19. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by all_intro
+          20. x0 in Z by intro
+          21. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by all_intro
+            22. xs0 in Seq Int by intro
+            23. 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by imply_intro
+              24. 0 < k0 by suppose
+              25. B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by imply_intro
+                26. B(a0, x0) by suppose
+                27. (Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys))) => (Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys))) by imply_intro
+                  28. Of_fn(B, a0 + 1, k0 - 1, xs0) && (0 < k0 - 1 => some x in Z: some ys in Seq Int: B(a0 + 1, x) && Of_fn(B, (a0 + 1) + 1, (k0 - 1) - 1, ys) && xs0 = cons(x, ys)) by suppose
+                  29. Of_fn(B, a0 + 1, k0 - 1, xs0) by and_elim_l(28)
+                  30. Of_fn(B, a0, k0, cons(x0, xs0)) by Of_fn_step_intro(a = a0, k = k0, x = x0, xs = xs0, 24, 26, 29)
+                  31. 0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys) by imply_intro
+                    32. 0 < k0 by suppose
+                    33. x0 in Z by z_in
+                    34. xs0 in Seq Int by z_in
+                    35. B(a0, x0) && Of_fn(B, a0 + 1, k0 - 1, xs0) by and_intro(26, 29)
+                    36. cons(x0, xs0) = cons(x0, xs0) by eq_refl
+                    37. (B(a0, x0) && Of_fn(B, a0 + 1, k0 - 1, xs0)) && cons(x0, xs0) = cons(x0, xs0) by and_intro(35, 36)
+                    38. some ys in Seq Int: B(a0, x0) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x0, ys) by some_intro(34, 37) [xs0]
+                    39. some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys) by some_intro(33, 38) [x0]
+                    end
+                  40. Of_fn(B, a0, k0, cons(x0, xs0)) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && cons(x0, xs0) = cons(x, ys)) by and_intro(30, 31)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    41. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => (Of_fn(B, a0, k0, xs0) && (0 < k0 => some x in Z: some ys in Seq Int: B(a0, x) && Of_fn(B, a0 + 1, k0 - 1, ys) && xs0 = cons(x, ys))) by relation_induction(3, 15)
+    42. a in Z by z_in
+    43. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => (Of_fn(B, a, k0, xs0) && (0 < k0 => some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k0 - 1, ys) && xs0 = cons(x, ys))) by all_elim(41, 42) [a]
+    44. k in Z by z_in
+    45. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => (Of_fn(B, a, k, xs0) && (0 < k => some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs0 = cons(x, ys))) by all_elim(43, 44) [k]
+    46. xs in Seq Int by z_in
+    47. Of_fn(B, a, k, xs) => (Of_fn(B, a, k, xs) && (0 < k => some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs = cons(x, ys))) by all_elim(45, 46) [xs]
+    48. Of_fn(B, a, k, xs) && (0 < k => some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs = cons(x, ys)) by modus_ponens(1, 47)
+    49. 0 < k => some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs = cons(x, ys) by and_elim_r(48)
+    50. some x in Z: some ys in Seq Int: B(a, x) && Of_fn(B, a + 1, k - 1, ys) && xs = cons(x, ys) by modus_ponens(2, 49)
+
+lemma Of_fn_unique(B/2, a : Int, k : Int, xs : Seq Int, ys : Seq Int):
+  given 1: all j in Z: all u in Z: all v in Z: B(j, u) => B(j, v) => u = v
+  given 2: Of_fn(B, a, k, xs)
+  given 3: Of_fn(B, a, k, ys)
+  prove: xs = ys
+  proof:
+    4. all a0 in Z: all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => nil = y0) by all_intro
+      5. a0 in Z by intro
+      6. all k0 in Z: !(0 < k0) => (Of_fn(B, a0, k0, nil) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => nil = y0) by all_intro
+        7. k0 in Z by intro
+        8. !(0 < k0) => (Of_fn(B, a0, k0, nil) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => nil = y0) by imply_intro
+          9. !(0 < k0) by suppose
+          10. Of_fn(B, a0, k0, nil) by Of_fn_empty_intro(a = a0, k = k0, 9)
+          11. all y0 in Seq Int: Of_fn(B, a0, k0, y0) => nil = y0 by all_intro
+            12. y0 in Seq Int by intro
+            13. Of_fn(B, a0, k0, y0) => nil = y0 by imply_intro
+              14. Of_fn(B, a0, k0, y0) by suppose
+              15. y0 = nil by Of_fn_case_nonpos(a = a0, k = k0, xs = y0, 14, 9)
+              16. nil = nil by eq_refl
+              17. nil = y0 by eq_subst(15, 16)
+              end
+            end
+          18. Of_fn(B, a0, k0, nil) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => nil = y0 by and_intro(10, 11)
+          end
+        end
+      end
+    19. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by all_intro
+      20. a0 in Z by intro
+      21. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by all_intro
+        22. k0 in Z by intro
+        23. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by all_intro
+          24. x0 in Z by intro
+          25. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by all_intro
+            26. xs0 in Seq Int by intro
+            27. 0 < k0 => B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by imply_intro
+              28. 0 < k0 by suppose
+              29. B(a0, x0) => (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by imply_intro
+                30. B(a0, x0) by suppose
+                31. (Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0) => (Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0) by imply_intro
+                  32. Of_fn(B, a0 + 1, k0 - 1, xs0) && all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0 by suppose
+                  33. Of_fn(B, a0 + 1, k0 - 1, xs0) by and_elim_l(32)
+                  34. all y0 in Seq Int: Of_fn(B, a0 + 1, k0 - 1, y0) => xs0 = y0 by and_elim_r(32)
+                  35. Of_fn(B, a0, k0, cons(x0, xs0)) by Of_fn_step_intro(a = a0, k = k0, x = x0, xs = xs0, 28, 30, 33)
+                  36. all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0 by all_intro
+                    37. y0 in Seq Int by intro
+                    38. Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0 by imply_intro
+                      39. Of_fn(B, a0, k0, y0) by suppose
+                      40. some x1 in Z: some y1 in Seq Int: B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) && y0 = cons(x1, y1) by Of_fn_case_pos(a = a0, k = k0, xs = y0, 39, 28)
+                      41. cons(x0, xs0) = y0 by some_elim(40)
+                        42. x1 in Z && (some y1 in Seq Int: B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) && y0 = cons(x1, y1)) by witness(40)
+                        43. some y1 in Seq Int: B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) && y0 = cons(x1, y1) by and_elim_r(42)
+                        44. cons(x0, xs0) = y0 by some_elim(43)
+                          45. y1 in Seq Int && (B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) && y0 = cons(x1, y1)) by witness(43)
+                          46. y1 in Seq Int by and_elim_l(45)
+                          47. B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) && y0 = cons(x1, y1) by and_elim_r(45)
+                          48. B(a0, x1) && Of_fn(B, a0 + 1, k0 - 1, y1) by and_elim_l(47)
+                          49. B(a0, x1) by and_elim_l(48)
+                          50. Of_fn(B, a0 + 1, k0 - 1, y1) by and_elim_r(48)
+                          51. y0 = cons(x1, y1) by and_elim_r(47)
+                          52. a0 in Z by z_in
+                          53. x0 in Z by z_in
+                          54. x1 in Z by and_elim_l(42)
+                          55. all u in Z: all v in Z: B(a0, u) => B(a0, v) => u = v by all_elim(1, 52) [a0]
+                          56. all v in Z: B(a0, x0) => B(a0, v) => x0 = v by all_elim(55, 53) [x0]
+                          57. B(a0, x0) => B(a0, x1) => x0 = x1 by all_elim(56, 54) [x1]
+                          58. B(a0, x1) => x0 = x1 by modus_ponens(30, 57)
+                          59. x0 = x1 by modus_ponens(49, 58)
+                          60. Of_fn(B, a0 + 1, k0 - 1, y1) => xs0 = y1 by all_elim(34, 46) [y1]
+                          61. xs0 = y1 by modus_ponens(50, 60)
+                          62. cons(x0, xs0) = cons(x0, xs0) by eq_refl
+                          63. cons(x0, xs0) = cons(x1, xs0) by eq_subst(59, 62)
+                          64. cons(x1, xs0) = cons(x1, xs0) by eq_refl
+                          65. cons(x1, xs0) = cons(x1, y1) by eq_subst(61, 64)
+                          66. cons(x0, xs0) = cons(x1, y1) by eq_subst(65, 63)
+                          67. cons(x0, xs0) = y0 by eq_subst(51, 66)
+                          end
+                        end
+                      68. cons(x0, xs0) = y0 by hypothesis(41)
+                      end
+                    end
+                  69. Of_fn(B, a0, k0, cons(x0, xs0)) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => cons(x0, xs0) = y0 by and_intro(35, 36)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    70. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => (Of_fn(B, a0, k0, xs0) && all y0 in Seq Int: Of_fn(B, a0, k0, y0) => xs0 = y0) by relation_induction(4, 19)
+    71. a in Z by z_in
+    72. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => (Of_fn(B, a, k0, xs0) && all y0 in Seq Int: Of_fn(B, a, k0, y0) => xs0 = y0) by all_elim(70, 71) [a]
+    73. k in Z by z_in
+    74. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => (Of_fn(B, a, k, xs0) && all y0 in Seq Int: Of_fn(B, a, k, y0) => xs0 = y0) by all_elim(72, 73) [k]
+    75. xs in Seq Int by z_in
+    76. Of_fn(B, a, k, xs) => (Of_fn(B, a, k, xs) && all y0 in Seq Int: Of_fn(B, a, k, y0) => xs = y0) by all_elim(74, 75) [xs]
+    77. Of_fn(B, a, k, xs) && all y0 in Seq Int: Of_fn(B, a, k, y0) => xs = y0 by modus_ponens(2, 76)
+    78. all y0 in Seq Int: Of_fn(B, a, k, y0) => xs = y0 by and_elim_r(77)
+    79. ys in Seq Int by z_in
+    80. Of_fn(B, a, k, ys) => xs = ys by all_elim(78, 79) [ys]
+    81. xs = ys by modus_ponens(3, 80)
+
+lemma of_fn_nth_eq(B/2, a : Int, k : Int, xs : Seq Int, idx : Int, x : Int):
+  given 1: all j in Z: all u in Z: all v in Z: B(j, u) => B(j, v) => u = v
+  given 2: Of_fn(B, a, k, xs)
+  given 3: idx in Range(k)
+  given 4: B(a + idx, x)
+  prove: nth(xs, idx) = x
+  proof:
+    5. B(a + idx, nth(xs, idx)) by of_fn_nth(a = a, k = k, xs = xs, idx = idx, 2, 3)
+    6. a + idx in Z by z_in
+    7. x in Z by z_in
+    8. nth(xs, idx) in Z by z_in
+    9. all u in Z: all v in Z: B(a + idx, u) => B(a + idx, v) => u = v by all_elim(1, 6) [a + idx]
+    10. all v in Z: B(a + idx, nth(xs, idx)) => B(a + idx, v) => nth(xs, idx) = v by all_elim(9, 8) [nth(xs, idx)]
+    11. B(a + idx, nth(xs, idx)) => B(a + idx, x) => nth(xs, idx) = x by all_elim(10, 7) [x]
+    12. B(a + idx, x) => nth(xs, idx) = x by modus_ponens(5, 11)
+    13. nth(xs, idx) = x by modus_ponens(4, 12)

@@ -1,4 +1,9 @@
 use crate::data::seq::Append;
+use crate::data::described::Filter;
+use crate::data::described::Filtered;
+use crate::data::filter::Filter_in;
+use crate::data::filter::Filter_out;
+use crate::data::filter::Filter_distinct;
 use crate::data::seq::Nth;
 # Cardinality as a property of a finite sequence. The four conjuncts are the design's: the sequence
 # has length `n`, every element it reads is a member of `A`, every member of `A` is one of them, and
@@ -43,21 +48,578 @@ use crate::seq::Length_nonneg_int;
 use crate::seq::Length_nonneg_set;
 use crate::seq::Range_cons_zero;
 use crate::seq::Range_cons_succ;
+use crate::seq::Range_nonneg_bound;
+use crate::seq::range_all;
+use crate::seq::Add_cong_right;
 use crate::seq::Nth_zero_guarded;
 use crate::seq::append_length;
 use crate::seq::nth_append_left;
 use crate::seq::nth_append_right;
 use crate::seq::nth_cons_succ;
+use crate::seq::nth_cong;
 use crate::seq::nth_cons_zero;
 use crate::seq::Append_index_int;
 use crate::seq::append_length_int;
 use crate::seq::nth_append_left_int;
 use crate::seq::nth_append_right_int;
-use crate::set::subsets::Sub;
+use crate::set::subsets::Sub_seq;
 use crate::set::subsets::Sub_enum;
 use crate::set::subsets::Sub_enum_covers;
 use crate::set::subsets::Sub_enum_distinct;
 use crate::set::subsets::Sub_enum_length;
+
+use crate::seq::nth_cons_ne;
+use crate::seq::nil_range_empty;
+use crate::seq::range_all;
+use crate::int::induction::Induction;
+use crate::int::order::Nonneg_self;
+
+def Affine_seq(xs : Seq Int, m : Int, c : Int) : Seq Int =
+  match xs with
+  | nil => nil
+  | cons(x, zs) => cons(m * x + c, Affine_seq(zs, m, c))
+
+lemma Affine_seq_length(xs : Seq Int, m : Int, c : Int):
+  prove: length(Affine_seq(xs, m, c)) = length(xs)
+  proof:
+    1. length(Affine_seq(nil, m, c)) = length(nil) by eq_refl
+    2. all f0 in Z: all f1 in Seq Int: length(Affine_seq(f1, m, c)) = length(f1) => length(Affine_seq(cons(f0, f1), m, c)) = length(cons(f0, f1)) by all_intro
+      3. f0 in Z by intro
+      4. all f1 in Seq Int: length(Affine_seq(f1, m, c)) = length(f1) => length(Affine_seq(cons(f0, f1), m, c)) = length(cons(f0, f1)) by all_intro
+        5. f1 in Seq Int by intro
+        6. length(Affine_seq(f1, m, c)) = length(f1) => length(Affine_seq(cons(f0, f1), m, c)) = length(cons(f0, f1)) by imply_intro
+          7. length(Affine_seq(f1, m, c)) = length(f1) by suppose
+          8. length(Affine_seq(cons(f0, f1), m, c)) = 1 + length(Affine_seq(f1, m, c)) by eq_refl
+          9. length(Affine_seq(cons(f0, f1), m, c)) = 1 + length(f1) by eq_subst(7, 8)
+          10. 1 + length(f1) = length(cons(f0, f1)) by eq_refl
+          11. length(Affine_seq(cons(f0, f1), m, c)) = length(cons(f0, f1)) by eq_subst(10, 9)
+          end
+        end
+      end
+    12. all z in Seq Int: length(Affine_seq(z, m, c)) = length(z) by data_induction(1, 2, P = length(Affine_seq(z, m, c)) = length(z))
+    13. xs in Seq Int by z_in
+    14. length(Affine_seq(xs, m, c)) = length(xs) by all_elim(12, 13) [xs]
+
+lemma Affine_seq_nth(xs : Seq Int, m : Int, c : Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(Affine_seq(xs, m, c), k) = m * nth(xs, k) + c
+  proof:
+    2. all k0 in Z: k0 in Range(length(nil)) => nth(Affine_seq(nil, m, c), k0) = m * nth(nil, k0) + c by all_intro
+      3. k0 in Z by intro
+      4. k0 in Range(length(nil)) => nth(Affine_seq(nil, m, c), k0) = m * nth(nil, k0) + c by imply_intro
+        5. k0 in Range(length(nil)) by suppose
+        6. false by nil_range_empty(k = k0, 5)
+        7. nth(Affine_seq(nil, m, c), k0) = m * nth(nil, k0) + c by ex_falso(6)
+        end
+      end
+    8. all f0 in Z: all f1 in Seq Int: (all k0 in Z: k0 in Range(length(f1)) => nth(Affine_seq(f1, m, c), k0) = m * nth(f1, k0) + c) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c) by all_intro
+      9. f0 in Z by intro
+      10. all f1 in Seq Int: (all k0 in Z: k0 in Range(length(f1)) => nth(Affine_seq(f1, m, c), k0) = m * nth(f1, k0) + c) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c) by all_intro
+        11. f1 in Seq Int by intro
+        12. (all k0 in Z: k0 in Range(length(f1)) => nth(Affine_seq(f1, m, c), k0) = m * nth(f1, k0) + c) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c) by imply_intro
+          13. all k0 in Z: k0 in Range(length(f1)) => nth(Affine_seq(f1, m, c), k0) = m * nth(f1, k0) + c by suppose
+          14. all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c by all_intro
+            15. k0 in Z by intro
+            16. k0 in Range(length(cons(f0, f1))) => nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c by imply_intro
+              17. k0 in Range(length(cons(f0, f1))) by suppose
+              18. k0 in Z && ((0 < k0 || 0 = k0) && k0 < length(cons(f0, f1))) by comprehend_out(17)
+              19. (0 < k0 || 0 = k0) && k0 < length(cons(f0, f1)) by and_elim_r(18)
+              20. 0 < k0 || 0 = k0 by and_elim_l(19)
+              21. nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c by or_elim(20)
+                22. 0 < k0 by suppose(20)
+                23. !(0 = k0) by not_intro
+                  24. 0 = k0 by suppose
+                  25. false by arith(22, 24)
+                  end
+                26. !(k0 < 1) by arith(22)
+                27. k0 in Range(1 + length(f1)) by hypothesis(17)
+                28. k0 - 1 in Range(length(f1)) by Range_split(a = k0, b = 1, n = length(f1), 27, 26)
+                29. nth(Affine_seq(cons(f0, f1), m, c), k0) = nth(Affine_seq(f1, m, c), k0 - 1) by nth_cons_ne(t = m * f0 + c, xs = Affine_seq(f1, m, c), k = k0, 23)
+                30. nth(Affine_seq(f1, m, c), k0 - 1) = m * nth(f1, k0 - 1) + c by range_all(P = nth(Affine_seq(f1, m, c), q) = m * nth(f1, q) + c, q = q, n = length(f1), k = k0 - 1, 13, 28)
+                31. nth(cons(f0, f1), k0) = nth(f1, k0 - 1) by nth_cons_ne(t = f0, xs = f1, k = k0, 23)
+                32. m * nth(f1, k0 - 1) + c = m * nth(f1, k0 - 1) + c by eq_refl
+                33. nth(Affine_seq(f1, m, c), k0 - 1) = m * nth(cons(f0, f1), k0) + c by eq_subst(31, 30)
+                34. nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c by eq_subst(33, 29)
+                end
+                35. 0 = k0 by suppose(20)
+                36. nth(Affine_seq(cons(f0, f1), m, c), 0) = nth(Affine_seq(cons(f0, f1), m, c), k0) by nth_cong(xs = Affine_seq(cons(f0, f1), m, c), a = 0, b = k0, 35)
+                37. nth(Affine_seq(cons(f0, f1), m, c), 0) = m * f0 + c by eq_refl
+                38. nth(Affine_seq(cons(f0, f1), m, c), k0) = m * f0 + c by eq_subst(36, 37)
+                39. nth(cons(f0, f1), k0) = f0 by nth_cons_zero(t = f0, xs = f1, k = k0, 35)
+                40. m * f0 + c = m * f0 + c by eq_refl
+                41. m * nth(cons(f0, f1), k0) + c = m * f0 + c by eq_subst(39, 40)
+                42. nth(Affine_seq(cons(f0, f1), m, c), k0) = m * nth(cons(f0, f1), k0) + c by eq_subst(41, 38)
+                end
+              end
+            end
+          end
+        end
+      end
+    43. all z in Seq Int: all k0 in Z: k0 in Range(length(z)) => nth(Affine_seq(z, m, c), k0) = m * nth(z, k0) + c by data_induction(2, 8, P = all k0 in Z: k0 in Range(length(z)) => nth(Affine_seq(z, m, c), k0) = m * nth(z, k0) + c)
+    44. xs in Seq Int by z_in
+    45. all k0 in Z: k0 in Range(length(xs)) => nth(Affine_seq(xs, m, c), k0) = m * nth(xs, k0) + c by all_elim(43, 44) [xs]
+    46. k in Z by z_in
+    47. k in Range(length(xs)) => nth(Affine_seq(xs, m, c), k) = m * nth(xs, k) + c by all_elim(45, 46) [k]
+    48. nth(Affine_seq(xs, m, c), k) = m * nth(xs, k) + c by modus_ponens(1, 47)
+
+lemma Add_seq_length(xs : Seq Int, c : Int):
+  prove: length(Affine_seq(xs, 1, c)) = length(xs)
+  proof:
+    1. length(Affine_seq(xs, 1, c)) = length(xs) by Affine_seq_length(xs = xs, m = 1, c = c)
+
+lemma One_mul_add(a : Int, c : Int):
+  prove: 1 * a + c = a + c
+  proof:
+    1. 1 * a + c = a + c by ring
+
+lemma Add_seq_nth(xs : Seq Int, c : Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(Affine_seq(xs, 1, c), k) = nth(xs, k) + c
+  proof:
+    2. nth(Affine_seq(xs, 1, c), k) = 1 * nth(xs, k) + c by Affine_seq_nth(xs = xs, m = 1, c = c, k = k, 1)
+    3. 1 * nth(xs, k) + c = nth(xs, k) + c by One_mul_add(a = nth(xs, k), c = c)
+    4. nth(Affine_seq(xs, 1, c), k) = nth(xs, k) + c by eq_subst(3, 2)
+
+def Class_from(n : Int, a : Int, k : Int) : Seq (Set Int) decreasing k =
+  match k with
+  | nonpos => nil
+  | succ(m) => cons({zz in Z: some qq in Z: zz - (a) = n * qq}, Class_from(n, a + 1, m))
+
+def Class_seq(n : Int) = Class_from(n, 0, n)
+
+lemma Class_from_succ(n : Int, a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: Class_from(n, a, k + 1) = cons({zz in Z: some qq in Z: zz - (a) = n * qq}, Class_from(n, a + 1, k))
+  proof:
+    2. Class_from(n, a, k + 1) = cons({zz in Z: some qq in Z: zz - (a) = n * qq}, Class_from(n, a + 1, k)) by eq_refl
+
+lemma Class_from_length_base(n : Int):
+  prove: all b in Z: length(Class_from(n, b, 0)) = 0
+  proof:
+    1. all b in Z: length(Class_from(n, b, 0)) = 0 by all_intro
+      2. b in Z by intro
+      3. length(Class_from(n, b, 0)) = 0 by eq_refl
+      end
+
+lemma Class_from_length(nn : Int, a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(Class_from(nn, a, k)) = k
+  proof:
+    2. all b in Z: length(Class_from(nn, b, 0)) = 0 by Class_from_length_base(n = nn)
+    3. all m in Nonneg: (all b in Z: length(Class_from(nn, b, m)) = m) => (all b in Z: length(Class_from(nn, b, m + 1)) = m + 1) by all_intro
+      4. m in Nonneg by intro
+      5. (all b in Z: length(Class_from(nn, b, m)) = m) => (all b in Z: length(Class_from(nn, b, m + 1)) = m + 1) by imply_intro
+        6. all b in Z: length(Class_from(nn, b, m)) = m by suppose
+        7. all b in Z: length(Class_from(nn, b, m + 1)) = m + 1 by all_intro
+          8. b in Z by intro
+          9. 0 < m || 0 = m by Nonneg_self(k = m, 4)
+          10. Class_from(nn, b, m + 1) = cons({zz in Z: some qq in Z: zz - (b) = nn * qq}, Class_from(nn, b + 1, m)) by Class_from_succ(n = nn, a = b, k = m, 9)
+          11. length(cons({zz in Z: some qq in Z: zz - (b) = nn * qq}, Class_from(nn, b + 1, m))) = 1 + length(Class_from(nn, b + 1, m)) by eq_refl
+          12. b + 1 in Z by z_in
+          13. length(Class_from(nn, b + 1, m)) = m by all_elim(6, 12) [b + 1]
+          14. length(Class_from(nn, b, m + 1)) = 1 + length(Class_from(nn, b + 1, m)) by eq_subst(10, 11)
+          15. 1 + length(Class_from(nn, b + 1, m)) = 1 + m by Add_cong_right(a = length(Class_from(nn, b + 1, m)), b = m, c = 1, 13)
+          16. length(Class_from(nn, b, m + 1)) = 1 + m by eq_subst(15, 14)
+          17. 1 + m = m + 1 by ring
+          18. length(Class_from(nn, b, m + 1)) = m + 1 by eq_subst(17, 16)
+          end
+        end
+      end
+    19. all k0 in Nonneg: all b in Z: length(Class_from(nn, b, k0)) = k0 by Induction(2, 3, P = all b in Z: length(Class_from(nn, b, z)) = z)
+    20. k in Z by z_in
+    21. k in Nonneg by comprehend_in(20, 1)
+    22. all b in Z: length(Class_from(nn, b, k)) = k by all_elim(19, 21) [k]
+    23. a in Z by z_in
+    24. length(Class_from(nn, a, k)) = k by all_elim(22, 23) [a]
+
+lemma Class_seq_length(n : Int):
+  given 1: 0 < n || 0 = n
+  prove: length(Class_seq(n)) = n
+  proof:
+    2. length(Class_from(n, 0, n)) = n by Class_from_length(nn = n, a = 0, k = n, 1)
+
+lemma Class_from_nth_base(n : Int):
+  prove: all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Class_from(n, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = n * qq}
+  proof:
+    1. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Class_from(n, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = n * qq} by all_intro
+      2. a0 in Z by intro
+      3. all j0 in Z: j0 in Range(0) => nth(Class_from(n, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = n * qq} by all_intro
+        4. j0 in Z by intro
+        5. j0 in Range(0) => nth(Class_from(n, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = n * qq} by imply_intro
+          6. j0 in Range(0) by suppose
+          7. false by nil_range_empty(k = j0, 6)
+          8. nth(Class_from(n, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = n * qq} by ex_falso(7)
+          end
+        end
+      end
+
+lemma Class_from_nth(nn : Int, a : Int, k : Int, j : Int):
+  given 1: j in Range(k)
+  prove: nth(Class_from(nn, a, k), j) = {zz in Z: some qq in Z: zz - (a + j) = nn * qq}
+  proof:
+    2. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Class_from(nn, a0, 0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by Class_from_nth_base(n = nn)
+    3. all m in Nonneg: (all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Class_from(nn, a0, m), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq}) => (all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq}) by all_intro
+      4. m in Nonneg by intro
+      5. (all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Class_from(nn, a0, m), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq}) => (all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq}) by imply_intro
+        6. all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Class_from(nn, a0, m), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by suppose
+        7. all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by all_intro
+          8. a0 in Z by intro
+          9. all j0 in Z: j0 in Range(m + 1) => nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by all_intro
+            10. j0 in Z by intro
+            11. j0 in Range(m + 1) => nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by imply_intro
+              12. j0 in Range(m + 1) by suppose
+              13. j0 in Z && ((0 < j0 || 0 = j0) && j0 < m + 1) by comprehend_out(12)
+              14. (0 < j0 || 0 = j0) && j0 < m + 1 by and_elim_r(13)
+              15. 0 < j0 || 0 = j0 by and_elim_l(14)
+              16. j0 < m + 1 by and_elim_r(14)
+              17. 0 < m || 0 = m by Nonneg_self(k = m, 4)
+              18. nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by or_elim(15)
+                19. 0 < j0 by suppose(15)
+                20. !(0 = j0) by not_intro
+                  21. 0 = j0 by suppose
+                  22. false by arith(19, 21)
+                  end
+                23. j0 - 1 in Z by z_in
+                24. 0 < j0 - 1 || 0 = j0 - 1 by arith(19)
+                25. j0 - 1 < m by ring(16)
+                26. j0 - 1 in Range(m) by Range_in(s = j0 - 1, b = m, 24, 25)
+                27. Class_from(nn, a0, m + 1) = cons({zz in Z: some qq in Z: zz - (a0) = nn * qq}, Class_from(nn, a0 + 1, m)) by Class_from_succ(n = nn, a = a0, k = m, 17)
+                28. nth(cons({zz in Z: some qq in Z: zz - (a0) = nn * qq}, Class_from(nn, a0 + 1, m)), j0) = nth(Class_from(nn, a0 + 1, m), j0 - 1) by nth_cons_ne(t = {zz in Z: some qq in Z: zz - (a0) = nn * qq}, xs = Class_from(nn, a0 + 1, m), k = j0, 20)
+                29. nth(Class_from(nn, a0, m + 1), j0) = nth(Class_from(nn, a0 + 1, m), j0 - 1) by eq_subst(27, 28)
+                30. a0 + 1 in Z by z_in
+                31. all j1 in Z: j1 in Range(m) => nth(Class_from(nn, a0 + 1, m), j1) = {zz in Z: some qq in Z: zz - ((a0 + 1) + j1) = nn * qq} by all_elim(6, 30) [a0 + 1]
+                32. nth(Class_from(nn, a0 + 1, m), j0 - 1) = {zz in Z: some qq in Z: zz - ((a0 + 1) + (j0 - 1)) = nn * qq} by range_all(P = nth(Class_from(nn, a0 + 1, m), q) = {zz in Z: some qq in Z: zz - ((a0 + 1) + q) = nn * qq}, q = q, n = m, k = j0 - 1, 31, 26)
+                33. a0 + j0 = (a0 + 1) + (j0 - 1) by ring
+                34. nth(Class_from(nn, a0 + 1, m), j0 - 1) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by eq_subst(33, 32)
+                35. nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by eq_subst(34, 29)
+                end
+                36. 0 = j0 by suppose(15)
+                37. Class_from(nn, a0, m + 1) = cons({zz in Z: some qq in Z: zz - (a0) = nn * qq}, Class_from(nn, a0 + 1, m)) by Class_from_succ(n = nn, a = a0, k = m, 17)
+                38. nth(cons({zz in Z: some qq in Z: zz - (a0) = nn * qq}, Class_from(nn, a0 + 1, m)), j0) = {zz in Z: some qq in Z: zz - (a0) = nn * qq} by nth_cons_zero(t = {zz in Z: some qq in Z: zz - (a0) = nn * qq}, xs = Class_from(nn, a0 + 1, m), k = j0, 36)
+                39. nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0) = nn * qq} by eq_subst(37, 38)
+                40. a0 + j0 = a0 by ring(36)
+                41. nth(Class_from(nn, a0, m + 1), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by eq_subst(40, 39)
+                end
+              end
+            end
+          end
+        end
+      end
+    42. all n0 in Nonneg: all a0 in Z: all j0 in Z: j0 in Range(n0) => nth(Class_from(nn, a0, n0), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by Induction(2, 3, P = all a0 in Z: all j0 in Z: j0 in Range(z) => nth(Class_from(nn, a0, z), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq})
+    43. k in Z by z_in
+    44. 0 < k || 0 = k by Range_nonneg_bound(k = j, n = k, 1)
+    45. k in Nonneg by comprehend_in(43, 44)
+    46. all a0 in Z: all j0 in Z: j0 in Range(k) => nth(Class_from(nn, a0, k), j0) = {zz in Z: some qq in Z: zz - (a0 + j0) = nn * qq} by all_elim(42, 45) [k]
+    47. a in Z by z_in
+    48. all j0 in Z: j0 in Range(k) => nth(Class_from(nn, a, k), j0) = {zz in Z: some qq in Z: zz - (a + j0) = nn * qq} by all_elim(46, 47) [a]
+    49. j in Z by z_in
+    50. j in Range(k) => nth(Class_from(nn, a, k), j) = {zz in Z: some qq in Z: zz - (a + j) = nn * qq} by all_elim(48, 49) [j]
+    51. nth(Class_from(nn, a, k), j) = {zz in Z: some qq in Z: zz - (a + j) = nn * qq} by modus_ponens(1, 50)
+
+lemma Class_seq_nth(n : Int, k : Int):
+  given 1: k in Range(n)
+  prove: nth(Class_seq(n), k) = {zz in Z: some qq in Z: zz - (k) = n * qq}
+  proof:
+    2. 0 in Z by z_in
+    3. nth(Class_from(n, 0, n), k) = {zz in Z: some qq in Z: zz - (0 + k) = n * qq} by Class_from_nth(nn = n, a = 0, k = n, j = k, 1)
+    4. 0 + k = k by ring
+    5. nth(Class_seq(n), k) = {zz in Z: some qq in Z: zz - (k) = n * qq} by eq_subst(4, 3)
+
+def Singleton_seq(xs : Seq Int) : Seq (Set Int) =
+  match xs with
+  | nil => nil
+  | cons(x, zs) => cons({b in Z: b = x}, Singleton_seq(zs))
+
+lemma Singleton_seq_length(xs : Seq Int):
+  prove: length(Singleton_seq(xs)) = length(xs)
+  proof:
+    1. length(Singleton_seq(nil)) = length(nil) by eq_refl
+    2. all f0 in Z: all f1 in Seq Int: length(Singleton_seq(f1)) = length(f1) => length(Singleton_seq(cons(f0, f1))) = length(cons(f0, f1)) by all_intro
+      3. f0 in Z by intro
+      4. all f1 in Seq Int: length(Singleton_seq(f1)) = length(f1) => length(Singleton_seq(cons(f0, f1))) = length(cons(f0, f1)) by all_intro
+        5. f1 in Seq Int by intro
+        6. length(Singleton_seq(f1)) = length(f1) => length(Singleton_seq(cons(f0, f1))) = length(cons(f0, f1)) by imply_intro
+          7. length(Singleton_seq(f1)) = length(f1) by suppose
+          8. length(Singleton_seq(cons(f0, f1))) = 1 + length(Singleton_seq(f1)) by eq_refl
+          9. length(Singleton_seq(cons(f0, f1))) = 1 + length(f1) by eq_subst(7, 8)
+          10. 1 + length(f1) = length(cons(f0, f1)) by eq_refl
+          11. length(Singleton_seq(cons(f0, f1))) = length(cons(f0, f1)) by eq_subst(10, 9)
+          end
+        end
+      end
+    12. all z in Seq Int: length(Singleton_seq(z)) = length(z) by data_induction(1, 2, P = length(Singleton_seq(z)) = length(z))
+    13. xs in Seq Int by z_in
+    14. length(Singleton_seq(xs)) = length(xs) by all_elim(12, 13) [xs]
+
+lemma Singleton_seq_nth_cons(f0 : Int, f1 : Seq Int, k0 : Int):
+  given 1: k0 in Range(length(cons(f0, f1)))
+  given 2: all j0 in Z: j0 in Range(length(f1)) => nth(Singleton_seq(f1), j0) = {b in Z: b = nth(f1, j0)}
+  prove: nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)}
+  proof:
+    3. k0 in Z && ((0 < k0 || 0 = k0) && k0 < length(cons(f0, f1))) by comprehend_out(1)
+    4. (0 < k0 || 0 = k0) && k0 < length(cons(f0, f1)) by and_elim_r(3)
+    5. 0 < k0 || 0 = k0 by and_elim_l(4)
+    6. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by or_elim(5)
+      7. 0 < k0 by suppose(5)
+      8. !(0 = k0) by not_intro
+        9. 0 = k0 by suppose
+        10. false by arith(7, 9)
+        end
+      11. !(k0 < 1) by arith(7)
+      12. k0 in Range(1 + length(f1)) by hypothesis(1)
+      13. k0 - 1 in Range(length(f1)) by Range_split(a = k0, b = 1, n = length(f1), 12, 11)
+      14. k0 - 1 in Z by z_in
+      15. all j0 in Z: j0 in Range(length(f1)) => nth(Singleton_seq(f1), j0) = {b in Z: b = nth(f1, j0)} by hypothesis(2)
+      16. nth(Singleton_seq(f1), k0 - 1) = {b in Z: b = nth(f1, k0 - 1)} by range_all(P = nth(Singleton_seq(f1), q) = {b in Z: b = nth(f1, q)}, q = q, n = length(f1), k = k0 - 1, 15, 13)
+      17. nth(Singleton_seq(cons(f0, f1)), k0) = nth(Singleton_seq(f1), k0 - 1) by nth_cons_ne(t = {b in Z: b = f0}, xs = Singleton_seq(f1), k = k0, 8)
+      18. nth(cons(f0, f1), k0) = nth(f1, k0 - 1) by nth_cons_ne(t = f0, xs = f1, k = k0, 8)
+      19. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(f1, k0 - 1)} by eq_subst(17, 16)
+      20. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by eq_subst(18, 19)
+      end
+      21. 0 = k0 by suppose(5)
+      22. nth(Singleton_seq(cons(f0, f1)), 0) = nth(Singleton_seq(cons(f0, f1)), k0) by nth_cong(xs = Singleton_seq(cons(f0, f1)), a = 0, b = k0, 21)
+      23. nth(Singleton_seq(cons(f0, f1)), 0) = {b in Z: b = f0} by eq_refl
+      24. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = f0} by eq_subst(22, 23)
+      25. nth(cons(f0, f1), k0) = f0 by nth_cons_zero(t = f0, xs = f1, k = k0, 21)
+      26. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by eq_subst(25, 24)
+      end
+lemma Singleton_seq_nth(xs : Seq Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(Singleton_seq(xs), k) = {b in Z: b = nth(xs, k)}
+  proof:
+    2. all k0 in Z: k0 in Range(length(nil)) => nth(Singleton_seq(nil), k0) = {b in Z: b = nth(nil, k0)} by all_intro
+      3. k0 in Z by intro
+      4. k0 in Range(length(nil)) => nth(Singleton_seq(nil), k0) = {b in Z: b = nth(nil, k0)} by imply_intro
+        5. k0 in Range(length(nil)) by suppose
+        6. false by nil_range_empty(k = k0, 5)
+        7. nth(Singleton_seq(nil), k0) = {b in Z: b = nth(nil, k0)} by ex_falso(6)
+        end
+      end
+    8. all f0 in Z: all f1 in Seq Int: (all k0 in Z: k0 in Range(length(f1)) => nth(Singleton_seq(f1), k0) = {b in Z: b = nth(f1, k0)}) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)}) by all_intro
+      9. f0 in Z by intro
+      10. all f1 in Seq Int: (all k0 in Z: k0 in Range(length(f1)) => nth(Singleton_seq(f1), k0) = {b in Z: b = nth(f1, k0)}) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)}) by all_intro
+        11. f1 in Seq Int by intro
+        12. (all k0 in Z: k0 in Range(length(f1)) => nth(Singleton_seq(f1), k0) = {b in Z: b = nth(f1, k0)}) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)}) by imply_intro
+          13. all k0 in Z: k0 in Range(length(f1)) => nth(Singleton_seq(f1), k0) = {b in Z: b = nth(f1, k0)} by suppose
+          14. all k0 in Z: k0 in Range(length(f1)) => nth(Singleton_seq(f1), k0) = {b in Z: b = nth(f1, k0)} by hypothesis(13)
+          15. all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by all_intro
+            16. k0 in Z by intro
+            17. k0 in Range(length(cons(f0, f1))) => nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by imply_intro
+              18. k0 in Range(length(cons(f0, f1))) by suppose
+              19. nth(Singleton_seq(cons(f0, f1)), k0) = {b in Z: b = nth(cons(f0, f1), k0)} by Singleton_seq_nth_cons(f0 = f0, f1 = f1, k0 = k0, 18, 13)
+              end
+            end
+          end
+        end
+      end
+    20. all z in Seq Int: all k0 in Z: k0 in Range(length(z)) => nth(Singleton_seq(z), k0) = {b in Z: b = nth(z, k0)} by data_induction(2, 8, P = all k0 in Z: k0 in Range(length(z)) => nth(Singleton_seq(z), k0) = {b in Z: b = nth(z, k0)})
+    21. xs in Seq Int by z_in
+    22. all k0 in Z: k0 in Range(length(xs)) => nth(Singleton_seq(xs), k0) = {b in Z: b = nth(xs, k0)} by all_elim(20, 21) [xs]
+    23. k in Z by z_in
+    24. k in Range(length(xs)) => nth(Singleton_seq(xs), k) = {b in Z: b = nth(xs, k)} by all_elim(22, 23) [k]
+    25. nth(Singleton_seq(xs), k) = {b in Z: b = nth(xs, k)} by modus_ponens(1, 24)
+
+def Removed_from(ys : Seq (Set Int), d : Int, a : Int, k : Int) : Seq (Set Int) decreasing k =
+  match k with
+  | nonpos => nil
+  | succ(m) => cons(cond(a < d, Nth(ys, a, {}), Nth(ys, a + 1, {})), Removed_from(ys, d, a + 1, m))
+
+relation Removed_rel(ys : Seq (Set Int), n : Int, d : Int, out : Seq (Set Int)) =
+  | only(w : Seq (Set Int)): w = Removed_from(ys, d, 0, n) => Removed_rel(ys, n, d, w)
+
+def Removed(ys : Seq (Set Int), n : Int, d : Int) : Seq (Set Int) =
+  the(xs, Removed_rel(ys, n - 1, d, xs))
+
+lemma Removed_from_succ(ys : Seq (Set Int), d : Int, a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: Removed_from(ys, d, a, k + 1) = cons(cond(a < d, Nth(ys, a, {}), Nth(ys, a + 1, {})), Removed_from(ys, d, a + 1, k))
+  proof:
+    2. Removed_from(ys, d, a, k + 1) = cons(cond(a < d, Nth(ys, a, {}), Nth(ys, a + 1, {})), Removed_from(ys, d, a + 1, k)) by eq_refl
+
+lemma Removed_from_length_base(ys : Seq (Set Int), d : Int):
+  prove: all b in Z: length(Removed_from(ys, d, b, 0)) = 0
+  proof:
+    1. all b in Z: length(Removed_from(ys, d, b, 0)) = 0 by all_intro
+      2. b in Z by intro
+      3. length(Removed_from(ys, d, b, 0)) = 0 by eq_refl
+      end
+
+lemma Removed_from_length(ys : Seq (Set Int), d : Int, a : Int, k : Int):
+  given 1: 0 < k || 0 = k
+  prove: length(Removed_from(ys, d, a, k)) = k
+  proof:
+    2. all b in Z: length(Removed_from(ys, d, b, 0)) = 0 by Removed_from_length_base(ys = ys, d = d)
+    3. all m in Nonneg: (all b in Z: length(Removed_from(ys, d, b, m)) = m) => (all b in Z: length(Removed_from(ys, d, b, m + 1)) = m + 1) by all_intro
+      4. m in Nonneg by intro
+      5. (all b in Z: length(Removed_from(ys, d, b, m)) = m) => (all b in Z: length(Removed_from(ys, d, b, m + 1)) = m + 1) by imply_intro
+        6. all b in Z: length(Removed_from(ys, d, b, m)) = m by suppose
+        7. all b in Z: length(Removed_from(ys, d, b, m + 1)) = m + 1 by all_intro
+          8. b in Z by intro
+          9. 0 < m || 0 = m by Nonneg_self(k = m, 4)
+          10. Removed_from(ys, d, b, m + 1) = cons(cond(b < d, Nth(ys, b, {}), Nth(ys, b + 1, {})), Removed_from(ys, d, b + 1, m)) by Removed_from_succ(ys = ys, d = d, a = b, k = m, 9)
+          11. length(cons(cond(b < d, Nth(ys, b, {}), Nth(ys, b + 1, {})), Removed_from(ys, d, b + 1, m))) = 1 + length(Removed_from(ys, d, b + 1, m)) by eq_refl
+          12. b + 1 in Z by z_in
+          13. length(Removed_from(ys, d, b + 1, m)) = m by all_elim(6, 12) [b + 1]
+          14. length(Removed_from(ys, d, b, m + 1)) = 1 + length(Removed_from(ys, d, b + 1, m)) by eq_subst(10, 11)
+          15. 1 + length(Removed_from(ys, d, b + 1, m)) = 1 + m by Add_cong_right(a = length(Removed_from(ys, d, b + 1, m)), b = m, c = 1, 13)
+          16. length(Removed_from(ys, d, b, m + 1)) = 1 + m by eq_subst(15, 14)
+          17. 1 + m = m + 1 by ring
+          18. length(Removed_from(ys, d, b, m + 1)) = m + 1 by eq_subst(17, 16)
+          end
+        end
+      end
+    19. all k0 in Nonneg: all b in Z: length(Removed_from(ys, d, b, k0)) = k0 by Induction(2, 3, P = all b in Z: length(Removed_from(ys, d, b, z)) = z)
+    20. k in Z by z_in
+    21. k in Nonneg by comprehend_in(20, 1)
+    22. all b in Z: length(Removed_from(ys, d, b, k)) = k by all_elim(19, 21) [k]
+    23. a in Z by z_in
+    24. length(Removed_from(ys, d, a, k)) = k by all_elim(22, 23) [a]
+
+lemma Removed_from_nth_base(ys : Seq (Set Int), d : Int):
+  prove: all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {}))
+  proof:
+    1. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by all_intro
+      2. a0 in Z by intro
+      3. all j0 in Z: j0 in Range(0) => nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by all_intro
+        4. j0 in Z by intro
+        5. j0 in Range(0) => nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by imply_intro
+          6. j0 in Range(0) by suppose
+          7. false by nil_range_empty(k = j0, 6)
+          8. nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by ex_falso(7)
+          end
+        end
+      end
+
+lemma Removed_from_nth(ys : Seq (Set Int), d : Int, a : Int, k : Int, j : Int):
+  given 1: j in Range(k)
+  prove: nth(Removed_from(ys, d, a, k), j) = cond(a + j < d, Nth(ys, a + j, {}), Nth(ys, (a + j) + 1, {}))
+  proof:
+    2. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Removed_from(ys, d, a0, 0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by Removed_from_nth_base(ys = ys, d = d)
+    3. all m in Nonneg: (all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Removed_from(ys, d, a0, m), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {}))) => (all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {}))) by all_intro
+      4. m in Nonneg by intro
+      5. (all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Removed_from(ys, d, a0, m), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {}))) => (all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {}))) by imply_intro
+        6. all a0 in Z: all j0 in Z: j0 in Range(m) => nth(Removed_from(ys, d, a0, m), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by suppose
+        7. all a0 in Z: all j0 in Z: j0 in Range(m + 1) => nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by all_intro
+          8. a0 in Z by intro
+          9. all j0 in Z: j0 in Range(m + 1) => nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by all_intro
+            10. j0 in Z by intro
+            11. j0 in Range(m + 1) => nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by imply_intro
+              12. j0 in Range(m + 1) by suppose
+              13. j0 in Z && ((0 < j0 || 0 = j0) && j0 < m + 1) by comprehend_out(12)
+              14. (0 < j0 || 0 = j0) && j0 < m + 1 by and_elim_r(13)
+              15. 0 < j0 || 0 = j0 by and_elim_l(14)
+              16. j0 < m + 1 by and_elim_r(14)
+              17. 0 < m || 0 = m by Nonneg_self(k = m, 4)
+              18. nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by or_elim(15)
+                19. 0 < j0 by suppose(15)
+                20. !(0 = j0) by not_intro
+                  21. 0 = j0 by suppose
+                  22. false by arith(19, 21)
+                  end
+                23. j0 - 1 in Z by z_in
+                24. 0 < j0 - 1 || 0 = j0 - 1 by arith(19)
+                25. j0 - 1 < m by ring(16)
+                26. j0 - 1 in Range(m) by Range_in(s = j0 - 1, b = m, 24, 25)
+                27. Removed_from(ys, d, a0, m + 1) = cons(cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), Removed_from(ys, d, a0 + 1, m)) by Removed_from_succ(ys = ys, d = d, a = a0, k = m, 17)
+                28. nth(cons(cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), Removed_from(ys, d, a0 + 1, m)), j0) = nth(Removed_from(ys, d, a0 + 1, m), j0 - 1) by nth_cons_ne(t = cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), xs = Removed_from(ys, d, a0 + 1, m), k = j0, 20)
+                29. nth(Removed_from(ys, d, a0, m + 1), j0) = nth(Removed_from(ys, d, a0 + 1, m), j0 - 1) by eq_subst(27, 28)
+                30. a0 + 1 in Z by z_in
+                31. all j1 in Z: j1 in Range(m) => nth(Removed_from(ys, d, a0 + 1, m), j1) = cond((a0 + 1) + j1 < d, Nth(ys, (a0 + 1) + j1, {}), Nth(ys, ((a0 + 1) + j1) + 1, {})) by all_elim(6, 30) [a0 + 1]
+                32. nth(Removed_from(ys, d, a0 + 1, m), j0 - 1) = cond((a0 + 1) + (j0 - 1) < d, Nth(ys, (a0 + 1) + (j0 - 1), {}), Nth(ys, ((a0 + 1) + (j0 - 1)) + 1, {})) by range_all(P = nth(Removed_from(ys, d, a0 + 1, m), q) = cond((a0 + 1) + q < d, Nth(ys, (a0 + 1) + q, {}), Nth(ys, ((a0 + 1) + q) + 1, {})), q = q, n = m, k = j0 - 1, 31, 26)
+                33. nth(Removed_from(ys, d, a0, m + 1), j0) = cond((a0 + 1) + (j0 - 1) < d, Nth(ys, (a0 + 1) + (j0 - 1), {}), Nth(ys, ((a0 + 1) + (j0 - 1)) + 1, {})) by eq_subst(29, 32)
+                34. a0 + j0 = (a0 + 1) + (j0 - 1) by ring
+                35. nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by eq_subst(34, 33)
+                end
+                36. 0 = j0 by suppose(15)
+                37. Removed_from(ys, d, a0, m + 1) = cons(cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), Removed_from(ys, d, a0 + 1, m)) by Removed_from_succ(ys = ys, d = d, a = a0, k = m, 17)
+                38. nth(cons(cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), Removed_from(ys, d, a0 + 1, m)), j0) = cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})) by nth_cons_zero(t = cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})), xs = Removed_from(ys, d, a0 + 1, m), k = j0, 36)
+                39. nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 < d, Nth(ys, a0, {}), Nth(ys, a0 + 1, {})) by eq_subst(37, 38)
+                40. a0 + j0 = a0 by ring(36)
+                41. nth(Removed_from(ys, d, a0, m + 1), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by eq_subst(40, 39)
+                end
+              end
+            end
+          end
+        end
+      end
+    42. all n0 in Nonneg: all a0 in Z: all j0 in Z: j0 in Range(n0) => nth(Removed_from(ys, d, a0, n0), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by Induction(2, 3, P = all a0 in Z: all j0 in Z: j0 in Range(z) => nth(Removed_from(ys, d, a0, z), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})))
+    43. k in Z by z_in
+    44. 0 < k || 0 = k by Range_nonneg_bound(k = j, n = k, 1)
+    45. k in Nonneg by comprehend_in(43, 44)
+    46. all a0 in Z: all j0 in Z: j0 in Range(k) => nth(Removed_from(ys, d, a0, k), j0) = cond(a0 + j0 < d, Nth(ys, a0 + j0, {}), Nth(ys, (a0 + j0) + 1, {})) by all_elim(42, 45) [k]
+    47. a in Z by z_in
+    48. all j0 in Z: j0 in Range(k) => nth(Removed_from(ys, d, a, k), j0) = cond(a + j0 < d, Nth(ys, a + j0, {}), Nth(ys, (a + j0) + 1, {})) by all_elim(46, 47) [a]
+    49. j in Z by z_in
+    50. j in Range(k) => nth(Removed_from(ys, d, a, k), j) = cond(a + j < d, Nth(ys, a + j, {}), Nth(ys, (a + j) + 1, {})) by all_elim(48, 49) [j]
+    51. nth(Removed_from(ys, d, a, k), j) = cond(a + j < d, Nth(ys, a + j, {}), Nth(ys, (a + j) + 1, {})) by modus_ponens(1, 50)
+
+lemma Removed_rel_eq(ys : Seq (Set Int), n : Int, d : Int, xs : Seq (Set Int)):
+  given 1: Removed_rel(ys, n, d, xs)
+  prove: xs = Removed_from(ys, d, 0, n)
+  proof:
+    2. all w0 in Seq (Set Int): all y0 in Seq (Set Int): all n0 in Z: all d0 in Z: w0 = Removed_from(y0, d0, 0, n0) => w0 = Removed_from(y0, d0, 0, n0) by all_intro
+      3. w0 in Seq (Set Int) by intro
+      4. all y0 in Seq (Set Int): all n0 in Z: all d0 in Z: w0 = Removed_from(y0, d0, 0, n0) => w0 = Removed_from(y0, d0, 0, n0) by all_intro
+        5. y0 in Seq (Set Int) by intro
+        6. all n0 in Z: all d0 in Z: w0 = Removed_from(y0, d0, 0, n0) => w0 = Removed_from(y0, d0, 0, n0) by all_intro
+          7. n0 in Z by intro
+          8. all d0 in Z: w0 = Removed_from(y0, d0, 0, n0) => w0 = Removed_from(y0, d0, 0, n0) by all_intro
+            9. d0 in Z by intro
+            10. w0 = Removed_from(y0, d0, 0, n0) => w0 = Removed_from(y0, d0, 0, n0) by imply_intro
+              11. w0 = Removed_from(y0, d0, 0, n0) by suppose
+              12. w0 = Removed_from(y0, d0, 0, n0) by hypothesis(11)
+              end
+            end
+          end
+        end
+      end
+    13. all y0 in Seq (Set Int): all n0 in Z: all d0 in Z: all w0 in Seq (Set Int): Removed_rel(y0, n0, d0, w0) => w0 = Removed_from(y0, d0, 0, n0) by relation_induction(2)
+    14. ys in Seq (Set Int) by z_in
+    15. all n0 in Z: all d0 in Z: all w0 in Seq (Set Int): Removed_rel(ys, n0, d0, w0) => w0 = Removed_from(ys, d0, 0, n0) by all_elim(13, 14) [ys]
+    16. n in Z by z_in
+    17. all d0 in Z: all w0 in Seq (Set Int): Removed_rel(ys, n, d0, w0) => w0 = Removed_from(ys, d0, 0, n) by all_elim(15, 16) [n]
+    18. d in Z by z_in
+    19. all w0 in Seq (Set Int): Removed_rel(ys, n, d, w0) => w0 = Removed_from(ys, d, 0, n) by all_elim(17, 18) [d]
+    20. xs in Seq (Set Int) by z_in
+    21. Removed_rel(ys, n, d, xs) => xs = Removed_from(ys, d, 0, n) by all_elim(19, 20) [xs]
+    22. xs = Removed_from(ys, d, 0, n) by modus_ponens(1, 21)
+
+lemma Removed_eq_from(ys : Seq (Set Int), n : Int, d : Int):
+  prove: Removed(ys, n, d) = Removed_from(ys, d, 0, n - 1)
+  proof:
+    1. Removed_from(ys, d, 0, n - 1) = Removed_from(ys, d, 0, n - 1) by eq_refl
+    2. Removed_from(ys, d, 0, n - 1) in Seq (Set Int) by z_in
+    3. Removed_rel(ys, n - 1, d, Removed_from(ys, d, 0, n - 1)) by Removed_rel_only(w = Removed_from(ys, d, 0, n - 1), ys = ys, n = n - 1, d = d, 1)
+    4. all z in Seq (Set Int): Removed_rel(ys, n - 1, d, z) => z = Removed_from(ys, d, 0, n - 1) by all_intro
+      5. z in Seq (Set Int) by intro
+      6. Removed_rel(ys, n - 1, d, z) => z = Removed_from(ys, d, 0, n - 1) by imply_intro
+        7. Removed_rel(ys, n - 1, d, z) by suppose
+        8. z = Removed_from(ys, d, 0, n - 1) by Removed_rel_eq(ys = ys, n = n - 1, d = d, xs = z, 7)
+        end
+      end
+    9. Removed_rel(ys, n - 1, d, Removed_from(ys, d, 0, n - 1)) && (all z in Seq (Set Int): Removed_rel(ys, n - 1, d, z) => z = Removed_from(ys, d, 0, n - 1)) by and_intro(3, 4)
+    10. some xs in Seq (Set Int): Removed_rel(ys, n - 1, d, xs) && (all z in Seq (Set Int): Removed_rel(ys, n - 1, d, z) => z = xs) by some_intro(2, 9) [Removed_from(ys, d, 0, n - 1)]
+    11. Removed_rel(ys, n - 1, d, Removed(ys, n, d)) by the_intro(10)
+    12. Removed(ys, n, d) = Removed_from(ys, d, 0, n - 1) by Removed_rel_eq(ys = ys, n = n - 1, d = d, xs = Removed(ys, n, d), 11)
+
+lemma Removed_length(ys : Seq (Set Int), n : Int, d : Int):
+  given 1: 0 < n
+  prove: length(Removed(ys, n, d)) = n - 1
+  proof:
+    2. Removed(ys, n, d) = Removed_from(ys, d, 0, n - 1) by Removed_eq_from(ys = ys, n = n, d = d)
+    3. 0 < n - 1 || 0 = n - 1 by arith(1)
+    4. length(Removed_from(ys, d, 0, n - 1)) = n - 1 by Removed_from_length(ys = ys, d = d, a = 0, k = n - 1, 3)
+    5. length(Removed(ys, n, d)) = n - 1 by eq_subst(2, 4)
+
+lemma Removed_nth(ys : Seq (Set Int), n : Int, d : Int, j : Int):
+  given 1: j in Range(n - 1)
+  prove: nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1))
+  proof:
+    2. Removed(ys, n, d) = Removed_from(ys, d, 0, n - 1) by Removed_eq_from(ys = ys, n = n, d = d)
+    3. 0 + j = j by ring
+    4. nth(Removed_from(ys, d, 0, n - 1), j) = cond(0 + j < d, nth(ys, 0 + j), nth(ys, (0 + j) + 1)) by Removed_from_nth(ys = ys, d = d, a = 0, k = n - 1, j = j, 1)
+    5. nth(Removed_from(ys, d, 0, n - 1), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by eq_subst(3, 4)
+    6. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by eq_subst(2, 5)
 
 def Card_of(A, xs, n : Int) =
   length(xs) = n &&
@@ -180,17 +742,17 @@ lemma Double_cancel(a : Int, b : Int, c : Int):
 lemma Card_image_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
   given 1: Card_of(A, xs, n)
   given 2: 0 < length(xs) || 0 = length(xs)
-  prove: Card_of({x in Z: some p in A: x = p + c}, of_fn(length(xs), j, nth(xs, j) + c), n)
+  prove: Card_of({x in Z: some p in A: x = p + c}, Affine_seq(xs, 1, c), n)
   proof:
-    let ys = of_fn(length(xs), j, nth(xs, j) + c)
+    let ys = Affine_seq(xs, 1, c)
     let B = {x in Z: some p in A: x = p + c}
-    3. length(ys) = length(xs) by of_fn_length(2)
+    3. length(ys) = length(xs) by Affine_seq_length(xs = xs, m = 1, c = c)
     4. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
     5. length(ys) = n by eq_subst(4, 3)
     6. all k in Range(n): nth(ys, k) in B by all_intro
       7. k in Range(n) by intro
       8. k in Range(length(xs)) by eq_subst(4, 7)
-      9. nth(ys, k) = nth(xs, k) + c by of_fn_nth(8)
+      9. nth(ys, k) = nth(xs, k) + c by Add_seq_nth(xs = xs, c = c, k = k, 8)
       10. nth(xs, k) in A by Card_in(A = A, xs = xs, n = n, k = k, 1, 7)
       11. nth(xs, k) + c = nth(xs, k) + c by eq_refl
       12. some p in A: nth(xs, k) + c = p + c by some_intro(10, 11) [nth(xs, k)]
@@ -212,7 +774,7 @@ lemma Card_image_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
           27. k in Range(n) by and_elim_l(26)
           28. nth(xs, k) = p by and_elim_r(26)
           29. k in Range(length(xs)) by eq_subst(4, 27)
-          30. nth(ys, k) = nth(xs, k) + c by of_fn_nth(29)
+          30. nth(ys, k) = nth(xs, k) + c by Add_seq_nth(xs = xs, c = c, k = k, 29)
           31. nth(ys, k) = p + c by eq_subst(28, 30)
           32. nth(ys, k) = x by eq_subst(23, 31)
           33. some k in Range(n): nth(ys, k) = x by some_intro(27, 32) [k]
@@ -227,8 +789,8 @@ lemma Card_image_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
           39. nth(ys, k) = nth(ys, j) by suppose
           40. k in Range(length(xs)) by eq_subst(4, 35)
           41. j in Range(length(xs)) by eq_subst(4, 37)
-          42. nth(ys, k) = nth(xs, k) + c by of_fn_nth(40)
-          43. nth(ys, j) = nth(xs, j) + c by of_fn_nth(41)
+          42. nth(ys, k) = nth(xs, k) + c by Add_seq_nth(xs = xs, c = c, k = k, 40)
+          43. nth(ys, j) = nth(xs, j) + c by Add_seq_nth(xs = xs, c = c, k = j, 41)
           44. nth(xs, k) + c = nth(ys, j) by eq_subst(42, 39)
           45. nth(xs, k) + c = nth(xs, j) + c by eq_subst(43, 44)
           46. nth(xs, k) = nth(xs, j) by Add_cancel(a = nth(xs, k), b = nth(xs, j), c = c, 45)
@@ -252,9 +814,9 @@ lemma Card_image(D, m : Int, c : Int):
       6. Card_of(D, xs, m) by and_elim_r(5)
       7. length(xs) = m by Card_length(A = D, xs = xs, n = m, 6)
       8. 0 < length(xs) || 0 = length(xs) by eq_subst(7, 2)
-      9. Card_of(B, of_fn(length(xs), j, nth(xs, j) + c), m) by Card_image_at(A = D, xs = xs, n = m, c = c, 6, 8)
-      10. of_fn(length(xs), j, nth(xs, j) + c) in Seq Int by z_in
-      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [of_fn(length(xs), j, nth(xs, j) + c)]
+      9. Card_of(B, Affine_seq(xs, 1, c), m) by Card_image_at(A = D, xs = xs, n = m, c = c, 6, 8)
+      10. Affine_seq(xs, 1, c) in Seq Int by z_in
+      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [Affine_seq(xs, 1, c)]
       12. Card(Seq Int, B, m) by hypothesis(11)
       end
 
@@ -263,17 +825,17 @@ lemma Card_image(D, m : Int, c : Int):
 lemma Card_image_double_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
   given 1: Card_of(A, xs, n)
   given 2: 0 < length(xs) || 0 = length(xs)
-  prove: Card_of({x in Z: some p in A: x = 2*p + c}, of_fn(length(xs), j, 2*nth(xs, j) + c), n)
+  prove: Card_of({x in Z: some p in A: x = 2*p + c}, Affine_seq(xs, 2, c), n)
   proof:
-    let ys = of_fn(length(xs), j, 2*nth(xs, j) + c)
+    let ys = Affine_seq(xs, 2, c)
     let B = {x in Z: some p in A: x = 2*p + c}
-    3. length(ys) = length(xs) by of_fn_length(2)
+    3. length(ys) = length(xs) by Affine_seq_length(xs = xs, m = 2, c = c)
     4. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
     5. length(ys) = n by eq_subst(4, 3)
     6. all k in Range(n): nth(ys, k) in B by all_intro
       7. k in Range(n) by intro
       8. k in Range(length(xs)) by eq_subst(4, 7)
-      9. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(8)
+      9. nth(ys, k) = 2*nth(xs, k) + c by Affine_seq_nth(xs = xs, m = 2, c = c, k = k, 8)
       10. nth(xs, k) in A by Card_in(A = A, xs = xs, n = n, k = k, 1, 7)
       11. 2*nth(xs, k) + c = 2*nth(xs, k) + c by eq_refl
       12. some p in A: 2*nth(xs, k) + c = 2*p + c by some_intro(10, 11) [nth(xs, k)]
@@ -295,7 +857,7 @@ lemma Card_image_double_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
           27. k in Range(n) by and_elim_l(26)
           28. nth(xs, k) = p by and_elim_r(26)
           29. k in Range(length(xs)) by eq_subst(4, 27)
-          30. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(29)
+          30. nth(ys, k) = 2*nth(xs, k) + c by Affine_seq_nth(xs = xs, m = 2, c = c, k = k, 29)
           31. nth(ys, k) = 2*p + c by eq_subst(28, 30)
           32. nth(ys, k) = x by eq_subst(23, 31)
           33. some k in Range(n): nth(ys, k) = x by some_intro(27, 32) [k]
@@ -310,8 +872,8 @@ lemma Card_image_double_at(A : Set Int, xs : Seq Int, n : Int, c : Int):
           39. nth(ys, k) = nth(ys, j) by suppose
           40. k in Range(length(xs)) by eq_subst(4, 35)
           41. j in Range(length(xs)) by eq_subst(4, 37)
-          42. nth(ys, k) = 2*nth(xs, k) + c by of_fn_nth(40)
-          43. nth(ys, j) = 2*nth(xs, j) + c by of_fn_nth(41)
+          42. nth(ys, k) = 2*nth(xs, k) + c by Affine_seq_nth(xs = xs, m = 2, c = c, k = k, 40)
+          43. nth(ys, j) = 2*nth(xs, j) + c by Affine_seq_nth(xs = xs, m = 2, c = c, k = j, 41)
           44. 2*nth(xs, k) + c = nth(ys, j) by eq_subst(42, 39)
           45. 2*nth(xs, k) + c = 2*nth(xs, j) + c by eq_subst(43, 44)
           46. nth(xs, k) = nth(xs, j) by Double_cancel(a = nth(xs, k), b = nth(xs, j), c = c, 45)
@@ -335,9 +897,9 @@ lemma Card_image_double(D, m : Int, c : Int):
       6. Card_of(D, xs, m) by and_elim_r(5)
       7. length(xs) = m by Card_length(A = D, xs = xs, n = m, 6)
       8. 0 < length(xs) || 0 = length(xs) by eq_subst(7, 2)
-      9. Card_of(B, of_fn(length(xs), j, 2*nth(xs, j) + c), m) by Card_image_double_at(A = D, xs = xs, n = m, c = c, 6, 8)
-      10. of_fn(length(xs), j, 2*nth(xs, j) + c) in Seq Int by z_in
-      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [of_fn(length(xs), j, 2*nth(xs, j) + c)]
+      9. Card_of(B, Affine_seq(xs, 2, c), m) by Card_image_double_at(A = D, xs = xs, n = m, c = c, 6, 8)
+      10. Affine_seq(xs, 2, c) in Seq Int by z_in
+      11. some ys in Seq Int: Card_of(B, ys, m) by some_intro(10, 9) [Affine_seq(xs, 2, c)]
       12. Card(Seq Int, B, m) by hypothesis(11)
       end
 
@@ -356,10 +918,6 @@ lemma Card_of_counts(A : Set (Set (Set Int)), xs : Seq (Set (Set Int)), n : Int)
 # its cardinality is `Card(Seq (Set Int), Classes(n), n)`.
 def Classes(n : Int) = {C in power_set(Z): some a in Z: C = Class(a, n)}
 
-# The representatives `[Class(0, n), …, Class(n-1, n)]`, one entry per index below `n`: the
-# index-body former writes it, and its two laws are what a proof reads it by.
-def Class_seq(n : Int) = of_fn(n, j, Class(j, n))
-
 lemma Classes_card_of:
   prove: all n in Z: 0 < n => Card_of(Classes(n), Class_seq(n), n)
   proof:
@@ -368,11 +926,11 @@ lemma Classes_card_of:
       3. 0 < n => Card_of(Classes(n), Class_seq(n), n) by imply_intro
         4. 0 < n by suppose
         5. 0 < n || 0 = n by or_intro_l(4)
-        6. length(Class_seq(n)) = n by of_fn_length(5)
+        6. length(Class_seq(n)) = n by Class_seq_length(n = n, 5)
         7. all k in Range(n): nth(Class_seq(n), k) in Classes(n) by all_intro
           8. k in Range(n) by intro
           9. nth(Class_seq(n), k) in power_set(Z) by z_in
-          10. nth(Class_seq(n), k) = Class(k, n) by of_fn_nth(8)
+          10. nth(Class_seq(n), k) = Class(k, n) by Class_seq_nth(n = n, k = k, 8)
           11. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(8)
           12. k in Z by and_elim_l(11)
           13. some a in Z: nth(Class_seq(n), k) = Class(a, n) by some_intro(12, 10) [k]
@@ -393,7 +951,7 @@ lemma Classes_card_of:
               27. Congruent(a, r, n) by and_elim_r(25)
               28. Class(a, n) = Class(r, n) by Congruent_class_eq(27, a = a, b = r, n = n)
               29. x = Class(r, n) by eq_subst(28, 22)
-              30. nth(Class_seq(n), r) = Class(r, n) by of_fn_nth(26)
+              30. nth(Class_seq(n), r) = Class(r, n) by Class_seq_nth(n = n, k = r, 26)
               31. nth(Class_seq(n), r) = x by eq_subst(29, 30)
               32. some k in Range(n): nth(Class_seq(n), k) = x by some_intro(26, 31) [r]
               end
@@ -405,8 +963,8 @@ lemma Classes_card_of:
             36. j in Range(n) by intro
             37. nth(Class_seq(n), k) = nth(Class_seq(n), j) => k = j by imply_intro
               38. nth(Class_seq(n), k) = nth(Class_seq(n), j) by suppose
-              39. nth(Class_seq(n), k) = Class(k, n) by of_fn_nth(34)
-              40. nth(Class_seq(n), j) = Class(j, n) by of_fn_nth(36)
+              39. nth(Class_seq(n), k) = Class(k, n) by Class_seq_nth(n = n, k = k, 34)
+              40. nth(Class_seq(n), j) = Class(j, n) by Class_seq_nth(n = n, k = j, 36)
               41. Class(k, n) = nth(Class_seq(n), j) by eq_subst(39, 38)
               42. Class(k, n) = Class(j, n) by eq_subst(40, 41)
               43. k = j by Range_classes_distinct(l = j, 4, 34, 36, 42)
@@ -1627,19 +2185,19 @@ lemma Card_subsets:
                 13. length(Sub_enum(xs)) = Pow(2, length(xs)) by Sub_enum_length(xs = xs)
                 14. Distinct(xs) by Distinct_of_Card_of(D = A, xs = xs, n = n, 10)
                 15. Distinct(Sub_enum(xs)) by Sub_enum_distinct(xs = xs, 14)
-                16. Distinct(filter(Sub_enum(xs), u, u in B)) by filter_distinct(15)
-                17. all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B by all_intro
-                  18. k in Range(length(filter(Sub_enum(xs), u, u in B))) by intro
-                  19. nth(filter(Sub_enum(xs), u, u in B), k) = nth(filter(Sub_enum(xs), u, u in B), k) by eq_refl
-                  20. some k0 in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k0) = nth(filter(Sub_enum(xs), u, u in B), k) by some_intro(18, 19) [k]
-                  21. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B by filter_out(20)
-                  22. nth(filter(Sub_enum(xs), u, u in B), k) in B by some_elim(21)
-                    23. j in Range(length(Sub_enum(xs))) && (nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B) by witness(21)
-                    24. nth(Sub_enum(xs), j) = nth(filter(Sub_enum(xs), u, u in B), k) && nth(filter(Sub_enum(xs), u, u in B), k) in B by and_elim_r(23)
-                    25. nth(filter(Sub_enum(xs), u, u in B), k) in B by and_elim_r(24)
+                16. Distinct(Filtered(Sub_enum(xs), B)) by Filter_distinct(S = B, xs = Sub_enum(xs), 15)
+                17. all k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) in B by all_intro
+                  18. k in Range(length(Filtered(Sub_enum(xs), B))) by intro
+                  19. nth(Filtered(Sub_enum(xs), B), k) = nth(Filtered(Sub_enum(xs), B), k) by eq_refl
+                  20. some k0 in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k0) = nth(Filtered(Sub_enum(xs), B), k) by some_intro(18, 19) [k]
+                  21. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = nth(Filtered(Sub_enum(xs), B), k) && nth(Filtered(Sub_enum(xs), B), k) in B by Filter_out(S = B, xs = Sub_enum(xs), t = nth(Filtered(Sub_enum(xs), B), k), 20)
+                  22. nth(Filtered(Sub_enum(xs), B), k) in B by some_elim(21)
+                    23. j in Range(length(Sub_enum(xs))) && (nth(Sub_enum(xs), j) = nth(Filtered(Sub_enum(xs), B), k) && nth(Filtered(Sub_enum(xs), B), k) in B) by witness(21)
+                    24. nth(Sub_enum(xs), j) = nth(Filtered(Sub_enum(xs), B), k) && nth(Filtered(Sub_enum(xs), B), k) in B by and_elim_r(23)
+                    25. nth(Filtered(Sub_enum(xs), B), k) in B by and_elim_r(24)
                     end
                   end
-                26. all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x by all_intro
+                26. all x in B: some k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) = x by all_intro
                   27. x in B by intro
                   28. all C in B: C in power_set(power_set(Z)) by power_set_out(4)
                   29. x in power_set(power_set(Z)) by all_elim(28, 27) [x]
@@ -1657,16 +2215,16 @@ lemma Card_subsets:
                     40. nth(Sub_enum(xs), j) = x && x in B by and_intro(39, 27)
                     41. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = x && x in B by some_intro(38, 40) [j]
                     end
-                  42. some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x by filter_in(36)
+                  42. some k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) = x by Filter_in(S = B, xs = Sub_enum(xs), t = x, 36)
                   end
-                43. length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) by eq_refl
-                44. length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B) by and_intro(43, 17)
-                45. (length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B)) && (all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x) by and_intro(44, 26)
-                46. ((length(filter(Sub_enum(xs), u, u in B)) = length(filter(Sub_enum(xs), u, u in B)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) in B)) && (all x in B: some k in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = x)) && (all k in Range(length(filter(Sub_enum(xs), u, u in B))): all j in Range(length(filter(Sub_enum(xs), u, u in B))): nth(filter(Sub_enum(xs), u, u in B), k) = nth(filter(Sub_enum(xs), u, u in B), j) => k = j) by and_intro(45, 16)
-                47. filter(Sub_enum(xs), u, u in B) in Seq (Set (Set Int)) by z_in
-                48. Card(Seq (Set (Set Int)), B, length(filter(Sub_enum(xs), u, u in B))) by Card_of_counts(A = B, xs = filter(Sub_enum(xs), u, u in B), n = length(filter(Sub_enum(xs), u, u in B)), 46)
-                49. length(filter(Sub_enum(xs), u, u in B)) in Z by z_in
-                50. some q in Z: Card(Seq (Set (Set Int)), B, q) by some_intro(49, 48) [length(filter(Sub_enum(xs), u, u in B))]
+                43. length(Filtered(Sub_enum(xs), B)) = length(Filtered(Sub_enum(xs), B)) by eq_refl
+                44. length(Filtered(Sub_enum(xs), B)) = length(Filtered(Sub_enum(xs), B)) && (all k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) in B) by and_intro(43, 17)
+                45. (length(Filtered(Sub_enum(xs), B)) = length(Filtered(Sub_enum(xs), B)) && (all k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) in B)) && (all x in B: some k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) = x) by and_intro(44, 26)
+                46. ((length(Filtered(Sub_enum(xs), B)) = length(Filtered(Sub_enum(xs), B)) && (all k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) in B)) && (all x in B: some k in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) = x)) && (all k in Range(length(Filtered(Sub_enum(xs), B))): all j in Range(length(Filtered(Sub_enum(xs), B))): nth(Filtered(Sub_enum(xs), B), k) = nth(Filtered(Sub_enum(xs), B), j) => k = j) by and_intro(45, 16)
+                47. Filtered(Sub_enum(xs), B) in Seq (Set (Set Int)) by z_in
+                48. Card(Seq (Set (Set Int)), B, length(Filtered(Sub_enum(xs), B))) by Card_of_counts(A = B, xs = Filtered(Sub_enum(xs), B), n = length(Filtered(Sub_enum(xs), B)), 46)
+                49. length(Filtered(Sub_enum(xs), B)) in Z by z_in
+                50. some q in Z: Card(Seq (Set (Set Int)), B, q) by some_intro(49, 48) [length(Filtered(Sub_enum(xs), B))]
                 end
               end
             end
@@ -1701,16 +2259,6 @@ lemma Card_member_read(A : Set (Set Int), xs : Seq (Set Int), n : Int, x : Set I
 # except `k`: entry `j` is the entry at `j` while `j` is below the dropped index and the entry at
 # `j + 1` from there on. The conditional is `cond`, so the entry is written once and the two laws of
 # the conditional are the only reading a proof needs.
-def Removed(ys : Seq (Set Int), n : Int, k : Int) =
-  of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))
-
-lemma Removed_length(ys : Seq (Set Int), n : Int, d : Int):
-  given 1: 0 < n
-  prove: length(Removed(ys, n, d)) = n - 1
-  proof:
-    2. 0 < n - 1 || 0 = n - 1 by arith(1)
-    3. length(Removed(ys, n, d)) = n - 1 by of_fn_length(2)
-
 lemma Removed_in(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int):
   given 1: Card_of(D, ys, n)
   given 2: d in Range(n)
@@ -1721,7 +2269,7 @@ lemma Removed_in(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int)
     5. j + 1 in Range(n) by Range_shift(a = j, n = n, 3)
     6. nth(ys, j) in D by Card_in(A = D, xs = ys, n = n, k = j, 1, 4)
     7. nth(ys, j + 1) in D by Card_in(A = D, xs = ys, n = n, k = j + 1, 1, 5)
-    8. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(3)
+    8. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by Removed_nth(ys = ys, n = n, d = d, j = j, 3)
     9. j < d || !(j < d) by Lt_or_not(a = j, b = d)
     10. nth(Removed(ys, n, d), j) in D by or_elim(9)
       11. j < d by suppose(9)
@@ -1744,7 +2292,7 @@ lemma Removed_ne(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int,
   proof:
     5. j in Range(n) by Range_weaken(a = j, n = n, 4)
     6. j + 1 in Range(n) by Range_shift(a = j, n = n, 4)
-    7. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(4)
+    7. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by Removed_nth(ys = ys, n = n, d = d, j = j, 4)
     8. j < d || !(j < d) by Lt_or_not(a = j, b = d)
     9. !(nth(Removed(ys, n, d), j) = xx) by not_intro
       10. nth(Removed(ys, n, d), j) = xx by suppose
@@ -1811,7 +2359,7 @@ lemma Removed_covers(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, xx :
           36. q < n - 1 by ring(31)
           37. (0 < q || 0 = q) && q < n - 1 by and_intro(19, 36)
           38. q in Range(n - 1) by comprehend_in(17, 37)
-          39. nth(Removed(ys, n, d), q) = cond(q < d, nth(ys, q), nth(ys, q + 1)) by of_fn_nth(38)
+          39. nth(Removed(ys, n, d), q) = cond(q < d, nth(ys, q), nth(ys, q + 1)) by Removed_nth(ys = ys, n = n, d = d, j = q, 38)
           40. cond(q < d, nth(ys, q), nth(ys, q + 1)) = nth(ys, q) by cond_pos(29)
           41. nth(Removed(ys, n, d), q) = nth(ys, q) by eq_subst(40, 39)
           42. nth(Removed(ys, n, d), q) = x by eq_subst(15, 41)
@@ -1823,7 +2371,7 @@ lemma Removed_covers(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, xx :
           47. (0 < q - 1 || 0 = q - 1) && q - 1 < n - 1 by and_intro(45, 46)
           48. q - 1 in Z by z_in
           49. q - 1 in Range(n - 1) by comprehend_in(48, 47)
-          50. nth(Removed(ys, n, d), q - 1) = cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) by of_fn_nth(49)
+          50. nth(Removed(ys, n, d), q - 1) = cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) by Removed_nth(ys = ys, n = n, d = d, j = q - 1, 49)
           51. d + 1 < q || d + 1 = q by Lt_succ(a = d, b = q, 44)
           52. !(q - 1 < d) by or_elim(51)
             53. d + 1 < q by suppose(51)
@@ -1863,8 +2411,8 @@ lemma Removed_distinct(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j 
     7. j + 1 in Range(n) by Range_shift(a = j, n = n, 3)
     8. l in Range(n) by Range_weaken(a = l, n = n, 4)
     9. l + 1 in Range(n) by Range_shift(a = l, n = n, 4)
-    10. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by of_fn_nth(3)
-    11. nth(Removed(ys, n, d), l) = cond(l < d, nth(ys, l), nth(ys, l + 1)) by of_fn_nth(4)
+    10. nth(Removed(ys, n, d), j) = cond(j < d, nth(ys, j), nth(ys, j + 1)) by Removed_nth(ys = ys, n = n, d = d, j = j, 3)
+    11. nth(Removed(ys, n, d), l) = cond(l < d, nth(ys, l), nth(ys, l + 1)) by Removed_nth(ys = ys, n = n, d = d, j = l, 4)
     12. j < d || !(j < d) by Lt_or_not(a = j, b = d)
     13. j = l by or_elim(12)
       14. j < d by suppose(12)
@@ -2339,16 +2887,16 @@ def Singleton_members(A) = {C in power_set(Z): some a in A: C = {b in Z: b = a}}
 lemma Card_of_singleton(A : Set Int, xs : Seq Int, n : Int):
   given 1: Card_of(A, xs, n)
   given 2: 0 < length(xs) || 0 = length(xs)
-  prove: Card_of(Singleton_members(A), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n)
+  prove: Card_of(Singleton_members(A), Singleton_seq(xs), n)
   proof:
-    let ys = of_fn(length(xs), j, {b in Z: b = nth(xs, j)})
-    3. length(ys) = length(xs) by of_fn_length(2)
+    let ys = Singleton_seq(xs)
+    3. length(ys) = length(xs) by Singleton_seq_length(xs = xs)
     4. length(xs) = n by Card_length(A = A, xs = xs, n = n, 1)
     5. length(ys) = n by eq_subst(4, 3)
     6. all k in Range(n): nth(ys, k) in Singleton_members(A) by all_intro
       7. k in Range(n) by intro
       8. k in Range(length(xs)) by eq_subst(4, 7)
-      9. nth(ys, k) = {b in Z: b = nth(xs, k)} by of_fn_nth(8)
+      9. nth(ys, k) = {b in Z: b = nth(xs, k)} by Singleton_seq_nth(xs = xs, k = k, 8)
       10. nth(xs, k) in A by Card_in(A = A, xs = xs, n = n, k = k, 1, 7)
       11. all b in {b in Z: b = nth(xs, k)}: b in Z by all_intro
         12. b in {b in Z: b = nth(xs, k)} by intro
@@ -2376,7 +2924,7 @@ lemma Card_of_singleton(A : Set Int, xs : Seq Int, n : Int):
           32. k in Range(n) by and_elim_l(31)
           33. nth(xs, k) = a by and_elim_r(31)
           34. k in Range(length(xs)) by eq_subst(4, 32)
-          35. nth(ys, k) = {b in Z: b = nth(xs, k)} by of_fn_nth(34)
+          35. nth(ys, k) = {b in Z: b = nth(xs, k)} by Singleton_seq_nth(xs = xs, k = k, 34)
           36. x = {b in Z: b = nth(xs, k)} by eq_subst(33, 28)
           37. {b in Z: b = nth(xs, k)} = x by Eq_symm(A = power_set(Z), a = x, b = {b in Z: b = nth(xs, k)}, 23, 36)
           38. nth(ys, k) = x by eq_subst(37, 35)
@@ -2392,8 +2940,8 @@ lemma Card_of_singleton(A : Set Int, xs : Seq Int, n : Int):
           45. nth(ys, k) = nth(ys, j) by suppose
           46. k in Range(length(xs)) by eq_subst(4, 41)
           47. j in Range(length(xs)) by eq_subst(4, 43)
-          48. nth(ys, k) = {b in Z: b = nth(xs, k)} by of_fn_nth(46)
-          49. nth(ys, j) = {b in Z: b = nth(xs, j)} by of_fn_nth(47)
+          48. nth(ys, k) = {b in Z: b = nth(xs, k)} by Singleton_seq_nth(xs = xs, k = k, 46)
+          49. nth(ys, j) = {b in Z: b = nth(xs, j)} by Singleton_seq_nth(xs = xs, k = j, 47)
           50. {b in Z: b = nth(xs, k)} = nth(ys, j) by eq_subst(48, 45)
           51. {b in Z: b = nth(xs, k)} = {b in Z: b = nth(xs, j)} by eq_subst(49, 50)
           52. nth(xs, j) = nth(xs, j) by eq_refl
@@ -2420,20 +2968,20 @@ lemma Card_of_unique_at(D : Set Int, xs : Seq Int, ys : Seq Int, n : Int, w : In
   proof:
     3. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
     4. 0 < length(ys) || 0 = length(ys) by Length_nonneg_int(ws = ys)
-    5. Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) by Card_of_singleton(A = D, xs = xs, n = n, 1, 3)
-    6. Card_of(Singleton_members(D), of_fn(length(ys), j, {b in Z: b = nth(ys, j)}), w) by Card_of_singleton(A = D, xs = ys, n = w, 2, 4)
+    5. Card_of(Singleton_members(D), Singleton_seq(xs), n) by Card_of_singleton(A = D, xs = xs, n = n, 1, 3)
+    6. Card_of(Singleton_members(D), Singleton_seq(ys), w) by Card_of_singleton(A = D, xs = ys, n = w, 2, 4)
     7. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
     8. Singleton_members(D) in power_set(power_set(Z)) by z_in
     9. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singleton_members(D), xs, n) => Card_of(Singleton_members(D), ys, w) => n = w by all_elim(7, 8) [Singleton_members(D)]
-    10. of_fn(length(xs), j, {b in Z: b = nth(xs, j)}) in Seq (Set Int) by z_in
-    11. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) => Card_of(Singleton_members(D), ys, w) => n = w by all_elim(9, 10) [of_fn(length(xs), j, {b in Z: b = nth(xs, j)})]
-    12. of_fn(length(ys), j, {b in Z: b = nth(ys, j)}) in Seq (Set Int) by z_in
-    13. all n in Z: all w in Z: Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) => Card_of(Singleton_members(D), of_fn(length(ys), j, {b in Z: b = nth(ys, j)}), w) => n = w by all_elim(11, 12) [of_fn(length(ys), j, {b in Z: b = nth(ys, j)})]
+    10. Singleton_seq(xs) in Seq (Set Int) by z_in
+    11. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singleton_members(D), Singleton_seq(xs), n) => Card_of(Singleton_members(D), ys, w) => n = w by all_elim(9, 10) [Singleton_seq(xs)]
+    12. Singleton_seq(ys) in Seq (Set Int) by z_in
+    13. all n in Z: all w in Z: Card_of(Singleton_members(D), Singleton_seq(xs), n) => Card_of(Singleton_members(D), Singleton_seq(ys), w) => n = w by all_elim(11, 12) [Singleton_seq(ys)]
     14. n in Z by z_in
-    15. all w in Z: Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) => Card_of(Singleton_members(D), of_fn(length(ys), j, {b in Z: b = nth(ys, j)}), w) => n = w by all_elim(13, 14) [n]
+    15. all w in Z: Card_of(Singleton_members(D), Singleton_seq(xs), n) => Card_of(Singleton_members(D), Singleton_seq(ys), w) => n = w by all_elim(13, 14) [n]
     16. w in Z by z_in
-    17. Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) => Card_of(Singleton_members(D), of_fn(length(ys), j, {b in Z: b = nth(ys, j)}), w) => n = w by all_elim(15, 16) [w]
-    18. Card_of(Singleton_members(D), of_fn(length(ys), j, {b in Z: b = nth(ys, j)}), w) => n = w by modus_ponens(5, 17)
+    17. Card_of(Singleton_members(D), Singleton_seq(xs), n) => Card_of(Singleton_members(D), Singleton_seq(ys), w) => n = w by all_elim(15, 16) [w]
+    18. Card_of(Singleton_members(D), Singleton_seq(ys), w) => n = w by modus_ponens(5, 17)
     19. n = w by modus_ponens(6, 18)
 
 # A singleton block is counted at one: the range holds the one index it reads,
@@ -2854,12 +3402,12 @@ lemma Card_zero_empty(D : Set Int):
 # read at the sets-of-singletons sort a pigeonhole is stated at.
 lemma Distinct_singletons(ws : Seq Int):
   given 1: Distinct(ws)
-  prove: Distinct(of_fn(length(ws), j, {b in Z: b = nth(ws, j)}))
+  prove: Distinct(Singleton_seq(ws))
   proof:
-    let sng = of_fn(length(ws), j, {b in Z: b = nth(ws, j)})
+    let sng = Singleton_seq(ws)
     2. all k in Range(length(ws)): all j in Range(length(ws)): nth(ws, k) = nth(ws, j) => k = j by hypothesis(1)
     3. 0 < length(ws) || 0 = length(ws) by Length_nonneg_int(ws = ws)
-    4. length(sng) = length(ws) by of_fn_length(3)
+    4. length(sng) = length(ws) by Singleton_seq_length(xs = ws)
     5. all k in Range(length(sng)): all j in Range(length(sng)): nth(sng, k) = nth(sng, j) => k = j by all_intro
       6. k in Range(length(sng)) by intro
       7. k in Range(length(ws)) by eq_subst(4, 6)
@@ -2868,8 +3416,8 @@ lemma Distinct_singletons(ws : Seq Int):
         10. j in Range(length(ws)) by eq_subst(4, 9)
         11. nth(sng, k) = nth(sng, j) => k = j by imply_intro
           12. nth(sng, k) = nth(sng, j) by suppose
-          13. nth(sng, k) = {b in Z: b = nth(ws, k)} by of_fn_nth(7)
-          14. nth(sng, j) = {b in Z: b = nth(ws, j)} by of_fn_nth(10)
+          13. nth(sng, k) = {b in Z: b = nth(ws, k)} by Singleton_seq_nth(xs = ws, k = k, 7)
+          14. nth(sng, j) = {b in Z: b = nth(ws, j)} by Singleton_seq_nth(xs = ws, k = j, 10)
           15. {b in Z: b = nth(ws, k)} = nth(sng, j) by eq_subst(13, 12)
           16. {b in Z: b = nth(ws, k)} = {b in Z: b = nth(ws, j)} by eq_subst(14, 15)
           17. nth(ws, j) = nth(ws, j) by eq_refl
@@ -2891,12 +3439,12 @@ lemma Distinct_singletons(ws : Seq Int):
 # singleton members of any set the entries lie in.
 lemma Singleton_entries(ws : Seq Int, D : Set Int):
   given 1: all k in Range(length(ws)): nth(ws, k) in D
-  prove: all k in Range(length(ws)): nth(of_fn(length(ws), j, {b in Z: b = nth(ws, j)}), k) in Singleton_members(D)
+  prove: all k in Range(length(ws)): nth(Singleton_seq(ws), k) in Singleton_members(D)
   proof:
-    let sng = of_fn(length(ws), j, {b in Z: b = nth(ws, j)})
+    let sng = Singleton_seq(ws)
     2. all k in Range(length(ws)): nth(sng, k) in Singleton_members(D) by all_intro
       3. k in Range(length(ws)) by intro
-      4. nth(sng, k) = {b in Z: b = nth(ws, k)} by of_fn_nth(3)
+      4. nth(sng, k) = {b in Z: b = nth(ws, k)} by Singleton_seq_nth(xs = ws, k = k, 3)
       5. nth(ws, k) in D by all_elim(1, 3) [k]
       6. all b in {b in Z: b = nth(ws, k)}: b in Z by all_intro
         7. b in {b in Z: b = nth(ws, k)} by intro
@@ -2983,14 +3531,14 @@ lemma Card_proper_subset(D : Set Int, C : Set Int, n : Int, m : Int, c : Int):
             end
           end
         60. Distinct(cons(c, ys)) by Distinct_cons(xx = c, xs = ys, 51, 52)
-        61. Distinct(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) by Distinct_singletons(ws = cons(c, ys), 60)
-        62. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) = length(cons(c, ys)) by of_fn_length(27)
-        63. all k in Range(length(cons(c, ys))): nth(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), k) in Singleton_members(D) by Singleton_entries(ws = cons(c, ys), D = D, 28)
-        64. all k in Range(length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}))): nth(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), k) in Singleton_members(D) by eq_subst(62, 63)
+        61. Distinct(Singleton_seq(cons(c, ys))) by Distinct_singletons(ws = cons(c, ys), 60)
+        62. length(Singleton_seq(cons(c, ys))) = length(cons(c, ys)) by Singleton_seq_length(xs = cons(c, ys))
+        63. all k in Range(length(cons(c, ys))): nth(Singleton_seq(cons(c, ys)), k) in Singleton_members(D) by Singleton_entries(ws = cons(c, ys), D = D, 28)
+        64. all k in Range(length(Singleton_seq(cons(c, ys)))): nth(Singleton_seq(cons(c, ys)), k) in Singleton_members(D) by eq_subst(62, 63)
         65. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
-        66. Card_of(Singleton_members(D), of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n) by Card_of_singleton(A = D, xs = xs, n = n, 10, 65)
-        67. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) < n + 1 by Distinct_bound(D = Singleton_members(D), ws = of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)}), ys = of_fn(length(xs), j, {b in Z: b = nth(xs, j)}), n = n, 61, 64, 66)
-        68. length(of_fn(length(cons(c, ys)), j, {b in Z: b = nth(cons(c, ys), j)})) = 1 + m by eq_subst(26, 62)
+        66. Card_of(Singleton_members(D), Singleton_seq(xs), n) by Card_of_singleton(A = D, xs = xs, n = n, 10, 65)
+        67. length(Singleton_seq(cons(c, ys))) < n + 1 by Distinct_bound(D = Singleton_members(D), ws = Singleton_seq(cons(c, ys)), ys = Singleton_seq(xs), n = n, 61, 64, 66)
+        68. length(Singleton_seq(cons(c, ys))) = 1 + m by eq_subst(26, 62)
         69. 1 + m < n + 1 by eq_subst(68, 67)
         70. m < n by ring(69)
         end

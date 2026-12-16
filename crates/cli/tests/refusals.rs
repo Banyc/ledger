@@ -232,10 +232,6 @@ fn each_refusal_names_its_reason() {
             "step 1 states `k in Z`, and the block that \
              cites it binds k again",
         ),
-        (
-            "gfold_cons_another_carrier",
-            "gfold_cons reads `some z in A:",
-        ),
         ("induction_element_set", "the given for cons is `all f0"),
         (
             "induction_subset",

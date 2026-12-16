@@ -6,15 +6,10 @@ mod cond;
 mod connectives;
 mod data;
 mod equality;
-mod filter;
-mod fold;
-mod nth;
-mod of_fn;
 mod order;
 mod quantifiers;
 mod quotient;
 mod relation;
-mod repeat;
 mod sets;
 mod structure;
 mod the;
@@ -265,13 +260,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RatArith => arithmetic::rat_arith(facts, statement),
         Rule::Ring => arithmetic::ring(facts, statement),
         Rule::WellOrdering => order::well_ordering(facts, statement),
-        Rule::GfoldCons => fold::gfold_cons(facts, statement),
-        Rule::GfoldEqual => fold::gfold_equal(facts, statement),
-        Rule::OfFnLength => of_fn::of_fn_length(facts, statement),
-        Rule::OfFnNth => of_fn::of_fn_nth(facts, statement),
-        Rule::FilterIn => filter::filter_in(facts, statement),
-        Rule::FilterOut => filter::filter_out(facts, statement),
-        Rule::FilterDistinct => filter::filter_distinct(facts, statement),
         Rule::CondPos => cond::cond_pos(facts, statement),
         Rule::CondNeg => cond::cond_neg(facts, statement),
         Rule::TheIntro => the::the_intro(facts, statement),

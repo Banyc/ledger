@@ -150,7 +150,7 @@ declaration can state them, and every rule classified with the mechanism that wo
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
 retired at that point; the sequence work later retired fourteen rules — `seq_induction`, `cons_inj`,
 the nine sequence-operation rules, `gfold_equal`, `powers_length` and `powers_nth` — and the rule
-count is 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
+count is 48 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 
 ## 5. What each stage measured
 
@@ -215,7 +215,7 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
 seventeen (c) rules blocked with the reason on each row, and nothing retired at that point; the
 sequence work later retired fourteen rules (those two (a) rules, the nine sequence-operation rules,
-`gfold_equal`, `powers_length` and `powers_nth`), so `ledger rules` is 54 at the current tally
+`gfold_equal`, `powers_length` and `powers_nth`), so `ledger rules` is 48 at the current tally
 (`docs/plan/expressiveness-next.md` §Final tally).
 Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
 word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves

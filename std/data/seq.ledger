@@ -63,27 +63,27 @@
 # | `repeat_nth` (retired) | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) same |
 # | `repeat_nonpos` (retired) | `!(0 < k) => repeat(a, k) = nil` | (c) same |
 
-# | `gfold_cons` | `(∃z. Is_op(O, gfold(A, O, e, xs), x, z)) => gfold(A, O, e, cons(x, xs)) = z` | (c) the operation is a function argument |
+# | `gfold_cons` (retired) | `Gfold` and `Gfold_val` in `std/data/described.ledger` | (c) `gfold_cons` states the step over the described value under the operation-functional premise |
 # | `gfold_equal` (retired) | `xs = ys => gfold(A, O, e, xs) = gfold(A, O, e, ys)` | (c) `gfold_equal`, a named theorem in `std/algebra/power.ledger` |
 # | `powers_length` (retired) | `0 <= k => length(powers(A, O, e, g, k)) = k` | (b) `PowSeq` definition and `PowSeq_length` by `Induction` |
 # | `powers_nth` (retired) | `i in Range(k) => nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` | (b) `PowSeq` definition and `PowSeq_nth` by `Induction` |
-# | `of_fn_length` | `0 <= k => length(of_fn(k, j, b)) = k` | (c) the entry is a term with a free index |
-# | `of_fn_nth` | `i in Range(k) => nth(of_fn(k, j, b), i) = b[j := i]` | (c) same |
-# | `filter_in` | an accepted entry of `xs` is an entry of `filter(xs, y, F)` | (c) the kept set is a subterm formula |
-# | `filter_out` | an entry of `filter(xs, y, F)` is an accepted entry of `xs` | (c) same |
-# | `filter_distinct` | `Distinct(xs) => Distinct(filter(xs, y, F))` | (c) same |
+# | `of_fn_length` (retired) | `Of_fn` and `Of_fn_val` in `std/data/described.ledger` | (c) `of_fn_length` by `relation_induction` over `B/2` |
+# | `of_fn_nth` (retired) | `Of_fn` and `Of_fn_val` in `std/data/described.ledger` | (c) `of_fn_nth` by `relation_induction` over `B/2` |
+# | `filter_in` (retired) | `Filter_in` in `std/data/filter.ledger` over `Filtered` | (c) set-indexed description at cardinality's sort |
+# | `filter_out` (retired) | `Filter_out` in `std/data/filter.ledger` over `Filtered` | (c) same |
+# | `filter_distinct` (retired) | `Filter_distinct` in `std/data/filter.ledger` over `Filtered` | (c) distinctness laws at `Seq (Set (Set Int))` |
 #
-# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 54 rules.
-# The rows above and `Distinct` are the sequence's own; fourteen of the rows are retired rules.
-# `ledger check std/main.ledger` is 1243 declarations with 0 refused and
-# `ledger report std/main.ledger` ends `tree: 1057 proved, 0 attributed`.
+# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 48 rules.
+# The rows above and `Distinct` are the sequence's own; twenty of the rows are retired rules.
+# `ledger check std/main.ledger` is 1319 declarations with 0 refused and
+# `ledger report std/main.ledger` ends `tree: 1117 proved, 0 attributed`.
 #
-# Fourteen of the rows above are retired rules: `seq_induction` became the declaration's
+# Twenty of the rows above are retired rules: `seq_induction` became the declaration's
 # `data_induction` and `cons_inj` its `data_inj`; the nine sequence-operation rules became the
-# `Append`, `Nth` and `Repeat` definitions and their named theorems; `gfold_equal`, `powers_length`
-# and `powers_nth` became definitions and named theorems. With `product_repeat_succ` and
-# `product_equal` also retired, `ledger rules` went 69 → 53 and `quotient_lift` brought it to 54;
-# `primitives` stayed 5.
+# `Append`, `Nth` and `Repeat` definitions and their named theorems; `gfold_equal`, `powers_length`,
+# `powers_nth` and the six H2 rules became structural or described definitions and named theorems.
+# With `product_repeat_succ` and `product_equal` also retired, `ledger rules` is 48; `primitives`
+# stayed 5.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_split;
@@ -573,19 +573,16 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 # | `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos` | retired: `Repeat` above is a definition under the stated measure `k`, and the four facts are named theorems in `std/seq/mod.ledger` | same |
 # | `powers_length` | retired: `PowSeq` in `std/algebra/power.ledger` is a definition by a stated measure and `PowSeq_length` is proved by `Induction` | the definition steps on the exponent, not on a sequence field |
 # | `powers_nth` | retired: `PowSeq_nth` is proved by `Induction` over the same definition | same |
-# | `of_fn_length` | not a theorem: `OfFn`'s entry is a term with a free index | a definition's parameter is a value or a relation; an index-to-term family is neither |
-# | `of_fn_nth` | not a theorem: same term former | same |
-# | `filter_in` | `std/data/described.ledger` states the same fact over `Filtered`, the described term | the rule stays: a call site writes `filter(xs, y, F)`, and the description takes the relation `R` that `F` would have to become, which no term former writes |
-# | `filter_out` | same | same |
-# | `filter_distinct` | same | same |
+# | `of_fn_length`, `of_fn_nth` | retired: `of_fn_length`, `of_fn_nth` and `of_fn_unique` are in `std/data/described.ledger` over `Of_fn(B/2, ...)` and `Of_fn_val` | the relation describes the index body; concrete call sites use structural definitions |
+# | `filter_in`, `filter_out`, `filter_distinct` | retired: `Filter_in`, `Filter_out` and `Filter_distinct` are in `std/data/filter.ledger` over set-indexed `Filtered` | the subject is the described term |
 #
 # Fourteen sequence rules are retired across this work: the nine sequence-operation rules by the
 # `Append`, `Nth` and `Repeat` definitions above and their named theorems in `std/seq/mod.ledger`,
-# and `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`; with the two
-# product rules also retired, the count went from 69 to 53, and `quotient_lift` is the one rule added
-# since, so `ledger rules` prints 54. What the four definitions below carry is what the rules never
+# and `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length`, `powers_nth` and the six
+# H2 rules; with the two product rules also retired, the count is 48. What the four definitions below carry is what the rules never
 # did — the sum, the concatenation, the reversal and the defined-predicate filter with their six
-# laws; and what `std/data/described.ledger` adds is the set-indexed filter as a described term.
+# laws; `std/data/described.ledger` adds set-indexed `Filtered`, `Gfold` and `Of_fn`, and
+# `std/data/filter.ledger` proves the three filter laws.
 
 def Sum(xs : Seq Int) : Int =
   match xs with

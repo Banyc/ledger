@@ -230,6 +230,23 @@ impl<'a> Ctx<'a> {
         written
     }
 
+    /// The Lean term for the universe set of a sort, spelled as the source sort constant translates.
+    fn universe_set(&mut self, at: &Sort) -> Result<String, String> {
+        let at = self.sorts.find(at);
+        match &at {
+            Sort::Set(inner) => Ok(format!("𝒫 {}", self.universe_set(inner)?)),
+            Sort::Product(left, right) => Ok(format!(
+                "({} ×ˢ {})",
+                self.universe_set(left)?,
+                self.universe_set(right)?
+            )),
+            _ => {
+                let text = self.sort(&at)?;
+                Ok(format!("(Set.univ : Set ({text}))"))
+            }
+        }
+    }
+
     /// A term at the sort of the position it fills, with every coercion and every grouping written.
     pub fn term(&mut self, term: &Term, at: &Sort) -> Result<String, String> {
         let at = self.sorts.find(at);
@@ -580,7 +597,7 @@ impl<'a> Ctx<'a> {
                 let other = format!("«{var}#the»");
                 let at = self.sorts.find(&at);
                 let sort_text = self.sort(&at)?;
-                let set = format!("(Set.univ : Set ({sort_text}))");
+                let set = self.universe_set(&at)?;
                 // The uniqueness binder is an `all` at the sort: a sequence's binds typed.
                 let unique = if typed_binder(&at) {
                     format!(

@@ -1202,13 +1202,6 @@ pub enum Rule {
     PairIn,
     PairOut,
     EmptyElim,
-    GfoldCons,
-    GfoldEqual,
-    OfFnLength,
-    OfFnNth,
-    FilterIn,
-    FilterOut,
-    FilterDistinct,
     CondPos,
     CondNeg,
     TheIntro,
@@ -1276,7 +1269,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 54] = [
+    pub const ALL: [Rule; 48] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1304,12 +1297,6 @@ impl Rule {
         Rule::EqSubst,
         Rule::Classical,
         Rule::ComprehendIn,
-        Rule::GfoldCons,
-        Rule::OfFnLength,
-        Rule::OfFnNth,
-        Rule::FilterIn,
-        Rule::FilterOut,
-        Rule::FilterDistinct,
         Rule::CondPos,
         Rule::CondNeg,
         Rule::TheIntro,
@@ -1373,13 +1360,6 @@ impl Rule {
             Rule::PairIn => "pair_in",
             Rule::PairOut => "pair_out",
             Rule::EmptyElim => "empty_elim",
-            Rule::GfoldCons => "gfold_cons",
-            Rule::GfoldEqual => "gfold_equal",
-            Rule::OfFnLength => "of_fn_length",
-            Rule::OfFnNth => "of_fn_nth",
-            Rule::FilterIn => "filter_in",
-            Rule::FilterOut => "filter_out",
-            Rule::FilterDistinct => "filter_distinct",
             Rule::CondPos => "cond_pos",
             Rule::CondNeg => "cond_neg",
             Rule::TheIntro => "the_intro",
@@ -1442,13 +1422,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::GfoldCons
-            | Rule::GfoldEqual
-            | Rule::OfFnLength
-            | Rule::OfFnNth
-            | Rule::FilterIn
-            | Rule::FilterOut
-            | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
             | Rule::TheIntro
@@ -1500,13 +1473,6 @@ impl Rule {
             | Rule::PowerSetIn
             | Rule::PowerSetOut
             | Rule::EmptyElim
-            | Rule::GfoldCons
-            | Rule::GfoldEqual
-            | Rule::OfFnLength
-            | Rule::OfFnNth
-            | Rule::FilterIn
-            | Rule::FilterOut
-            | Rule::FilterDistinct
             | Rule::CondPos
             | Rule::CondNeg
             | Rule::TheIntro

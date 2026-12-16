@@ -11,6 +11,7 @@ use crate::int::modular::Range;
 use crate::int::modular::Range_add_right;
 use crate::int::modular::Range_in;
 use crate::int::modular::Range_split;
+use crate::int::order::Lt_lt;
 use crate::int::order::Lt_or_not;
 use crate::int::order::Nonneg;
 use crate::int::order::Nonneg_add;
@@ -183,30 +184,6 @@ lemma Append_index_int(xs : Seq Int, ys : Seq Int, k : Int):
 # bound a pigeonhole reads it by.
 def Distinct(xs) =
   all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
-
-# The filter former's three laws, at the sort a cardinality reads: `filter(xs, y, y in s)` keeps the
-# entries of `xs` that `s` holds, in `xs`'s own order. A former's reading is a rule and not a
-# definition, so each law below is one rule: `filter_in` carries an accepted entry into the filter,
-# `filter_out` carries an entry of the filter back to an index the sequence reads, and
-# `filter_distinct` carries the distinctness of a sequence to its filter. The two membership laws are
-# one biconditional at the former, so a caller reads either direction from the one statement.
-lemma Filter_in(s : Set (Set Int), xs : Seq (Set Int), t : Set Int):
-  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in s
-  prove: some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t
-  proof:
-    2. some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t by filter_in(1)
-
-lemma Filter_out(s : Set (Set Int), xs : Seq (Set Int), t : Set Int):
-  given 1: some k in Range(length(filter(xs, y, y in s))): nth(filter(xs, y, y in s), k) = t
-  prove: some j in Range(length(xs)): nth(xs, j) = t && t in s
-  proof:
-    2. some j in Range(length(xs)): nth(xs, j) = t && t in s by filter_out(1)
-
-lemma Filter_distinct(s : Set (Set Int), xs : Seq (Set Int)):
-  given 1: Distinct(xs)
-  prove: Distinct(filter(xs, y, y in s))
-  proof:
-    2. Distinct(filter(xs, y, y in s)) by filter_distinct(1)
 
 # The laws a count reads of a `cons` and of `Distinct`: a sequence of sets has a non-negative length, an
 # index of the tail is an index of the sequence one entry on, and a repeat is neither at the head nor
@@ -974,5 +951,31 @@ lemma repeat_nth(a : Int, k : Int, idx : Int):
     46. idx in Z by z_in
     47. idx in Range(k) => nth(repeat(a, k), idx) = a by all_elim(45, 46) [idx]
     48. nth(repeat(a, k), idx) = a by modus_ponens(1, 47)
+
+lemma Range_nonneg_bound(k : Int, n : Int):
+  given 1: k in Range(n)
+  prove: 0 < n || 0 = n
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < n by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+    5. k < n by and_elim_r(3)
+    6. 0 < n by or_elim(4)
+      7. 0 < k by suppose(4)
+      8. 0 < n by Lt_lt(a = 0, b = k, c = n, 7, 5)
+      end
+      9. 0 = k by suppose(4)
+      10. 0 < n by eq_subst(9, 5)
+      end
+    11. 0 < n || 0 = n by or_intro_l(6)
+
+lemma range_all(P/1, n : Int, k : Int):
+  given 1: all j in Z: j in Range(n) => P(j)
+  given 2: k in Range(n)
+  prove: P(k)
+  proof:
+    3. k in Z by z_in
+    4. k in Range(n) => P(k) by all_elim(1, 3) [k]
+    5. P(k) by modus_ponens(2, 4)
 
 mod perm;

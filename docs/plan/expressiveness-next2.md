@@ -1,4 +1,4 @@
-# The rest of first-order expressiveness, after 54 rules
+# The rest of first-order expressiveness, after 48 rules
 
 Six rules were retired by definitions (`seq_induction`, `cons_inj`, `product_repeat_succ`,
 `product_equal`, `powers_length`, `powers_nth`) and three forms added: a definition by structural
@@ -7,8 +7,7 @@ recursion, a definition by a stated measure whose equations are `@[simp]` theore
 
 What is left is one shape, repeated: **the sequence's operations are still keywords, not definitions**,
 and so are the set term formers. A keyword has no equations the kernel can rewrite, so every fact
-about it has to be a rule. The rule list at the tip (54) carries eighteen such rules for the sequence
-alone:
+about it has to be a rule. The rule list before H2 carried eighteen such rules for the sequence alone; H2 retired six of them into described terms.
 
 | term former | rules |
 | --- | --- |
@@ -47,24 +46,27 @@ automatically, since it derives the definition list from the tree).
 
 ## 2. A described term at any sort — which unlocks the formula-parameter rules
 
-`gfold`, `of_fn` and `filter` take **a formula or a term family**, which is why they are keywords:
-the language passes values and predicates, never a family. But each is uniquely characterised by a
-relation the language can already write:
+`gfold`, `of_fn` and `filter` take **a formula or a term family**, which is why they were keywords:
+the language passes values and predicates, never a family. Each is uniquely characterised by a
+relation the language can write, and `the(x, P)` at any sort turns that relation into a described
+term (its existence-and-uniqueness premise is `the_intro`'s rule, made sort-generic):
 
 ```
-relation Filter(R/2, xs : Seq, ys : Seq) = …
--- ys is the unique sequence with Filter(R, xs, ys)
-def Filter(xs : Seq, R/2) : Seq = the(ys, Filter(R, xs, ys))
+relation Filter(S : Set (Set (Set Int)), xs, ys : Seq (Set (Set Int))) = …
+def Filtered(xs, S) = the(ys, Filter(S, xs, ys))
+relation Gfold(A, O, e, xs, v) = …        def Gfold_val(A, O, e, xs) = the(v, Gfold(A, O, e, xs, v))
+relation Of_fn(B/2, a, k, xs) = …         def Of_fn_val(B, k) = the(xs, Of_fn(B, 0, k, xs))
 ```
 
-A description term `the(x, P)` at an arbitrary sort — with the existing existence-and-uniqueness
-premise, exactly `the_intro`'s rule, made sort-generic — turns the relation into a function term.
-It is first-order: a term former, not a quantifier over functions. Then `filter_in`/`filter_out`/
-`filter_distinct` are the description's own characterizing laws, and `gfold_cons`/`gfold_equal`,
-`of_fn_length`/`of_fn_nth` follow the same pattern (with `Gfold`/`Of_fn` as relations).
-
-This is the item that retires the last five "blocked" rules; it also removes the need for `of_fn`
-and `filter` to be keywords at all.
+The described terms are first-order term formers, not quantifiers over functions. The set-indexed
+`Filtered` is at cardinality's sort, with `Filter_in`, `Filter_out` and `Filter_distinct` proved in
+`std/data/filter.ledger` by data induction; `Gfold_val` carries `gfold_cons` under the
+operation-functional premise and the original `some z in A` premise; `Of_fn` carries
+`Of_fn_unique`, `of_fn_length`, `of_fn_nth` and `of_fn_nth_eq` over `B/2`. This retires all six
+remaining "blocked" rules (`filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`,
+`of_fn_nth`, `gfold_cons`); the concrete index-body call sites are re-pointed to structural
+sequence definitions (`Affine_seq`, `Class_from`, `Sub_seq`, `Removed_from`, `Map`, `Singleton_seq`,
+`Shift_seq`, `Image`).
 
 ## 3. Well-founded recursion on a relation, not only on a `Z` expression
 
@@ -136,8 +138,8 @@ definitions in scope. Nine sequence-operation rules retired (`nth_cons_succ`, `n
 `repeat_nonpos`), each fact a named theorem in `std/seq/mod.ledger` with its statement unchanged;
 across the sequence work `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`
 were also retired, fourteen rules in all from the table in `std/data/seq.ledger`. `ledger rules` is
-54 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`), `primitives`
-5, `std/main.ledger` 1,248 declarations with 0 refused and 0 attributed, `ledger report` 1,060
+48 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`, minus H2's six retired), `primitives`
+5, `std/main.ledger` 1,319 declarations with 0 refused and 0 attributed, `ledger report` 1,117
 proved, audit 0 unbacked.
 
 **H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
@@ -166,23 +168,18 @@ premises. `gfold_equal` retired (54 → 53).
 statement inside the arms, and emits `def Count_of (P : ℤ → Prop) (xs : List ℤ)`; the misapplication is
 refused naming the arity (`parameter P takes 1 arguments, not 2`).
 
-**Six rules kept, and why — each measured, none weakened.**
-- `filter_in`, `filter_out`, `filter_distinct`: a `P/1` column cannot carry a *term*, and
-  `std/set/cardinality.ledger`'s `Card_subsets` writes `filter(Sub_enum(xs), u, u in B)` with `B` bound
-  inside the proof, so the described filter needs a **set-indexed** description. That was built and
-  checked in a scratch workspace; `relation_induction` then binds the set as a third column, which
-  re-indents every induction block in `Filter_nil`/`Filter_case`, and the three restatements are each an
-  induction over `Filter`'s derivation plus two membership inductions. Not landed — budget, not design.
-- `of_fn_length`, `of_fn_nth`: the keyword's third argument is a **term with a free index**; a
-  definition's parameter is a value or a predicate, and a predicate parameter is substituted only where
-  a citation supplies its holes, so it cannot carry a family.
-- `gfold_cons`: the described value is unique only if `O` is functional, a premise the statement does
-  not carry.
-
-**The next concrete step for the three `filter_*` rules** is the set-indexed description: state
-`Filter(S : Set A, xs, ys)` with the set as a column, keep `Filtered(xs, S) = the(ys, Filter(S, xs, ys))`,
-and re-prove `Filter_nil`/`Filter_case`/`Filter_unique` at the three-column motive before restating the
-three facts — a bounded piece of proof work with the design already checked.
+**Six rules retired — each restated, none weakened.**
+- `filter_in`, `filter_out`, `filter_distinct`: the set-indexed description
+  `Filter(S : Set (Set (Set Int)), xs, ys)` and `Filtered(xs, S) = the(ys, Filter(S, xs, ys))` are in
+  `std/data/described.ledger`; `Filter_in`, `Filter_out` and `Filter_distinct` are theorems in
+  `std/data/filter.ledger`, with the distinctness laws at `Seq (Set (Set Int))`.
+- `of_fn_length`, `of_fn_nth`: `relation Of_fn(B/2, a, k, xs)` and `Of_fn_val` are in
+  `std/data/described.ledger`; `Of_fn_unique` gives uniqueness under functional `B`, and
+  `of_fn_length`, `of_fn_nth`, `of_fn_nth_eq` are theorems by `relation_induction`. Concrete call
+  sites are re-pointed to structural definitions over the input sequence or count.
+- `gfold_cons`: `relation Gfold(A, O, e, xs, v)` and `Gfold_val` are in
+  `std/data/described.ledger`; `gfold_cons` states the fold step over `Gfold_val` with the
+  operation-functional premise and the original `some z in A` premise.
 
 ## Measured: the filter's description at the set `Card_subsets` reads
 
@@ -206,19 +203,15 @@ description is written at cardinality's sort — the site the `filter_*` retirem
 on `Range(1 + length(xs))` (`Range_head`, `Range_succ`, `Filtered_nth_zero`, `Filtered_nth_succ`,
 `Filtered_length_keep`, `Length_nonneg_sets`).
 
-`filter_distinct` is **not** restated, and so **no rule is retired**: with the keyword's Lean meaning
-unchanged, a call site still writes `filter(xs, y, F)` and the rule still reads it, so a `Filtered`
-statement cannot sit in the same proof. The distinctness restatement needs the three distinctness laws
-(`Distinct_cons`, `Distinct_cons_head`, `Distinct_cons_tail`) at `Seq (Set (Set Int))` — `std/seq/mod.ledger`'s
-are at `Seq (Set Int)` and `Seq Int` — **and** the not-an-entry lift through `Filter_out`. Two of the
-three facts are therefore theorems and one is not; the keyword notation `filter(xs, y, F)` is not yet
-elaborated to `Filtered(xs, {y in A: F})`, which is the change that makes the rule read a `Filtered`
-term and would retire all three at once.
+`Filter_distinct` is now proved at `Seq (Set (Set Int))` in `std/data/filter.ledger`, using the
+distinctness helpers `Distinct_cons_nil`, `Distinct_cons_head_set`, `Distinct_cons_tail_set` and
+`Distinct_cons_set`, and the not-an-entry lift through `Filter_out`; all three `filter_*` rules are
+retired.
 
-Counts at this filter stage: `ledger rules` 53 (no rule retired by this filter work itself; the
-sequence definitions and `gfold_equal` had taken 63 to 53, and `quotient_lift` brings the tip to
-54), `primitives` 5, `ledger check std/main.ledger` 1227 declarations with 0 refused,
-`ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.
+Counts at the tip: `ledger rules` 48 (54 → 48: `filter_in`, `filter_out`, `filter_distinct`,
+`of_fn_length`, `of_fn_nth`, `gfold_cons` retired), `primitives` 5, `ledger check std/main.ledger`
+1319 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1117 proved, 0
+attributed`, audit 0 unbacked.
 
 ## Measured: H3 landed — recursion on a measure and on a stated relation
 
@@ -260,10 +253,10 @@ and `a < b`, one clause) and proves `Desc_wf` by `well_ordering` and `Excluded_m
 `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with | nonpos => 0 |
 | succ(m) => 1 + Countdown(m)`. Its call `Countdown(m)` is checked as `Desc(m, k)` from the relation
 clause and the `succ` guard, emits the instance and `termination_by (fun x : ℤ => x) k`, and
-`Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 54.
+`Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 48.
 
-Counts at this stage: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1248
-declarations with 0 refused, `ledger report` ends `tree: 1060 proved, 0 attributed`, audit 0 unbacked.
+Counts at this stage: `ledger rules` 48, `primitives` 5, `ledger check std/main.ledger` 1319
+declarations with 0 refused, `ledger report` ends `tree: 1117 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H4 landed — a quotient of a declared sort
 
@@ -282,7 +275,7 @@ assumed. The declaration introduces the quotient sort `Q` (a carrier for quantif
 is added. The one new rule, `quotient_lift`, states that a term family `F(x)` respecting `Rel` has the
 description `the(y, some x in Base: q(a) = q(x) && y = F(x)) = F(a)`; the emitted proof constructs the
 lifted function with `Quot.lift`, so the rule is sound by Lean's own elimination, not an assumption.
-The rule list is 54.
+The rule list is 48.
 
 **The library use.** `std/int/modular.ledger` gains `data ModPoint = mod_point(Int, Int)`,
 `relation ModEq`, its checked laws `ModEq_refl/symm/trans`, the quotient `Residue`, and
@@ -296,16 +289,16 @@ fixture, `tests/refusals/quotient_transitivity.ledger`, is refused with
 `TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation is assumed
 rather than checked`.
 
-Counts: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1248 declarations with 0
-refused, `ledger report` ends `tree: 1060 proved, 0 attributed`, audit 0 unbacked.
+Counts: `ledger rules` 48, `primitives` 5, `ledger check std/main.ledger` 1319 declarations with 0
+refused, `ledger report` ends `tree: 1117 proved, 0 attributed`, audit 0 unbacked.
 
 ## Final tally
 
-The binary at the tip: **54 rules** (69 at the start of this line of work, 53 after H1–H3 and one added
-by H4), `primitives` 5, `std/` **1,248 declarations**, 1,060 proved, 0 refused, 0 attributed, audit 0
-`unbacked`.
+The binary at the tip: **48 rules** (69 at the start of this line of work, 53 after H1–H3, one added
+by H4, six retired by H2's described terms), `primitives` 5, `std/` **1,319 declarations**, 1,117
+proved, 0 refused, 0 attributed, audit 0 `unbacked`.
 
-Retired across the sequence work — fourteen rules in the table `std/data/seq.ledger` carries, each
+Retired across the sequence work — twenty rules in the table `std/data/seq.ledger` carries, each
 with its replacement:
 
 | rule | replaced by |
@@ -317,17 +310,17 @@ with its replacement:
 | `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos` | `Repeat`'s measure equations and theorems |
 | `gfold_equal` | the named theorem `gfold_equal` in `std/algebra/power.ledger` |
 | `powers_length`, `powers_nth` | `PowSeq` definition and its named theorems |
+| `filter_in`, `filter_out`, `filter_distinct` | set-indexed `Filtered(xs, S)` and `Filter_in`, `Filter_out`, `Filter_distinct` in `std/data/filter.ledger` |
+| `of_fn_length`, `of_fn_nth` | `Of_fn(B/2, a, k, xs)`, `Of_fn_val`, `Of_fn_unique`, `of_fn_length`, `of_fn_nth`, `of_fn_nth_eq` in `std/data/described.ledger` |
+| `gfold_cons` | `Gfold(A, O, e, xs, v)`, `Gfold_val`, and `gfold_cons` under the operation-functional premise in `std/data/described.ledger` |
 
-Added: `quotient_lift` (54), the elimination form of a `quotient` declaration — emitted as Lean's
+Added: `quotient_lift` at H4, the elimination form of a `quotient` declaration — emitted as Lean's
 `Quot.lift`, so it is the quotient's recursor and not an assumption.
 
 Kept, statement unchanged, with the blocker measured:
 
 | rule | blocker |
 | --- | --- |
-| `filter_in`, `filter_out`, `filter_distinct` | a carrier serves one instantiation only, so the described set-indexed `Filtered` cannot serve both `std/seq` and `std/set/cardinality`; the keyword does not yet elaborate to `Filtered`, so a rule and a `Filtered` theorem cannot share a proof; `filter_distinct` needs `Distinct_*` at `Seq (Set (Set Int))` |
-| `of_fn_length`, `of_fn_nth` | `of_fn`'s third argument is a term with a free index; a definition's parameter is a value or a predicate `P/1`, and a predicate is substituted only where a citation supplies its holes |
-| `gfold_cons` | the described value is unique only if `O` is functional — a premise the statement does not carry |
 | `cond_pos`, `cond_neg` | `cond` is a term former whose two rules are its only defining facts; judged not worth a definition (it would need a decision procedure per sort, which `primitives` 5 forbids) |
 | `power_set_in/out`, `union_in/out`, `s_union_in/out`, `pair_in/out`, `comprehend_out` | each is the membership law of a set term former; a "comprehension-defined term" form would make them definitional, judged not worth the change — the membership law is how one reasons about a term former, and `comprehend_out` is the one rule every comprehension reads |
 

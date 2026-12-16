@@ -266,18 +266,12 @@ of two product terms at variable sequences. `gfold_equal` is a separate authorit
 cited equality gives it, so the reverse equation is `Eq_symm` of the step and not the step: the
 emitted proof is one `congrArg` at the cited fact.
 
-`gfold(A, O, e, xs)` is the left-associated fold of the operation's triples over a sequence, inside
-the carrier `A`: the value at `nil` is `e`, and the value at a `cons` is a value the operation
-produced. The step is a rule and not a reduction, because the value at a `cons` is *chosen* from the
-triples whose result lies in `A` and a rewrite cannot name it: `gfold_cons` of §2.4 states the triple
-that value forms with the fold at the tail, and only under the premise that `A` holds such a product.
-The carrier is a parameter for the same reason: the premise names a member of `A`, so a term that
-did not carry `A` could be pinned by two carriers at once and `PowG_succ_eq` would state that two
-products are one. Without the premise the fold at the `cons` is the term alone, and no rule reaches
-it. `gfold_equal` states that the fold reads its four arguments and nothing else, so a sequence
-written two ways folds to one value; it says nothing about a product, and it identifies the folds at
-two sequences only where an equality gives them. `PowG` is a definition over it in
-`std/algebra/power.ledger`: `PowG(A, O, e, g, k)` is `gfold(A, O, e, repeat(g, k))`.
+`Gfold(A, O, e, xs, v)` is the described fold relation: `nil` folds to `e`, and a `cons(x, xs)`
+folds to `w` when the tail folds to `v` and `[v, x, w] in O`. The described term
+`Gfold_val(A, O, e, xs) = the(v, Gfold(A, O, e, xs, v))` reads the unique value, and `gfold_cons`
+states the step under the operation-functional premise and the original `some z in A` premise. The
+retired keyword `gfold` terms are now used only in `gfold_equal`, which states that the fold reads
+its sequence alone; concrete call sites in `std/` use their own structural definitions.
 
 `PowSeq(A, O, e, g, k)` is the power sequence `[g^0, ..., g^(k-1)]`, a definition by the stated
 measure `k` in `std/algebra/power.ledger`: `nil` at a non-positive exponent and
@@ -286,14 +280,13 @@ measure `k` in `std/algebra/power.ledger`: `nil` at a non-positive exponent and
 `Induction`; they replace the retired `powers_length` and `powers_nth` of §2.4, whose `powers`
 former is not what the definition is written over.
 
-`of_fn(k, x, t)` is the index-body sequence: one entry per index below `k`, and the entry at `i` is
-`t` with `i` written for the binder `x`. It is the only former whose body is a term that names an
-index, so `[Class(0, n), ..., Class(n-1, n)]` is `of_fn(n, j, Class(j, n))` and no `List.ofFn` pin
-states one. It is `nil` at every count at most zero, as `repeat` is, and every other count keeps the
-operator, since the entries would be a term as deep as the count. Its two laws are the guarded
-`of_fn_length` and `of_fn_nth` of §2.4; the entry law writes the body with the index for the binder,
-and a binder inside the body that would capture the index is renamed first, so the two terms are one
-up to the names they bind.
+`Of_fn(B/2, a, k, xs)` is the index-body relation: `nil` when `k <= 0`, and a `cons` when `k > 0`
+and `B(a, x)` holds at the head and the tail is described at `a + 1, k - 1`. Its value is unique under
+functional `B` (`Of_fn_unique`), and `Of_fn_val(B, k) = the(xs, Of_fn(B, 0, k, xs))` is the
+described term. `of_fn_length` and `of_fn_nth` are the length and entry laws over `B/2`, and
+`of_fn_nth_eq` is the equality form under a functional `B`. The concrete index-body sequences in
+`std/` — `Class_from`, `Sub_seq`, `Removed_from`, `Affine_seq`, `Singleton_seq`, `Map`, `Shift_seq`
+— are structural definitions over their input sequence or count and are the re-pointed call sites.
 
 `cond(c, a, b)` is the entry a formula chooses: `a` where `c` holds and `b` where it fails, both arms
 at one sort. The condition is a formula, not a term, so a comparison is the condition a caller writes
@@ -402,26 +395,26 @@ no rule was added with it.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| ~~`nth_cons_succ`~~ retired (54 rules): named theorem `nth_cons_succ` in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
-| ~~`nth_cons_zero`~~ retired (54 rules): named theorem `nth_cons_zero` in `std/seq/mod.ledger` | `0 = k` | `nth(cons(t, xs), k) = t` |
-| ~~`nth_append_left`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
-| ~~`nth_append_right`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
-| ~~`append_length`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
-| ~~`repeat_succ`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
-| ~~`repeat_length`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
-| ~~`repeat_nth`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
-| ~~`repeat_nonpos`~~ retired (54 rules): named theorem in `std/seq/mod.ledger` | `!(0 < k)` | `repeat(a, k) = nil` |
-| ~~`product_repeat_succ`~~ retired (54 rules) | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
-| ~~`product_equal`~~ retired (54 rules) | `xs = ys` | `product(xs) = product(ys)` |
-| ~~`powers_length`~~ retired (54 rules) | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
-| ~~`powers_nth`~~ retired (54 rules) | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
-| `gfold_cons` | `some z in A: Is_op(O, gfold(A, O, e, xs), x, z)` | `Is_op(O, gfold(A, O, e, xs), x, gfold(A, O, e, cons(x, xs))) && gfold(A, O, e, cons(x, xs)) in A` |
-| ~~`gfold_equal`~~ retired (53 rules): named theorem `gfold_equal` in `std/algebra/power.ledger` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
-| `of_fn_length` | `0 < k || 0 = k` | `length(of_fn(k, x, t)) = k` |
-| `of_fn_nth` | `i in Range(k)` | `nth(of_fn(k, x, t), i) = t` with `i` written for `x` |
-| `filter_in` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` |
-| `filter_out` | `some k in Range(length(filter(xs, y, F))): nth(filter(xs, y, F), k) = t` | `some j in Range(length(xs)): nth(xs, j) = t && F(t)` |
-| `filter_distinct` | `Distinct(xs)` | `Distinct(filter(xs, y, F))` |
+| ~~`nth_cons_succ`~~ retired: named theorem `nth_cons_succ` in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
+| ~~`nth_cons_zero`~~ retired: named theorem `nth_cons_zero` in `std/seq/mod.ledger` | `0 = k` | `nth(cons(t, xs), k) = t` |
+| ~~`nth_append_left`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
+| ~~`nth_append_right`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
+| ~~`append_length`~~ retired: named theorem in `std/seq/mod.ledger` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
+| ~~`repeat_succ`~~ retired: named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
+| ~~`repeat_length`~~ retired: named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
+| ~~`repeat_nth`~~ retired: named theorem in `std/seq/mod.ledger` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
+| ~~`repeat_nonpos`~~ retired: named theorem in `std/seq/mod.ledger` | `!(0 < k)` | `repeat(a, k) = nil` |
+| ~~`product_repeat_succ`~~ retired | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
+| ~~`product_equal`~~ retired | `xs = ys` | `product(xs) = product(ys)` |
+| ~~`powers_length`~~ retired | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
+| ~~`powers_nth`~~ retired | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
+| ~~`gfold_cons`~~ retired: named theorem `gfold_cons` in `std/data/described.ledger` over `Gfold_val` and functional `O` | `some z in A: [Gfold_val(A, O, e, xs), x, z] in O` | `[Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O && Gfold_val(A, O, e, cons(x, xs)) in A` |
+| ~~`gfold_equal`~~ retired: named theorem `gfold_equal` in `std/algebra/power.ledger` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
+| ~~`of_fn_length`~~ retired: named theorem `of_fn_length` in `std/data/described.ledger` over `Of_fn(B/2, ...)` | `0 < k || 0 = k` | `length(Of_fn_val(B, k)) = k` |
+| ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` over `Of_fn(B/2, ...)` | `i in Range(k)` | `B(i, nth(Of_fn_val(B, k), i))`, and `nth = x` under functional `B` |
+| ~~`filter_in`~~ retired: named theorem `Filter_in` in `std/data/filter.ledger` over `Filtered` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` |
+| ~~`filter_out`~~ retired: named theorem `Filter_out` in `std/data/filter.ledger` over `Filtered` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` |
+| ~~`filter_distinct`~~ retired: named theorem `Filter_distinct` in `std/data/filter.ledger` over `Filtered` | `Distinct(xs)` | `Distinct(Filtered(xs, S))` |
 | `cond_pos` | `c` | `cond(c, a, b) = a` |
 | `cond_neg` | `!c` | `cond(c, a, b) = b` |
 | `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S` | `P(the(lv, P))` |
@@ -519,12 +512,12 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `repeat_nonpos` | the count `k` the equation repeats and the premise `!(0 < k)` | `repeat(a, k)` is `nil` at every count at most zero, which is the reduction's own fact at a literal count; a positive count opens a copy and is not `nil`, so the negation is the whole of the hypothesis |
 | ~~`product_repeat_succ`~~ retired | the count `k` and the repeated entry | retired: `Pow` is a measure definition and its equation `Pow_eq_succ` states the successor step under the same guard |
 | ~~`product_equal`~~ retired | the two products of the equation and the premise as an equality of the two sequences | retired: the citations now read `Pow`'s measure equation, and no rule reads a product equality at variables |
-| `gfold_cons` | the three members of the equation's triple, the fold at the tail it names, the carrier, the operation and the identity of the fold at the `cons`, and the premise as the elaborated `some` over one carrier | the fold's value at a `cons` is a value the operation produced inside the carrier, so the premise names one; the carrier is part of the term because a value pinned by two carriers would be two values, and the premise's witness appears nowhere in the conclusion, so no two citations can fix the value differently |
-| ~~`gfold_equal`~~ retired (53 rules): named theorem `gfold_equal` in `std/algebra/power.ledger` | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences, read in the order the premise states them | the fold is a function of its four arguments, so two terms of one sequence sort that are one value fold to one value; the rule names no product, so it fixes no chosen value and identifies no two folds an equality does not give |
-| `of_fn_length` | the count `k` the length equation counts to, and the premise `0 < k || 0 = k` | the former opens one position per count the guard admits, so `length` counts exactly `k`; at `k = -1` it is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
-| `of_fn_nth` | the count `k` the sequence opens, the index `i`, the binder `x`, and the premise as the elaborated `Range(k)` | the entry at an index below the count is the body with that index written for the binder, and a binder below the body that would capture the index's names is renamed out of the way first, so the equation names the same term under another spelling of its binders; past the count the sequence has no entry |
-| `filter_in`, `filter_out` | the filter `filter(xs, y, F)`, the sequence `xs` it reads, the entry `t` read at the index, and the premise as an elaborated `some` under the range of the sequence it reads | an entry sits at an index of a filter exactly where `xs` reads it at an index and `F` accepts it, so the two rules are the one biconditional at the former; the guard is `Range(length(xs))` and `Range(length(filter(xs, y, F)))`, so an index of another bound is no index of either. Without the acceptance conjunct the filter would keep every entry, and without the index the entry would sit nowhere |
-| `filter_distinct` | the two distinctness statements, read off the two ranges their own `all` binders write | a subsequence reads no entry twice: the distinctness is stated over the sequence the range counts, so the filter's own range is its own length and no other |
+| ~~`gfold_cons`~~ retired | the described value `Gfold_val`, the carrier, operation and identity, the functional-operation premise, and the original `some z in A` premise | the relation `Gfold` and its `the` description replace the rule; `gfold_cons` is a theorem over `Gfold_val` in `std/data/described.ledger` |
+| ~~`gfold_equal`~~ retired | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences | retired: named theorem `gfold_equal` in `std/algebra/power.ledger` |
+| ~~`of_fn_length`~~ retired | the relation `Of_fn(B/2, a, k, xs)` and its described term `Of_fn_val` | the length law is a theorem by `relation_induction` in `std/data/described.ledger`; uniqueness is `Of_fn_unique` under functional `B` |
+| ~~`of_fn_nth`~~ retired | the relation `Of_fn(B/2, a, k, xs)`, its described term `Of_fn_val`, and an index in `Range(k)` | the entry law is a theorem by `relation_induction` in `std/data/described.ledger`; the equality form is `of_fn_nth_eq` |
+| ~~`filter_in`, `filter_out`~~ retired | the set-indexed `Filtered(xs, S)` and the two membership premises | the membership laws are theorems by data induction in `std/data/filter.ledger` |
+| ~~`filter_distinct`~~ retired | `Distinct(xs)` and the distinctness laws at `Seq (Set (Set Int))` | `Filter_distinct` is a theorem by data induction in `std/data/filter.ledger` |
 | `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
 | `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
 | `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over the description's own sort whose body is `P` conjoint with `all lv2 in S: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
@@ -707,9 +700,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1248 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1060 proved, 0 attributed`,
-`ledger rules` lists 54 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1319 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1117 proved, 0 attributed`,
+`ledger rules` lists 48 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -729,7 +722,7 @@ The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 54 at the tip.
+count is 48 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -879,7 +872,7 @@ elimination:
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
 - **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
-  six retirements took the count to 54, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
+  six retirements took the count to 54 at H1, later H2 retirements to 48, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -1015,7 +1008,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 54.
+declaration kind and not a rule, so the rule count stays 48.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1075,8 +1068,9 @@ step carries is the guard that proof is applied under.
 | ~~`repeat_succ`, `repeat_nonpos`, `repeat_length`, `repeat_nth`~~ retired | named theorems in `std/seq/mod.ledger` over the `Repeat` definition |
 | ~~`product_repeat_succ`~~ retired | `List.prod`'s `cons` step |
 | ~~`product_equal`~~ retired | `congrArg List.prod` at the cited equality of sequences |
-| `of_fn_length`, `of_fn_nth` | `List.length_ofFn` and `List.getElem_ofFn` under the range premise |
-| `gfold_cons`, `gfold_equal` | `Classical.choose` of the fold's own witness, and `congrArg` |
+| ~~`of_fn_length`, `of_fn_nth`~~ retired | named theorems in `std/data/described.ledger` over `Of_fn` and `Of_fn_val` |
+| ~~`gfold_cons`~~ retired | named theorem in `std/data/described.ledger` over `Gfold` and `Gfold_val` |
+| ~~`gfold_equal`~~ retired | named theorem `gfold_equal` in `std/algebra/power.ledger` |
 
 `nth_cons_zero` cites none, because its step is the guard's direction and `rfl`.
 
@@ -1094,7 +1088,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 54, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 48, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are `pair_in`/`pair_out`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
 definitions. `Inter_comm`, `Inter_idem`, `Inter_empty`, `Diff_self` and `Compl_self` are the first
@@ -1110,13 +1104,13 @@ some index, and distinct indices reading distinct elements; `Card(S, A, n)` is
 for a set of integers, `Card(Seq (Set Int), A, n)` for a set of sets — because a `def` has one sort,
 and generic `nth` is what lets the second sort read its elements. `Card_classes(n)` is
 `Card(Seq (Set Int), Classes(n), n)` for `0 < n`, read from `Classes_card_of`, a ledger proof over
-`Class_seq(n) = of_fn(n, j, Class(j, n))`; it is the literal `|Z/nZ| = n` stated rather than assumed.
+`Class_seq(n) = Class_from(n, 0, n)`; it is the literal `|Z/nZ| = n` stated rather than assumed.
 There is no `card` term, no new sort, and no axiom.
 
 Both counting laws are ledger proofs; `Card_subsets` reads a subset enumeration the tree writes
 (`std/set/subsets.ledger`, `std/set/cardinality.ledger`):
-`Image_length` and `Image_nth` are ledger proofs over the image's `of_fn` and family
-union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each statement
+`Image_length` and `Image_nth_eq` are ledger proofs over the image's structural recursion and
+family union, and the image enumeration `Card_bijection` and `Coset_order` rest on them. Each statement
 names `Card_of`, `Set` and `nth` alone: two enumerations of one set have one count, and a set of `q`
 pairwise disjoint blocks of `m` members has `m * q`. None mentions a group, a coset or a divisor, so
 none is an algebra fact; two disjoint enumerated sets do enumerate by the concatenation of their
@@ -1149,11 +1143,12 @@ negative, and `data_induction` concludes over one element sort, so `Length_nonne
 `Card_subsets` is the count
 of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and it is
-enumerated from `B`'s own membership — `filter(Sub_enum(xs), u, u in B)` keeps the entries `B` holds
+enumerated from `B`'s own membership — `Filtered(Sub_enum(xs), B)` keeps the entries `B` holds
 out of the power set's enumeration. `Card_remove` drops one entry, and it is a ledger proof:
-`Removed(ys, n, k) = of_fn(n - 1, j, cond(j < k, nth(ys, j), nth(ys, j + 1)))` reads `ys` at every
-index below `n` except `k`, and the four conjuncts of `Card_of` are the four lemmas `Removed_length`,
-`Removed_in`, `Removed_covers` and `Removed_distinct`. The three-way split its bijection needs is
+`Removed(ys, n, k)` describes the sequence `Removed_from(ys, k, 0, n - 1)` through
+`Removed_rel` and `the`, reading `ys` at every index below `n` except `k`; the four conjuncts of
+`Card_of` are the four lemmas `Removed_length`, `Removed_in`, `Removed_covers` and
+`Removed_distinct`. The three-way split its bijection needs is
 `Lt_trichotomy`, and the two integrality steps are `Lt_succ` and `Nonneg_pred`, because a
 two-variable difference is `ring`'s over the rationals and `arith` reads one variable at a time.
 None names a group, a subgroup, a coset, an operation, an identity, a divisor or an order: each is
@@ -1188,14 +1183,13 @@ count law under a product, and `Existence_positive` returns a witness whose entr
 
 #### Group powers
 
-`std/algebra/power.ledger` defines the group power over the kernel's fold:
-`def PowG(A, O, e, g, k) = gfold(A, O, e, repeat(g, k))`. `PowG(A, O, e, g, k)` is the
-left-associated product of `k` copies of `g` under `O`, read inside the carrier `A`, and `e` at
-`k <= 0`. The carrier is the first argument of the fold because the step names a product inside
-`A`: an unbounded choice pins no member, so no membership law could be read back and no group
-statement reached. The five laws are ledger proofs and cite no Lean theorem: `PowG_zero` reduces,
-`PowG_nonpos` reads `repeat_nonpos` and then `gfold_equal`, and `PowG_succ_eq`,
-`PowG_succ_mem_op` and `PowG_exp` are `gfold_cons`, `repeat_succ` and one substitution. None names a
+`std/algebra/power.ledger` defines the group power by the stated measure
+`PowG(A, O, e, g, k)`: `e` at `k <= 0`, and at a successor the described value
+`the(pval, pval in A && [PowG(A, O, e, g, m), g, pval] in O)`. `PowG(A, O, e, g, k)` is the
+left-associated product of `k` copies of `g` under `O`, read inside the carrier `A`. The five laws
+are ledger proofs and cite no Lean theorem: `PowG_zero` reduces, `PowG_nonpos` reads
+`repeat_nonpos`, and `PowG_succ_eq`, `PowG_succ_mem_op` and `PowG_exp` read the measure equation and
+the described operation under `Op_total`/functionality. None names a
 group, a subgroup, a coset or a divisor. `PowG_step_eq`, `PowG_step_at` and `PowG_succ_at` are proved
 here: `Op_total` names the unique product inside `A` and the step law reads it back, so a group step
 is a ledger theorem and not a Lean import. `PowSeq(A, O, e, g, k)` is the power sequence
@@ -1272,7 +1266,7 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
-to 54, `docs/plan/expressiveness-next.md` §Final tally).
+to 48, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

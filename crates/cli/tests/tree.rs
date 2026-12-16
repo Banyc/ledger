@@ -67,13 +67,13 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 45 checked",
+        "std/seq/mod.ledger: 44 checked",
         "std/seq/perm.ledger: 6 checked",
-        "std/set/cardinality.ledger: 82 checked",
-        "std/set/subsets.ledger: 38 checked",
+        "std/set/cardinality.ledger: 110 checked",
+        "std/set/subsets.ledger: 44 checked",
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
-        "std/set/image.ledger: 29 checked",
+        "std/set/image.ledger: 30 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
@@ -86,7 +86,7 @@ fn the_library_tree_checks() {
         "std/int/modular.ledger: 41 checked",
         "std/int/prime.ledger: 14 checked",
         "std/int/valuation.ledger: 35 checked",
-        "std/int/factorization.ledger: 116 checked",
+        "std/int/factorization.ledger: 134 checked",
         "std/int/order.ledger: 53 checked",
         "std/int/ring.ledger: 22 checked",
         "std/int/absolute.ledger: 19 checked",
@@ -100,7 +100,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring_examples.ledger: 20 checked",
         "std/algebra/finite.ledger: 31 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 95 checked",
+        "std/algebra/power.ledger: 96 checked",
         "std/algebra/hom.ledger: 9 checked",
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
@@ -110,8 +110,8 @@ fn the_library_tree_checks() {
         "std/data/nat.ledger: 21 checked",
         "std/data/seq.ledger: 55 checked",
         "std/data/relation.ledger: 5 checked",
-        "std/data/described.ledger: 10 checked",
-        "std/data/filter.ledger: 20 checked",
+        "std/data/described.ledger: 23 checked",
+        "std/data/filter.ledger: 25 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }
@@ -488,5 +488,5 @@ fn the_retired_gfold_equal_is_not_a_rule() {
         !text.lines().any(|line| line.starts_with("gfold_equal ")),
         "{text}"
     );
-    assert_eq!(text.lines().count(), 54, "{text}");
+    assert_eq!(text.lines().count(), 48, "{text}");
 }

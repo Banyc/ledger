@@ -11,6 +11,7 @@ use crate::data::seq::Nth;
 # carries `Card(Seq (Set Int), D, n)` across it: `Image(R, xs)` is the enumeration of `C`, and
 # `Image_length` and `Image_nth` are the whole of the transport.
 use crate::int::modular::Range;
+use crate::int::modular::Range_split;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_covers;
 use crate::set::cardinality::Card_distinct;
@@ -18,12 +19,19 @@ use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
 use crate::seq::Length_nonneg_set;
+use crate::seq::nil_range_empty;
+use crate::seq::range_all;
+use crate::seq::nth_cong;
+use crate::seq::nth_cons_ne;
+use crate::seq::nth_cons_zero;
 
 # One entry per index `j` below `length(xs)`: the union of the second components `R` pairs with
-# `nth(xs, j)`. Lean's is `Classical.choose` over the same family, so the two agree wherever `R` is
-# single-valued and differ elsewhere; `Image_nth` states the single-valuedness it reads.
-def Image(R : Set Seq Set Int, xs : Seq Set Int) =
-  of_fn(length(xs), j, s_union({v in power_set(Z): [nth(xs, j), v] in R}))
+# `nth(xs, j)`. The definition recurses on the sequence, so the entry law and the length law are
+# `data_induction` over it.
+def Image(R : Set Seq Set Int, xs : Seq Set Int) : Seq (Set Int) =
+  match xs with
+  | nil => nil
+  | cons(x, zs) => cons(s_union({v in power_set(Z): [x, v] in R}), Image(R, zs))
 
 lemma Image_length:
   prove: all R in power_set(Seq (Set Int)): all xs in Seq (Set Int): length(Image(R, xs)) = length(xs)
@@ -32,12 +40,87 @@ lemma Image_length:
       2. R in power_set(Seq (Set Int)) by intro
       3. all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by all_intro
         4. xs in Seq (Set Int) by intro
-        5. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
-        6. 0 < length(xs) || 0 = length(xs) by all_elim(5, 4) [xs]
-        7. length(Image(R, xs)) = length(xs) by of_fn_length(6)
+        5. length(Image(R, nil)) = length(nil) by eq_refl
+        6. all f0 in power_set(Z): all f1 in Seq (Set Int): length(Image(R, f1)) = length(f1) => length(Image(R, cons(f0, f1))) = length(cons(f0, f1)) by all_intro
+          7. f0 in power_set(Z) by intro
+          8. all f1 in Seq (Set Int): length(Image(R, f1)) = length(f1) => length(Image(R, cons(f0, f1))) = length(cons(f0, f1)) by all_intro
+            9. f1 in Seq (Set Int) by intro
+            10. length(Image(R, f1)) = length(f1) => length(Image(R, cons(f0, f1))) = length(cons(f0, f1)) by imply_intro
+              11. length(Image(R, f1)) = length(f1) by suppose
+              12. length(Image(R, cons(f0, f1))) = 1 + length(Image(R, f1)) by eq_refl
+              13. length(Image(R, cons(f0, f1))) = 1 + length(f1) by eq_subst(11, 12)
+              14. 1 + length(f1) = length(cons(f0, f1)) by eq_refl
+              15. length(Image(R, cons(f0, f1))) = length(cons(f0, f1)) by eq_subst(14, 13)
+              end
+            end
+          end
+        16. all z in Seq (Set Int): length(Image(R, z)) = length(z) by data_induction(5, 6, P = length(Image(R, z)) = length(z))
+        17. length(Image(R, xs)) = length(xs) by all_elim(16, 4) [xs]
+      end
+    end
+
+lemma Image_nth_eq(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
+  given 1: k in Range(length(xs))
+  prove: nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R})
+  proof:
+    2. all k0 in Z: k0 in Range(length(nil)) => nth(Image(R, nil), k0) = s_union({v in power_set(Z): [nth(nil, k0), v] in R}) by all_intro
+      3. k0 in Z by intro
+      4. k0 in Range(length(nil)) => nth(Image(R, nil), k0) = s_union({v in power_set(Z): [nth(nil, k0), v] in R}) by imply_intro
+        5. k0 in Range(length(nil)) by suppose
+        6. false by nil_range_empty(k = k0, 5)
+        7. nth(Image(R, nil), k0) = s_union({v in power_set(Z): [nth(nil, k0), v] in R}) by ex_falso(6)
         end
       end
-
+    8. all f0 in power_set(Z): all f1 in Seq (Set Int): (all k0 in Z: k0 in Range(length(f1)) => nth(Image(R, f1), k0) = s_union({v in power_set(Z): [nth(f1, k0), v] in R})) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R})) by all_intro
+      9. f0 in power_set(Z) by intro
+      10. all f1 in Seq (Set Int): (all k0 in Z: k0 in Range(length(f1)) => nth(Image(R, f1), k0) = s_union({v in power_set(Z): [nth(f1, k0), v] in R})) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R})) by all_intro
+        11. f1 in Seq (Set Int) by intro
+        12. (all k0 in Z: k0 in Range(length(f1)) => nth(Image(R, f1), k0) = s_union({v in power_set(Z): [nth(f1, k0), v] in R})) => (all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R})) by imply_intro
+          13. all k0 in Z: k0 in Range(length(f1)) => nth(Image(R, f1), k0) = s_union({v in power_set(Z): [nth(f1, k0), v] in R}) by suppose
+          14. all k0 in Z: k0 in Range(length(cons(f0, f1))) => nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by all_intro
+            15. k0 in Z by intro
+            16. k0 in Range(length(cons(f0, f1))) => nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by imply_intro
+              17. k0 in Range(length(cons(f0, f1))) by suppose
+              18. k0 in Z && ((0 < k0 || 0 = k0) && k0 < length(cons(f0, f1))) by comprehend_out(17)
+              19. (0 < k0 || 0 = k0) && k0 < length(cons(f0, f1)) by and_elim_r(18)
+              20. 0 < k0 || 0 = k0 by and_elim_l(19)
+              21. nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by or_elim(20)
+                22. 0 < k0 by suppose(20)
+                23. !(0 = k0) by not_intro
+                  24. 0 = k0 by suppose
+                  25. false by arith(22, 24)
+                  end
+                26. !(k0 < 1) by arith(22)
+                27. k0 in Range(1 + length(f1)) by hypothesis(17)
+                28. k0 - 1 in Range(length(f1)) by Range_split(a = k0, b = 1, n = length(f1), 27, 26)
+                29. nth(Image(R, cons(f0, f1)), k0) = nth(Image(R, f1), k0 - 1) by nth_cons_ne(t = s_union({v in power_set(Z): [f0, v] in R}), xs = Image(R, f1), k = k0, 23)
+                30. k0 - 1 in Z by z_in
+                31. k0 - 1 in Range(length(f1)) => nth(Image(R, f1), k0 - 1) = s_union({v in power_set(Z): [nth(f1, k0 - 1), v] in R}) by all_elim(13, 30) [k0 - 1]
+                32. nth(Image(R, f1), k0 - 1) = s_union({v in power_set(Z): [nth(f1, k0 - 1), v] in R}) by modus_ponens(28, 31)
+                33. nth(cons(f0, f1), k0) = nth(f1, k0 - 1) by nth_cons_ne(t = f0, xs = f1, k = k0, 23)
+                34. nth(Image(R, f1), k0 - 1) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by eq_subst(33, 32)
+                35. nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by eq_subst(34, 29)
+                end
+                36. 0 = k0 by suppose(20)
+                37. nth(Image(R, cons(f0, f1)), 0) = nth(Image(R, cons(f0, f1)), k0) by nth_cong(xs = Image(R, cons(f0, f1)), a = 0, b = k0, 36)
+                38. nth(Image(R, cons(f0, f1)), 0) = s_union({v in power_set(Z): [f0, v] in R}) by eq_refl
+                39. nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [f0, v] in R}) by eq_subst(37, 38)
+                40. nth(cons(f0, f1), k0) = f0 by nth_cons_zero(t = f0, xs = f1, k = k0, 36)
+                41. s_union({v in power_set(Z): [f0, v] in R}) = s_union({v in power_set(Z): [f0, v] in R}) by eq_refl
+                42. s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) = s_union({v in power_set(Z): [f0, v] in R}) by eq_subst(40, 41)
+                43. nth(Image(R, cons(f0, f1)), k0) = s_union({v in power_set(Z): [nth(cons(f0, f1), k0), v] in R}) by eq_subst(42, 39)
+                end
+              end
+            end
+          end
+        end
+      end
+    44. all z in Seq (Set Int): all k0 in Z: k0 in Range(length(z)) => nth(Image(R, z), k0) = s_union({v in power_set(Z): [nth(z, k0), v] in R}) by data_induction(2, 8, P = all k0 in Z: k0 in Range(length(z)) => nth(Image(R, z), k0) = s_union({v in power_set(Z): [nth(z, k0), v] in R}))
+    45. xs in Seq (Set Int) by z_in
+    46. all k0 in Z: k0 in Range(length(xs)) => nth(Image(R, xs), k0) = s_union({v in power_set(Z): [nth(xs, k0), v] in R}) by all_elim(44, 45) [xs]
+    47. k in Z by z_in
+    48. k in Range(length(xs)) => nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R}) by all_elim(46, 47) [k]
+    49. nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R}) by modus_ponens(1, 48)
 # The pair law carries the totality it needs: at an index `R` pairs, `Image` reads the pair's second
 # component. Where `R` pairs nothing the value is `{}`, and no pair states it. Single-valuedness is a
 # premise because `Image` is a union over the pairs at one index: without it that union meets a value
@@ -78,7 +161,7 @@ lemma Image_nth:
                 13. y in power_set(Z) && [nth(xs, k), y] in R by witness(11)
                 14. [nth(xs, k), y] in R by and_elim_r(13)
                 15. y in power_set(Z) by and_elim_l(13)
-                16. nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R}) by of_fn_nth(6)
+                16. nth(Image(R, xs), k) = s_union({v in power_set(Z): [nth(xs, k), v] in R}) by Image_nth_eq(R = R, xs = xs, k = k, 6)
                 17. all x in s_union({v in power_set(Z): [nth(xs, k), v] in R}): x in y by all_intro
                   18. x in s_union({v in power_set(Z): [nth(xs, k), v] in R}) by intro
                   19. some A in {v in power_set(Z): [nth(xs, k), v] in R}: x in A by s_union_out(18)

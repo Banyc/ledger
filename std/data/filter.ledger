@@ -1,10 +1,8 @@
 use crate::data::seq::Nth;
-# The filter's two membership laws, over the described term: an entry `S` accepts is an entry of
-# `Filtered(xs, S)`, and an entry of `Filtered(xs, S)` is an accepted entry of `xs`. The third law,
-# a sequence that reads no entry twice keeping that property under the filter, is not stated here: it
-# needs the distinctness laws at this element sort (`std/seq/mod.ledger`'s are at `Seq (Set Int)`),
-# so the `filter_distinct` rule stays until it is a theorem. A rule and its theorem cannot both read
-# a call site, so no `filter_*` rule is retired yet.
+# The filter's three laws over the described term: an entry `S` accepts is an entry of
+# `Filtered(xs, S)`, an entry of `Filtered(xs, S)` is an accepted entry of `xs`, and a sequence that
+# reads no entry twice keeps that property under the filter. The distinctness laws are stated at
+# this element sort (`Seq (Set (Set Int))`), so the three `filter_*` rules are retired.
 #
 # The element sort is written out and not a `carrier`: a carrier names one abstract sort and no
 # citation instantiates it at another, so this is the sort `std/set/cardinality.ledger` reads.
@@ -481,3 +479,212 @@ lemma Filter_out(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set
       5. nth(Filtered(xs, S), k) = t by and_elim_r(3)
       6. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out_at(S = S, xs = xs, t = t, k = k, 4, 5)
       end
+
+use crate::seq::Distinct;
+use crate::logic::excluded_middle::Excluded_middle;
+
+lemma Distinct_cons_head_set(xx : Set (Set Int), xs : Seq (Set (Set Int))):
+  given 1: Distinct(cons(xx, xs))
+  prove: all k in Range(length(xs)): !(nth(xs, k) = xx)
+  proof:
+    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
+    3. all k in Range(length(xs)): !(nth(xs, k) = xx) by all_intro
+      4. k in Range(length(xs)) by intro
+      5. !(nth(xs, k) = xx) by not_intro
+        6. nth(xs, k) = xx by suppose
+        7. k in Z && ((0 < k || 0 = k) && k < length(xs)) by comprehend_out(4)
+        8. (0 < k || 0 = k) && k < length(xs) by and_elim_r(7)
+        9. 0 < k || 0 = k by and_elim_l(8)
+        10. k + 1 in Range(1 + length(xs)) by Range_succ(j = k, n = length(xs), 4)
+        11. 0 < length(xs) || 0 = length(xs) by Length_nonneg_sets(ys = xs)
+        12. 0 in Range(1 + length(xs)) by Zero_range(n = length(xs), 11)
+        13. k + 1 in Range(length(cons(xx, xs))) by hypothesis(10)
+        14. 0 in Range(length(cons(xx, xs))) by hypothesis(12)
+        15. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(t = xx, xs = xs, k = k, 4)
+        16. nth(cons(xx, xs), k + 1) = xx by eq_subst(6, 15)
+        17. nth(cons(xx, xs), 0) = xx by eq_refl
+        18. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) by eq_subst(17, 16)
+        19. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j) => k + 1 = j by all_elim(2, 13) [k + 1]
+        20. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), 0) => k + 1 = 0 by all_elim(19, 14) [0]
+        21. k + 1 = 0 by modus_ponens(18, 20)
+        22. false by arith(9, 21)
+        end
+      end
+
+lemma Distinct_cons_tail_set(xx : Set (Set Int), xs : Seq (Set (Set Int))):
+  given 1: Distinct(cons(xx, xs))
+  prove: Distinct(xs)
+  proof:
+    2. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by hypothesis(1)
+    3. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+      4. k in Range(length(xs)) by intro
+      5. all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by all_intro
+        6. j in Range(length(xs)) by intro
+        7. nth(xs, k) = nth(xs, j) => k = j by imply_intro
+          8. nth(xs, k) = nth(xs, j) by suppose
+          9. k + 1 in Range(1 + length(xs)) by Range_succ(j = k, n = length(xs), 4)
+          10. j + 1 in Range(1 + length(xs)) by Range_succ(j = j, n = length(xs), 6)
+          11. k + 1 in Range(length(cons(xx, xs))) by hypothesis(9)
+          12. j + 1 in Range(length(cons(xx, xs))) by hypothesis(10)
+          13. nth(cons(xx, xs), k + 1) = nth(xs, k) by nth_cons_succ(t = xx, xs = xs, k = k, 4)
+          14. nth(cons(xx, xs), j + 1) = nth(xs, j) by nth_cons_succ(t = xx, xs = xs, k = j, 6)
+          15. nth(cons(xx, xs), k + 1) = nth(xs, j) by eq_subst(8, 13)
+          16. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) by eq_subst(14, 15)
+          17. all j0 in Range(length(cons(xx, xs))): nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j0) => k + 1 = j0 by all_elim(2, 11) [k + 1]
+          18. nth(cons(xx, xs), k + 1) = nth(cons(xx, xs), j + 1) => k + 1 = j + 1 by all_elim(17, 12) [j + 1]
+          19. k + 1 = j + 1 by modus_ponens(16, 18)
+          20. k = j by ring(19)
+          end
+        end
+      end
+
+lemma Distinct_cons_set(xx : Set (Set Int), xs : Seq (Set (Set Int))):
+  given 1: Distinct(xs)
+  given 2: all k in Range(length(xs)): !(nth(xs, k) = xx)
+  prove: Distinct(cons(xx, xs))
+  proof:
+    3. all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j by hypothesis(1)
+    4. length(cons(xx, xs)) = 1 + length(xs) by eq_refl
+    5. all k in Range(length(cons(xx, xs))): all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by all_intro
+      6. k in Range(length(cons(xx, xs))) by intro
+      7. all j in Range(length(cons(xx, xs))): nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by all_intro
+        8. j in Range(length(cons(xx, xs))) by intro
+        9. nth(cons(xx, xs), k) = nth(cons(xx, xs), j) => k = j by imply_intro
+          10. nth(cons(xx, xs), k) = nth(cons(xx, xs), j) by suppose
+          11. k in Z && ((0 < k || 0 = k) && k < length(cons(xx, xs))) by comprehend_out(6)
+          12. (0 < k || 0 = k) && k < length(cons(xx, xs)) by and_elim_r(11)
+          13. 0 < k || 0 = k by and_elim_l(12)
+          14. k < length(cons(xx, xs)) by and_elim_r(12)
+          15. j in Z && ((0 < j || 0 = j) && j < length(cons(xx, xs))) by comprehend_out(8)
+          16. (0 < j || 0 = j) && j < length(cons(xx, xs)) by and_elim_r(15)
+          17. 0 < j || 0 = j by and_elim_l(16)
+          18. j < length(cons(xx, xs)) by and_elim_r(16)
+          19. k = j by or_elim(13)
+            20. 0 < k by suppose(13)
+            21. k = j by or_elim(17)
+              22. 0 < j by suppose(17)
+              23. k in Range(1 + length(xs)) by eq_subst(4, 6)
+              24. !(k < 1) by arith(20)
+              25. k - 1 in Range(length(xs)) by Range_split(a = k, b = 1, n = length(xs), 23, 24)
+              26. j in Range(1 + length(xs)) by eq_subst(4, 8)
+              27. !(j < 1) by arith(22)
+              28. j - 1 in Range(length(xs)) by Range_split(a = j, b = 1, n = length(xs), 26, 27)
+              29. nth(cons(xx, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(t = xx, xs = xs, k = k - 1, 25)
+              30. (k - 1) + 1 = k by ring
+              31. nth(cons(xx, xs), k) = nth(xs, k - 1) by eq_subst(30, 29)
+              32. nth(cons(xx, xs), (j - 1) + 1) = nth(xs, j - 1) by nth_cons_succ(t = xx, xs = xs, k = j - 1, 28)
+              33. (j - 1) + 1 = j by ring
+              34. nth(cons(xx, xs), j) = nth(xs, j - 1) by eq_subst(33, 32)
+              35. nth(xs, k - 1) = nth(cons(xx, xs), j) by eq_subst(31, 10)
+              36. nth(xs, k - 1) = nth(xs, j - 1) by eq_subst(34, 35)
+              37. all j2 in Range(length(xs)): nth(xs, k - 1) = nth(xs, j2) => k - 1 = j2 by all_elim(3, 25) [k - 1]
+              38. nth(xs, k - 1) = nth(xs, j - 1) => k - 1 = j - 1 by all_elim(37, 28) [j - 1]
+              39. k - 1 = j - 1 by modus_ponens(36, 38)
+              40. k = j by ring(39)
+              end
+              41. 0 = j by suppose(17)
+              42. nth(cons(xx, xs), 0) = xx by eq_refl
+              43. nth(cons(xx, xs), j) = xx by eq_subst(41, 42)
+              44. k in Range(1 + length(xs)) by eq_subst(4, 6)
+              45. !(k < 1) by arith(20)
+              46. k - 1 in Range(length(xs)) by Range_split(a = k, b = 1, n = length(xs), 44, 45)
+              47. nth(cons(xx, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(t = xx, xs = xs, k = k - 1, 46)
+              48. (k - 1) + 1 = k by ring
+              49. nth(cons(xx, xs), k) = nth(xs, k - 1) by eq_subst(48, 47)
+              50. nth(xs, k - 1) = nth(cons(xx, xs), j) by eq_subst(49, 10)
+              51. nth(xs, k - 1) = xx by eq_subst(43, 50)
+              52. !(nth(xs, k - 1) = xx) by all_elim(2, 46) [k - 1]
+              53. false by not_elim(51, 52)
+              54. k = j by ex_falso(53)
+              end
+            end
+            55. 0 = k by suppose(13)
+            56. k = j by or_elim(17)
+              57. 0 < j by suppose(17)
+              58. nth(cons(xx, xs), 0) = xx by eq_refl
+              59. nth(cons(xx, xs), k) = xx by eq_subst(55, 58)
+              60. j in Range(1 + length(xs)) by eq_subst(4, 8)
+              61. !(j < 1) by arith(57)
+              62. j - 1 in Range(length(xs)) by Range_split(a = j, b = 1, n = length(xs), 60, 61)
+              63. nth(cons(xx, xs), (j - 1) + 1) = nth(xs, j - 1) by nth_cons_succ(t = xx, xs = xs, k = j - 1, 62)
+              64. (j - 1) + 1 = j by ring
+              65. nth(cons(xx, xs), j) = nth(xs, j - 1) by eq_subst(64, 63)
+              66. nth(cons(xx, xs), k) = nth(xs, j - 1) by eq_subst(65, 10)
+              67. nth(xs, j - 1) = xx by eq_subst(66, 59)
+              68. !(nth(xs, j - 1) = xx) by all_elim(2, 62) [j - 1]
+              69. false by not_elim(67, 68)
+              70. k = j by ex_falso(69)
+              end
+              71. 0 = j by suppose(17)
+              72. k = j by ring(55, 71)
+              end
+            end
+          end
+        end
+      end
+    73. Distinct(cons(xx, xs)) by hypothesis(5)
+
+lemma Filter_distinct_nil(S : Set (Set (Set Int))):
+  prove: Distinct(nil) => Distinct(Filtered(nil, S))
+  proof:
+    1. Distinct(nil) => Distinct(Filtered(nil, S)) by imply_intro
+      2. Distinct(nil) by suppose
+      3. Filtered(nil, S) = nil by Filtered_nil(S = S)
+      4. Distinct(Filtered(nil, S)) by eq_subst(3, 2)
+      end
+
+lemma Filter_distinct(S : Set (Set (Set Int)), xs : Seq (Set (Set Int))):
+  given 1: Distinct(xs)
+  prove: Distinct(Filtered(xs, S))
+  proof:
+    2. Distinct(nil) => Distinct(Filtered(nil, S)) by Filter_distinct_nil(S = S)
+    3. 0 = 0 by eq_refl
+    4. 0 = 0 by eq_refl
+    5. 0 = 0 by eq_refl
+    6. all f0 in power_set(power_set(Z)): all f1 in Seq (Set (Set Int)): (Distinct(f1) => Distinct(Filtered(f1, S))) => (Distinct(cons(f0, f1)) => Distinct(Filtered(cons(f0, f1), S))) by all_intro
+      7. f0 in power_set(power_set(Z)) by intro
+      8. all f1 in Seq (Set (Set Int)): (Distinct(f1) => Distinct(Filtered(f1, S))) => (Distinct(cons(f0, f1)) => Distinct(Filtered(cons(f0, f1), S))) by all_intro
+        9. f1 in Seq (Set (Set Int)) by intro
+        10. (Distinct(f1) => Distinct(Filtered(f1, S))) => (Distinct(cons(f0, f1)) => Distinct(Filtered(cons(f0, f1), S))) by imply_intro
+          11. Distinct(f1) => Distinct(Filtered(f1, S)) by suppose
+          12. Distinct(cons(f0, f1)) => Distinct(Filtered(cons(f0, f1), S)) by imply_intro
+            13. Distinct(cons(f0, f1)) by suppose
+            14. Distinct(f1) by Distinct_cons_tail_set(xx = f0, xs = f1, 13)
+            15. Distinct(Filtered(f1, S)) by modus_ponens(14, 11)
+            16. f0 in S || !(f0 in S) by Excluded_middle(P = a in S, x = f0)
+            17. Distinct(Filtered(cons(f0, f1), S)) by or_elim(16)
+              18. f0 in S by suppose(16)
+              19. Filtered(cons(f0, f1), S) = cons(f0, Filtered(f1, S)) by Filtered_keep(x = f0, xs = f1, S = S, 18)
+              20. all k in Range(length(Filtered(f1, S))): !(nth(Filtered(f1, S), k) = f0) by all_intro
+                21. k in Range(length(Filtered(f1, S))) by intro
+                22. !(nth(Filtered(f1, S), k) = f0) by not_intro
+                  23. nth(Filtered(f1, S), k) = f0 by suppose
+                  24. k in Z by z_in
+                  25. some k0 in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k0) = f0 by some_intro(21, 23) [k]
+                  26. some j in Range(length(f1)): nth(f1, j) = f0 && f0 in S by Filter_out(S = S, xs = f1, t = f0, 25)
+                  27. false by some_elim(26)
+                    28. j in Range(length(f1)) && (nth(f1, j) = f0 && f0 in S) by witness(26)
+                    29. j in Range(length(f1)) by and_elim_l(28)
+                    30. nth(f1, j) = f0 && f0 in S by and_elim_r(28)
+                    31. nth(f1, j) = f0 by and_elim_l(30)
+                    32. all k0 in Range(length(f1)): !(nth(f1, k0) = f0) by Distinct_cons_head_set(xx = f0, xs = f1, 13)
+                    33. !(nth(f1, j) = f0) by all_elim(32, 29) [j]
+                    34. false by not_elim(31, 33)
+                    end
+                  end
+                end
+              35. Distinct(cons(f0, Filtered(f1, S))) by Distinct_cons_set(xx = f0, xs = Filtered(f1, S), 15, 20)
+              36. Distinct(Filtered(cons(f0, f1), S)) by eq_subst(19, 35)
+              end
+              37. !(f0 in S) by suppose(16)
+              38. Filtered(cons(f0, f1), S) = Filtered(f1, S) by Filtered_drop(x = f0, xs = f1, S = S, 37)
+              39. Distinct(Filtered(cons(f0, f1), S)) by eq_subst(38, 15)
+              end
+            end
+          end
+        end
+      end
+    40. all z in Seq (Set (Set Int)): Distinct(z) => Distinct(Filtered(z, S)) by data_induction(2, 6, P = Distinct(z) => Distinct(Filtered(z, S)))
+    41. xs in Seq (Set (Set Int)) by z_in
+    42. Distinct(xs) => Distinct(Filtered(xs, S)) by all_elim(40, 41) [xs]
+    43. Distinct(Filtered(xs, S)) by modus_ponens(1, 42)

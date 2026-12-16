@@ -234,13 +234,19 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
         "repeat_nth",
         "repeat_nonpos",
         "gfold_equal",
+        "filter_in",
+        "filter_out",
+        "filter_distinct",
+        "of_fn_length",
+        "of_fn_nth",
+        "gfold_cons",
     ] {
         assert!(
             !text.contains(&format!("{retired} ")),
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 54, "{text}");
+    assert_eq!(text.lines().count(), 48, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 
