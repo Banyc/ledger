@@ -200,3 +200,41 @@ term and would retire all three at once.
 
 Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1227
 declarations with 0 refused, `ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.
+
+## Measured: H3 landed — a lexicographic measure of a tuple
+
+**The surface is the tuple, not a relation.** `decreasing (m, n)` states a tuple of `Z`-valued
+measures that the kernel compares lexicographically in the order written: the call is below the arm
+at the first position `i` where `d_j = c_j` for every `j < i` and `d_i < c_i`, with `0 <= d_i`. A
+`decreasing R` over a relation would need the kernel to read well-foundedness out of `R`'s clauses —
+a termination prover, which `What is not in scope` refuses — and the library's `Induction` is a lemma
+about `Nonneg`, not a relation the kernel could check a graph against. A tuple of terms is the
+single-expression form extended by one position, decided by the same `ring`/`arith` entailments, and
+it is the measure Lean's own `termination_by` takes.
+
+**The check.** For each arm and each recursive call the kernel substitutes the arm's bindings into
+each component — as it did for the single measure — and walks the positions in order. A position is
+accepted when the arm's facts decide `d_i < c_i` and `!(d_i < 0)`; the equality `d_i = c_i` that a
+later position needs is itself a `holds` query, so an unprovable equality ends the walk rather than
+being assumed. A query is answered from ring/arith over all the arm's facts, and, when that fails,
+over the facts that name a variable of the statement — the interval solver reads one axis at a time,
+and a guard fact about the matched parameter is no help to a question about the second component.
+A call below at no position is refused naming the call, the tuple and each position's obligation.
+
+**The Lean side.** `termination_by ((m).toNat, (n).toNat)` states the pair, and
+`decreasing_by all_goals (first | (simp_wf; omega) | (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))`
+discharges Lean's lexicographic obligation; the `@[simp]` equation theorems are unchanged, since the
+equations are still the two clauses' rewrites.
+
+**Worked definition.** `Ack` in `std/int/ackermann.ledger`: `Ack(j, Ack(m, n - 1))` and `Ack(j, 1)`
+are below the arm at the first position and `Ack(m, n - 1)` at the second under `0 < n`. No single
+expression over `m` and `n` is decided by the kernel's arithmetic here — the outer call's second
+argument is the inner call's value, which no linear fact bounds — and `Ack_zero` restates the
+`nonpos` clause by `eq_refl`.
+
+**Refusal.** `tests/refusals/function_lex_measure_not_decreasing.ledger`'s `Swap(n, j)` is below
+`(m, n)` at neither position: `Swap's call `Swap(n, j)` does not decrease the measure `(m, n)``,
+pinned in `crates/cli/tests/refusals.rs`.
+
+Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1229
+declarations with 0 refused, `ledger report` ends `tree: 1048 proved, 0 attributed`, audit 0 unbacked.

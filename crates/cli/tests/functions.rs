@@ -56,6 +56,18 @@ fn a_measure_definition_checks_and_its_equations_reduce() {
     assert!(text.contains("3 checked, 0 refused"), "{text}");
 }
 
+/// A recursion that steps on a pair of integers states the tuple of measures it descends on, and its
+/// equations are the rewrites the clauses give.
+#[test]
+fn a_lexicographic_measure_definition_checks_and_reduces() {
+    let file = tree("functions/lexicographic.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("ok   fun    Ack"), "{text}");
+    assert!(text.contains("ok   lemma Ack_zero"), "{text}");
+    assert!(text.contains("2 checked, 0 refused"), "{text}");
+}
+
 /// The equations are a reduction and not a trusted statement: an equality the arms do not produce is
 /// refused, so `Length(List_nil) = 0` holds because the rewrite made it `0 = 0` and for no other
 /// reason.

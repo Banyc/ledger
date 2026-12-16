@@ -12,9 +12,9 @@ mod tests;
 
 pub use decl::{
     Argument, Arm, Body, Carrier, Clause, Clauses, Constructor, Data, Decl, Def, Equation, Field,
-    Function, Given, Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId,
-    Proof, Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Supplied, Symbol,
-    Value, render, supplied,
+    Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate,
+    PrimitiveId, Proof, Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step,
+    Supplied, Symbol, Value, render, supplied,
 };
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};

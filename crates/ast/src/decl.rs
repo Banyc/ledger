@@ -232,6 +232,41 @@ impl Data {
     }
 }
 
+/// The measure a recursion descends on: one `Z`-valued expression, or a tuple of them compared
+/// lexicographically in the order written, so `(m, n)` is below `(m', n')` when `m < m'`, or
+/// `m = m'` and `n < n'`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Measure {
+    pub components: Vec<Term>,
+}
+
+impl Measure {
+    /// One component, which is the single measure a declaration wrote before a tuple was one.
+    pub fn component(&self) -> Option<&Term> {
+        match self.components.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        }
+    }
+
+    /// Whether the measure is one expression, so the order it reads is `Induction`'s alone.
+    pub fn single(&self) -> bool {
+        self.components.len() == 1
+    }
+}
+
+impl Display for Measure {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self.components.as_slice() {
+            [only] => write!(f, "{only}"),
+            components => {
+                let written: Vec<String> = components.iter().map(ToString::to_string).collect();
+                write!(f, "({})", written.join(", "))
+            }
+        }
+    }
+}
+
 /// A definition by recursion over a matched value, whose arms are its equations and each holds by
 /// reduction. One whose arms recursion on more than a field states the `decreasing` measure.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -241,7 +276,7 @@ pub struct Function {
     pub result: Option<SortName>,
     pub matched: Name,
     /// The `Z`-valued measure a recursion descends on, checked at every call; none is structural.
-    pub decreasing: Option<Term>,
+    pub decreasing: Option<Measure>,
     pub arms: Vec<Arm>,
 }
 

@@ -1,0 +1,15 @@
+# The Ackermann function: the first argument decides, and a first argument that is a successor makes
+# the second argument's predecessor the inner recursion. The measure is the pair `(m, n)` compared
+# lexicographically: a call that steps `m` is below at the first position whatever it passes second,
+# and a call that keeps `m` at the first position must step `n`. `cond(0 < n, …)` is where the second
+# position is read, so the call at `n - 1` sits under `0 < n`.
+def Ack(m : Int, n : Int) : Int decreasing (m, n) =
+  match m with
+  | nonpos => n + 1
+  | succ(j) => cond(0 < n, Ack(j, Ack(m, n - 1)), Ack(j, 1))
+
+# The first argument zero is the successor: the `nonpos` clause is `n + 1`, which is the rewrite.
+lemma Ack_zero(n : Int):
+  prove: Ack(0, n) = n + 1
+  proof:
+    1. Ack(0, n) = n + 1 by eq_refl

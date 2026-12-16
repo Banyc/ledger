@@ -341,6 +341,75 @@ fn the_measured_definition_builds_in_lean() {
     );
 }
 
+/// A recursion that descends on a pair of integers: neither argument alone steps at both calls, and
+/// the outer call's second argument is the inner call's value, so no single expression over the
+/// parameters is a measure the kernel's arithmetic decides.
+const LEXICOGRAPHIC: &str = "\
+def Ack(m : Int, n : Int) : Int decreasing (m, n) =
+  match m with
+  | nonpos => n + 1
+  | succ(j) => cond(0 < n, Ack(j, Ack(m, n - 1)), Ack(j, 1))
+
+lemma Ack_zero(n : Int):
+  prove: Ack(0, n) = n + 1
+  proof:
+    1. Ack(0, n) = n + 1 by eq_refl
+";
+
+/// The tuple a definition states, in the emitted text: `termination_by` takes the pair of measures
+/// and `decreasing_by` discharges the lexicographic obligation Lean builds from it.
+#[test]
+fn the_lexicographic_measure_writes_a_termination_lean_reads() {
+    let scratch = Scratch::new("lex-measure");
+    let file = scratch.write("lex.ledger", LEXICOGRAPHIC);
+    emit(&[file], &scratch.join("lean")).expect("the definition emits");
+    let module =
+        std::fs::read_to_string(scratch.join("lean").join("lex.lean")).expect("the module");
+    assert!(
+        module.contains(
+            "def Ack (m : ℤ) (n : ℤ) : ℤ :=\n  if m ≤ 0 then (n + (1 : ℤ)) else\n  \
+             (if (0 : ℤ) < n then Ack (m - (1 : ℤ)) (Ack m (n - (1 : ℤ))) else Ack (m - (1 : ℤ)) (1 : ℤ))\n\
+             termination_by ((m).toNat, (n).toNat)\n"
+        ),
+        "{module}"
+    );
+    for theorem in [
+        "@[simp] theorem Ack_eq_nonpos (m : ℤ) (n : ℤ) (h_m : m ≤ 0) : Ack m n = (n + (1 : ℤ))",
+        "@[simp] theorem Ack_eq_succ_pos (m : ℤ) (n : ℤ) (h_m : 0 < m)",
+        "@[simp] theorem Ack_eq_succ (m' : ℤ) (n : ℤ) (h_m' : 0 ≤ m')",
+        "@[simp] theorem Ack_eq_zero (n : ℤ) : Ack (0 : ℤ) n = (n + (1 : ℤ))",
+    ] {
+        assert!(
+            module.contains(theorem),
+            "the definition states no equation theorem `{theorem}`: {module}"
+        );
+    }
+}
+
+/// Lean's kernel checks the definition a lexicographic measure writes: the pair is Lean's
+/// well-founded order on the product, and `decreasing_by` closes each position of it.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_lexicographic_definition_builds_in_lean() {
+    let scratch = Scratch::new("lex-builds");
+    let file = scratch.write("lex.ledger", LEXICOGRAPHIC);
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[file],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("lex.lean")).expect("the module is written");
+    assert!(
+        module.contains("termination_by ((m).toNat, (n).toNat)"),
+        "the emitted definition states no pair of measures: {module}"
+    );
+}
+
 /// Lean's kernel checks the `def` this emission writes: the equations are Lean's own, so the recursion
 /// and its totality are checked there and not trusted here.
 #[test]
@@ -548,6 +617,28 @@ fn mentions(text: &str, name: &str) -> bool {
     })
 }
 
+/// The arm's term as the emitter writes it: an integer literal carries its coercion, so `n + 1` is
+/// `n + (1 : ℤ)`.
+fn coerced(arm: &str) -> String {
+    let mut out = String::new();
+    let mut literal = String::new();
+    for held in arm.chars() {
+        if held.is_ascii_digit() {
+            literal.push(held);
+            continue;
+        }
+        if !literal.is_empty() {
+            out.push_str(&format!("({literal} : \u{2124})"));
+            literal.clear();
+        }
+        out.push(held);
+    }
+    if !literal.is_empty() {
+        out.push_str(&format!("({literal} : \u{2124})"));
+    }
+    out
+}
+
 /// Every definition in the tree, arm for arm, and its measure.
 #[test]
 fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
@@ -639,9 +730,13 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             .find(|equation| equation.constructor == 0)
             .expect("the integer has a nonpos clause");
         let arm = format!("{}", nonpos.right);
-        let needle = if arm == "nil" { "[]" } else { arm.as_str() };
+        let needle = if arm == "nil" {
+            "[]".to_owned()
+        } else {
+            coerced(&arm)
+        };
         assert!(
-            mentions(&emitted, needle),
+            mentions(&emitted, &needle),
             "{}'s `nonpos` arm `{}` is not in the emitted body: {emitted}",
             function.name,
             nonpos.right

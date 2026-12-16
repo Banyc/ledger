@@ -1,0 +1,13 @@
+# The measure is the pair `(m, n)` compared lexicographically: the call `Ack(j, 1)` is below at the
+# first position, and the inner call `Ack(m, n - 1)` keeps the first position and is below at the
+# second. No single expression over `m` and `n` is below itself at both calls, because the outer
+# call's second argument is the inner call's value.
+def Ack(m : Int, n : Int) : Int decreasing (m, n) =
+  match m with
+  | nonpos => n + 1
+  | succ(j) => cond(0 < n, Ack(j, Ack(m, n - 1)), Ack(j, 1))
+
+lemma Ack_zero(n : Int):
+  prove: Ack(0, n) = n + 1
+  proof:
+    1. Ack(0, n) = n + 1 by eq_refl

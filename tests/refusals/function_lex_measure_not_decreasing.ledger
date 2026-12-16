@@ -1,0 +1,7 @@
+# The tuple the declaration states is what a recursive call is checked against, at each position in
+# turn: `Swap(n, j)` neither steps the first component below `j + 1` nor keeps it equal, so it is
+# below the arm at no position and the kernel has no reason to believe the recursion ends.
+def Swap(m : Int, n : Int) : Int decreasing (m, n) =
+  match m with
+  | nonpos => n
+  | succ(j) => Swap(n, j)

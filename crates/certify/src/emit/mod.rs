@@ -1603,8 +1603,8 @@ fn function_body(
 }
 
 /// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
-/// takes the measured term directly, and `decreasing_by` closes each call from the `if` its arm
-/// assumes.
+/// takes the measured term or the writer's lexicographic pair, and `decreasing_by` closes each call
+/// from the `if` its arm assumes.
 fn termination_text(
     env: &Env,
     sorts: &mut Sorts,
@@ -1620,14 +1620,29 @@ fn termination_text(
     let mut recorded = Recorded::default();
     let mut scope = Scope::default();
     kernel::env::bind_params(&mut scope, &function.params, sorts);
-    kernel::env::sort_of(measure, &scope, env, sorts, &mut recorded)?;
-    let mut collected = Collected::default();
-    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
-    ctx.qualify(named);
-    let measured = ctx.term(measure, &kernel::sort::Sort::Int)?;
+    let mut components = Vec::with_capacity(measure.components.len());
+    for component in &measure.components {
+        kernel::env::sort_of(component, &scope, env, sorts, &mut recorded)?;
+        let mut collected = Collected::default();
+        let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+        ctx.qualify(named);
+        components.push(ctx.term(component, &kernel::sort::Sort::Int)?);
+    }
+    if measure.single() {
+        let measured = &components[0];
+        return Ok(format!(
+            "termination_by ({measured}).toNat\ndecreasing_by all_goals (first | omega | \
+             (rw [Int.toNat_lt_toNat (by omega)]; omega))\n"
+        ));
+    }
+    let tuple: Vec<String> = components
+        .iter()
+        .map(|component| format!("({component}).toNat"))
+        .collect();
     Ok(format!(
-        "termination_by ({measured}).toNat\ndecreasing_by all_goals (first | omega | \
-         (rw [Int.toNat_lt_toNat (by omega)]; omega))\n"
+        "termination_by ({tuple})\ndecreasing_by all_goals (first | (simp_wf; omega) | \
+         (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))\n",
+        tuple = tuple.join(", ")
     ))
 }
 

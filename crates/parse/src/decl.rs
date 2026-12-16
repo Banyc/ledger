@@ -1,7 +1,7 @@
 use ast::{
     Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Def, Field, Formula, Function,
-    Given, Justification, Lemma, LemmaBody, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
-    Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId,
+    Proof, Ref, Relation, RelationClause, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -319,9 +319,24 @@ fn conjunction(stated: Formula) -> Vec<Formula> {
     }
 }
 
+/// The measure a `decreasing` clause states: one `Z`-valued expression, or the comma-separated tuple
+/// of them the order compares lexicographically. A parenthesised single expression is the one
+/// expression it always was.
+fn measure(input: &mut &str) -> ModalResult<Measure> {
+    let parenthesised = symbol(input, "(").is_ok();
+    let mut components = vec![term(input)?];
+    while symbol(input, ",").is_ok() {
+        components.push(term(input)?);
+    }
+    if parenthesised {
+        symbol(input, ")")?;
+    }
+    Ok(Measure { components })
+}
+
 /// `def Subset(A, B) = all x in A: x in B` is a macro, and `def F(l : List) : Int = match l with …`
 /// a definition by recursion: the body is a `match` and a result sort is optional. A definition whose
-/// arms recurse on more than a constructor's field states the measure: `decreasing k`.
+/// arms recurse on more than a field states the measure: `decreasing k` or `(m, n)`.
 fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
@@ -330,7 +345,7 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
         Err(_) => None,
     };
     let decreasing = if keyword(input, "decreasing").is_ok() {
-        Some(term(input)?)
+        Some(measure(input)?)
     } else {
         None
     };

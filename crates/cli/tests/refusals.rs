@@ -393,6 +393,13 @@ fn each_refusal_names_its_reason() {
             "Bad's call `Bad(a, m + 1)` does not decrease the measure `k`",
         ),
         (
+            "function_lex_measure_not_decreasing",
+            "Swap's call `Swap(n, j)` does not decrease the measure `(m, n)`: the kernel cannot \
+             prove that the call is below the arm at any position of the tuple, where position 1 \
+             wants `n` a non-negative integer below `j + 1`; position 2 wants `n = j + 1` and `j` a \
+             non-negative integer below `n`, from the 3 fact(s) the arm assumes",
+        ),
+        (
             "function_measure_missing",
             "Unmeasured matches on the integer and states no `decreasing` measure",
         ),

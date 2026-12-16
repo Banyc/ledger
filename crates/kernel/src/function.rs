@@ -458,7 +458,7 @@ fn expand(premise: &Formula, into: &mut Vec<Formula>) {
 }
 
 /// Whether every recursive call's measure is a non-negative integer strictly below the calling
-/// value's, from the clause's facts and the `cond` branches: `Induction`'s order over `Nonneg`.
+/// value's: `Induction`'s order over `Nonneg`, a tuple compared lexicographically in its order.
 pub fn decrease(
     function: &Function,
     clauses: &Clauses,
@@ -494,8 +494,11 @@ pub fn decrease(
                 (param.name(), bound)
             })
             .collect();
-        let measured = substitute(measure, &bindings).ok_or_else(|| not_linear(name, measure))?;
-        let measured = normalize(&measured)?;
+        let measured = measure
+            .components
+            .iter()
+            .map(|component| measured(name, component, measure, &bindings, normalize))
+            .collect::<Result<Vec<Term>, String>>()?;
         let mut walk = Measure {
             function,
             measure,
@@ -510,8 +513,20 @@ pub fn decrease(
     Ok(())
 }
 
+/// One component of the arm's measure, at the clause's own fields.
+fn measured(
+    name: &str,
+    component: &Term,
+    measure: &ast::Measure,
+    bindings: &[(&str, Term)],
+    normalize: &dyn Fn(&Term) -> Result<Term, String>,
+) -> Result<Term, String> {
+    let written = substitute(component, bindings).ok_or_else(|| not_linear(name, measure))?;
+    normalize(&written)
+}
+
 /// The refusal a measure the kernel cannot read earns.
-fn not_linear(name: &str, measure: &Term) -> String {
+fn not_linear(name: &str, measure: &ast::Measure) -> String {
     format!(
         "{name}'s measure `{measure}` is no integer expression over the parameters, and a measure is \
          what the kernel checks a recursive call against"
@@ -522,8 +537,8 @@ fn not_linear(name: &str, measure: &Term) -> String {
 /// branches around a call assume.
 struct Measure<'a> {
     function: &'a Function,
-    measure: &'a Term,
-    measured: &'a Term,
+    measure: &'a ast::Measure,
+    measured: &'a [Term],
     normalize: &'a dyn Fn(&Term) -> Result<Term, String>,
 }
 
@@ -593,7 +608,7 @@ impl Measure<'_> {
         Ok(())
     }
 
-    /// One recursive call: its own measure is a non-negative integer below the arm's.
+    /// One recursive call: the call's tuple is below the arm's, at the first position that decides it.
     fn call(&self, written: &Term, args: &[Term], facts: &[Formula]) -> Result<(), String> {
         let name = self.function.name.as_str();
         let measure = self.measure;
@@ -611,26 +626,99 @@ impl Measure<'_> {
             .zip(args)
             .map(|(param, argument)| (param.name(), argument.clone()))
             .collect();
-        let called = substitute(measure, &bindings).ok_or_else(|| not_linear(name, measure))?;
-        let called = (self.normalize)(&called)?;
+        let called = measure
+            .components
+            .iter()
+            .map(|component| measured(name, component, measure, &bindings, self.normalize))
+            .collect::<Result<Vec<Term>, String>>()?;
+        // A position is checked under the equalities it has to earn at the positions before it; an
+        // equality the arm's facts do not give ends the walk, since no later position is the tuple's.
+        let mut assumed: Vec<Formula> = facts.to_vec();
         let zero = Term::Int(0);
-        let nonneg = Formula::Not(less(&called, &zero).boxed());
-        let below = less(&called, self.measured);
-        if holds(facts, &nonneg) && holds(facts, &below) {
-            return Ok(());
+        let depth = called.len().min(self.measured.len());
+        for index in 0..depth {
+            let below = less(&called[index], &self.measured[index]);
+            let nonneg = Formula::Not(less(&called[index], &zero).boxed());
+            if decided(&assumed, &nonneg) && decided(&assumed, &below) {
+                return Ok(());
+            }
+            if index + 1 == depth {
+                break;
+            }
+            let equal = Formula::Atom(Atom::Eq(
+                called[index].clone(),
+                self.measured[index].clone(),
+            ));
+            if !decided(&assumed, &equal) {
+                break;
+            }
+            assumed.push(equal);
         }
-        Err(format!(
+        Err(self.refusal(written, &called, facts.len()))
+    }
+
+    /// The refusal a call that decreases at no position earns: the obligations it had to meet, and
+    /// the facts the arm gave it.
+    fn refusal(&self, written: &Term, called: &[Term], facts: usize) -> String {
+        let name = self.function.name.as_str();
+        let measure = self.measure;
+        if measure.single() {
+            let (called, held) = (called[0].clone(), self.measured[0].clone());
+            let zero = Term::Int(0);
+            let nonneg = Formula::Not(less(&called, &zero).boxed());
+            let below = less(&called, &held);
+            return format!(
+                "{name}'s call `{written}` does not decrease the measure `{measure}`: the kernel \
+                 cannot prove `{nonneg}` (the call's measure `{called}` is non-negative) and `{below}` \
+                 from the {facts} fact(s) the arm assumes"
+            );
+        }
+        let mut obligations = Vec::new();
+        for index in 0..called.len().min(self.measured.len()) {
+            let mut want = String::new();
+            for before in 0..index {
+                if before > 0 {
+                    want.push_str(" and ");
+                }
+                want.push_str(&format!("`{} = {}`", called[before], self.measured[before]));
+            }
+            if index > 0 {
+                want.push_str(" and ");
+            }
+            want.push_str(&format!(
+                "`{}` a non-negative integer below `{}`",
+                called[index], self.measured[index]
+            ));
+            obligations.push(format!("position {} wants {want}", index + 1));
+        }
+        format!(
             "{name}'s call `{written}` does not decrease the measure `{measure}`: the kernel cannot \
-             prove `{nonneg}` (the call's measure `{called}` is non-negative) and `{below}` from the \
-             {} fact(s) the arm assumes",
-            facts.len()
-        ))
+             prove that the call is below the arm at any position of the tuple, where {}, from the \
+             {facts} fact(s) the arm assumes",
+            obligations.join("; ")
+        )
     }
 }
 
 /// `left < right`, as a statement.
 fn less(left: &Term, right: &Term) -> Formula {
     Formula::Atom(Atom::Lt(left.clone(), right.clone()))
+}
+
+/// Whether the arm's facts decide the statement, at every axis they name or at the one axis the
+/// statement's own variables are on: the interval solver reads one variable, so a fact about another
+/// variable is no help to it and is left out of the second reading.
+fn decided(premises: &[Formula], statement: &Formula) -> bool {
+    if holds(premises, statement) {
+        return true;
+    }
+    let named = free_vars(statement);
+    let narrowed: Vec<Formula> = premises
+        .iter()
+        .filter(|premise| free_vars(premise).iter().any(|held| named.contains(held)))
+        .cloned()
+        .collect();
+    narrowed.len() < premises.len() && holds(&narrowed, statement)
 }
 
 /// The term with each of `bindings` substituted for its name, or `None` for a term that is no integer
