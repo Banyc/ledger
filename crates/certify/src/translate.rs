@@ -826,7 +826,10 @@ impl<'a> Ctx<'a> {
             Atom::Call(name, args) => {
                 if let Some(shape) = self.env.relation(name) {
                     let (predicates, columns) = (shape.predicates.to_vec(), shape.columns.to_vec());
-                    let mut text = format!("{}.{}", self.datatypes(name), self.spell(name));
+                    // An imported relation spells its module once: the block names it, so the name is short.
+                    let spelled = self.spell(name);
+                    let short = spelled.rsplit('.').next().unwrap_or(&spelled).to_owned();
+                    let mut text = format!("{}.{}", self.datatypes(name), short);
                     let sorts = self
                         .env
                         .relations()

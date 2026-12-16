@@ -166,3 +166,37 @@ refused naming the arity (`parameter P takes 1 arguments, not 2`).
 `Filter(S : Set A, xs, ys)` with the set as a column, keep `Filtered(xs, S) = the(ys, Filter(S, xs, ys))`,
 and re-prove `Filter_nil`/`Filter_case`/`Filter_unique` at the three-column motive before restating the
 three facts — a bounded piece of proof work with the design already checked.
+
+## Measured: the filter's description at the set `Card_subsets` reads
+
+The set-indexed description is built, and it is at **one element sort**, not at a carrier:
+`relation Filter(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int)))` in
+`std/data/described.ledger`, with `Filter_nil`, `Filter_case`, `Filter_unique` and `Filter_total`
+re-proved at the three-column motive (the induction blocks gained a `power_set(power_set(power_set(Z)))`
+binder, as predicted) — 7 declarations became 10, and the described term is
+`def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))`
+with `Filter_described` discharging the description's premises at this sort.
+
+**A carrier is rigid, which the earlier design did not know.** A `carrier A` names one abstract sort and
+no citation instantiates it at another: `Length_append(l = xs, m = ys)` and `Filter_described` at
+`Seq (Set Int)` are both refused with "its signature says Seq<A>", and a relation's column at
+`Set(A)` refuses an argument at `Set (Set Int)` ("Filter's column S is written at Set<A>, and this
+application supplies Set<Set<Int>>"). So `Filter(S : Set A, …)` cannot serve both `std/seq/mod.ledger`
+(`Seq (Set Int)` elements) and `std/set/cardinality.ledger` (`Seq (Set (Set Int))` elements). The
+description is written at cardinality's sort — the site the `filter_*` retirement is for — and
+`std/data/filter.ledger` carries ten helper lemmas, `Filter_in` and `Filter_out` as theorems over
+`Filtered`, each by data induction on the sequence with the head split on `x in S` and the index split
+on `Range(1 + length(xs))` (`Range_head`, `Range_succ`, `Filtered_nth_zero`, `Filtered_nth_succ`,
+`Filtered_length_keep`, `Length_nonneg_sets`).
+
+`filter_distinct` is **not** restated, and so **no rule is retired**: with the keyword's Lean meaning
+unchanged, a call site still writes `filter(xs, y, F)` and the rule still reads it, so a `Filtered`
+statement cannot sit in the same proof. The distinctness restatement needs the three distinctness laws
+(`Distinct_cons`, `Distinct_cons_head`, `Distinct_cons_tail`) at `Seq (Set (Set Int))` — `std/seq/mod.ledger`'s
+are at `Seq (Set Int)` and `Seq Int` — **and** the not-an-entry lift through `Filter_out`. Two of the
+three facts are therefore theorems and one is not; the keyword notation `filter(xs, y, F)` is not yet
+elaborated to `Filtered(xs, {y in A: F})`, which is the change that makes the rule read a `Filtered`
+term and would retire all three at once.
+
+Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1227
+declarations with 0 refused, `ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.

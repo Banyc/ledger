@@ -1,0 +1,482 @@
+# The filter's two membership laws, over the described term: an entry `S` accepts is an entry of
+# `Filtered(xs, S)`, and an entry of `Filtered(xs, S)` is an accepted entry of `xs`. The third law,
+# a sequence that reads no entry twice keeping that property under the filter, is not stated here: it
+# needs the distinctness laws at this element sort (`std/seq/mod.ledger`'s are at `Seq (Set Int)`),
+# so the `filter_distinct` rule stays until it is a theorem. A rule and its theorem cannot both read
+# a call site, so no `filter_*` rule is retired yet.
+#
+# The element sort is written out and not a `carrier`: a carrier names one abstract sort and no
+# citation instantiates it at another, so this is the sort `std/set/cardinality.ledger` reads.
+use crate::data::described::Filter;
+use crate::data::seq::Pos_succ;
+use crate::logic::excluded_middle::Excluded_middle;
+use crate::data::described::Filtered;
+use crate::data::described::Filtered_drop;
+use crate::data::described::Filtered_keep;
+use crate::data::described::Filtered_nil;
+use crate::int::modular::Range;
+use crate::int::modular::Range_in;
+use crate::int::modular::Range_split;
+use crate::seq::nth_cons_ne;
+use crate::seq::nth_cons_succ;
+use crate::seq::nth_cons_zero;
+use crate::seq::nth_cong;
+use crate::seq::nil_range_empty;
+
+# The symmetry of an equality, which no rule states: the subject is `a = a` and the statement is the
+# flipped equality, so `eq_subst` reads the equality backwards.
+lemma Eq_flip(a, b):
+  given 1: a = b
+  prove: b = a
+  proof:
+    2. a = a by eq_refl
+    3. b = a by eq_subst(1, 2)
+
+# An index of a sequence one `cons` long is zero or the index of the tail, and a range index is one of
+# the range one `cons` longer.
+lemma Range_head(k : Int, n : Int):
+  given 1: k in Range(1 + n)
+  prove: 0 = k || (k - 1 in Range(n))
+  proof:
+    2. k in Z && ((0 < k || 0 = k) && k < 1 + n) by comprehend_out(1)
+    3. (0 < k || 0 = k) && k < 1 + n by and_elim_r(2)
+    4. 0 < k || 0 = k by and_elim_l(3)
+    5. 0 = k || (k - 1 in Range(n)) by or_elim(4)
+      6. 0 < k by suppose(4)
+      7. !(k < 1) by arith(6)
+      8. k - 1 in Range(n) by Range_split(a = k, b = 1, n = n, 1, 7)
+      9. 0 = k || (k - 1 in Range(n)) by or_intro_r(8)
+      end
+      10. 0 = k by suppose(4)
+      11. 0 = k || (k - 1 in Range(n)) by or_intro_l(10)
+      end
+
+lemma Range_succ(j : Int, n : Int):
+  given 1: j in Range(n)
+  prove: j + 1 in Range(1 + n)
+  proof:
+    2. j in Z && ((0 < j || 0 = j) && j < n) by comprehend_out(1)
+    3. (0 < j || 0 = j) && j < n by and_elim_r(2)
+    4. 0 < j || 0 = j by and_elim_l(3)
+    5. j < n by and_elim_r(3)
+    6. 0 < j + 1 || 0 = j + 1 by arith(4)
+    7. j + 1 < 1 + n by ring(5)
+    8. j + 1 in Range(1 + n) by Range_in(s = j + 1, b = 1 + n, 6, 7)
+
+lemma Range_weaken_one(j : Int, n : Int):
+  given 1: j in Range(n)
+  prove: j in Range(1 + n)
+  proof:
+    2. j in Z && ((0 < j || 0 = j) && j < n) by comprehend_out(1)
+    3. (0 < j || 0 = j) && j < n by and_elim_r(2)
+    4. 0 < j || 0 = j by and_elim_l(3)
+    5. j < n by and_elim_r(3)
+    6. j < 1 + n by ring(5)
+    7. j in Range(1 + n) by Range_in(s = j, b = 1 + n, 4, 6)
+
+lemma Zero_range(n : Int):
+  given 1: 0 < n || 0 = n
+  prove: 0 in Range(1 + n)
+  proof:
+    2. 0 = 0 by eq_refl
+    3. 0 < 0 || 0 = 0 by or_intro_r(2)
+    4. 0 < 1 + n by ring(1)
+    5. 0 in Range(1 + n) by Range_in(s = 0, b = 1 + n, 3, 4)
+
+# The described term's three equations at a `cons`, read off `Filtered_keep`/`Filtered_drop`: the count,
+# the head and the tail. Each is the value law with the sequence operation's equation under it.
+lemma Filtered_length_keep(x : Set (Set Int), xs : Seq (Set (Set Int)), S : Set (Set (Set Int))):
+  given 1: x in S
+  prove: length(Filtered(cons(x, xs), S)) = 1 + length(Filtered(xs, S))
+  proof:
+    2. Filtered(cons(x, xs), S) = cons(x, Filtered(xs, S)) by Filtered_keep(x = x, xs = xs, S = S, 1)
+    3. length(cons(x, Filtered(xs, S))) = 1 + length(Filtered(xs, S)) by eq_refl
+    4. length(Filtered(cons(x, xs), S)) = 1 + length(Filtered(xs, S)) by eq_subst(2, 3)
+
+lemma Filtered_nth_zero(x : Set (Set Int), xs : Seq (Set (Set Int)), S : Set (Set (Set Int))):
+  given 1: x in S
+  prove: nth(Filtered(cons(x, xs), S), 0) = x
+  proof:
+    2. Filtered(cons(x, xs), S) = cons(x, Filtered(xs, S)) by Filtered_keep(x = x, xs = xs, S = S, 1)
+    3. 0 = 0 by eq_refl
+    4. nth(cons(x, Filtered(xs, S)), 0) = x by nth_cons_zero(t = x, xs = Filtered(xs, S), k = 0, 3)
+    5. nth(Filtered(cons(x, xs), S), 0) = x by eq_subst(2, 4)
+
+lemma Filtered_nth_succ(x : Set (Set Int), xs : Seq (Set (Set Int)), S : Set (Set (Set Int)), k : Int):
+  given 1: x in S
+  given 2: k in Range(length(Filtered(xs, S)))
+  prove: nth(Filtered(cons(x, xs), S), k + 1) = nth(Filtered(xs, S), k)
+  proof:
+    3. Filtered(cons(x, xs), S) = cons(x, Filtered(xs, S)) by Filtered_keep(x = x, xs = xs, S = S, 1)
+    4. nth(cons(x, Filtered(xs, S)), k + 1) = nth(Filtered(xs, S), k) by nth_cons_succ(t = x, xs = Filtered(xs, S), k = k, 2)
+    5. nth(Filtered(cons(x, xs), S), k + 1) = nth(Filtered(xs, S), k) by eq_subst(3, 4)
+
+lemma Filtered_length_drop(x : Set (Set Int), xs : Seq (Set (Set Int)), S : Set (Set (Set Int))):
+  given 1: !(x in S)
+  prove: length(Filtered(cons(x, xs), S)) = length(Filtered(xs, S))
+  proof:
+    2. Filtered(cons(x, xs), S) = Filtered(xs, S) by Filtered_drop(x = x, xs = xs, S = S, 1)
+    3. length(Filtered(xs, S)) = length(Filtered(xs, S)) by eq_refl
+    4. length(Filtered(cons(x, xs), S)) = length(Filtered(xs, S)) by eq_subst(2, 3)
+
+# The filter keeps no more than it reads, at this sort: a sequence of sets has a non-negative count.
+lemma Length_nonneg_sets(ys : Seq (Set (Set Int))):
+  prove: 0 < length(ys) || 0 = length(ys)
+  proof:
+    1. 0 = 0 by eq_refl
+    2. 0 < 0 || 0 = 0 by or_intro_r(1)
+    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
+    4. all f0 in power_set(power_set(Z)): all f1 in Seq (Set (Set Int)): (0 < length(f1) || 0 = length(f1)) => (0 < length(cons(f0, f1)) || 0 = length(cons(f0, f1))) by all_intro
+      5. f0 in power_set(power_set(Z)) by intro
+      6. all f1 in Seq (Set (Set Int)): (0 < length(f1) || 0 = length(f1)) => (0 < length(cons(f0, f1)) || 0 = length(cons(f0, f1))) by all_intro
+        7. f1 in Seq (Set (Set Int)) by intro
+        8. (0 < length(f1) || 0 = length(f1)) => (0 < length(cons(f0, f1)) || 0 = length(cons(f0, f1))) by imply_intro
+          9. 0 < length(f1) || 0 = length(f1) by suppose
+          10. length(cons(f0, f1)) = 1 + length(f1) by eq_refl
+          11. 0 < 1 + length(f1) || 0 = 1 + length(f1) by Pos_succ(a = length(f1), 9)
+          12. 0 < length(cons(f0, f1)) || 0 = length(cons(f0, f1)) by eq_subst(10, 11)
+          end
+        end
+      end
+    13. all a in Seq (Set (Set Int)): 0 < length(a) || 0 = length(a) by data_induction(3, 4, P = 0 < length(a) || 0 = length(a))
+    14. ys in Seq (Set (Set Int)) by z_in
+    15. 0 < length(ys) || 0 = length(ys) by all_elim(13, 14) [ys]
+
+
+# The kept head: the entry the sequence reads at index zero is the head, which `S` holds, so the
+# filter reads it at zero too; an entry past the head is the tail's, and the hypothesis gives its
+# index one `cons` on.
+lemma Filter_in_keep(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int), m : Int):
+  given 1: f0 in S
+  given 2: all m0 in Z: m0 in Range(length(f1)) => nth(f1, m0) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t
+  given 3: m in Range(length(cons(f0, f1)))
+  given 4: nth(cons(f0, f1), m) = t
+  given 5: t in S
+  prove: some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t
+  proof:
+    6. length(cons(f0, f1)) = 1 + length(f1) by eq_refl
+    7. m in Range(1 + length(f1)) by eq_subst(6, 3)
+    8. 0 = m || (m - 1 in Range(length(f1))) by Range_head(k = m, n = length(f1), 7)
+    9. length(Filtered(cons(f0, f1), S)) = 1 + length(Filtered(f1, S)) by Filtered_length_keep(x = f0, xs = f1, S = S, 1)
+    10. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by or_elim(8)
+      11. 0 = m by suppose(8)
+      12. nth(cons(f0, f1), m) = f0 by nth_cons_zero(t = f0, xs = f1, k = m, 11)
+      13. f0 = t by eq_subst(12, 4)
+      14. 0 < length(Filtered(f1, S)) || 0 = length(Filtered(f1, S)) by Length_nonneg_sets(ys = Filtered(f1, S))
+      15. 0 in Range(1 + length(Filtered(f1, S))) by Zero_range(n = length(Filtered(f1, S)), 14)
+      16. 0 in Range(length(Filtered(cons(f0, f1), S))) by eq_subst(9, 15)
+      17. nth(Filtered(cons(f0, f1), S), 0) = f0 by Filtered_nth_zero(x = f0, xs = f1, S = S, 1)
+      18. nth(Filtered(cons(f0, f1), S), 0) = t by eq_subst(13, 17)
+      19. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by some_intro(16, 18) [0]
+      end
+      20. m - 1 in Range(length(f1)) by suppose(8)
+      21. m - 1 in Z && ((0 < m - 1 || 0 = m - 1) && m - 1 < length(f1)) by comprehend_out(20)
+      22. (0 < m - 1 || 0 = m - 1) && m - 1 < length(f1) by and_elim_r(21)
+      23. 0 < m - 1 || 0 = m - 1 by and_elim_l(22)
+      24. 0 < m by ring(23)
+      25. !(0 = m) by not_intro
+        26. 0 = m by suppose
+        27. false by arith(24, 26)
+        end
+      28. nth(cons(f0, f1), m) = nth(f1, m - 1) by nth_cons_ne(t = f0, xs = f1, k = m, 25)
+      29. nth(f1, m - 1) = nth(cons(f0, f1), m) by Eq_flip(a = nth(cons(f0, f1), m), b = nth(f1, m - 1), 28)
+      30. nth(f1, m - 1) = t by eq_subst(4, 29)
+      31. m - 1 in Z by z_in
+      32. m - 1 in Range(length(f1)) => nth(f1, m - 1) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by all_elim(2, 31) [m - 1]
+      33. nth(f1, m - 1) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(20, 32)
+      34. t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(30, 33)
+      35. some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(5, 34)
+      36. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by some_elim(35)
+        37. k in Range(length(Filtered(f1, S))) && nth(Filtered(f1, S), k) = t by witness(35)
+        38. k in Range(length(Filtered(f1, S))) by and_elim_l(37)
+        39. nth(Filtered(f1, S), k) = t by and_elim_r(37)
+        40. k + 1 in Range(1 + length(Filtered(f1, S))) by Range_succ(j = k, n = length(Filtered(f1, S)), 38)
+        41. k + 1 in Range(length(Filtered(cons(f0, f1), S))) by eq_subst(9, 40)
+        42. nth(Filtered(cons(f0, f1), S), k + 1) = nth(Filtered(f1, S), k) by Filtered_nth_succ(x = f0, xs = f1, S = S, k = k, 1, 38)
+        43. nth(Filtered(cons(f0, f1), S), k + 1) = t by eq_subst(39, 42)
+        44. some k0 in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k0) = t by some_intro(41, 43) [k + 1]
+        end
+      end
+
+# The dropped head: an entry the sequence reads past the head is the tail's, and the tail's filter is
+# the filter; the entry at index zero would be the head, which `S` does not hold, so it cannot be one.
+lemma Filter_in_drop(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int), m : Int):
+  given 1: !(f0 in S)
+  given 2: all m0 in Z: m0 in Range(length(f1)) => nth(f1, m0) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t
+  given 3: m in Range(length(cons(f0, f1)))
+  given 4: nth(cons(f0, f1), m) = t
+  given 5: t in S
+  prove: some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t
+  proof:
+    6. length(cons(f0, f1)) = 1 + length(f1) by eq_refl
+    7. m in Range(1 + length(f1)) by eq_subst(6, 3)
+    8. 0 = m || (m - 1 in Range(length(f1))) by Range_head(k = m, n = length(f1), 7)
+    9. length(Filtered(cons(f0, f1), S)) = length(Filtered(f1, S)) by Filtered_length_drop(x = f0, xs = f1, S = S, 1)
+    10. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by or_elim(8)
+      11. 0 = m by suppose(8)
+      12. nth(cons(f0, f1), m) = f0 by nth_cons_zero(t = f0, xs = f1, k = m, 11)
+      13. f0 = t by eq_subst(12, 4)
+      14. f0 in S by eq_subst(13, 5)
+      15. false by not_elim(14, 1)
+      16. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by ex_falso(15)
+      end
+      17. m - 1 in Range(length(f1)) by suppose(8)
+      18. m - 1 in Z && ((0 < m - 1 || 0 = m - 1) && m - 1 < length(f1)) by comprehend_out(17)
+      19. (0 < m - 1 || 0 = m - 1) && m - 1 < length(f1) by and_elim_r(18)
+      20. 0 < m - 1 || 0 = m - 1 by and_elim_l(19)
+      21. 0 < m by ring(20)
+      22. !(0 = m) by not_intro
+        23. 0 = m by suppose
+        24. false by arith(21, 23)
+        end
+      25. nth(cons(f0, f1), m) = nth(f1, m - 1) by nth_cons_ne(t = f0, xs = f1, k = m, 22)
+      26. nth(f1, m - 1) = nth(cons(f0, f1), m) by Eq_flip(a = nth(cons(f0, f1), m), b = nth(f1, m - 1), 25)
+      27. nth(f1, m - 1) = t by eq_subst(4, 26)
+      28. m - 1 in Z by z_in
+      29. m - 1 in Range(length(f1)) => nth(f1, m - 1) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by all_elim(2, 28) [m - 1]
+      30. nth(f1, m - 1) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(17, 29)
+      31. t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(27, 30)
+      32. some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by modus_ponens(5, 31)
+      33. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by some_elim(32)
+        34. k in Range(length(Filtered(f1, S))) && nth(Filtered(f1, S), k) = t by witness(32)
+        35. k in Range(length(Filtered(f1, S))) by and_elim_l(34)
+        36. nth(Filtered(f1, S), k) = t by and_elim_r(34)
+        37. k in Range(length(Filtered(cons(f0, f1), S))) by eq_subst(9, 35)
+        38. Filtered(cons(f0, f1), S) = Filtered(f1, S) by Filtered_drop(x = f0, xs = f1, S = S, 1)
+        39. nth(Filtered(f1, S), k) = nth(Filtered(f1, S), k) by eq_refl
+        40. nth(Filtered(cons(f0, f1), S), k) = nth(Filtered(f1, S), k) by eq_subst(38, 39)
+        41. nth(Filtered(cons(f0, f1), S), k) = t by eq_subst(36, 40)
+        42. some k0 in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k0) = t by some_intro(37, 41) [k]
+        end
+      end
+
+# The sequence's induction step: the head is kept or dropped, and each case is the lemma above.
+lemma Filter_in_step(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int)):
+  prove: (all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t) => (all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t)
+  proof:
+    1. (all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t) => (all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t) by imply_intro
+      2. all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t by suppose
+      3. all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by all_intro
+        4. m in Z by intro
+        5. m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by imply_intro
+          6. m in Range(length(cons(f0, f1))) by suppose
+          7. nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by imply_intro
+            8. nth(cons(f0, f1), m) = t by suppose
+            9. t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by imply_intro
+              10. t in S by suppose
+              11. f0 in S || !(f0 in S) by Excluded_middle(P = a in S, x = f0)
+              12. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by or_elim(11)
+                13. f0 in S by suppose(11)
+                14. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by Filter_in_keep(f0 = f0, f1 = f1, S = S, t = t, m = m, 13, 2, 6, 8, 10)
+                end
+                15. !(f0 in S) by suppose(11)
+                16. some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t by Filter_in_drop(f0 = f0, f1 = f1, S = S, t = t, m = m, 15, 2, 6, 8, 10)
+                end
+              end
+            end
+          end
+        end
+      end
+
+# An accepted entry of a sequence is an entry of its filter, at the index the sequence reads it.
+lemma Filter_in_at(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int), j : Int):
+  given 1: j in Range(length(xs))
+  given 2: nth(xs, j) = t
+  given 3: t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  proof:
+    4. all m in Z: m in Range(length(nil)) => nth(nil, m) = t => t in S => some k in Range(length(Filtered(nil, S))): nth(Filtered(nil, S), k) = t by all_intro
+      5. m in Z by intro
+      6. m in Range(length(nil)) => nth(nil, m) = t => t in S => some k in Range(length(Filtered(nil, S))): nth(Filtered(nil, S), k) = t by imply_intro
+        7. m in Range(length(nil)) by suppose
+        8. nth(nil, m) = t => t in S => some k in Range(length(Filtered(nil, S))): nth(Filtered(nil, S), k) = t by imply_intro
+          9. nth(nil, m) = t by suppose
+          10. t in S => some k in Range(length(Filtered(nil, S))): nth(Filtered(nil, S), k) = t by imply_intro
+            11. t in S by suppose
+            12. false by nil_range_empty(k = m, 7)
+            13. some k in Range(length(Filtered(nil, S))): nth(Filtered(nil, S), k) = t by ex_falso(12)
+            end
+          end
+        end
+      end
+    14. all f0 in power_set(power_set(Z)): all f1 in Seq (Set (Set Int)): (all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t) => (all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t) by all_intro
+      15. f0 in power_set(power_set(Z)) by intro
+      16. all f1 in Seq (Set (Set Int)): (all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t) => (all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t) by all_intro
+        17. f1 in Seq (Set (Set Int)) by intro
+        18. (all m in Z: m in Range(length(f1)) => nth(f1, m) = t => t in S => some k in Range(length(Filtered(f1, S))): nth(Filtered(f1, S), k) = t) => (all m in Z: m in Range(length(cons(f0, f1))) => nth(cons(f0, f1), m) = t => t in S => some k in Range(length(Filtered(cons(f0, f1), S))): nth(Filtered(cons(f0, f1), S), k) = t) by Filter_in_step(f0 = f0, f1 = f1, S = S, t = t)
+        end
+      end
+    19. all a in Seq (Set (Set Int)): all m in Z: m in Range(length(a)) => nth(a, m) = t => t in S => some k in Range(length(Filtered(a, S))): nth(Filtered(a, S), k) = t by data_induction(4, 14, P = all m in Z: m in Range(length(a)) => nth(a, m) = t => t in S => some k in Range(length(Filtered(a, S))): nth(Filtered(a, S), k) = t)
+    20. xs in Seq (Set (Set Int)) by z_in
+    21. all m in Z: m in Range(length(xs)) => nth(xs, m) = t => t in S => some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by all_elim(19, 20) [xs]
+    22. j in Z by z_in
+    23. j in Range(length(xs)) => nth(xs, j) = t => t in S => some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by all_elim(21, 22) [j]
+    24. nth(xs, j) = t => t in S => some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by modus_ponens(1, 23)
+    25. t in S => some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by modus_ponens(2, 24)
+    26. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by modus_ponens(3, 25)
+
+lemma Filter_in(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  proof:
+    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by some_elim(1)
+      3. j in Range(length(xs)) && (nth(xs, j) = t && t in S) by witness(1)
+      4. j in Range(length(xs)) by and_elim_l(3)
+      5. nth(xs, j) = t && t in S by and_elim_r(3)
+      6. nth(xs, j) = t by and_elim_l(5)
+      7. t in S by and_elim_r(5)
+      8. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by Filter_in_at(S = S, xs = xs, t = t, j = j, 4, 6, 7)
+      end
+
+# An entry of the filter is an accepted entry of the sequence. The kept head case: the entry at index
+# zero is the head, which `S` holds, and the entry past it is the tail's entry at the predecessor.
+lemma Filter_out_keep(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int), k : Int):
+  given 1: f0 in S
+  given 2: all k0 in Z: k0 in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k0) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S
+  given 3: k in Range(length(Filtered(cons(f0, f1), S)))
+  given 4: nth(Filtered(cons(f0, f1), S), k) = t
+  prove: some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S
+  proof:
+    5. length(cons(f0, f1)) = 1 + length(f1) by eq_refl
+    6. length(Filtered(cons(f0, f1), S)) = 1 + length(Filtered(f1, S)) by Filtered_length_keep(x = f0, xs = f1, S = S, 1)
+    7. k in Range(1 + length(Filtered(f1, S))) by eq_subst(6, 3)
+    8. 0 = k || (k - 1 in Range(length(Filtered(f1, S)))) by Range_head(k = k, n = length(Filtered(f1, S)), 7)
+    9. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by or_elim(8)
+      10. 0 = k by suppose(8)
+      11. 0 = 0 by eq_refl
+      12. nth(Filtered(cons(f0, f1), S), 0) = f0 by Filtered_nth_zero(x = f0, xs = f1, S = S, 1)
+      13. nth(Filtered(cons(f0, f1), S), 0) = nth(Filtered(cons(f0, f1), S), k) by nth_cong(xs = Filtered(cons(f0, f1), S), a = 0, b = k, 10)
+      14. nth(Filtered(cons(f0, f1), S), k) = f0 by eq_subst(13, 12)
+      15. f0 = t by eq_subst(14, 4)
+      16. nth(cons(f0, f1), 0) = f0 by nth_cons_zero(t = f0, xs = f1, k = 0, 11)
+      17. nth(cons(f0, f1), 0) = t by eq_subst(15, 16)
+      18. 0 < length(f1) || 0 = length(f1) by Length_nonneg_sets(ys = f1)
+      19. 0 in Range(1 + length(f1)) by Zero_range(n = length(f1), 18)
+      20. 0 in Range(length(cons(f0, f1))) by eq_subst(5, 19)
+      21. t in S by eq_subst(15, 1)
+      22. nth(cons(f0, f1), 0) = t && t in S by and_intro(17, 21)
+      23. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by some_intro(20, 22) [0]
+      end
+      24. k - 1 in Range(length(Filtered(f1, S))) by suppose(8)
+      25. nth(Filtered(cons(f0, f1), S), (k - 1) + 1) = nth(Filtered(f1, S), k - 1) by Filtered_nth_succ(x = f0, xs = f1, S = S, k = k - 1, 1, 24)
+      26. (k - 1) + 1 = k by ring
+      27. nth(Filtered(cons(f0, f1), S), k) = nth(Filtered(f1, S), k - 1) by eq_subst(26, 25)
+      28. nth(Filtered(f1, S), k - 1) = nth(Filtered(cons(f0, f1), S), k) by Eq_flip(a = nth(Filtered(cons(f0, f1), S), k), b = nth(Filtered(f1, S), k - 1), 27)
+      29. nth(Filtered(f1, S), k - 1) = t by eq_subst(4, 28)
+      30. k - 1 in Z by z_in
+      31. k - 1 in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k - 1) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S by all_elim(2, 30) [k - 1]
+      32. nth(Filtered(f1, S), k - 1) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S by modus_ponens(24, 31)
+      33. some j in Range(length(f1)): nth(f1, j) = t && t in S by modus_ponens(29, 32)
+      34. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by some_elim(33)
+        35. j in Range(length(f1)) && (nth(f1, j) = t && t in S) by witness(33)
+        36. j in Range(length(f1)) by and_elim_l(35)
+        37. nth(f1, j) = t && t in S by and_elim_r(35)
+        38. nth(f1, j) = t by and_elim_l(37)
+        39. t in S by and_elim_r(37)
+        40. j + 1 in Range(1 + length(f1)) by Range_succ(j = j, n = length(f1), 36)
+        41. j + 1 in Range(length(cons(f0, f1))) by eq_subst(5, 40)
+        42. nth(cons(f0, f1), j + 1) = nth(f1, j) by nth_cons_succ(t = f0, xs = f1, k = j, 36)
+        43. nth(cons(f0, f1), j + 1) = t by eq_subst(38, 42)
+        44. nth(cons(f0, f1), j + 1) = t && t in S by and_intro(43, 39)
+        45. some j0 in Range(length(cons(f0, f1))): nth(cons(f0, f1), j0) = t && t in S by some_intro(41, 44) [j + 1]
+        end
+      end
+
+lemma Filter_out_drop(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int), k : Int):
+  given 1: !(f0 in S)
+  given 2: all k0 in Z: k0 in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k0) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S
+  given 3: k in Range(length(Filtered(cons(f0, f1), S)))
+  given 4: nth(Filtered(cons(f0, f1), S), k) = t
+  prove: some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S
+  proof:
+    5. length(cons(f0, f1)) = 1 + length(f1) by eq_refl
+    6. Filtered(cons(f0, f1), S) = Filtered(f1, S) by Filtered_drop(x = f0, xs = f1, S = S, 1)
+    7. k in Range(length(Filtered(f1, S))) by eq_subst(6, 3)
+    8. nth(Filtered(f1, S), k) = t by eq_subst(6, 4)
+    9. k in Z by z_in
+    10. k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S by all_elim(2, 9) [k]
+    11. nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S by modus_ponens(7, 10)
+    12. some j in Range(length(f1)): nth(f1, j) = t && t in S by modus_ponens(8, 11)
+    13. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by some_elim(12)
+      14. j in Range(length(f1)) && (nth(f1, j) = t && t in S) by witness(12)
+      15. j in Range(length(f1)) by and_elim_l(14)
+      16. nth(f1, j) = t && t in S by and_elim_r(14)
+      17. nth(f1, j) = t by and_elim_l(16)
+      18. t in S by and_elim_r(16)
+      19. j + 1 in Range(1 + length(f1)) by Range_succ(j = j, n = length(f1), 15)
+      20. j + 1 in Range(length(cons(f0, f1))) by eq_subst(5, 19)
+      21. nth(cons(f0, f1), j + 1) = nth(f1, j) by nth_cons_succ(t = f0, xs = f1, k = j, 15)
+      22. nth(cons(f0, f1), j + 1) = t by eq_subst(17, 21)
+      23. nth(cons(f0, f1), j + 1) = t && t in S by and_intro(22, 18)
+      24. some j0 in Range(length(cons(f0, f1))): nth(cons(f0, f1), j0) = t && t in S by some_intro(20, 23) [j + 1]
+      end
+
+lemma Filter_out_step(f0 : Set (Set Int), f1 : Seq (Set (Set Int)), S : Set (Set (Set Int)), t : Set (Set Int)):
+  prove: (all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S) => (all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S)
+  proof:
+    1. (all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S) => (all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S) by imply_intro
+      2. all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S by suppose
+      3. all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by all_intro
+        4. k in Z by intro
+        5. k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by imply_intro
+          6. k in Range(length(Filtered(cons(f0, f1), S))) by suppose
+          7. nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by imply_intro
+            8. nth(Filtered(cons(f0, f1), S), k) = t by suppose
+            9. f0 in S || !(f0 in S) by Excluded_middle(P = a in S, x = f0)
+            10. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by or_elim(9)
+              11. f0 in S by suppose(9)
+              12. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by Filter_out_keep(f0 = f0, f1 = f1, S = S, t = t, k = k, 11, 2, 6, 8)
+              end
+              13. !(f0 in S) by suppose(9)
+              14. some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S by Filter_out_drop(f0 = f0, f1 = f1, S = S, t = t, k = k, 13, 2, 6, 8)
+              end
+            end
+          end
+        end
+      end
+
+lemma Filter_out_at(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int), k : Int):
+  given 1: k in Range(length(Filtered(xs, S)))
+  given 2: nth(Filtered(xs, S), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  proof:
+    3. all k0 in Z: k0 in Range(length(Filtered(nil, S))) => nth(Filtered(nil, S), k0) = t => some j in Range(length(nil)): nth(nil, j) = t && t in S by all_intro
+      4. k0 in Z by intro
+      5. k0 in Range(length(Filtered(nil, S))) => nth(Filtered(nil, S), k0) = t => some j in Range(length(nil)): nth(nil, j) = t && t in S by imply_intro
+        6. k0 in Range(length(Filtered(nil, S))) by suppose
+        7. nth(Filtered(nil, S), k0) = t => some j in Range(length(nil)): nth(nil, j) = t && t in S by imply_intro
+          8. nth(Filtered(nil, S), k0) = t by suppose
+          9. Filtered(nil, S) = nil by Filtered_nil(S = S)
+          10. length(nil) = length(nil) by eq_refl
+          11. length(Filtered(nil, S)) = length(nil) by eq_subst(9, 10)
+          12. k0 in Range(length(nil)) by eq_subst(11, 6)
+          13. false by nil_range_empty(k = k0, 12)
+          14. some j in Range(length(nil)): nth(nil, j) = t && t in S by ex_falso(13)
+          end
+        end
+      end
+    15. all f0 in power_set(power_set(Z)): all f1 in Seq (Set (Set Int)): (all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S) => (all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S) by all_intro
+      16. f0 in power_set(power_set(Z)) by intro
+      17. all f1 in Seq (Set (Set Int)): (all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S) => (all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S) by all_intro
+        18. f1 in Seq (Set (Set Int)) by intro
+        19. (all k in Z: k in Range(length(Filtered(f1, S))) => nth(Filtered(f1, S), k) = t => some j in Range(length(f1)): nth(f1, j) = t && t in S) => (all k in Z: k in Range(length(Filtered(cons(f0, f1), S))) => nth(Filtered(cons(f0, f1), S), k) = t => some j in Range(length(cons(f0, f1))): nth(cons(f0, f1), j) = t && t in S) by Filter_out_step(f0 = f0, f1 = f1, S = S, t = t)
+        end
+      end
+    20. all a in Seq (Set (Set Int)): all k0 in Z: k0 in Range(length(Filtered(a, S))) => nth(Filtered(a, S), k0) = t => some j in Range(length(a)): nth(a, j) = t && t in S by data_induction(3, 15, P = all k0 in Z: k0 in Range(length(Filtered(a, S))) => nth(Filtered(a, S), k0) = t => some j in Range(length(a)): nth(a, j) = t && t in S)
+    21. xs in Seq (Set (Set Int)) by z_in
+    22. all k0 in Z: k0 in Range(length(Filtered(xs, S))) => nth(Filtered(xs, S), k0) = t => some j in Range(length(xs)): nth(xs, j) = t && t in S by all_elim(20, 21) [xs]
+    23. k in Z by z_in
+    24. k in Range(length(Filtered(xs, S))) => nth(Filtered(xs, S), k) = t => some j in Range(length(xs)): nth(xs, j) = t && t in S by all_elim(22, 23) [k]
+    25. nth(Filtered(xs, S), k) = t => some j in Range(length(xs)): nth(xs, j) = t && t in S by modus_ponens(1, 24)
+    26. some j in Range(length(xs)): nth(xs, j) = t && t in S by modus_ponens(2, 25)
+
+lemma Filter_out(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
+  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && t in S by some_elim(1)
+      3. k in Range(length(Filtered(xs, S))) && nth(Filtered(xs, S), k) = t by witness(1)
+      4. k in Range(length(Filtered(xs, S))) by and_elim_l(3)
+      5. nth(Filtered(xs, S), k) = t by and_elim_r(3)
+      6. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out_at(S = S, xs = xs, t = t, k = k, 4, 5)
+      end

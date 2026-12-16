@@ -848,8 +848,8 @@ fn a_description_at_the_sequence_sort_emits_its_set_and_its_introduction() {
     let text = std::fs::read_to_string(scratch.join("lean").join("data").join("described.lean"))
         .expect("the module is written");
     for line in [
-        "(Set.univ : Set (List ℤ))",
-        "∀ «ys#the» : List ℤ,",
+        "(Set.univ : Set (List (Set (Set ℤ))))",
+        "∀ «ys#the» : List (Set (Set ℤ)),",
         "rw [dif_pos",
         "(Classical.choose_spec",
     ] {
