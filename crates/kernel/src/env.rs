@@ -38,6 +38,40 @@ impl SymbolSignature {
     }
 }
 
+/// The sort parameters a definition's formal sorts mention: a carrier of a declared sort's
+/// parameter, or an opaque sort name no declaration owns, which a defining module's parameter
+/// still reads as polymorphic once the definition is imported without its carrier line.
+fn collect_parameters(
+    name: &SortName,
+    datatypes: &Datatypes,
+    bound: &BTreeSet<Name>,
+    carriers: &BTreeSet<Name>,
+    into: &mut BTreeSet<Name>,
+) {
+    match name {
+        SortName::Opaque(held) => {
+            if datatypes.parameter(held)
+                || bound.contains(held)
+                || (!carriers.contains(held) && !declared_sort(held, datatypes))
+            {
+                into.insert(held.clone());
+            }
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => {
+            collect_parameters(inner, datatypes, bound, carriers, into);
+        }
+        SortName::Product(left, right) => {
+            collect_parameters(left, datatypes, bound, carriers, into);
+            collect_parameters(right, datatypes, bound, carriers, into);
+        }
+        SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {}
+    }
+}
+
+fn declared_sort(name: &str, datatypes: &Datatypes) -> bool {
+    datatypes.declares(name)
+}
+
 /// The kernel sort a signature's name denotes.
 pub(crate) fn sort_of_name(name: &SortName) -> Sort {
     match name {
@@ -351,12 +385,33 @@ impl Env {
                 "{name} is already a name, so it cannot be defined again"
             ));
         }
-        let Self {
-            functions,
-            datatypes,
-            ..
-        } = self;
-        functions.declare(function, datatypes)
+        let mut parameters = BTreeSet::new();
+        for param in &function.params {
+            if let Param::Value {
+                sort: Some(sort), ..
+            } = param
+            {
+                collect_parameters(
+                    sort,
+                    &self.datatypes,
+                    &self.bound,
+                    &self.carriers,
+                    &mut parameters,
+                );
+            }
+        }
+        if let Some(result) = &function.result {
+            collect_parameters(
+                result,
+                &self.datatypes,
+                &self.bound,
+                &self.carriers,
+                &mut parameters,
+            );
+        }
+        let parameters: Vec<Name> = parameters.into_iter().collect();
+        self.functions
+            .declare(function, &self.datatypes, &parameters)
     }
 
     /// Record an inductively defined relation: its clauses and one introduction fact per clause.
@@ -830,8 +885,17 @@ impl Env {
         reduce: bool,
         premises: &[Formula],
     ) -> Result<Term, String> {
-        let unfolded = self.unfold_term(term)?;
-        let rewritten = self.functions.rewrite(&unfolded, premises)?;
+        let shorthand = if reduce && !self.functions.is_stable() {
+            crate::notations::shorthand_term(term, self)
+        } else {
+            term.clone()
+        };
+        let unfolded = self.unfold_term(&shorthand)?;
+        let mut rewritten = self.functions.rewrite(&unfolded, premises)?;
+        if reduce && !self.functions.is_stable() {
+            let again = crate::notations::shorthand_term(&rewritten, self);
+            rewritten = self.functions.rewrite(&again, premises)?;
+        }
         let reduced = if reduce {
             let reduced = crate::reduce::term(&rewritten);
             let guarded = crate::reduce::repeat_guarded(&reduced, premises);
@@ -841,7 +905,13 @@ impl Env {
         };
         // A reduction the sequence operators make may expose a constructor at a definition's matched
         // parameter, so the equations are read once more on what the pass left.
-        self.functions.rewrite(&reduced, premises)
+        let left = self.functions.rewrite(&reduced, premises)?;
+        if reduce && !self.functions.is_stable() {
+            let again = crate::notations::shorthand_term(&left, self);
+            self.functions.rewrite(&again, premises)
+        } else {
+            Ok(left)
+        }
     }
 
     /// Unfold every definition in a term, leaving the sequence operations to `reduce`.
@@ -1229,6 +1299,7 @@ fn sort_of_unrecorded(
         },
         Term::Call(name, args) => {
             if let Some(signature) = env.function(name) {
+                let signature = signature.clone();
                 let Some(result) = signature.result.clone() else {
                     return Err(format!(
                         "{name} is a defined predicate, so its application is a statement, not a set"
@@ -1241,6 +1312,7 @@ fn sort_of_unrecorded(
                         args.len()
                     ));
                 }
+                let mut bound = BTreeMap::new();
                 for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
                 {
                     let crate::function::Formal::Value(wanted) = formal else {
@@ -1262,7 +1334,14 @@ fn sort_of_unrecorded(
                     };
                     let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);
-                    sorts.unify(&found, wanted).map_err(|_| {
+                    crate::function::match_formal(
+                        wanted,
+                        &found,
+                        &signature.parameters,
+                        &mut bound,
+                        sorts,
+                    )
+                    .map_err(|_| {
                         format!(
                             "definition {name} argument {position} has sort {found}, and its \
                              signature says {wanted}",
@@ -1270,7 +1349,11 @@ fn sort_of_unrecorded(
                         )
                     })?;
                 }
-                return Ok(result);
+                return Ok(crate::function::substitute_sort(
+                    &result,
+                    &bound,
+                    &signature.parameters,
+                ));
             }
             if let Some(quotient) = env.quotient_of_map(name) {
                 if args.len() != 1 {
@@ -1351,6 +1434,7 @@ fn sort_of_unrecorded(
                 shadow,
             )?
         }
+        Term::Opaque(name) if name == crate::notations::DEFAULT_TERM => sorts.fresh(),
         Term::Ints
         | Term::Rats
         | Term::Reals
@@ -1823,8 +1907,8 @@ pub fn elaborate(
     sorts: &mut Sorts,
     nils: &mut Nils,
 ) -> Result<Formula, String> {
-    let (once, first) = pass(formula, scope, env, sorts)?;
-    let (twice, second) = pass(&once, scope, env, sorts)?;
+    let (once, first) = pass(formula, scope, env, sorts, nils)?;
+    let (twice, second) = pass(&once, scope, env, sorts, nils)?;
     // A `nil` the second pass reduces away may be the one that pinned the element sort.
     first.unite_nils(sorts, nils);
     second.record_nils(sorts, nils);
@@ -1837,11 +1921,21 @@ fn pass(
     scope: &Scope,
     env: &Env,
     sorts: &mut Sorts,
+    nils: &mut Nils,
 ) -> Result<(Formula, Recorded), String> {
     let shallow = env.normalize_shallow(formula)?;
     let mut recorded = Recorded::default();
     well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
-    let written = default_formula(&shallow, sorts, &recorded)?;
+    recorded.unite_nils(sorts, nils);
+    let written = if env.function("Nth").is_some()
+        || env.function("Append").is_some()
+        || env.function("Repeat").is_some()
+    {
+        let named = crate::notations::formula(&shallow, env, sorts, &recorded)?;
+        default_formula(&named, sorts, &recorded)?
+    } else {
+        default_formula(&shallow, sorts, &recorded)?
+    };
     Ok((env.normalize(&written)?, recorded))
 }
 
@@ -2019,6 +2113,7 @@ fn well_sorted_atom(
                 return Ok(());
             }
             if let Some(signature) = env.function(name) {
+                let signature = signature.clone();
                 if signature.result.is_some() {
                     return Err(format!(
                         "{name} is a definition, and its application is a term, not a statement"
@@ -2031,6 +2126,7 @@ fn well_sorted_atom(
                         args.len()
                     ));
                 }
+                let mut bound = BTreeMap::new();
                 for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
                 {
                     match formal {
@@ -2038,7 +2134,14 @@ fn well_sorted_atom(
                             let found =
                                 sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                             let found = sorts.find(&found);
-                            sorts.unify(&found, wanted).map_err(|_| {
+                            crate::function::match_formal(
+                                wanted,
+                                &found,
+                                &signature.parameters,
+                                &mut bound,
+                                sorts,
+                            )
+                            .map_err(|_| {
                                 format!(
                                     "{name} argument {position} has sort {found}, and its \
                                      signature says {wanted}",

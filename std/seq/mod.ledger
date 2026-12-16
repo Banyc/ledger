@@ -1,10 +1,11 @@
-# The sequence operations reduce on `nil` and on `cons` at a literal index, so each law below is an
-# identity the kernel settles rather than an assumption. `nth` at a symbolic index does not reduce:
-# the successor law holds only inside the range and the zero law only at an index the guard fixes at
-# zero, so the rules `nth_cons_succ` and `nth_cons_zero` carry those guards. The count of a
-# concatenation is the rule `append_length` rather than a lemma: `data_induction` states the sequence's
-# principle once at the element sort its conclusion names, so a per-sort lemma would be a second
-# authority for one law.
+use crate::data::seq::Repeat;
+use crate::data::seq::Append;
+use crate::data::seq::Nth;
+# The keyword operations `nth`, `append` and `repeat` elaborate to the `Nth`, `Append` and `Repeat`
+# definitions this file imports, so the laws below are named theorems over those definitions and the
+# retired rules are their old citations. `nth` at a symbolic index reads the definition's `cond` arm:
+# `nth_cons_succ` and `nth_cons_zero` carry the guard and the zero index, and `append_length` is the
+# length law at the element sorts the file states.
 
 use crate::int::modular::Range;
 use crate::int::modular::Range_add_right;

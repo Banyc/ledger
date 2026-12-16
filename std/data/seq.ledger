@@ -36,9 +36,15 @@
 #     `definition Nth argument 3 has sort Int, and its signature says A`
 #
 # So the reader is `Nth(l, k, d) : A`, total, answering the element the caller supplies at an index
-# the sequence does not have, and `Distinct` carries the same default. The built-in `nth` is a family
-# indexed by the element sort and is total only inside `Range(length)`, which is why two of its rules
-# carry a guard; a declared sort is one sort, and a definition's result is one sort's values.
+# the sequence does not have, and `Distinct` carries the same default. In a file whose `use` lines
+# bind `Nth`, `Append` and `Repeat`, the keyword spellings `nth`, `append` and `repeat` elaborate to
+# those definitions' applications: `nth(xs, k)` becomes `Nth(xs, k, default)`, with the element
+# sort's default (an open element sort carries a placeholder resolved at emission to Lean's
+# `default`, with `[Inhabited α]`); `append(xs, ys)` and `repeat(x, k)` become `Append(xs, ys)` and
+# `Repeat(x, k)`. The definitions' equations then do the reduction, and `reduce.rs`'s built-in
+# reduction remains only for a file without those definitions in scope — `std/int/ring.ledger` is
+# the one library file, kept off the import to break a Lean module cycle through this file's proof
+# dependencies.
 #
 # | rule | what it carries | class |
 # | --- | --- | --- |
@@ -72,8 +78,11 @@
 # `ledger check std/main.ledger` is 1243 declarations with 0 refused and
 # `ledger report std/main.ledger` ends `tree: 1057 proved, 0 attributed`.
 #
-# Two rules are retired: `seq_induction` became the declaration's `data_induction` and `cons_inj` its
-# `data_inj`, so every law below cites one rule for every declared sort. `rules` went 69 → 67 and
+# Fourteen of the rows above are retired rules: `seq_induction` became the declaration's
+# `data_induction` and `cons_inj` its `data_inj`; the nine sequence-operation rules became the
+# `Append`, `Nth` and `Repeat` definitions and their named theorems; `gfold_equal`, `powers_length`
+# and `powers_nth` became definitions and named theorems. With `product_repeat_succ` and
+# `product_equal` also retired, `ledger rules` went 69 → 53 and `quotient_lift` brought it to 54;
 # `primitives` stayed 5.
 
 use crate::int::modular::Range;
@@ -137,8 +146,9 @@ def Append(l : Seq(A), m : Seq(A)) : Seq(A) =
   | nil => m
   | cons(x, xs) => cons(x, Append(xs, m))
 
-# One index's entry. The built-in `nth` is guarded because it is total only inside the range; this one
-# is total at every index, so both arms answer: the nil clause answers `d`, the element the caller
+# One index's entry. The keyword `nth` elaborates to this definition in every file that imports it;
+# the built-in fallback is guarded because it is total only inside the range. This definition is
+# total at every index, so both arms answer: the nil clause answers `d`, the element the caller
 # supplies for an index the sequence does not have, and a `cons` answers its head exactly where the
 # index is zero. `cond` is the term former the language has for that.
 def Nth(l : Seq(A), k : Int, d : A) : A =
@@ -196,8 +206,8 @@ lemma Nth_zero(x, xs, d):
     1. x = x by eq_refl
 
 # The successor law at the index the arm tests, `k - 1`: the condition has to fail, and `!(0 = k)` is
-# the whole of that. The built-in states it at `k + 1` under a range guard; `Nth_cons_succ` is this
-# law moved there, under `0 < k` alone.
+# the whole of that. The keyword's retired rule stated it at `k + 1` under a range guard;
+# `Nth_cons_succ` is this law moved there, under `0 < k` alone.
 lemma Nth_succ(x, xs, k : Int, d):
   given 1: !(0 = k)
   prove: Nth(cons(x, xs), k, d) = Nth(xs, k - 1, d)
@@ -569,13 +579,13 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 # | `filter_out` | same | same |
 # | `filter_distinct` | same | same |
 #
-# The nine sequence-operation rules are retired by the `Append`, `Nth` and `Repeat` definitions above
-# and their named theorems in `std/seq/mod.ledger`; with the retirements of `seq_induction`,
-# `cons_inj`, `gfold_equal`, `powers_length`, `powers_nth`, `product_repeat_succ` and `product_equal`
-# that takes the count from 69 to 53, and `quotient_lift` is the one rule added since, so
-# `ledger rules` prints 54. What the four definitions below carry is what the rules never did — the
-# sum, the concatenation, the reversal and the defined-predicate filter with their six laws; and what
-# `std/data/described.ledger` adds is the set-indexed filter as a described term.
+# Fourteen sequence rules are retired across this work: the nine sequence-operation rules by the
+# `Append`, `Nth` and `Repeat` definitions above and their named theorems in `std/seq/mod.ledger`,
+# and `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`; with the two
+# product rules also retired, the count went from 69 to 53, and `quotient_lift` is the one rule added
+# since, so `ledger rules` prints 54. What the four definitions below carry is what the rules never
+# did — the sum, the concatenation, the reversal and the defined-predicate filter with their six
+# laws; and what `std/data/described.ledger` adds is the set-indexed filter as a described term.
 
 def Sum(xs : Seq Int) : Int =
   match xs with

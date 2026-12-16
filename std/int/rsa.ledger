@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # RSA recovery: a message raised to `e`, then to `d`, is the original message modulo `p * q`.
 #
 # The proof is the textbook one. The exponent identity `Congruent(d * e, 1, k)` gives, modulo each

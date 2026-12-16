@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # The digits of an index below `Pow(2, n)`: the predicate a power set's enumeration reads an index
 # by, and the arithmetic that halves it. `Bit(j, k)` holds where `j` lies in the odd block of width
 # `Pow(2, k)`, which is the bit `k` of `j`; the block is written with one multiplication and a sum, so

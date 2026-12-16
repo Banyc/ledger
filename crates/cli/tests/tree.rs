@@ -402,7 +402,7 @@ fn copy(from: &Path, to: &Path) {
 fn the_image_pair_law_needs_the_totality_premise() {
     let main = library_copy(
         "image",
-        "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
+        "\nuse crate::data::seq::Nth;\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
          use crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n\
          lemma Image_nth_without_the_totality(R, xs, k):\n  \
          given 1: k in Range(length(xs))\n  \

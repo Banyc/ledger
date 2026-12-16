@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # The Chapter 3 ring the integer layer's quotient needs: the residue classes modulo `n` under class
 # addition and class multiplication, a `Ring_on` instance over the same carrier-and-triples encoding
 # as `std/algebra/ring.ledger`, with no sort and no axiom of its own. The integers' own instance is

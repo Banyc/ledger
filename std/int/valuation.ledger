@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # Exponents: the valuation a number has at a point, and the count of the positions a sequence reads
 # that point at. `Pow` is the product of `k` copies of `a`, so it is total at every integer exponent
 # and `Valuation` needs no domain guard; it reads the exponent the way the exponent formula does:

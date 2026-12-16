@@ -67,10 +67,10 @@ impl<'a> Read<'a> {
         let Formula::Atom(Atom::Eq(left, right)) = bind.body.as_ref() else {
             return Err(refused());
         };
-        let Term::Nth(list, index) = left else {
+        let Some((list, index)) = nth::parts(left) else {
             return Err(refused());
         };
-        if index.as_ref() != &Term::Var(bind.var.clone()) {
+        if *index != Term::Var(bind.var.clone()) {
             return Err(refused());
         }
         Ok(Read {
@@ -104,10 +104,10 @@ impl<'a> Accepted<'a> {
         let Formula::Atom(Atom::Eq(left, right)) = read.as_ref() else {
             return Err(refused());
         };
-        let Term::Nth(list, index) = left else {
+        let Some((list, index)) = nth::parts(left) else {
             return Err(refused());
         };
-        if index.as_ref() != &Term::Var(bind.var.clone()) {
+        if *index != Term::Var(bind.var.clone()) {
             return Err(refused());
         }
         Ok(Accepted {
@@ -255,10 +255,10 @@ impl<'a> Twice<'a> {
         let Formula::Atom(Atom::Eq(read, _)) = left.as_ref() else {
             return Err(refused());
         };
-        let Term::Nth(sequence, index) = read else {
+        let Some((sequence, index)) = nth::parts(read) else {
             return Err(refused());
         };
-        if index.as_ref() != &Term::Var(outer.var.clone()) {
+        if *index != Term::Var(outer.var.clone()) {
             return Err(refused());
         }
         let Formula::Atom(Atom::Eq(step, _)) = right.as_ref() else {

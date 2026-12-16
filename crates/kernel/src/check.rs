@@ -891,7 +891,15 @@ impl Checker {
         let shallow = self.env.normalize_term_shallow(term)?;
         let mut recorded = Recorded::default();
         let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
-        let written = default_term(&shallow, &mut self.sorts, &recorded)?;
+        let written = if self.env.function("Nth").is_some()
+            || self.env.function("Append").is_some()
+            || self.env.function("Repeat").is_some()
+        {
+            let named = crate::notations::term(&shallow, &self.env, &mut self.sorts, &recorded)?;
+            default_term(&named, &mut self.sorts, &recorded)?
+        } else {
+            default_term(&shallow, &mut self.sorts, &recorded)?
+        };
         Ok((self.env.normalize_term(&written)?, sort))
     }
 

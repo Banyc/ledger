@@ -1,3 +1,7 @@
+use crate::data::seq::Append;
+use crate::data::seq::Repeat;
+use crate::data::seq::Append;
+use crate::data::seq::Nth;
 use crate::seq::nth_cons_succ;
 use crate::seq::nth_cons_zero;
 use crate::int::prime::Irreducible;

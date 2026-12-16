@@ -1669,6 +1669,19 @@ fn function_body(
         text.push('\n');
     }
     text.push('\n');
+    if function.name == "Nth" {
+        text.push_str(
+            "@[simp] theorem Nth_eq_seq_nth {α : Type} [Inhabited α] (xs : List α) (k : ℤ) :\n\
+             \x20   Nth xs k default = Ledger.seq_nth xs k := by\n\
+             \x20 induction xs generalizing k with\n\
+             \x20 | nil => rfl\n\
+             \x20 | cons x xs ih =>\n\
+             \x20   simp only [Nth, Ledger.seq_nth]\n\
+             \x20   split_ifs with h\n\
+             \x20   · rfl\n\
+             \x20   · exact ih (k - 1)\n\n",
+        );
+    }
     Ok(text)
 }
 

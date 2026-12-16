@@ -36,9 +36,10 @@ def Repeat(x : A, k : Int) : Seq = match k with | nonpos => nil | succ(m) => con
 ```
 
 Their rules then become the definitions' equations and their corollaries (`append_length` by
-induction on the first list, `repeat_nth` by induction on `k`), and the keyword forms are either
-retired in favour of the definitions or kept as *notation* that elaborates to them — the second is
-what keeps `std/seq` and every `nth(xs, k)` site unchanged.
+induction on the first list, `repeat_nth` by induction on `k`), and the keyword spellings are kept
+as notation that **elaborates to the definitions** — `nth(xs, k)` to `Nth(xs, k, default)`,
+`append(xs, ys)` to `Append(xs, ys)`, `repeat(x, k)` to `Repeat(x, k)` — which is what keeps
+`std/seq` and every `nth(xs, k)` site unchanged while the definitions' equations do the reduction.
 
 Acceptance: `ledger rules` loses the nine; `std/main.ledger` 0 refused; the emitted Lean is a `def`
 with the same equations (the left-side assertion in `crates/certify/tests/functions.rs` covers them
@@ -117,11 +118,23 @@ grounds before: it would step outside first-order or add trust.
 
 **H1 — the sequence's operations are definitions.** `Append(l, m)`, `Nth(l, k, d)` (index-guarded,
 with a default) and `Repeat(x, k)` (`decreasing k`) are `Decl::Function`s over the declared `Seq` in
-`std/data/seq.ledger`, and the keyword spelling stays as **notation that elaborates to them**, so no
-`std/` site moved. Nine rules retired: `nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
-`nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos`,
-each fact now a named theorem in `std/seq/mod.ledger` with its statement unchanged. `ledger rules`
-63 → 54.
+`std/data/seq.ledger`, and the keyword spelling is **notation that elaborates to them**: the kernel
+rewrites a keyword application to the definition's `Call` when the definition is in scope via `use`,
+with `nth(xs, k)` taking the element sort's default (or a placeholder resolved at emission to
+Lean's `default`, with `[Inhabited α]`, when the element sort is open). Every `std/` file that
+reaches a keyword has the definition in scope except `std/int/ring.ledger`, which stays on the
+fallback to break a Lean module cycle through `std/data/seq.ledger`'s proof dependencies. The
+emitted Lean is the definition's application (`data.seq.Nth xs k default`, `Append`, `Repeat`) over
+the emitted `def`s, with a `Nth_eq_seq_nth` bridge in `std/data/seq.ledger` for the prelude's
+`filter_*`/`of_fn_nth` proofs; `reduce.rs`'s built-in reduction serves only callers without the
+definitions in scope. Nine sequence-operation rules retired (`nth_cons_succ`, `nth_cons_zero`,
+`nth_append_left`, `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
+`repeat_nonpos`), each fact a named theorem in `std/seq/mod.ledger` with its statement unchanged;
+across the sequence work `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`
+were also retired, fourteen rules in all from the table in `std/data/seq.ledger`. `ledger rules` is
+54 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`), `primitives`
+5, `std/main.ledger` 1,243 declarations with 0 refused and 0 attributed, `ledger report` 1,057
+proved, audit 0 unbacked.
 
 **H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
 described variable at a sort unified from the body and the use site, `the_intro` reads
@@ -198,8 +211,10 @@ three facts are therefore theorems and one is not; the keyword notation `filter(
 elaborated to `Filtered(xs, {y in A: F})`, which is the change that makes the rule read a `Filtered`
 term and would retire all three at once.
 
-Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1227
-declarations with 0 refused, `ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.
+Counts at this filter stage: `ledger rules` 53 (no rule retired by this filter work itself; the
+sequence definitions and `gfold_equal` had taken 63 to 53, and `quotient_lift` brings the tip to
+54), `primitives` 5, `ledger check std/main.ledger` 1227 declarations with 0 refused,
+`ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H3 landed — a lexicographic measure of a tuple
 
@@ -236,8 +251,9 @@ argument is the inner call's value, which no linear fact bounds — and `Ack_zer
 `(m, n)` at neither position: `Swap's call `Swap(n, j)` does not decrease the measure `(m, n)``,
 pinned in `crates/cli/tests/refusals.rs`.
 
-Counts: `ledger rules` 53 (no retirement), `primitives` 5, `ledger check std/main.ledger` 1229
-declarations with 0 refused, `ledger report` ends `tree: 1048 proved, 0 attributed`, audit 0 unbacked.
+Counts at this measure stage: `ledger rules` 53 (no rule retired by H3 itself; `quotient_lift` brings
+the tip to 54), `primitives` 5, `ledger check std/main.ledger` 1229 declarations with 0 refused,
+`ledger report` ends `tree: 1048 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H4 landed — a quotient of a declared sort
 
@@ -279,14 +295,18 @@ The binary at the tip: **54 rules** (69 at the start of this line of work, 53 af
 by H4), `primitives` 5, `std/` **1,243 declarations**, 1,057 proved, 0 refused, 0 attributed, audit 0
 `unbacked`.
 
-Retired in this goal — each with its replacement:
+Retired across the sequence work — fourteen rules in the table `std/data/seq.ledger` carries, each
+with its replacement:
 
 | rule | replaced by |
 | --- | --- |
+| `seq_induction` | `data_induction`, the declaration's own principle |
+| `cons_inj` | `data_inj` |
 | `nth_cons_succ`, `nth_cons_zero` | `Nth`'s equation theorems |
 | `nth_append_left`, `nth_append_right`, `append_length` | `Append`'s equations and named theorems |
 | `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos` | `Repeat`'s measure equations and theorems |
 | `gfold_equal` | the named theorem `gfold_equal` in `std/algebra/power.ledger` |
+| `powers_length`, `powers_nth` | `PowSeq` definition and its named theorems |
 
 Added: `quotient_lift` (54), the elimination form of a `quotient` declaration — emitted as Lean's
 `Quot.lift`, so it is the quotient's recursor and not an assumption.

@@ -96,8 +96,9 @@ A *parametric* declared sort cannot carry a `Z`-valued reader. Three refusals, v
 (`x * Product(xs)`); `definition Nth argument 3 has sort Int, and its signature says A` (`Nth(l, k,
 0)` where `l : data::seq::Seq`). So the reader is `Nth(l, k, d) : A`, total with the element the caller
 supplies at an index the sequence does not have, and `Distinct(xs, d)` carries the same default. The
-built-in `nth` is a family indexed by the element sort and total only inside `Range(length)`, which
-is why two of its rules carry a guard.
+keyword `nth` elaborates to this definition in a file that imports it, taking the element sort's
+default as `d`; the built-in fallback is total only inside `Range(length)`, which is why the retired
+rules carried a guard.
 
 `crates/kernel/src/rules/` holds no sequence rule; at that measurement `ledger rules` printed 67
 blocks, and twenty-two of the sixty-seven named a sequence term or the sequence sort.
@@ -147,7 +148,9 @@ stays 0 refused and 0 attributed; counts reconciled to the binary.
 **P5.** The sequence declared, the `seq_*` rules' facts re-derived from it where a parametric
 declaration can state them, and every rule classified with the mechanism that would be needed for the
 ones it cannot. `std/seq` keeps checking: the declaration sits beside the built-in and no rule is
-retired at that point; the sequence item later retired `seq_induction` and `cons_inj`, taking `ledger rules` to 67 then and 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
+retired at that point; the sequence work later retired fourteen rules — `seq_induction`, `cons_inj`,
+the nine sequence-operation rules, `gfold_equal`, `powers_length` and `powers_nth` — and the rule
+count is 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
 
 ## 5. What each stage measured
 
@@ -210,7 +213,10 @@ keeps the short form, and `crates/certify/tests/functions.rs` pins the emitted t
 
 **P5 — `Seq`.** The record is the table under §3's P5: the two (a) rules the declaration's own
 `data_induction` and `data_inj` subsume, the five (b) rules and `Distinct` re-derived by definitions, the
-seventeen (c) rules blocked with the reason on each row, and nothing retired there; the sequence item later retired the two (a) rules, taking `ledger rules` to 67 then and 54 at the current tally (`docs/plan/expressiveness-next.md` §Final tally).
+seventeen (c) rules blocked with the reason on each row, and nothing retired at that point; the
+sequence work later retired fourteen rules (those two (a) rules, the nine sequence-operation rules,
+`gfold_equal`, `powers_length` and `powers_nth`), so `ledger rules` is 54 at the current tally
+(`docs/plan/expressiveness-next.md` §Final tally).
 Two surface rules moved, and the second is what the table needed: a `data` clause's sort name reads a
 word, and a sort position reads a module path (`data::seq::Seq`), which `parse::qualify` resolves
 against the module tree and the declared sorts so the declared `Seq` has a use site. The facts are

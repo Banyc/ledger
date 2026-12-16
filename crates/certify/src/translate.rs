@@ -276,6 +276,19 @@ impl<'a> Ctx<'a> {
                          term"
                     ));
                 };
+                let mut bound = BTreeMap::new();
+                for (argument, formal) in fields.iter().zip(&signature.arguments) {
+                    if let kernel::function::Formal::Value(wanted) = formal {
+                        let found = self.own(argument)?;
+                        kernel::function::match_formal(
+                            wanted,
+                            &found,
+                            &signature.parameters,
+                            &mut bound,
+                            self.sorts,
+                        )?;
+                    }
+                }
                 let mut text = self.spell(name);
                 for (argument, formal) in fields.iter().zip(&signature.arguments) {
                     let kernel::function::Formal::Value(wanted) = formal else {
@@ -287,7 +300,9 @@ impl<'a> Ctx<'a> {
                         text.push_str(&format!(" ({})", self.spell(named)));
                         continue;
                     };
-                    text.push_str(&self.argument(argument, wanted)?);
+                    let wanted =
+                        kernel::function::substitute_sort(wanted, &bound, &signature.parameters);
+                    text.push_str(&self.argument(argument, &wanted)?);
                 }
                 text
             }
@@ -443,32 +458,63 @@ impl<'a> Ctx<'a> {
             }
             Term::Nth(list, index) => {
                 let sequence = self.own(list)?;
-                self.collected.reads_nth(self.sorts, &sequence);
-                format!(
-                    "(Ledger.seq_nth{}{})",
-                    self.argument(list, &sequence)?,
-                    self.argument(index, &Sort::Int)?
-                )
+                if self.env.function("Nth").is_some() {
+                    let Sort::Seq(_) = self.sorts.find(&sequence) else {
+                        return Err(format!("`nth` reads {sequence}, and not a sequence"));
+                    };
+                    self.collected.reads_nth(self.sorts, &sequence);
+                    format!(
+                        "({}{}{} default)",
+                        self.spell("Nth"),
+                        self.argument(list, &sequence)?,
+                        self.argument(index, &Sort::Int)?
+                    )
+                } else {
+                    self.collected.reads_nth(self.sorts, &sequence);
+                    format!(
+                        "(Ledger.seq_nth{}{})",
+                        self.argument(list, &sequence)?,
+                        self.argument(index, &Sort::Int)?
+                    )
+                }
             }
             Term::Append(left, right) => {
                 let element = self.own(left)?;
                 let other = self.own(right)?;
-                format!(
-                    "(List.append{}{})",
-                    self.argument(left, &element)?,
-                    self.argument(right, &other)?
-                )
+                if self.env.function("Append").is_some() {
+                    format!(
+                        "({}{}{})",
+                        self.spell("Append"),
+                        self.argument(left, &element)?,
+                        self.argument(right, &other)?
+                    )
+                } else {
+                    format!(
+                        "(List.append{}{})",
+                        self.argument(left, &element)?,
+                        self.argument(right, &other)?
+                    )
+                }
             }
             Term::Repeat(head, count) => {
                 let found = self.sorts.find(&at);
                 let Sort::Seq(element) = found else {
                     return Err(format!("`repeat` is at {found}, and not a sequence"));
                 };
-                let held = self.term(count, &Sort::Int)?;
-                format!(
-                    "(List.replicate ({held}).toNat{})",
-                    self.argument(head, &element)?
-                )
+                if self.env.function("Repeat").is_some() {
+                    format!(
+                        "({}{}{})",
+                        self.spell("Repeat"),
+                        self.argument(head, &element)?,
+                        self.argument(count, &Sort::Int)?
+                    )
+                } else {
+                    let held = self.term(count, &Sort::Int)?;
+                    format!(
+                        "(List.replicate ({held}).toNat{})",
+                        self.argument(head, &element)?
+                    )
+                }
             }
             Term::Gfold(carrier, op, identity, sequence) => {
                 let sequence_sort = self.own(sequence)?;

@@ -10,6 +10,7 @@ pub mod env;
 pub mod function;
 pub mod linear;
 pub mod nlinarith;
+pub mod notations;
 pub mod primitives;
 pub mod quotient;
 pub mod rational;

@@ -1,3 +1,5 @@
+use crate::data::seq::Append;
+use crate::data::seq::Nth;
 # Cardinality as a property of a finite sequence. The four conjuncts are the design's: the sequence
 # has length `n`, every element it reads is a member of `A`, every member of `A` is one of them, and
 # two indices that read the same element are the same index. `Card` adds the sequence, and the sort it

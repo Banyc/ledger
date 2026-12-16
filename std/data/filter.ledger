@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # The filter's two membership laws, over the described term: an entry `S` accepts is an entry of
 # `Filtered(xs, S)`, and an entry of `Filtered(xs, S)` is an accepted entry of `xs`. The third law,
 # a sequence that reads no entry twice keeping that property under the filter, is not stated here: it

@@ -1,3 +1,6 @@
+use crate::data::seq::Append;
+use crate::data::seq::Repeat;
+use crate::data::seq::Nth;
 # Fermat's little theorem, from the finite-group layer. The nonzero residue classes modulo a prime
 # are a group under class multiplication; its order is `p - 1`; `Group_pow_order` gives the identity
 # at that exponent; and the bridge from `PowG` to the integer `Pow` turns the identity into the

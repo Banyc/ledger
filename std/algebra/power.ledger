@@ -1,3 +1,6 @@
+use crate::data::seq::Repeat;
+use crate::data::seq::Append;
+use crate::data::seq::Nth;
 # The powers of one element. `PowG(A, O, e, g, k)` is the left-associated product of `k` copies of
 # `g` under the relation `O`, with `e` at every `k <= 0`, so it is the kernel's fold `gfold` over
 # `repeat(g, k)`. The carrier `A` is a parameter because the fold's step names a product inside it:

@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # The image of a sequence under a relation, and the cardinality it carries across a bijection.
 #
 # A relation here is a set of two-element sequences `[d, c]`, so `R` is `Set (Seq (Set Int))` and a

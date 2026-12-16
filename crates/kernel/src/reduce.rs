@@ -86,11 +86,26 @@ pub fn term(given: &Term) -> Term {
             let first = term(first);
             let second = term(second);
             match &condition {
-                Formula::Atom(Atom::Eq(Term::Int(a), Term::Int(b))) if a == b => first,
-                Formula::Atom(Atom::Eq(Term::Int(_), Term::Int(_))) => second,
+                Formula::Atom(Atom::Eq(a, b)) => match (ground_int(a), ground_int(b)) {
+                    (Some(a), Some(b)) if a == b => first,
+                    (Some(_), Some(_)) => second,
+                    _ => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
+                },
                 _ => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
             }
         }
+    }
+}
+
+/// A ground integer expression's value, so a condition a definition's equation builds from a
+/// literal index reduces as the literal it is.
+fn ground_int(term: &Term) -> Option<i64> {
+    match term {
+        Term::Int(value) => Some(*value),
+        Term::Add(left, right) => Some(ground_int(left)?.checked_add(ground_int(right)?)?),
+        Term::Sub(left, right) => Some(ground_int(left)?.checked_sub(ground_int(right)?)?),
+        Term::Mul(left, right) => Some(ground_int(left)?.checked_mul(ground_int(right)?)?),
+        _ => None,
     }
 }
 

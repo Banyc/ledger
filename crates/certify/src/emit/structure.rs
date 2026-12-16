@@ -415,6 +415,23 @@ struct Pairing {
 }
 
 impl Walk<'_> {
+    fn equation_list(&self) -> String {
+        format!(
+            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.seq_nth, Int.add_sub_cancel, Ledger.gfold_nil, {}, ← Int.add_assoc",
+            self.equations.join(", ")
+        )
+    }
+
+    /// The theorem beside an imported `Nth` definition relating it to the prelude's sequence read,
+    /// when the file imports `Nth`.
+    fn nth_bridge(&self) -> Option<String> {
+        let qualified = self.named.get("Nth")?;
+        Some(match qualified.rsplit_once('.') {
+            Some((module, _)) => format!("{module}.Nth_eq_seq_nth"),
+            None => "Nth_eq_seq_nth".to_owned(),
+        })
+    }
+
     /// A declaration's own statement — a `given:` line, or the `prove:` line — reads the scope, so a
     /// binder repeating a name it binds is refused, as the replay refuses it.
     fn prepare(
@@ -557,7 +574,7 @@ impl Walk<'_> {
             depth + 3,
             &format!(
                 "simpa (discharger := omega) only [{}] using h{last}",
-                self.equations.join(", ")
+                self.equation_list()
             ),
         );
         line(&mut out, depth + 2, ")");
@@ -651,10 +668,7 @@ impl Walk<'_> {
             out.push_str(&tactic);
             return Ok(out);
         }
-        let list = format!(
-            "Set.mem_setOf_eq, Set.mem_univ, true_and, Ledger.length_eq, List.length_nil, Int.ofNat_eq_natCast, Nat.cast_zero, Ledger.seq_nth, Int.add_sub_cancel, {}, ← Int.add_assoc",
-            self.equations.join(", ")
-        );
+        let list = self.equation_list();
         let expand = format!(
             "try simp only [Set.mem_setOf_eq, Set.mem_univ, true_and] at {}",
             self.held
@@ -761,11 +775,19 @@ impl Walk<'_> {
                 out.push_str(&tactic);
                 line(&mut out, depth + 3, ")");
                 line(&mut out, depth + 2, "| (");
-                if !expand.is_empty() {
-                    line(&mut out, depth + 4, &expand);
-                }
+                line(
+                    &mut out,
+                    depth + 4,
+                    &format!("simpa (discharger := omega) only [{list}] using {application}"),
+                );
+                line(&mut out, depth + 3, ")");
+                line(&mut out, depth + 2, "| (");
                 if let Some(wrapped) = &wrapped {
-                    line(&mut out, depth + 4, &format!("exact {wrapped}"));
+                    line(
+                        &mut out,
+                        depth + 4,
+                        &format!("simpa (discharger := omega) only [{list}] using {wrapped}"),
+                    );
                 } else {
                     line(
                         &mut out,
@@ -776,9 +798,6 @@ impl Walk<'_> {
                 line(&mut out, depth + 3, ")");
                 if wrapped.is_some() {
                     line(&mut out, depth + 2, "| (");
-                    if !expand.is_empty() {
-                        line(&mut out, depth + 4, &expand);
-                    }
                     line(
                         &mut out,
                         depth + 4,
@@ -1175,13 +1194,21 @@ impl Walk<'_> {
                 let direction = chosen?.remove(0);
                 let held = self.name(refs, 0)?;
                 let content = self.name(refs, 1)?;
+                let list = if self.equations.is_empty() {
+                    String::new()
+                } else {
+                    self.equation_list()
+                };
                 match direction.as_str() {
-                    "forward" => lines_at(depth, &equality::eq_subst_forward(&held, &content)),
-                    "back" => lines_at(depth, &equality::eq_subst_back(&held, &content)),
-                    "goal_forward" => {
-                        lines_at(depth, &equality::eq_subst_goal_forward(&held, &content))
+                    "forward" => {
+                        lines_at(depth, &equality::eq_subst_forward(&held, &content, &list))
                     }
-                    _ => lines_at(depth, &equality::eq_subst_goal_back(&held, &content)),
+                    "back" => lines_at(depth, &equality::eq_subst_back(&held, &content, &list)),
+                    "goal_forward" => lines_at(
+                        depth,
+                        &equality::eq_subst_goal_forward(&held, &content, &list),
+                    ),
+                    _ => lines_at(depth, &equality::eq_subst_goal_back(&held, &content, &list)),
                 }
             }
             Rule::SetExt => {
@@ -1246,19 +1273,34 @@ impl Walk<'_> {
                 let index = self.cited_term(number, &index_term)?;
                 let element = self.element_text(number, &read.list)?;
                 let held = self.name(refs, 0)?;
-                lines_at(depth, &of_fn::of_fn_nth(&element, &index, &count, &held))
+                let bridge = self.nth_bridge();
+                lines_at(
+                    depth,
+                    &of_fn::of_fn_nth(&element, &index, &count, &held, bridge.as_deref()),
+                )
             }
             Rule::FilterIn | Rule::FilterOut => {
                 let held = self.name(refs, 0)?;
                 let direction = if rule == Rule::FilterIn { "mpr" } else { "mp" };
-                lines_at(
-                    depth,
-                    &[format!("exact Ledger.filter_iff.{direction} {held}")],
-                )
+                let line = match self.nth_bridge() {
+                    Some(bridge) => format!(
+                        "simpa only [{bridge}] using Ledger.filter_iff.{direction} \
+                         (by simpa only [{bridge}] using {held})"
+                    ),
+                    None => format!("exact Ledger.filter_iff.{direction} {held}"),
+                };
+                lines_at(depth, &[line])
             }
             Rule::FilterDistinct => {
                 let held = self.name(refs, 0)?;
-                lines_at(depth, &[format!("exact Ledger.distinct_filter {held}")])
+                let line = match self.nth_bridge() {
+                    Some(bridge) => format!(
+                        "simpa only [{bridge}] using Ledger.distinct_filter \
+                         (by simpa only [{bridge}] using {held})"
+                    ),
+                    None => format!("exact Ledger.distinct_filter {held}"),
+                };
+                lines_at(depth, &[line])
             }
             Rule::CondPos | Rule::CondNeg => {
                 self.conditional(number)?;

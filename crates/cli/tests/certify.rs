@@ -1504,8 +1504,8 @@ fn image_tree(name: &str, extra: &str) -> PathBuf {
 }
 
 /// The uses and the three-premise `Image_nth_at` citation a caller of the pair law writes.
-const IMAGE_CITATION: &str = "\nuse crate::int::modular::Range;\nuse crate::set::image::Image;\n\
-     use crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n";
+const IMAGE_CITATION: &str = "\nuse crate::data::seq::Nth;\nuse crate::int::modular::Range;\n\
+     use crate::set::image::Image;\nuse crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n";
 
 /// The image pair law cites the totality it needs: without it Lean refuses the emitted `exact`
 /// against the theorem's arity, so the false shape is the shape the citation does not have. `check`

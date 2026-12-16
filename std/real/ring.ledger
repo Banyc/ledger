@@ -1,3 +1,4 @@
+use crate::data::seq::Nth;
 # `Ring_on(Real, Real_add, Real_mul, q - q, q - q + 1/1)`, `IntegralDomain_on` at the same pair, and
 # `Real_cancel`, built as `std/rational/ring.ledger` builds `Rat`'s: the triples, the comprehension's
 # two directions, and every axiom a lemma over them. `Real` has no literal and no closed term — a real

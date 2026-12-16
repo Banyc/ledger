@@ -18,6 +18,16 @@ pub(super) struct Concluded<'a> {
     pub(super) right: &'a Term,
 }
 
+/// The list and index of a `nth` reading, whether the step writes the keyword form or the
+/// definition's application `Nth(list, index, default)` the elaboration made of it.
+pub(super) fn parts(term: &Term) -> Option<(&Term, &Term)> {
+    match term {
+        Term::Nth(list, index) => Some((list, index)),
+        Term::Call(name, args) if name == "Nth" && args.len() == 3 => Some((&args[0], &args[1])),
+        _ => None,
+    }
+}
+
 impl<'a> Concluded<'a> {
     pub(super) fn read(
         rule: Rule,
@@ -28,7 +38,7 @@ impl<'a> Concluded<'a> {
         let Formula::Atom(Atom::Eq(left, right)) = statement else {
             return Err(refused());
         };
-        let Term::Nth(list, index) = left else {
+        let Some((list, index)) = parts(left) else {
             return Err(refused());
         };
         Ok(Concluded { list, index, right })

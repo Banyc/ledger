@@ -231,12 +231,12 @@ step that cites no premise learns nothing about it, and nothing below the term i
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
 sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
 sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
-sequence has no default at ...`) rather than guessing one, and a sort the elaboration left unsolved
-keeps the term as written. The pin's `Ledger.nth` reads `Inhabited.default` at an empty list, so the
-same three sorts are the ones it can be read at: a settled element sort with no instance (`Any`, a
-declared carrier) refuses the read, and an unsolved one is the `[Inhabited α]` binder the emitter
-writes — on the variable the element settled at, and only for the type parameters the declaration's
-own text names, so a citation of it needs no type argument Lean has to guess.
+sequence has no default at ...`) rather than guessing one. In a file that imports the definition,
+`nth` elaborates to `Nth(xs, k, default)`; an unsolved element sort carries a placeholder resolved at
+emission to Lean's `default`, with the `[Inhabited α]` binder — on the variable the element settled
+at, and only for the type parameters the declaration's own text names, so a citation of it needs no
+type argument Lean has to guess. The prelude's `Ledger.nth` remains the fallback spelling for a file
+without the definition in scope.
 
 An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
@@ -727,7 +727,9 @@ at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Inducti
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
-`std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`, taking the count to 54.
+`std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
+elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
+count is 54 at the tip.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds

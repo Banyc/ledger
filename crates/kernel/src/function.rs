@@ -18,13 +18,113 @@ pub enum Formal {
     Predicate(usize),
 }
 
-/// The sorts a definition takes and the sort it returns, as the kernel holds them: a definition is a
-/// term former of exactly this signature, and an application of it is read against it. A definition
-/// that returns no sort is a defined predicate, whose application is a statement.
+/// The sorts a definition takes and returns, in the order its application reads them; a `None`
+/// result is a defined predicate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
     pub arguments: Vec<Formal>,
     pub result: Option<Sort>,
+    /// The signature's sort parameters, replaced at each application.
+    pub parameters: Vec<Name>,
+}
+
+/// Replace each sort parameter in `sort` by the sort its application bound.
+pub fn substitute_sort(sort: &Sort, bound: &BTreeMap<Name, Sort>, parameters: &[Name]) -> Sort {
+    match sort {
+        Sort::Opaque(name) if parameters.contains(name) => {
+            bound.get(name).cloned().unwrap_or_else(|| sort.clone())
+        }
+        Sort::Seq(inner) => Sort::Seq(Box::new(substitute_sort(inner, bound, parameters))),
+        Sort::Set(inner) => Sort::Set(Box::new(substitute_sort(inner, bound, parameters))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(substitute_sort(left, bound, parameters)),
+            Box::new(substitute_sort(right, bound, parameters)),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn contains_unbound(formal: &Sort, parameters: &[Name], bound: &BTreeMap<Name, Sort>) -> bool {
+    match formal {
+        Sort::Opaque(name) => parameters.contains(name) && !bound.contains_key(name),
+        Sort::Seq(inner) | Sort::Set(inner) => contains_unbound(inner, parameters, bound),
+        Sort::Product(left, right) => {
+            contains_unbound(left, parameters, bound) || contains_unbound(right, parameters, bound)
+        }
+        _ => false,
+    }
+}
+
+fn freshen(
+    formal: &Sort,
+    parameters: &[Name],
+    bound: &mut BTreeMap<Name, Sort>,
+    sorts: &mut crate::sort::Sorts,
+) -> Sort {
+    match formal {
+        Sort::Opaque(name) if parameters.contains(name) => bound
+            .entry(name.clone())
+            .or_insert_with(|| sorts.fresh())
+            .clone(),
+        Sort::Seq(inner) => Sort::Seq(Box::new(freshen(inner, parameters, bound, sorts))),
+        Sort::Set(inner) => Sort::Set(Box::new(freshen(inner, parameters, bound, sorts))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(freshen(left, parameters, bound, sorts)),
+            Box::new(freshen(right, parameters, bound, sorts)),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Match a definition's formal argument sort against the sort an application supplies, binding the
+/// signature's sort parameters and unifying every concrete part.
+pub fn match_formal(
+    formal: &Sort,
+    found: &Sort,
+    parameters: &[Name],
+    bound: &mut BTreeMap<Name, Sort>,
+    sorts: &mut crate::sort::Sorts,
+) -> Result<(), String> {
+    let found = sorts.find(found);
+    if matches!(found, Sort::Var(_)) && contains_unbound(formal, parameters, bound) {
+        let fresh = freshen(formal, parameters, bound, sorts);
+        return sorts.unify(&fresh, &found);
+    }
+    match formal {
+        Sort::Opaque(name) if parameters.contains(name) => match bound.get(name).cloned() {
+            Some(held) => unify_or_embed(&held, &found, sorts),
+            None => {
+                bound.insert(name.clone(), found);
+                Ok(())
+            }
+        },
+        Sort::Seq(inner) => match found {
+            Sort::Seq(actual) => match_formal(inner, &actual, parameters, bound, sorts),
+            other => sorts.unify(&Sort::Seq(inner.clone()), &other),
+        },
+        Sort::Set(inner) => match found {
+            Sort::Set(actual) => match_formal(inner, &actual, parameters, bound, sorts),
+            other => sorts.unify(&Sort::Set(inner.clone()), &other),
+        },
+        Sort::Product(left, right) => match found {
+            Sort::Product(a, b) => {
+                match_formal(left, &a, parameters, bound, sorts)?;
+                match_formal(right, &b, parameters, bound, sorts)
+            }
+            other => sorts.unify(&Sort::Product(left.clone(), right.clone()), &other),
+        },
+        other => unify_or_embed(other, &found, sorts),
+    }
+}
+
+fn unify_or_embed(left: &Sort, right: &Sort, sorts: &mut crate::sort::Sorts) -> Result<(), String> {
+    let left = sorts.find(left);
+    let right = sorts.find(right);
+    if left.is_number() && right.is_number() {
+        sorts.embed(&left, &right).map(|_| ())
+    } else {
+        sorts.unify(&left, &right)
+    }
 }
 
 /// Every definition by structural recursion a replay accepted, keyed by the name it was written at.
@@ -56,6 +156,11 @@ impl Functions {
         self.stable = true;
     }
 
+    /// Whether measure equations are left unwritten, as the emitter's written-form pass reads them.
+    pub fn is_stable(&self) -> bool {
+        self.stable
+    }
+
     /// The definitions whose declaration states a measure: Lean reads their equations as theorems,
     /// not as definitional equalities, so an emitted step re-normalises with the theorem's name.
     pub fn measured(&self) -> Vec<Name> {
@@ -74,7 +179,12 @@ impl Functions {
     /// Record one definition and the equations its arms state, refusing one whose recursive call is
     /// not on a field of the matched value: that is what makes it total, and a call on anything else
     /// is a recursion with no measure to decrease.
-    pub fn declare(&mut self, function: &Function, datatypes: &Datatypes) -> Result<(), String> {
+    pub fn declare(
+        &mut self,
+        function: &Function,
+        datatypes: &Datatypes,
+        parameters: &[Name],
+    ) -> Result<(), String> {
         let name = function.name.as_str();
         for param in &function.params {
             match param {
@@ -164,6 +274,7 @@ impl Functions {
                 signature: Signature {
                     arguments,
                     result: function.result.as_ref().map(sort_of_name),
+                    parameters: parameters.to_vec(),
                 },
                 params,
                 matched,
