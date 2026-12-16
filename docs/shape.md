@@ -1363,11 +1363,13 @@ A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see �
 declared sort, the laws the library reads off one, and the filter as a described term. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
 file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
 `Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
-`Nonneg`; `described.ledger` reaches `std/logic/excluded_middle.ledger`'s `Excluded_middle` and
-nothing else.
+`Nonneg`; `described.ledger` reaches `std/data/seq.ledger`'s `Nth`, `std/int/modular.ledger`'s
+`Range` and `Range_in`, `std/logic/excluded_middle.ledger`'s `Excluded_middle`, and `std/seq`'s
+`Range_nonneg_bound`, `nth_cons_ne` and `nth_cons_zero`.
 
-`std/data/described.ledger` is the one module in `std/` that writes a description at a sort other
-than `Z`: there
+`std/data/described.ledger` writes a description at `Seq (Set (Set Int))`, and it is not the only
+module that writes one away from `Z`: `std/set/cardinality.ledger`'s `Removed(ys, n, d) :
+Seq (Set Int)` is `the(xs, Removed_rel(ys, n, d, xs))`. In `described.ledger`
 `relation Filter(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int)))` is
 the filtered sequence as a relation of three columns — the set, and the two sequences at its element
 sort `Set (Set Int)` — with the empty clause, the kept head assuming `x in S`, and the dropped head
