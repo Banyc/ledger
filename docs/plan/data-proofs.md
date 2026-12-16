@@ -74,7 +74,7 @@ definition whose result is another declared sort.
 
 **P5 — measure `Seq`.** Declare the sequence, re-derive the facts the `seq_*` rules carry (`nth`,
 `length`, `append`, `distinct`, the induction itself), and see how much of the built-in the datatype
-carries. Measured at `std/data/seq.ledger`; at that measurement nothing is retired.
+carries. Measured at `std/data/seq.ledger`, where the nine sequence rules were retired afterwards.
 
 The name `Seq` was the stage's first measurement, and it moved three times: `data Seq(A) = nil |
 cons(A, Seq(A))` is refused no longer, since a `data` clause's sort name reads a word

@@ -1058,17 +1058,15 @@ fn module_text(
                 };
                 match env.declare_quotient(&info) {
                     Ok(()) => {
-                        let params = info.law_params();
-                        let mut scope = Scope::default();
-                        bind_params(&mut scope, &params, &mut sorts);
-                        let collected = Collected::default();
-                        signatures.record(
-                            &info.law_name(),
-                            &params,
-                            &scope,
-                            &collected,
-                            &mut sorts,
-                        );
+                        for (name, params) in [
+                            (info.law_name(), info.law_params()),
+                            (info.rep_law_name(), info.rep_params()),
+                        ] {
+                            let mut scope = Scope::default();
+                            bind_params(&mut scope, &params, &mut sorts);
+                            let collected = Collected::default();
+                            signatures.record(&name, &params, &scope, &collected, &mut sorts);
+                        }
                         Ok(quotient_text(quotient, &info, &named))
                     }
                     Err(reason) => Err(reason),
@@ -1120,8 +1118,8 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
 }
 
 /// A quotient declaration: Lean's own `Quot`, its Setoid instance whose three fields are the checked
-/// obligation theorems, the class map `Quot.mk`, and the one generated law theorem from `Quot.sound`
-/// and `Quotient.exact`.
+/// obligation theorems, the class map `Quot.mk` and the representative `Quot.out` with their law
+/// theorems, from `Quot.sound`, `Quotient.exact` and `Quot.out_eq`.
 fn quotient_text(
     quotient: &ast::Quotient,
     info: &QuotientInfo,
@@ -1155,8 +1153,12 @@ fn quotient_text(
          def {q} (a : {base_type}) : {name} := Quot.mk {name}_setoid.r a\n\n\
          theorem {law} (a b : {base_type}) :\n    \
          ({q} a = {q} b → {relation} a b) ∧ ({relation} a b → {q} a = {q} b) :=\n  \
-         And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n",
+         And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n\
+         noncomputable def {rep} (c : {name}) : {base_type} := Quot.out c\n\n\
+         theorem {rep_law} (c : {name}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
         law = info.law_name(),
+        rep = info.rep_name(),
+        rep_law = info.rep_law_name(),
     )
 }
 

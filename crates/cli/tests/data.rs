@@ -467,7 +467,8 @@ fn a_quotient_declaration_checks_with_its_obligations() {
         "ok   lemma Bit_q_cong",
         "ok   lemma Bit_q_exact",
         "ok   lemma Lifted_identity",
-        "10 checked, 0 refused",
+        "ok   lemma Bit_rep_member",
+        "11 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

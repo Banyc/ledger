@@ -303,6 +303,18 @@ impl<'a> Ctx<'a> {
                 }
                 text
             }
+            Term::Call(name, fields) if self.env.quotient_of_rep(name).is_some() => {
+                let representative = self
+                    .env
+                    .quotient_of_rep(name)
+                    .expect("the representative is declared");
+                let class = Sort::Opaque(representative.name.clone());
+                let mut text = self.spell(name);
+                for argument in fields {
+                    text.push_str(&self.argument(argument, &class)?);
+                }
+                text
+            }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }

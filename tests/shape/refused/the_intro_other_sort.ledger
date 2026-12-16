@@ -1,6 +1,5 @@
-# The description binds an `Int`, the one sort whose `some` the language reads: a premise ranging over
-# the rationals describes a rational, and the rule refuses rather than reading one sort's witness as
-# another's.
+# The description is at `Rat`, and the step reads it at `Int`: the rule reads the same description,
+# so the step states nothing the premise carries.
 
 lemma A_rational_description:
   given 1: some lv in Rat: (lv = lv) && (all lv2 in Rat: (lv2 = lv2) => lv2 = lv)

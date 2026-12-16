@@ -1,6 +1,6 @@
-//! The description's one law: a formula that holds at one `Int` and at no other names the value it
-//! holds at, and the premise states existence and uniqueness together, so the term is a definite
-//! description and not a choice. Nothing reduces, so a step that cites no premise learns nothing.
+//! The description's one law: a formula that holds at one element of its binder's sort and at no
+//! other names the value it holds at; the premise carries existence and uniqueness together, so the
+//! term is a definite description and not a choice, and nothing reduces.
 
 use ast::{FBind, Formula, Name, Term};
 

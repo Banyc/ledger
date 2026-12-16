@@ -94,3 +94,11 @@ lemma Lifted_identity:
       3. a in Bit by intro
       4. the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a by quotient_lift(1)
       end
+
+lemma Bit_rep_member(a : Bit):
+  prove: Same(BitMod_rep(Bit_q(a)), a)
+  proof:
+    1. Bit_q(BitMod_rep(Bit_q(a))) = Bit_q(a) by BitMod_rep_eq(c = Bit_q(a))
+    2. (Bit_q(BitMod_rep(Bit_q(a))) = Bit_q(a) => Same(BitMod_rep(Bit_q(a)), a)) && (Same(BitMod_rep(Bit_q(a)), a) => Bit_q(BitMod_rep(Bit_q(a))) = Bit_q(a)) by BitMod_q_eq(a = BitMod_rep(Bit_q(a)), b = a)
+    3. Bit_q(BitMod_rep(Bit_q(a))) = Bit_q(a) => Same(BitMod_rep(Bit_q(a)), a) by and_elim_l(2)
+    4. Same(BitMod_rep(Bit_q(a)), a) by modus_ponens(1, 3)

@@ -9,6 +9,8 @@ use ast::{
     Term, Value,
 };
 
+use crate::quotient::QuotientInfo;
+
 /// Which declaration a report is about: a `data` line's sort and constructors, a definition's
 /// equations, a relation's clauses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -434,10 +436,18 @@ fn names_of(data: &Data) -> Vec<Name> {
 }
 
 fn quotient_names(quotient: &ast::Quotient) -> Vec<Name> {
+    let info = QuotientInfo {
+        name: quotient.name.clone(),
+        base: quotient.base.clone(),
+        relation: quotient.relation.clone(),
+        map: quotient.map.clone(),
+    };
     vec![
-        quotient.name.clone(),
-        quotient.map.clone(),
-        quotient.law_name(),
+        info.name.clone(),
+        info.map.clone(),
+        info.law_name(),
+        info.rep_name(),
+        info.rep_law_name(),
     ]
 }
 

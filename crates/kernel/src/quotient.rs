@@ -1,10 +1,10 @@
-//! A quotient of a declared sort by an equivalence relation. The declaration introduces a sort `Q`,
-//! a class map `q : X -> Q`, and one law fact `<Q>_q_eq` stating the two directions of
-//! `q(a) = q(b) <=> R(a, b)`. The three equivalence obligations are checked against proved lemmas.
+//! A quotient of a declared sort by an equivalence relation: the sort `Q`, the class map
+//! `q : X -> Q` with its law `q(a) = q(b) <=> R(a, b)`, and the representative `rep : Q -> X` with
+//! `q(rep(c)) = c`. The three equivalence obligations are checked against proved lemmas.
 
 use ast::{Atom, Bind, Formula, Name, Param, Relation, SortName, Term};
 
-/// The quotient a replay accepted: its sort, base sort, relation and class map.
+/// The quotient a replay accepted: its sort, base sort, relation, class map and representative.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotientInfo {
     pub name: Name,
@@ -17,6 +17,17 @@ impl QuotientInfo {
     /// The one generated law fact, stating both directions of the class map's equality.
     pub fn law_name(&self) -> Name {
         format!("{}_q_eq", self.name)
+    }
+
+    /// The representative's name: the class map's inverse, chosen once per class.
+    pub fn rep_name(&self) -> Name {
+        format!("{}_rep", self.name)
+    }
+
+    /// The one generated law fact of the representative, `q(rep(c)) = c`: the representative lies in
+    /// the class it names.
+    pub fn rep_law_name(&self) -> Name {
+        format!("{}_rep_eq", self.name)
     }
 
     /// The sort the class map returns.
@@ -42,6 +53,24 @@ impl QuotientInfo {
             Formula::Imply(equal.clone().boxed(), related.clone().boxed()).boxed(),
             Formula::Imply(related.boxed(), equal.boxed()).boxed(),
         )
+    }
+
+    /// The representative law's statement: `q(rep(c)) = c`.
+    pub fn rep_formula(&self) -> Formula {
+        let c = Term::Var("c".to_owned());
+        let representative = Term::Call(self.rep_name(), vec![c.clone()]);
+        Formula::Atom(Atom::Eq(
+            Term::Call(self.map.clone(), vec![representative]),
+            c,
+        ))
+    }
+
+    /// The representative law's one value parameter: a class.
+    pub fn rep_params(&self) -> Vec<Param> {
+        vec![Param::Value {
+            name: "c".to_owned(),
+            sort: Some(self.sort()),
+        }]
     }
 
     /// The law fact's two value parameters.

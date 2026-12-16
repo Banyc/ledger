@@ -188,7 +188,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
 | `filter(xs, y, F)` | `xs : Seq T`, and a formula `F` well sorted under the entry `y : T` | `Seq T`, total: `nil` at `nil`, and otherwise the entries of `xs` `F` accepts, in `xs`'s order |
-| `the(x, F)` | a formula `F` well sorted under the binder `x : Int`, the one sort whose `some` the language reads | `Int`, total: the one integer `F` holds of, its whole reading being `the_intro` of §2.4 |
+| `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: `a` where `c` holds and `b` where it does not, which is the whole of its reading |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -223,7 +223,8 @@ index, or a literal count at most zero, so the reduction terminates; on a well-s
 on a term of the same sort. A conditional reduces nothing: its condition is a formula, and the two
 laws above are the whole of what it states, so `cond(c, a, b)` is kept as written and the two arms
 are the only parts a reduction reaches. A description reduces nothing either: `the(x, F)` is the one
-integer `F` holds of, its whole reading is `the_intro` of §2.4, and the premise that rule carries —
+element of its binder's sort `F` holds of, its whole reading is `the_intro` of §2.4, and the premise
+that rule carries —
 existence together with uniqueness — is what makes the term a description rather than a choice. A
 step that cites no premise learns nothing about it, and nothing below the term is rewritten. A pair reduces nothing: `pair(a, b)`'s whole reading is
 `pair_in`, `pair_out` and `z_in`, and a component is read through `pair_out`'s `some`.
@@ -423,7 +424,7 @@ no rule was added with it.
 | `filter_distinct` | `Distinct(xs)` | `Distinct(filter(xs, y, F))` |
 | `cond_pos` | `c` | `cond(c, a, b) = a` |
 | `cond_neg` | `!c` | `cond(c, a, b) = b` |
-| `the_intro` | `some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)` | `P(the(lv, P))` |
+| `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S` | `P(the(lv, P))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
 | `power_set_out` | `X in power_set(A)` | `all x in X: x in A` |
@@ -526,7 +527,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | `filter_distinct` | the two distinctness statements, read off the two ranges their own `all` binders write | a subsequence reads no entry twice: the distinctness is stated over the sequence the range counts, so the filter's own range is its own length and no other |
 | `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
 | `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
-| `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over `Z` whose body is `P` conjoint with `all lv2 in Z: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; a `some` over another sort would read one sort's witness as another's; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
+| `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over the description's own sort whose body is `P` conjoint with `all lv2 in S: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -622,11 +623,28 @@ A `quotient Q(X = Base, R = Rel, q = map)` declaration names a declared sort `Ba
 in the declaration as closed formulas — reflexivity, symmetry and transitivity — and each must be
 discharged by a proved lemma whose statement is exactly that law; an `axiom` or an import is refused
 as an assumption. The declaration introduces the quotient sort `Q`, whose set constant is the domain
-of quantifiers, the class map `map`, and one generated law fact `Q_q_eq(a, b)` stating
-`(map(a) = map(b) => Rel(a, b)) && (Rel(a, b) => map(a) = map(b))`. Nothing is assumed: the three laws
+of quantifiers, the class map `map`, the representative `Q_rep : Q -> Base`, and two generated law
+facts: `Q_q_eq(a, b)` stating
+`(map(a) = map(b) => Rel(a, b)) && (Rel(a, b) => map(a) = map(b))`, and `Q_rep_eq(c)` stating
+`map(Q_rep(c)) = c`. Nothing is assumed: the three laws
 are checked proof objects, and the emitted Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid`
 instance whose `r` is `Rel` and whose three `iseqv` fields are the obligation theorems; `map` is
-`Quot.mk Rel_setoid.r`, `Q_q_eq` uses `Quot.sound` and `Quotient.exact`. The one new rule,
+`Quot.mk Rel_setoid.r`, `Q_q_eq` uses `Quot.sound` and `Quotient.exact`, `Q_rep` is `Quot.out`, and
+`Q_rep_eq` is `Quot.out_eq`.
+
+A representative's law is the strongest one a relation's three obligations state. `Q_rep_eq` says
+`Q_rep(c)` lies in the class `c`, and `Q_q_eq` at `Q_rep(c)` turns it into
+`Rel(Q_rep(c), a) <=> map(a) = c`: the class is exactly the elements related to its representative.
+`map(Q_rep(c)) = a` is false in general, since a class holds more than one element and `Rel` says
+only which ones are equal; a canonical form — a least element, or a normal form `Canon(a)` — needs a
+predicate the declaration does not name, with `all a in Base: some b in Base: Rel(a, b) && Canon(b)`
+for existence and `all b in Base: all c in Base: Canon(b) && Canon(c) && Rel(b, c) => b = c` for
+uniqueness, and no first-order sentence over `Rel` supplies one. The representative's emitted Lean is
+`noncomputable def Q_rep (c : Q) : Base := Quot.out c` and
+`theorem Q_rep_eq (c : Q) : Q_q (Q_rep c) = c := Quot.out_eq c`: `Quot.out` is Lean's chosen element
+of a class, from `Quot.exists_rep` and `Classical.choice` — the choice every description in the tree
+already emits as `Classical.choose` — so the representative adds no `axiom`, no primitive and no rule.
+The one new rule,
 `quotient_lift`, states the computation of a function on the quotient lifted from a term family `F(x)`
 that respects `Rel`: the description `the(y, some x in Base: q(a) = q(x) && y = F(x))` is `F(a)`, and
 its emitted proof builds the lifted function with `Quot.lift`. No function is quantified over and no
@@ -817,11 +835,9 @@ hypothesis it assumes. A recursive call the arm writes into a statement is refus
 
 What the form still does not reach is a list-*producing* map: a definition that returns a declared
 sort takes values only, so `def Map(R/2, l : List) : List` is refused (`Map is a predicate parameter,
-and a definition takes values`, `tests/refusals/function_predicate_parameter.ledger`), and an arm has
-no term for an image element anyway, since the one description term is `the(y, …)` at `Int` while a
-declared sort's element is its parameter (`Int is not A`,
-`tests/refusals/function_element_choice.ledger`). A list-valued map through a relation waits on a
-description term at the element sort; the relation form carries the length law today.
+and a definition takes values`, `tests/refusals/function_predicate_parameter.ledger`), and its arm
+would stand on a description term at the element sort, which `the(y, …)` now is
+(`tests/machinery/described_at_a_datum.ledger`). The relation form carries the length law today.
 
 #### Inductively defined relations
 
@@ -909,9 +925,9 @@ and its relation parameters are relations the caller supplies at the arity they 
 exactly as a defined predicate's are. Mutual and nested relations are not written; a relation whose
 clause binds a variable at no sort is refused with the variable named.
 
-#### The five forms, in one place
+#### The seven forms, in one place
 
-A declaration defines something by one of five forms. Each is a term or formula former with its own
+A declaration defines something by one of seven forms. Each is a term or formula former with its own
 justification, and none adds a rule or a trusted item:
 
 | form | written as | emitted Lean | why it is sound |
@@ -919,15 +935,20 @@ justification, and none adds a rule or a trusted item:
 | structural recursion | `def F(x : S) : T = match x with \| c₀ => … \| c₁(f…) => …` | `def F {α : Type} (x : Datatype.S α) : T := match x with …` | every call is on a binder the arm binds for a constructor's recursive field, so the descent is on a strictly smaller value: the initial algebra has a unique homomorphism out of it, and the equations are `eq_refl` |
 | defined predicate | `def P(R/2, x : S) = match x with \| c₀ => … \| c₁(f…) => …` | `def P (R : α → α → Prop) … : Prop := match …` | the same structural check, read over a statement: the arms rewrite a formula and the descent is the same field |
 | a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
+| a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
+| a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
-The measure form's `decreasing_by omega` is Lean's obligation, not a step of this kernel's: the
+The measure forms' `decreasing_by` is Lean's obligation, not a step of this kernel's: the
 kernel has already proved the descent by `ring`/`arith` where it accepted the declaration, so the
 `omega` proves the same fact a second time, independently. The measure is a term in the definition's
-own scope, which is what `termination_by` takes. What `termination_by` costs is
+own scope, which is what `termination_by` takes. A tuple decrease is not a `decreasing R`: the measure
+is a tuple of `Z`-valued terms compared lexicographically in the order written, and no relation is
+read for well-foundedness — reading one out of a relation's clauses would need a termination prover
+the kernel does not have, and the tree's `Induction` is a lemma about `Nonneg`. What `termination_by` costs is
 reduction: a Lean `def` with a termination proof does not reduce definitionally, so `Pow 2 0 = 1`
-is not `rfl` there while the kernel rewrites it. The fifth form is that gap closed at emission: the
+is not `rfl` there while the kernel rewrites it. The equations form is that gap closed at emission: the
 emitter writes the definition's equations as `@[simp]` theorems beside the `def`, and emits each
 statement or cited fact in the tree's written form, re-reading it through those theorems wherever
 the kernel had reduced it. `std/int/valuation.ledger`'s `Pow`, `std/int/division.ledger`'s `Div` and
@@ -937,8 +958,9 @@ kernel and Lean agree on each equation because both read the same accepted arm.
 The relation form's two directions are named and neither is a rule beyond the one elimination:
 introduction is the clause, cited by `<relation>_<clause>`, and elimination is `relation_induction`,
 the declaration's recursor. A relation is not a term, so nothing substitutes one for a value: the
-five forms cover a value former, a formula former, a value former with an obligation, a formula
-former generated by clauses, and a measure definition whose equations are emitted as theorems.
+seven forms cover a value former, a formula former, a value former by two measure orders, a term
+naming the one element a formula describes, a formula former generated by clauses, and a measure
+definition whose equations are emitted as theorems.
 
 ### 2.5 What the language cannot derive: the trusted base
 
@@ -1344,13 +1366,22 @@ file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `st
 `Nonneg`; `described.ledger` reaches `std/logic/excluded_middle.ledger`'s `Excluded_middle` and
 nothing else.
 
-`std/data/described.ledger` is the one module that writes a description at a sort other than `Z`:
-`relation Filter(R/1, xs : Seq Int, ys : Seq Int)` is the filtered sequence as a relation, with the
-kept and dropped head assuming `R(x)` and `!R(x)`, and `def Filtered(xs : Seq Int, R/1) : Seq Int =
-the(ys, Filter(R, xs, ys))` is the term `the` names. `Filter_total`, `Filter_nil`, `Filter_case` and
-`Filter_unique` discharge the existence and uniqueness `the_intro` reads, and `Filter_described`
-states the relation at the description. A description is a term former, so nothing here is a new
-form: the relation is §2.4's, `the` is §2.4's, and the module adds no rule and no trusted item.
+`std/data/described.ledger` is the one module in `std/` that writes a description at a sort other
+than `Z`: there
+`relation Filter(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int)))` is
+the filtered sequence as a relation of three columns — the set, and the two sequences at its element
+sort `Set (Set Int)` — with the empty clause, the kept head assuming `x in S`, and the dropped head
+assuming `!(x in S)`, and `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set
+(Set Int)) = the(ys, Filter(S, xs, ys))` is the term `the` names. The set is a column and not a
+relation parameter: a parameter is applied and a column holds a term, so a filter over a set a proof
+binds is one description at that set. `Filter_total`, `Filter_nil`, `Filter_case` and `Filter_unique`
+discharge the existence and uniqueness `the_intro` reads, `Filter_described` states the relation at
+the description, and `Filtered_nil`, `Filtered_keep` and `Filtered_drop` rewrite the description; the
+two membership laws `Filter_in` and `Filter_out` are theorems in `std/data/filter.ledger`.
+`std/data/seq.ledger`'s `def Filter(R/2, xs : Seq Int, ys : Seq Int)` is a defined predicate over an
+arbitrary relation at `Seq Int`, the shape `std/data/list.ledger`'s `Map` has. A description is a term
+former, so nothing here is a new form: the relation is §2.4's, `the` is §2.4's, and the module adds
+no rule and no trusted item.
 `std/data/tree.ledger` declares `data Tree(A) = leaf | node(Tree(A), A, Tree(A))`, defines `Size` by
 structural recursion over both recursive fields, and proves `Tree_leaf_or_node`, every tree is the
 leaf or a node of two trees and a payload, by `data_induction`; `std/data/list.ledger` declares
@@ -1671,7 +1702,6 @@ Each of these is a refusal with a message, not a silent pass:
 | a recursive call supplying fewer arguments than the definition takes | `Append takes 2 argument(s), and `Append(xs)` supplies 1` |
 | another definition's name written where a term it applies to belongs | `G is a definition, so it is applied to its arguments and never named alone` |
 | a definition with a predicate parameter | `Map is a predicate parameter, and a definition takes values` |
-| a description term where a declared sort's element belongs | `Int is not A` |
 | a definition whose arms are not one per constructor | `Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)` |
 | a definition whose arm is not at the result sort | `succ's arm is a Nat, and Half's result is Int` |
 | a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |

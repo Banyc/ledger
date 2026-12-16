@@ -44,21 +44,21 @@
 # | --- | --- | --- |
 # | `seq_induction` (retired) | `P(nil) => (∀a xs. P(xs) => P(cons(a, xs))) => ∀xs. P(xs)` at one `Seq T` | (a) `data_induction`, the declaration's own principle |
 # | `cons_inj` (retired) | `cons(a, xs) = cons(b, ys) => a = b && xs = ys` | (a) `data_inj`, the declaration's injectivity |
-# | `nth_cons_zero` | `0 = k => nth(cons(t, xs), k) = t` | (b) `Nth_zero`: the cons arm and `cond_pos`, no premise |
-# | `nth_cons_succ` | `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)` | (b) `Nth_cons_succ`: `cond_neg` at `0 < k`, no range premise |
-# | `nth_append_left` | `k in Range(length(xs)) => nth(append(xs, ys), k) = nth(xs, k)` | (b) `Nth_append_left` |
-# | `nth_append_right` | `k in Range(length(ys)) => nth(append(xs, ys), length(xs) + k) = nth(ys, k)` | (b) `Nth_append_right` |
-# | `append_length` | `length(append(xs, ys)) = length(xs) + length(ys)` | (b) `Length_append`, at every element sort |
+# | `nth_cons_zero` (retired) | `0 = k => nth(cons(t, xs), k) = t` | (b) `Nth_zero`: the cons arm and `cond_pos`, no premise |
+# | `nth_cons_succ` (retired) | `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)` | (b) `Nth_cons_succ`: `cond_neg` at `0 < k`, no range premise |
+# | `nth_append_left` (retired) | `k in Range(length(xs)) => nth(append(xs, ys), k) = nth(xs, k)` | (b) `Nth_append_left` |
+# | `nth_append_right` (retired) | `k in Range(length(ys)) => nth(append(xs, ys), length(xs) + k) = nth(ys, k)` | (b) `Nth_append_right` |
+# | `append_length` (retired) | `length(append(xs, ys)) = length(xs) + length(ys)` | (b) `Length_append`, at every element sort |
 # | `distinct` (a definition, no rule) | no two indices below the count read one entry | (b) `Distinct`, a definition, and `Distinct_nil` |
 # | `cond_pos` | `c => cond(c, a, b) = a` | (c) a term former of every sort, no sequence in it |
 # | `cond_neg` | `!c => cond(c, a, b) = b` | (c) same |
-# | `repeat_succ` | `0 <= k => repeat(a, k + 1) = cons(a, repeat(a, k))` | (c) the recursion steps on a count, not on a field |
-# | `repeat_length` | `0 <= k => length(repeat(a, k)) = k` | (c) a count |
-# | `repeat_nth` | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) a count |
-# | `repeat_nonpos` | `!(0 < k) => repeat(a, k) = nil` | (c) a count |
+# | `repeat_succ` (retired) | `0 <= k => repeat(a, k + 1) = cons(a, repeat(a, k))` | (c) `Repeat`, a definition under the stated measure `k` |
+# | `repeat_length` (retired) | `0 <= k => length(repeat(a, k)) = k` | (c) `Repeat_nth`'s sibling, a named theorem in `std/seq/mod.ledger` |
+# | `repeat_nth` (retired) | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) same |
+# | `repeat_nonpos` (retired) | `!(0 < k) => repeat(a, k) = nil` | (c) same |
 
 # | `gfold_cons` | `(∃z. Is_op(O, gfold(A, O, e, xs), x, z)) => gfold(A, O, e, cons(x, xs)) = z` | (c) the operation is a function argument |
-# | `gfold_equal` | `xs = ys => gfold(A, O, e, xs) = gfold(A, O, e, ys)` | (c) the operation is a function argument |
+# | `gfold_equal` (retired) | `xs = ys => gfold(A, O, e, xs) = gfold(A, O, e, ys)` | (c) `gfold_equal`, a named theorem in `std/algebra/power.ledger` |
 # | `powers_length` (retired) | `0 <= k => length(powers(A, O, e, g, k)) = k` | (b) `PowSeq` definition and `PowSeq_length` by `Induction` |
 # | `powers_nth` (retired) | `i in Range(k) => nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` | (b) `PowSeq` definition and `PowSeq_nth` by `Induction` |
 # | `of_fn_length` | `0 <= k => length(of_fn(k, j, b)) = k` | (c) the entry is a term with a free index |
@@ -67,10 +67,10 @@
 # | `filter_out` | an entry of `filter(xs, y, F)` is an accepted entry of `xs` | (c) same |
 # | `filter_distinct` | `Distinct(xs) => Distinct(filter(xs, y, F))` | (c) same |
 #
-# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 53 blocks.
-# The rows above and `Distinct` are the sequence's own; six of the rows are retired rules.
-# `ledger check std/main.ledger` is 1204 declarations with 0 refused and
-# `ledger report std/main.ledger` ends `tree: 1024 proved, 0 attributed`.
+# Counts: `crates/kernel/src/rules/` holds no sequence rule, and `ledger rules` prints 54 rules.
+# The rows above and `Distinct` are the sequence's own; fourteen of the rows are retired rules.
+# `ledger check std/main.ledger` is 1243 declarations with 0 refused and
+# `ledger report std/main.ledger` ends `tree: 1057 proved, 0 attributed`.
 #
 # Two rules are retired: `seq_induction` became the declaration's `data_induction` and `cons_inj` its
 # `data_inj`, so every law below cites one rule for every declared sort. `rules` went 69 → 67 and
@@ -550,14 +550,17 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 # set through `Datatypes::instance`, so `Seq Int` and `Seq(A)` are one sort, and the four laws are the
 # prelude's one copy over `List` rather than a second inductive and a second block.
 #
-# `Filter` is a relation, never a function: it takes `R/2` and states that `ys` is `xs` with some
-# entries kept and the kept ones related by `R`. Its length law is the bound `Length(ys) <= Length(xs)`,
-# stated as `length(ys) < length(xs) || length(ys) = length(xs)` because the language writes a
-# non-strict bound as that disjunction. The membership law is the other candidate, and it is the one
-# the `filter_*` rules state, which is why it is not restated here: see the table below.
+# `Filter` is a defined predicate: `def Filter(R/2, xs : Seq Int, ys : Seq Int)` states that `ys` is
+# `xs` with some entries kept and the kept ones related by `R`. Its length law is the bound
+# `Length(ys) <= Length(xs)`, stated as `length(ys) < length(xs) || length(ys) = length(xs)` because
+# the language writes a non-strict bound as that disjunction. The membership laws are the other
+# candidate, and they are the ones the `filter_*` rules state, which is why they are not restated
+# here: see the table below.
 #
 # | rule | its fact over these definitions | why |
 # | --- | --- | --- |
+# | `nth_cons_succ`, `nth_cons_zero`, `nth_append_left`, `nth_append_right`, `append_length` | retired: `Nth` and `Append` above are definitions, and the five facts are named theorems in `std/seq/mod.ledger` | the arms are the rules' facts, so no rule is needed |
+# | `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos` | retired: `Repeat` above is a definition under the stated measure `k`, and the four facts are named theorems in `std/seq/mod.ledger` | same |
 # | `powers_length` | retired: `PowSeq` in `std/algebra/power.ledger` is a definition by a stated measure and `PowSeq_length` is proved by `Induction` | the definition steps on the exponent, not on a sequence field |
 # | `powers_nth` | retired: `PowSeq_nth` is proved by `Induction` over the same definition | same |
 # | `of_fn_length` | not a theorem: `OfFn`'s entry is a term with a free index | a definition's parameter is a value or a relation; an index-to-term family is neither |
@@ -566,9 +569,13 @@ lemma Nth_append_right(xs, ys, k : Int, d):
 # | `filter_out` | same | same |
 # | `filter_distinct` | same | same |
 #
-# So nothing is retired: `ledger rules` prints 53 before and after. What the four definitions carry is
-# what the rules never did — the sum, the concatenation, the reversal and the relation-filter with
-# their six laws; and what `std/data/described.ledger` adds is the filter as a described term.
+# The nine sequence-operation rules are retired by the `Append`, `Nth` and `Repeat` definitions above
+# and their named theorems in `std/seq/mod.ledger`; with the retirements of `seq_induction`,
+# `cons_inj`, `gfold_equal`, `powers_length`, `powers_nth`, `product_repeat_succ` and `product_equal`
+# that takes the count from 69 to 53, and `quotient_lift` is the one rule added since, so
+# `ledger rules` prints 54. What the four definitions below carry is what the rules never did — the
+# sum, the concatenation, the reversal and the defined-predicate filter with their six laws; and what
+# `std/data/described.ledger` adds is the set-indexed filter as a described term.
 
 def Sum(xs : Seq Int) : Int =
   match xs with

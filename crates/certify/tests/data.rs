@@ -358,8 +358,8 @@ fn the_relation_principle_over_sequences_builds_in_lean() {
 }
 
 /// A quotient declaration emits Lean's own `Quot`, a `Setoid` whose three fields are the checked
-/// obligation theorems, the class map as `Quot.mk`, and the generated law from `Quot.sound` and
-/// `Quotient.exact`. The lift rule emits a proof that uses `Quot.lift`.
+/// obligation theorems, the class map as `Quot.mk`, the representative as `Quot.out`, and the two law
+/// theorems. The lift rule emits a proof that uses `Quot.lift`.
 #[test]
 fn a_quotient_emits_quot_and_the_checked_setoid() {
     let scratch = Scratch::new("quotient-emit");
@@ -376,8 +376,11 @@ fn a_quotient_emits_quot_and_the_checked_setoid() {
         "theorem BitMod_q_eq (a b : Datatype.Bit)",
         "Quotient.exact h",
         "Quot.sound h",
+        "noncomputable def BitMod_rep (c : BitMod) : Datatype.Bit := Quot.out c",
+        "theorem BitMod_rep_eq (c : BitMod) : Bit_q (BitMod_rep c) = c := Quot.out_eq c",
         "Quot.lift f (fun x y hxy =>",
         "theorem Lifted_identity",
+        "theorem Bit_rep_member",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -393,8 +396,11 @@ fn the_quotient_declaration_and_its_lift_rule_build_in_lean() {
     for line in [
         "abbrev BitMod : Type := Quot BitMod_setoid.r",
         "theorem BitMod_q_eq",
+        "noncomputable def BitMod_rep",
+        "theorem BitMod_rep_eq",
         "Quot.lift f",
         "theorem Lifted_identity",
+        "theorem Bit_rep_member",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

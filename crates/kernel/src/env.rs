@@ -83,6 +83,7 @@ pub struct Env {
     relations: Relations,
     quotients: BTreeMap<Name, QuotientInfo>,
     quotient_maps: BTreeMap<Name, Name>,
+    quotient_reps: BTreeMap<Name, Name>,
     proved: BTreeSet<Name>,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
@@ -107,6 +108,7 @@ impl Default for Env {
             relations: Relations::default(),
             quotients: BTreeMap::new(),
             quotient_maps: BTreeMap::new(),
+            quotient_reps: BTreeMap::new(),
             proved: BTreeSet::new(),
             parameters: Vec::new(),
             defining: None,
@@ -156,6 +158,7 @@ impl Env {
             || self.relations.contains(name)
             || self.quotients.contains_key(name)
             || self.quotient_maps.contains_key(name)
+            || self.quotient_reps.contains_key(name)
             || self.relations.fact(name).is_some()
     }
 
@@ -249,7 +252,9 @@ impl Env {
     /// the one law fact states both directions of the class map equality.
     pub fn declare_quotient(&mut self, info: &QuotientInfo) -> Result<(), String> {
         let law = info.law_name();
-        for name in [&info.name, &info.map, &law] {
+        let rep = info.rep_name();
+        let rep_law = info.rep_law_name();
+        for name in [&info.name, &info.map, &law, &rep, &rep_law] {
             if self.taken(name) {
                 return Err(format!(
                     "{name} is already a name, so it cannot be declared as a quotient{}",
@@ -261,6 +266,7 @@ impl Env {
         self.quotients.insert(info.name.clone(), info.clone());
         self.quotient_maps
             .insert(info.map.clone(), info.name.clone());
+        self.quotient_reps.insert(rep, info.name.clone());
         self.lemmas.insert(
             law,
             Signature {
@@ -269,7 +275,22 @@ impl Env {
                 prove: info.law_formula(),
             },
         );
+        self.lemmas.insert(
+            rep_law,
+            Signature {
+                params: info.rep_params(),
+                given: Vec::new(),
+                prove: info.rep_formula(),
+            },
+        );
         Ok(())
+    }
+
+    /// The quotient a representative returns a base element of, when the name is one.
+    pub fn quotient_of_rep(&self, name: &str) -> Option<&QuotientInfo> {
+        self.quotient_reps
+            .get(name)
+            .and_then(|sort| self.quotients.get(sort))
     }
 
     /// The quotient a class map returns, when the name is one.
@@ -503,6 +524,7 @@ impl Env {
         self.is_symbol(name)
             || self.functions.contains(name)
             || self.quotient_of_map(name).is_some()
+            || self.quotient_of_rep(name).is_some()
             || self.constructor(name).is_some()
             || matches!(self.def(name), Some(def) if matches!(def.body, Body::Term(_)))
     }
@@ -603,6 +625,7 @@ impl Env {
         self.defines(name)
             || self.carriers.contains(name)
             || self.quotient_of_map(name).is_some()
+            || self.quotient_of_rep(name).is_some()
             || self.functions.contains(name)
             || self.relations.contains(name)
             || self.datatypes.declares(name)
@@ -839,7 +862,7 @@ impl Env {
                 if let Some(data) = self.datatype(name) {
                     return Ok(Term::Opaque(self.applied_set(data, args)?));
                 }
-                if self.quotient_of_map(name).is_some() {
+                if self.quotient_of_map(name).is_some() || self.quotient_of_rep(name).is_some() {
                     return Ok(Term::Call(
                         name.clone(),
                         args.iter()
@@ -1265,6 +1288,23 @@ fn sort_of_unrecorded(
                     )
                 })?;
                 return Ok(Sort::Opaque(quotient.name.clone()));
+            }
+            if let Some(quotient) = env.quotient_of_rep(name) {
+                if args.len() != 1 {
+                    return Err(format!(
+                        "{name} is a quotient representative, and it takes 1 argument, not {}",
+                        args.len()
+                    ));
+                }
+                let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
+                let wanted = Sort::Opaque(quotient.name.clone());
+                sorts.unify(&found, &wanted).map_err(|_| {
+                    format!(
+                        "quotient representative {name} takes a class of {}, and the argument is {found}",
+                        quotient.name
+                    )
+                })?;
+                return Ok(Sort::Opaque(quotient.base.clone()));
             }
             if env.datatype(name).is_some() {
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
