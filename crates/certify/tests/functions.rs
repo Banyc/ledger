@@ -386,6 +386,56 @@ fn the_lexicographic_measure_writes_a_termination_lean_reads() {
     }
 }
 
+/// A definition by a stated relation emits the private `WellFoundedRelation` instance built from the
+/// checked well-foundedness lemma through the prelude bridge, the identity `termination_by` measure,
+/// and the same `@[simp]` equation theorems a measure definition writes.
+#[test]
+fn the_relation_definition_writes_the_cited_well_foundedness_to_lean() {
+    let read = |path: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../std")
+            .join(path);
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+        text.lines()
+            .filter(|line| !line.starts_with("use "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let fixture = format!(
+        "{}\n{}\n{}\n",
+        read("logic/excluded_middle.ledger"),
+        read("int/well_founded.ledger"),
+        read("int/countdown.ledger")
+    );
+    let scratch = Scratch::new("relation");
+    let file = scratch.write("relation.ledger", &fixture);
+    emit(&[file], &scratch.join("lean")).expect("the relation definition emits");
+    let module =
+        std::fs::read_to_string(scratch.join("lean").join("relation.lean")).expect("the module");
+    assert!(
+        module.contains(
+            "private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ :="
+        ),
+        "{module}"
+    );
+    assert!(
+        module.contains("Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf"),
+        "{module}"
+    );
+    assert!(
+        module.contains("termination_by (fun x : ℤ => x) k\ndecreasing_by"),
+        "{module}"
+    );
+    assert!(module.contains("apply Datatype.Desc_step"), "{module}");
+    for clause in ["nonpos", "succ_pos", "succ", "zero"] {
+        assert!(
+            module.contains(&format!("@[simp] theorem Countdown_eq_{clause}")),
+            "{module}"
+        );
+    }
+}
+
 /// Lean's kernel checks the definition a lexicographic measure writes: the pair is Lean's
 /// well-founded order on the product, and `decreasing_by` closes each position of it.
 #[test]

@@ -235,6 +235,26 @@ theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Pr
   have hinj : k.toNat = j.toNat := (hndf.getElem_inj_iff (hi := hkt) (hj := hjt)).mp hget
   rw [← Int.toNat_of_nonneg (range_nonneg hk), ← Int.toNat_of_nonneg (range_nonneg hj), hinj]
 
+/-- A relation whose every non-empty subset has a least element is well-founded: the first-order
+    minimal-element form a ledger well-foundedness lemma states is Lean's `WellFounded`.
+-/
+theorem wellFounded_of_minimal {α : Type} {R : α → α → Prop}
+    (h : ∀ A : Set α, A ∈ (𝒫 (Set.univ : Set α)) →
+      (∃ x, x ∈ (Set.univ : Set α) ∧ x ∈ A) →
+      ∃ m, m ∈ (Set.univ : Set α) ∧ m ∈ A ∧
+        ∀ y, y ∈ (Set.univ : Set α) → y ∈ A → ¬ R y m) :
+    WellFounded R := by
+  apply WellFounded.intro
+  intro a
+  by_contra hna
+  have hne : ∃ x, x ∈ (Set.univ : Set α) ∧ x ∈ {x | ¬ Acc R x} :=
+    ⟨a, by simp, hna⟩
+  obtain ⟨m, _, hm, hmin⟩ := h {x | ¬ Acc R x} (by simp) hne
+  have hcontra : Acc R m := Acc.intro m (fun y hy => by
+    by_contra hny
+    exact hmin y (by simp) hny hy)
+  exact hm hcontra
+
 end Ledger
 ";
 
@@ -1019,7 +1039,12 @@ fn module_text(
                     .map(|()| String::new())
             }
             Decl::Lemma(lemma) => {
-                structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures)
+                let emitted =
+                    structure::lemma_text(&mut env, &mut sorts, lemma, file, &mut signatures);
+                if emitted.is_ok() && matches!(lemma.body, ast::LemmaBody::Proof(_)) {
+                    env.mark_proved(&lemma.name);
+                }
+                emitted
             }
             Decl::Symbol(symbol) => symbol_text(
                 &mut sorts,
@@ -1636,7 +1661,12 @@ fn function_body(
         .iter()
         .map(|index| format!("α{index} : Type"))
         .collect();
-    let mut text = format!("def {}", function.name);
+    let relation = relation_decrease(env, function, named, &domain)?;
+    let mut text = String::new();
+    if let Some((instance, _)) = &relation {
+        text.push_str(instance);
+    }
+    text.push_str(&format!("def {}", function.name));
     if !binders.is_empty() {
         text.push_str(&format!(" {{{}}}", binders.join("} {")));
     }
@@ -1649,7 +1679,11 @@ fn function_body(
             text.push_str(&arm);
             text.push('\n');
         }
-        text.push_str(&termination_text(env, sorts, function, named)?);
+        if let Some((_, termination)) = &relation {
+            text.push_str(termination);
+        } else {
+            text.push_str(&termination_text(env, sorts, function, named)?);
+        }
         text.push_str(&equation_text(
             function,
             &binders,
@@ -1668,6 +1702,9 @@ fn function_body(
         text.push_str(&arm);
         text.push('\n');
     }
+    if let Some((_, termination)) = &relation {
+        text.push_str(termination);
+    }
     text.push('\n');
     if function.name == "Nth" {
         text.push_str(
@@ -1685,6 +1722,57 @@ fn function_body(
     Ok(text)
 }
 
+/// The `WellFoundedRelation` instance and the `termination_by`/`decreasing_by` text a definition that
+/// descends on a stated relation emits: the instance is the relation paired with the checked
+/// well-foundedness lemma, and each clause's introduction theorem closes Lean's decrease obligation.
+fn relation_decrease(
+    env: &Env,
+    function: &ast::Function,
+    named: &BTreeMap<Name, String>,
+    domain: &[String],
+) -> Result<Option<(String, String)>, String> {
+    let Some(ast::Decreasing::Relation(relation)) = &function.decreasing else {
+        return Ok(None);
+    };
+    let position = function
+        .matched_position()
+        .ok_or_else(|| format!("{} matches on no parameter", function.name))?;
+    let matched_type = domain
+        .get(position)
+        .ok_or_else(|| format!("{} matches on no parameter", function.name))?
+        .clone();
+    let name = &relation.relation;
+    let spelled = named.get(name).cloned().unwrap_or_else(|| name.clone());
+    let short = spelled.rsplit('.').next().unwrap_or(&spelled).to_owned();
+    let relation_ref = format!("{}.{short}", datatype_block(named, name));
+    let wf_ref = named
+        .get(&relation.well_founded)
+        .cloned()
+        .unwrap_or_else(|| relation.well_founded.clone());
+    let instance = format!(
+        "private instance (priority := high) {}_well_founded : WellFoundedRelation {matched_type} :=\n  \
+         ⟨{relation_ref}, Ledger.wellFounded_of_minimal (R := {relation_ref}) {wf_ref}⟩\n",
+        function.name
+    );
+    let mut tactics = Vec::new();
+    for fact in env.relations().clause_facts(name) {
+        let spelled = named.get(&fact).cloned().unwrap_or_else(|| fact.clone());
+        let short = spelled.rsplit('.').next().unwrap_or(&spelled).to_owned();
+        let theorem = format!("{}.{short}", datatype_block(named, name));
+        tactics.push(format!(
+            "(apply {theorem} <;> (first | assumption | omega | ring))"
+        ));
+    }
+    tactics.push("assumption".to_owned());
+    let matched = function.params[position].name();
+    let termination = format!(
+        "termination_by (fun x : {matched_type} => x) {matched}\ndecreasing_by\n  all_goals \
+         (first | {})\n",
+        tactics.join(" | ")
+    );
+    Ok(Some((instance, termination)))
+}
+
 /// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
 /// takes the measured term or the writer's lexicographic pair, and `decreasing_by` closes each call
 /// from the `if` its arm assumes.
@@ -1694,7 +1782,7 @@ fn termination_text(
     function: &ast::Function,
     named: &BTreeMap<Name, String>,
 ) -> Result<String, String> {
-    let Some(measure) = &function.decreasing else {
+    let Some(ast::Decreasing::Measure(measure)) = &function.decreasing else {
         return Err(format!(
             "{} matches on the integer and states no measure to descend on",
             function.name

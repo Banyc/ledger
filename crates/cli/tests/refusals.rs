@@ -400,6 +400,12 @@ fn each_refusal_names_its_reason() {
              non-negative integer below `n`, from the 3 fact(s) the arm assumes",
         ),
         (
+            "function_relation_not_decreasing",
+            "Bad's call `Bad(b, m)` does not descend the relation `Empty`: the kernel cannot prove \
+             `Empty(b, m + 1)` from the relation's clauses and the 3 fact(s) the arm assumes, so \
+             the tuple `(b, m + 1)` fails to descend",
+        ),
+        (
             "function_measure_missing",
             "Unmeasured matches on the integer and states no `decreasing` measure",
         ),

@@ -1,0 +1,58 @@
+# The relation is well-founded (vacuously), so the declaration passes the well-foundedness check;
+# `Bad` swaps its arguments, and the call's matched argument `b` is not related to the arm's `m + 1`
+# by `Empty`, whose only clause needs `a < a`. The refusal names the call, `Empty`, and the tuple.
+relation Empty(a : Int, b : Int) =
+  | none(a : Int, b : Int): a < a => Empty(a, b)
+
+lemma Empty_impossible(a : Int, b : Int):
+  given 1: Empty(a, b)
+  prove: false
+  proof:
+    2. all u in Z: all v in Z: u < u => false by all_intro
+      3. u in Z by intro
+      4. all v in Z: u < u => false by all_intro
+        5. v in Z by intro
+        6. u < u => false by imply_intro
+          7. u < u by suppose
+          8. false by arith(7)
+          end
+        end
+      end
+    9. all x in Z: all y in Z: Empty(x, y) => false by relation_induction(2)
+    10. a in Z by z_in
+    11. all y in Z: Empty(a, y) => false by all_elim(9, 10) [a]
+    12. b in Z by z_in
+    13. Empty(a, b) => false by all_elim(11, 12) [b]
+    14. false by modus_ponens(1, 13)
+
+lemma Empty_wf:
+  prove: all A in power_set(Z): (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Empty(y, m)))
+  proof:
+    1. all A in power_set(Z): (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Empty(y, m))) by all_intro
+      2. A in power_set(Z) by intro
+      3. (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Empty(y, m))) by imply_intro
+        4. some x in Z: x in A by suppose
+        5. some m in Z: m in A && (all y in Z: y in A => !Empty(y, m)) by some_elim(4)
+          6. x0 in Z && x0 in A by witness(4)
+          7. x0 in Z by and_elim_l(6)
+          8. x0 in A by and_elim_r(6)
+          9. all y in Z: y in A => !Empty(y, x0) by all_intro
+            10. y in Z by intro
+            11. y in A => !Empty(y, x0) by imply_intro
+              12. y in A by suppose
+              13. !Empty(y, x0) by not_intro
+                14. Empty(y, x0) by suppose
+                15. false by Empty_impossible(a = y, b = x0, 14)
+                end
+              end
+            end
+          16. x0 in A && all y in Z: y in A => !Empty(y, x0) by and_intro(8, 9)
+          17. some m in Z: m in A && (all y in Z: y in A => !Empty(y, m)) by some_intro(7, 16) [x0]
+          end
+        end
+      end
+
+def Bad(a : Int, b : Int) : Int decreasing Empty well-founded by Empty_wf =
+  match a with
+  | nonpos => 0
+  | succ(m) => Bad(b, m)

@@ -516,6 +516,19 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
                     Body::Formula(body) => collect_formula(body, &mut held),
                 }
             }
+            if let Some(decreasing) = &function.decreasing {
+                match decreasing {
+                    ast::Decreasing::Measure(measure) => {
+                        for component in &measure.components {
+                            collect_term(component, &mut held);
+                        }
+                    }
+                    ast::Decreasing::Relation(relation) => {
+                        held.insert(relation.relation.clone());
+                        held.insert(relation.well_founded.clone());
+                    }
+                }
+            }
             held.remove(&function.name);
             named.extend(held);
         }

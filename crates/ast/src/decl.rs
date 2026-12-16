@@ -269,16 +269,46 @@ impl Display for Measure {
     }
 }
 
-/// A definition by recursion over a matched value, whose arms are its equations and each holds by
-/// reduction. One whose arms recursion on more than a field states the `decreasing` measure.
+/// A recursion on a stated well-founded relation: `decreasing R well-founded by W`, where `R` is a
+/// declared relation of two columns at one sort and `W` is the proved lemma stating that every
+/// non-empty subset of the sort has an `R`-minimal element.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationDecrease {
+    pub relation: Name,
+    pub well_founded: Name,
+}
+
+/// What a `decreasing` clause names: a `Z`-valued measure (or a lexicographic tuple of them), or a
+/// stated relation with the lemma that proves it well-founded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decreasing {
+    Measure(Measure),
+    Relation(RelationDecrease),
+}
+
+impl Display for Decreasing {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Decreasing::Measure(measure) => write!(f, "{measure}"),
+            Decreasing::Relation(relation) => write!(
+                f,
+                "{} well-founded by {}",
+                relation.relation, relation.well_founded
+            ),
+        }
+    }
+}
+
+/// A definition by recursion over a matched value, whose arms are its equations; one that
+/// recurses beyond a field states a `decreasing` measure or relation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Function {
     pub name: Name,
     pub params: Vec<Param>,
     pub result: Option<SortName>,
     pub matched: Name,
-    /// The `Z`-valued measure a recursion descends on, checked at every call; none is structural.
-    pub decreasing: Option<Measure>,
+    /// What a recursive call descends on: a `Z` measure, or a stated well-founded relation.
+    pub decreasing: Option<Decreasing>,
     pub arms: Vec<Arm>,
 }
 
@@ -565,7 +595,7 @@ impl Function {
 impl Display for Function {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let decreasing = match &self.decreasing {
-            Some(measure) => format!(" decreasing {measure}"),
+            Some(decreasing) => format!(" decreasing {decreasing}"),
             None => String::new(),
         };
         match &self.result {

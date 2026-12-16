@@ -78,6 +78,8 @@ fn the_library_tree_checks() {
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
         "std/int/ackermann.ledger: 2 checked",
+        "std/int/well_founded.ledger: 3 checked",
+        "std/int/countdown.ledger: 2 checked",
         "std/int/division.ledger: 10 checked",
         "std/int/gcd.ledger: 17 checked",
         "std/int/euclid.ledger: 7 checked",
@@ -180,6 +182,10 @@ fn the_library_tree_checks() {
     assert!(text.contains("ok   lemma Nth_append_right"), "{text}");
     assert!(text.contains("ok   fun    Gcd"), "{text}");
     assert!(text.contains("ok   lemma Gcd_is_a_combination"), "{text}");
+    assert!(text.contains("ok   rel    Desc"), "{text}");
+    assert!(text.contains("ok   lemma Desc_wf"), "{text}");
+    assert!(text.contains("ok   fun    Countdown"), "{text}");
+    assert!(text.contains("ok   lemma Countdown_zero"), "{text}");
     assert!(text.contains("ok   lemma FTA_existence"), "{text}");
     assert!(text.contains("ok   lemma FTA_uniqueness"), "{text}");
     assert!(text.contains("ok   lemma Exponent_formula"), "{text}");

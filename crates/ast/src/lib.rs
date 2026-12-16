@@ -11,10 +11,11 @@ pub mod term;
 mod tests;
 
 pub use decl::{
-    Argument, Arm, Body, Carrier, Clause, Clauses, Constructor, Data, Decl, Def, Equation, Field,
-    Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate,
-    PrimitiveId, Proof, Quotient, QuotientObligation, Ref, Relation, RelationClause, Rule,
-    SortName, Source, Start, Step, Supplied, Symbol, Value, render, supplied,
+    Argument, Arm, Body, Carrier, Clause, Clauses, Constructor, Data, Decl, Decreasing, Def,
+    Equation, Field, Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param,
+    Path, Predicate, PrimitiveId, Proof, Quotient, QuotientObligation, Ref, Relation,
+    RelationClause, RelationDecrease, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value,
+    render, supplied,
 };
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};

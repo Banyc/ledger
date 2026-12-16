@@ -1,8 +1,8 @@
 use ast::{
-    Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Def, Field, Formula, Function,
-    Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId,
-    Proof, Quotient, QuotientObligation, Ref, Relation, RelationClause, Rule, SortName, Source,
-    Start, Step, Symbol, Value,
+    Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Decreasing, Def, Field, Formula,
+    Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate,
+    PrimitiveId, Proof, Quotient, QuotientObligation, Ref, Relation, RelationClause,
+    RelationDecrease, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -377,9 +377,25 @@ fn measure(input: &mut &str) -> ModalResult<Measure> {
     Ok(Measure { components })
 }
 
+/// What a `decreasing` clause names: `R well-founded by W` for a stated relation, or a measure.
+fn decreasing(input: &mut &str) -> ModalResult<Decreasing> {
+    let before = *input;
+    if let Ok(relation) = ident(input)
+        && keyword(input, "well-founded").is_ok()
+    {
+        keyword(input, "by")?;
+        let well_founded = ident(input)?;
+        return Ok(Decreasing::Relation(RelationDecrease {
+            relation,
+            well_founded,
+        }));
+    }
+    *input = before;
+    Ok(Decreasing::Measure(measure(input)?))
+}
+
 /// `def Subset(A, B) = all x in A: x in B` is a macro, and `def F(l : List) : Int = match l with …`
-/// a definition by recursion: the body is a `match` and a result sort is optional. A definition whose
-/// arms recurse on more than a field states the measure: `decreasing k` or `(m, n)`.
+/// a definition by recursion. Its `decreasing` clause states `k`, `(m, n)` or `R well-founded by W`.
 fn definition(input: &mut &str) -> ModalResult<Decl> {
     let name = ident(input)?;
     let params = parameters(input)?;
@@ -388,7 +404,7 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
         Err(_) => None,
     };
     let decreasing = if keyword(input, "decreasing").is_ok() {
-        Some(measure(input)?)
+        Some(decreasing(input)?)
     } else {
         None
     };

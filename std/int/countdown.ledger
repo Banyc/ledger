@@ -1,0 +1,15 @@
+# The worked recursion by a stated relation: a successor steps to its predecessor, and the kernel
+# checks `Desc(m, k)` from the relation's clause against the `succ` arm's guard. The relation's checked
+# well-foundedness is what Lean reads as its `WellFoundedRelation`.
+use crate::int::well_founded::Desc;
+use crate::int::well_founded::Desc_wf;
+
+def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf =
+  match k with
+  | nonpos => 0
+  | succ(m) => 1 + Countdown(m)
+
+lemma Countdown_zero:
+  prove: Countdown(0) = 0
+  proof:
+    1. Countdown(0) = 0 by eq_refl

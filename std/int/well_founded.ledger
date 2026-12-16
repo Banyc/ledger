@@ -1,0 +1,132 @@
+# A first-order well-founded relation: `Desc(a, b)` holds of a non-negative `a` below `b`. The
+# relation is declared by one clause, and `Desc_wf` proves its well-foundedness as the minimal-element
+# statement every non-empty subset of the sort has a least `Desc`-element. A recursion that states
+# `decreasing Desc well-founded by Desc_wf` cites the checked proof, not a termination oracle.
+use crate::logic::excluded_middle::Excluded_middle;
+
+relation Desc(a : Int, b : Int) =
+  | step(a : Int, b : Int): (0 < a || 0 = a) && a < b => Desc(a, b)
+
+lemma Desc_bounds(a : Int, b : Int):
+  given 1: Desc(a, b)
+  prove: (0 < a || 0 = a) && a < b
+  proof:
+    2. all u in Z: all v in Z: ((0 < u || 0 = u) => (u < v) => ((0 < u || 0 = u) && u < v)) by all_intro
+      3. u in Z by intro
+      4. all v in Z: ((0 < u || 0 = u) => (u < v) => ((0 < u || 0 = u) && u < v)) by all_intro
+        5. v in Z by intro
+        6. ((0 < u || 0 = u) => (u < v) => ((0 < u || 0 = u) && u < v)) by imply_intro
+          7. 0 < u || 0 = u by suppose
+          8. (u < v) => ((0 < u || 0 = u) && u < v) by imply_intro
+            9. u < v by suppose
+            10. (0 < u || 0 = u) && u < v by and_intro(7, 9)
+            end
+          end
+        end
+      end
+    11. all x in Z: all y in Z: Desc(x, y) => ((0 < x || 0 = x) && x < y) by relation_induction(2)
+    12. a in Z by z_in
+    13. all y in Z: Desc(a, y) => ((0 < a || 0 = a) && a < y) by all_elim(11, 12) [a]
+    14. b in Z by z_in
+    15. Desc(a, b) => ((0 < a || 0 = a) && a < b) by all_elim(13, 14) [b]
+    16. (0 < a || 0 = a) && a < b by modus_ponens(1, 15)
+
+lemma Desc_wf:
+  prove: all A in power_set(Z): (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)))
+  proof:
+    1. all A in power_set(Z): (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Desc(y, m))) by all_intro
+      2. A in power_set(Z) by intro
+      3. (some x in Z: x in A) => (some m in Z: m in A && (all y in Z: y in A => !Desc(y, m))) by imply_intro
+        4. some x in Z: x in A by suppose
+        5. some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)) by some_elim(4)
+          6. x0 in Z && x0 in A by witness(4)
+          7. x0 in Z by and_elim_l(6)
+          8. x0 in A by and_elim_r(6)
+          9. 0 < x0 || !(0 < x0) by Excluded_middle(P = 0 < x0, x = x0)
+          10. some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)) by or_elim(9)
+            11. 0 < x0 by suppose(9)
+            12. 0 < x0 || 0 = x0 by or_intro_l(11)
+            13. x0 in A && (0 < x0 || 0 = x0) by and_intro(8, 12)
+            14. x0 in {y in Z: y in A && (0 < y || 0 = y)} by comprehend_in(7, 13)
+            15. all v in {y in Z: y in A && (0 < y || 0 = y)}: 0 < v || 0 = v by all_intro
+              16. v in {y in Z: y in A && (0 < y || 0 = y)} by intro
+              17. v in Z && (v in A && (0 < v || 0 = v)) by comprehend_out(16)
+              18. v in A && (0 < v || 0 = v) by and_elim_r(17)
+              19. 0 < v || 0 = v by and_elim_r(18)
+              end
+            20. some b in {y in Z: y in A && (0 < y || 0 = y)}: all n in {y in Z: y in A && (0 < y || 0 = y)}: b < n || b = n by well_ordering(14, 15) [{y in Z: y in A && (0 < y || 0 = y)}]
+            21. some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)) by some_elim(20)
+              22. b in {y in Z: y in A && (0 < y || 0 = y)} && all n in {y in Z: y in A && (0 < y || 0 = y)}: b < n || b = n by witness(20)
+              23. b in {y in Z: y in A && (0 < y || 0 = y)} by and_elim_l(22)
+              24. all n in {y in Z: y in A && (0 < y || 0 = y)}: b < n || b = n by and_elim_r(22)
+              25. b in Z && (b in A && (0 < b || 0 = b)) by comprehend_out(23)
+              26. b in Z by and_elim_l(25)
+              27. b in A && (0 < b || 0 = b) by and_elim_r(25)
+              28. b in A by and_elim_l(27)
+              29. 0 < b || 0 = b by and_elim_r(27)
+              30. all y in Z: y in A => !Desc(y, b) by all_intro
+                31. y in Z by intro
+                32. y in A => !Desc(y, b) by imply_intro
+                  33. y in A by suppose
+                  34. !Desc(y, b) by not_intro
+                    35. Desc(y, b) by suppose
+                    36. (0 < y || 0 = y) && y < b by Desc_bounds(a = y, b = b, 35)
+                    37. 0 < y || 0 = y by and_elim_l(36)
+                    38. y < b by and_elim_r(36)
+                    39. y in A && (0 < y || 0 = y) by and_intro(33, 37)
+                    40. y in {y in Z: y in A && (0 < y || 0 = y)} by comprehend_in(31, 39)
+                    41. b < y || b = y by all_elim(24, 40) [y]
+                    42. false by or_elim(41)
+                      43. b < y by suppose(41)
+                      44. false by ring(38, 43)
+                      end
+                      45. b = y by suppose(41)
+                      46. false by ring(38, 45)
+                      end
+                    end
+                  end
+                end
+              47. b in A && all y in Z: y in A => !Desc(y, b) by and_intro(28, 30)
+              48. some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)) by some_intro(26, 47) [b]
+              end
+            end
+            49. !(0 < x0) by suppose(9)
+            50. all y in Z: y in A => !Desc(y, x0) by all_intro
+              51. y in Z by intro
+              52. y in A => !Desc(y, x0) by imply_intro
+                53. y in A by suppose
+                54. !Desc(y, x0) by not_intro
+                  55. Desc(y, x0) by suppose
+                  56. (0 < y || 0 = y) && y < x0 by Desc_bounds(a = y, b = x0, 55)
+                  57. y < x0 by and_elim_r(56)
+                  58. 0 < y || 0 = y by and_elim_l(56)
+                  59. x0 < 0 || 0 = x0 by arith(49)
+                  60. false by or_elim(59)
+                    61. x0 < 0 by suppose(59)
+                    62. false by or_elim(58)
+                      63. 0 < y by suppose(58)
+                      64. false by ring(57, 61, 63)
+                      end
+                      65. 0 = y by suppose(58)
+                      66. false by ring(57, 61, 65)
+                      end
+                    end
+                    67. 0 = x0 by suppose(59)
+                    68. false by or_elim(58)
+                      69. 0 < y by suppose(58)
+                      70. false by ring(57, 67, 69)
+                      end
+                      71. 0 = y by suppose(58)
+                      72. false by ring(57, 67, 71)
+                      end
+                    end
+                  end
+                end
+              end
+            73. x0 in A && all y in Z: y in A => !Desc(y, x0) by and_intro(8, 50)
+            74. some m in Z: m in A && (all y in Z: y in A => !Desc(y, m)) by some_intro(7, 73) [x0]
+            end
+          end
+        end
+      end
+

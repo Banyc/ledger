@@ -3,12 +3,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Arm, Atom, Bind, Body, Clauses, FBind, Formula, Function, Name, Param, TBind, Term};
+use ast::{
+    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, Formula, Function, Name, Param, SortName,
+    TBind, Term,
+};
 
 use crate::datatype::Datatypes;
 use crate::env::sort_of_name;
 use crate::sort::Sort;
-use crate::subst::{Fresh, Holes, Instantiation, free_vars, instantiate, instantiate_term};
+use crate::subst::{
+    Fresh, Holes, Instantiation, canonical_formula, free_vars, instantiate, instantiate_term,
+    substitute as substitute_formula,
+};
 
 /// One parameter of a definition: a value at the sort it declares, or a relation of the arity it
 /// writes, which only a defined predicate takes.
@@ -569,22 +575,26 @@ fn expand(premise: &Formula, into: &mut Vec<Formula>) {
 }
 
 /// Whether every recursive call's measure is a non-negative integer strictly below the calling
-/// value's: `Induction`'s order over `Nonneg`, a tuple compared lexicographically in its order.
+/// value's, or its matched argument is related to the arm's by the stated well-founded relation.
 pub fn decrease(
     function: &Function,
     clauses: &Clauses,
+    env: &crate::env::Env,
     normalize: &dyn Fn(&Term) -> Result<Term, String>,
 ) -> Result<(), String> {
     let name = function.name.as_str();
-    let Some(measure) = &function.decreasing else {
+    let Some(decreasing) = &function.decreasing else {
         return Ok(());
     };
     let Some(position) = function.matched_position() else {
         return Err(format!(
-            "{name} states the measure `{measure}` and matches on {}, which is no parameter",
+            "{name} states the measure `{decreasing}` and matches on {}, which is no parameter",
             function.matched
         ));
     };
+    if let Decreasing::Relation(relation) = decreasing {
+        check_well_founded(name, relation, env)?;
+    }
     let matched = function.params[position].name().to_owned();
     for arm in &function.arms {
         let Some(constructor) = clauses.position(&arm.constructor) else {
@@ -592,36 +602,300 @@ pub fn decrease(
         };
         let fields: Vec<Term> = arm.binders.iter().cloned().map(Term::Var).collect();
         let mut facts = clauses.guard(constructor, &Term::Var(matched.clone()), &fields);
-        // The matched parameter is the clause's own term, so `succ` measures the predecessor.
-        let bindings: Vec<(&str, Term)> = function
-            .params
-            .iter()
-            .map(|param| {
-                let bound = if param.name() == matched {
-                    clauses.applied(constructor, fields.clone())
-                } else {
-                    Term::Var(param.name().to_owned())
+        match decreasing {
+            Decreasing::Measure(measure) => {
+                // The matched parameter is the clause's own term, so `succ` measures the predecessor.
+                let bindings: Vec<(&str, Term)> = function
+                    .params
+                    .iter()
+                    .map(|param| {
+                        let bound = if param.name() == matched {
+                            clauses.applied(constructor, fields.clone())
+                        } else {
+                            Term::Var(param.name().to_owned())
+                        };
+                        (param.name(), bound)
+                    })
+                    .collect();
+                let measured = measure
+                    .components
+                    .iter()
+                    .map(|component| measured(name, component, measure, &bindings, normalize))
+                    .collect::<Result<Vec<Term>, String>>()?;
+                let mut walk = Measure {
+                    function,
+                    normalize,
+                    below: Below::Measure {
+                        measure,
+                        measured: &measured,
+                    },
                 };
-                (param.name(), bound)
-            })
-            .collect();
-        let measured = measure
-            .components
-            .iter()
-            .map(|component| measured(name, component, measure, &bindings, normalize))
-            .collect::<Result<Vec<Term>, String>>()?;
-        let mut walk = Measure {
-            function,
-            measure,
-            measured: &measured,
-            normalize,
-        };
-        match &arm.body {
-            Body::Term(body) => walk.term(body, &mut facts)?,
-            Body::Formula(body) => walk.formula(body, &mut facts)?,
+                match &arm.body {
+                    Body::Term(body) => walk.term(body, &mut facts)?,
+                    Body::Formula(body) => walk.formula(body, &mut facts)?,
+                }
+            }
+            Decreasing::Relation(relation) => {
+                let arm_value = clauses.applied(constructor, fields);
+                let mut walk = Measure {
+                    function,
+                    normalize,
+                    below: Below::Relation {
+                        relation: &relation.relation,
+                        env,
+                        arm_value,
+                    },
+                };
+                match &arm.body {
+                    Body::Term(body) => walk.term(body, &mut facts)?,
+                    Body::Formula(body) => walk.formula(body, &mut facts)?,
+                }
+            }
         }
     }
     Ok(())
+}
+
+/// The set term of a sort's elements, as a formula writes it: a row's constant, a family's own
+/// constant, and a declared sort's name.
+fn sort_set(sort: &SortName) -> Term {
+    match sort {
+        SortName::Opaque(name) => Term::Var(name.clone()),
+        other => ast::sort::constant(other),
+    }
+}
+
+/// The first-order well-foundedness of `relation` on `sort`: every non-empty subset of the sort has a
+/// `relation`-minimal element.
+fn well_founded_formula(relation: &str, sort: &SortName) -> Formula {
+    let set = sort_set(sort);
+    let subset = Term::Power(Box::new(set.clone()));
+    let member = |variable: &str, container: &str| {
+        Formula::Atom(Atom::In(
+            Term::Var(variable.to_owned()),
+            Term::Var(container.to_owned()),
+        ))
+    };
+    let nonempty = Formula::Some(Bind {
+        var: "x".to_owned(),
+        set: set.clone(),
+        body: member("x", "A").boxed(),
+    });
+    let minimal = Formula::And(
+        member("m", "A").boxed(),
+        Formula::All(Bind {
+            var: "y".to_owned(),
+            set: set.clone(),
+            body: Formula::Imply(
+                member("y", "A").boxed(),
+                Formula::Not(
+                    Formula::Atom(Atom::Call(
+                        relation.to_owned(),
+                        vec![Term::Var("y".to_owned()), Term::Var("m".to_owned())],
+                    ))
+                    .boxed(),
+                )
+                .boxed(),
+            )
+            .boxed(),
+        })
+        .boxed(),
+    );
+    let exists = Formula::Some(Bind {
+        var: "m".to_owned(),
+        set: set.clone(),
+        body: minimal.boxed(),
+    });
+    Formula::All(Bind {
+        var: "A".to_owned(),
+        set: subset,
+        body: Formula::Imply(nonempty.boxed(), exists.boxed()).boxed(),
+    })
+}
+
+/// Check the stated relation and the lemma that proves it well-founded: `R` is a declared relation of
+/// two columns at one sort, and `W` is a closed proved lemma whose statement is the first-order
+/// minimal-element form of `R`'s well-foundedness on that sort.
+fn check_well_founded(
+    name: &str,
+    decreasing: &ast::RelationDecrease,
+    env: &crate::env::Env,
+) -> Result<(), String> {
+    let relation = &decreasing.relation;
+    let Some(shape) = env.relation(relation) else {
+        return Err(format!(
+            "{name} descends on `{relation}`, and `{relation}` is no declared relation"
+        ));
+    };
+    if !shape.predicates.is_empty() {
+        return Err(format!(
+            "{name} descends on `{relation}`, which takes relation parameters and is no fixed \
+             relation of two columns"
+        ));
+    }
+    if shape.columns.len() != 2 {
+        return Err(format!(
+            "{name} descends on `{relation}`, which states {} column(s), and a well-founded \
+             relation relates two values",
+            shape.columns.len()
+        ));
+    }
+    let sort = shape.columns[0].1.clone();
+    if shape.columns[1].1 != sort {
+        return Err(format!(
+            "{name} descends on `{relation}`, whose columns are at {} and at {}, and a \
+             well-founded relation relates two values of one sort",
+            shape.columns[0].1, shape.columns[1].1
+        ));
+    }
+    let well_founded = &decreasing.well_founded;
+    let Some(signature) = env.lemma(well_founded) else {
+        return Err(format!(
+            "{name} cites `{well_founded}` as the well-foundedness of `{relation}`, and \
+             `{well_founded}` is no lemma"
+        ));
+    };
+    if !signature.params.is_empty() || !signature.given.is_empty() {
+        return Err(format!(
+            "{name}'s well-foundedness lemma `{well_founded}` takes parameters or premises, and \
+             well-foundedness is a closed statement"
+        ));
+    }
+    if !env.is_proved(well_founded) {
+        return Err(format!(
+            "{name}'s well-foundedness lemma `{well_founded}` is not proved here, so the \
+             recursion's well-foundedness is assumed rather than checked"
+        ));
+    }
+    let expected = well_founded_formula(relation, &sort);
+    let stated = env.normalize(&signature.prove)?;
+    let normalized = env.normalize(&expected)?;
+    if canonical_formula(&stated) != canonical_formula(&normalized) {
+        return Err(format!(
+            "{name}'s well-foundedness lemma `{well_founded}` states `{}`, and well-foundedness of \
+             `{relation}` on {sort} is `{expected}`",
+            signature.prove
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a clause's conclusion pattern matches the target term, binding the clause's variables.
+fn match_pattern(
+    pattern: &Term,
+    target: &Term,
+    variables: &BTreeSet<Name>,
+    bindings: &mut Vec<(Name, Term)>,
+) -> bool {
+    match pattern {
+        Term::Var(name) if variables.contains(name) => {
+            match bindings.iter().find(|(held, _)| held == name) {
+                Some((_, bound)) => bound == target,
+                None => {
+                    bindings.push((name.clone(), target.clone()));
+                    true
+                }
+            }
+        }
+        Term::Call(name, arguments) => match target {
+            Term::Call(called, targets) if called == name && arguments.len() == targets.len() => {
+                arguments
+                    .iter()
+                    .zip(targets)
+                    .all(|(argument, target)| match_pattern(argument, target, variables, bindings))
+            }
+            _ => false,
+        },
+        Term::Cons(head, tail) => match target {
+            Term::Cons(other_head, other_tail) => {
+                match_pattern(head, other_head, variables, bindings)
+                    && match_pattern(tail, other_tail, variables, bindings)
+            }
+            _ => false,
+        },
+        _ => pattern == target,
+    }
+}
+
+/// Whether the relation holds of `left` and `right`, proved from its clauses and the arm's facts.
+fn relation_holds(
+    env: &crate::env::Env,
+    relation: &str,
+    facts: &[Formula],
+    left: &Term,
+    right: &Term,
+    depth: usize,
+) -> bool {
+    if depth == 0 {
+        return false;
+    }
+    let Some(count) = env.relation_clauses(relation) else {
+        return false;
+    };
+    for index in 0..count {
+        let Some((parameters, premises, conclusion)) = env.relations().clause_fact(relation, index)
+        else {
+            continue;
+        };
+        let Formula::Atom(Atom::Call(_, arguments)) = conclusion else {
+            continue;
+        };
+        if arguments.len() != 2 {
+            continue;
+        }
+        let variables: BTreeSet<Name> = parameters
+            .iter()
+            .filter_map(|param| match param {
+                Param::Value { name, .. } => Some(name.clone()),
+                Param::Predicate { .. } => None,
+            })
+            .collect();
+        let mut bindings = Vec::new();
+        if !match_pattern(&arguments[0], left, &variables, &mut bindings)
+            || !match_pattern(&arguments[1], right, &variables, &mut bindings)
+        {
+            continue;
+        }
+        if variables
+            .iter()
+            .any(|variable| !bindings.iter().any(|(held, _)| held == variable))
+        {
+            // A clause whose existential variables the conclusion does not determine needs a witness
+            // no guard names, so the kernel does not guess one.
+            continue;
+        }
+        let recursive = env
+            .relations()
+            .recursive(relation, index)
+            .map(<[bool]>::to_vec)
+            .unwrap_or_default();
+        let mut proved = true;
+        for (premise, recursive) in premises.iter().zip(&recursive) {
+            let mut instantiated = premise.clone();
+            for (name, term) in &bindings {
+                instantiated = substitute_formula(&instantiated, name, term, &mut Fresh::default());
+            }
+            if *recursive {
+                let Formula::Atom(Atom::Call(_, nested)) = &instantiated else {
+                    proved = false;
+                    break;
+                };
+                if nested.len() != 2
+                    || !relation_holds(env, relation, facts, &nested[0], &nested[1], depth - 1)
+                {
+                    proved = false;
+                    break;
+                }
+            } else if !decided(facts, &instantiated) {
+                proved = false;
+                break;
+            }
+        }
+        if proved {
+            return true;
+        }
+    }
+    false
 }
 
 /// One component of the arm's measure, at the clause's own fields.
@@ -644,12 +918,24 @@ fn not_linear(name: &str, measure: &ast::Measure) -> String {
     )
 }
 
+/// What one arm's calls are checked against.
+enum Below<'a> {
+    Measure {
+        measure: &'a ast::Measure,
+        measured: &'a [Term],
+    },
+    Relation {
+        relation: &'a str,
+        env: &'a crate::env::Env,
+        arm_value: Term,
+    },
+}
+
 /// One arm's body, walked with the facts in force: the clause's guard, and the conditions the `cond`
 /// branches around a call assume.
 struct Measure<'a> {
     function: &'a Function,
-    measure: &'a ast::Measure,
-    measured: &'a [Term],
+    below: Below<'a>,
     normalize: &'a dyn Fn(&Term) -> Result<Term, String>,
 }
 
@@ -719,10 +1005,9 @@ impl Measure<'_> {
         Ok(())
     }
 
-    /// One recursive call: the call's tuple is below the arm's, at the first position that decides it.
+    /// One recursive call, checked below the arm's measure or by the stated relation.
     fn call(&self, written: &Term, args: &[Term], facts: &[Formula]) -> Result<(), String> {
         let name = self.function.name.as_str();
-        let measure = self.measure;
         if args.len() != self.function.params.len() {
             return Err(format!(
                 "{name} takes {} argument(s), and `{written}` supplies {}",
@@ -730,51 +1015,77 @@ impl Measure<'_> {
                 args.len()
             ));
         }
-        let bindings: Vec<(&str, Term)> = self
-            .function
-            .params
-            .iter()
-            .zip(args)
-            .map(|(param, argument)| (param.name(), argument.clone()))
-            .collect();
-        let called = measure
-            .components
-            .iter()
-            .map(|component| measured(name, component, measure, &bindings, self.normalize))
-            .collect::<Result<Vec<Term>, String>>()?;
-        // A position is checked under the equalities it has to earn at the positions before it; an
-        // equality the arm's facts do not give ends the walk, since no later position is the tuple's.
-        let mut assumed: Vec<Formula> = facts.to_vec();
-        let zero = Term::Int(0);
-        let depth = called.len().min(self.measured.len());
-        for index in 0..depth {
-            let below = less(&called[index], &self.measured[index]);
-            let nonneg = Formula::Not(less(&called[index], &zero).boxed());
-            if decided(&assumed, &nonneg) && decided(&assumed, &below) {
-                return Ok(());
+        match &self.below {
+            Below::Measure {
+                measure,
+                measured: arm,
+            } => {
+                let bindings: Vec<(&str, Term)> = self
+                    .function
+                    .params
+                    .iter()
+                    .zip(args)
+                    .map(|(param, argument)| (param.name(), argument.clone()))
+                    .collect();
+                let called = measure
+                    .components
+                    .iter()
+                    .map(|component| measured(name, component, measure, &bindings, self.normalize))
+                    .collect::<Result<Vec<Term>, String>>()?;
+                // A later position assumes the equalities the earlier ones earn.
+                let mut assumed: Vec<Formula> = facts.to_vec();
+                let zero = Term::Int(0);
+                let depth = called.len().min(arm.len());
+                for index in 0..depth {
+                    let below = less(&called[index], &arm[index]);
+                    let nonneg = Formula::Not(less(&called[index], &zero).boxed());
+                    if decided(&assumed, &nonneg) && decided(&assumed, &below) {
+                        return Ok(());
+                    }
+                    if index + 1 == depth {
+                        break;
+                    }
+                    let equal = Formula::Atom(Atom::Eq(called[index].clone(), arm[index].clone()));
+                    if !decided(&assumed, &equal) {
+                        break;
+                    }
+                    assumed.push(equal);
+                }
+                Err(self.refusal(written, &called, facts.len()))
             }
-            if index + 1 == depth {
-                break;
+            Below::Relation {
+                relation,
+                env,
+                arm_value,
+            } => {
+                let position = self.function.matched_position().expect(
+                    "a definition the caller matched a parameter of positions that parameter",
+                );
+                let left = (self.normalize)(&args[position])?;
+                let right = (self.normalize)(arm_value)?;
+                if relation_holds(env, relation, facts, &left, &right, 16) {
+                    return Ok(());
+                }
+                Err(format!(
+                    "{name}'s call `{written}` does not descend the relation `{relation}`: the \
+                     kernel cannot prove `{relation}({left}, {right})` from the relation's clauses \
+                     and the {count} fact(s) the arm assumes, so the tuple `({left}, {right})` \
+                     fails to descend",
+                    count = facts.len()
+                ))
             }
-            let equal = Formula::Atom(Atom::Eq(
-                called[index].clone(),
-                self.measured[index].clone(),
-            ));
-            if !decided(&assumed, &equal) {
-                break;
-            }
-            assumed.push(equal);
         }
-        Err(self.refusal(written, &called, facts.len()))
     }
 
     /// The refusal a call that decreases at no position earns: the obligations it had to meet, and
     /// the facts the arm gave it.
     fn refusal(&self, written: &Term, called: &[Term], facts: usize) -> String {
         let name = self.function.name.as_str();
-        let measure = self.measure;
+        let Below::Measure { measure, measured } = &self.below else {
+            unreachable!("a relation refusal is formatted at the call")
+        };
         if measure.single() {
-            let (called, held) = (called[0].clone(), self.measured[0].clone());
+            let (called, held) = (called[0].clone(), measured[0].clone());
             let zero = Term::Int(0);
             let nonneg = Formula::Not(less(&called, &zero).boxed());
             let below = less(&called, &held);
@@ -785,20 +1096,20 @@ impl Measure<'_> {
             );
         }
         let mut obligations = Vec::new();
-        for index in 0..called.len().min(self.measured.len()) {
+        for index in 0..called.len().min(measured.len()) {
             let mut want = String::new();
             for before in 0..index {
                 if before > 0 {
                     want.push_str(" and ");
                 }
-                want.push_str(&format!("`{} = {}`", called[before], self.measured[before]));
+                want.push_str(&format!("`{} = {}`", called[before], measured[before]));
             }
             if index > 0 {
                 want.push_str(" and ");
             }
             want.push_str(&format!(
                 "`{}` a non-negative integer below `{}`",
-                called[index], self.measured[index]
+                called[index], measured[index]
             ));
             obligations.push(format!("position {} wants {want}", index + 1));
         }

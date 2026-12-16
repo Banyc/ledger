@@ -15,3 +15,5 @@ mod fermat;
 mod rsa;
 mod binary;
 mod ackermann;
+mod well_founded;
+mod countdown;

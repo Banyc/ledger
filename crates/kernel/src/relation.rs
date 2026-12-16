@@ -35,14 +35,14 @@ struct Fact {
 
 #[derive(Default)]
 struct Registered {
-    /// The relation parameters with their arities and the sorts the clauses apply them at, which a
-    /// use site reads since only the declaration fixes what a parameter relates.
+    /// The relation parameters with their arities and applied sorts.
     predicates: Vec<(Name, usize)>,
     predicate_sorts: Vec<Vec<Sort>>,
     columns: Vec<(Name, SortName)>,
     /// What each argument of an application is, in the declaration's parameter order.
     layout: Vec<Slot>,
     clauses: Vec<Checked>,
+    fact_names: Vec<Name>,
 }
 
 /// What a relation takes, as an application of it is read: its relation parameters with the arities
@@ -87,6 +87,14 @@ impl Relations {
     /// How many clauses the relation writes, or `None` for a name no declaration wrote.
     pub fn clauses(&self, name: &str) -> Option<usize> {
         self.registered.get(name).map(|held| held.clauses.len())
+    }
+
+    /// The introduction fact name of each clause a relation writes, in declaration order.
+    pub fn clause_facts(&self, name: &str) -> Vec<Name> {
+        self.registered
+            .get(name)
+            .map(|held| held.fact_names.clone())
+            .unwrap_or_default()
     }
 
     /// The variables a clause binds, in the order it first names them, at the sorts the columns and
@@ -278,6 +286,11 @@ pub fn declare(
         columns,
         layout,
         clauses: Vec::with_capacity(relation.clauses.len()),
+        fact_names: relation
+            .clauses
+            .iter()
+            .map(|clause| format!("{name}_{}", clause.name))
+            .collect(),
     };
     for clause in &relation.clauses {
         if relation

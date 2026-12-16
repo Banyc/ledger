@@ -331,7 +331,7 @@ fn declare_opened(
         if held.decreasing.is_some() {
             env.defining(Some(&held.name));
             let checked =
-                crate::function::decrease(held, clauses, &|term| env.normalize_term(term));
+                crate::function::decrease(held, clauses, env, &|term| env.normalize_term(term));
             env.defining(None);
             checked?;
         }
@@ -433,7 +433,12 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Function(function) => functions.push(function),
             Decl::Relation(relation) => relations.push(relation),
             Decl::Quotient(quotient) => quotients.push(quotient),
-            Decl::Lemma(lemma) => env.register_lemma(lemma)?,
+            Decl::Lemma(lemma) => {
+                env.register_lemma(lemma)?;
+                if matches!(lemma.body, ast::LemmaBody::Proof(_)) {
+                    env.mark_proved(&lemma.name);
+                }
+            }
             Decl::Symbol(symbol) => env.declare_symbol(symbol)?,
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
