@@ -716,7 +716,7 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 63.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 48 at the tip.
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
