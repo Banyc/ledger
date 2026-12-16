@@ -68,14 +68,18 @@ and `filter` to be keywords at all.
 
 ## 3. Well-founded recursion on a relation, not only on a `Z` expression
 
-`decreasing e` states a single integer measure. `Gcd`-style Euclid on a pair, a lexicographic
-measure, or recursion on a `Subterm` relation needs `decreasing R` where `R` is a relation the
-kernel already knows to be well-founded — the `Induction` order of `Nonneg` lifted to a measure
-into `Z`, or a declared `relation`. The kernel would check the decrease against `R` instead of
-against `arith` on a term.
+`decreasing e` states a single integer measure, and `decreasing (m, n)` a lexicographic tuple of
+them. Recursion on a stated relation needs `decreasing R well-founded by W`: `R` is a declared
+relation of two columns at one sort, and `W` is a checked closed lemma stating that every non-empty
+subset of that sort has an `R`-minimal element — `all A in power_set(S): (some x in S: x in A) =>
+some m in S: m in A && all y in S: y in A => !R(y, m)`. The kernel verifies `W`'s statement and
+that `W` is proved (not an axiom or import), then checks each recursive call's matched argument
+against the arm's value by the relation's clauses and the arm's guard facts. It is first-order: the
+lemma quantifies over a set variable, not a function.
 
-Acceptance: one definition by a lexicographic measure checks and emits `termination_by` on the pair;
-a recursion that does not decrease is refused naming the pair and the relation.
+Acceptance: one definition by a relation checks and emits Lean's `WellFoundedRelation` instance and
+`termination_by`/`decreasing_by` from the cited lemma; a call that does not descend is refused naming
+the call, the relation and the tuple.
 
 ## 4. Quotients
 
@@ -133,7 +137,7 @@ definitions in scope. Nine sequence-operation rules retired (`nth_cons_succ`, `n
 across the sequence work `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`
 were also retired, fourteen rules in all from the table in `std/data/seq.ledger`. `ledger rules` is
 54 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`), `primitives`
-5, `std/main.ledger` 1,243 declarations with 0 refused and 0 attributed, `ledger report` 1,057
+5, `std/main.ledger` 1,248 declarations with 0 refused and 0 attributed, `ledger report` 1,060
 proved, audit 0 unbacked.
 
 **H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
@@ -216,44 +220,50 @@ sequence definitions and `gfold_equal` had taken 63 to 53, and `quotient_lift` b
 54), `primitives` 5, `ledger check std/main.ledger` 1227 declarations with 0 refused,
 `ledger report` ends `tree: 1047 proved, 0 attributed`, audit 0 unbacked.
 
-## Measured: H3 landed — a lexicographic measure of a tuple
+## Measured: H3 landed — recursion on a measure and on a stated relation
 
-**The surface is the tuple, not a relation.** `decreasing (m, n)` states a tuple of `Z`-valued
-measures that the kernel compares lexicographically in the order written: the call is below the arm
-at the first position `i` where `d_j = c_j` for every `j < i` and `d_i < c_i`, with `0 <= d_i`. A
-`decreasing R` over a relation would need the kernel to read well-foundedness out of `R`'s clauses —
-a termination prover, which `What is not in scope` refuses — and the library's `Induction` is a lemma
-about `Nonneg`, not a relation the kernel could check a graph against. A tuple of terms is the
-single-expression form extended by one position, decided by the same `ring`/`arith` entailments, and
-it is the measure Lean's own `termination_by` takes.
+**The measure form.** `decreasing (m, n)` states a tuple of `Z`-valued measures compared
+lexicographically in the order written: the call is below the arm at the first position `i` where
+`d_j = c_j` for every `j < i` and `d_i < c_i`, with `0 <= d_i`. For each arm and call the kernel
+substitutes the bindings into each component and walks the positions in order; a position is
+accepted when the arm's facts decide `d_i < c_i` and `!(d_i < 0)`, and an unprovable equality ends
+the walk. `Ack` in `std/int/ackermann.ledger` is the worked tuple definition: `Ack(j, Ack(m, n - 1))`
+and `Ack(j, 1)` descend at the first position and `Ack(m, n - 1)` at the second under `0 < n`; its
+Lean `termination_by ((m).toNat, (n).toNat)` is closed by `omega`. The refusal is
+`tests/refusals/function_lex_measure_not_decreasing.ledger`'s `Swap(n, j)`, naming the call, `(m, n)`
+and each position's obligation.
 
-**The check.** For each arm and each recursive call the kernel substitutes the arm's bindings into
-each component — as it did for the single measure — and walks the positions in order. A position is
-accepted when the arm's facts decide `d_i < c_i` and `!(d_i < 0)`; the equality `d_i = c_i` that a
-later position needs is itself a `holds` query, so an unprovable equality ends the walk rather than
-being assumed. A query is answered from ring/arith over all the arm's facts, and, when that fails,
-over the facts that name a variable of the statement — the interval solver reads one axis at a time,
-and a guard fact about the matched parameter is no help to a question about the second component.
-A call below at no position is refused naming the call, the tuple and each position's obligation.
+**The relation form.** `decreasing R well-founded by W` descends the matched argument on the declared
+relation `R`, whose well-foundedness is the checked closed lemma `W`:
+`all A in power_set(S): (some x in S: x in A) => some m in S: m in A && all y in S: y in A => !R(y, m)`.
+This is the first-order minimal-element form: the subset is a set variable, nothing quantifies over
+a function, and `W` is checked to be a proved lemma of that exact statement. The kernel walks each
+arm's body and, for every recursive call, proves `R(call_arg, arm_matched)` from `R`'s clause
+introductions and the arm's guard facts (`ring`/`arith`); a transitive clause's recursive premises
+are followed, and a clause with an existential witness the conclusion does not determine is not
+guessed. A call that fails is refused as
+`Bad's call `Bad(b, m)` does not descend the relation `Empty`: the kernel cannot prove
+`Empty(b, m + 1)` from the relation's clauses and the 3 fact(s) the arm assumes, so the tuple
+`(b, m + 1)` fails to descend`, pinned by `tests/refusals/function_relation_not_decreasing.ledger`.
 
-**The Lean side.** `termination_by ((m).toNat, (n).toNat)` states the pair, and
-`decreasing_by all_goals (first | (simp_wf; omega) | (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))`
-discharges Lean's lexicographic obligation; the `@[simp]` equation theorems are unchanged, since the
-equations are still the two clauses' rewrites.
+**The Lean side.** For a relation definition the emitter writes a private
+`WellFoundedRelation` instance pairing `R` with `Ledger.wellFounded_of_minimal (R := R) W`, states
+`termination_by (fun x : S => x) matched`, and closes each `decreasing_by` goal by applying `R`'s
+clause introduction theorem and `omega`/`ring`/`assumption`; the `@[simp]` equation theorems for an
+integer definition are still emitted beside the `def`. The prelude bridge
+`Ledger.wellFounded_of_minimal` turns the first-order minimal-element statement into Lean's
+`WellFounded`; it is a proved theorem, not an axiom and not a ledger rule.
 
-**Worked definition.** `Ack` in `std/int/ackermann.ledger`: `Ack(j, Ack(m, n - 1))` and `Ack(j, 1)`
-are below the arm at the first position and `Ack(m, n - 1)` at the second under `0 < n`. No single
-expression over `m` and `n` is decided by the kernel's arithmetic here — the outer call's second
-argument is the inner call's value, which no linear fact bounds — and `Ack_zero` restates the
-`nonpos` clause by `eq_refl`.
+**Worked definition.** `std/int/well_founded.ledger` declares `relation Desc(a, b)` (`0 < a || 0 = a`
+and `a < b`, one clause) and proves `Desc_wf` by `well_ordering` and `Excluded_middle`;
+`std/int/countdown.ledger` defines
+`def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with | nonpos => 0 |
+| succ(m) => 1 + Countdown(m)`. Its call `Countdown(m)` is checked as `Desc(m, k)` from the relation
+clause and the `succ` guard, emits the instance and `termination_by (fun x : ℤ => x) k`, and
+`Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 54.
 
-**Refusal.** `tests/refusals/function_lex_measure_not_decreasing.ledger`'s `Swap(n, j)` is below
-`(m, n)` at neither position: `Swap's call `Swap(n, j)` does not decrease the measure `(m, n)``,
-pinned in `crates/cli/tests/refusals.rs`.
-
-Counts at this measure stage: `ledger rules` 53 (no rule retired by H3 itself; `quotient_lift` brings
-the tip to 54), `primitives` 5, `ledger check std/main.ledger` 1229 declarations with 0 refused,
-`ledger report` ends `tree: 1048 proved, 0 attributed`, audit 0 unbacked.
+Counts at this stage: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1248
+declarations with 0 refused, `ledger report` ends `tree: 1060 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H4 landed — a quotient of a declared sort
 
@@ -286,13 +296,13 @@ fixture, `tests/refusals/quotient_transitivity.ledger`, is refused with
 `TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation is assumed
 rather than checked`.
 
-Counts: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1243 declarations with 0
-refused, `ledger report` ends `tree: 1057 proved, 0 attributed`, audit 0 unbacked.
+Counts: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1248 declarations with 0
+refused, `ledger report` ends `tree: 1060 proved, 0 attributed`, audit 0 unbacked.
 
 ## Final tally
 
 The binary at the tip: **54 rules** (69 at the start of this line of work, 53 after H1–H3 and one added
-by H4), `primitives` 5, `std/` **1,243 declarations**, 1,057 proved, 0 refused, 0 attributed, audit 0
+by H4), `primitives` 5, `std/` **1,248 declarations**, 1,060 proved, 0 refused, 0 attributed, audit 0
 `unbacked`.
 
 Retired across the sequence work — fourteen rules in the table `std/data/seq.ledger` carries, each

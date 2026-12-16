@@ -707,8 +707,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1243 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1057 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1248 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1060 proved, 0 attributed`,
 `ledger rules` lists 54 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
@@ -929,7 +929,7 @@ clause binds a variable at no sort is refused with the variable named.
 
 #### The seven forms, in one place
 
-A declaration defines something by one of seven forms. Each is a term or formula former with its own
+A declaration defines something by one of eight forms. Each is a term or formula former with its own
 justification, and none adds a rule or a trusted item:
 
 | form | written as | emitted Lean | why it is sound |
@@ -938,31 +938,33 @@ justification, and none adds a rule or a trusted item:
 | defined predicate | `def P(R/2, x : S) = match x with \| c₀ => … \| c₁(f…) => …` | `def P (R : α → α → Prop) … : Prop := match …` | the same structural check, read over a statement: the arms rewrite a formula and the descent is the same field |
 | a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
 | a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
+| a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
 | a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
-The measure forms' `decreasing_by` is Lean's obligation, not a step of this kernel's: the
-kernel has already proved the descent by `ring`/`arith` where it accepted the declaration, so the
-`omega` proves the same fact a second time, independently. The measure is a term in the definition's
-own scope, which is what `termination_by` takes. A tuple decrease is not a `decreasing R`: the measure
-is a tuple of `Z`-valued terms compared lexicographically in the order written, and no relation is
-read for well-foundedness — reading one out of a relation's clauses would need a termination prover
-the kernel does not have, and the tree's `Induction` is a lemma about `Nonneg`. What `termination_by` costs is
+The measure and relation forms' `decreasing_by` is Lean's obligation, not a step of this kernel's:
+the kernel has already proved the descent by `ring`/`arith` or by the relation's clause introductions
+where it accepted the declaration, so Lean proves the same fact a second time, independently. The
+measure is a term in the definition's own scope, which is what `termination_by` takes; a relation is
+paired with the cited well-foundedness lemma in a private `WellFoundedRelation` instance, and its
+clause introduction theorems close the same `R(call, arm)` goals. What `termination_by` costs is
 reduction: a Lean `def` with a termination proof does not reduce definitionally, so `Pow 2 0 = 1`
 is not `rfl` there while the kernel rewrites it. The equations form is that gap closed at emission: the
 emitter writes the definition's equations as `@[simp]` theorems beside the `def`, and emits each
 statement or cited fact in the tree's written form, re-reading it through those theorems wherever
 the kernel had reduced it. `std/int/valuation.ledger`'s `Pow`, `std/int/division.ledger`'s `Div` and
 `std/int/gcd.ledger`'s `Gcd` are measure definitions with these emitted equation theorems, and the
-kernel and Lean agree on each equation because both read the same accepted arm.
+kernel and Lean agree on each equation because both read the same accepted arm; `Countdown` in
+`std/int/countdown.ledger` is the relation definition with the same equation theorems.
 
 The relation form's two directions are named and neither is a rule beyond the one elimination:
 introduction is the clause, cited by `<relation>_<clause>`, and elimination is `relation_induction`,
 the declaration's recursor. A relation is not a term, so nothing substitutes one for a value: the
-seven forms cover a value former, a formula former, a value former by two measure orders, a term
-naming the one element a formula describes, a formula former generated by clauses, and a measure
-definition whose equations are emitted as theorems.
+eight forms cover a value former, a formula former, a value former by a measure, a value former by a
+lexicographic measure, a value former by a stated well-founded relation, a term naming the one
+element a formula describes, a formula former generated by clauses, and a measure definition whose
+equations are emitted as theorems.
 
 ### 2.5 What the language cannot derive: the trusted base
 
