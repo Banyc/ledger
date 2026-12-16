@@ -272,3 +272,35 @@ rather than checked`.
 
 Counts: `ledger rules` 54, `primitives` 5, `ledger check std/main.ledger` 1243 declarations with 0
 refused, `ledger report` ends `tree: 1057 proved, 0 attributed`, audit 0 unbacked.
+
+## Final tally
+
+The binary at the tip: **54 rules** (69 at the start of this line of work, 53 after H1–H3 and one added
+by H4), `primitives` 5, `std/` **1,243 declarations**, 1,057 proved, 0 refused, 0 attributed, audit 0
+`unbacked`.
+
+Retired in this goal — each with its replacement:
+
+| rule | replaced by |
+| --- | --- |
+| `nth_cons_succ`, `nth_cons_zero` | `Nth`'s equation theorems |
+| `nth_append_left`, `nth_append_right`, `append_length` | `Append`'s equations and named theorems |
+| `repeat_succ`, `repeat_length`, `repeat_nth`, `repeat_nonpos` | `Repeat`'s measure equations and theorems |
+| `gfold_equal` | the named theorem `gfold_equal` in `std/algebra/power.ledger` |
+
+Added: `quotient_lift` (54), the elimination form of a `quotient` declaration — emitted as Lean's
+`Quot.lift`, so it is the quotient's recursor and not an assumption.
+
+Kept, statement unchanged, with the blocker measured:
+
+| rule | blocker |
+| --- | --- |
+| `filter_in`, `filter_out`, `filter_distinct` | a carrier serves one instantiation only, so the described set-indexed `Filtered` cannot serve both `std/seq` and `std/set/cardinality`; the keyword does not yet elaborate to `Filtered`, so a rule and a `Filtered` theorem cannot share a proof; `filter_distinct` needs `Distinct_*` at `Seq (Set (Set Int))` |
+| `of_fn_length`, `of_fn_nth` | `of_fn`'s third argument is a term with a free index; a definition's parameter is a value or a predicate `P/1`, and a predicate is substituted only where a citation supplies its holes |
+| `gfold_cons` | the described value is unique only if `O` is functional — a premise the statement does not carry |
+| `cond_pos`, `cond_neg` | `cond` is a term former whose two rules are its only defining facts; judged not worth a definition (it would need a decision procedure per sort, which `primitives` 5 forbids) |
+| `power_set_in/out`, `union_in/out`, `s_union_in/out`, `pair_in/out`, `comprehend_out` | each is the membership law of a set term former; a "comprehension-defined term" form would make them definitional, judged not worth the change — the membership law is how one reasons about a term former, and `comprehend_out` is the one rule every comprehension reads |
+
+The two judgements in the last rows are written down rather than assumed: turning `cond` or the set
+term formers into definitions would need a sort-generic decision procedure or a comprehension-defined
+term form, neither of which is in this plan's scope.
