@@ -144,3 +144,49 @@ Every `std/` citation is re-pointed to the theorem with its condition, hole, ind
 `cond(...)` keyword spelling is unchanged at every definition site. `ledger rules` 40 → 38,
 `primitives` 5, `ledger check std/main.ledger` 1339 declarations with 0 refused,
 `ledger report std/main.ledger` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacked.
+
+## J3 measured
+
+The dual landed, and it is the rule the plan named: `well_founded_induction`, sparkled as the step
+`all x in S: P(x) by well_founded_induction(1, R = Desc, W = Desc_wf)`. `R` and `W` are the two names
+a `decreasing R well-founded by W` declaration cites, written as ordinary rule arguments and read as
+names rather than as terms — a relation is no term of the language and a lemma is no term either, so
+`Rule::takes_names` is the one flag that says the line's arguments are the declaration names.
+
+The kernel's check is H3's, not a second one: `check_well_founded(subject, relation, well_founded)`
+in `crates/kernel/src/function.rs` is the one function the recursion and the rule both call, so `R`
+must be a declared relation of two columns at one sort and `W` a proved closed lemma whose statement
+normalizes to the canonical minimal-element form, and the rule reads the carrier sort the check
+returns. The conclusion is `all x in S: P(x)` at exactly that carrier, and the one premise must be
+the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`, compared up to the names it
+binds. There is no schema argument: `P` is the conclusion's own body, and the kernel builds the
+expected step by substituting a fresh name for the conclusion's binder.
+
+The emission is Lean's own recursor. For `Desc_induction` in `std/int/well_founded.ledger` the step
+emits
+
+```
+exact fun a ha => WellFounded.induction (C := fun (x : ℤ) => (x ∈ (Set.univ : Set ℤ)) → (P x)) (Ledger.wellFounded_of_minimal_set (R := Datatype.Desc) Desc_wf) a (fun z ih hz => h1 z hz (fun y hy hr => ih y hr hy)) ha
+```
+
+so Lean's kernel runs the induction and the rule adds no axiom, no `sorry` and no `opaque`. The
+prelude bridge is the one H3's `WellFoundedRelation` instance uses (`minimal_bridge` chooses
+`wellFounded_of_minimal` or its set-former twin for the recursion and the rule alike), and
+`relation_constant` spells the relation for both.
+
+`std/int/well_founded.ledger`'s `Desc_induction` is the worked example and the one use of the rule:
+it states the principle once, over the predicate parameter `P/1`, so a caller cites it as
+`Desc_induction(P = 0 < hole, hole = hole, …)` the way `Excluded_middle` states its case split. The
+refusal fixture is `tests/refusals/well_founded_induction_no_lemma.ledger`, a declared relation with
+no minimality lemma, whose message is pinned in `crates/cli/tests/refusals.rs`:
+
+```
+well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness the line cites,
+`Below_wf`, is no lemma
+```
+
+Counts: `ledger rules` 38 → 39, `primitives` 5, `ledger check std/main.ledger` 1340 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1134 proved, 0 attributed`, audit 0
+unbacked. `docs/shape.md` §2.4 lists the rule with its one premise and its conclusion and §2.3's
+relation section carries the form, `README.md` and every doc count equal the binary, and
+`crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.

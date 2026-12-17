@@ -593,7 +593,8 @@ pub fn decrease(
         ));
     };
     if let Decreasing::Relation(relation) = decreasing {
-        check_well_founded(name, relation, env)?;
+        let subject = format!("{name} descends on `{}`", relation.relation);
+        check_well_founded(&subject, &relation.relation, &relation.well_founded, env)?;
     }
     let matched = function.params[position].name().to_owned();
     for arm in &function.arms {
@@ -658,7 +659,7 @@ pub fn decrease(
 
 /// The set term of a sort's elements, as a formula writes it: a row's constant, a family's own
 /// constant, and a declared sort's name.
-fn sort_set(sort: &SortName) -> Term {
+pub(crate) fn sort_set(sort: &SortName) -> Term {
     match sort {
         SortName::Opaque(name) => Term::Var(name.clone()),
         other => ast::sort::constant(other),
@@ -714,57 +715,55 @@ fn well_founded_formula(relation: &str, sort: &SortName) -> Formula {
 }
 
 /// Check the stated relation and the lemma that proves it well-founded: `R` is a declared relation of
-/// two columns at one sort, and `W` is a closed proved lemma whose statement is the first-order
-/// minimal-element form of `R`'s well-foundedness on that sort.
-fn check_well_founded(
-    name: &str,
-    decreasing: &ast::RelationDecrease,
+/// two columns at one sort and `W` a closed proved lemma stating its minimal-element form. `subject`
+/// is the caller's phrase, so the recursion and the induction rule cannot disagree.
+pub fn check_well_founded(
+    subject: &str,
+    relation: &str,
+    well_founded: &str,
     env: &crate::env::Env,
-) -> Result<(), String> {
-    let relation = &decreasing.relation;
+) -> Result<SortName, String> {
     let Some(shape) = env.relation(relation) else {
         return Err(format!(
-            "{name} descends on `{relation}`, and `{relation}` is no declared relation"
+            "{subject}, and `{relation}` is no declared relation"
         ));
     };
     if !shape.predicates.is_empty() {
         return Err(format!(
-            "{name} descends on `{relation}`, which takes relation parameters and is no fixed \
-             relation of two columns"
+            "{subject}, and `{relation}` takes relation parameters and is no fixed relation of two \
+             columns"
         ));
     }
     if shape.columns.len() != 2 {
         return Err(format!(
-            "{name} descends on `{relation}`, which states {} column(s), and a well-founded \
-             relation relates two values",
+            "{subject}, and `{relation}` states {} column(s), and a well-founded relation relates \
+             two values",
             shape.columns.len()
         ));
     }
     let sort = shape.columns[0].1.clone();
     if shape.columns[1].1 != sort {
         return Err(format!(
-            "{name} descends on `{relation}`, whose columns are at {} and at {}, and a \
-             well-founded relation relates two values of one sort",
+            "{subject}, and `{relation}`'s columns are at {} and at {}, and a well-founded relation \
+             relates two values of one sort",
             shape.columns[0].1, shape.columns[1].1
         ));
     }
-    let well_founded = &decreasing.well_founded;
     let Some(signature) = env.lemma(well_founded) else {
         return Err(format!(
-            "{name} cites `{well_founded}` as the well-foundedness of `{relation}`, and \
-             `{well_founded}` is no lemma"
+            "{subject}, and the well-foundedness the line cites, `{well_founded}`, is no lemma"
         ));
     };
     if !signature.params.is_empty() || !signature.given.is_empty() {
         return Err(format!(
-            "{name}'s well-foundedness lemma `{well_founded}` takes parameters or premises, and \
-             well-foundedness is a closed statement"
+            "{subject}, and `{well_founded}` takes parameters or premises, and well-foundedness is a \
+             closed statement"
         ));
     }
     if !env.is_proved(well_founded) {
         return Err(format!(
-            "{name}'s well-foundedness lemma `{well_founded}` is not proved here, so the \
-             recursion's well-foundedness is assumed rather than checked"
+            "{subject}, and `{well_founded}` is not proved here, so the principle it stands for is \
+             assumed rather than checked"
         ));
     }
     let expected = well_founded_formula(relation, &sort);
@@ -772,12 +771,12 @@ fn check_well_founded(
     let normalized = env.normalize(&expected)?;
     if canonical_formula(&stated) != canonical_formula(&normalized) {
         return Err(format!(
-            "{name}'s well-foundedness lemma `{well_founded}` states `{}`, and well-foundedness of \
-             `{relation}` on {sort} is `{expected}`",
+            "{subject}, and `{well_founded}` states `{}`, and well-foundedness of `{relation}` on \
+             {sort} is `{expected}`",
             signature.prove
         ));
     }
-    Ok(())
+    Ok(sort)
 }
 
 /// Whether a clause's conclusion pattern matches the target term, binding the clause's variables.

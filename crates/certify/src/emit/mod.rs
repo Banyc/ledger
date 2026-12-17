@@ -1776,6 +1776,29 @@ fn function_body(
     Ok(text)
 }
 
+/// The relation the tree emits for a declared relation, as the ``WellFounded`` instance and the
+/// induction rule both name it: inside the module that declares it, under the block its declaration
+/// is written in.
+pub(crate) fn relation_constant(named: &BTreeMap<Name, String>, name: &str) -> String {
+    let spelled = named.get(name).cloned().unwrap_or_else(|| name.to_owned());
+    let short = spelled.rsplit('.').next().unwrap_or(&spelled).to_owned();
+    format!("{}.{short}", datatype_block(named, name))
+}
+
+/// The prelude theorem that turns a first-order minimal-element statement into Lean's
+/// `WellFounded`: the prelude's one bridge, chosen by whether the tree's set formers are
+/// definitions, so the instance a recursion emits and the induction a proof emits stand on one fact.
+pub(crate) fn minimal_bridge(env: &Env) -> &'static str {
+    if kernel::env::SET_FORMERS
+        .iter()
+        .any(|name| env.defines(name))
+    {
+        "Ledger.wellFounded_of_minimal_set"
+    } else {
+        "Ledger.wellFounded_of_minimal"
+    }
+}
+
 /// The `WellFoundedRelation` instance and the `termination_by`/`decreasing_by` text a definition that
 /// descends on a stated relation emits: the instance is the relation paired with the checked
 /// well-foundedness lemma, and each clause's introduction theorem closes Lean's decrease obligation.
@@ -1796,21 +1819,12 @@ fn relation_decrease(
         .ok_or_else(|| format!("{} matches on no parameter", function.name))?
         .clone();
     let name = &relation.relation;
-    let spelled = named.get(name).cloned().unwrap_or_else(|| name.clone());
-    let short = spelled.rsplit('.').next().unwrap_or(&spelled).to_owned();
-    let relation_ref = format!("{}.{short}", datatype_block(named, name));
+    let relation_ref = relation_constant(named, name);
     let wf_ref = named
         .get(&relation.well_founded)
         .cloned()
         .unwrap_or_else(|| relation.well_founded.clone());
-    let minimal = if kernel::env::SET_FORMERS
-        .iter()
-        .any(|name| env.defines(name))
-    {
-        "Ledger.wellFounded_of_minimal_set"
-    } else {
-        "Ledger.wellFounded_of_minimal"
-    };
+    let minimal = minimal_bridge(env);
     let instance = format!(
         "private instance (priority := high) {}_well_founded : WellFoundedRelation {matched_type} :=\n  \
          ⟨{relation_ref}, {minimal} (R := {relation_ref}) {wf_ref}⟩\n",

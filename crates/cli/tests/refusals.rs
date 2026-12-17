@@ -425,6 +425,11 @@ fn each_refusal_names_its_reason() {
             "TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation \
              is assumed rather than checked",
         ),
+        (
+            "well_founded_induction_no_lemma",
+            "well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness the line \
+             cites, `Below_wf`, is no lemma",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

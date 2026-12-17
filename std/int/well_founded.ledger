@@ -131,3 +131,15 @@ lemma Desc_wf:
         end
       end
 
+
+# The recursion's dual: a proof by `Desc`-induction. `R` and `W` are the two names a
+# `decreasing Desc well-founded by Desc_wf` declaration cites, read through the same check. `P` is
+# one-argument, so a call states the property at a formula with one free variable and names that
+# variable as the hole: `Desc_induction(P = 0 < z || 0 = z, z = z, 1)`, the way `Excluded_middle`
+# states its case split. The emitted proof is Lean's own `WellFounded.induction` at the bridge, so
+# Lean's kernel checks the induction and no axiom stands in for it.
+lemma Desc_induction(P/1):
+  given 1: all x in Z: (all y in Z: Desc(y, x) => P(y)) => P(x)
+  prove: all x in Z: P(x)
+  proof:
+    2. all x in Z: P(x) by well_founded_induction(1, R = Desc, W = Desc_wf)

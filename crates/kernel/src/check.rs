@@ -1086,8 +1086,7 @@ impl Checker {
         decided.map_err(refused)
     }
     /// Every plain rule reads resolved premises, unfolded terms and unfolded arguments, and the
-    /// citation as the step wrote it, which the rules that decide a declared sort read. A hole is a
-    /// name no scope binds, so it stands as written rather than elaborated.
+    /// citation as the step wrote it; a hole and a name stand as written, since neither is a term.
     fn plain_rule(
         &mut self,
         rule: Rule,
@@ -1121,7 +1120,8 @@ impl Checker {
         let arguments: Vec<Argument> = arguments
             .iter()
             .map(|argument| {
-                if argument.hole().is_some() {
+                // A name is what the line wrote, not a term: the kernel looks the declaration up.
+                if argument.hole().is_some() || rule.takes_names() {
                     return Ok(argument.clone());
                 }
                 let value = match &argument.value {

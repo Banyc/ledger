@@ -15,7 +15,7 @@ use kernel::subst::{Fresh, free_vars, predicate_holes, replace_term};
 
 use super::{
     Citation, SourceLines, arith, blocks, connectives, equality, law_text, line, lines_at, marker,
-    quantifiers, sets,
+    minimal_bridge, quantifiers, relation_constant, sets,
 };
 use crate::translate::{self, Collected, Ctx};
 
@@ -1327,6 +1327,9 @@ impl Walk<'_> {
             Rule::DataDisjoint => self.datatype_disjoint(number, refs, depth)?,
             Rule::DataInduction => self.datatype_induction(number, refs, arguments, depth)?,
             Rule::RelationInduction => self.relation_induction(number, refs, depth)?,
+            Rule::WellFoundedInduction => {
+                self.well_founded_induction(number, refs, arguments, depth)?
+            }
             Rule::QuotientLift => self.quotient_lift(number, refs, depth)?,
             Rule::ImplyIntro
             | Rule::NotIntro
@@ -1900,6 +1903,94 @@ impl Walk<'_> {
         Ok(lines_at(depth, &[line]))
     }
 
+    /// `well_founded_induction`: the minimal-element lemma paired with the bridge to Lean's
+    /// `WellFounded`, then `WellFounded.induction` at the statement's own binder, so the kernel
+    /// generates the induction rather than the checker asserting it.
+    fn well_founded_induction(
+        &mut self,
+        number: u32,
+        refs: &[Ref],
+        arguments: &[Argument],
+        depth: usize,
+    ) -> Result<String, String> {
+        let statement = self.statement(number)?.clone();
+        let Formula::All(bind) = &statement else {
+            return Err(format!(
+                "well_founded_induction concludes `all x in S: P(x)` over the relation's carrier, \
+                 and this line concludes `{statement}`"
+            ));
+        };
+        let relation = named_argument(arguments, "R")?;
+        let well_founded = named_argument(arguments, "W")?;
+        if refs.len() != 1 {
+            return Err(format!(
+                "well_founded_induction reads the one induction step, and this line cites {}",
+                refs.len()
+            ));
+        }
+        let step = self.name(refs, 0)?;
+        let (_, set) = self.sorted(number, &bind.set)?;
+        let Sort::Set(element) = self.sorts.find(&set) else {
+            return Err(format!("`{}` is {set}, and not a set", bind.set));
+        };
+        let element = (*element).clone();
+        let variable = bind.var.clone();
+        let motive = Formula::Imply(
+            Formula::Atom(Atom::In(Term::Var(variable.clone()), bind.set.clone())).boxed(),
+            bind.body.clone(),
+        );
+        let mut scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        scope.bind(variable.clone(), element.clone());
+        let motive = self.env.normalize(&motive)?;
+        let mut recorded = Recorded::default();
+        translate::elaborate(self.env, self.sorts, &mut recorded, &motive, &scope)?;
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.qualify(self.named);
+        let sort_text = ctx.sort(&element)?;
+        let motive = ctx.formula(&motive)?;
+        let spelled = self
+            .named
+            .get(&well_founded)
+            .cloned()
+            .unwrap_or(well_founded);
+        let relation = relation_constant(self.named, &relation);
+        let bridge = minimal_bridge(self.env);
+        let (outer, below, witness) = self.fresh_names(refs, &statement)?;
+        let line = format!(
+            "exact fun {outer} h{outer} => WellFounded.induction (C := fun ({variable} : {sort_text}) \
+             => {motive}) ({bridge} (R := {relation}) {spelled}) {outer} (fun {below} ih h{below} => \
+             {step} {below} h{below} (fun {witness} h{witness} hr => ih {witness} hr h{witness})) \
+             h{outer}"
+        );
+        Ok(lines_at(depth, &[line]))
+    }
+
+    /// Three names no formula in scope leaves free, for the goals the induction opens: neither a name
+    /// the statement or a premise leaves free nor the hypothesis named beside it shadows a variable
+    /// the emission reads.
+    fn fresh_names(
+        &self,
+        refs: &[Ref],
+        statement: &Formula,
+    ) -> Result<(String, String, String), String> {
+        let mut taken = free_vars(statement);
+        for index in 0..refs.len() {
+            taken.extend(free_vars(self.fact(refs, index)?));
+        }
+        let fresh = |base: &str| {
+            let mut name = base.to_owned();
+            while taken.contains(&name) || taken.contains(&format!("h{name}")) {
+                name.push('0');
+            }
+            name
+        };
+        Ok((fresh("a"), fresh("z"), fresh("y")))
+    }
+
     /// A step's term with the sort that step's own elaboration recorded for it.
     fn sorted(&mut self, number: u32, term: &Term) -> Result<(Recorded, Sort), String> {
         let scope = self
@@ -2191,6 +2282,38 @@ impl Walk<'_> {
         }
         Ok(())
     }
+}
+
+/// The name one named argument writes: `R = Desc` supplies the name `Desc` itself, which is no term
+/// of the language, so the emitter reads the declaration the name resolves to.
+fn named_argument(arguments: &[Argument], param: &str) -> Result<Name, String> {
+    let mut found: Option<Name> = None;
+    for argument in arguments.iter().filter(|argument| argument.param == param) {
+        let Value::Formula(Formula::Atom(Atom::Call(name, args))) = &argument.value else {
+            return Err(format!(
+                "well_founded_induction reads the name `{param}` writes, and `{}` is no name",
+                argument.value
+            ));
+        };
+        if !args.is_empty() {
+            return Err(format!(
+                "well_founded_induction reads the name `{param}` writes, and `{}` is an application",
+                argument.value
+            ));
+        }
+        if found.is_some() {
+            return Err(format!(
+                "well_founded_induction supplies `{param}` twice, and one parameter is one argument"
+            ));
+        }
+        found = Some(name.clone());
+    }
+    found.ok_or_else(|| {
+        format!(
+            "well_founded_induction reads the relation and its well-foundedness from `R` and `W`, \
+             and this line supplies no `{param}`"
+        )
+    })
 }
 
 fn opening(proof: &Proof) -> Result<&Step, String> {

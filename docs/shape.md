@@ -368,7 +368,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-38 rules, and each one either reads statements, replays a nested proof, or eliminates a
+39 rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -583,6 +583,7 @@ with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside 
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
 | `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, then `P(c₁(f…))` | `all u in X: P(u)` |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
+| `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |
 
 A constructor is its fields, so two applications of one constructor are one term exactly where every
@@ -701,9 +702,10 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1339 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1133 proved, 0 attributed`,
-`ledger rules` lists 38 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1340 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1134 proved, 0 attributed`,
+`ledger rules` lists 39 rules — the three above, `relation_induction` and
+`well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -717,13 +719,13 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 38 at the tip.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 39 at the tip.
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 38 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
+count is 39 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -962,6 +964,20 @@ element a formula describes, a formula former generated by clauses, a measure de
 equations are emitted as theorems, and a quotient — the classes of a declared sort under an
 equivalence relation the kernel checks.
 
+A recursion that descends on a stated relation has a dual, and it is a proof rule rather than a
+declaration form: `all x in S: P(x) by well_founded_induction(1, R = Desc, W = Desc_wf)` concludes a
+property at every element of the relation's carrier `S` from the induction step
+`all x in S: (all y in S: Desc(y, x) => P(y)) => P(x)`. `R` and `W` are the two names a
+`decreasing Desc well-founded by Desc_wf` declaration cites, and the kernel reads them through the
+*same* check: `R` is a declared relation of two columns at one sort, `W` a proved closed lemma whose
+statement is the minimal-element form, and the carrier is the one the check returned. `P` is written
+as the conclusion's own body, so the induction needs no schema argument. The emission is Lean's own
+recursor — `WellFounded.induction (C := fun x => x ∈ S → P) (Ledger.wellFounded_of_minimal (R := R) W)`
+at the statement's binder — so Lean's kernel checks the induction, no axiom stands in for it, and the
+rule adds a way to *use* the checked minimal-element lemma, no way to assume anything.
+`std/int/well_founded.ledger`'s `Desc_induction` states the principle once, as a lemma over a
+predicate parameter, and is the one use of the rule in `std/`.
+
 ### 2.5 What the language cannot derive: the trusted base
 
 A primitive is a named thing with an id and a kind. The built-in ones are the values of one closed
@@ -1011,7 +1027,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 38.
+declaration kind and not a rule, so the rule count stays 39.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1091,7 +1107,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 38, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 39, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are the named theorems `pair_in`/`pair_out` over
 `Pair_set`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
@@ -1270,7 +1286,7 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
-to 38, `docs/plan/expressiveness-next.md` §Final tally).
+to 39, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

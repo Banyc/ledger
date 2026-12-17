@@ -13,7 +13,7 @@ mod sets;
 mod structure;
 mod the;
 
-use ast::{Argument, Formula, Name, Rule, Term, Value};
+use ast::{Argument, Atom, Formula, Name, Rule, Term, Value};
 
 use std::collections::BTreeSet;
 
@@ -117,6 +117,36 @@ impl Facts<'_> {
 
     pub fn premises(&self) -> &[Formula] {
         self.refs
+    }
+
+    /// The environment, so a rule that reads a declaration by name reads the one the replay checked.
+    pub fn environment(&self) -> &crate::env::Env {
+        self.env
+    }
+
+    /// The name each named argument writes, by the parameter it fills: `R = Desc` supplies the name
+    /// `Desc` itself, so a rule reads a declaration rather than a term of the language. A repeated
+    /// parameter and a value that is no name are refused.
+    pub fn names(&self) -> Result<std::collections::BTreeMap<Name, Name>, String> {
+        let mut names = std::collections::BTreeMap::new();
+        for argument in self.arguments {
+            let name = match &argument.value {
+                Value::Formula(Formula::Atom(Atom::Call(name, args))) if args.is_empty() => name,
+                other => {
+                    return Err(format!(
+                        "{} reads the name `{}` writes, and `{other}` is no name",
+                        self.rule, argument.param
+                    ));
+                }
+            };
+            if names.insert(argument.param.clone(), name.clone()).is_some() {
+                return Err(format!(
+                    "{} supplies `{}` twice, and one parameter is one argument",
+                    self.rule, argument.param
+                ));
+            }
+        }
+        Ok(names)
     }
 
     /// The quotient a class map returns, when the name is one.
@@ -262,6 +292,7 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::DataDisjoint => data::data_disjoint(facts, statement),
         Rule::DataInduction => data::data_induction(facts, statement),
         Rule::RelationInduction => relation::relation_induction(facts, statement),
+        Rule::WellFoundedInduction => relation::well_founded_induction(facts, statement),
         Rule::QuotientLift => quotient::quotient_lift(facts, statement),
         Rule::ImplyIntro | Rule::NotIntro | Rule::AllIntro | Rule::SomeElim | Rule::OrElim => {
             Err(format!("{rule} reads a nested proof"))

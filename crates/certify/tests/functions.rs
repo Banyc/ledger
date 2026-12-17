@@ -1001,3 +1001,26 @@ fn a_description_at_the_sequence_sort_emits_its_set_and_its_introduction() {
         assert!(text.contains(line), "`{line}` is not emitted: {text}");
     }
 }
+
+/// A proof by relation induction emits Lean's own induction: the same minimal-element lemma the
+/// relation's recursion reads, bridged to `WellFounded`, and `WellFounded.induction` at the
+/// statement's own binder, so the statement is a theorem Lean's kernel checks and not a rule's word.
+#[test]
+fn the_relation_induction_writes_leanings_induction_to_lean() {
+    let scratch = Scratch::new("induction");
+    let root = std_root();
+    emit(std::slice::from_ref(&root), &scratch.join("lean")).expect("the tree emits");
+    let text = std::fs::read_to_string(scratch.join("lean").join("int").join("well_founded.lean"))
+        .expect("the module is written");
+    for line in [
+        "theorem Desc_induction {P : ℤ → Prop}",
+        "WellFounded.induction (C := fun (x : ℤ) => (x ∈ (Set.univ : Set ℤ)) → (P x))",
+        "(Ledger.wellFounded_of_minimal_set (R := Datatype.Desc) Desc_wf)",
+        "∈ (Set.univ : Set ℤ) → ((∀ y, y ∈ (Set.univ : Set ℤ) → ((Datatype.Desc y x) → (P y))) → (P x))",
+    ] {
+        assert!(text.contains(line), "`{line}` is not emitted: {text}");
+    }
+    assert!(!text.contains("sorry"), "{text}");
+    assert!(!text.contains("axiom"), "{text}");
+    assert!(!text.contains("opaque"), "{text}");
+}

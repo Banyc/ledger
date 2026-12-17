@@ -1,0 +1,11 @@
+# A relation with no lemma stating its minimal-element form. The relation is a declared relation of
+# two integer columns, so the induction rule reaches the well-foundedness lemma it names, and the
+# refusal names the relation and the lemma that would have to be proved.
+relation Below(a : Int, b : Int) =
+  | step(a : Int, b : Int): a < b => Below(a, b)
+
+lemma Below_induction(P/1):
+  given 1: all x in Z: (all y in Z: Below(y, x) => P(y)) => P(x)
+  prove: all x in Z: P(x)
+  proof:
+    2. all x in Z: P(x) by well_founded_induction(1, R = Below, W = Below_wf)

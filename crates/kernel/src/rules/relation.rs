@@ -1,11 +1,92 @@
-//! `relation_induction`: the elimination form of an inductively defined relation. The conclusion
-//! states the motive at the relation's own tuple and one given per clause states that clause with
-//! each recursive premise replaced by the motive, which is the recursor Lean checks as `rec`.
+//! `relation_induction` eliminates a declared relation's least fixed point, and
+//! `well_founded_induction` is the dual of a recursion that descends on a stated one: each reads a
+//! declaration the kernel checked, and nothing Lean does not.
 
-use ast::{Atom, Formula, Term};
+use ast::{Atom, Bind, Formula, Term};
 
 use super::{Facts, same, same_term};
 
+/// `well_founded_induction`: induction on a stated well-founded relation. `R` and `W` are the names a
+/// recursion's `decreasing R well-founded by W` cites, read by the same check, and the emitted proof
+/// is Lean's `WellFounded.induction` at the bridge that same check produces.
+pub fn well_founded_induction(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let names = facts.names()?;
+    let wanted = |param: &str| {
+        names.get(param).cloned().ok_or_else(|| {
+            format!(
+                "well_founded_induction reads the relation and its well-foundedness from `R` and \
+                 `W`, and this line supplies no `{param}`"
+            )
+        })
+    };
+    let relation = wanted("R")?;
+    let well_founded = wanted("W")?;
+    if names.len() != 2 {
+        return Err(format!(
+            "well_founded_induction takes `R` and `W`, and this line supplies {} argument(s)",
+            names.len()
+        ));
+    }
+    let subject = format!("well_founded_induction on `{relation}` citing `{well_founded}`");
+    let sort = crate::function::check_well_founded(
+        &subject,
+        &relation,
+        &well_founded,
+        facts.environment(),
+    )?;
+    let Formula::All(bind) = statement else {
+        return Err(format!(
+            "well_founded_induction concludes `all x in S: P(x)` over `{relation}`'s carrier, and \
+             this line concludes `{statement}`"
+        ));
+    };
+    let carrier = crate::function::sort_set(&sort);
+    same_term(
+        facts,
+        &carrier,
+        &bind.set,
+        &format!("`{relation}`'s carrier"),
+    )?;
+    let premises = facts.premises();
+    let [step] = premises else {
+        return Err(format!(
+            "well_founded_induction reads the induction step, and this line cites {} premise(s)",
+            premises.len()
+        ));
+    };
+    let below = format!("{}#wf", bind.var);
+    let at_below = crate::subst::substitute(
+        &bind.body,
+        &bind.var,
+        &Term::Var(below.clone()),
+        &mut crate::subst::Fresh::default(),
+    );
+    let expected = Formula::All(Bind {
+        var: bind.var.clone(),
+        set: bind.set.clone(),
+        body: Formula::Imply(
+            Formula::All(Bind {
+                var: below.clone(),
+                set: bind.set.clone(),
+                body: Formula::Imply(
+                    Formula::Atom(Atom::Call(
+                        relation.clone(),
+                        vec![Term::Var(below), Term::Var(bind.var.clone())],
+                    ))
+                    .boxed(),
+                    at_below.boxed(),
+                )
+                .boxed(),
+            })
+            .boxed(),
+            bind.body.clone(),
+        )
+        .boxed(),
+    });
+    same(facts, &expected, step, "the induction step")
+}
+
+/// `relation_induction`: the elimination of a declared relation, one given per clause.
 pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), String> {
     let written = facts.stated()?;
     let mut held = written;

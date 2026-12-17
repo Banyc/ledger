@@ -1204,6 +1204,7 @@ pub enum Rule {
     DataDisjoint,
     DataInduction,
     RelationInduction,
+    WellFoundedInduction,
     QuotientLift,
 }
 
@@ -1259,7 +1260,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 38] = [
+    pub const ALL: [Rule; 39] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1297,6 +1298,7 @@ impl Rule {
         Rule::DataDisjoint,
         Rule::DataInduction,
         Rule::RelationInduction,
+        Rule::WellFoundedInduction,
         Rule::QuotientLift,
     ];
 
@@ -1340,6 +1342,7 @@ impl Rule {
             Rule::DataDisjoint => "data_disjoint",
             Rule::DataInduction => "data_induction",
             Rule::RelationInduction => "relation_induction",
+            Rule::WellFoundedInduction => "well_founded_induction",
             Rule::QuotientLift => "quotient_lift",
         }
     }
@@ -1353,9 +1356,17 @@ impl Rule {
         matches!(self, Rule::SomeElim | Rule::OrElim)
     }
 
-    /// Whether the rule reads a schema argument: `data_induction`'s one `P`, and no other rule's.
+    /// Whether the rule reads a schema argument: `data_induction`'s one `P`, and
+    /// `well_founded_induction`'s two names.
     pub fn takes_arguments(self) -> bool {
-        matches!(self, Rule::DataInduction)
+        matches!(self, Rule::DataInduction | Rule::WellFoundedInduction)
+    }
+
+    /// Whether the rule's arguments name declarations instead of supplying statements: a
+    /// well-foundedness lemma is no term of the language, so the rule reads the name it is written
+    /// as and the kernel looks the declaration up.
+    pub fn takes_names(self) -> bool {
+        matches!(self, Rule::WellFoundedInduction)
     }
 
     /// The primitive the rule reads, and `None` when the rule is an inference. Total: a new rule
@@ -1398,6 +1409,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
+            | Rule::WellFoundedInduction
             | Rule::QuotientLift => None,
         }
     }
@@ -1439,6 +1451,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
+            | Rule::WellFoundedInduction
             | Rule::QuotientLift => 0,
         }
     }

@@ -80,7 +80,7 @@ fn the_library_tree_checks() {
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
         "std/int/ackermann.ledger: 2 checked",
-        "std/int/well_founded.ledger: 3 checked",
+        "std/int/well_founded.ledger: 4 checked",
         "std/int/countdown.ledger: 2 checked",
         "std/int/division.ledger: 10 checked",
         "std/int/gcd.ledger: 17 checked",
@@ -507,5 +507,5 @@ fn the_retired_rules_are_not_rules() {
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 38, "{text}");
+    assert_eq!(text.lines().count(), 39, "{text}");
 }
