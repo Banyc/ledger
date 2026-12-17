@@ -631,10 +631,7 @@ A representative's law is the strongest one a relation's three obligations state
 `Q_rep(c)` lies in the class `c`, and `Q_q_eq` at `Q_rep(c)` turns it into
 `Rel(Q_rep(c), a) <=> map(a) = c`: the class is exactly the elements related to its representative.
 `map(Q_rep(c)) = a` is false in general, since a class holds more than one element and `Rel` says
-only which ones are equal; a canonical form — a least element, or a normal form `Canon(a)` — needs a
-predicate the declaration does not name, with `all a in Base: some b in Base: Rel(a, b) && Canon(b)`
-for existence and `all b in Base: all c in Base: Canon(b) && Canon(c) && Rel(b, c) => b = c` for
-uniqueness, and no first-order sentence over `Rel` supplies one. The representative's emitted Lean is
+only which ones are equal. The representative's emitted Lean is
 `noncomputable def Q_rep (c : Q) : Base := Quot.out c` and
 `theorem Q_rep_eq (c : Q) : Q_q (Q_rep c) = c := Quot.out_eq c`: `Quot.out` is Lean's chosen element
 of a class, from `Quot.exists_rep` and `Classical.choice` — the choice every description in the tree
@@ -645,6 +642,38 @@ that respects `Rel`: the description `the(y, some x in Base: q(a) = q(x) && y = 
 its emitted proof builds the lifted function with `Quot.lift`. No function is quantified over and no
 lambda is added to the surface; the rule is first-order and sound because Lean's `Quot.lift`
 constructs the value.
+
+#### A canonical form
+
+A declaration may also name a canonical form: three optional lines after the three laws,
+
+```
+  canon: P
+  canon_exists: all a in Base: some b in Base: P(b) && Rel(a, b) by P_exists
+  canon_unique: all a in Base: all b in Base: P(a) && P(b) && Rel(a, b) => a = b by P_unique
+```
+
+where `P` is a definition of one variable at `Base` (a macro over a statement, not a `predicate`, so
+nothing is assumed), and `P_exists` and `P_unique` are closed proved lemmas. The kernel reads the
+predicate at one variable and unfolds it, checks `P_exists` and `P_unique` against the two canonical
+laws built from it exactly as the three equivalence laws are checked, and refuses a predicate that is
+no definition, a statement that is not the law, and a lemma that is not proved here. A declaration
+without the lines keeps every name, statement and emitted line it had.
+
+With the canonical form the declaration also generates two law facts: `Q_rep_canon(c)` stating
+`P(Q_rep(c))`, and `Q_canon_rep(a)` stating `P(a) => Q_rep(map(a)) = a`. Its emitted Lean writes the
+predicate as `def Q_canon (x : Base) : Prop := <P unfolded>`, proves
+`Q_rep_class_canon (c : Q) : ∃ b, Q_canon b ∧ Q_q b = c` from the existence obligation at `Quot.out c`
+and `Quot.sound`/`Quot.out_eq`, and defines
+`noncomputable def Q_rep (c : Q) : Base := Classical.choose (Q_rep_class_canon c)`. Then
+`Q_rep_eq` is the choice's second component, `Q_rep_canon` its first, and `Q_canon_rep` is the
+uniqueness obligation applied to `Q_rep_canon (Q_q a)`, `a`'s own canonical law, and
+`Quotient.exact` of `Q_rep_eq (Q_q a)`. Lean checks all four: no `axiom` is declared, no `sorry` and
+no `opaque` is written, and the canonical representative is built from the two obligations and Lean's
+`Quot` alone. `std/int/modular.ledger`'s `Residue` is the first use: its `ModCanon(a)` is a
+representative inside `Range(n)` for `0 < n`, inside `Range(0 - n)` for `n < 0`, and any
+representative for `n = 0`, its two laws are `ModEq_canon_exists` and `ModEq_canon_unique`, and
+`Residue_rep_of_range` reads the normal form off the two generated facts.
 
 #### Why the principle is the sort's initiality
 
@@ -702,8 +731,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1340 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1134 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1352 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`,
 `ledger rules` lists 39 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
@@ -936,7 +965,7 @@ justification, and none adds a rule or a trusted item:
 | a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
 | a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
 | a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
-| a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`, `noncomputable def Q_rep := Quot.out`, `theorem Q_rep_eq := Quot.out_eq` | the three obligations are checked against the canonical reflexive/symmetric/transitive laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq`, and the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
+| a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 

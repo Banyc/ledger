@@ -190,3 +190,55 @@ with 0 refused, `ledger report std/main.ledger` ends `tree: 1134 proved, 0 attri
 unbacked. `docs/shape.md` §2.4 lists the rule with its one premise and its conclusion and §2.3's
 relation section carries the form, `README.md` and every doc count equal the binary, and
 `crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.
+
+## J4 measured
+
+The optional obligation landed as three lines after the three laws: `canon: P` names the predicate,
+and `canon_exists:` and `canon_unique:` state the two laws and cite the proved lemmas that discharge
+them. The predicate is a `def` of one variable at the base sort — the macro form the tree already
+states `Congruent`, `Class` and `Range` with, not a `predicate`, so nothing is assumed. The kernel
+reads it at one variable, unfolds it, and builds the two canonical laws from it: the existence
+`all a in Base: some b in Base: P(b) && Rel(a, b)` and the uniqueness
+`all a in Base: all b in Base: P(a) && P(b) && Rel(a, b) => a = b`. Both statements are written in the
+declaration exactly as the three equivalence laws are, and both are checked twice over — the stated
+formula against the canonical law, and the cited lemma's proved statement against the same law, with
+the lemma required to be proved in the tree. A predicate that is no definition, a statement that is
+not the law, and a lemma that is only an `axiom` are three different refusals.
+
+The declaration with a canonical form generates two more law facts, `Q_rep_canon(c)` stating `P(Q_rep(c))`
+and `Q_canon_rep(a)` stating `P(a) => Q_rep(map(a)) = a`, and its emitted Lean writes the predicate as
+`def Q_canon (x : Base) : Prop`, proves `Q_rep_class_canon (c : Q) : ∃ b, Q_canon b ∧ Q_q b = c` from
+the existence obligation at `Quot.out c` and `Quot.sound`/`Quot.out_eq`, and defines the
+representative as `Classical.choose (Q_rep_class_canon c)`. `Q_rep_eq` and `Q_rep_canon` are the
+choice's two components, and `Q_canon_rep` is the uniqueness obligation at `Q_rep (map a)`, `a`, the
+functor law `Q_rep_canon (Q_q a)` and `Quotient.exact` of `Q_rep_eq (Q_q a)`. Lean checks the module
+with no `axiom` declared and no `sorry` or `opaque` written. A declaration without the three lines
+emits the bytes it emitted before: `Q_rep` is `Quot.out` and `Q_rep_eq` is `Quot.out_eq`.
+
+`std/int/modular.ledger`'s `ModEq` is the first use. Its predicate is
+
+```
+def ModCanon(a : ModPoint) =
+  some n in Z: some x in Z: a = ModPoint_mod_point(n, x) && (0 < n => x in Range(n)) && (n < 0 => x in Range(0 - n))
+```
+
+— a positive modulus reads the range `Range(n)`, a negative one the range of its negation, and a
+point of modulus zero is the only element of its class — with `ModEq_canon_exists` and
+`ModEq_canon_unique` proved from the file's own `Division` and range facts, the two lemmas
+`Congruent_negate`/`Congruent_negated` that move a congruence between a modulus and its negation, and
+the three range cases `Range_pos_eq`, `Range_neg_eq` and `Range_zero_eq`. The first fact read off the
+two generated laws is `Residue_rep_of_range`: `ModCanon(Residue_rep(Class_q(k, n)))` and
+`Residue_rep(Class_q(k, n)) = ModPoint_mod_point(n, k)` for `0 < n` and `k in Range(n)`.
+
+The fixture is `tests/data/quotient_canon.ledger` — `Alike` relates every two bits, `CanonBit(a)` is
+`a = Bit_zero`, and the class collapses to `Bit_zero` — with its emission and Lean build in
+`crates/certify/tests/data.rs` and its check in `crates/cli/tests/data.rs`. The refusals are
+`tests/refusals/quotient_canon_unproved.ledger`, whose `canon_exists` cites an `axiom`, and
+`tests/refusals/quotient_canon_uniqueness.ledger`, whose `canon_unique` is stated of the relation
+alone, with their messages pinned in `crates/cli/tests/refusals.rs`.
+
+Counts: `ledger rules` 39, `primitives` 5, `ledger check std/main.ledger` 1352 declarations with 0
+refused, `ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`, audit 0 unbacked.
+`docs/shape.md` §2.3's quotient section carries the optional three lines, the two generated laws and
+the emitted form, `README.md` and every doc count equal the binary, and
+`crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.
