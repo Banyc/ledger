@@ -74,6 +74,7 @@ fn the_library_tree_checks() {
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
         "std/set/image.ledger: 30 checked",
+        "std/set/terms.ledger: 16 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
@@ -478,15 +479,29 @@ fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
-/// `gfold_equal` is a named theorem in `std/algebra/power.ledger`, not a rule: the list the binary
-/// prints has no line for it, and the count it prints is one smaller.
+/// `gfold_equal` and the eight set-former rules are named theorems in `std/`, not rules: the list
+/// the binary prints has no line for them, and the count it prints is eight smaller.
 #[test]
-fn the_retired_gfold_equal_is_not_a_rule() {
+fn the_retired_rules_are_not_rules() {
     let (code, text) = run(&["rules"]);
     assert_eq!(code, 0, "{text}");
-    assert!(
-        !text.lines().any(|line| line.starts_with("gfold_equal ")),
-        "{text}"
-    );
-    assert_eq!(text.lines().count(), 48, "{text}");
+    for retired in [
+        "gfold_equal",
+        "power_set_in",
+        "power_set_out",
+        "union_in",
+        "union_out",
+        "s_union_in",
+        "s_union_out",
+        "pair_in",
+        "pair_out",
+    ] {
+        assert!(
+            !text
+                .lines()
+                .any(|line| line.starts_with(&format!("{retired} "))),
+            "{retired} is retired, and `ledger rules` lists it: {text}"
+        );
+    }
+    assert_eq!(text.lines().count(), 40, "{text}");
 }

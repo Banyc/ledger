@@ -1225,41 +1225,6 @@ impl Walk<'_> {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
             }
-            Rule::PowerSetIn => {
-                let subset = self.name(refs, 0)?;
-                lines_at(depth, &sets::power_set_in(&subset))
-            }
-            Rule::PowerSetOut => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &sets::power_set_out(&held))
-            }
-            Rule::UnionIn => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &sets::union_in(&held))
-            }
-            Rule::UnionOut => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &sets::union_out(&held))
-            }
-            Rule::SUnionIn => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &sets::s_union_in(&held))
-            }
-            Rule::SUnionOut => {
-                let held = self.name(refs, 0)?;
-                lines_at(depth, &sets::s_union_out(&held))
-            }
-            Rule::PairIn => {
-                let first = self.name(refs, 0)?;
-                let second = self.name(refs, 1)?;
-                lines_at(depth, &sets::pair_in(&first, &second))
-            }
-            Rule::PairOut => {
-                let held = self.name(refs, 0)?;
-                let membership = self.membership(refs, 0)?;
-                let element = self.membership_term(membership)?;
-                lines_at(depth, &sets::pair_out(&element, &held))
-            }
             Rule::EmptyElim => {
                 let fact = self.name(refs, 0)?;
                 let membership = self.membership(refs, 0)?;
@@ -1268,7 +1233,11 @@ impl Walk<'_> {
             }
             Rule::ZIn => {
                 let element = self.membership_term(number)?;
-                let statement = self.statement(number)?;
+                let statement = self
+                    .statements
+                    .get(&number)
+                    .map(Box::as_ref)
+                    .ok_or_else(|| format!("step {number} is not in scope"))?;
                 let Formula::Atom(Atom::In(_, set)) = statement else {
                     return Err(format!(
                         "z_in concludes a membership, and `{statement}` is not one"
@@ -1276,6 +1245,7 @@ impl Walk<'_> {
                 };
                 match set {
                     Term::Seq(_) => lines_at(depth, &sets::z_in_seq()),
+                    Term::Universe(_) => lines_at(depth, &sets::z_in_universe(&element)),
                     set => lines_at(depth, &sets::z_in_constant(&element, set)),
                 }
             }
@@ -2313,6 +2283,7 @@ fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
             walk_term(b, visit);
         }
         ast::Term::Power(inner) => walk_term(inner, visit),
+        ast::Term::Universe(inner) => walk_term(inner, visit),
         ast::Term::SUnion(inner) => walk_term(inner, visit),
         ast::Term::PairSet(left, right) => {
             walk_term(left, visit);

@@ -1,6 +1,8 @@
 use crate::data::seq::Append;
 use crate::data::seq::Repeat;
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
 # Fermat's little theorem, from the finite-group layer. The nonzero residue classes modulo a prime
 # are a group under class multiplication; its order is `p - 1`; `Group_pow_order` gives the identity
 # at that exponent; and the bridge from `PowG` to the integer `Pow` turns the identity into the
@@ -77,7 +79,7 @@ lemma Class_in_power(a : Int, n : Int):
       3. b in Z && Congruent(a, b, n) by comprehend_out(2)
       4. b in Z by and_elim_l(3)
       end
-    5. Class(a, n) in power_set(Z) by power_set_in(1)
+    5. Class(a, n) in power_set(Z) by z_in
 
 lemma Class_in_classes(aa : Int, n0 : Int):
   prove: Class(aa, n0) in Classes(n0)

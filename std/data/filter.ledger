@@ -1,4 +1,5 @@
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
 # The filter's three laws over the described term: an entry `S` accepts is an entry of
 # `Filtered(xs, S)`, an entry of `Filtered(xs, S)` is an accepted entry of `xs`, and a sequence that
 # reads no entry twice keeps that property under the filter. The distinctness laws are stated at

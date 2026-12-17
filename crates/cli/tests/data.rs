@@ -246,7 +246,7 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 48, "{text}");
+    assert_eq!(text.lines().count(), 40, "{text}");
     assert!(text.contains("relation_induction "), "{text}");
 }
 

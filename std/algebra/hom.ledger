@@ -1,3 +1,7 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
+use crate::set::terms::Pair_set;
+use crate::set::terms::pair_in;
 # The ring homomorphism `Z -> Rat` that sends `n` to `n/1`, as what this language makes it: a
 # relation over the product sort. `Pair(A, a, b)` needs both components in one set `A`, and an integer
 # and a rational are of two sorts, so the graph is a subset of `Prod(Z, Rat)` and a member of it
@@ -16,7 +20,7 @@ lemma Embed_in_the_product:
       3. p in Prod(Z, Rat) && (some m in Z: p = pair(m, (1/1) * m)) by comprehend_out(2)
       4. p in Prod(Z, Rat) by and_elim_l(3)
       end
-    5. Embed in power_set(Prod(Z, Rat)) by power_set_in(1)
+    5. Embed in power_set(Prod(Z, Rat)) by z_in
 
 lemma Embed_holds_a_pair:
   prove: all p in Embed: some m in Z: p = pair(m, (1/1) * m)
@@ -32,7 +36,7 @@ lemma Integer_is_embedded(n : Int):
   prove: pair(n, (1/1) * n) in Embed
   proof:
     2. (1/1) * n in Rat by z_in
-    3. pair(n, (1/1) * n) in Prod(Z, Rat) by pair_in(1, 2)
+    3. pair(n, (1/1) * n) in Prod(Z, Rat) by z_in
     4. pair(n, (1/1) * n) = pair(n, (1/1) * n) by eq_refl
     5. some m in Z: pair(n, (1/1) * n) = pair(m, (1/1) * m) by some_intro(1, 4) [n]
     6. pair(n, (1/1) * n) in Embed by comprehend_in(3, 5)

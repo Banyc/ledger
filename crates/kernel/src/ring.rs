@@ -160,6 +160,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Power(_)
+        | Term::Universe(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
         | Term::Pair(..)

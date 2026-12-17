@@ -115,6 +115,10 @@ pub enum Term {
     Inter(Box<Term>, Box<Term>),
     Sub(Box<Term>, Box<Term>),
     Power(Box<Term>),
+    /// The universe set of the element sort of the witness term, `Set(w)`: the set constant of that
+    /// sort, used as a comprehension's base. It carries its sort through the witness, so a generic
+    /// definition can name the universe of its parameter's sort.
+    Universe(Box<Term>),
     SUnion(Box<Term>),
     PairSet(Box<Term>, Box<Term>),
     Pair(Box<Term>, Box<Term>),
@@ -267,6 +271,7 @@ impl Term {
                 right.rename(name, to).boxed(),
             ),
             Term::Power(inner) => Term::Power(inner.rename(name, to).boxed()),
+            Term::Universe(inner) => Term::Universe(inner.rename(name, to).boxed()),
             Term::SUnion(inner) => Term::SUnion(inner.rename(name, to).boxed()),
             Term::PairSet(left, right) => Term::PairSet(
                 left.rename(name, to).boxed(),
@@ -358,6 +363,7 @@ impl Term {
             Term::Inter(lhs, rhs) => format!("{} & {}", binary(lhs), binary(rhs)),
             Term::Sub(lhs, rhs) => format!("{} - {}", binary(lhs), binary(rhs)),
             Term::Power(inner) => format!("power_set({})", atom(inner)),
+            Term::Universe(inner) => format!("Set({})", inner.text()),
             Term::SUnion(inner) => format!("s_union({})", atom(inner)),
             Term::PairSet(left, right) => {
                 format!("pair_set({}, {})", left.text(), right.text())
@@ -439,6 +445,7 @@ fn binary(term: &Term) -> String {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Power(_)
+        | Term::Universe(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
         | Term::Pair(..)
@@ -482,6 +489,7 @@ fn atom(term: &Term) -> String {
         | Term::Empty
         | Term::Comprehend(_)
         | Term::Power(_)
+        | Term::Universe(_)
         | Term::SUnion(_)
         | Term::PairSet(..)
         | Term::Pair(..)

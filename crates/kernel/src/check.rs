@@ -825,7 +825,7 @@ impl Checker {
             site: site.clone(),
             reason: "the proof has no steps".to_owned(),
         })?;
-        if reached != goal {
+        if crate::subst::canonical_formula(&reached) != crate::subst::canonical_formula(&goal) {
             return Err(Refusal {
                 site,
                 reason: format!("the proof ends at `{reached}`, and the lemma states `{goal}`"),
@@ -896,10 +896,7 @@ impl Checker {
         let shallow = self.env.normalize_term_shallow(term)?;
         let mut recorded = Recorded::default();
         let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
-        let written = if self.env.function("Nth").is_some()
-            || self.env.function("Append").is_some()
-            || self.env.function("Repeat").is_some()
-        {
+        let written = if self.env.notated() {
             let named = crate::notations::term(&shallow, &self.env, &mut self.sorts, &recorded)?;
             default_term(&named, &mut self.sorts, &recorded)?
         } else {
@@ -1245,6 +1242,7 @@ impl Checker {
                 self.read_term(name, declared, b, scope)
             }
             Term::Power(inner) => self.read_term(name, declared, inner, scope),
+            Term::Universe(inner) => self.read_term(name, declared, inner, scope),
             Term::SUnion(inner) => self.read_term(name, declared, inner, scope),
             Term::PairSet(left, right) => {
                 self.read_term(name, declared, left, scope)?;
@@ -1908,6 +1906,7 @@ fn walk_term(
             walk_term(b, env, declared, bound)
         }
         Term::Power(inner) => walk_term(inner, env, declared, bound),
+        Term::Universe(inner) => walk_term(inner, env, declared, bound),
         Term::SUnion(inner) => walk_term(inner, env, declared, bound),
         Term::PairSet(left, right) => {
             walk_term(left, env, declared, bound)?;

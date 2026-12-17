@@ -34,6 +34,7 @@ impl Scalar for i64 {
             | Term::Union(..)
             | Term::Inter(..)
             | Term::Power(_)
+            | Term::Universe(_)
             | Term::SUnion(_)
             | Term::PairSet(..)
             | Term::Pair(..)

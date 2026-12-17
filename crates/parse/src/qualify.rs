@@ -311,9 +311,11 @@ fn term(
             term(left, replace)?;
             term(right, replace)
         }
-        Term::Power(inner) | Term::SUnion(inner) | Term::Product(inner) | Term::Length(inner) => {
-            term(inner, replace)
-        }
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => term(inner, replace),
         Term::Seq(sort) => sort_name(sort, replace),
         Term::Gfold(a, b, c, d) => {
             term(a, replace)?;

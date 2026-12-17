@@ -1,3 +1,5 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_out;
 # Left cosets of a subgroup, and the group arithmetic their equality rests on.
 #
 # `Coset(A, O, H, g)` is `gH`. A member is a product `g * h` with `h` in `H`, and the laws below read
@@ -152,7 +154,7 @@ lemma Subgroup_member(A, O, e, H, a):
   prove: a in A
   proof:
     3. H in power_set(A) by Subgroup_in_power(1)
-    4. all x in H: x in A by power_set_out(3)
+    4. all x in H: x in A by power_set_out(A = A, X = H, 3)
     5. a in A by all_elim(4, 2) [a]
 
 # `Op_total` is functional: the two results of one product are equal.

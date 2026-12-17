@@ -1,3 +1,4 @@
+use crate::set::terms::Power_set;
 # Rings and their standard subclasses, over the same carrier-and-triples encoding as
 # `std/algebra/group.ledger`: addition and multiplication are two ternary relations, `zero` and
 # `one` are elements. Every predicate names its carrier and the operations it reads, so a ring

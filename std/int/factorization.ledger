@@ -2,6 +2,8 @@ use crate::data::seq::Append;
 use crate::data::seq::Repeat;
 use crate::data::seq::Append;
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
 use crate::seq::nth_cons_succ;
 use crate::seq::nth_cons_zero;
 use crate::seq::nth_cons_ne;
@@ -2698,7 +2700,7 @@ lemma Card_of_singletons(D : Set Int, w : Seq Int, c : Int):
         21. y in Z && y = nth(w, k) by comprehend_out(20)
         22. y in Z by and_elim_l(21)
         end
-      23. {y in Z: y = nth(w, k)} in power_set(Z) by power_set_in(19)
+      23. {y in Z: y = nth(w, k)} in power_set(Z) by z_in
       24. {y in Z: y = nth(w, k)} = {y in Z: y = nth(w, k)} by eq_refl
       25. some x in D: {y in Z: y = nth(w, k)} = {y in Z: y = x} by some_intro(18, 24) [nth(w, k)]
       26. {y in Z: y = nth(w, k)} in {C in power_set(Z): some x in D: C = {y in Z: y = x}} by comprehend_in(23, 25)
@@ -2771,7 +2773,7 @@ lemma Count_unique(A : Set Int, p : Seq Int, r : Seq Int, c : Int, d : Int):
       7. C in power_set(Z) && (some x in A: C = {y in Z: y = x}) by comprehend_out(6)
       8. C in power_set(Z) by and_elim_l(7)
       end
-    9. Singletons(A) in power_set(power_set(Z)) by power_set_in(5)
+    9. Singletons(A) in power_set(power_set(Z)) by z_in
     10. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
     11. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singletons(A), xs, n) => Card_of(Singletons(A), ys, w) => n = w by all_elim(10, 9) [Singletons(A)]
     12. Singleton_count(p, c) in Seq (Set Int) by z_in

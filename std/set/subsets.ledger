@@ -1,4 +1,7 @@
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
+use crate::set::terms::In_power_set_Z;
 use crate::seq::nth_cons_succ;
 use crate::seq::nth_cons_zero;
 # The subsets of a counted set, enumerated by an index: the term `Card_subsets` concludes over. A set
@@ -118,7 +121,7 @@ lemma Sub_in_power(xs : Seq (Set Int), j : Int):
       3. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k) by comprehend_out(2)
       4. x in power_set(Z) by and_elim_l(3)
       end
-    5. Sub(xs, j) in power_set(power_set(Z)) by power_set_in(1)
+    5. Sub(xs, j) in power_set(power_set(Z)) by z_in
 
 # A member of a subset is an entry the enumeration reads: the witness index is the one place the member
 # came from, so a caller that knows which entries an enumeration holds knows it of the subset.
@@ -140,7 +143,7 @@ lemma Sub_member(xs : Seq (Set Int), j : Int, x : Set Int):
   given 1: some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k)
   prove: x in Sub(xs, j)
   proof:
-    2. x in power_set(Z) by z_in
+    2. x in power_set(Z) by In_power_set_Z(X = x)
     3. x in Sub(xs, j) by comprehend_in(2, 1)
 
 # A subset of the empty enumeration is empty: no index below zero holds an entry, so the comprehension
@@ -207,7 +210,7 @@ lemma Sub_cons_in(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set Int
       end
       21. x = a && r = 1 by suppose(2)
       22. 0 in Range(length(cons(a, xs))) by Range_cons_zero(xx = a, ws = xs)
-      23. x in power_set(Z) by z_in
+      23. x in power_set(Z) by In_power_set_Z(X = x)
       24. x = a by and_elim_l(21)
       25. a = x by Eq_symm(A = power_set(Z), a = x, b = a, 23, 24)
       26. r = 1 by and_elim_r(21)
@@ -257,7 +260,7 @@ lemma Sub_cons_out(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set In
         29. 0 = k by suppose(11)
         30. nth(cons(a, xs), k) = a by nth_cons_zero(t = a, xs = xs, k = k, 29)
         31. a = x by eq_subst(30, 9)
-        32. a in power_set(Z) by z_in
+        32. a in power_set(Z) by In_power_set_Z(X = a)
         33. x = a by Eq_symm(A = power_set(Z), a = a, b = x, 32, 31)
         34. Bit(2 * q + r, 0) by eq_subst(29, 10)
         35. r = 1 by or_elim(1)
@@ -344,7 +347,7 @@ lemma Read_cons(C : Set (Set Int), xs : Seq (Set Int), a : Set Int, t : Set Int)
         21. 0 = k by suppose(9)
         22. nth(cons(a, xs), k) = a by nth_cons_zero(t = a, xs = xs, k = k, 21)
         23. a = t by eq_subst(22, 8)
-        24. a in power_set(Z) by z_in
+        24. a in power_set(Z) by In_power_set_Z(X = a)
         25. t = a by Eq_symm(A = power_set(Z), a = a, b = t, 24, 23)
         26. false by not_elim(25, 3)
         27. some k in Range(length(xs)): nth(xs, k) = t by ex_falso(26)
@@ -397,7 +400,7 @@ lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
             23. u in power_set(Z) && (u in C && !(u = a)) by comprehend_out(22)
             24. u in power_set(Z) by and_elim_l(23)
             end
-          25. {t in power_set(Z): t in C && !(t = a)} in power_set(power_set(Z)) by power_set_in(21)
+          25. {t in power_set(Z): t in C && !(t = a)} in power_set(power_set(Z)) by z_in
           26. (all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = {t in power_set(Z): t in C && !(t = a)} by all_elim(1, 25) [{t in power_set(Z): t in C && !(t = a)}]
           27. some j in Range(Pow(2, length(xs))): Sub(xs, j) = {t in power_set(Z): t in C && !(t = a)} by modus_ponens(20, 26)
           28. some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by some_elim(27)
@@ -435,7 +438,7 @@ lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
                 57. x in Sub(cons(a, xs), 2 * q + 1) by Sub_cons_in(xs = xs, a = a, q = q, r = 1, x = x, 36, 56)
                 end
                 58. !(x = a) by suppose(51)
-                59. x in power_set(Z) by z_in
+                59. x in power_set(Z) by In_power_set_Z(X = x)
                 60. x in C && !(x = a) by and_intro(50, 58)
                 61. x in {t in power_set(Z): t in C && !(t = a)} by comprehend_in(59, 60)
                 62. x in Sub(xs, q) by eq_subst(31, 61)
@@ -651,7 +654,7 @@ lemma Bit_head(xs : Seq (Set Int), a : Set Int, j : Int):
           20. (k - 1) + 1 = k by ring
           21. nth(cons(a, xs), k) = nth(xs, k - 1) by eq_subst(20, 19)
           22. a = nth(xs, k - 1) by eq_subst(11, 21)
-          23. a in power_set(Z) by z_in
+          23. a in power_set(Z) by In_power_set_Z(X = a)
           24. nth(xs, k - 1) = a by Eq_symm(A = power_set(Z), a = a, b = nth(xs, k - 1), 23, 22)
           25. all k in Range(length(xs)): !(nth(xs, k) = a) by Distinct_cons_head(xx = a, xs = xs, 1)
           26. !(nth(xs, k - 1) = a) by all_elim(25, 18) [k - 1]

@@ -48,6 +48,7 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(b, free, reach);
         }
         Term::Power(inner) => collect_term(inner, free, reach),
+        Term::Universe(inner) => collect_term(inner, free, reach),
         Term::SUnion(inner) => collect_term(inner, free, reach),
         Term::PairSet(left, right) => {
             collect_term(left, free, reach);
@@ -269,6 +270,7 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             rename_binders(b, bound, next).boxed(),
         ),
         Term::Power(inner) => Term::Power(rename_binders(inner, bound, next).boxed()),
+        Term::Universe(inner) => Term::Universe(rename_binders(inner, bound, next).boxed()),
         Term::SUnion(inner) => Term::SUnion(rename_binders(inner, bound, next).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
             rename_binders(left, bound, next).boxed(),
@@ -699,6 +701,7 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(b, hole, to, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(subst_term(inner, hole, to, fresh).boxed()),
+        Term::Universe(inner) => Term::Universe(subst_term(inner, hole, to, fresh).boxed()),
         Term::SUnion(inner) => Term::SUnion(subst_term(inner, hole, to, fresh).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
             subst_term(left, hole, to, fresh).boxed(),
@@ -1115,6 +1118,9 @@ fn walk_predicate_term(
         Term::Power(inner) => {
             Term::Power(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
+        Term::Universe(inner) => {
+            Term::Universe(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
+        }
         Term::SUnion(inner) => {
             Term::SUnion(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
@@ -1341,6 +1347,7 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(b, from, to, fresh).boxed(),
         ),
         Term::Power(inner) => Term::Power(replace_in_term(inner, from, to, fresh).boxed()),
+        Term::Universe(inner) => Term::Universe(replace_in_term(inner, from, to, fresh).boxed()),
         Term::SUnion(inner) => Term::SUnion(replace_in_term(inner, from, to, fresh).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
             replace_in_term(left, from, to, fresh).boxed(),
@@ -1499,6 +1506,7 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(b, names);
         }
         Term::Power(inner) => mention_term(inner, names),
+        Term::Universe(inner) => mention_term(inner, names),
         Term::SUnion(inner) => mention_term(inner, names),
         Term::PairSet(left, right) => {
             mention_term(left, names);
@@ -1565,6 +1573,7 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Union(a, b)
         | Term::Inter(a, b) => mentions_term(a, name) || mentions_term(b, name),
         Term::Power(inner) => mentions_term(inner, name),
+        Term::Universe(inner) => mentions_term(inner, name),
         Term::SUnion(inner) => mentions_term(inner, name),
         Term::PairSet(left, right) => mentions_term(left, name) || mentions_term(right, name),
         Term::Pair(left, right) => mentions_term(left, name) || mentions_term(right, name),
@@ -1719,6 +1728,7 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 .collect(),
         ),
         Term::Power(inner) => Term::Power(walk_atom_term(inner, name, body, fresh).boxed()),
+        Term::Universe(inner) => Term::Universe(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::SUnion(inner) => Term::SUnion(walk_atom_term(inner, name, body, fresh).boxed()),
         Term::PairSet(left, right) => Term::PairSet(
             walk_atom_term(left, name, body, fresh).boxed(),
@@ -1919,6 +1929,9 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
             substitute_relation_term(b, formal, actual).boxed(),
         ),
         Term::Power(inner) => Term::Power(substitute_relation_term(inner, formal, actual).boxed()),
+        Term::Universe(inner) => {
+            Term::Universe(substitute_relation_term(inner, formal, actual).boxed())
+        }
         Term::SUnion(inner) => {
             Term::SUnion(substitute_relation_term(inner, formal, actual).boxed())
         }

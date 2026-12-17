@@ -181,6 +181,17 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         symbol(input, "}")?;
         return Ok(Term::Comprehend(Box::new(bind)));
     }
+    {
+        let before = *input;
+        if keyword(input, "Set").is_ok() {
+            if symbol(input, "(").is_ok() {
+                let inner = term(input)?;
+                symbol(input, ")")?;
+                return Ok(Term::Universe(inner.boxed()));
+            }
+            *input = before;
+        }
+    }
     if keyword(input, "power_set").is_ok() {
         symbol(input, "(")?;
         let inner = term(input)?;

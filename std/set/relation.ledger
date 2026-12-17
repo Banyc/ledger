@@ -1,3 +1,6 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
+use crate::set::terms::power_set_out;
 use crate::int::gcd::Divides;
 use crate::int::modular::Congruent;
 use crate::int::modular::Congruent_refl;
@@ -52,7 +55,7 @@ lemma Singleton_in_power(A, a):
       3. y in A && y = a by comprehend_out(2)
       4. y in A by and_elim_l(3)
       end
-    5. Singleton(A, a) in power_set(A) by power_set_in(1)
+    5. Singleton(A, a) in power_set(A) by power_set_in(A = A, X = Singleton(A, a), 1)
 
 lemma Doubleton_in_power(A, a, b):
   prove: Doubleton(A, a, b) in power_set(A)
@@ -62,7 +65,7 @@ lemma Doubleton_in_power(A, a, b):
       3. y in A && (y = a || y = b) by comprehend_out(2)
       4. y in A by and_elim_l(3)
       end
-    5. Doubleton(A, a, b) in power_set(A) by power_set_in(1)
+    5. Doubleton(A, a, b) in power_set(A) by power_set_in(A = A, X = Doubleton(A, a, b), 1)
 
 lemma Pair_left_in(A, a, b):
   prove: Singleton(A, a) in Pair(A, a, b)
@@ -87,7 +90,7 @@ lemma Pair_member(A, a, b, x, y):
   proof:
     3. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(1)
     4. x in power_set(A) by and_elim_l(3)
-    5. all z in x: z in A by power_set_out(4)
+    5. all z in x: z in A by power_set_out(A = A, X = x, 4)
     6. y in A by all_elim(5, 2) [y]
 
 lemma Pair_common_member(A, a, b):
@@ -259,7 +262,7 @@ lemma Pair_in_Rel(A, a, b):
       3. x in power_set(A) && (x = Singleton(A, a) || x = Doubleton(A, a, b)) by comprehend_out(2)
       4. x in power_set(A) by and_elim_l(3)
       end
-    5. Pair(A, a, b) in power_set(power_set(A)) by power_set_in(1)
+    5. Pair(A, a, b) in power_set(power_set(A)) by power_set_in(A = power_set(A), X = Pair(A, a, b), 1)
 
 def Equivalence(A, R) =
   (all a in A: Pair(A, a, a) in R) &&
@@ -444,7 +447,7 @@ lemma ClassOf_in_Quotient(A, R, a):
       3. x in ClassOf(A, R, a) by intro
       4. x in A by ClassOf_member(3)
       end
-    5. ClassOf(A, R, a) in power_set(A) by power_set_in(2)
+    5. ClassOf(A, R, a) in power_set(A) by power_set_in(A = A, X = ClassOf(A, R, a), 2)
     6. ClassOf(A, R, a) = ClassOf(A, R, a) by eq_refl
     7. some rep in A: ClassOf(A, R, a) = ClassOf(A, R, rep) by some_intro(1, 6) [a]
     8. ClassOf(A, R, a) in Quotient(A, R) by comprehend_in(5, 7)

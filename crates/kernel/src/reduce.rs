@@ -41,6 +41,7 @@ pub fn term(given: &Term) -> Term {
         Term::Union(left, right) => Term::Union(term(left).boxed(), term(right).boxed()),
         Term::Inter(left, right) => Term::Inter(term(left).boxed(), term(right).boxed()),
         Term::Power(inner) => Term::Power(term(inner).boxed()),
+        Term::Universe(inner) => Term::Universe(term(inner).boxed()),
         Term::SUnion(inner) => Term::SUnion(term(inner).boxed()),
         Term::PairSet(left, right) => Term::PairSet(term(left).boxed(), term(right).boxed()),
         Term::Pair(left, right) => Term::Pair(term(left).boxed(), term(right).boxed()),
@@ -313,6 +314,7 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
             repeat_guarded(b, premises).boxed(),
         ),
         Term::Power(inner) => Term::Power(repeat_guarded(inner, premises).boxed()),
+        Term::Universe(inner) => Term::Universe(repeat_guarded(inner, premises).boxed()),
         Term::SUnion(inner) => Term::SUnion(repeat_guarded(inner, premises).boxed()),
         Term::PairSet(a, b) => Term::PairSet(
             repeat_guarded(a, premises).boxed(),

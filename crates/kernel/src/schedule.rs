@@ -674,6 +674,7 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(b, named);
         }
         Term::Power(inner) => collect_term(inner, named),
+        Term::Universe(inner) => collect_term(inner, named),
         Term::PairSet(left, right) => {
             collect_term(left, named);
             collect_term(right, named);

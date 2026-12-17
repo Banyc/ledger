@@ -407,6 +407,12 @@ impl<'a> Ctx<'a> {
                 let inner = self.term(inner, &element)?;
                 format!("𝒫 {inner}")
             }
+            Term::Universe(witness) => {
+                let sort = self.own(witness)?;
+                let element = self.element(&sort)?;
+                let base = self.sort(&element)?;
+                format!("(Set.univ : Set ({base}))")
+            }
             Term::PairSet(left, right) => {
                 let first = self.element_of(left)?;
                 let second = self.element_of(right)?;
@@ -587,7 +593,24 @@ impl<'a> Ctx<'a> {
                 format!("(Ledger.filter {sequence} (fun {} => {body}))", entry.var)
             }
             Term::Comprehend(bind) => {
-                let set = self.term(&bind.set, &at)?;
+                let set = match &bind.set {
+                    Term::Universe(witness) => {
+                        let base = match witness.as_ref() {
+                            Term::Power(_) => "Set _".to_owned(),
+                            Term::PairSet(..) | Term::Union(..) | Term::SUnion(_) => {
+                                let element = self.element(&at)?;
+                                self.sort(&element)?
+                            }
+                            _ => {
+                                let sort = self.own(witness)?;
+                                let element = self.element(&sort)?;
+                                self.sort(&element)?
+                            }
+                        };
+                        format!("(Set.univ : Set ({base}))")
+                    }
+                    _ => self.term(&bind.set, &at)?,
+                };
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
@@ -669,7 +692,11 @@ impl<'a> Ctx<'a> {
     fn argument(&mut self, argument: &Term, at: &Sort) -> Result<String, String> {
         let rendered = self.term(argument, at)?;
         let applied = match argument {
-            Term::Apply(..) | Term::Power(_) | Term::PairSet(..) | Term::Pair(..) => true,
+            Term::Apply(..)
+            | Term::Power(_)
+            | Term::Universe(_)
+            | Term::PairSet(..)
+            | Term::Pair(..) => true,
             Term::Call(_, fields) => !fields.is_empty(),
             _ => false,
         };

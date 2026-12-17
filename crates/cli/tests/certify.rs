@@ -1111,7 +1111,7 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 30] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
@@ -1143,30 +1143,6 @@ const SHAPE_REFUSALS: [(&str, &str, Layer); 30] = [
         "nlinarith reads a sign only where `<` orders the terms",
         Layer::Emitter,
     ),
-    ("power_set_in", "every member of the subset", Layer::Lean),
-    ("power_set_out", "every member of the subset", Layer::Lean),
-    (
-        "union_in",
-        "the element is in one of the two sets",
-        Layer::Lean,
-    ),
-    ("union_out", "union_out needs a union", Layer::Lean),
-    (
-        "s_union_in",
-        "the element is in a member of the family",
-        Layer::Lean,
-    ),
-    (
-        "s_union_out",
-        "s_union_out needs a family union",
-        Layer::Lean,
-    ),
-    (
-        "pair_in",
-        "the second component is in the second set",
-        Layer::Lean,
-    ),
-    ("pair_out", "the pair its two components form", Layer::Lean),
     ("rat_arith", "rat_arith does not decide", Layer::Lean),
     ("ring", "ring does not decide", Layer::Lean),
     ("the_intro", "the_intro reads", Layer::Lean),
@@ -1442,25 +1418,14 @@ fn the_image_pair_law_certifies_with_the_totality_premise() {
 }
 
 /// The product sort's emissions: `A * B` is a Lean product type, `pair(a, b)` is `Prod.mk`, and
-/// `pair_set(A, B)` is the set product `×ˢ`, entered by `Set.mk_mem_prod`, left by `Set.mem_prod`, and
-/// reached by `z_in` through the product of the two constants.
+/// `pair_set(A, B)` is the set product `×ˢ`, reached by `z_in` through the product of the two
+/// constants.
 #[test]
 fn the_product_sort_emits_prod_mk_and_the_set_product() {
     let scratch = Scratch::new("product-sort");
     let file = scratch.write(
         "products.ledger",
-        "lemma Into(A, B, a, b):\n\
-         \x20 given 1: a in A\n\
-         \x20 given 2: b in B\n\
-         \x20 prove: pair(a, b) in pair_set(A, B)\n\
-         \x20 proof:\n\
-         \x20   3. pair(a, b) in pair_set(A, B) by pair_in(1, 2)\n\n\
-         lemma Out(A, B, p):\n\
-         \x20 given 1: p in pair_set(A, B)\n\
-         \x20 prove: some a in A: some b in B: p = pair(a, b)\n\
-         \x20 proof:\n\
-         \x20   2. some a in A: some b in B: p = pair(a, b) by pair_out(1)\n\n\
-         lemma Constant(p : Int * Rat):\n\
+        "lemma Constant(p : Int * Rat):\n\
          \x20 prove: p in pair_set(Z, Rat)\n\
          \x20 proof:\n\
          \x20   1. p in pair_set(Z, Rat) by z_in\n\n\
@@ -1483,16 +1448,6 @@ fn the_product_sort_emits_prod_mk_and_the_set_product() {
         "the sort is a Lean product type: {module}"
     );
     assert!(
-        module.contains(": (Prod.mk a b) ∈ (A ×ˢ B) := by"),
-        "the pair is `Prod.mk` and the pair set is `×ˢ`: {module}"
-    );
-    assert!(module.contains("exact Set.mk_mem_prod h1 h2"), "{module}");
-    assert!(
-        module
-            .contains("exact ⟨(p).1, (Set.mem_prod.mp h1).1, (p).2, (Set.mem_prod.mp h1).2, rfl⟩"),
-        "{module}"
-    );
-    assert!(
         module.contains("p ∈ ((Set.univ : Set ℤ) ×ˢ (Set.univ : Set ℚ)) := by"),
         "the product constant is the product of the two constants: {module}"
     );
@@ -1500,6 +1455,35 @@ fn the_product_sort_emits_prod_mk_and_the_set_product() {
         module.contains("exact Set.mem_prod.mpr ⟨Set.mem_univ p.1, Set.mem_univ p.2⟩"),
         "{module}"
     );
+}
+
+/// The comprehension definitions of the set term formers check and emit: their membership facts
+/// elaborate to the comprehension's two rules, and the keyword spellings elaborate to them.
+#[test]
+fn the_comprehension_defined_set_terms_emit() {
+    let scratch = Scratch::new("set-terms");
+    let out = scratch.join("lean");
+    let file = fixture("std/set/terms.ledger");
+    let (code, text) = run(&["certify", &file, "--emit-lean", &out.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("terms.lean")).expect("the emitted module");
+    for law in [
+        "power_set_in",
+        "power_set_out",
+        "union_in",
+        "union_out",
+        "s_union_in",
+        "s_union_out",
+        "pair_in",
+        "pair_out",
+    ] {
+        assert!(
+            module.contains(&format!("theorem {law} ")),
+            "{law}: {module}"
+        );
+    }
+    assert!(module.contains("Set.mem_sep_iff.mpr"), "{module}");
+    assert!(module.contains("Set.mem_sep_iff.mp"), "{module}");
 }
 
 /// A definition's parameter may be a predicate: `P/1` is bound for the arms, applied in one as

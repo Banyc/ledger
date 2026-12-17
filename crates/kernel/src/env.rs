@@ -510,6 +510,24 @@ impl Env {
         self.functions.stable();
     }
 
+    /// Whether measure equations are left unwritten, so the keyword macros that name a definition
+    /// keep their written form.
+    pub fn is_stable(&self) -> bool {
+        self.functions.is_stable()
+    }
+
+    /// Whether a keyword form in scope elaborates to a definition: the sequence operations and the
+    /// four comprehension-defined set formers.
+    pub fn notated(&self) -> bool {
+        self.function("Nth").is_some()
+            || self.function("Append").is_some()
+            || self.function("Repeat").is_some()
+            || self.defines("Power_set")
+            || self.defines("Union")
+            || self.defines("S_union")
+            || self.defines("Pair_set")
+    }
+
     /// The set constant a declaration's own name applied to its parameters is: `Tree(A)` names the
     /// set `Tree`, since a parameter is the set its elements belong to and not a type of its own. A
     /// declaration takes its own parameters, in the order it writes them.
@@ -885,16 +903,17 @@ impl Env {
         reduce: bool,
         premises: &[Formula],
     ) -> Result<Term, String> {
-        let shorthand = if reduce && !self.functions.is_stable() {
+        let shorthand = if reduce {
             crate::notations::shorthand_term(term, self)
         } else {
             term.clone()
         };
         let unfolded = self.unfold_term(&shorthand)?;
         let mut rewritten = self.functions.rewrite(&unfolded, premises)?;
-        if reduce && !self.functions.is_stable() {
+        if reduce {
             let again = crate::notations::shorthand_term(&rewritten, self);
-            rewritten = self.functions.rewrite(&again, premises)?;
+            let unfolded = self.unfold_term(&again)?;
+            rewritten = self.functions.rewrite(&unfolded, premises)?;
         }
         let reduced = if reduce {
             let reduced = crate::reduce::term(&rewritten);
@@ -906,9 +925,10 @@ impl Env {
         // A reduction the sequence operators make may expose a constructor at a definition's matched
         // parameter, so the equations are read once more on what the pass left.
         let left = self.functions.rewrite(&reduced, premises)?;
-        if reduce && !self.functions.is_stable() {
+        if reduce {
             let again = crate::notations::shorthand_term(&left, self);
-            self.functions.rewrite(&again, premises)
+            let unfolded = self.unfold_term(&again)?;
+            self.functions.rewrite(&unfolded, premises)
         } else {
             Ok(left)
         }
@@ -1004,6 +1024,11 @@ impl Env {
                 Term::Inter(self.unfold_term(a)?.boxed(), self.unfold_term(b)?.boxed())
             }
             Term::Power(inner) => Term::Power(self.unfold_term(inner)?.boxed()),
+            Term::Universe(inner) => {
+                let written = canonical_witness(inner);
+                let unfolded = self.unfold_term(&written)?;
+                Term::Universe(canonical_witness(&unfolded).boxed())
+            }
             Term::SUnion(inner) => Term::SUnion(self.unfold_term(inner)?.boxed()),
             Term::PairSet(left, right) => Term::PairSet(
                 self.unfold_term(left)?.boxed(),
@@ -1164,14 +1189,16 @@ impl Recorded {
 
     /// The sort the elaboration gave this term, resolved through the file's `Sorts`.
     pub fn term(&self, term: &Term, sorts: &mut Sorts) -> Option<Sort> {
-        self.terms.get(&address(term)).map(|sort| sorts.find(sort))
+        self.terms
+            .get(&address(term))
+            .map(|sort| sorts.settle(sort))
     }
 
     /// The sort the elaboration gave this relation's literal operand.
     pub fn relation(&self, atom: &Atom, sorts: &mut Sorts) -> Option<Sort> {
         self.relations
             .get(&address(atom))
-            .map(|sort| sorts.find(sort))
+            .map(|sort| sorts.settle(sort))
     }
 }
 
@@ -1464,6 +1491,18 @@ fn sort_of_unrecorded(
         Term::Power(inner) => Sort::Set(Box::new(sort_of_shadowed(
             inner, scope, env, sorts, recorded, shadow,
         )?)),
+        Term::Universe(inner) => {
+            let found = sort_of_shadowed(inner, scope, env, sorts, recorded, shadow)?;
+            match sorts.find(&found) {
+                Sort::Set(_) | Sort::Var(_) => {}
+                _ => {
+                    return Err(format!(
+                        "Set({inner}) reads a set, and `{inner}` is {found}"
+                    ));
+                }
+            }
+            found
+        }
         Term::Pair(left, right) => {
             let left = sort_of_shadowed(left, scope, env, sorts, recorded, shadow)?;
             let right = sort_of_shadowed(right, scope, env, sorts, recorded, shadow)?;
@@ -1834,6 +1873,7 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             default_term(right, sorts, recorded)?.boxed(),
         ),
         Term::Power(inner) => Term::Power(default_term(inner, sorts, recorded)?.boxed()),
+        Term::Universe(inner) => Term::Universe(default_term(inner, sorts, recorded)?.boxed()),
         Term::SUnion(inner) => Term::SUnion(default_term(inner, sorts, recorded)?.boxed()),
         Term::Pair(left, right) => Term::Pair(
             default_term(left, sorts, recorded)?.boxed(),
@@ -1927,10 +1967,7 @@ fn pass(
     let mut recorded = Recorded::default();
     well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
     recorded.unite_nils(sorts, nils);
-    let written = if env.function("Nth").is_some()
-        || env.function("Append").is_some()
-        || env.function("Repeat").is_some()
-    {
+    let written = if env.notated() {
         let named = crate::notations::formula(&shallow, env, sorts, &recorded)?;
         default_formula(&named, sorts, &recorded)?
     } else {
@@ -1983,6 +2020,154 @@ fn not_a_sequence(found: &Sort) -> String {
         "data_induction concludes over the built-in sequence at `Seq T`, and this line concludes over \
      `{found}`"
     )
+}
+
+/// The witness a universe term carries is read only for its sort, so every way of spelling the
+/// set formers inside it is rewritten to the one keyword form: a keyword property that a definition
+/// was substituted into the witness and another that was written in the source are then one term.
+fn canonical_witness(term: &Term) -> Term {
+    match term {
+        Term::Call(name, args) => match (name.as_str(), args.as_slice()) {
+            ("Power_set", [inner, _]) => Term::Power(canonical_witness(inner).boxed()),
+            ("Union", [left, right, _]) => Term::Union(
+                canonical_witness(left).boxed(),
+                canonical_witness(right).boxed(),
+            ),
+            ("S_union", [inner, _]) => Term::SUnion(canonical_witness(inner).boxed()),
+            ("Pair_set", [left, right, _]) => Term::PairSet(
+                canonical_witness(left).boxed(),
+                canonical_witness(right).boxed(),
+            ),
+            ("Nth", [list, index, _]) => Term::Nth(
+                canonical_witness(list).boxed(),
+                canonical_witness(index).boxed(),
+            ),
+            ("Append", [left, right]) => Term::Append(
+                canonical_witness(left).boxed(),
+                canonical_witness(right).boxed(),
+            ),
+            ("Repeat", [head, count]) => Term::Repeat(
+                canonical_witness(head).boxed(),
+                canonical_witness(count).boxed(),
+            ),
+            _ => Term::Call(name.clone(), args.iter().map(canonical_witness).collect()),
+        },
+        Term::Apply(name, args) => {
+            Term::Apply(name.clone(), args.iter().map(canonical_witness).collect())
+        }
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Int(value) => Term::Int(*value),
+        Term::Rat(value) => Term::Rat(*value),
+        Term::Imag(value) => Term::Imag(*value),
+        Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Reals => Term::Reals,
+        Term::Complexes => Term::Complexes,
+        Term::Any => Term::Any,
+        Term::Opaque(name) => Term::Opaque(name.clone()),
+        Term::Empty => Term::Empty,
+        Term::Add(a, b) => Term::Add(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Sub(a, b) => Term::Sub(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Mul(a, b) => Term::Mul(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Union(a, b) => {
+            Term::Union(canonical_witness(a).boxed(), canonical_witness(b).boxed())
+        }
+        Term::Inter(a, b) => {
+            Term::Inter(canonical_witness(a).boxed(), canonical_witness(b).boxed())
+        }
+        Term::Power(inner) => Term::Power(canonical_witness(inner).boxed()),
+        Term::Universe(inner) => Term::Universe(canonical_witness(inner).boxed()),
+        Term::SUnion(inner) => Term::SUnion(canonical_witness(inner).boxed()),
+        Term::PairSet(a, b) => {
+            Term::PairSet(canonical_witness(a).boxed(), canonical_witness(b).boxed())
+        }
+        Term::Pair(a, b) => Term::Pair(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Comprehend(bind) => canonical_witness(&bind.set),
+        Term::Filter(sequence, _) => canonical_witness(sequence),
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Cons(a, b) => Term::Cons(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Product(inner) => Term::Product(canonical_witness(inner).boxed()),
+        Term::Length(inner) => Term::Length(canonical_witness(inner).boxed()),
+        Term::Nth(a, b) => Term::Nth(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Append(a, b) => {
+            Term::Append(canonical_witness(a).boxed(), canonical_witness(b).boxed())
+        }
+        Term::Repeat(a, b) => {
+            Term::Repeat(canonical_witness(a).boxed(), canonical_witness(b).boxed())
+        }
+        Term::Gfold(a, b, c, d) => Term::Gfold(
+            canonical_witness(a).boxed(),
+            canonical_witness(b).boxed(),
+            canonical_witness(c).boxed(),
+            canonical_witness(d).boxed(),
+        ),
+        Term::Powers(a, b, c, d, e) => Term::Powers(
+            canonical_witness(a).boxed(),
+            canonical_witness(b).boxed(),
+            canonical_witness(c).boxed(),
+            canonical_witness(d).boxed(),
+            canonical_witness(e).boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            canonical_witness(count).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: canonical_witness(&index.body).boxed(),
+            }),
+        ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: canonical_witness_formula(&described.body).boxed(),
+        })),
+        Term::Cond(condition, a, b) => Term::Cond(
+            canonical_witness_formula(condition).boxed(),
+            canonical_witness(a).boxed(),
+            canonical_witness(b).boxed(),
+        ),
+    }
+}
+
+fn canonical_witness_formula(formula: &Formula) -> Formula {
+    match formula {
+        Formula::Atom(Atom::Eq(a, b)) => {
+            Formula::Atom(Atom::Eq(canonical_witness(a), canonical_witness(b)))
+        }
+        Formula::Atom(Atom::Lt(a, b)) => {
+            Formula::Atom(Atom::Lt(canonical_witness(a), canonical_witness(b)))
+        }
+        Formula::Atom(Atom::In(a, b)) => {
+            Formula::Atom(Atom::In(canonical_witness(a), canonical_witness(b)))
+        }
+        Formula::Atom(Atom::Call(name, args)) => Formula::Atom(Atom::Call(
+            name.clone(),
+            args.iter().map(canonical_witness).collect(),
+        )),
+        Formula::Atom(Atom::Falsum) => Formula::Atom(Atom::Falsum),
+        Formula::Not(inner) => Formula::Not(canonical_witness_formula(inner).boxed()),
+        Formula::And(a, b) => Formula::And(
+            canonical_witness_formula(a).boxed(),
+            canonical_witness_formula(b).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            canonical_witness_formula(a).boxed(),
+            canonical_witness_formula(b).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            canonical_witness_formula(a).boxed(),
+            canonical_witness_formula(b).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(Bind {
+            var: bind.var.clone(),
+            set: canonical_witness(&bind.set),
+            body: canonical_witness_formula(&bind.body).boxed(),
+        }),
+        Formula::Some(bind) => Formula::Some(Bind {
+            var: bind.var.clone(),
+            set: canonical_witness(&bind.set),
+            body: canonical_witness_formula(&bind.body).boxed(),
+        }),
+    }
 }
 
 /// Whether a statement is well sorted. This is what makes the arithmetic oracle sound: it is only

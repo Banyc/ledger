@@ -1193,14 +1193,6 @@ pub enum Rule {
     Classical,
     ComprehendIn,
     ComprehendOut,
-    PowerSetIn,
-    PowerSetOut,
-    UnionIn,
-    UnionOut,
-    SUnionIn,
-    SUnionOut,
-    PairIn,
-    PairOut,
     EmptyElim,
     CondPos,
     CondNeg,
@@ -1269,7 +1261,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 48] = [
+    pub const ALL: [Rule; 40] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1301,14 +1293,6 @@ impl Rule {
         Rule::CondNeg,
         Rule::TheIntro,
         Rule::ComprehendOut,
-        Rule::PowerSetIn,
-        Rule::PowerSetOut,
-        Rule::UnionIn,
-        Rule::UnionOut,
-        Rule::SUnionIn,
-        Rule::SUnionOut,
-        Rule::PairIn,
-        Rule::PairOut,
         Rule::EmptyElim,
         Rule::Suppose,
         Rule::Intro,
@@ -1351,14 +1335,6 @@ impl Rule {
             Rule::Classical => "classical",
             Rule::ComprehendIn => "comprehend_in",
             Rule::ComprehendOut => "comprehend_out",
-            Rule::PowerSetIn => "power_set_in",
-            Rule::PowerSetOut => "power_set_out",
-            Rule::UnionIn => "union_in",
-            Rule::UnionOut => "union_out",
-            Rule::SUnionIn => "s_union_in",
-            Rule::SUnionOut => "s_union_out",
-            Rule::PairIn => "pair_in",
-            Rule::PairOut => "pair_out",
             Rule::EmptyElim => "empty_elim",
             Rule::CondPos => "cond_pos",
             Rule::CondNeg => "cond_neg",
@@ -1419,8 +1395,6 @@ impl Rule {
             | Rule::Classical
             | Rule::ComprehendIn
             | Rule::ComprehendOut
-            | Rule::PowerSetIn
-            | Rule::PowerSetOut
             | Rule::EmptyElim
             | Rule::CondPos
             | Rule::CondNeg
@@ -1432,13 +1406,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
-            | Rule::QuotientLift
-            | Rule::UnionIn
-            | Rule::UnionOut
-            | Rule::SUnionIn
-            | Rule::SUnionOut
-            | Rule::PairIn
-            | Rule::PairOut => None,
+            | Rule::QuotientLift => None,
         }
     }
 
@@ -1470,8 +1438,6 @@ impl Rule {
             | Rule::Classical
             | Rule::ComprehendIn
             | Rule::ComprehendOut
-            | Rule::PowerSetIn
-            | Rule::PowerSetOut
             | Rule::EmptyElim
             | Rule::CondPos
             | Rule::CondNeg
@@ -1483,13 +1449,7 @@ impl Rule {
             | Rule::DataDisjoint
             | Rule::DataInduction
             | Rule::RelationInduction
-            | Rule::QuotientLift
-            | Rule::UnionIn
-            | Rule::UnionOut
-            | Rule::SUnionIn
-            | Rule::SUnionOut
-            | Rule::PairIn
-            | Rule::PairOut => 0,
+            | Rule::QuotientLift => 0,
         }
     }
 }

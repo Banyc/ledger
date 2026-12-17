@@ -1,0 +1,110 @@
+# The set term formers are definitions whose membership is a comprehension over the universe of
+# their element sort (`Set(w)` is the universe of the sort of `w`). The keyword spellings elaborate
+# to these definitions, and the eight membership facts are named theorems over them; the comprehension
+# rules `comprehend_in` and `comprehend_out` are the whole reading of each term.
+
+def Power_set(A, W) = {S in W: all x in S: x in A}
+
+def Union(A, B, W) = {x in W: x in A || x in B}
+
+def S_union(S, W) = {x in W: some A in S: x in A}
+
+def Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}
+
+lemma power_set_in(A, X):
+  given 1: all x in X: x in A
+  prove: X in power_set(A)
+  proof:
+    2. X in Set(power_set(A)) by z_in
+    3. X in power_set(A) by comprehend_in(2, 1)
+
+lemma power_set_out(A, X):
+  given 1: X in power_set(A)
+  prove: all x in X: x in A
+  proof:
+    2. X in Set(power_set(A)) && (all x in X: x in A) by comprehend_out(1)
+    3. all x in X: x in A by and_elim_r(2)
+
+lemma union_in(A, B, x):
+  given 1: x in A || x in B
+  prove: x in (A | B)
+  proof:
+    2. x in Set(A | B) by z_in
+    3. x in (A | B) by comprehend_in(2, 1)
+
+lemma union_out(A, B, x):
+  given 1: x in (A | B)
+  prove: x in A || x in B
+  proof:
+    2. x in Set(A | B) && (x in A || x in B) by comprehend_out(1)
+    3. x in A || x in B by and_elim_r(2)
+
+lemma s_union_in(S, x):
+  given 1: some A in S: x in A
+  prove: x in s_union(S)
+  proof:
+    2. x in Set(s_union(S)) by z_in
+    3. x in s_union(S) by comprehend_in(2, 1)
+
+lemma s_union_out(S, x):
+  given 1: x in s_union(S)
+  prove: some A in S: x in A
+  proof:
+    2. x in Set(s_union(S)) && (some A in S: x in A) by comprehend_out(1)
+    3. some A in S: x in A by and_elim_r(2)
+
+lemma pair_in(A, B, a, b):
+  given 1: a in A
+  given 2: b in B
+  prove: pair(a, b) in pair_set(A, B)
+  proof:
+    3. pair(a, b) in Set(pair_set(A, B)) by z_in
+    4. pair(a, b) = pair(a, b) by eq_refl
+    5. some b0 in B: pair(a, b) = pair(a, b0) by some_intro(2, 4) [b]
+    6. some a0 in A: some b0 in B: pair(a, b) = pair(a0, b0) by some_intro(1, 5) [a]
+    7. pair(a, b) in pair_set(A, B) by comprehend_in(3, 6)
+
+lemma pair_out(A, B, p):
+  given 1: p in pair_set(A, B)
+  prove: some a in A: some b in B: p = pair(a, b)
+  proof:
+    2. p in Set(pair_set(A, B)) && (some a in A: some b in B: p = pair(a, b)) by comprehend_out(1)
+    3. some a in A: some b in B: p = pair(a, b) by and_elim_r(2)
+
+lemma In_power_set_Z(X : Set Int):
+  prove: X in power_set(Z)
+  proof:
+    1. X in power_set(Z) by z_in
+
+lemma In_power_set_ZZ(X : Set (Set Int)):
+  prove: X in power_set(power_set(Z))
+  proof:
+    1. X in power_set(power_set(Z)) by z_in
+
+lemma In_power_set_ZZZ(X : Set (Set (Set Int))):
+  prove: X in power_set(power_set(power_set(Z)))
+  proof:
+    1. X in power_set(power_set(power_set(Z))) by z_in
+
+lemma In_power_set_Seq(X : Set (Seq (Set Int))):
+  prove: X in power_set(Seq (Set Int))
+  proof:
+    1. X in power_set(Seq (Set Int)) by z_in
+
+lemma Out_power_set_Z(X : Set (Set Int)):
+  given 1: X in power_set(power_set(Z))
+  prove: all x in X: x in power_set(Z)
+  proof:
+    2. all x in X: x in power_set(Z) by all_intro
+      3. x in X by intro
+      4. x in power_set(Z) by z_in
+      end
+
+lemma Out_power_set_ZZ(X : Set (Set (Set Int))):
+  given 1: X in power_set(power_set(power_set(Z)))
+  prove: all x in X: x in power_set(power_set(Z))
+  proof:
+    2. all x in X: x in power_set(power_set(Z)) by all_intro
+      3. x in X by intro
+      4. x in power_set(power_set(Z)) by z_in
+      end

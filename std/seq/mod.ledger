@@ -1,6 +1,7 @@
 use crate::data::seq::Repeat;
 use crate::data::seq::Append;
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
 # The keyword operations `nth`, `append` and `repeat` elaborate to the `Nth`, `Append` and `Repeat`
 # definitions this file imports, so the laws below are named theorems over those definitions and the
 # retired rules are their old citations. `nth` at a symbolic index reads the definition's `cond` arm:

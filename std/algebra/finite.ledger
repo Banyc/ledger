@@ -1,4 +1,7 @@
 use crate::data::seq::Nth;
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
+use crate::set::terms::power_set_out;
 # Finite groups and their cosets. `S` is the set constant of the carrier's sequence sort, so
 # `Card(S, A, n)` is the existing cardinality predicate and not a second counting notion. The left
 # coset `gH` is `std/algebra/coset.ledger`'s `Coset`, which that file defines over the group laws
@@ -339,14 +342,14 @@ lemma Coset_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, H : Set Set
       7. x in Coset(A, O, H, g) by intro
       8. x in A by Coset_in_A(g = g, a = x, 7)
       end
-    9. Coset(A, O, H, g) in power_set(A) by power_set_in(6)
+    9. Coset(A, O, H, g) in power_set(A) by power_set_in(A = A, X = Coset(A, O, H, g), 6)
     10. all R in power_set(Seq (Set Int)): Coset(A, O, H, g) = Coset(A, O, H, g) => R = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by all_elim(5, 9) [Coset(A, O, H, g)]
     11. all p in Coset_pairs(A, O, H, g): p in Seq (Set Int) by all_intro
       12. p in Coset_pairs(A, O, H, g) by intro
       13. p in Seq (Set Int) && (some u in H: some v in A: Is_op(O, g, u, v) && nth(p, 0) = u && nth(p, 1) = v) by comprehend_out(12)
       14. p in Seq (Set Int) by and_elim_l(13)
       end
-    15. Coset_pairs(A, O, H, g) in power_set(Seq (Set Int)) by power_set_in(11)
+    15. Coset_pairs(A, O, H, g) in power_set(Seq (Set Int)) by z_in
     16. Coset(A, O, H, g) = Coset(A, O, H, g) => Coset_pairs(A, O, H, g) = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by all_elim(10, 15) [Coset_pairs(A, O, H, g)]
     17. Coset(A, O, H, g) = Coset(A, O, H, g) by eq_refl
     18. Coset_pairs(A, O, H, g) = Coset_pairs(A, O, H, g) => Card(Seq (Set Int), Coset(A, O, H, g), m) by modus_ponens(17, 16)
@@ -391,7 +394,7 @@ lemma Left_cosets_cover(A, O, e, H, a):
       5. x in Coset(A, O, H, a) by intro
       6. x in A by Coset_in_A(g = a, a = x, 5)
       end
-    7. Coset(A, O, H, a) in power_set(A) by power_set_in(4)
+    7. Coset(A, O, H, a) in power_set(A) by power_set_in(A = A, X = Coset(A, O, H, a), 4)
     8. Coset(A, O, H, a) = Coset(A, O, H, a) by eq_refl
     9. some g in A: Coset(A, O, H, a) = Coset(A, O, H, g) by some_intro(3, 8) [a]
     10. Coset(A, O, H, a) in Left_cosets(A, O, H) by comprehend_in(7, 9)
@@ -580,22 +583,22 @@ lemma Lagrange(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, H : S
         11. y in x by intro
         12. y in Z by z_in
         end
-      13. x in power_set(Z) by power_set_in(10)
+      13. x in power_set(Z) by z_in
       end
-    14. A in power_set(power_set(Z)) by power_set_in(8)
+    14. A in power_set(power_set(Z)) by z_in
     15. all C in Left_cosets(A, O, H): C in power_set(power_set(Z)) by all_intro
       16. C in Left_cosets(A, O, H) by intro
       17. C in power_set(A) && (some g in A: C = Coset(A, O, H, g)) by comprehend_out(16)
       18. C in power_set(A) by and_elim_l(17)
-      19. all x in C: x in A by power_set_out(18)
+      19. all x in C: x in A by power_set_out(A = A, X = C, 18)
       20. all x in C: x in power_set(Z) by all_intro
         21. x in C by intro
         22. x in A by all_elim(19, 21) [x]
         23. x in power_set(Z) by all_elim(8, 22) [x]
         end
-      24. C in power_set(power_set(Z)) by power_set_in(20)
+      24. C in power_set(power_set(Z)) by z_in
       end
-    25. Left_cosets(A, O, H) in power_set(power_set(power_set(Z))) by power_set_in(15)
+    25. Left_cosets(A, O, H) in power_set(power_set(power_set(Z))) by z_in
     26. some xs in Seq (Set (Set Int)): Card_of(Left_cosets(A, O, H), xs, q) by hypothesis(4)
     27. Divides(m, n) by some_elim(26)
       28. xs in Seq (Set (Set Int)) && Card_of(Left_cosets(A, O, H), xs, q) by witness(26)

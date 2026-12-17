@@ -367,7 +367,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-48 rules, and each one either reads statements, replays a nested proof, or eliminates a
+40 rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -700,9 +700,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1319 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1117 proved, 0 attributed`,
-`ledger rules` lists 48 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1335 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1129 proved, 0 attributed`,
+`ledger rules` lists 40 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -716,13 +716,13 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 48 at the tip.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 40 at the tip.
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 48 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`.
+count is 40 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -872,7 +872,7 @@ elimination:
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
 - **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
-  six retirements took the count to 54 at H1, later H2 retirements to 48, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
+  six retirements took the count to 54 at H1, later retirements to 40, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -1010,7 +1010,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 48.
+declaration kind and not a rule, so the rule count stays 40.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1090,8 +1090,9 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 48, since a comprehension's members are
-`comprehend_in`/`comprehend_out` and the product's are `pair_in`/`pair_out`. The kernel's `&` and `-`
+equality. The four add no rule: `ledger rules` stays 40, since a comprehension's members are
+`comprehend_in`/`comprehend_out` and the product's are the named theorems `pair_in`/`pair_out` over
+`Pair_set`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
 definitions. `Inter_comm`, `Inter_idem`, `Inter_empty`, `Diff_self` and `Compl_self` are the first
 laws over them; `Inter(C, D)` is the set `Is_partition` reads its overlap witness from, and
@@ -1268,7 +1269,7 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
-to 48, `docs/plan/expressiveness-next.md` §Final tally).
+to 40, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

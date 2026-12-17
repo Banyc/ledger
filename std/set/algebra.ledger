@@ -1,3 +1,6 @@
+use crate::set::terms::Pair_set;
+use crate::set::terms::pair_in;
+use crate::set::terms::pair_out;
 # Set algebra as terms: intersection, difference, complement and product are comprehensions, so each
 # one is a term former with a membership law and no rule of its own. `Inter`, `Diff` and `Compl` were
 # previously present only as the operators `&` and `-` and the comprehension `{x in U: !(x in A)}`:
@@ -78,7 +81,7 @@ lemma In_prod(A, B, p):
     2. p in Prod(A, B) => (some a in A: some b in B: p = pair(a, b)) by imply_intro
       3. p in Prod(A, B) by suppose
       4. p in pair_set(A, B) by hypothesis(3)
-      5. some a in A: some b in B: p = pair(a, b) by pair_out(4)
+      5. some a in A: some b in B: p = pair(a, b) by pair_out(A = A, B = B, p = p, 4)
       end
     6. (some a in A: some b in B: p = pair(a, b)) => p in Prod(A, B) by imply_intro
       7. some a in A: some b in B: p = pair(a, b) by suppose
@@ -90,7 +93,7 @@ lemma In_prod(A, B, p):
           13. b in B && p = pair(a, b) by witness(11)
           14. b in B by and_elim_l(13)
           15. p = pair(a, b) by and_elim_r(13)
-          16. pair(a, b) in pair_set(A, B) by pair_in(10, 14)
+          16. pair(a, b) in pair_set(A, B) by pair_in(A = A, B = B, a = a, b = b, 10, 14)
           17. p in Prod(A, B) by eq_subst(15, 16)
           end
         end

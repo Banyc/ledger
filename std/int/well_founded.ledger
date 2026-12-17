@@ -1,3 +1,4 @@
+use crate::set::terms::Power_set;
 # A first-order well-founded relation: `Desc(a, b)` holds of a non-negative `a` below `b`. The
 # relation is declared by one clause, and `Desc_wf` proves its well-foundedness as the minimal-element
 # statement every non-empty subset of the sort has a least `Desc`-element. A recursion that states

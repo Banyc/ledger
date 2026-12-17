@@ -1196,9 +1196,11 @@ fn children(term: &Term) -> Vec<Term> {
         | Term::Nth(a, b)
         | Term::Append(a, b)
         | Term::Repeat(a, b) => vec![(**a).clone(), (**b).clone()],
-        Term::Power(inner) | Term::SUnion(inner) | Term::Product(inner) | Term::Length(inner) => {
-            vec![(**inner).clone()]
-        }
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => vec![(**inner).clone()],
         Term::Comprehend(bind) => vec![bind.set.clone()],
         Term::Gfold(carrier, op, identity, sequence) => vec![
             (**carrier).clone(),
@@ -1420,6 +1422,7 @@ fn rebuild(
             rebuild(right, transform)?.boxed(),
         ),
         Term::Power(inner) => Term::Power(rebuild(inner, transform)?.boxed()),
+        Term::Universe(inner) => Term::Universe(rebuild(inner, transform)?.boxed()),
         Term::SUnion(inner) => Term::SUnion(rebuild(inner, transform)?.boxed()),
         Term::PairSet(left, right) => Term::PairSet(
             rebuild(left, transform)?.boxed(),

@@ -131,20 +131,57 @@ pub fn term(
             term(left, env, sorts, recorded)?.boxed(),
             term(right, env, sorts, recorded)?.boxed(),
         ),
-        Term::Union(left, right) => Term::Union(
-            term(left, env, sorts, recorded)?.boxed(),
-            term(right, env, sorts, recorded)?.boxed(),
-        ),
+        Term::Union(left, right) => {
+            let left = term(left, env, sorts, recorded)?;
+            let right = term(right, env, sorts, recorded)?;
+            if env.defines("Union") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Union".to_owned(), vec![left, right, base])
+            } else {
+                Term::Union(left.boxed(), right.boxed())
+            }
+        }
         Term::Inter(left, right) => Term::Inter(
             term(left, env, sorts, recorded)?.boxed(),
             term(right, env, sorts, recorded)?.boxed(),
         ),
-        Term::Power(inner) => Term::Power(term(inner, env, sorts, recorded)?.boxed()),
-        Term::SUnion(inner) => Term::SUnion(term(inner, env, sorts, recorded)?.boxed()),
-        Term::PairSet(left, right) => Term::PairSet(
-            term(left, env, sorts, recorded)?.boxed(),
-            term(right, env, sorts, recorded)?.boxed(),
-        ),
+        Term::Power(inner) => {
+            let inner = term(inner, env, sorts, recorded)?;
+            if ast::sort::constant_sort(&inner).is_some() {
+                Term::Power(inner.boxed())
+            } else if env.defines("Power_set") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Power_set".to_owned(), vec![inner, base])
+            } else {
+                Term::Power(inner.boxed())
+            }
+        }
+        Term::Universe(inner) => Term::Universe(inner.clone()),
+        Term::SUnion(inner) => {
+            let inner = term(inner, env, sorts, recorded)?;
+            if ast::sort::constant_sort(&inner).is_some() {
+                Term::SUnion(inner.boxed())
+            } else if env.defines("S_union") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("S_union".to_owned(), vec![inner, base])
+            } else {
+                Term::SUnion(inner.boxed())
+            }
+        }
+        Term::PairSet(left, right) => {
+            let left = term(left, env, sorts, recorded)?;
+            let right = term(right, env, sorts, recorded)?;
+            if ast::sort::constant_sort(&left).is_some()
+                && ast::sort::constant_sort(&right).is_some()
+            {
+                Term::PairSet(left.boxed(), right.boxed())
+            } else if env.defines("Pair_set") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Pair_set".to_owned(), vec![left, right, base])
+            } else {
+                Term::PairSet(left.boxed(), right.boxed())
+            }
+        }
         Term::Pair(left, right) => Term::Pair(
             term(left, env, sorts, recorded)?.boxed(),
             term(right, env, sorts, recorded)?.boxed(),
@@ -279,20 +316,57 @@ pub fn shorthand_term(given: &Term, env: &Env) -> Term {
             shorthand_term(left, env).boxed(),
             shorthand_term(right, env).boxed(),
         ),
-        Term::Union(left, right) => Term::Union(
-            shorthand_term(left, env).boxed(),
-            shorthand_term(right, env).boxed(),
-        ),
+        Term::Union(left, right) => {
+            let left = shorthand_term(left, env);
+            let right = shorthand_term(right, env);
+            if env.defines("Union") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Union".to_owned(), vec![left, right, base])
+            } else {
+                Term::Union(left.boxed(), right.boxed())
+            }
+        }
         Term::Inter(left, right) => Term::Inter(
             shorthand_term(left, env).boxed(),
             shorthand_term(right, env).boxed(),
         ),
-        Term::Power(inner) => Term::Power(shorthand_term(inner, env).boxed()),
-        Term::SUnion(inner) => Term::SUnion(shorthand_term(inner, env).boxed()),
-        Term::PairSet(left, right) => Term::PairSet(
-            shorthand_term(left, env).boxed(),
-            shorthand_term(right, env).boxed(),
-        ),
+        Term::Power(inner) => {
+            let inner = shorthand_term(inner, env);
+            if ast::sort::constant_sort(&inner).is_some() {
+                Term::Power(inner.boxed())
+            } else if env.defines("Power_set") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Power_set".to_owned(), vec![inner, base])
+            } else {
+                Term::Power(inner.boxed())
+            }
+        }
+        Term::Universe(inner) => Term::Universe(inner.clone()),
+        Term::SUnion(inner) => {
+            let inner = shorthand_term(inner, env);
+            if ast::sort::constant_sort(&inner).is_some() {
+                Term::SUnion(inner.boxed())
+            } else if env.defines("S_union") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("S_union".to_owned(), vec![inner, base])
+            } else {
+                Term::SUnion(inner.boxed())
+            }
+        }
+        Term::PairSet(left, right) => {
+            let left = shorthand_term(left, env);
+            let right = shorthand_term(right, env);
+            if ast::sort::constant_sort(&left).is_some()
+                && ast::sort::constant_sort(&right).is_some()
+            {
+                Term::PairSet(left.boxed(), right.boxed())
+            } else if env.defines("Pair_set") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Pair_set".to_owned(), vec![left, right, base])
+            } else {
+                Term::PairSet(left.boxed(), right.boxed())
+            }
+        }
         Term::Pair(left, right) => Term::Pair(
             shorthand_term(left, env).boxed(),
             shorthand_term(right, env).boxed(),
@@ -317,7 +391,7 @@ pub fn shorthand_term(given: &Term, env: &Env) -> Term {
         Term::Append(left, right) => {
             let left = shorthand_term(left, env);
             let right = shorthand_term(right, env);
-            if env.function("Append").is_some() {
+            if env.function("Append").is_some() && !env.is_stable() {
                 Term::Call("Append".to_owned(), vec![left, right])
             } else {
                 Term::Append(left.boxed(), right.boxed())
@@ -326,7 +400,7 @@ pub fn shorthand_term(given: &Term, env: &Env) -> Term {
         Term::Repeat(head, count) => {
             let head = shorthand_term(head, env);
             let count = shorthand_term(count, env);
-            if env.function("Repeat").is_some() {
+            if env.function("Repeat").is_some() && !env.is_stable() {
                 Term::Call("Repeat".to_owned(), vec![head, count])
             } else {
                 Term::Repeat(head.boxed(), count.boxed())

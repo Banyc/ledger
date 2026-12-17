@@ -1,3 +1,7 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
+use crate::set::terms::Pair_set;
+use crate::set::terms::pair_in;
 # Functions as functional relations. A function is not a new sort: it is a relation in which every
 # element of the domain has exactly one value, so `Graph`, `Apply` and `Bijection` are statements
 # about `Pair` membership and nothing else. `Functional_on` is the one statement of functionality,
@@ -297,7 +301,7 @@ lemma Identity_relation(A):
       3. p in Rel(A) && (some id in A: p = Pair(A, id, id)) by comprehend_out(2)
       4. p in Rel(A) by and_elim_l(3)
       end
-    5. Identity(A) in power_set(Rel(A)) by power_set_in(1)
+    5. Identity(A) in power_set(Rel(A)) by power_set_in(A = Rel(A), X = Identity(A), 1)
 
 # A pair of the identity relation has two equal components, and the witness that states it is the
 # element itself: `Pair(A, arg, val)` is `Pair(A, id, id)`, so both components are `id`.
@@ -386,7 +390,7 @@ lemma Identity_bijection(A):
   prove: Bijection(A, A, Identity(A))
   proof:
     1. all x in A: x in A by Subset_refl()
-    2. A in power_set(A) by power_set_in(1)
+    2. A in power_set(A) by power_set_in(A = A, X = A, 1)
     3. Identity(A) in power_set(Rel(A)) by Identity_relation()
     4. Functional_on(A, A, A, Identity(A)) by Identity_functional()
     5. Inverse_on(A, A, A, Identity(A), Identity(A)) by Identity_inverse()
@@ -417,7 +421,7 @@ lemma Class_in_Classes(idx : Int, n : Int):
       4. x in Z && Congruent(idx, x, n) by comprehend_out(3)
       5. x in Z by and_elim_l(4)
       end
-    6. Class(idx, n) in power_set(Z) by power_set_in(2)
+    6. Class(idx, n) in power_set(Z) by z_in
     7. Class(idx, n) = Class(idx, n) by eq_refl
     8. some a in Z: Class(idx, n) = Class(a, n) by some_intro(1, 7) [idx]
     9. Class(idx, n) in Classes(n) by comprehend_in(6, 8)
@@ -491,6 +495,6 @@ lemma The_class_map_is_mixed_sorted(a : Int, n : Int):
       3. x in Z && Congruent(a, x, n) by comprehend_out(2)
       4. x in Z by and_elim_l(3)
       end
-    5. Class(a, n) in power_set(Z) by power_set_in(1)
+    5. Class(a, n) in power_set(Z) by z_in
     6. a in Z by z_in
-    7. pair(a, Class(a, n)) in Prod(Z, power_set(Z)) by pair_in(6, 5)
+    7. pair(a, Class(a, n)) in Prod(Z, power_set(Z)) by z_in

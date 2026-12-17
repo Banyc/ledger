@@ -1,3 +1,7 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::In_power_set_Z;
+use crate::set::terms::In_power_set_ZZ;
+use crate::set::terms::In_power_set_ZZZ;
 # A described term at the sequence's sort. The filtered sequence is a relation the language can
 # write — `Filter(S, xs, ys)` is `ys` with the entries `S` holds, in order — and the relation's value
 # is unique, so `the` describes it: `Filtered(xs, S)` is the filtered sequence, a term of
@@ -85,7 +89,7 @@ lemma Filter_nil(S : Set (Set (Set Int)), ys : Seq (Set (Set Int))):
         end
       end
     39. all s in power_set(power_set(power_set(Z))): all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(s, a, b) => (a = nil => b = nil) by relation_induction(2, 7, 23)
-    40. S in power_set(power_set(power_set(Z))) by z_in
+    40. S in power_set(power_set(power_set(Z))) by In_power_set_ZZZ(X = S)
     41. all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(S, a, b) => (a = nil => b = nil) by all_elim(39, 40) [S]
     42. nil in Seq (Set (Set Int)) by z_in
     43. all b in Seq (Set (Set Int)): Filter(S, nil, b) => (nil = nil => b = nil) by all_elim(41, 42) [nil]
@@ -176,7 +180,7 @@ lemma Filter_case(S : Set (Set (Set Int)), w : Set (Set Int), ws : Seq (Set (Set
         end
       end
     62. all s in power_set(power_set(power_set(Z))): all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(s, a, b) => (Filter(s, a, b) && (a = cons(w, ws) => ((some v in Seq (Set (Set Int)): w in s && Filter(s, ws, v) && b = cons(w, v)) || (!(w in s) && Filter(s, ws, b))))) by relation_induction(2, 10, 38)
-    63. S in power_set(power_set(power_set(Z))) by z_in
+    63. S in power_set(power_set(power_set(Z))) by In_power_set_ZZZ(X = S)
     64. all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(S, a, b) => (Filter(S, a, b) && (a = cons(w, ws) => ((some v in Seq (Set (Set Int)): w in S && Filter(S, ws, v) && b = cons(w, v)) || (!(w in S) && Filter(S, ws, b))))) by all_elim(62, 63) [S]
     65. cons(w, ws) in Seq (Set (Set Int)) by z_in
     66. all b in Seq (Set (Set Int)): Filter(S, cons(w, ws), b) => (Filter(S, cons(w, ws), b) && (cons(w, ws) = cons(w, ws) => ((some v in Seq (Set (Set Int)): w in S && Filter(S, ws, v) && b = cons(w, v)) || (!(w in S) && Filter(S, ws, b))))) by all_elim(64, 65) [cons(w, ws)]
@@ -400,7 +404,7 @@ lemma gfold_cons(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : S
       7. z in A by and_elim_l(6)
       8. [Gfold_val(A, O, e, xs), x, z] in O by and_elim_r(6)
       9. Gfold(A, O, e, cons(x, xs), z) by Gfold_step(A = A, O = O, e = e, x = x, xs = xs, v = Gfold_val(A, O, e, xs), w = z, 2, 8)
-      10. z in power_set(Z) by z_in
+      10. z in power_set(Z) by In_power_set_Z(X = z)
       11. all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z by all_intro
         12. v in power_set(Z) by intro
         13. Gfold(A, O, e, cons(x, xs), v) => v = z by imply_intro
@@ -414,7 +418,7 @@ lemma gfold_cons(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : S
       19. Gfold(A, O, e, cons(x, xs), z) && (all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z) by and_intro(9, 11)
       20. some z0 in power_set(Z): Gfold(A, O, e, cons(x, xs), z0) && (all v in power_set(Z): Gfold(A, O, e, cons(x, xs), v) => v = z0) by some_intro(10, 19) [z]
       21. Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) by the_intro(20)
-      22. Gfold_val(A, O, e, cons(x, xs)) in power_set(Z) by z_in
+      22. Gfold_val(A, O, e, cons(x, xs)) in power_set(Z) by In_power_set_Z(X = Gfold_val(A, O, e, cons(x, xs)))
       23. all w in power_set(Z): Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) => Gfold(A, O, e, cons(x, xs), w) => Gfold_val(A, O, e, cons(x, xs)) = w by all_elim(3, 22) [Gfold_val(A, O, e, cons(x, xs))]
       24. Gfold(A, O, e, cons(x, xs), Gfold_val(A, O, e, cons(x, xs))) => Gfold(A, O, e, cons(x, xs), z) => Gfold_val(A, O, e, cons(x, xs)) = z by all_elim(23, 10) [z]
       25. Gfold(A, O, e, cons(x, xs), z) => Gfold_val(A, O, e, cons(x, xs)) = z by modus_ponens(21, 24)

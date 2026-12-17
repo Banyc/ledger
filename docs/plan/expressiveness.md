@@ -9,7 +9,7 @@ landed. Every stage landed, and the tree records:
 - `std/` carries no `source: lean:` law and no `from:` name:
   `Card_partition` and `Card_subsets` in `std/set/cardinality.ledger` are ledger proofs
   (`docs/analysis/lean-minimality.md`).
-- The tree holds 48 rules, 5 primitives and 1319 declarations, and a relation across two
+- The tree holds 40 rules, 5 primitives and 1335 declarations, and a relation across two
   sorts is the product sort of `docs/plan/product-sort.md`.
 
 Four statements in the algebra note were outside the surface when this plan was written: a literal

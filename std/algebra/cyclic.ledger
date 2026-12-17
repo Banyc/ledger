@@ -1,3 +1,5 @@
+use crate::set::terms::Power_set;
+use crate::set::terms::power_set_in;
 # The subgroup one element generates. A `def` is a macro and not a recursion, so `<g>` is written by
 # its universal property: the members of every subgroup that contains `g`. `Subgroups_with` is the
 # family intersected and `Cyclic_generated` is a member of each of them.
@@ -117,7 +119,7 @@ lemma Cyclic_in_power(A, O, e, g):
       3. x in Cyclic_generated(A, O, e, g) by intro
       4. x in A by Cyclic_in_A(e = e, g = g, x = x, 3)
       end
-    5. Cyclic_generated(A, O, e, g) in power_set(A) by power_set_in(2)
+    5. Cyclic_generated(A, O, e, g) in power_set(A) by power_set_in(A = A, X = Cyclic_generated(A, O, e, g), 2)
 
 lemma Cyclic_e_in(A, O, e, g):
   given 1: Group_on(A, O, e)
