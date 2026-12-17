@@ -253,6 +253,26 @@ theorem wellFounded_of_minimal {α : Type} {R : α → α → Prop}
     exact hmin y (by simp) hny hy)
   exact hm hcontra
 
+/-- The same principle when the set formers are definitions, whose constant is the comprehension
+    body rather than `𝒫`. -/
+theorem wellFounded_of_minimal_set {α : Type} {R : α → α → Prop}
+    (h : ∀ A : Set α,
+      A ∈ {S ∈ (Set.univ : Set (Set α)) | ∀ x, x ∈ S → (x ∈ (Set.univ : Set α))} →
+      (∃ x, x ∈ (Set.univ : Set α) ∧ x ∈ A) →
+      ∃ m, m ∈ (Set.univ : Set α) ∧ m ∈ A ∧
+        ∀ y, y ∈ (Set.univ : Set α) → y ∈ A → ¬ R y m) :
+    WellFounded R := by
+  apply WellFounded.intro
+  intro a
+  by_contra hna
+  have hne : ∃ x, x ∈ (Set.univ : Set α) ∧ x ∈ {x | ¬ Acc R x} :=
+    ⟨a, by simp, hna⟩
+  obtain ⟨m, _, hm, hmin⟩ := h {x | ¬ Acc R x} (by simp) hne
+  have hcontra : Acc R m := Acc.intro m (fun y hy => by
+    by_contra hny
+    exact hmin y (by simp) hny hy)
+  exact hm hcontra
+
 end Ledger
 ";
 
@@ -650,13 +670,38 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 continue;
             }
             let used = rooted.used(path)?;
+            let direct: std::collections::BTreeSet<Name> = used
+                .iter()
+                .filter_map(|entry| entry.declaration.name().map(str::to_owned))
+                .collect();
+            // A tree's set formers are in scope for every module, even one that reaches them only
+            // through an imported definition.
+            let mut extra: Vec<&Decl> = Vec::new();
+            let mut held: std::collections::BTreeSet<Name> = std::collections::BTreeSet::new();
+            for file in rooted.files.values() {
+                if file.path == read.path {
+                    continue;
+                }
+                for declaration in &file.declarations {
+                    let Decl::Def(def) = declaration else {
+                        continue;
+                    };
+                    if kernel::env::SET_FORMERS.contains(&def.name.as_str())
+                        && !direct.contains(&def.name)
+                        && held.insert(def.name.clone())
+                    {
+                        extra.push(declaration);
+                    }
+                }
+            }
             let imported: Vec<&Signatures> = used
                 .iter()
                 .filter_map(|entry| written.get(&entry.module))
                 .collect();
             let references = References::read(read, request.lean_root)?;
             let imports = imports(&rooted, &module, path, read, &references);
-            let (text, own) = module_text(read, &lean, &imports, &used, imported, &references)?;
+            let (text, own) =
+                module_text(read, &lean, &imports, &used, &extra, imported, &references)?;
             written.insert(module, own);
             texts.push((target, text));
         }
@@ -947,6 +992,7 @@ fn module_text(
     lean: &str,
     imports: &[String],
     used: &[Used],
+    extra: &[&Decl],
     imported: Vec<&Signatures>,
     references: &References,
 ) -> Result<(String, Signatures), Failure> {
@@ -955,6 +1001,13 @@ fn module_text(
     let declarations: Vec<&Decl> = used.iter().map(|entry| entry.declaration).collect();
     check::import(&mut env, &mut sorts, &declarations)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
+    for declaration in extra {
+        if let Decl::Def(def) = declaration {
+            env.define(def, &[]).map_err(|reason| {
+                Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)])
+            })?;
+        }
+    }
     env.stable();
     let ordered = schedule::build_with(&read.declarations, &declarations);
     for data in &ordered.datatypes {
@@ -1497,18 +1550,20 @@ fn function_body(
         };
         let body = match (&body_arm.body, &result_sort) {
             (ast::Body::Term(term), Some(result)) => {
+                let term = env.normalize_term(term)?;
                 let mut recorded = Recorded::default();
-                kernel::env::sort_of(term, &scope, env, sorts, &mut recorded)?;
+                kernel::env::sort_of(&term, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                 ctx.qualify(named);
-                ctx.term(term, result)?
+                ctx.term(&term, result)?
             }
             (ast::Body::Formula(formula), None) => {
+                let formula = env.normalize(formula)?;
                 let mut recorded = Recorded::default();
-                kernel::env::well_sorted(formula, &scope, env, sorts, &mut recorded)?;
+                kernel::env::well_sorted(&formula, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                 ctx.qualify(named);
-                ctx.formula(formula)?
+                ctx.formula(&formula)?
             }
             (ast::Body::Term(_), None) => {
                 return Err(format!(
@@ -1747,9 +1802,17 @@ fn relation_decrease(
         .get(&relation.well_founded)
         .cloned()
         .unwrap_or_else(|| relation.well_founded.clone());
+    let minimal = if kernel::env::SET_FORMERS
+        .iter()
+        .any(|name| env.defines(name))
+    {
+        "Ledger.wellFounded_of_minimal_set"
+    } else {
+        "Ledger.wellFounded_of_minimal"
+    };
     let instance = format!(
         "private instance (priority := high) {}_well_founded : WellFoundedRelation {matched_type} :=\n  \
-         ⟨{relation_ref}, Ledger.wellFounded_of_minimal (R := {relation_ref}) {wf_ref}⟩\n",
+         ⟨{relation_ref}, {minimal} (R := {relation_ref}) {wf_ref}⟩\n",
         function.name
     );
     let mut tactics = Vec::new();
@@ -1825,11 +1888,12 @@ fn arm_term(
     named: &BTreeMap<Name, String>,
     result: &kernel::sort::Sort,
 ) -> Result<String, String> {
+    let term = env.normalize_term(term)?;
     let mut recorded = Recorded::default();
-    kernel::env::sort_of(term, scope, env, sorts, &mut recorded)?;
+    kernel::env::sort_of(&term, scope, env, sorts, &mut recorded)?;
     let mut ctx = Ctx::new(env, sorts, &recorded, collected);
     ctx.qualify(named);
-    ctx.term(term, result)
+    ctx.term(&term, result)
 }
 
 /// The equations a definition that states a measure emits beside its `def`: `@[simp]` theorems for

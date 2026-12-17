@@ -119,5 +119,5 @@ The four definitions are in `std/set/terms.ledger` (`Power_set(A, W)`, `Union(A,
 the notation as `Set(term)`). Eight rules retired — `power_set_in`, `power_set_out`, `union_in`,
 `union_out`, `s_union_in`, `s_union_out`, `pair_in`, `pair_out` — each a named theorem with its old
 statement in the same file, every `std/` citation re-pointed with its parameters. `ledger rules`
-48 → 40, `primitives` 5, `ledger check std/main.ledger` 1335 declarations with 0 refused,
-`ledger report std/main.ledger` ends `tree: 1129 proved, 0 attributed`, audit 0 unbacked.
+48 → 40, `primitives` 5, `ledger check std/main.ledger` 1337 declarations with 0 refused,
+`ledger report std/main.ledger` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.

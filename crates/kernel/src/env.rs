@@ -151,6 +151,9 @@ impl Default for Env {
     }
 }
 
+/// The four set formers whose keyword spelling elaborates to a definition when one is in scope.
+pub const SET_FORMERS: [&str; 4] = ["Power_set", "Union", "S_union", "Pair_set"];
+
 impl Env {
     /// A definition may name this tree's statements and sets, and nothing may reuse its name.
     pub fn define(&mut self, def: &Def, bound: &[Name]) -> Result<(), String> {
@@ -522,10 +525,7 @@ impl Env {
         self.function("Nth").is_some()
             || self.function("Append").is_some()
             || self.function("Repeat").is_some()
-            || self.defines("Power_set")
-            || self.defines("Union")
-            || self.defines("S_union")
-            || self.defines("Pair_set")
+            || SET_FORMERS.iter().any(|name| self.defines(name))
     }
 
     /// The set constant a declaration's own name applied to its parameters is: `Tree(A)` names the
@@ -630,20 +630,22 @@ impl Env {
         Body::Term(Term::Call(name.clone(), args.clone()))
     }
 
-    /// A definition's body with every earlier definition unfolded.
+    /// A definition's body, kept as written so a use unfolds it at the arguments it is applied to:
+    /// normalizing a body at its formal parameters would commit a macro over them to one expansion
+    /// that the arguments may not take.
     fn resolve_body(&self, def: &Def) -> Result<Body, String> {
-        Ok(match &self.read_as_declared(&def.body) {
+        Ok(match self.read_as_declared(&def.body) {
             Body::Formula(body) => {
-                if crate::subst::mentions(body, &def.name) {
+                if crate::subst::mentions(&body, &def.name) {
                     return Err(format!("def {} mentions itself", def.name));
                 }
-                Body::Formula(self.normalize(body)?)
+                Body::Formula(body)
             }
             Body::Term(body) => {
-                if crate::subst::term_names(body).contains(&def.name) {
+                if crate::subst::term_names(&body).contains(&def.name) {
                     return Err(format!("def {} mentions itself", def.name));
                 }
-                Body::Term(self.normalize_term(body)?)
+                Body::Term(body)
             }
         })
     }
@@ -1228,6 +1230,38 @@ pub fn sort_of(
     recorded: &mut dyn Recording,
 ) -> Result<Sort, String> {
     sort_of_shadowed(term, scope, env, sorts, recorded, &UNSHADOWED)
+}
+
+/// The set constant a term's own sort names, read from a copy of the sorts so the comparison mints
+/// no sort the enclosing elaboration keeps.
+pub fn sorted_constant(
+    term: &Term,
+    scope: &Scope,
+    env: &Env,
+    sorts: &Sorts,
+) -> Result<Option<Term>, String> {
+    use ast::SortName;
+    fn sort_name(sort: &Sort) -> Option<SortName> {
+        Some(match sort {
+            Sort::Int => SortName::Int,
+            Sort::Rat => SortName::Rat,
+            Sort::Real => SortName::Real,
+            Sort::Complex => SortName::Complex,
+            Sort::Any => SortName::Any,
+            Sort::Opaque(name) => SortName::Opaque(name.clone()),
+            Sort::Set(inner) => SortName::Set(Box::new(sort_name(inner)?)),
+            Sort::Seq(inner) => SortName::Seq(Box::new(sort_name(inner)?)),
+            Sort::Product(left, right) => {
+                SortName::Product(Box::new(sort_name(left)?), Box::new(sort_name(right)?))
+            }
+            Sort::Var(_) => return None,
+        })
+    }
+    let mut sorts = sorts.clone();
+    let mut recorded = Quiet;
+    let sort = sort_of(term, scope, env, &mut sorts, &mut recorded)?;
+    let sort = sorts.settle(&sort);
+    Ok(sort_name(&sort).map(|name| ast::sort::constant(&name)))
 }
 
 /// A name no binder of the formula being elaborated holds.

@@ -230,11 +230,26 @@ impl<'a> Ctx<'a> {
         written
     }
 
-    /// The Lean term for the universe set of a sort, spelled as the source sort constant translates.
+    /// The Lean term for the universe set of a sort, spelled as the source sort constant translates:
+    /// a set former over a constant is its comprehension definition when one is in scope.
     fn universe_set(&mut self, at: &Sort) -> Result<String, String> {
         let at = self.sorts.find(at);
         match &at {
+            Sort::Set(inner) if self.env.defines("Power_set") => {
+                let inner = self.universe_set(inner)?;
+                Ok(format!(
+                    "{{S ∈ (Set.univ : Set (Set _)) | ∀ x, x ∈ S → (x ∈ {inner})}}"
+                ))
+            }
             Sort::Set(inner) => Ok(format!("𝒫 {}", self.universe_set(inner)?)),
+            Sort::Product(left, right) if self.env.defines("Pair_set") => {
+                let first = self.universe_set(left)?;
+                let second = self.universe_set(right)?;
+                let product = self.sort(&at)?;
+                Ok(format!(
+                    "{{p ∈ (Set.univ : Set ({product})) | ∃ a, a ∈ {first} ∧ (∃ b, b ∈ {second} ∧ (p = (Prod.mk a b)))}}"
+                ))
+            }
             Sort::Product(left, right) => Ok(format!(
                 "({} ×ˢ {})",
                 self.universe_set(left)?,

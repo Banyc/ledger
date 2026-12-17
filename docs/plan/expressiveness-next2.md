@@ -139,7 +139,7 @@ definitions in scope. Nine sequence-operation rules retired (`nth_cons_succ`, `n
 across the sequence work `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`
 were also retired, fourteen rules in all from the table in `std/data/seq.ledger`. `ledger rules` is
 40 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`, minus H2's six retired, minus J1's eight), `primitives`
-5, `std/main.ledger` 1,335 declarations with 0 refused and 0 attributed, `ledger report` 1,129
+5, `std/main.ledger` 1,337 declarations with 0 refused and 0 attributed, `ledger report` 1,131
 proved, audit 0 unbacked.
 
 **H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
@@ -210,7 +210,7 @@ retired.
 
 Counts at the tip: `ledger rules` 40 (54 → 40: `filter_in`, `filter_out`, `filter_distinct`,
 `of_fn_length`, `of_fn_nth`, `gfold_cons` retired), `primitives` 5, `ledger check std/main.ledger`
-1335 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1129 proved, 0
+1337 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1131 proved, 0
 attributed`, audit 0 unbacked.
 
 ## Measured: H3 landed — recursion on a measure and on a stated relation
@@ -255,8 +255,8 @@ and `a < b`, one clause) and proves `Desc_wf` by `well_ordering` and `Excluded_m
 clause and the `succ` guard, emits the instance and `termination_by (fun x : ℤ => x) k`, and
 `Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 40.
 
-Counts at this stage: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1335
-declarations with 0 refused, `ledger report` ends `tree: 1129 proved, 0 attributed`, audit 0 unbacked.
+Counts at this stage: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1337
+declarations with 0 refused, `ledger report` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H4 landed — a quotient of a declared sort
 
@@ -289,13 +289,13 @@ fixture, `tests/refusals/quotient_transitivity.ledger`, is refused with
 `TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation is assumed
 rather than checked`.
 
-Counts: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1335 declarations with 0
-refused, `ledger report` ends `tree: 1129 proved, 0 attributed`, audit 0 unbacked.
+Counts: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1337 declarations with 0
+refused, `ledger report` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
 
 ## Final tally
 
 The binary at the tip: **40 rules** (69 at the start of this line of work, 53 after H1–H3, one added
-by H4, six retired by H2's described terms, eight retired by J1's set terms), `primitives` 5, `std/` **1,335 declarations**, 1,129
+by H4, six retired by H2's described terms, eight retired by J1's set terms), `primitives` 5, `std/` **1,337 declarations**, 1,131
 proved, 0 refused, 0 attributed, audit 0 `unbacked`.
 
 Retired across the sequence work — twenty rules in the table `std/data/seq.ledger` carries, each

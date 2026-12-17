@@ -91,7 +91,6 @@ impl Display for Ratio {
     }
 }
 
-/// A term: a literal, a variable, a set, an operation, or a conditional over a formula.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(Name),
@@ -115,9 +114,7 @@ pub enum Term {
     Inter(Box<Term>, Box<Term>),
     Sub(Box<Term>, Box<Term>),
     Power(Box<Term>),
-    /// The universe set of the element sort of the witness term, `Set(w)`: the set constant of that
-    /// sort, used as a comprehension's base. It carries its sort through the witness, so a generic
-    /// definition can name the universe of its parameter's sort.
+    /// `Set(w)`: the universe of `w`'s element sort, as a comprehension's base.
     Universe(Box<Term>),
     SUnion(Box<Term>),
     PairSet(Box<Term>, Box<Term>),

@@ -65,14 +65,21 @@ pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> 
 /// Every term is in the set constant of its own sort — `t in Z`, `t in Rat`, `t in Real`,
 /// `t in Complex`, `t in Any`, `t in Seq T`, `t in Group` — and in the power set of one, which is
 /// the constant of `Set T`. `well_sorted` has unified the element's sort with the constant's.
-pub fn z_in(_facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let Formula::Atom(Atom::In(_, set)) = statement else {
+pub fn z_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
+    let Formula::Atom(Atom::In(element, set)) = statement else {
         return Err(
             "z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned(),
         );
     };
     if is_set_constant(set) {
         return Ok(());
+    }
+    if let Ok(Some(constant)) = facts.sorted_constant(element) {
+        let constant = facts.normalize_term(&constant)?;
+        let set = facts.normalize_term(set)?;
+        if crate::subst::canonical(&constant) == crate::subst::canonical(&set) {
+            return Ok(());
+        }
     }
     Err("z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned())
 }

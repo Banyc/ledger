@@ -159,6 +159,12 @@ impl Facts<'_> {
         self.env.normalize_term(term)
     }
 
+    /// The set constant of a term's own sort, read from a copy of the sorts so the comparison mints
+    /// no sort the enclosing elaboration keeps.
+    pub fn sorted_constant(&self, term: &Term) -> Result<Option<Term>, String> {
+        crate::env::sorted_constant(term, self.scope, self.env, self.sorts)
+    }
+
     /// The names the enclosing scope binds, so a schema argument can tell its hole, which the
     /// induction variable occupies, from a name the enclosing context fixes.
     pub fn bound(&self) -> BTreeSet<Name> {

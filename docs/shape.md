@@ -700,8 +700,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1335 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1129 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1337 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1131 proved, 0 attributed`,
 `ledger rules` lists 40 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the

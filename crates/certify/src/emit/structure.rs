@@ -938,7 +938,7 @@ impl Walk<'_> {
         let mut recorded = Recorded::default();
         let own = kernel::env::sort_of(term, &scope, self.env, self.sorts, &mut recorded)?;
         let wanted = self.sorts.find(wanted);
-        let _ = self.sorts.unify(&own, &wanted);
+        let _ = self.sorts.unify(&wanted, &own);
         Ok((recorded, self.sorts.find(&wanted)))
     }
 

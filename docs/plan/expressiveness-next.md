@@ -247,7 +247,7 @@ laws" — the pins are zero and `Pow`, `Min`, `Max` are `def`s today; §4 now st
 found (a live claim contradicting the tree), and the same read of the file found one more: its §3
 said mixed-sort pairs "are not needed", which the landed product sort contradicts; that sentence
 now states the product-sort spelling. Its counts (68 rules, 1,137 declarations) were the tree's then:
-69 and 1,155 at the time, 67 and 1,155 after the sequence item, and 40 and 1,335 at §Final tally.
+69 and 1,155 at the time, 67 and 1,155 after the sequence item, and 40 and 1,337 at §Final tally.
 
 ## Measured: E1 did not close the three rule classes
 
@@ -411,8 +411,8 @@ them (`Pow_8` in `crates/certify/tests/functions.rs`, which takes the three defi
 library files).
 
 The two rules the definition replaced are retired: `product_repeat_succ` and `product_equal`
-(`rules` 67 → 65; `primitives` 5; after moving `Div` and `Gcd` into `std/int`, `std/` 1,335
-declarations, 1129 proved, 0 refused, 0 attributed).
+(`rules` 67 → 65; `primitives` 5; after moving `Div` and `Gcd` into `std/int`, `std/` 1,337
+declarations, 1131 proved, 0 refused, 0 attributed).
 The two citations in `valuation` — `Pow(a, k + 1) = a * Pow(a, k)` and `Pow(a, k) = 1` — are
 `eq_refl` over the definition's equations. No `division` or `gcd` rule existed to retire: `Division`
 is a definition and `Is_gcd` a predicate. The kernel's rewrite now reads the hypotheses a block
@@ -422,7 +422,7 @@ inside that binder; both are what make `Pow` reduce where the tree's proofs read
 ## Final tally
 
 The binary at the tip: **40 rules** (from 69 at the start of this revision), `primitives` 5, `std/`
-**1,335 declarations**, 1129 proved, 0 refused, 0 attributed. `Pow` lives in
+**1,337 declarations**, 1131 proved, 0 refused, 0 attributed. `Pow` lives in
 `std/int/valuation.ledger`, `Div` in `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger`,
 each a measure definition whose equations are emitted `@[simp]` theorems.
 
