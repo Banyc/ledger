@@ -7,7 +7,7 @@ use ast::{
 
 use crate::datatype::Datatypes;
 use crate::function::Functions;
-use crate::quotient::QuotientInfo;
+use crate::quotient::{CanonInfo, QuotientInfo};
 use crate::relation::Relations;
 
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
@@ -118,6 +118,7 @@ pub struct Env {
     quotients: BTreeMap<Name, QuotientInfo>,
     quotient_maps: BTreeMap<Name, Name>,
     quotient_reps: BTreeMap<Name, Name>,
+    quotient_canons: BTreeMap<Name, CanonInfo>,
     proved: BTreeSet<Name>,
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
@@ -143,6 +144,7 @@ impl Default for Env {
             quotients: BTreeMap::new(),
             quotient_maps: BTreeMap::new(),
             quotient_reps: BTreeMap::new(),
+            quotient_canons: BTreeMap::new(),
             proved: BTreeSet::new(),
             parameters: Vec::new(),
             defining: None,
@@ -196,6 +198,10 @@ impl Env {
             || self.quotients.contains_key(name)
             || self.quotient_maps.contains_key(name)
             || self.quotient_reps.contains_key(name)
+            || self
+                .quotient_canons
+                .keys()
+                .any(|sort| format!("{sort}_canon") == name)
             || self.relations.fact(name).is_some()
     }
 
@@ -287,11 +293,26 @@ impl Env {
     /// Record a quotient declaration after its obligations were checked: the quotient sort is a
     /// carrier whose set constant a quantifier ranges over, the class map is a term former, and
     /// the one law fact states both directions of the class map equality.
-    pub fn declare_quotient(&mut self, info: &QuotientInfo) -> Result<(), String> {
+    pub fn declare_quotient(
+        &mut self,
+        info: &QuotientInfo,
+        canon: Option<&CanonInfo>,
+    ) -> Result<(), String> {
         let law = info.law_name();
         let rep = info.rep_name();
         let rep_law = info.rep_law_name();
-        for name in [&info.name, &info.map, &law, &rep, &rep_law] {
+        let mut names = vec![
+            info.name.clone(),
+            info.map.clone(),
+            law.clone(),
+            rep.clone(),
+            rep_law.clone(),
+        ];
+        if canon.is_some() {
+            names.push(info.rep_canon_name());
+            names.push(info.canon_rep_name());
+        }
+        for name in &names {
             if self.taken(name) {
                 return Err(format!(
                     "{name} is already a name, so it cannot be declared as a quotient{}",
@@ -320,7 +341,32 @@ impl Env {
                 prove: info.rep_formula(),
             },
         );
+        if let Some(canon) = canon {
+            self.lemmas.insert(
+                info.rep_canon_name(),
+                Signature {
+                    params: info.rep_canon_params(),
+                    given: Vec::new(),
+                    prove: info.rep_canon_formula(canon),
+                },
+            );
+            self.lemmas.insert(
+                info.canon_rep_name(),
+                Signature {
+                    params: info.canon_rep_params(),
+                    given: Vec::new(),
+                    prove: info.canon_rep_formula(canon),
+                },
+            );
+            self.quotient_canons
+                .insert(info.name.clone(), canon.clone());
+        }
         Ok(())
+    }
+
+    /// The canonical-form obligation a quotient declared with one supplies.
+    pub fn quotient_canon(&self, sort: &str) -> Option<&CanonInfo> {
+        self.quotient_canons.get(sort)
     }
 
     /// The quotient a representative returns a base element of, when the name is one.

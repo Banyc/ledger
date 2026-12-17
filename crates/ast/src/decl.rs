@@ -626,7 +626,8 @@ impl Display for Function {
 }
 
 /// A quotient of a declared sort by a checked equivalence relation: the quotient sort, its class
-/// map, and the three obligation proofs that discharge the equivalence laws, first-order.
+/// map, and the three obligation proofs that discharge the equivalence laws, first-order, with the
+/// canonical-form obligation when the declaration states one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Quotient {
     pub name: Name,
@@ -636,6 +637,16 @@ pub struct Quotient {
     pub refl: QuotientObligation,
     pub symm: QuotientObligation,
     pub trans: QuotientObligation,
+    pub canon: Option<QuotientCanon>,
+}
+
+/// The optional canonical-form obligation: the predicate, a definition of one variable over the
+/// base sort, and its two laws, the existence `exists` and the uniqueness `unique`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuotientCanon {
+    pub predicate: Name,
+    pub exists: QuotientObligation,
+    pub unique: QuotientObligation,
 }
 
 impl Quotient {
@@ -667,7 +678,19 @@ impl Display for Quotient {
             self.symm.lemma,
             self.trans.statement,
             self.trans.lemma,
-        )
+        )?;
+        if let Some(canon) = &self.canon {
+            write!(
+                f,
+                "\n  canon: {}\n  canon_exists: {} by {}\n  canon_unique: {} by {}",
+                canon.predicate,
+                canon.exists.statement,
+                canon.exists.lemma,
+                canon.unique.statement,
+                canon.unique.lemma,
+            )?;
+        }
+        Ok(())
     }
 }
 

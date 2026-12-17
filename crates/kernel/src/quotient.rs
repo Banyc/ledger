@@ -30,6 +30,17 @@ impl QuotientInfo {
         format!("{}_rep_eq", self.name)
     }
 
+    /// The generated fact that the representative is canonical, stated by the quotient whose
+    /// declaration supplies a canonical form.
+    pub fn rep_canon_name(&self) -> Name {
+        format!("{}_rep_canon", self.name)
+    }
+
+    /// The generated fact that the canonical representative of a canonical element is that element.
+    pub fn canon_rep_name(&self) -> Name {
+        format!("{}_canon_rep", self.name)
+    }
+
     /// The sort the class map returns.
     pub fn sort(&self) -> SortName {
         SortName::Opaque(self.name.clone())
@@ -73,6 +84,39 @@ impl QuotientInfo {
         }]
     }
 
+    /// The canonical representative's law's statement: `P(Q_rep(c))`, that the representative the
+    /// declaration names is canonical.
+    pub fn rep_canon_formula(&self, canon: &CanonInfo) -> Formula {
+        canon.at(Term::Call(self.rep_name(), vec![Term::Var("c".to_owned())]))
+    }
+
+    /// The canonical representative's one value parameter: a class.
+    pub fn rep_canon_params(&self) -> Vec<Param> {
+        self.rep_params()
+    }
+
+    /// The normal-form law's statement: `P(a) => Q_rep(q(a)) = a`, that the representative of a
+    /// canonical element is that element.
+    pub fn canon_rep_formula(&self, canon: &CanonInfo) -> Formula {
+        let a = Term::Var("a".to_owned());
+        Formula::Imply(
+            canon.at(a.clone()).boxed(),
+            Formula::Atom(Atom::Eq(
+                Term::Call(self.rep_name(), vec![Term::Call(self.map.clone(), vec![a])]),
+                Term::Var("a".to_owned()),
+            ))
+            .boxed(),
+        )
+    }
+
+    /// The normal-form law's one value parameter: a base element.
+    pub fn canon_rep_params(&self) -> Vec<Param> {
+        vec![Param::Value {
+            name: "a".to_owned(),
+            sort: Some(self.base_sort()),
+        }]
+    }
+
     /// The law fact's two value parameters.
     pub fn law_params(&self) -> Vec<Param> {
         vec![
@@ -91,6 +135,34 @@ impl QuotientInfo {
 /// The sort set constant a quantifier over a declared sort ranges over.
 fn base_set(base: &str) -> Term {
     Term::Var(base.to_owned())
+}
+
+/// The canonical-form obligation a quotient supplies: the predicate, a definition read at
+/// [`CANON_HOLE`] and unfolded, and the two lemmas that discharge its laws.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanonInfo {
+    pub predicate: Name,
+    pub exists: Name,
+    pub unique: Name,
+}
+
+/// The variable a canonical-form predicate is read at: the one place the declaration's definition is
+/// applied to a variable instead of to a term.
+pub const CANON_HOLE: &str = "x";
+
+impl CanonInfo {
+    /// The predicate at the hole: `P(x)`, which the kernel unfolds to the definition's body.
+    pub fn at_hole(&self) -> Formula {
+        Formula::Atom(Atom::Call(
+            self.predicate.clone(),
+            vec![Term::Var(CANON_HOLE.to_owned())],
+        ))
+    }
+
+    /// The predicate at a term: what a fact states of a base element.
+    pub fn at(&self, term: Term) -> Formula {
+        Formula::Atom(Atom::Call(self.predicate.clone(), vec![term]))
+    }
 }
 
 /// The canonical formula of one equivalence obligation, in terms of the relation and base sort.
@@ -127,6 +199,60 @@ pub fn obligation(kind: &str, base: &str, relation: &str) -> Formula {
                         Formula::And(call("a", "b").boxed(), call("b", "c").boxed()).boxed(),
                         call("a", "c").boxed(),
                     ),
+                ),
+            ),
+        ),
+    }
+}
+
+/// The canonical formula of one canonical-form obligation, in terms of the relation, the base sort
+/// and the predicate: the existence, that every base element is related to a canonical one, and the
+/// uniqueness, that two related canonical elements are one.
+pub fn canon_obligation(kind: &str, base: &str, relation: &str, canon: &CanonInfo) -> Formula {
+    let related = |a: &str, b: &str| {
+        Formula::Atom(Atom::Call(
+            relation.to_owned(),
+            vec![Term::Var(a.to_owned()), Term::Var(b.to_owned())],
+        ))
+    };
+    let canonical = |name: &str| canon.at(Term::Var(name.to_owned()));
+    let all = |var: &str, body: Formula| {
+        Formula::All(Bind {
+            var: var.to_owned(),
+            set: base_set(base),
+            body: body.boxed(),
+        })
+    };
+    let some = |var: &str, body: Formula| {
+        Formula::Some(Bind {
+            var: var.to_owned(),
+            set: base_set(base),
+            body: body.boxed(),
+        })
+    };
+    match kind {
+        "canon_exists" => all(
+            "a",
+            some(
+                "b",
+                Formula::And(canonical("b").boxed(), related("a", "b").boxed()),
+            ),
+        ),
+        _ => all(
+            "a",
+            all(
+                "b",
+                Formula::Imply(
+                    Formula::And(
+                        Formula::And(canonical("a").boxed(), canonical("b").boxed()).boxed(),
+                        related("a", "b").boxed(),
+                    )
+                    .boxed(),
+                    Formula::Atom(Atom::Eq(
+                        Term::Var("a".to_owned()),
+                        Term::Var("b".to_owned()),
+                    ))
+                    .boxed(),
                 ),
             ),
         ),

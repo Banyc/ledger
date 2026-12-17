@@ -1,7 +1,7 @@
 use ast::{
     Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Decreasing, Def, Field, Formula,
     Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate,
-    PrimitiveId, Proof, Quotient, QuotientObligation, Ref, Relation, RelationClause,
+    PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref, Relation, RelationClause,
     RelationDecrease, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
@@ -311,7 +311,8 @@ fn relation_declaration(input: &mut &str) -> ModalResult<Relation> {
 }
 
 /// `quotient Q(X = Base, R = Rel, q = map)` followed by its three obligations, each stated as a
-/// formula and discharged by a proved lemma named after `by`.
+/// formula and discharged by a proved lemma named after `by`, and — when the declaration states one —
+/// the canonical-form obligation, `canon: P` with its two laws.
 fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     let name = ident(input)?;
     symbol(input, "(")?;
@@ -338,6 +339,7 @@ fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     let refl = obligation("refl")?;
     let symm = obligation("symm")?;
     let trans = obligation("trans")?;
+    let canon = quotient_canon(input).ok();
     Ok(Quotient {
         name,
         base,
@@ -346,6 +348,34 @@ fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
         refl,
         symm,
         trans,
+        canon,
+    })
+}
+
+/// The canonical-form obligation a quotient declaration may state after its three laws: the name of
+/// its predicate and its two laws, the second of which is the uniqueness.
+fn quotient_canon(input: &mut &str) -> ModalResult<QuotientCanon> {
+    let before = *input;
+    if keyword(input, "canon").is_err() {
+        *input = before;
+        return crate::lexeme::refuse();
+    }
+    symbol(input, ":")?;
+    let predicate = ident(input)?;
+    let mut obligation = |kind: &str| -> ModalResult<QuotientObligation> {
+        keyword(input, kind)?;
+        symbol(input, ":")?;
+        let statement = formula(input)?;
+        keyword(input, "by")?;
+        let lemma = ident(input)?;
+        Ok(QuotientObligation { statement, lemma })
+    };
+    let exists = obligation("canon_exists")?;
+    let unique = obligation("canon_unique")?;
+    Ok(QuotientCanon {
+        predicate,
+        exists,
+        unique,
     })
 }
 

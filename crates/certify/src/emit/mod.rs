@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use ast::{Decl, NONPOSITIVE, Name, Predicate, SUCCESSOR, SortName, Symbol};
 use kernel::check;
 use kernel::env::{Env, Quiet, Recorded, bind_params};
-use kernel::quotient::QuotientInfo;
+use kernel::quotient::{CANON_HOLE, CanonInfo, QuotientInfo};
 use kernel::schedule;
 use kernel::sort::{Scope, Sorts};
 use kernel::{Refusal, Site};
@@ -1127,27 +1127,7 @@ fn module_text(
                 relation::relation_text(&mut env, &mut sorts, relation, &named, &mut signatures)
             }
             Decl::Quotient(quotient) => {
-                let info = QuotientInfo {
-                    name: quotient.name.clone(),
-                    base: quotient.base.clone(),
-                    relation: quotient.relation.clone(),
-                    map: quotient.map.clone(),
-                };
-                match env.declare_quotient(&info) {
-                    Ok(()) => {
-                        for (name, params) in [
-                            (info.law_name(), info.law_params()),
-                            (info.rep_law_name(), info.rep_params()),
-                        ] {
-                            let mut scope = Scope::default();
-                            bind_params(&mut scope, &params, &mut sorts);
-                            let collected = Collected::default();
-                            signatures.record(&name, &params, &scope, &collected, &mut sorts);
-                        }
-                        Ok(quotient_text(quotient, &info, &named))
-                    }
-                    Err(reason) => Err(reason),
-                }
+                quotient_declaration(&mut env, &mut sorts, quotient, &named, &mut signatures)
             }
             Decl::Module(_) | Decl::Use(_) => Ok(String::new()),
             Decl::Data(_) => Ok(String::new()),
@@ -1194,12 +1174,14 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
         .collect()
 }
 
-/// A quotient declaration: Lean's own `Quot`, its Setoid instance whose three fields are the checked
-/// obligation theorems, the class map `Quot.mk` and the representative `Quot.out` with their law
-/// theorems, from `Quot.sound`, `Quotient.exact` and `Quot.out_eq`.
+/// A quotient: Lean`s `Quot`/`Setoid` from the checked obligations, the class map, and a
+/// representative that is `Quot.out` or, with a canonical form, the canonical choice pinned by
+/// the declaration`s two canonical-form laws.
 fn quotient_text(
     quotient: &ast::Quotient,
     info: &QuotientInfo,
+    canon: Option<&CanonInfo>,
+    predicate: Option<&str>,
     named: &BTreeMap<Name, String>,
 ) -> String {
     let base_type = format!(
@@ -1218,7 +1200,7 @@ fn quotient_text(
     let refl = lemma(&quotient.refl.lemma);
     let symm = lemma(&quotient.symm.lemma);
     let trans = lemma(&quotient.trans.lemma);
-    format!(
+    let common = format!(
         "def {name}_setoid : Setoid {base_type} where\n  \
          r := fun a b => {relation} a b\n  \
          iseqv := {{\n    \
@@ -1230,13 +1212,115 @@ fn quotient_text(
          def {q} (a : {base_type}) : {name} := Quot.mk {name}_setoid.r a\n\n\
          theorem {law} (a b : {base_type}) :\n    \
          ({q} a = {q} b → {relation} a b) ∧ ({relation} a b → {q} a = {q} b) :=\n  \
-         And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n\
-         noncomputable def {rep} (c : {name}) : {base_type} := Quot.out c\n\n\
-         theorem {rep_law} (c : {name}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
+         And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n",
         law = info.law_name(),
-        rep = info.rep_name(),
-        rep_law = info.rep_law_name(),
-    )
+    );
+    let rep = info.rep_name();
+    let rep_law = info.rep_law_name();
+    let canon_name = format!("{name}_canon");
+    let predicate_def = match predicate {
+        Some(body) => format!("def {canon_name} ({CANON_HOLE} : {base_type}) : Prop := {body}\n\n"),
+        None => String::new(),
+    };
+    let representative = match canon {
+        Some(canon) => {
+            let exist = lemma(&canon.exists);
+            let unique = lemma(&canon.unique);
+            let found = format!("{name}_rep_class_canon");
+            let rep_canon = info.rep_canon_name();
+            let canon_rep = info.canon_rep_name();
+            format!(
+                "theorem {found} (c : {name}) : ∃ b, {canon_name} b ∧ {q} b = c := by\n  \
+                 obtain ⟨b, _, hb, hR⟩ := {exist} (Quot.out c) (by simp)\n  \
+                 exact ⟨b, hb, (Quot.sound (r := {name}_setoid.r) hR).symm.trans (Quot.out_eq c)⟩\n\n\
+                 noncomputable def {rep} (c : {name}) : {base_type} := Classical.choose ({found} c)\n\n\
+                 theorem {rep_law} (c : {name}) : {q} ({rep} c) = c :=\n  \
+                 (Classical.choose_spec ({found} c)).2\n\n\
+                 theorem {rep_canon} (c : {name}) : {canon_name} ({rep} c) :=\n  \
+                 (Classical.choose_spec ({found} c)).1\n\n\
+                 theorem {canon_rep} (a : {base_type}) (h : {canon_name} a) : {rep} ({q} a) = a :=\n  \
+                 {unique} ({rep} ({q} a)) (by simp) a (by simp) (And.intro (And.intro ({rep_canon} ({q} a)) h) (Quotient.exact ({rep_law} ({q} a))))\n\n",
+            )
+        }
+        None => format!(
+            "noncomputable def {rep} (c : {name}) : {base_type} := Quot.out c\n\n\
+             theorem {rep_law} (c : {name}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
+        ),
+    };
+    format!("{common}{predicate_def}{representative}")
+}
+
+/// A quotient declaration's Lean, its signatures recorded: the facts the declaration generates are
+/// citable like a lemma's, so the emitter records them where it records a declaration's own.
+fn quotient_declaration(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    quotient: &ast::Quotient,
+    named: &BTreeMap<Name, String>,
+    signatures: &mut Signatures,
+) -> Result<String, String> {
+    let info = QuotientInfo {
+        name: quotient.name.clone(),
+        base: quotient.base.clone(),
+        relation: quotient.relation.clone(),
+        map: quotient.map.clone(),
+    };
+    let canon = quotient.canon.as_ref().map(|stated| CanonInfo {
+        predicate: stated.predicate.clone(),
+        exists: stated.exists.lemma.clone(),
+        unique: stated.unique.lemma.clone(),
+    });
+    env.declare_quotient(&info, canon.as_ref())?;
+    let mut facts = vec![
+        (info.law_name(), info.law_params()),
+        (info.rep_law_name(), info.rep_params()),
+    ];
+    if canon.is_some() {
+        facts.push((info.rep_canon_name(), info.rep_canon_params()));
+        facts.push((info.canon_rep_name(), info.canon_rep_params()));
+    }
+    for (name, params) in facts {
+        let mut scope = Scope::default();
+        bind_params(&mut scope, &params, sorts);
+        let collected = Collected::default();
+        signatures.record(&name, &params, &scope, &collected, sorts);
+    }
+    let predicate = match &canon {
+        Some(canon) => Some(canon_text(env, sorts, quotient, canon, named)?),
+        None => None,
+    };
+    Ok(quotient_text(
+        quotient,
+        &info,
+        canon.as_ref(),
+        predicate.as_deref(),
+        named,
+    ))
+}
+
+/// The predicate a canonical-form obligation names, as a Lean definition of one variable at the base
+/// sort: the declaration's own statement of it is a macro, so the emitted form is the one its two
+/// laws and the two generated theorems are written over.
+fn canon_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    quotient: &ast::Quotient,
+    canon: &CanonInfo,
+    named: &BTreeMap<Name, String>,
+) -> Result<String, String> {
+    let body = env.normalize(&canon.at_hole())?;
+    let mut scope = Scope::default();
+    scope.bind(
+        CANON_HOLE.to_owned(),
+        translate::sort_name(&SortName::Opaque(quotient.base.clone()))?,
+    );
+    let mut recorded = Recorded::default();
+    kernel::env::well_sorted(&body, &scope, env, sorts, &mut recorded)?;
+    let mut collected = Collected::default();
+    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+    ctx.qualify(named);
+    let text = ctx.formula(&body)?;
+    Ok(text)
 }
 
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause

@@ -12,7 +12,7 @@ use crate::env::{
     Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
     well_sorted,
 };
-use crate::quotient::{QuotientInfo, obligation};
+use crate::quotient::{CANON_HOLE, CanonInfo, QuotientInfo, canon_obligation, obligation};
 use crate::rules;
 use crate::schedule::{self, Order};
 use crate::site::{Refusal, Site};
@@ -454,12 +454,20 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
         env.declare_relation(relation, sorts)?;
     }
     for quotient in quotients {
-        env.declare_quotient(&QuotientInfo {
-            name: quotient.name.clone(),
-            base: quotient.base.clone(),
-            relation: quotient.relation.clone(),
-            map: quotient.map.clone(),
-        })?;
+        let canon = quotient.canon.as_ref().map(|stated| CanonInfo {
+            predicate: stated.predicate.clone(),
+            exists: stated.exists.lemma.clone(),
+            unique: stated.unique.lemma.clone(),
+        });
+        env.declare_quotient(
+            &QuotientInfo {
+                name: quotient.name.clone(),
+                base: quotient.base.clone(),
+                relation: quotient.relation.clone(),
+                map: quotient.map.clone(),
+            },
+            canon.as_ref(),
+        )?;
     }
     while !definitions.is_empty() {
         let mut deferred = Vec::new();
@@ -638,38 +646,19 @@ impl Checker {
             ("trans", &quotient.trans),
         ] {
             let canonical = obligation(kind, &quotient.base, &quotient.relation);
-            let normalized = self.env.normalize(&canonical).map_err(&refused)?;
-            let stated = self.env.normalize(&held.statement).map_err(&refused)?;
-            if canonical_formula(&stated) != canonical_formula(&normalized) {
-                return Err(refused(format!(
-                    "{}'s {kind} obligation is `{canonical}`, and the declaration states `{}`",
-                    quotient.name, held.statement
-                )));
-            }
-            let Some(signature) = self.env.lemma(&held.lemma) else {
-                return Err(refused(format!(
-                    "{}'s {kind} obligation cites {}, which is no lemma",
-                    quotient.name, held.lemma
-                )));
-            };
-            if !signature.params.is_empty() || !signature.given.is_empty() {
-                return Err(refused(format!(
-                    "{}'s {kind} obligation cites {}, which takes parameters or premises, and an obligation is a closed statement",
-                    quotient.name, held.lemma
-                )));
-            }
-            let proved = self.env.normalize(&signature.prove).map_err(&refused)?;
-            if canonical_formula(&proved) != canonical_formula(&normalized) {
-                return Err(refused(format!(
-                    "{}'s {kind} obligation is `{canonical}`, and {} proves `{}`",
-                    quotient.name, held.lemma, signature.prove
-                )));
-            }
-            if !self.env.is_proved(&held.lemma) {
-                return Err(refused(format!(
-                    "{}'s {kind} obligation cites {}, which is not proved here, so the obligation is assumed rather than checked",
-                    quotient.name, held.lemma
-                )));
+            self.holds(quotient, kind, held, &canonical)?;
+        }
+        let mut canon = None;
+        if let Some(stated) = &quotient.canon {
+            let predicate = self.canon_predicate(quotient, stated)?;
+            canon = Some(predicate.clone());
+            for (kind, held) in [
+                ("canon_exists", &stated.exists),
+                ("canon_unique", &stated.unique),
+            ] {
+                let canonical =
+                    canon_obligation(kind, &quotient.base, &quotient.relation, &predicate);
+                self.holds(quotient, kind, held, &canonical)?;
             }
         }
         let info = QuotientInfo {
@@ -678,7 +667,104 @@ impl Checker {
             relation: quotient.relation.clone(),
             map: quotient.map.clone(),
         };
-        self.env.declare_quotient(&info).map_err(&refused)
+        self.env
+            .declare_quotient(&info, canon.as_ref())
+            .map_err(&refused)
+    }
+
+    /// The canonical-form predicate a quotient declaration states: a definition of one variable at the
+    /// base sort. A name that is no definition would be an assumption, so it is refused here.
+    fn canon_predicate(
+        &mut self,
+        quotient: &ast::Quotient,
+        stated: &ast::QuotientCanon,
+    ) -> Result<CanonInfo, Refusal> {
+        let refused = |reason: String| Refusal {
+            site: Site {
+                unit: quotient.name.clone(),
+                path: Vec::new(),
+            },
+            reason,
+        };
+        let predicate = CanonInfo {
+            predicate: stated.predicate.clone(),
+            exists: stated.exists.lemma.clone(),
+            unique: stated.unique.lemma.clone(),
+        };
+        if !self.env.defines(&stated.predicate) {
+            return Err(refused(format!(
+                "{}'s canonical form is {}, which is no definition, and a canonical form is stated rather than assumed",
+                quotient.name, stated.predicate
+            )));
+        }
+        let body = self.env.normalize(&predicate.at_hole()).map_err(&refused)?;
+        let mut scope = Scope::default();
+        scope.bind(
+            CANON_HOLE.to_owned(),
+            sort_of_name(&SortName::Opaque(quotient.base.clone())),
+        );
+        let mut recorded = Recorded::default();
+        well_sorted(&body, &scope, &self.env, &mut self.sorts, &mut recorded).map_err(
+            |reason| {
+                refused(format!(
+                    "{}'s canonical form {} is no statement of one variable over {}: {reason}",
+                    quotient.name, stated.predicate, quotient.base
+                ))
+            },
+        )?;
+        Ok(predicate)
+    }
+
+    /// One stated obligation, checked against its canonical form and its proved lemma: the statement
+    /// is the law, the lemma takes no parameters, it proves the law, and the tree proved it.
+    fn holds(
+        &mut self,
+        quotient: &ast::Quotient,
+        kind: &str,
+        held: &ast::QuotientObligation,
+        canonical: &Formula,
+    ) -> Result<(), Refusal> {
+        let refused = |reason: String| Refusal {
+            site: Site {
+                unit: quotient.name.clone(),
+                path: Vec::new(),
+            },
+            reason,
+        };
+        let normalized = self.env.normalize(canonical).map_err(&refused)?;
+        let stated = self.env.normalize(&held.statement).map_err(&refused)?;
+        if canonical_formula(&stated) != canonical_formula(&normalized) {
+            return Err(refused(format!(
+                "{}'s {kind} obligation is `{canonical}`, and the declaration states `{}`",
+                quotient.name, held.statement
+            )));
+        }
+        let Some(signature) = self.env.lemma(&held.lemma) else {
+            return Err(refused(format!(
+                "{}'s {kind} obligation cites {}, which is no lemma",
+                quotient.name, held.lemma
+            )));
+        };
+        if !signature.params.is_empty() || !signature.given.is_empty() {
+            return Err(refused(format!(
+                "{}'s {kind} obligation cites {}, which takes parameters or premises, and an obligation is a closed statement",
+                quotient.name, held.lemma
+            )));
+        }
+        let proved = self.env.normalize(&signature.prove).map_err(&refused)?;
+        if canonical_formula(&proved) != canonical_formula(&normalized) {
+            return Err(refused(format!(
+                "{}'s {kind} obligation is `{canonical}`, and {} proves `{}`",
+                quotient.name, held.lemma, signature.prove
+            )));
+        }
+        if !self.env.is_proved(&held.lemma) {
+            return Err(refused(format!(
+                "{}'s {kind} obligation cites {}, which is not proved here, so the obligation is assumed rather than checked",
+                quotient.name, held.lemma
+            )));
+        }
+        Ok(())
     }
 
     fn lemma(&mut self, position: usize, lemma: &Lemma) -> Result<(), Refusal> {

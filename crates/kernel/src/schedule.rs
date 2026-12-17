@@ -442,13 +442,18 @@ fn quotient_names(quotient: &ast::Quotient) -> Vec<Name> {
         relation: quotient.relation.clone(),
         map: quotient.map.clone(),
     };
-    vec![
+    let mut names = vec![
         info.name.clone(),
         info.map.clone(),
         info.law_name(),
         info.rep_name(),
         info.rep_law_name(),
-    ]
+    ];
+    if quotient.canon.is_some() {
+        names.push(info.rep_canon_name());
+        names.push(info.canon_rep_name());
+    }
+    names
 }
 
 fn declaration_name(declaration: &Decl) -> String {
@@ -557,7 +562,13 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
             let mut held = BTreeSet::new();
             held.insert(quotient.base.clone());
             held.insert(quotient.relation.clone());
-            for obligation in [&quotient.refl, &quotient.symm, &quotient.trans] {
+            let mut obligations = vec![&quotient.refl, &quotient.symm, &quotient.trans];
+            if let Some(canon) = &quotient.canon {
+                held.insert(canon.predicate.clone());
+                obligations.push(&canon.exists);
+                obligations.push(&canon.unique);
+            }
+            for obligation in obligations {
                 held.insert(obligation.lemma.clone());
                 collect_formula(&obligation.statement, &mut held);
             }
