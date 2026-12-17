@@ -39,9 +39,9 @@ def union(A, B)  = {x in Set Int: x in A || x in B}
 
 and `power_set_in` becomes the definition's left-to-right equation, `power_set_out` its right-to-left.
 That is the same move as `Pow`'s `@[simp]` equations: the fact is a theorem over a definition, not a
-rule. `comprehend_in`/`comprehend_out` and `empty_elim` are the base of the form and can be the
-three rules that stay — a comprehension is what a definition *is* — so the honest target is **ten
-rules retired, three kept**, and that split should be decided first and recorded.
+rule. `comprehend_in`/`comprehend_out` are the base of the form and can be the
+two rules that stay — a comprehension is what a definition *is* — so the honest target is **eleven
+rules retired, two kept**, and that split should be decided first and recorded.
 
 ## 2. `cond` as a definition (two rules)
 
@@ -73,14 +73,14 @@ first candidate.
 
 ## 5. The record
 
-One line per retirement with its replacement; `ledger rules` before (48) and after (39); the surviving
-39 named by class (logic, equality, the primitive rules, the comprehension, the description, the
+One line per retirement with its replacement; `ledger rules` before (48) and after (38); the surviving
+38 named by class (logic, equality, the primitive rules, the comprehension, the description, the
 declaration principles) with the note that they are meant to be rules; and every doc count equal to
 the binary. `## Final tally` below is that record.
 
 ## Order and acceptance
 
-**J1** the ten comprehension-term retirements (and the decision on the three that stay) → **J2**
+**J1** the ten comprehension-term retirements plus `empty_elim` (and the decision on the two that stay) → **J2**
 `cond` as a definition → **J3** `well_founded_induction` on a stated relation → **J4** the optional
 `Canon` obligation → **J5** the record.
 
@@ -94,38 +94,59 @@ green including `the_release_gate_certifies_std_main`.
 
 A function sort, lambdas, `funext`, quantification over a function or a relation as an object; mutual
 or nested recursion between two sorts; coinduction; a general termination prover; a decision procedure
-beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 35
+beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 36
 logical and declaration rules, which are the core and are meant to be rules.
 
 ## J1 decision: the split
 
 The table in §1 has thirteen rows; `cond_pos`/`cond_neg` are J2 and are left untouched by J1, so
-eleven rules concern set term formers. Three are the base of the form and stay:
+eleven rules concern set term formers. Two are the base of the form and stay:
 
 - `comprehend_in`, `comprehend_out` — a comprehension is what a definition is, and the two rules are
   its membership law at every set term the tree defines.
-- `empty_elim` — `{}` is the comprehension with a false body, so its elimination stays with the
-  comprehension's two rules.
 
-The other eight retire: `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`,
-`s_union_out`, `pair_in`, `pair_out`. Each becomes a named theorem over a comprehension definition:
+The other nine retire: `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`,
+`s_union_out`, `pair_in`, `pair_out`, and `empty_elim`. Each becomes a named theorem over a
+comprehension definition:
 `Power_set(A) = {S in Set(power_set(A)): all x in S: x in A}`,
 `Union(A, B) = {x in Set(A | B): x in A || x in B}`,
-`S_union(S) = {x in Set(s_union(S)): some A in S: x in A}`, and
+`S_union(S) = {x in Set(s_union(S)): some A in S: x in A}`,
 `Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A: some b in B: p = pair(a, b)}` (the rule
-pair is the product `pair_set`, not the Kuratowski `Pair(A, a, b)` of `std/set/relation.ledger`).
+pair is the product `pair_set`, not the Kuratowski `Pair(A, a, b)` of `std/set/relation.ledger`),
+and `Empty_set(W) = {x in W: false}` (the universe `W` is what makes the form total at every element
+sort, exactly as the other four carry it).
 The keyword spellings stay as notation that elaborates to those definitions. The rule list shrinks by
-eight, from 48 to 40.
+nine, from 48 to 39.
+
+`empty_elim` is the row that this plan first kept and then retired. The fact it stated — nothing is an
+element of `{}` — is the membership law of the empty set, which is a comprehension with a `false`
+body, so the honest form is a definition and a named theorem: `empty_elim` states `x in {}` gives
+`false` and is proved by `comprehend_out` on that `false` body, exactly as `union_out` is proved by
+`comprehend_out` on a disjunction. Two places in the kernel then have to treat the written `{}` as
+the empty set: `canonical_witness` rewrites an `Empty_set` application to the bare former, which is
+the same normal form the other four formers' applications get, so a `{}` the tree writes and the
+empty set the erasure writes are one term; and the emitter renders a `nth` whose third argument is
+that empty set as Lean's `default`, because the element default of a set sort *is* the empty set and
+Lean's word for it is `default`.
 
 ## J1 measured
 
-The four definitions are in `std/set/terms.ledger` (`Power_set(A, W)`, `Union(A, B, W)`,
-`S_union(S, W)`, `Pair_set(A, B, W)`, each a comprehension over its universe parameter `W`, supplied by
-the notation as `Set(term)`). Eight rules retired — `power_set_in`, `power_set_out`, `union_in`,
-`union_out`, `s_union_in`, `s_union_out`, `pair_in`, `pair_out` — each a named theorem with its old
-statement in the same file, every `std/` citation re-pointed with its parameters. `ledger rules`
-48 → 40, `primitives` 5, `ledger check std/main.ledger` 1337 declarations with 0 refused,
-`ledger report std/main.ledger` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
+The five definitions are in `std/set/terms.ledger` (`Power_set(A, W)`, `Union(A, B, W)`,
+`S_union(S, W)`, `Pair_set(A, B, W)` and `Empty_set(W)`, each a comprehension over its universe
+parameter `W`, supplied by the notation as `Set(term)`). Nine rules retired — `power_set_in`,
+`power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in`, `pair_out` and
+`empty_elim` — each a named theorem with its old statement in the same file, every `std/` citation
+re-pointed. `ledger rules` 48 → 39 and `primitives` 5 are the stage's two counts that still hold, and
+`## Final tally` is the measurement of the tree as it stands.
+
+`empty_elim` is `lemma empty_elim(x): given 1: x in {} prove: false`, proved by `comprehend_out` on
+the `false` body and `and_elim_r` after it; every citation of the old rule is re-pointed to it with
+its variable named, `empty_elim(x = k, 14)`. `{}` is notation for `Empty_set(Set(term))` wherever the
+definition is in scope, and `Env::SET_FORMERS` carries the name, so the emitter puts the definition
+in scope for every module exactly as it does the other four. The stage's own declaration and proof
+counts cannot be replayed now that J2–J4 sit on top; `ledger rules` 48 → 39 and `primitives` 5 are
+the stage's two counts that still hold, and `## Final tally` is the measurement of the tree as it
+stands.
 
 ## J2 measured
 
@@ -146,9 +167,22 @@ Two rules retired, each with its replacement:
 | `cond_neg` | named theorem `cond_neg` in `std/logic/conditional.ledger`, same statement |
 
 Every `std/` citation is re-pointed to the theorem with its condition, hole, index and two arms; the
-`cond(...)` keyword spelling is unchanged at every definition site. `ledger rules` 40 → 38,
-`primitives` 5, `ledger check std/main.ledger` 1339 declarations with 0 refused,
-`ledger report std/main.ledger` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacked.
+`cond(...)` keyword spelling is unchanged at every definition site. `ledger rules` 39 → 37,
+`primitives` 5.
+
+The two theorems are emitted `@[simp]`: an equation whose one end is a conditional is one of the
+conditional's equations, the rewrite Lean's `if_pos`/`if_neg` make, so `emit::structure` writes the
+attribute on it, the way a measure's equations are written. The emitted module is
+
+```lean
+@[simp] theorem cond_pos {α0 : Type} {α2 : Type} {P : α0 → Prop} (x : α0) (a : α2) (b : α2) [inst_cond_0 : Decidable (P x)] (h1 : P x) : (if P x then a else b) = a := by
+@[simp] theorem cond_neg {α3 : Type} {α5 : Type} {P : α3 → Prop} (x : α3) (a : α5) (b : α5) [inst_cond_0 : Decidable (P x)] (h1 : ¬(P x)) : (if P x then a else b) = b := by
+```
+
+so a downstream proof rewrites `cond(P(x), a, b)` with `simp` and needs no citation, which
+`crates/certify/tests/emit.rs` pins on the tree's own module and
+`crates/certify/src/emit/mod.rs` pins on an equation of each shape. No other theorem in the tree
+carries the attribute.
 
 ## J3 measured
 
@@ -190,11 +224,9 @@ well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness th
 `Below_wf`, is no lemma
 ```
 
-Counts: `ledger rules` 38 → 39, `primitives` 5, `ledger check std/main.ledger` 1340 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1134 proved, 0 attributed`, audit 0
-unbacked. `docs/shape.md` §2.4 lists the rule with its one premise and its conclusion and §2.3's
-relation section carries the form, `README.md` and every doc count equal the binary, and
-`crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.
+Counts: `ledger rules` 37 → 38, `primitives` 5. `docs/shape.md` §2.4 lists the rule with its one
+premise and its conclusion and §2.3's relation section carries the form, `README.md` and every doc
+count equal the binary, and `crates/cli/tests/{data,tree}.rs` count 38 lines of `ledger rules`.
 
 ## J4 measured
 
@@ -242,18 +274,18 @@ The fixture is `tests/data/quotient_canon.ledger` — `Alike` relates every two 
 `tests/refusals/quotient_canon_uniqueness.ledger`, whose `canon_unique` is stated of the relation
 alone, with their messages pinned in `crates/cli/tests/refusals.rs`.
 
-Counts: `ledger rules` 39, `primitives` 5, `ledger check std/main.ledger` 1352 declarations with 0
-refused, `ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`, audit 0 unbacked.
+Counts: `ledger rules` 38, `primitives` 5, `ledger check std/main.ledger` 1354 declarations with 0
+refused, `ledger report std/main.ledger` ends `tree: 1146 proved, 0 attributed`, audit 0 unbacked.
 `docs/shape.md` §2.3's quotient section carries the optional three lines, the two generated laws and
 the emitted form, `README.md` and every doc count equal the binary, and
-`crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.
+`crates/cli/tests/{data,tree}.rs` count 38 lines of `ledger rules`.
 
 ## Final tally
 
-Measured on the tree, not on the stage reports: `ledger rules` prints **39** lines, `ledger
-primitives` **5**, `ledger check std/main.ledger` **1352** declarations with **0** refused,
-`ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`, and `ledger check --audit
-std/main.ledger` prints 1,145 audit lines of which **0** are `unbacked`. `ledger rules` has no line
+Measured on the tree, not on the stage reports: `ledger rules` prints **38** lines, `ledger
+primitives` **5**, `ledger check std/main.ledger` **1354** declarations with **0** refused,
+`ledger report std/main.ledger` ends `tree: 1146 proved, 0 attributed`, and `ledger check --audit
+std/main.ledger` prints 1,146 audit lines of which **0** are `unbacked`. `ledger rules` has no line
 for any rule named as retired below, and `ledger certify std/main.ledger` writes the definitions,
 theorems, `WellFounded.induction` and `Classical.choose` this section names.
 
@@ -261,17 +293,17 @@ theorems, `WellFounded.induction` and `Classical.choose` this section names.
 
 | item | what it did | its exact reason |
 | --- | --- | --- |
-| J1 | retired eight rules, kept three | the four set term formers are comprehension definitions in `std/set/terms.ledger`, so each membership fact is a named theorem over a definition rather than a rule. The split decision: `comprehend_in`, `comprehend_out` and `empty_elim` stay, because a comprehension is what a definition *is* and `{}` is the comprehension with a false body |
+| J1 | retired nine rules, kept two | the five set term formers are comprehension definitions in `std/set/terms.ledger`, so each membership fact is a named theorem over a definition rather than a rule. The split decision: `comprehend_in` and `comprehend_out` stay, because a comprehension is what a definition *is*; `{}` is `Empty_set(W) = {x in W: false}`, so `empty_elim` is a theorem like the other eight |
 | J2 | retired two rules | `cond` is a definition whose two equations are the named theorems `cond_pos` and `cond_neg` in `std/logic/conditional.ledger`; a premise that decides the condition reduces the term, which is `eq_refl` |
 | J3 | added one rule | `well_founded_induction` is the dual of recursion on a stated relation: the one premise is the induction step and the conclusion `all x in S: P(x)`, emitted as Lean's `WellFounded.induction` from the same checked minimal-element lemma `decreasing R well-founded by W` cites, so it is Lean's recursor and no assumption |
 | J4 | kept every rule and added none | the optional `canon:`/`canon_exists:`/`canon_unique:` lines on `quotient` add three checked obligations and a canonical representative built by `Classical.choose`; the three laws were already checked, so nothing enters the rule list. First use: `Residue` in `std/int/modular.ledger`, whose canonical representative states `Residue_rep_of_range` |
 | J5 | this record | no rule, no declaration, no emission moved |
 
-The plan's term-former table carried thirteen rule names. Three stay (`comprehend_in`,
-`comprehend_out`, `empty_elim`, the J1 split decision) and ten retired — eight in J1, two in J2, so
-thirteen minus the three that stay. One rule was added, in J3. The rule list went 48 → 39.
+The plan's term-former table carried thirteen rule names. Two stay (`comprehend_in`,
+`comprehend_out`: a comprehension is what a definition is) and eleven retired — nine in J1, two in
+J2, so thirteen minus the two that stay. One rule was added, in J3. The rule list went 48 → 38.
 
-### The 39 surviving rules, by class
+### The 38 surviving rules, by class
 
 These are the logical core and the declarations' own elimination forms. They are meant to be rules:
 no item of this plan touches them, and each is a rule because its statement is an inference rather
@@ -285,19 +317,19 @@ than a theorem over a definition.
 | membership of a set constant | 1 | `z_in` |
 | the primitive rules | 4 | `arith`, `rat_arith`, `ring`, `well_ordering` |
 | the description | 1 | `the_intro` |
-| the comprehension | 3 | `comprehend_in`, `comprehend_out`, `empty_elim` |
+| the comprehension | 2 | `comprehend_in`, `comprehend_out` |
 | the declaration principles | 6 | `data_inj`, `data_disjoint`, `data_induction`, `relation_induction`, `well_founded_induction`, `quotient_lift` |
 
 The twenty logic rules are the object logic; the four equality rules, `z_in`, the four primitive
-rules, `the_intro` and the three comprehension rules read nothing but the statement they conclude;
+rules, `the_intro` and the two comprehension rules read nothing but the statement they conclude;
 and the six declaration principles read the declaration a replay registered. Sixteen plus four plus
-four plus one plus four plus one plus three plus six is 39.
+four plus one plus four plus one plus two plus six is 38.
 
 `ledger primitives` lists five: the four rules' names above plus `nlinarith`, which is the one
 primitive no rule carries — a step writes it in its own name, `by nlinarith(1, 2)`, and `certify`
 answers it with the certificate Lean checks.
 
-### The ten retirements, each with its replacement
+### The eleven retirements, each with its replacement
 
 | retired rule | replacement |
 | --- | --- |
@@ -309,6 +341,7 @@ answers it with the certificate Lean checks.
 | `s_union_out` | named theorem `s_union_out`, same definition |
 | `pair_in` | named theorem `pair_in` over `Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}` |
 | `pair_out` | named theorem `pair_out`, same definition |
+| `empty_elim` | named theorem `empty_elim` in `std/set/terms.ledger`, over `Empty_set(W) = {x in W: false}`: `x in {} => false`, proved by `comprehend_out` on the `false` body and `and_elim_r` |
 | `cond_pos` | named theorem `cond_pos` in `std/logic/conditional.ledger`: `P(x) => cond(P(x), a, b) = a`, emitted over Lean's `if` and closed by `if_pos` |
 | `cond_neg` | named theorem `cond_neg` in `std/logic/conditional.ledger`: `!P(x) => cond(P(x), a, b) = b`, emitted over Lean's `if` and closed by `if_neg` |
 
@@ -327,9 +360,9 @@ re-pointed to the named theorem.
 | 53 | `gfold_equal` retired by the described fold |
 | 54 | **+1**: `quotient_lift` added with the quotient declaration — an addition, not a retirement |
 | 48 | the six described-term rules retired: `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth`, `gfold_cons` |
-| 40 | J1: the eight set-former rules retired |
-| 38 | J2: `cond_pos` and `cond_neg` retired |
-| 39 | **+1**: J3's `well_founded_induction` — an addition, not a retirement |
+| 39 | J1: the nine set-former rules retired, `empty_elim` among them |
+| 37 | J2: `cond_pos` and `cond_neg` retired |
+| 38 | **+1**: J3's `well_founded_induction` — an addition, not a retirement |
 
 The two increases are the two rules whose statement is an elimination the tree had no way to state
 before: `quotient_lift` (a function on a quotient, built by `Quot.lift`) and `well_founded_induction`

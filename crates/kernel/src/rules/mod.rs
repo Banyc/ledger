@@ -281,7 +281,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::SetExt => equality::set_ext(facts, statement),
         Rule::ComprehendIn => sets::comprehend_in(facts, statement),
         Rule::ComprehendOut => sets::comprehend_out(facts, statement),
-        Rule::EmptyElim => sets::empty_elim(facts, statement),
         Rule::ZIn => sets::z_in(facts, statement),
         Rule::Arith => arithmetic::arith(facts, statement),
         Rule::RatArith => arithmetic::rat_arith(facts, statement),

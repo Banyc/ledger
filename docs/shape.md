@@ -375,7 +375,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-39 rules, and each one either reads statements, replays a nested proof, or eliminates a
+38 rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -435,7 +435,7 @@ no rule was added with it.
 | ~~`s_union_out`~~ retired: named theorem `s_union_out` in `std/set/terms.ledger` | `t in s_union(S)` | `some A in S: t in A` |
 | ~~`pair_in`~~ retired: named theorem `pair_in` in `std/set/terms.ledger`, over `Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}` | `a in A`, `b in B` | `pair(a, b) in pair_set(A, B)` |
 | ~~`pair_out`~~ retired: named theorem `pair_out` in `std/set/terms.ledger` | `t in pair_set(A, B)` | `some a in A: some b in B: t = pair(a, b)` |
-| `empty_elim` | `t in {}` | `false` |
+| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger`, over `Empty_set(W) = {x in W: false}` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with the equal term replaced: every `a` by `b` or `b` by `a`, or one occurrence of it where the rest already agree |
 | `classical` | `!!P` | `P` |
@@ -503,7 +503,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | rule | shape it reads | the sort-level fact it may rely on |
 | --- | --- | --- |
 | `z_in` | a set constant, a `power_set` chain over one, or a `pair_set` of two | the constant names the whole of its sort's universe, so every term of that sort is in it; a power set of a universe is a universe, and so is the product of two |
-| `empty_elim` | the literal `{}` | `{}` is empty at every element sort `well_sorted` gave it |
+| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger` | the literal `{}`, which is `Empty_set(W) = {x in W: false}` | `{}` is the comprehension over the whole universe whose condition is `false`, so it is empty at every element sort `well_sorted` gave it |
 | `comprehend_in`, `comprehend_out` | a `Comprehend` term | the binder is bound at the set's element sort, so an element of the comprehension has that sort and `F(x := t)` is `F` at it |
 | `set_ext` | two `all` facts, a binder and a set on each side | the equality's two operands have one sort, and each `all` ranges over that sort's elements |
 | ~~`power_set_in`, `power_set_out`~~ retired: named theorems over `Power_set` in `std/set/terms.ledger` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
@@ -738,9 +738,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1352 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`,
-`ledger rules` lists 39 rules — the three above, `relation_induction` and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1354 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1146 proved, 0 attributed`,
+`ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
@@ -755,13 +755,13 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 63 at that stage, 39 at the tip.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 63 at that stage, 38 at the tip.
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 39 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
+count is 38 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`, and `empty_elim` by `Empty_set(W) = {x in W: false}` in the same file.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -1063,7 +1063,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 39.
+declaration kind and not a rule, so the rule count stays 38.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1143,7 +1143,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 39, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 38, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are the named theorems `pair_in`/`pair_out` over
 `Pair_set`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
@@ -1322,12 +1322,15 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements and the
-two additions take it to 39, `docs/plan/expressiveness-next3.md` §Final tally).
+two additions take it to 38, `docs/plan/expressiveness-next3.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's
 default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
-literal `n > 0`, and keeps a `cons` at any other index as written. The guarded
+literal `n > 0`, and keeps a `cons` at any other index as written. That default is the third
+argument of the `nth` definition, so the emitter writes a `nth` whose third argument is the empty
+set — the default element of a set sort — as Lean's `default`: a `{}` the tree writes there and the
+keyword's own default are one term. The guarded
 successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
 is `Nth_succ` in `std/seq/mod.ledger`, proved there from the named theorem `nth_cons_succ`, which emits the
 `List` recursion `List.getElem_cons_succ` under the same guard; the zero law
@@ -1833,13 +1836,15 @@ Each of these is a refusal with a message, not a silent pass:
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
-`{}` yields `false` only through `empty_elim`: no rewrite happens behind the user's back, so the
-`t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares. The four set term
+`{}` is the membership of `Empty_set(W) = {x in W: false}`, so it yields `false` through those same
+two rules — `empty_elim` is the named theorem that states it, not a rule: no rewrite happens behind
+the user's back, so the
+`t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares. The five set term
 formers are comprehensions too, so they are entered and left by those same two rules and by nothing
-else: `power_set(A)`, `A | B`, `s_union(S)` and `pair_set(A, B)` unfold to `Power_set`/`Union`/
-`S_union`/`Pair_set` of `std/set/terms.ledger`, and the facts their rules used to state are the
-named theorems `power_set_in`/`power_set_out`, `union_in`/`union_out`, `s_union_in`/`s_union_out`
-and `pair_in`/`pair_out` in that file, cited like any lemma. `z_in` reaches the power set of a set
+else: `power_set(A)`, `A | B`, `s_union(S)`, `pair_set(A, B)` and `{}` unfold to `Power_set`/`Union`/
+`S_union`/`Pair_set`/`Empty_set` of `std/set/terms.ledger`, and the facts their rules used to state are the
+named theorems `power_set_in`/`power_set_out`, `union_in`/`union_out`, `s_union_in`/`s_union_out`,
+`pair_in`/`pair_out` and `empty_elim` in that file, cited like any lemma. `z_in` reaches the power set of a set
 constant and no other: a member of a member is the family union's member, so the empty family holds
 none and a family of one holds that member, both by `set_ext` and neither by a case of the term.
 

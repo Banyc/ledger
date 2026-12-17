@@ -1216,7 +1216,6 @@ pub enum Rule {
     Classical,
     ComprehendIn,
     ComprehendOut,
-    EmptyElim,
     TheIntro,
     Suppose,
     Intro,
@@ -1283,7 +1282,7 @@ impl Display for PrimitiveId {
 
 impl Rule {
     /// Every rule, in the order the documentation lists them.
-    pub const ALL: [Rule; 39] = [
+    pub const ALL: [Rule; 38] = [
         Rule::Hypothesis,
         Rule::ModusPonens,
         Rule::ImplyIntro,
@@ -1313,7 +1312,6 @@ impl Rule {
         Rule::ComprehendIn,
         Rule::TheIntro,
         Rule::ComprehendOut,
-        Rule::EmptyElim,
         Rule::Suppose,
         Rule::Intro,
         Rule::Witness,
@@ -1356,7 +1354,6 @@ impl Rule {
             Rule::Classical => "classical",
             Rule::ComprehendIn => "comprehend_in",
             Rule::ComprehendOut => "comprehend_out",
-            Rule::EmptyElim => "empty_elim",
             Rule::TheIntro => "the_intro",
             Rule::Suppose => "suppose",
             Rule::Intro => "intro",
@@ -1423,7 +1420,6 @@ impl Rule {
             | Rule::Classical
             | Rule::ComprehendIn
             | Rule::ComprehendOut
-            | Rule::EmptyElim
             | Rule::TheIntro
             | Rule::Suppose
             | Rule::Intro
@@ -1465,7 +1461,6 @@ impl Rule {
             | Rule::Classical
             | Rule::ComprehendIn
             | Rule::ComprehendOut
-            | Rule::EmptyElim
             | Rule::TheIntro
             | Rule::Suppose
             | Rule::Intro

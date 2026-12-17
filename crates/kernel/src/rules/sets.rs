@@ -1,4 +1,4 @@
-//! The rules that read membership: entering and leaving a comprehension, the empty set, and `Z`.
+//! The rules that read membership: entering and leaving a comprehension, and `Z`.
 
 use ast::{Atom, Formula, Term};
 
@@ -46,20 +46,6 @@ pub fn comprehend_out(facts: &Facts<'_>, statement: &Formula) -> Result<(), Stri
         statement,
         "the underlying membership and the condition",
     )
-}
-
-/// Nothing is an element of `{}`.
-pub fn empty_elim(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
-    let fact = facts.reference(0)?;
-    let Formula::Atom(Atom::In(_, set)) = fact else {
-        return Err(format!("empty_elim needs a membership, not `{fact}`"));
-    };
-    if *set != Term::Empty {
-        return Err(format!(
-            "empty_elim needs a membership in `{{}}`, not `{fact}`"
-        ));
-    }
-    same(facts, &Formula::falsum(), statement, "false")
 }
 
 /// Every term is in the set constant of its own sort — `t in Z`, `t in Rat`, `t in Real`,

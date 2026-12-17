@@ -296,6 +296,11 @@ impl<'a> Ctx<'a> {
             Term::Call(name, fields) if self.env.constructor(name).is_some() => {
                 self.constructor(name, fields)?
             }
+            Term::Call(name, fields)
+                if name == "Nth" && self.env.function(name).is_some() && fields.len() == 3 =>
+            {
+                self.nth_text(&fields[0], &fields[1], Some(&fields[2]))?
+            }
             Term::Call(name, fields) if self.env.function(name).is_some() => {
                 let signature = self
                     .env
@@ -388,7 +393,7 @@ impl<'a> Ctx<'a> {
             }
             Term::Empty => {
                 let element = self.element(&at)?;
-                format!("(∅ : Set {})", self.sort_argument(&element)?)
+                self.empty_set(&element)?
             }
             Term::Add(a, b) => format!("({} + {})", self.term(a, &at)?, self.term(b, &at)?),
             Term::Mul(a, b) => format!("({} * {})", self.term(a, &at)?, self.term(b, &at)?),
@@ -494,28 +499,7 @@ impl<'a> Ctx<'a> {
                 let sequence = self.own(inner)?;
                 format!("(Ledger.length{})", self.argument(inner, &sequence)?)
             }
-            Term::Nth(list, index) => {
-                let sequence = self.own(list)?;
-                if self.env.function("Nth").is_some() {
-                    let Sort::Seq(_) = self.sorts.find(&sequence) else {
-                        return Err(format!("`nth` reads {sequence}, and not a sequence"));
-                    };
-                    self.collected.reads_nth(self.sorts, &sequence);
-                    format!(
-                        "({}{}{} default)",
-                        self.spell("Nth"),
-                        self.argument(list, &sequence)?,
-                        self.argument(index, &Sort::Int)?
-                    )
-                } else {
-                    self.collected.reads_nth(self.sorts, &sequence);
-                    format!(
-                        "(Ledger.seq_nth{}{})",
-                        self.argument(list, &sequence)?,
-                        self.argument(index, &Sort::Int)?
-                    )
-                }
-            }
+            Term::Nth(list, index) => self.nth_text(list, index, None)?,
             Term::Append(left, right) => {
                 let element = self.own(left)?;
                 let other = self.own(right)?;
@@ -741,6 +725,50 @@ impl<'a> Ctx<'a> {
         Ok((own != *at && own.at_most(at)).then_some(own))
     }
 
+    /// The empty set at an element sort: Lean's own `∅`, which a `nth` default at a set element
+    /// sort reduces to by the instance, so a written `{}` and a keyword default stay one term.
+    fn empty_set(&mut self, element: &Sort) -> Result<String, String> {
+        Ok(format!("(∅ : Set {})", self.sort_argument(element)?))
+    }
+
+    /// A `nth` as Lean text, its third argument the element sort's default written `default`, or
+    /// the pin's `Ledger.seq_nth` when the tree defines none.
+    fn nth_text(
+        &mut self,
+        list: &Term,
+        index: &Term,
+        default: Option<&Term>,
+    ) -> Result<String, String> {
+        let sequence = self.own(list)?;
+        if self.env.function("Nth").is_some() {
+            let Sort::Seq(element) = self.sorts.find(&sequence) else {
+                return Err(format!("`nth` reads {sequence}, and not a sequence"));
+            };
+            let element = self.sorts.find(&element);
+            // A written `{}` is that default too; only `default` needs the sort inhabited.
+            let fallback = match default {
+                Some(written) if !is_the_empty_set(written) => self.argument(written, &element)?,
+                _ => {
+                    self.collected.reads_nth(self.sorts, &sequence);
+                    "default".to_owned()
+                }
+            };
+            Ok(format!(
+                "({}{}{} {fallback})",
+                self.spell("Nth"),
+                self.argument(list, &sequence)?,
+                self.argument(index, &Sort::Int)?
+            ))
+        } else {
+            self.collected.reads_nth(self.sorts, &sequence);
+            Ok(format!(
+                "(Ledger.seq_nth{}{})",
+                self.argument(list, &sequence)?,
+                self.argument(index, &Sort::Int)?
+            ))
+        }
+    }
+
     /// A default value of a settled sort, for the fallback arm of a description term.
     fn default_of(&mut self, sort: &Sort) -> Result<String, String> {
         match self.sorts.find(sort) {
@@ -748,8 +776,8 @@ impl<'a> Ctx<'a> {
                 Ok(format!("(0 : {})", self.sort(sort)?))
             }
             Sort::Set(inner) => {
-                let element = self.sort_argument(&inner)?;
-                Ok(format!("(∅ : Set {element})"))
+                let element = self.sorts.find(&inner);
+                self.empty_set(&element)
             }
             Sort::Seq(inner) => {
                 let element = self.sort_argument(&inner)?;
@@ -1225,6 +1253,21 @@ fn refuse_set_or_number(term: &Term) -> String {
     format!(
         "`{term}` is a set or a number and the elaboration fixed neither, so no operator has a sort"
     )
+}
+
+/// Whether a term is the empty set: the bare former, the `#default` an unsolved element sort
+/// leaves, the tree's `Empty_set` definition, or that definition unfolded — the comprehension over
+/// a whole universe whose condition is `false`. The element default of a set sort is this term.
+fn is_the_empty_set(term: &Term) -> bool {
+    match term {
+        Term::Empty => true,
+        Term::Opaque(name) => name == kernel::notations::DEFAULT_TERM,
+        Term::Call(name, args) => name == "Empty_set" && args.len() == 1,
+        Term::Comprehend(bind) => {
+            matches!(&bind.set, Term::Universe(_)) && bind.body == ast::Formula::falsum().boxed()
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

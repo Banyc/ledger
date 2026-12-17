@@ -329,7 +329,7 @@ reviewer has to doubt.
 | `z_in` | `Set.mem_univ _` |
 | `set_ext` | `Set.ext` with both directions read off the two `all` facts |
 | `comprehend_in`, `comprehend_out` | `Set.mem_sep_iff`, both directions |
-| `empty_elim` | `(Set.notMem_empty t) h` on the cited `t in {}`, the conclusion being `False` |
+| ~~`empty_elim`~~ retired: `std/set/terms.ledger` proves it as a theorem, the `false` body of `Empty_set(W) = {x in W: false}` read through `comprehend_out` |
 | `duality` | `Classical.not_forall` with `Classical.not_imp` out of `¬∀`, the one direction that needs classical logic; the other three — out of `¬∃`, into `¬∃`, and into `¬∀` — are constructive |
 | `classical` | `Classical.byContradiction` |
 | `arith` | `omega` |

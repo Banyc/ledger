@@ -251,6 +251,22 @@ fn an_empty_set_in_a_citation_argument_is_the_position_s_and_not_a_type_of_its_o
 }
 
 #[test]
+fn the_conditional_s_equations_are_the_simp_rewrites_of_the_tree() {
+    let scratch = Scratch::new("conditional");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/logic/conditional.ledger");
+    let out = scratch.join("lean");
+    emit(&[file], &out).expect("the tree emits");
+    let text = read(&out.join("conditional.lean"));
+    for name in ["cond_pos", "cond_neg"] {
+        assert!(
+            text.contains(&format!("@[simp] theorem {name} ")),
+            "{name} is the conditional's equation and carries `@[simp]`: {text}"
+        );
+    }
+    assert_eq!(text.matches("@[simp]").count(), 2, "{text}");
+}
+
+#[test]
 fn a_block_destructs_a_copy_so_the_fact_a_step_below_cites_stays_in_scope() {
     let scratch = Scratch::new("kept");
     let file = scratch.write(

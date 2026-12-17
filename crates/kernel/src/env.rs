@@ -153,8 +153,8 @@ impl Default for Env {
     }
 }
 
-/// The four set formers whose keyword spelling elaborates to a definition when one is in scope.
-pub const SET_FORMERS: [&str; 4] = ["Power_set", "Union", "S_union", "Pair_set"];
+/// The five set formers whose keyword spelling elaborates to a definition when one is in scope.
+pub const SET_FORMERS: [&str; 5] = ["Power_set", "Union", "S_union", "Pair_set", "Empty_set"];
 
 impl Env {
     /// A definition may name this tree's statements and sets, and nothing may reuse its name.
@@ -566,7 +566,7 @@ impl Env {
     }
 
     /// Whether a keyword form in scope elaborates to a definition: the sequence operations and the
-    /// four comprehension-defined set formers.
+    /// five comprehension-defined set formers.
     pub fn notated(&self) -> bool {
         self.function("Nth").is_some()
             || self.function("Append").is_some()
@@ -2103,8 +2103,8 @@ fn not_a_sequence(found: &Sort) -> String {
 }
 
 /// The witness a universe term carries is read only for its sort, so every way of spelling the
-/// set formers inside it is rewritten to the one keyword form: a keyword property that a definition
-/// was substituted into the witness and another that was written in the source are then one term.
+/// set formers inside it is rewritten to the one keyword form, `{}` among them: a keyword property
+/// that a definition was substituted into and one written in the source are then one term.
 fn canonical_witness(term: &Term) -> Term {
     match term {
         Term::Call(name, args) => match (name.as_str(), args.as_slice()) {
@@ -2114,6 +2114,7 @@ fn canonical_witness(term: &Term) -> Term {
                 canonical_witness(right).boxed(),
             ),
             ("S_union", [inner, _]) => Term::SUnion(canonical_witness(inner).boxed()),
+            ("Empty_set", [_]) => Term::Empty,
             ("Pair_set", [left, right, _]) => Term::PairSet(
                 canonical_witness(left).boxed(),
                 canonical_witness(right).boxed(),

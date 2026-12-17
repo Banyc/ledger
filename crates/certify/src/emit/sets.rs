@@ -13,10 +13,6 @@ pub(super) fn comprehend_out(held: &str) -> Vec<String> {
     vec![format!("exact Set.mem_sep_iff.mp {held}")]
 }
 
-pub(super) fn empty_elim(term: &str, held: &str) -> Vec<String> {
-    vec![format!("exact (Set.notMem_empty {term}) {held}")]
-}
-
 /// A membership in a set constant that is not a named one: the constant's own form is the chain a
 /// proof reads, and the element is the goal's.
 pub(super) fn z_in_constant(element: &str, set: &Term) -> Vec<String> {

@@ -2619,27 +2619,35 @@ mod tests {
         assert!(text.contains("(List.cons (0 : ℤ) (s k))"), "{text}");
     }
 
-    /// A `power_set` member of the empty set is one argument of `Set.notMem_empty`, and `𝒫` is a
-    /// prefix notation, so it stands in parentheses as every other non-atomic argument does.
+    /// The conditional's two equations carry `@[simp]`, the way a measure's equations do: each is a
+    /// rewrite under the premise that decides the condition, which is what `if_pos` and `if_neg`
+    /// give. A theorem of any other shape carries no attribute.
     #[test]
-    fn an_empty_elim_member_that_is_a_power_set_is_parenthesized() {
-        let member = Formula::Atom(Atom::In(Term::Power(Term::Ints.boxed()), Term::Empty));
+    fn the_conditional_s_equations_carry_the_simp_attribute() {
+        let conditional = |first: i64, second: i64| {
+            Term::Cond(
+                Formula::Atom(Atom::Lt(Term::Var("x".to_owned()), Term::Int(0))).boxed(),
+                Term::Int(first).boxed(),
+                Term::Int(second).boxed(),
+            )
+        };
+        let equation = Formula::Atom(Atom::Eq(conditional(1, 2), Term::Int(1)));
         let lemma = Lemma {
-            name: "A_power_set_is_not_in_the_empty_set".to_owned(),
-            params: Vec::new(),
-            given: vec![Given {
-                number: 1,
-                formula: member,
+            name: "Cond_pos".to_owned(),
+            params: vec![ast::Param::Value {
+                name: "x".to_owned(),
+                sort: Some(SortName::Int),
             }],
-            prove: Formula::Atom(Atom::Falsum),
+            given: Vec::new(),
+            prove: equation.clone(),
             body: LemmaBody::Proof(Proof {
                 locals: Vec::new(),
                 steps: vec![Step {
-                    number: 2,
-                    statement: Formula::Atom(Atom::Falsum),
+                    number: 1,
+                    statement: equation,
                     justification: Justification::Rule {
-                        rule: Rule::EmptyElim,
-                        refs: vec![ast::Ref::Given(1)],
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
                         terms: Vec::new(),
                         arguments: Vec::new(),
                     },
@@ -2648,9 +2656,43 @@ mod tests {
         };
         let text = traced(&lemma);
         assert!(
-            text.contains("(Set.notMem_empty (𝒫 (Set.univ : Set ℤ))) h1"),
-            "{text}"
+            text.contains("@[simp] theorem Cond_pos "),
+            "the conditional's equation is a rewrite: {text}"
         );
+        assert!(!text.contains("@[simp] theorem Cond_pos\n"), "{text}");
+    }
+
+    /// An equality that is no conditional's equation carries no attribute.
+    #[test]
+    fn an_equation_that_is_no_conditional_s_carries_no_attribute() {
+        let statement = equals(
+            Term::Length(Term::Var("k".to_owned()).boxed()),
+            Term::Int(0),
+        );
+        let lemma = Lemma {
+            name: "A_length_is_zero".to_owned(),
+            params: vec![ast::Param::Value {
+                name: "k".to_owned(),
+                sort: Some(SortName::Seq(Box::new(SortName::Int))),
+            }],
+            given: Vec::new(),
+            prove: statement.clone(),
+            body: LemmaBody::Proof(Proof {
+                locals: Vec::new(),
+                steps: vec![Step {
+                    number: 1,
+                    statement,
+                    justification: Justification::Rule {
+                        rule: Rule::EqRefl,
+                        refs: Vec::new(),
+                        terms: Vec::new(),
+                        arguments: Vec::new(),
+                    },
+                }],
+            }),
+        };
+        let text = traced(&lemma);
+        assert!(!text.contains("@[simp]"), "{text}");
     }
 
     /// The one place the sequence operations are defined: `nth` is total at every `ℤ` index and names

@@ -400,11 +400,26 @@ fn lemma_text_of(
             None => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
         },
         (_, Some(_)) => format!(
-            "{marker}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
+            "{marker}{}theorem {}{header}: {conclusion} := by\n{steps}\n\n",
+            equation_attribute(&lemma.prove),
             lemma.name
         ),
         (_, None) => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
     })
+}
+
+/// The attribute a lemma's theorem carries: an equation whose one end is a conditional is one of
+/// the conditional's equations, the rewrite Lean's `if_pos`/`if_neg` make, so it is emitted
+/// `@[simp]` the way a measure's equations are. Every other theorem carries none.
+fn equation_attribute(statement: &Formula) -> &'static str {
+    let Formula::Atom(Atom::Eq(left, right)) = statement else {
+        return "";
+    };
+    if matches!(left, Term::Cond(..)) || matches!(right, Term::Cond(..)) {
+        "@[simp] "
+    } else {
+        ""
+    }
 }
 
 /// The number a lemma's conclusion is kept under: the premises and the steps are numbered from one.
@@ -1261,12 +1276,6 @@ impl Walk<'_> {
             Rule::ComprehendOut => {
                 let held = self.name(refs, 0)?;
                 lines_at(depth, &sets::comprehend_out(&held))
-            }
-            Rule::EmptyElim => {
-                let fact = self.name(refs, 0)?;
-                let membership = self.membership(refs, 0)?;
-                let term = self.membership_term(membership)?;
-                lines_at(depth, &sets::empty_elim(&term, &fact))
             }
             Rule::ZIn => {
                 let element = self.membership_term(number)?;

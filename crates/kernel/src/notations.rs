@@ -11,9 +11,9 @@ use crate::sort::{Sort, Sorts};
 /// and the emitter renders the keyword's own default, never this marker.
 pub const DEFAULT_TERM: &str = "#default";
 
-/// The element a `nth` reads off an empty sequence, per element sort: zero for a number, `{}` for a
-/// set, `nil` for a sequence, and the pair of the two defaults for a product. `None` for a sort with
-/// no written default.
+/// The element a `nth` reads off an empty sequence, per element sort: zero for a number, the tree's
+/// `{}` for a set, `nil` for a sequence, and the pair of the two defaults for a product. `None` for
+/// a sort with no written default.
 fn default_element(sort: &Sort) -> Option<Term> {
     match sort {
         Sort::Set(_) => Some(Term::Empty),
@@ -118,7 +118,14 @@ pub fn term(
         Term::Complexes => Term::Complexes,
         Term::Any => Term::Any,
         Term::Opaque(name) => Term::Opaque(name.clone()),
-        Term::Empty => Term::Empty,
+        Term::Empty => {
+            if env.defines("Empty_set") {
+                let base = Term::Universe(Box::new(given.clone()));
+                Term::Call("Empty_set".to_owned(), vec![base])
+            } else {
+                Term::Empty
+            }
+        }
         Term::Add(left, right) => Term::Add(
             term(left, env, sorts, recorded)?.boxed(),
             term(right, env, sorts, recorded)?.boxed(),
@@ -295,7 +302,16 @@ pub fn shorthand_term(given: &Term, env: &Env) -> Term {
         Term::Complexes => Term::Complexes,
         Term::Any => Term::Any,
         Term::Opaque(name) => Term::Opaque(name.clone()),
-        Term::Empty => Term::Empty,
+        Term::Empty => {
+            if env.defines("Empty_set") {
+                Term::Call(
+                    "Empty_set".to_owned(),
+                    vec![Term::Universe(Box::new(given.clone()))],
+                )
+            } else {
+                Term::Empty
+            }
+        }
         Term::Add(left, right) => Term::Add(
             shorthand_term(left, env).boxed(),
             shorthand_term(right, env).boxed(),

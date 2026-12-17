@@ -75,7 +75,7 @@ fn the_library_tree_checks() {
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
         "std/set/image.ledger: 30 checked",
-        "std/set/terms.ledger: 18 checked",
+        "std/set/terms.ledger: 20 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
@@ -480,9 +480,9 @@ fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
-/// `gfold_equal` and this plan's ten — the eight set-former rules and the conditional's two — are
-/// named theorems in `std/`, not rules: none has a line. The list prints 39, the 48 the plan began
-/// with minus those ten plus `well_founded_induction`.
+/// `gfold_equal` and this plan's eleven — the eight set-former rules, `empty_elim`, and the
+/// conditional's two — are named theorems in `std/`, not rules: none has a line. The list prints 38,
+/// the 48 the plan began with minus those eleven plus `well_founded_induction`.
 #[test]
 fn the_retired_rules_are_not_rules() {
     let (code, text) = run(&["rules"]);
@@ -499,6 +499,7 @@ fn the_retired_rules_are_not_rules() {
         "s_union_out",
         "pair_in",
         "pair_out",
+        "empty_elim",
     ] {
         assert!(
             !text
@@ -507,6 +508,6 @@ fn the_retired_rules_are_not_rules() {
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 39, "{text}");
+    assert_eq!(text.lines().count(), 38, "{text}");
     assert!(text.contains("well_founded_induction "), "{text}");
 }

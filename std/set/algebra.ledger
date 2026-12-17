@@ -1,6 +1,7 @@
 use crate::set::terms::Pair_set;
 use crate::set::terms::pair_in;
 use crate::set::terms::pair_out;
+use crate::set::terms::empty_elim;
 # Set algebra as terms: intersection, difference, complement and product are comprehensions, so each
 # one is a term former with a membership law and no rule of its own. `Inter`, `Diff` and `Compl` were
 # previously present only as the operators `&` and `-` and the comprehension `{x in U: !(x in A)}`:
@@ -153,12 +154,12 @@ lemma Inter_empty(A):
       2. x in Inter(A, {}) by intro
       3. x in A && x in {} by comprehend_out(2)
       4. x in {} by and_elim_r(3)
-      5. false by empty_elim(4)
+      5. false by empty_elim(x = x, 4)
       6. x in {} by ex_falso(5)
       end
     7. all x in {}: x in Inter(A, {}) by all_intro
       8. x in {} by intro
-      9. false by empty_elim(8)
+      9. false by empty_elim(x = x, 8)
       10. x in Inter(A, {}) by ex_falso(9)
       end
     11. Inter(A, {}) = {} by set_ext(1, 7)
@@ -176,7 +177,7 @@ lemma Diff_self(A):
       end
     8. all x in {}: x in Diff(A, A) by all_intro
       9. x in {} by intro
-      10. false by empty_elim(9)
+      10. false by empty_elim(x = x, 9)
       11. x in Diff(A, A) by ex_falso(10)
       end
     12. Diff(A, A) = {} by set_ext(1, 8)
@@ -194,7 +195,7 @@ lemma Compl_self(U):
       end
     8. all x in {}: x in Compl(U, U) by all_intro
       9. x in {} by intro
-      10. false by empty_elim(9)
+      10. false by empty_elim(x = x, 9)
       11. x in Compl(U, U) by ex_falso(10)
       end
     12. Compl(U, U) = {} by set_ext(1, 8)
