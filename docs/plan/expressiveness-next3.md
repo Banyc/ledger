@@ -1,0 +1,93 @@
+# The rest of first-order expressiveness, after 48 rules
+
+Retired so far by definitions: the nine sequence rules (`Append`/`Nth`/`Repeat`), the seven
+`gfold`/`of_fn`/`filter` rules (relations with described terms), the two `product` rules (`Pow`), the
+two `powers` rules (`PowSeq`), and `seq_induction`/`cons_inj` (the sequence is a declared sort). The
+rule list is 48. Twelve of the 48 are still rules *about a built-in term former*:
+
+| term former | rules |
+| --- | --- |
+| `power_set(A)` | `power_set_in`, `power_set_out` |
+| `union(A, B)`, `s_union(S)` | `union_in`, `union_out`, `s_union_in`, `s_union_out` |
+| `pair(A, a, b)` | `pair_in`, `pair_out` |
+| the empty set | `empty_elim` |
+| a comprehension `{x in S: φ}` | `comprehend_in`, `comprehend_out` |
+| `cond(P, a, b)` | `cond_pos`, `cond_neg` |
+
+The other 36 are the logic (`hypothesis`, `modus_ponens`, `and_intro`, …, `ex_falso`), equality and
+set extensionality (`eq_refl`, `eq_subst`, `set_ext`, `duality`), the five primitives
+(`arith`, `rat_arith`, `ring`, `nlinarith` decisions and `well_ordering` axiom), `z_in`, `classical`,
+the description `the_intro`, and the declaration principles (`data_inj`, `data_disjoint`,
+`data_induction`, `relation_induction`, `quotient_lift`). Those are the logical core and the
+declarations' own elimination forms — they are meant to be rules, and the plan does not touch them.
+
+## 1. Comprehension-defined terms (thirteen rules)
+
+Each of the twelve above is the *membership law* of a term former that has no definition: `x in
+power_set(A)` is a rule, not a reduction, because `power_set` is a keyword. The language now defines
+by comprehension (`Inter(A, B) = {x in A: x in B}` in `std/set/algebra.ledger` is a `def` whose
+membership is `comprehend_out`), so the fix is a **definition whose equation is its membership**:
+
+```
+def power_set(A) = {S in Set(A): all x in S: x in A}
+def union(A, B)  = {x in Set Int: x in A || x in B}
+```
+
+and `power_set_in` becomes the definition's left-to-right equation, `power_set_out` its right-to-left.
+That is the same move as `Pow`'s `@[simp]` equations: the fact is a theorem over a definition, not a
+rule. `comprehend_in`/`comprehend_out` and `empty_elim` are the base of the form and can be the two
+rules that stay — a comprehension is what a definition *is* — so the honest target is **ten rules
+retired, three kept**, and that split should be decided first and recorded.
+
+## 2. `cond` as a definition (two rules)
+
+`cond(P, a, b)` is a term former with two rules (`cond_pos`, `cond_neg`). With the measure form's
+pattern, a `def cond(P, a, b) = match …` is not available on a statement; the first-order form is a
+definition whose **two equations are theorems** under the premise and its negation
+(`P => cond(P, a, b) = a`, `!P => cond(P, a, b) = b`), emitted as `@[simp]` `if_pos`/`if_neg` over
+Lean's `if`. `cond_pos`/`cond_neg` then retire. Judged not worth it in the previous plan; it is now
+the only rule pair left that is not a set membership, and it is three lines of emission.
+
+## 3. Induction on a stated well-founded relation
+
+H3 gave *recursion* on a stated relation (`decreasing R well-founded by W`). The dual is missing: a
+proof cannot yet be by **induction on a stated well-founded relation** — `all x in S: (all y in S:
+R(y, x) => P(y)) => P(x)` gives `all x in S: P(x)` from the same minimal-element lemma `W`. That
+is one rule (`well_founded_induction`), emitted as Lean's `WellFounded.induction` from the same
+`Ledger.wellFounded_of_minimal W`, so it is Lean's recursor and not an assumption. It is the natural
+companion to `decreasing R` and the last form the relation work left out.
+
+## 4. A quotient normal form
+
+`quotient` gives the class map and a representative (`Quot.out`) with `map(rep(c)) = c`. It does not
+give a *canonical* representative (a normal form), and the record says why: the three laws
+`refl/symm/trans` do not name one. Add an optional obligation — a predicate `Canon(a)` with
+`all a: some b: … && Canon(b)` and uniqueness up to `R` — checked like the other three, so `quotient`
+can state `Canon(rep(c))` and a normal form exists for a declaration that supplies the predicate
+(a least element, a representative of a residue class). `std/int/modular.ledger`'s `Class_q` is the
+first candidate.
+
+## 5. The record
+
+One line per retirement with its replacement; `ledger rules` before (48) and after; the surviving 36
+named by class (logic, equality, primitives, declaration principles) with the note that they are
+meant to be rules; and every doc count equal to the binary.
+
+## Order and acceptance
+
+**J1** the ten comprehension-term retirements (and the decision on the three that stay) → **J2**
+`cond` as a definition → **J3** `well_founded_induction` on a stated relation → **J4** the optional
+`Canon` obligation → **J5** the record.
+
+For the whole: `ledger check std/main.ledger` 0 refused and 0 attributed; `check --audit`
+`backend: check` and **0** `unbacked`; no `axiom`, no `source: lean:`/`from: lean:`, `primitives` 5;
+`ledger rules` strictly smaller at J1 and J2 with every retirement named with its replacement; every
+count in `README.md`, `docs/` and `crates/cli/tests/tree.rs` equal to the binary; the release gate
+green including `the_release_gate_certifies_std_main`.
+
+## Out of scope, stated once
+
+A function sort, lambdas, `funext`, quantification over a function or a relation as an object; mutual
+or nested recursion between two sorts; coinduction; a general termination prover; a decision procedure
+beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 36
+logical and declaration rules, which are the core and are meant to be rules.
