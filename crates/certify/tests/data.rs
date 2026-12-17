@@ -405,3 +405,50 @@ fn the_quotient_declaration_and_its_lift_rule_build_in_lean() {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
 }
+
+/// A quotient declaration that states a canonical form emits the predicate, the canonical
+/// representative, and the two generated laws `Q_rep_canon` and `Q_canon_rep`.
+#[test]
+fn a_quotient_with_a_canonical_form_emits_the_canonical_representative() {
+    let scratch = Scratch::new("quotient-canon-emit");
+    let main = installed_as(&scratch, "quotient_canon.ledger", "quotient_canon");
+    emit(&[main], &scratch.join("lean")).expect("the canonical-form quotient fixture emits");
+    let module = std::fs::read_to_string(scratch.join("lean").join("quotient_canon.lean"))
+        .expect("the module is written");
+    for line in [
+        "def BitQuot_canon (x : Datatype.Bit) : Prop := x = Datatype.Bit.zero",
+        "theorem BitQuot_rep_class_canon (c : BitQuot) : ∃ b, BitQuot_canon b ∧ BitQuot_q b = c := by",
+        "obtain ⟨b, _, hb, hR⟩ := CanonBit_exists (Quot.out c) (by simp)",
+        "(Quot.sound (r := BitQuot_setoid.r) hR).symm.trans (Quot.out_eq c)",
+        "noncomputable def BitQuot_rep (c : BitQuot) : Datatype.Bit := Classical.choose (BitQuot_rep_class_canon c)",
+        "theorem BitQuot_rep_canon (c : BitQuot) : BitQuot_canon (BitQuot_rep c) :=",
+        "theorem BitQuot_canon_rep (a : Datatype.Bit) (h : BitQuot_canon a) : BitQuot_rep (BitQuot_q a) = a :=",
+        "CanonBit_unique (BitQuot_rep (BitQuot_q a)) (by simp) a (by simp)",
+        "Quotient.exact (BitQuot_rep_eq (BitQuot_q a))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("opaque "), "{module}");
+}
+
+/// The same with Lean behind it: the canonical-form quotient and its two generated laws build under
+/// the pin, so the canonical representative is Lean's own `Quot.out`/`Quot.sound`/`Quotient.exact`
+/// and the two checked obligations, with no axiom, `sorry` or `opaque` written.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_with_a_canonical_form_builds_in_lean() {
+    let scratch = Scratch::new("quotient-canon-lean");
+    let (_, module) = certified(&scratch, "quotient_canon.ledger", "quotient_canon");
+    for line in [
+        "def BitQuot_canon (x : Datatype.Bit) : Prop",
+        "noncomputable def BitQuot_rep",
+        "theorem BitQuot_rep_canon",
+        "theorem BitQuot_canon_rep",
+        "theorem BitQuot_rep_canon_fact",
+        "theorem BitQuot_canon_rep_fact",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}

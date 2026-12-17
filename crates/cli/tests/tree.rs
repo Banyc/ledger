@@ -85,7 +85,7 @@ fn the_library_tree_checks() {
         "std/int/division.ledger: 10 checked",
         "std/int/gcd.ledger: 17 checked",
         "std/int/euclid.ledger: 7 checked",
-        "std/int/modular.ledger: 41 checked",
+        "std/int/modular.ledger: 53 checked",
         "std/int/prime.ledger: 14 checked",
         "std/int/valuation.ledger: 35 checked",
         "std/int/factorization.ledger: 134 checked",

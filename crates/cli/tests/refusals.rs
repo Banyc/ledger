@@ -426,6 +426,17 @@ fn each_refusal_names_its_reason() {
              is assumed rather than checked",
         ),
         (
+            "quotient_canon_unproved",
+            "BitQuot's canon_exists obligation cites CanonBit_exists, which is not proved here, so \
+             the obligation is assumed rather than checked",
+        ),
+        (
+            "quotient_canon_uniqueness",
+            "BitQuot's canon_unique obligation is `all a in Bit: all b in Bit: CanonBit(a) && \
+             CanonBit(b) && Alike(a, b) => a = b`, and the declaration states `all a in Bit: all b \
+             in Bit: Alike(a, b) => a = b`",
+        ),
+        (
             "well_founded_induction_no_lemma",
             "well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness the line \
              cites, `Below_wf`, is no lemma",

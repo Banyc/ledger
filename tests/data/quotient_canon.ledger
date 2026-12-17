@@ -1,0 +1,102 @@
+data Bit = zero | one
+
+# Every two bits are alike, so the quotient is one class, and `Bit_zero` is its canonical form: a
+# representative inside the class, unique up to `Alike` because every element of the class is
+# `Alike` every other while only `Bit_zero` is canonical.
+relation Alike(a : Bit, b : Bit) =
+  | any(a : Bit, b : Bit): Alike(a, b)
+
+def CanonBit(a : Bit) = a = Bit_zero
+
+lemma Alike_refl_law:
+  prove: all a in Bit: Alike(a, a)
+  proof:
+    1. all a in Bit: Alike(a, a) by all_intro
+      2. a in Bit by intro
+      3. Alike(a, a) by Alike_any(a = a, b = a)
+      end
+
+lemma Alike_symm_law:
+  prove: all a in Bit: all b in Bit: Alike(a, b) => Alike(b, a)
+  proof:
+    1. all a in Bit: all b in Bit: Alike(a, b) => Alike(b, a) by all_intro
+      2. a in Bit by intro
+      3. all b in Bit: Alike(a, b) => Alike(b, a) by all_intro
+        4. b in Bit by intro
+        5. Alike(a, b) => Alike(b, a) by imply_intro
+          6. Alike(a, b) by suppose
+          7. Alike(b, a) by Alike_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma Alike_trans_law:
+  prove: all a in Bit: all b in Bit: all c in Bit: Alike(a, b) && Alike(b, c) => Alike(a, c)
+  proof:
+    1. all a in Bit: all b in Bit: all c in Bit: Alike(a, b) && Alike(b, c) => Alike(a, c) by all_intro
+      2. a in Bit by intro
+      3. all b in Bit: all c in Bit: Alike(a, b) && Alike(b, c) => Alike(a, c) by all_intro
+        4. b in Bit by intro
+        5. all c in Bit: Alike(a, b) && Alike(b, c) => Alike(a, c) by all_intro
+          6. c in Bit by intro
+          7. Alike(a, b) && Alike(b, c) => Alike(a, c) by imply_intro
+            8. Alike(a, b) && Alike(b, c) by suppose
+            9. Alike(a, c) by Alike_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+lemma CanonBit_exists:
+  prove: all a in Bit: some b in Bit: CanonBit(b) && Alike(a, b)
+  proof:
+    1. all a in Bit: some b in Bit: CanonBit(b) && Alike(a, b) by all_intro
+      2. a in Bit by intro
+      3. Bit_zero in Bit by z_in
+      4. Bit_zero = Bit_zero by eq_refl
+      5. CanonBit(Bit_zero) by hypothesis(4)
+      6. Alike(a, Bit_zero) by Alike_any(a = a, b = Bit_zero)
+      7. CanonBit(Bit_zero) && Alike(a, Bit_zero) by and_intro(5, 6)
+      8. some b in Bit: CanonBit(b) && Alike(a, b) by some_intro(3, 7) [Bit_zero]
+      end
+
+lemma CanonBit_unique:
+  prove: all a in Bit: all b in Bit: CanonBit(a) && CanonBit(b) && Alike(a, b) => a = b
+  proof:
+    1. all a in Bit: all b in Bit: CanonBit(a) && CanonBit(b) && Alike(a, b) => a = b by all_intro
+      2. a in Bit by intro
+      3. all b in Bit: CanonBit(a) && CanonBit(b) && Alike(a, b) => a = b by all_intro
+        4. b in Bit by intro
+        5. CanonBit(a) && CanonBit(b) && Alike(a, b) => a = b by imply_intro
+          6. CanonBit(a) && CanonBit(b) && Alike(a, b) by suppose
+          7. CanonBit(a) && CanonBit(b) by and_elim_l(6)
+          8. CanonBit(a) by and_elim_l(7)
+          9. CanonBit(b) by and_elim_r(7)
+          10. a = Bit_zero by hypothesis(8)
+          11. b = Bit_zero by hypothesis(9)
+          12. a = b by eq_subst(11, 10)
+          end
+        end
+      end
+
+quotient BitQuot(X = Bit, R = Alike, q = BitQuot_q)
+  refl: all a in Bit: Alike(a, a) by Alike_refl_law
+  symm: all a in Bit: all b in Bit: Alike(a, b) => Alike(b, a) by Alike_symm_law
+  trans: all a in Bit: all b in Bit: all c in Bit: Alike(a, b) && Alike(b, c) => Alike(a, c) by Alike_trans_law
+  canon: CanonBit
+  canon_exists: all a in Bit: some b in Bit: CanonBit(b) && Alike(a, b) by CanonBit_exists
+  canon_unique: all a in Bit: all b in Bit: CanonBit(a) && CanonBit(b) && Alike(a, b) => a = b by CanonBit_unique
+
+# The declaration's two generated facts: the representative is canonical, and a canonical element is
+# its own class's representative.
+lemma BitQuot_rep_canon_fact:
+  prove: CanonBit(BitQuot_rep(BitQuot_q(Bit_zero)))
+  proof:
+    1. CanonBit(BitQuot_rep(BitQuot_q(Bit_zero))) by BitQuot_rep_canon(c = BitQuot_q(Bit_zero))
+
+lemma BitQuot_canon_rep_fact:
+  prove: BitQuot_rep(BitQuot_q(Bit_zero)) = Bit_zero
+  proof:
+    1. CanonBit(Bit_zero) by eq_refl
+    2. CanonBit(Bit_zero) => BitQuot_rep(BitQuot_q(Bit_zero)) = Bit_zero by BitQuot_canon_rep(a = Bit_zero)
+    3. BitQuot_rep(BitQuot_q(Bit_zero)) = Bit_zero by modus_ponens(1, 2)

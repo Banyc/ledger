@@ -482,3 +482,24 @@ fn a_quotient_declaration_checks_with_its_obligations() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A quotient declaration with a canonical form checks the predicate it names is a definition, the
+/// two proofs that discharge its existence and uniqueness laws, and generates the two facts that say
+/// the representative is canonical and that a canonical element is its own representative.
+#[test]
+fn a_quotient_declaration_with_a_canonical_form_checks_its_two_laws() {
+    let file = tree("data/quotient_canon.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bit",
+        "ok   rel    Alike",
+        "ok   def   CanonBit",
+        "ok   quot   BitQuot",
+        "ok   lemma BitQuot_rep_canon_fact",
+        "ok   lemma BitQuot_canon_rep_fact",
+        "11 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
