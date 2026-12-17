@@ -4,7 +4,7 @@ use crate::Name;
 use crate::term::Term;
 
 /// A statement. Connectives are a closed list: a rule may only look for one of these shapes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Formula {
     Atom(Atom),
     Not(Box<Formula>),
@@ -16,7 +16,7 @@ pub enum Formula {
 }
 
 /// A primitive relation, or a call to a predicate parameter of a lemma.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Atom {
     Eq(Term, Term),
     Lt(Term, Term),
@@ -26,7 +26,7 @@ pub enum Atom {
 }
 
 /// A variable bound by a quantifier or a comprehension, and the set it ranges over.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Bind {
     pub var: Name,
     pub set: Term,

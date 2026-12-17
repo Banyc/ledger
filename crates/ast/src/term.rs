@@ -91,7 +91,7 @@ impl Display for Ratio {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Term {
     Var(Name),
     Call(Name, Vec<Term>),
@@ -138,7 +138,7 @@ pub enum Term {
 
 /// A term body over the index `var`: the entry `of_fn` reads at that index. The only term binder, so
 /// every walk that renames one name to another, or substitutes a term for a free one, binds here.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TBind {
     pub var: Name,
     pub body: Box<Term>,
@@ -147,7 +147,7 @@ pub struct TBind {
 /// A formula body over the entry `var`: the entries of a sequence a `filter` keeps. The second term
 /// binder, so every walk that renames one name to another, or substitutes a term for a free one,
 /// binds here as a comprehension's binder does.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FBind {
     pub var: Name,
     pub body: Box<Formula>,

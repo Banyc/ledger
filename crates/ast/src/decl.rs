@@ -786,7 +786,7 @@ impl Display for Relation {
 /// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque sort,
 /// which the kind check treats like any other, and `Opaque` a declared one. `Seq`, `Set` and
 /// `Product` are the constructors of one, two and two sorts, and each nests.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SortName {
     Int,
     Rat,

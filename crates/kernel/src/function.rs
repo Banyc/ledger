@@ -2,6 +2,7 @@
 //! recursive call is on a field or below the declaration's measure, and the rewrite they are.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use ast::{
     Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, Formula, Function, Name, Param, SortName,
@@ -531,24 +532,167 @@ impl Registered {
 
 /// The premises a binder leaves in force: one that names the bound variable is about another
 /// variable, so a clause guard inside the binder is not decided by it.
-pub(crate) fn scoped(premises: &[Formula], variable: &str) -> Vec<Formula> {
-    premises
+pub(crate) fn scoped(premises: &[Formula], variable: &str) -> Rc<Vec<Formula>> {
+    if let Some(held) = memo::scoped(premises, variable) {
+        return held;
+    }
+    let held: Vec<Formula> = premises
         .iter()
         .filter(|premise| !free_vars(premise).contains(variable))
         .cloned()
-        .collect()
+        .collect();
+    memo::keep_scoped(premises, variable, &held);
+    Rc::new(held)
 }
 
 /// Whether the kernel can prove the statement from the premises it holds: `ring` decides a mixture of
 /// equalities and cuts and `arith` one variable's. A statement neither reads stays undecided, so the
 /// call it guards stays written, and a premise `ring` cannot read is dropped.
 pub fn holds(premises: &[Formula], statement: &Formula) -> bool {
+    match memo::decided(premises, statement) {
+        Some(held) => held,
+        None => {
+            let held = settle(premises, statement);
+            memo::keep_decided(premises, statement, held);
+            held
+        }
+    }
+}
+
+fn settle(premises: &[Formula], statement: &Formula) -> bool {
     let mut read = Vec::new();
     for premise in premises {
         expand(premise, &mut read);
     }
     let read: Vec<Formula> = read.into_iter().filter(crate::ring::reads).collect();
     crate::ring::entails(&read, statement) || crate::arith::entails(&read, statement)
+}
+
+/// The answers this check has already given: a guard `holds` decided and the premises a binder was
+/// read under. Rewriting asks the same guard at every node of every pass, so an answer is kept
+/// against the whole of its input and read again only for an input the whole of which agrees.
+pub(crate) mod memo {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    use std::rc::Rc;
+
+    use ast::Formula;
+
+    /// The identity of a premise list: the slice a walk is reading, which is one storage for as long
+    /// as the walk borrows it. The content is stored beside the answer, so a reused address that
+    /// holds other premises misses instead of reading an answer about the ones it held before.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    struct List {
+        at: usize,
+        len: usize,
+    }
+
+    impl List {
+        fn of(premises: &[Formula]) -> List {
+            List {
+                at: premises.as_ptr() as usize,
+                len: premises.len(),
+            }
+        }
+    }
+
+    /// A hasher for the two keys whose second part is not an address: FxHash's multiply-and-rotate,
+    /// which the answers do not trust, since a bucket is read only when the content compares equal.
+    #[derive(Default)]
+    struct Digest(u64);
+
+    impl Digest {
+        fn add(&mut self, word: u64) {
+            self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+    }
+
+    impl Hasher for Digest {
+        fn finish(&self) -> u64 {
+            self.0
+        }
+
+        fn write(&mut self, bytes: &[u8]) {
+            for chunk in bytes.chunks(8) {
+                let mut word = [0u8; 8];
+                word[..chunk.len()].copy_from_slice(chunk);
+                self.add(u64::from_le_bytes(word));
+            }
+            self.add(bytes.len() as u64);
+        }
+
+        fn write_u8(&mut self, value: u8) {
+            self.add(u64::from(value));
+        }
+
+        fn write_usize(&mut self, value: usize) {
+            self.add(value as u64);
+        }
+    }
+
+    type Decision = ((Vec<Formula>, Formula), bool);
+    type Scoping = ((Vec<Formula>, String), Rc<Vec<Formula>>);
+
+    thread_local! {
+        static DECIDED: RefCell<HashMap<(List, u64), Decision>> = RefCell::new(HashMap::new());
+        static SCOPED: RefCell<HashMap<(List, String), Scoping>> = RefCell::new(HashMap::new());
+    }
+
+    /// The decision's input digested by its statement alone: the premises are the key's own identity.
+    fn goal_digest(statement: &Formula) -> u64 {
+        let mut digest = Digest::default();
+        statement.hash(&mut digest);
+        digest.finish()
+    }
+
+    pub fn decided(premises: &[Formula], statement: &Formula) -> Option<bool> {
+        let at = List::of(premises);
+        DECIDED.with(|held| {
+            let held = held.borrow();
+            let entry = held.get(&(at, goal_digest(statement)))?;
+            let ((held, goal), answer) = entry;
+            (held.as_slice() == premises && goal == statement).then_some(*answer)
+        })
+    }
+
+    pub fn keep_decided(premises: &[Formula], statement: &Formula, answer: bool) {
+        let at = List::of(premises);
+        DECIDED.with(|held| {
+            held.borrow_mut().insert(
+                (at, goal_digest(statement)),
+                ((premises.to_vec(), statement.clone()), answer),
+            );
+        });
+    }
+
+    pub fn scoped(premises: &[Formula], variable: &str) -> Option<Rc<Vec<Formula>>> {
+        let at = List::of(premises);
+        SCOPED.with(|held| {
+            let held = held.borrow();
+            let entry = held.get(&(at, variable.to_owned()))?;
+            let ((content, name), scope) = entry;
+            (content.as_slice() == premises && name == variable).then(|| Rc::clone(scope))
+        })
+    }
+
+    pub fn keep_scoped(premises: &[Formula], variable: &str, scope: &[Formula]) {
+        let at = List::of(premises);
+        SCOPED.with(|held| {
+            held.borrow_mut().insert(
+                (at, variable.to_owned()),
+                (
+                    (premises.to_vec(), variable.to_owned()),
+                    Rc::new(scope.to_vec()),
+                ),
+            );
+        });
+    }
+
+    pub fn clear() {
+        DECIDED.with(|held| held.borrow_mut().clear());
+        SCOPED.with(|held| held.borrow_mut().clear());
+    }
 }
 
 /// The constraints a premise states, read through the conjunction and the set it mentions: `a && b` is

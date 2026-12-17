@@ -72,6 +72,7 @@ pub fn check_file_with(declarations: &[Decl], origin: &Path, imported: &[&Decl])
 /// The replay with the declarations it read: a caller that prints one line per declaration reads the
 /// spliced list, since a `data` declaration is one block and not one line.
 pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Replayed {
+    crate::function::memo::clear();
     let mut checker = Checker {
         env: Env::default(),
         sorts: Sorts::default(),
