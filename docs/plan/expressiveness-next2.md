@@ -208,8 +208,9 @@ distinctness helpers `Distinct_cons_nil`, `Distinct_cons_head_set`, `Distinct_co
 `Distinct_cons_set`, and the not-an-entry lift through `Filter_out`; all three `filter_*` rules are
 retired.
 
-Counts at the tip: `ledger rules` 38 (54 → 40 at H2, 40 → 38 at J2: `filter_in`, `filter_out`, `filter_distinct`,
-`of_fn_length`, `of_fn_nth`, `gfold_cons` retired), `primitives` 5, `ledger check std/main.ledger`
+Counts at the tip: `ledger rules` 38 (53, +1 for H4's `quotient_lift`, −6 for H2's described-term
+rules — `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth`, `gfold_cons` —
+−8 for J1's set-former rules, −2 for J2's conditional), `primitives` 5, `ledger check std/main.ledger`
 1339 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1133 proved, 0
 attributed`, audit 0 unbacked.
 
@@ -294,8 +295,12 @@ refused, `ledger report` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacke
 
 ## Final tally
 
+This is the tally at the end of this stage. The tree's counts are in
+`docs/plan/expressiveness-next3.md` §Final tally, and that section is the one to read.
+
 The binary at the tip: **38 rules** (69 at the start of this line of work, 53 after H1–H3, one added
-by H4, six retired by H2's described terms, eight retired by J1's set terms), `primitives` 5, `std/` **1,339 declarations**, 1,133
+by H4, six retired by H2's described terms, eight retired by J1's set terms, two retired by J2's
+conditional), `primitives` 5, `std/` **1,339 declarations**, 1,133
 proved, 0 refused, 0 attributed, audit 0 `unbacked`.
 
 Retired across the sequence work — twenty rules in the table `std/data/seq.ledger` carries, each
@@ -321,9 +326,10 @@ Kept, statement unchanged, with the blocker measured:
 
 | rule | blocker |
 | --- | --- |
-| `cond_pos`, `cond_neg` | `cond` is a term former whose two rules are its only defining facts; judged not worth a definition (it would need a decision procedure per sort, which `primitives` 5 forbids) |
-| `power_set_in/out`, `union_in/out`, `s_union_in/out`, `pair_in/out`, `comprehend_out` | each is the membership law of a set term former; a "comprehension-defined term" form would make them definitional, judged not worth the change — the membership law is how one reasons about a term former, and `comprehend_out` is the one rule every comprehension reads |
+| `cond_pos`, `cond_neg` | `cond` is a term former whose two rules are its only defining facts; judged not worth a definition (it would need a decision procedure per sort, which `primitives` 5 forbids). Both retired in `docs/plan/expressiveness-next3.md` §J2 |
+| `power_set_in/out`, `union_in/out`, `s_union_in/out`, `pair_in/out`, `comprehend_out` | each is the membership law of a set term former; a "comprehension-defined term" form would make them definitional, judged not worth the change — the membership law is how one reasons about a term former, and `comprehend_out` is the one rule every comprehension reads. The eight retired in `docs/plan/expressiveness-next3.md` §J1; `comprehend_out` stays |
 
 The two judgements in the last rows are written down rather than assumed: turning `cond` or the set
 term formers into definitions would need a sort-generic decision procedure or a comprehension-defined
-term form, neither of which is in this plan's scope.
+term form, neither of which was in this plan's scope. `docs/plan/expressiveness-next3.md` took the
+second judgement up and reversed it, and the first with it.

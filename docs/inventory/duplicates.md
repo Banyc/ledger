@@ -81,4 +81,4 @@ fix — whether `check` should refuse a `given` that no step cites.
 | binder shadowing | `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k) = nth(xs,k)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0` — is refused `k is in scope, and cannot also be bound`, as `tests/refusals/binder_shadows_a_parameter.ledger` pins. |
 | no `Inhabited` | `nth` at `Seq Any` or a carrier's sequence is refused `nth reads an element of Any, and Lean has no Inhabited Any instance for the default a read past the end takes`. |
 | `power_set` as a term argument | `cons(power_set(A), xs)` passes `check` and emits `List.cons (𝒫 A) xs`: the emitter parenthesizes the argument, so Lean reads it at the list's element sort |
-| unused cited premise | `nth_append_left(1, 2)` and `power_set_out(1, 2)` accept a premise the step never reads: open, and `docs/inventory/surface-gaps.md` carries it. |
+| unused cited premise | `comprehend_out(1, 2)` accepts a second premise the step never reads, as `nth_append_left(1, 2)` and `power_set_out(1, 2)` did before those two rules retired: open, and `docs/inventory/surface-gaps.md` carries it. |

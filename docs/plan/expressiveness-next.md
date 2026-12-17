@@ -421,6 +421,9 @@ inside that binder; both are what make `Pow` reduce where the tree's proofs read
 
 ## Final tally
 
+This is the tally at the end of this revision. The tree's counts are in
+`docs/plan/expressiveness-next3.md` §Final tally, and that section is the one to read.
+
 The binary at the tip: **38 rules** (from 69 at the start of this revision), `primitives` 5, `std/`
 **1,339 declarations**, 1133 proved, 0 refused, 0 attributed. `Pow` lives in
 `std/int/valuation.ledger`, `Div` in `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger`,

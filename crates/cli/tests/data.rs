@@ -242,6 +242,14 @@ fn the_rules_a_declared_sort_is_decided_by_are_listed() {
         "gfold_cons",
         "cond_pos",
         "cond_neg",
+        "power_set_in",
+        "power_set_out",
+        "union_in",
+        "union_out",
+        "s_union_in",
+        "s_union_out",
+        "pair_in",
+        "pair_out",
     ] {
         assert!(
             !text.contains(&format!("{retired} ")),

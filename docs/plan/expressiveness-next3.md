@@ -1,9 +1,12 @@
 # The rest of first-order expressiveness, after 48 rules
 
-Retired so far by definitions: the nine sequence rules (`Append`/`Nth`/`Repeat`), the seven
-`gfold`/`of_fn`/`filter` rules (relations with described terms), the two `product` rules (`Pow`), the
-two `powers` rules (`PowSeq`), and `seq_induction`/`cons_inj` (the sequence is a declared sort). The
-rule list is 48. Twelve of the 48 are still rules *about a built-in term former*:
+Every count in §1–§5 and in each `## Jn measured` section is the measurement at that stage. The
+counts of the tree are in `## Final tally` at the end, and that section is the one to read.
+
+At this stage: retired so far by definitions were the nine sequence rules (`Append`/`Nth`/`Repeat`),
+the seven `gfold`/`of_fn`/`filter` rules (relations with described terms), the two `product` rules
+(`Pow`), the two `powers` rules (`PowSeq`), and `seq_induction`/`cons_inj` (the sequence is a declared
+sort). The rule list was 48. Thirteen of the 48 were still rules *about a built-in term former*:
 
 | term former | rules |
 | --- | --- |
@@ -14,17 +17,18 @@ rule list is 48. Twelve of the 48 are still rules *about a built-in term former*
 | a comprehension `{x in S: φ}` | `comprehend_in`, `comprehend_out` |
 | `cond(P, a, b)` | `cond_pos`, `cond_neg` |
 
-The other 36 are the logic (`hypothesis`, `modus_ponens`, `and_intro`, …, `ex_falso`), equality and
-set extensionality (`eq_refl`, `eq_subst`, `set_ext`, `duality`), the five primitives
-(`arith`, `rat_arith`, `ring`, `nlinarith` decisions and `well_ordering` axiom), `z_in`, `classical`,
-the description `the_intro`, and the declaration principles (`data_inj`, `data_disjoint`,
-`data_induction`, `relation_induction`, `quotient_lift`). Those are the logical core and the
-declarations' own elimination forms — they are meant to be rules, and the plan does not touch them.
+The other 35 are the logic (`hypothesis`, `modus_ponens`, `and_intro`, …, `ex_falso`, and the three
+block forms `suppose`, `intro`, `witness`), equality and set extensionality (`eq_refl`, `eq_subst`,
+`set_ext`, `duality`), the four primitive rules (`arith`, `rat_arith`, `ring` and the `well_ordering`
+axiom — the fifth primitive, `nlinarith`, is a decision no rule carries), `z_in`, `classical`, the
+description `the_intro`, and the declaration principles (`data_inj`, `data_disjoint`, `data_induction`,
+`relation_induction`, `quotient_lift`). Those are the logical core and the declarations' own
+elimination forms — they are meant to be rules, and the plan does not touch them.
 
-## 1. Comprehension-defined terms (thirteen rules)
+## 1. Comprehension-defined terms (eleven set-former rules)
 
-Each of the twelve above is the *membership law* of a term former that has no definition: `x in
-power_set(A)` is a rule, not a reduction, because `power_set` is a keyword. The language now defines
+Each is the *membership law* of a term former that had no definition at this point: `x in
+power_set(A)` is a rule, not a reduction, because `power_set` was a keyword. The language now defines
 by comprehension (`Inter(A, B) = {x in A: x in B}` in `std/set/algebra.ledger` is a `def` whose
 membership is `comprehend_out`), so the fix is a **definition whose equation is its membership**:
 
@@ -35,9 +39,9 @@ def union(A, B)  = {x in Set Int: x in A || x in B}
 
 and `power_set_in` becomes the definition's left-to-right equation, `power_set_out` its right-to-left.
 That is the same move as `Pow`'s `@[simp]` equations: the fact is a theorem over a definition, not a
-rule. `comprehend_in`/`comprehend_out` and `empty_elim` are the base of the form and can be the two
-rules that stay — a comprehension is what a definition *is* — so the honest target is **ten rules
-retired, three kept**, and that split should be decided first and recorded.
+rule. `comprehend_in`/`comprehend_out` and `empty_elim` are the base of the form and can be the
+three rules that stay — a comprehension is what a definition *is* — so the honest target is **ten
+rules retired, three kept**, and that split should be decided first and recorded.
 
 ## 2. `cond` as a definition (two rules)
 
@@ -69,9 +73,10 @@ first candidate.
 
 ## 5. The record
 
-One line per retirement with its replacement; `ledger rules` before (48) and after; the surviving 36
-named by class (logic, equality, primitives, declaration principles) with the note that they are
-meant to be rules; and every doc count equal to the binary.
+One line per retirement with its replacement; `ledger rules` before (48) and after (39); the surviving
+39 named by class (logic, equality, the primitive rules, the comprehension, the description, the
+declaration principles) with the note that they are meant to be rules; and every doc count equal to
+the binary. `## Final tally` below is that record.
 
 ## Order and acceptance
 
@@ -89,7 +94,7 @@ green including `the_release_gate_certifies_std_main`.
 
 A function sort, lambdas, `funext`, quantification over a function or a relation as an object; mutual
 or nested recursion between two sorts; coinduction; a general termination prover; a decision procedure
-beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 36
+beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 35
 logical and declaration rules, which are the core and are meant to be rules.
 
 ## J1 decision: the split
@@ -242,3 +247,91 @@ refused, `ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`,
 `docs/shape.md` §2.3's quotient section carries the optional three lines, the two generated laws and
 the emitted form, `README.md` and every doc count equal the binary, and
 `crates/cli/tests/{data,tree}.rs` count 39 lines of `ledger rules`.
+
+## Final tally
+
+Measured on the tree, not on the stage reports: `ledger rules` prints **39** lines, `ledger
+primitives` **5**, `ledger check std/main.ledger` **1352** declarations with **0** refused,
+`ledger report std/main.ledger` ends `tree: 1145 proved, 0 attributed`, and `ledger check --audit
+std/main.ledger` prints 1,145 audit lines of which **0** are `unbacked`. `ledger rules` has no line
+for any rule named as retired below, and `ledger certify std/main.ledger` writes the definitions,
+theorems, `WellFounded.induction` and `Classical.choose` this section names.
+
+### The five items
+
+| item | what it did | its exact reason |
+| --- | --- | --- |
+| J1 | retired eight rules, kept three | the four set term formers are comprehension definitions in `std/set/terms.ledger`, so each membership fact is a named theorem over a definition rather than a rule. The split decision: `comprehend_in`, `comprehend_out` and `empty_elim` stay, because a comprehension is what a definition *is* and `{}` is the comprehension with a false body |
+| J2 | retired two rules | `cond` is a definition whose two equations are the named theorems `cond_pos` and `cond_neg` in `std/logic/conditional.ledger`; a premise that decides the condition reduces the term, which is `eq_refl` |
+| J3 | added one rule | `well_founded_induction` is the dual of recursion on a stated relation: the one premise is the induction step and the conclusion `all x in S: P(x)`, emitted as Lean's `WellFounded.induction` from the same checked minimal-element lemma `decreasing R well-founded by W` cites, so it is Lean's recursor and no assumption |
+| J4 | kept every rule and added none | the optional `canon:`/`canon_exists:`/`canon_unique:` lines on `quotient` add three checked obligations and a canonical representative built by `Classical.choose`; the three laws were already checked, so nothing enters the rule list. First use: `Residue` in `std/int/modular.ledger`, whose canonical representative states `Residue_rep_of_range` |
+| J5 | this record | no rule, no declaration, no emission moved |
+
+The plan's term-former table carried thirteen rule names. Three stay (`comprehend_in`,
+`comprehend_out`, `empty_elim`, the J1 split decision) and ten retired — eight in J1, two in J2, so
+thirteen minus the three that stay. One rule was added, in J3. The rule list went 48 → 39.
+
+### The 39 surviving rules, by class
+
+These are the logical core and the declarations' own elimination forms. They are meant to be rules:
+no item of this plan touches them, and each is a rule because its statement is an inference rather
+than a theorem over a definition.
+
+| class | n | rules |
+| --- | --- | --- |
+| logic: the sixteen inference rules | 16 | `hypothesis`, `modus_ponens`, `imply_intro`, `and_intro`, `and_elim_l`, `and_elim_r`, `or_intro_l`, `or_intro_r`, `or_elim`, `all_intro`, `all_elim`, `some_intro`, `some_elim`, `not_intro`, `not_elim`, `ex_falso` |
+| logic: the other four | 4 | `classical`, and the three block forms `suppose`, `intro`, `witness` |
+| equality and extensionality | 4 | `eq_refl`, `eq_subst`, `set_ext`, `duality` |
+| membership of a set constant | 1 | `z_in` |
+| the primitive rules | 4 | `arith`, `rat_arith`, `ring`, `well_ordering` |
+| the description | 1 | `the_intro` |
+| the comprehension | 3 | `comprehend_in`, `comprehend_out`, `empty_elim` |
+| the declaration principles | 6 | `data_inj`, `data_disjoint`, `data_induction`, `relation_induction`, `well_founded_induction`, `quotient_lift` |
+
+The twenty logic rules are the object logic; the four equality rules, `z_in`, the four primitive
+rules, `the_intro` and the three comprehension rules read nothing but the statement they conclude;
+and the six declaration principles read the declaration a replay registered. Sixteen plus four plus
+four plus one plus four plus one plus three plus six is 39.
+
+`ledger primitives` lists five: the four rules' names above plus `nlinarith`, which is the one
+primitive no rule carries — a step writes it in its own name, `by nlinarith(1, 2)`, and `certify`
+answers it with the certificate Lean checks.
+
+### The ten retirements, each with its replacement
+
+| retired rule | replacement |
+| --- | --- |
+| `power_set_in` | named theorem `power_set_in` in `std/set/terms.ledger`, over `Power_set(A, W) = {S in W: all x in S: x in A}` |
+| `power_set_out` | named theorem `power_set_out`, same definition |
+| `union_in` | named theorem `union_in` over `Union(A, B, W) = {x in W: x in A \|\| x in B}` |
+| `union_out` | named theorem `union_out`, same definition |
+| `s_union_in` | named theorem `s_union_in` over `S_union(S, W) = {x in W: some A in S: x in A}` |
+| `s_union_out` | named theorem `s_union_out`, same definition |
+| `pair_in` | named theorem `pair_in` over `Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}` |
+| `pair_out` | named theorem `pair_out`, same definition |
+| `cond_pos` | named theorem `cond_pos` in `std/logic/conditional.ledger`: `P(x) => cond(P(x), a, b) = a`, emitted over Lean's `if` and closed by `if_pos` |
+| `cond_neg` | named theorem `cond_neg` in `std/logic/conditional.ledger`: `!P(x) => cond(P(x), a, b) = b`, emitted over Lean's `if` and closed by `if_neg` |
+
+Each definition is a comprehension over its own universe parameter `W`, and the notation supplies
+`W` as `Set(term)`, so `power_set(A)` writes `{S in Set(power_set(A)): all x in S: x in A}`. The
+keyword spellings stay as notation elaborating to the definitions; every `std/` citation is
+re-pointed to the named theorem.
+
+### The rule count, in order
+
+| rules | why |
+| --- | --- |
+| 69 | the list at the start of this line of work, after `relation_induction` (68 → 69) |
+| 63 | six retired by definitions: `seq_induction`, `cons_inj`, `product_repeat_succ`, `product_equal`, `powers_length`, `powers_nth` (67 after the first two, 65 after the two product rules, 63 after the two powers rules) |
+| 54 | the nine sequence-operation rules retired by the `Append`/`Nth`/`Repeat` definitions |
+| 53 | `gfold_equal` retired by the described fold |
+| 54 | **+1**: `quotient_lift` added with the quotient declaration — an addition, not a retirement |
+| 48 | the six described-term rules retired: `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth`, `gfold_cons` |
+| 40 | J1: the eight set-former rules retired |
+| 38 | J2: `cond_pos` and `cond_neg` retired |
+| 39 | **+1**: J3's `well_founded_induction` — an addition, not a retirement |
+
+The two increases are the two rules whose statement is an elimination the tree had no way to state
+before: `quotient_lift` (a function on a quotient, built by `Quot.lift`) and `well_founded_induction`
+(the recursor of a stated well-founded relation). Both are Lean's own construction, so neither adds
+a primitive, an axiom or a `sorry`.

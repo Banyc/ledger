@@ -480,9 +480,9 @@ fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
-/// `gfold_equal`, the eight set-former rules and the conditional's two equations are named
-/// theorems in `std/`, not rules: the list the binary prints has no line for them, and the count it
-/// prints is ten smaller.
+/// `gfold_equal` and this plan's ten — the eight set-former rules and the conditional's two — are
+/// named theorems in `std/`, not rules: none has a line. The list prints 39, the 48 the plan began
+/// with minus those ten plus `well_founded_induction`.
 #[test]
 fn the_retired_rules_are_not_rules() {
     let (code, text) = run(&["rules"]);
@@ -508,4 +508,5 @@ fn the_retired_rules_are_not_rules() {
         );
     }
     assert_eq!(text.lines().count(), 39, "{text}");
+    assert!(text.contains("well_founded_induction "), "{text}");
 }
