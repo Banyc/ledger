@@ -189,7 +189,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
 | `filter(xs, y, F)` | `xs : Seq T`, and a formula `F` well sorted under the entry `y : T` | `Seq T`, total: `nil` at `nil`, and otherwise the entries of `xs` `F` accepts, in `xs`'s order |
 | `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
-| `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: `a` where `c` holds and `b` where it does not, which is the whole of its reading |
+| `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -220,9 +220,10 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
-on a term of the same sort. A conditional reduces nothing: its condition is a formula, and the two
-laws above are the whole of what it states, so `cond(c, a, b)` is kept as written and the two arms
-are the only parts a reduction reaches. A description reduces nothing either: `the(x, F)` is the one
+on a term of the same sort. A conditional reduces at a condition a premise decides: its definition is
+the two equations above, so `cond(c, a, b)` is `a` under `c` and `b` under `!c`, and it stays written
+at every condition no premise decides. Its condition and two arms
+are the parts a reduction reaches. A description reduces nothing either: `the(x, F)` is the one
 element of its binder's sort `F` holds of, its whole reading is `the_intro` of §2.4, and the premise
 that rule carries —
 existence together with uniqueness — is what makes the term a description rather than a choice. A
@@ -290,16 +291,16 @@ described term. `of_fn_length` and `of_fn_nth` are the length and entry laws ove
 
 `cond(c, a, b)` is the entry a formula chooses: `a` where `c` holds and `b` where it fails, both arms
 at one sort. The condition is a formula, not a term, so a comparison is the condition a caller writes
-and `cond(0 < a, a, b)` is well sorted while a term in that position is not. Its reading is its two
-laws, `cond_pos` and `cond_neg` of §2.4, and they are the whole of it: nothing else states anything
-about the term, and nothing reduces it, since a condition is symbolic until a proof says otherwise. A
-condition that is itself a comparison is the ordinary case, two equal arms state the one value under
-both laws, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do. It is the term a
-removal is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is `cond(i < p, nth(xs, i),
-nth(xs, i + 1))`. A minimum is one: `Int` has no `≤`, so its condition is the disjunction the order
-has — `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)` in
+and `cond(0 < a, a, b)` is well sorted while a term in that position is not. Its definition is its two
+equations, the named theorems `cond_pos` and `cond_neg` in `std/logic/conditional.ledger`: `a` under
+the condition and `b` under its negation, and a premise that decides the condition reduces the term to
+that arm. A condition that is itself a comparison is the ordinary case, two equal arms state the one
+value under both equations, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do.
+It is the term a removal is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is `cond(i < p,
+nth(xs, i), nth(xs, i + 1))`. A minimum is one: `Int` has no `≤`, so its condition is the disjunction
+the order has — `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)` in
 `std/int/valuation.ledger` — and the laws a proof reads of them are the two arms `cond_pos` and
-`cond_neg` state.
+`cond_neg` prove.
 
 `-` is one operator with one meaning per sort: subtraction on a number sort, difference on `Set T`.
 The elaboration decides which by the sort it unified, so the surface needs no second spelling.
@@ -367,7 +368,7 @@ quantifier would range over the element sort instead of the set, and `all x in {
 
 ### 2.4 Rules
 
-40 rules, and each one either reads statements, replays a nested proof, or eliminates a
+38 rules, and each one either reads statements, replays a nested proof, or eliminates a
 declaration.
 
 A primitive is not a rule: the rows below for the three arithmetic oracles and for the order axiom
@@ -415,8 +416,8 @@ no rule was added with it.
 | ~~`filter_in`~~ retired: named theorem `Filter_in` in `std/data/filter.ledger` over `Filtered` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` |
 | ~~`filter_out`~~ retired: named theorem `Filter_out` in `std/data/filter.ledger` over `Filtered` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` |
 | ~~`filter_distinct`~~ retired: named theorem `Filter_distinct` in `std/data/filter.ledger` over `Filtered` | `Distinct(xs)` | `Distinct(Filtered(xs, S))` |
-| `cond_pos` | `c` | `cond(c, a, b) = a` |
-| `cond_neg` | `!c` | `cond(c, a, b) = b` |
+| ~~`cond_pos`~~ retired: named theorem `cond_pos` in `std/logic/conditional.ledger` | `c` | `cond(c, a, b) = a` |
+| ~~`cond_neg`~~ retired: named theorem `cond_neg` in `std/logic/conditional.ledger` | `!c` | `cond(c, a, b) = b` |
 | `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S` | `P(the(lv, P))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | `power_set_in` | `all x in X: x in A` | `X in power_set(A)` |
@@ -518,8 +519,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `idx in Range(k)` | `B(a + idx, nth(xs, idx))`, with `nth = x` under a functional `B` |
 | ~~`filter_in`, `filter_out`~~ retired | the set-indexed `Filtered(xs, S)` and the two membership premises | the membership laws are theorems by data induction in `std/data/filter.ledger` |
 | ~~`filter_distinct`~~ retired | `Distinct(xs)` and the distinctness laws at `Seq (Set (Set Int))` | `Filter_distinct` is a theorem by data induction in `std/data/filter.ledger` |
-| `cond_pos` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the law reads |
-| `cond_neg` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
+| ~~`cond_pos`~~ retired: named theorem `cond_pos` in `std/logic/conditional.ledger` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the equation reads |
+| ~~`cond_neg`~~ retired: named theorem `cond_neg` in `std/logic/conditional.ledger` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
 | `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over the description's own sort whose body is `P` conjoint with `all lv2 in S: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
@@ -700,9 +701,9 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1337 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1131 proved, 0 attributed`,
-`ledger rules` lists 40 rules — the three above and `relation_induction` among them — and
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1339 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1133 proved, 0 attributed`,
+`ledger rules` lists 38 rules — the three above and `relation_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
@@ -716,13 +717,13 @@ were the only two citations, so the rule count fell to 65; `primitives` is 5. `D
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
 `std/algebra/power.ledger` is now a definition by the stated measure `k` (a successor appends `PowG`
-at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 40 at the tip.
+at its predecessor), and `PowSeq_length` and `PowSeq_nth` are proved by `Induction`, taking the rule count to 65 at that stage, 38 at the tip.
 The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append_left`,
 `nth_append_right`, `append_length`, `repeat_succ`, `repeat_length`, `repeat_nth`,
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 40 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
+count is 38 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -872,7 +873,7 @@ elimination:
   clause's premises). No rule introduces a relation: the citation is the clause, as a constructor
   term is a `data` line's.
 - **Elimination** is `relation_induction`, the one rule that item added (68 → 69 at the time; the
-  six retirements took the count to 54 at H1, later retirements to 40, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
+  six retirements took the count to 54 at H1, later retirements to 38, `docs/plan/expressiveness-next.md` §Final tally). Its conclusion
   states the motive at the relation's own tuple, `all a in A: all b in B: Reachable(R, a, b) => P`,
   and it reads one given per clause: the clause's premises, each recursive premise replaced by the
   motive at that premise's tuple, and the motive at the clause's own tuple. That is the declaration's
@@ -1010,7 +1011,7 @@ as backed or unbacked.
 
 An `axiom` is taken as true: nothing in the tree proves it, and no refusal closes it. `well_ordering`
 is the one such value of the enum. A file declares more with an `axiom` declaration, which is a
-declaration kind and not a rule, so the rule count stays 40.
+declaration kind and not a rule, so the rule count stays 38.
 
 A `symbol` is the third kind, and a file supplies it rather than the built-in list: it is trusted to
 denote a function of exactly the signature it is declared with, and nothing in the tree justifies
@@ -1090,7 +1091,7 @@ terms: the first three are comprehensions (`{x in A: x in B}`, `{x in A: !(x in 
 `{x in U: !(x in A)}`) and the fourth is `pair_set(A, B)`. Each has one membership law stating both
 directions — `In_inter`, `In_diff`, `In_compl`, `In_prod` — proved from `comprehend_in`,
 `comprehend_out` and the logic rules, and for the product from `pair_out` and `pair_in` under an
-equality. The four add no rule: `ledger rules` stays 40, since a comprehension's members are
+equality. The four add no rule: `ledger rules` stays 38, since a comprehension's members are
 `comprehend_in`/`comprehend_out` and the product's are the named theorems `pair_in`/`pair_out` over
 `Pair_set`. The kernel's `&` and `-`
 remain set terms with no introduction and no elimination, which is why the three are written as
@@ -1269,7 +1270,7 @@ sort and no proper subset of them, and `data_induction` reads the declaration's 
 conclusion over a comprehension names no declaration at all. It is the declaration read as its
 initial algebra, the same item `data` trusts for `Tree(A)`, and the sequence now has no rule of its
 own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the later retirements take it
-to 40, `docs/plan/expressiveness-next.md` §Final tally).
+to 38, `docs/plan/expressiveness-next.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
 axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's

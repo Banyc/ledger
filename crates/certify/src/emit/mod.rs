@@ -1067,6 +1067,7 @@ fn module_text(
         }
     }
     for position in &ordered.sequence {
+        env.unpresume();
         if let Some(reason) = &refused[*position] {
             refusals.push(refusal(&ordered.names[*position], reason));
             continue;

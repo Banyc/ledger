@@ -274,7 +274,8 @@ fn filtered(sequence: Term, entry: &FBind) -> Term {
 }
 
 /// Reduces each `repeat(a, k)` the premises decide by the definition's arms: `nil` at a count no
-/// positive integer is, and `cons(a, repeat(a, k))` at `k + 1` with non-negative `k`.
+/// positive integer is, and `cons(a, repeat(a, k))` at `k + 1` with non-negative `k`; and each
+/// `cond(c, a, b)` the premises decide by its two equations: `a` under `c`, `b` under `!c`.
 pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
     let guard = |formula: Formula| premises.contains(&formula);
     match given {
@@ -398,11 +399,31 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
             var: described.var.clone(),
             body: repeat_guarded_formula(&described.body, premises).boxed(),
         })),
-        Term::Cond(condition, a, b) => Term::Cond(
-            repeat_guarded_formula(condition, premises).boxed(),
-            repeat_guarded(a, premises).boxed(),
-            repeat_guarded(b, premises).boxed(),
-        ),
+        Term::Cond(condition, a, b) => {
+            let condition = repeat_guarded_formula(condition, premises);
+            let held = |formula: &Formula| {
+                premises.iter().any(|premise| {
+                    crate::subst::canonical_formula(premise)
+                        == crate::subst::canonical_formula(formula)
+                })
+            };
+            let fails = premises.iter().any(|premise| {
+                matches!(premise, Formula::Not(inner) if
+                    crate::subst::canonical_formula(inner)
+                        == crate::subst::canonical_formula(&condition))
+            });
+            if held(&condition) {
+                repeat_guarded(a, premises)
+            } else if fails {
+                repeat_guarded(b, premises)
+            } else {
+                Term::Cond(
+                    condition.boxed(),
+                    repeat_guarded(a, premises).boxed(),
+                    repeat_guarded(b, premises).boxed(),
+                )
+            }
+        }
     }
 }
 

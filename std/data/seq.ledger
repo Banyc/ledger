@@ -85,6 +85,8 @@
 # With `product_repeat_succ` and `product_equal` also retired, `ledger rules` is 48; `primitives`
 # stayed 5.
 
+use crate::logic::conditional::cond_neg;
+use crate::logic::conditional::cond_pos;
 use crate::int::modular::Range;
 use crate::int::modular::Range_split;
 use crate::int::order::Nonneg;
@@ -212,7 +214,7 @@ lemma Nth_succ(x, xs, k : Int, d):
   given 1: !(0 = k)
   prove: Nth(cons(x, xs), k, d) = Nth(xs, k - 1, d)
   proof:
-    2. Nth(cons(x, xs), k, d) = Nth(xs, k - 1, d) by cond_neg(1)
+    2. Nth(cons(x, xs), k, d) = Nth(xs, k - 1, d) by cond_neg(P = 0 = hole, hole = hole, x = k, a = x, b = Nth(xs, k - 1, d), 1)
 
 lemma Nth_cons_succ(x, xs, k : Int, d):
   given 1: 0 < k
@@ -451,8 +453,8 @@ lemma Nth_append_left(xs, ys, k : Int, d):
                   39. Nth(Append(cons(f0, f1), n), m, d) = Nth(cons(f0, f1), m, d) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. Nth(cons(f0, f1), m, d) = f0 by cond_pos(40)
-                  42. Nth(Append(cons(f0, f1), n), m, d) = f0 by cond_pos(40)
+                  41. Nth(cons(f0, f1), m, d) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = Nth(f1, m - 1, d), 40)
+                  42. Nth(Append(cons(f0, f1), n), m, d) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = Nth(Append(f1, n), m - 1, d), 40)
                   43. Nth(Append(cons(f0, f1), n), m, d) = Nth(cons(f0, f1), m, d) by eq_subst(41, 42)
                   end
                 44. Nth(Append(cons(f0, f1), n), m, d) = Nth(cons(f0, f1), m, d) by hypothesis(27)

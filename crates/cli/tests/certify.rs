@@ -1111,20 +1111,10 @@ fn the_release_gate_certifies_std_main() {
 /// Every rule that reads a term or formula shape and may rely only on the sort the elaboration
 /// fixed: the fixture under `tests/shape/refused/`, the kernel reason that names the rule, and the
 /// layer `certify` refuses it at.
-const SHAPE_REFUSALS: [(&str, &str, Layer); 22] = [
+const SHAPE_REFUSALS: [(&str, &str, Layer); 20] = [
     ("all_elim", "the instance's membership", Layer::Lean),
     ("arith", "arith does not decide", Layer::Lean),
     ("comprehend_in", "the condition is", Layer::Lean),
-    (
-        "cond_neg",
-        "cond_neg reads `!c` as its premise",
-        Layer::Lean,
-    ),
-    (
-        "cond_pos",
-        "the condition the conclusion writes",
-        Layer::Lean,
-    ),
     ("comprehend_out", "comprehend_out needs", Layer::Lean),
     ("empty_elim", "empty_elim needs", Layer::Lean),
     (
@@ -1487,10 +1477,15 @@ fn the_comprehension_defined_set_terms_emit() {
 }
 
 /// A definition's parameter may be a predicate: `P/1` is bound for the arms, applied in one as
-/// `P(x)`, and emitted as the `… → Prop` argument the recursive calls pass on. The interpretation it
-/// drives is `cond`'s condition, so the arm's equation is `cond_pos`'s law rather than a reduction.
+/// `P(x)`, and emitted as the `… → Prop` argument the recursive calls pass on. The arm's equation is
+/// the named theorem `cond_pos`, not a reduction.
 fn a_parameter_that_is_a_predicate() -> String {
-    "def Count_of(P/1, xs : Seq Int) : Int =\n\
+    "lemma cond_pos(P/1, x, a, b):\n\
+     \x20 given 1: P(x)\n\
+     \x20 prove: cond(P(x), a, b) = a\n\
+     \x20 proof:\n\
+     \x20   2. cond(P(x), a, b) = a by eq_refl\n\n\
+     def Count_of(P/1, xs : Seq Int) : Int =\n\
      \x20 match xs with\n\
      \x20 | nil => 0\n\
      \x20 | cons(x, zs) => cond(P(x), 1 + Count_of(P, zs), Count_of(P, zs))\n\n\
@@ -1502,7 +1497,7 @@ fn a_parameter_that_is_a_predicate() -> String {
      \x20 given 1: P(x)\n\
      \x20 prove: Count_of(P, cons(x, xs)) = 1 + Count_of(P, xs)\n\
      \x20 proof:\n\
-     \x20   2. Count_of(P, cons(x, xs)) = 1 + Count_of(P, xs) by cond_pos(1)\n"
+     \x20   2. Count_of(P, cons(x, xs)) = 1 + Count_of(P, xs) by cond_pos(P = P(hole), hole = hole, x = x, a = 1 + Count_of(P, xs), b = Count_of(P, xs), 1)\n"
         .to_owned()
 }
 

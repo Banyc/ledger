@@ -2,7 +2,6 @@
 //! else, so what a rule cannot see it cannot depend on.
 
 mod arithmetic;
-mod cond;
 mod connectives;
 mod data;
 mod equality;
@@ -258,8 +257,6 @@ pub fn check(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
         Rule::RatArith => arithmetic::rat_arith(facts, statement),
         Rule::Ring => arithmetic::ring(facts, statement),
         Rule::WellOrdering => order::well_ordering(facts, statement),
-        Rule::CondPos => cond::cond_pos(facts, statement),
-        Rule::CondNeg => cond::cond_neg(facts, statement),
         Rule::TheIntro => the::the_intro(facts, statement),
         Rule::DataInj => data::data_inj(facts, statement),
         Rule::DataDisjoint => data::data_disjoint(facts, statement),

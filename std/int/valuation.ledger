@@ -1,3 +1,5 @@
+use crate::logic::conditional::cond_neg;
+use crate::logic::conditional::cond_pos;
 use crate::data::seq::Nth;
 # Exponents: the valuation a number has at a point, and the count of the positions a sequence reads
 # that point at. `Pow` is the product of `k` copies of `a`, so it is total at every integer exponent
@@ -46,14 +48,14 @@ lemma Min_left(a : Int, b : Int):
     1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
     2. Min(a, b) < a || Min(a, b) = a by or_elim(1)
       3. b < a by suppose(1)
-      4. Min(a, b) = b by cond_pos(3)
+      4. Min(a, b) = b by cond_pos(P = b < hole, hole = hole, x = a, a = b, b = a, 3)
       5. nth([Min(a, b)], 0) in Z by z_in
       6. b = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0), b = b, 5, 4)
       7. Min(a, b) < a by eq_subst(6, 3)
       8. Min(a, b) < a || Min(a, b) = a by or_intro_l(7)
       end
       9. !(b < a) by suppose(1)
-      10. Min(a, b) = a by cond_neg(9)
+      10. Min(a, b) = a by cond_neg(P = b < hole, hole = hole, x = a, a = b, b = a, 9)
       11. Min(a, b) < a || Min(a, b) = a by or_intro_r(10)
       end
 
@@ -63,11 +65,11 @@ lemma Min_right(a : Int, b : Int):
     1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
     2. Min(a, b) < b || Min(a, b) = b by or_elim(1)
       3. b < a by suppose(1)
-      4. Min(a, b) = b by cond_pos(3)
+      4. Min(a, b) = b by cond_pos(P = b < hole, hole = hole, x = a, a = b, b = a, 3)
       5. Min(a, b) < b || Min(a, b) = b by or_intro_r(4)
       end
       6. !(b < a) by suppose(1)
-      7. Min(a, b) = a by cond_neg(6)
+      7. Min(a, b) = a by cond_neg(P = b < hole, hole = hole, x = a, a = b, b = a, 6)
       8. a < b || a = b by ring(6)
       9. Min(a, b) < b || Min(a, b) = b by or_elim(8)
         10. a < b by suppose(8)
@@ -88,11 +90,11 @@ lemma Min_either(a : Int, b : Int):
     1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
     2. Min(a, b) = a || Min(a, b) = b by or_elim(1)
       3. b < a by suppose(1)
-      4. Min(a, b) = b by cond_pos(3)
+      4. Min(a, b) = b by cond_pos(P = b < hole, hole = hole, x = a, a = b, b = a, 3)
       5. Min(a, b) = a || Min(a, b) = b by or_intro_r(4)
       end
       6. !(b < a) by suppose(1)
-      7. Min(a, b) = a by cond_neg(6)
+      7. Min(a, b) = a by cond_neg(P = b < hole, hole = hole, x = a, a = b, b = a, 6)
       8. Min(a, b) = a || Min(a, b) = b by or_intro_l(7)
       end
 
@@ -102,11 +104,11 @@ lemma Max_either(a : Int, b : Int):
     1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
     2. Max(a, b) = a || Max(a, b) = b by or_elim(1)
       3. b < a by suppose(1)
-      4. Max(a, b) = a by cond_pos(3)
+      4. Max(a, b) = a by cond_pos(P = b < hole, hole = hole, x = a, a = a, b = b, 3)
       5. Max(a, b) = a || Max(a, b) = b by or_intro_l(4)
       end
       6. !(b < a) by suppose(1)
-      7. Max(a, b) = b by cond_neg(6)
+      7. Max(a, b) = b by cond_neg(P = b < hole, hole = hole, x = a, a = a, b = b, 6)
       8. Max(a, b) = a || Max(a, b) = b by or_intro_r(7)
       end
 
@@ -770,13 +772,13 @@ lemma Lcm_exponents:
                               76. false by or_elim(75)
                                 77. e2 < e1 by suppose(75)
                                 78. e2 < e1 || e2 = e1 by or_intro_l(77)
-                                79. Max(e1, e2) = e1 by cond_pos(77)
+                                79. Max(e1, e2) = e1 by cond_pos(P = e2 < hole, hole = hole, x = e1, a = e1, b = e2, 77)
                                 80. Divides(Pow(p, 1 + e1), m) by eq_subst(79, 56)
                                 81. false by Pow_lcm_upper(p = p, n = a, m = m, e = e1, y = b, f = e2, s = s, t = t, 7, 17, 18, 28, 29, 31, 32, 78, 65, 74, 37, 80)
                                 end
                                 82. !(e2 < e1) by suppose(75)
                                 83. e1 < e2 || e1 = e2 by ring(82)
-                                84. Max(e1, e2) = e2 by cond_neg(82)
+                                84. Max(e1, e2) = e2 by cond_neg(P = e2 < hole, hole = hole, x = e1, a = e1, b = e2, 82)
                                 85. Divides(Pow(p, 1 + e2), m) by eq_subst(84, 56)
                                 86. false by Pow_lcm_upper(p = p, n = b, m = m, e = e2, y = a, f = e1, s = t, t = s, 8, 17, 18, 31, 32, 28, 29, 83, 74, 65, 46, 85)
                                 end

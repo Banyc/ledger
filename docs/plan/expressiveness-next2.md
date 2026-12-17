@@ -138,8 +138,8 @@ definitions in scope. Nine sequence-operation rules retired (`nth_cons_succ`, `n
 `repeat_nonpos`), each fact a named theorem in `std/seq/mod.ledger` with its statement unchanged;
 across the sequence work `seq_induction`, `cons_inj`, `gfold_equal`, `powers_length` and `powers_nth`
 were also retired, fourteen rules in all from the table in `std/data/seq.ledger`. `ledger rules` is
-40 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`, minus H2's six retired, minus J1's eight), `primitives`
-5, `std/main.ledger` 1,337 declarations with 0 refused and 0 attributed, `ledger report` 1,131
+38 at the tip (`63 → 54` at H1, `53` after H2's `gfold_equal`, plus H4's `quotient_lift`, minus H2's six retired, minus J1's eight, minus J2's two), `primitives`
+5, `std/main.ledger` 1,339 declarations with 0 refused and 0 attributed, `ledger report` 1,133
 proved, audit 0 unbacked.
 
 **H2 — a described term at any sort.** `the(x, P)` is sort-generic: `sort_of`/`read_term` bind the
@@ -208,9 +208,9 @@ distinctness helpers `Distinct_cons_nil`, `Distinct_cons_head_set`, `Distinct_co
 `Distinct_cons_set`, and the not-an-entry lift through `Filter_out`; all three `filter_*` rules are
 retired.
 
-Counts at the tip: `ledger rules` 40 (54 → 40: `filter_in`, `filter_out`, `filter_distinct`,
+Counts at the tip: `ledger rules` 38 (54 → 40 at H2, 40 → 38 at J2: `filter_in`, `filter_out`, `filter_distinct`,
 `of_fn_length`, `of_fn_nth`, `gfold_cons` retired), `primitives` 5, `ledger check std/main.ledger`
-1337 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1131 proved, 0
+1339 declarations with 0 refused and 0 attributed, `ledger report` ends `tree: 1133 proved, 0
 attributed`, audit 0 unbacked.
 
 ## Measured: H3 landed — recursion on a measure and on a stated relation
@@ -253,10 +253,10 @@ and `a < b`, one clause) and proves `Desc_wf` by `well_ordering` and `Excluded_m
 `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with | nonpos => 0 |
 | succ(m) => 1 + Countdown(m)`. Its call `Countdown(m)` is checked as `Desc(m, k)` from the relation
 clause and the `succ` guard, emits the instance and `termination_by (fun x : ℤ => x) k`, and
-`Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 40.
+`Countdown_zero` restates the `nonpos` clause by `eq_refl`. No rule is added: `ledger rules` stays 38.
 
-Counts at this stage: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1337
-declarations with 0 refused, `ledger report` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
+Counts at this stage: `ledger rules` 38, `primitives` 5, `ledger check std/main.ledger` 1339
+declarations with 0 refused, `ledger report` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacked.
 
 ## Measured: H4 landed — a quotient of a declared sort
 
@@ -275,7 +275,7 @@ assumed. The declaration introduces the quotient sort `Q` (a carrier for quantif
 is added. The one new rule, `quotient_lift`, states that a term family `F(x)` respecting `Rel` has the
 description `the(y, some x in Base: q(a) = q(x) && y = F(x)) = F(a)`; the emitted proof constructs the
 lifted function with `Quot.lift`, so the rule is sound by Lean's own elimination, not an assumption.
-The rule list is 40.
+The rule list is 38.
 
 **The library use.** `std/int/modular.ledger` gains `data ModPoint = mod_point(Int, Int)`,
 `relation ModEq`, its checked laws `ModEq_refl/symm/trans`, the quotient `Residue`, and
@@ -289,13 +289,13 @@ fixture, `tests/refusals/quotient_transitivity.ledger`, is refused with
 `TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation is assumed
 rather than checked`.
 
-Counts: `ledger rules` 40, `primitives` 5, `ledger check std/main.ledger` 1337 declarations with 0
-refused, `ledger report` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
+Counts: `ledger rules` 38, `primitives` 5, `ledger check std/main.ledger` 1339 declarations with 0
+refused, `ledger report` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacked.
 
 ## Final tally
 
-The binary at the tip: **40 rules** (69 at the start of this line of work, 53 after H1–H3, one added
-by H4, six retired by H2's described terms, eight retired by J1's set terms), `primitives` 5, `std/` **1,337 declarations**, 1,131
+The binary at the tip: **38 rules** (69 at the start of this line of work, 53 after H1–H3, one added
+by H4, six retired by H2's described terms, eight retired by J1's set terms), `primitives` 5, `std/` **1,339 declarations**, 1,133
 proved, 0 refused, 0 attributed, audit 0 `unbacked`.
 
 Retired across the sequence work — twenty rules in the table `std/data/seq.ledger` carries, each

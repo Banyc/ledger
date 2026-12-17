@@ -256,6 +256,48 @@ fn lemma_text_of(
     walk.collected.nil_demand(walk.sorts, &walk.recorded)?;
     walk.collected = Collected::default();
 
+    let mut condition_binders = Vec::new();
+    {
+        let params: BTreeSet<&str> = lemma
+            .params
+            .iter()
+            .filter_map(|param| match param {
+                Param::Value { name, .. } => Some(name.as_str()),
+                Param::Predicate { .. } => None,
+            })
+            .collect();
+        let predicates: Vec<&str> = lemma
+            .params
+            .iter()
+            .filter_map(|param| match param {
+                Param::Predicate { name, .. } => Some(name.as_str()),
+                Param::Value { .. } => None,
+            })
+            .collect();
+        let mut conditions: Vec<&Formula> = Vec::new();
+        for statement in walk.statements.values() {
+            walk_terms(statement, &mut |term| {
+                if let Term::Cond(condition, _, _) = term
+                    && free_vars(condition)
+                        .iter()
+                        .all(|name| params.contains(name.as_str()))
+                    && predicates
+                        .iter()
+                        .any(|predicate| kernel::subst::mentions(condition, predicate))
+                    && !conditions.iter().any(|held| **held == **condition)
+                {
+                    conditions.push(condition);
+                }
+            });
+        }
+        let mut ctx = Ctx::new(walk.env, walk.sorts, &walk.recorded, &mut walk.collected);
+        ctx.qualify(file.named);
+        for (index, condition) in conditions.into_iter().enumerate() {
+            let condition = ctx.formula(condition)?;
+            condition_binders.push(format!("[inst_cond_{index} : Decidable ({condition})]"));
+        }
+    }
+
     let mut givens = Vec::new();
     for given in &lemma.given {
         givens.push(format!(
@@ -329,7 +371,12 @@ fn lemma_text_of(
                 .map(|index| format!("[Inhabited α{index}]")),
         )
         .collect();
-    let parts: Vec<String> = types.into_iter().chain(binders).chain(givens).collect();
+    let parts: Vec<String> = types
+        .into_iter()
+        .chain(binders)
+        .chain(condition_binders)
+        .chain(givens)
+        .collect();
     let header = if parts.is_empty() {
         String::new()
     } else {
@@ -1201,16 +1248,6 @@ impl Walk<'_> {
                 let condition = self.name(refs, 1)?;
                 lines_at(depth, &sets::comprehend_in(&inside, &condition))
             }
-            Rule::CondPos | Rule::CondNeg => {
-                self.conditional(number)?;
-                let held = self.name(refs, 0)?;
-                let law = if rule == Rule::CondPos {
-                    "ite_eq_left"
-                } else {
-                    "ite_eq_right"
-                };
-                lines_at(depth, &[format!("exact {law} {held}")])
-            }
             Rule::TheIntro => {
                 let held = self.name(refs, 0)?;
                 lines_at(
@@ -2023,25 +2060,6 @@ impl Walk<'_> {
             .ok_or_else(|| format!("step {number} is not in scope"))
     }
 
-    /// The conditional equation a `cond` law concludes: the two laws are Lean's `ite_eq_left` and
-    /// `ite_eq_right` at the condition the step carries, so a step that states anything else is no
-    /// instance of either.
-    fn conditional(&self, number: u32) -> Result<(), String> {
-        let statement = self.statement(number)?;
-        let formula = matches!(
-            statement,
-            Formula::Atom(Atom::Eq(left, _)) if matches!(left, Term::Cond(..))
-        );
-        if formula {
-            Ok(())
-        } else {
-            Err(format!(
-                "cond concludes `cond(c, a, b) = a` or `cond(c, a, b) = b`, and step {number} \
-                 states `{statement}`"
-            ))
-        }
-    }
-
     /// The number of the fact at a citation position, so its membership can be read as a term.
     fn membership(&self, refs: &[Ref], index: usize) -> Result<u32, String> {
         let reference = refs
@@ -2245,7 +2263,7 @@ pub(super) fn unresolved(
     found
 }
 
-fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
+fn walk_terms<'a>(formula: &'a Formula, visit: &mut dyn FnMut(&'a ast::Term)) {
     match formula {
         Formula::Atom(atom) => match atom {
             ast::Atom::Eq(a, b) | ast::Atom::Lt(a, b) | ast::Atom::In(a, b) => {
@@ -2271,7 +2289,7 @@ fn walk_terms(formula: &Formula, visit: &mut dyn FnMut(&ast::Term)) {
     }
 }
 
-fn walk_term(term: &ast::Term, visit: &mut dyn FnMut(&ast::Term)) {
+fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
     visit(term);
     match term {
         ast::Term::Add(a, b)

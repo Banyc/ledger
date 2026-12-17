@@ -1,6 +1,8 @@
 use crate::data::seq::Repeat;
 use crate::data::seq::Append;
 use crate::data::seq::Nth;
+use crate::logic::conditional::cond_neg;
+use crate::logic::conditional::cond_pos;
 use crate::set::terms::Power_set;
 # The keyword operations `nth`, `append` and `repeat` elaborate to the `Nth`, `Append` and `Repeat`
 # definitions this file imports, so the laws below are named theorems over those definitions and the
@@ -473,13 +475,13 @@ lemma nth_cons_ne(t, xs, k : Int):
   given 1: !(0 = k)
   prove: nth(cons(t, xs), k) = nth(xs, k - 1)
   proof:
-    2. nth(cons(t, xs), k) = nth(xs, k - 1) by cond_neg(1)
+    2. nth(cons(t, xs), k) = nth(xs, k - 1) by cond_neg(P = 0 = hole, hole = hole, x = k, a = t, b = nth(xs, k - 1), 1)
 
 lemma nth_cons_zero(t, xs, k : Int):
   given 1: 0 = k
   prove: nth(cons(t, xs), k) = t
   proof:
-    2. nth(cons(t, xs), k) = t by cond_pos(1)
+    2. nth(cons(t, xs), k) = t by cond_pos(P = 0 = hole, hole = hole, x = k, a = t, b = nth(xs, k - 1), 1)
 
 lemma nth_cons_succ(t, xs, k : Int):
   given 1: k in Range(length(xs))
@@ -648,8 +650,8 @@ lemma nth_append_left(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
                   39. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. nth(cons(f0, f1), m) = f0 by cond_pos(40)
-                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(40)
+                  41. nth(cons(f0, f1), m) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = nth(f1, m - 1), 40)
+                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = nth(append(f1, n), m - 1), 40)
                   43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(41, 42)
                   end
                 44. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by hypothesis(27)
@@ -775,8 +777,8 @@ lemma nth_append_left_int(xs : Seq Int, ys : Seq Int, k : Int):
                   39. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(37, 38)
                   end
                   40. 0 = m by suppose(25)
-                  41. nth(cons(f0, f1), m) = f0 by cond_pos(40)
-                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(40)
+                  41. nth(cons(f0, f1), m) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = nth(f1, m - 1), 40)
+                  42. nth(append(cons(f0, f1), n), m) = f0 by cond_pos(P = 0 = hole, hole = hole, x = m, a = f0, b = nth(append(f1, n), m - 1), 40)
                   43. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by eq_subst(41, 42)
                   end
                 44. nth(append(cons(f0, f1), n), m) = nth(cons(f0, f1), m) by hypothesis(27)

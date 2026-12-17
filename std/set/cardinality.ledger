@@ -1,4 +1,6 @@
 use crate::data::seq::Append;
+use crate::logic::conditional::cond_neg;
+use crate::logic::conditional::cond_pos;
 use crate::set::terms::Power_set;
 use crate::set::terms::power_set_in;
 use crate::set::terms::power_set_out;
@@ -2283,12 +2285,12 @@ lemma Removed_in(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int)
     9. j < d || !(j < d) by Lt_or_not(a = j, b = d)
     10. nth(Removed(ys, n, d), j) in D by or_elim(9)
       11. j < d by suppose(9)
-      12. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(11)
+      12. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 11)
       13. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(12, 8)
       14. nth(Removed(ys, n, d), j) in D by eq_subst(13, 6)
       end
       15. !(j < d) by suppose(9)
-      16. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(15)
+      16. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 15)
       17. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(16, 8)
       18. nth(Removed(ys, n, d), j) in D by eq_subst(17, 7)
       end
@@ -2308,7 +2310,7 @@ lemma Removed_ne(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int,
       10. nth(Removed(ys, n, d), j) = xx by suppose
       11. false by or_elim(8)
         12. j < d by suppose(8)
-        13. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(12)
+        13. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 12)
         14. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(13, 7)
         15. nth(ys, j) = xx by eq_subst(14, 10)
         16. nth(ys, j) = nth(ys, d) by eq_subst(3, 15)
@@ -2316,7 +2318,7 @@ lemma Removed_ne(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j : Int,
         18. false by ring(12, 17)
         end
         19. !(j < d) by suppose(8)
-        20. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(19)
+        20. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 19)
         21. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(20, 7)
         22. nth(ys, j + 1) = xx by eq_subst(21, 10)
         23. nth(ys, j + 1) = nth(ys, d) by eq_subst(3, 22)
@@ -2370,7 +2372,7 @@ lemma Removed_covers(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, xx :
           37. (0 < q || 0 = q) && q < n - 1 by and_intro(19, 36)
           38. q in Range(n - 1) by comprehend_in(17, 37)
           39. nth(Removed(ys, n, d), q) = cond(q < d, nth(ys, q), nth(ys, q + 1)) by Removed_nth(ys = ys, n = n, d = d, j = q, 38)
-          40. cond(q < d, nth(ys, q), nth(ys, q + 1)) = nth(ys, q) by cond_pos(29)
+          40. cond(q < d, nth(ys, q), nth(ys, q + 1)) = nth(ys, q) by cond_pos(P = hole < d, hole = hole, x = q, a = nth(ys, q), b = nth(ys, q + 1), 29)
           41. nth(Removed(ys, n, d), q) = nth(ys, q) by eq_subst(40, 39)
           42. nth(Removed(ys, n, d), q) = x by eq_subst(15, 41)
           43. some j in Range(n - 1): nth(Removed(ys, n, d), j) = x by some_intro(38, 42) [q]
@@ -2390,7 +2392,7 @@ lemma Removed_covers(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, xx :
             55. d + 1 = q by suppose(51)
             56. !(q - 1 < d) by ring(55)
             end
-          57. cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) = nth(ys, (q - 1) + 1) by cond_neg(52)
+          57. cond(q - 1 < d, nth(ys, q - 1), nth(ys, (q - 1) + 1)) = nth(ys, (q - 1) + 1) by cond_neg(P = hole - 1 < d, hole = hole, x = q, a = nth(ys, q - 1), b = nth(ys, (q - 1) + 1), 52)
           58. (q - 1) + 1 = q by ring
           59. nth(Removed(ys, n, d), q - 1) = cond(q - 1 < d, nth(ys, q - 1), nth(ys, q)) by eq_subst(58, 50)
           60. cond(q - 1 < d, nth(ys, q - 1), nth(ys, q)) = nth(ys, q) by eq_subst(58, 57)
@@ -2426,19 +2428,19 @@ lemma Removed_distinct(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j 
     12. j < d || !(j < d) by Lt_or_not(a = j, b = d)
     13. j = l by or_elim(12)
       14. j < d by suppose(12)
-      15. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(14)
+      15. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j) by cond_pos(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 14)
       16. nth(Removed(ys, n, d), j) = nth(ys, j) by eq_subst(15, 10)
       17. l < d || !(l < d) by Lt_or_not(a = l, b = d)
       18. j = l by or_elim(17)
         19. l < d by suppose(17)
-        20. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(19)
+        20. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(P = hole < d, hole = hole, x = l, a = nth(ys, l), b = nth(ys, l + 1), 19)
         21. nth(Removed(ys, n, d), l) = nth(ys, l) by eq_subst(20, 11)
         22. nth(ys, j) = nth(Removed(ys, n, d), l) by eq_subst(16, 5)
         23. nth(ys, j) = nth(ys, l) by eq_subst(21, 22)
         24. j = l by Card_distinct(A = D, xs = ys, n = n, k = j, j = l, 1, 6, 8, 23)
         end
         25. !(l < d) by suppose(17)
-        26. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(25)
+        26. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(P = hole < d, hole = hole, x = l, a = nth(ys, l), b = nth(ys, l + 1), 25)
         27. nth(Removed(ys, n, d), l) = nth(ys, l + 1) by eq_subst(26, 11)
         28. nth(ys, j) = nth(Removed(ys, n, d), l) by eq_subst(16, 5)
         29. nth(ys, j) = nth(ys, l + 1) by eq_subst(27, 28)
@@ -2448,12 +2450,12 @@ lemma Removed_distinct(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j 
         end
       end
       33. !(j < d) by suppose(12)
-      34. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(33)
+      34. cond(j < d, nth(ys, j), nth(ys, j + 1)) = nth(ys, j + 1) by cond_neg(P = hole < d, hole = hole, x = j, a = nth(ys, j), b = nth(ys, j + 1), 33)
       35. nth(Removed(ys, n, d), j) = nth(ys, j + 1) by eq_subst(34, 10)
       36. l < d || !(l < d) by Lt_or_not(a = l, b = d)
       37. j = l by or_elim(36)
         38. l < d by suppose(36)
-        39. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(38)
+        39. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l) by cond_pos(P = hole < d, hole = hole, x = l, a = nth(ys, l), b = nth(ys, l + 1), 38)
         40. nth(Removed(ys, n, d), l) = nth(ys, l) by eq_subst(39, 11)
         41. nth(ys, j + 1) = nth(Removed(ys, n, d), l) by eq_subst(35, 5)
         42. nth(ys, j + 1) = nth(ys, l) by eq_subst(40, 41)
@@ -2462,7 +2464,7 @@ lemma Removed_distinct(D : Set Set Int, ys : Seq (Set Int), n : Int, d : Int, j 
         45. j = l by ex_falso(44)
         end
         46. !(l < d) by suppose(36)
-        47. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(46)
+        47. cond(l < d, nth(ys, l), nth(ys, l + 1)) = nth(ys, l + 1) by cond_neg(P = hole < d, hole = hole, x = l, a = nth(ys, l), b = nth(ys, l + 1), 46)
         48. nth(Removed(ys, n, d), l) = nth(ys, l + 1) by eq_subst(47, 11)
         49. nth(ys, j + 1) = nth(Removed(ys, n, d), l) by eq_subst(35, 5)
         50. nth(ys, j + 1) = nth(ys, l + 1) by eq_subst(48, 49)

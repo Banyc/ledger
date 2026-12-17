@@ -1,6 +1,18 @@
 # One accepted use of each rule that reads a term or formula shape, so `certify` under the pin
 # proves the positive side of the shape gate: the shape a rule recognises is one it is entitled to.
 
+lemma cond_pos(P/1, x, a, b):
+  given 1: P(x)
+  prove: cond(P(x), a, b) = a
+  proof:
+    2. cond(P(x), a, b) = a by eq_refl
+
+lemma cond_neg(P/1, x, a, b):
+  given 1: !P(x)
+  prove: cond(P(x), a, b) = b
+  proof:
+    2. cond(P(x), a, b) = b by eq_refl
+
 lemma In_Z:
   prove: 0 in Z
   proof:
@@ -343,13 +355,13 @@ lemma The_first_arm_where_the_condition_holds(a : Int, b : Int):
   given 1: 0 < a
   prove: cond(0 < a, a, b) = a
   proof:
-    2. cond(0 < a, a, b) = a by cond_pos(1)
+    2. cond(0 < a, a, b) = a by cond_pos(P = 0 < hole, hole = hole, x = a, a = a, b = b, 1)
 
 lemma The_second_arm_where_the_condition_fails(a : Int, b : Int):
   given 1: !(0 < a)
   prove: cond(0 < a, a, b) = b
   proof:
-    2. cond(0 < a, a, b) = b by cond_neg(1)
+    2. cond(0 < a, a, b) = b by cond_neg(P = 0 < hole, hole = hole, x = a, a = a, b = b, 1)
 
 # An arm below the sort its condition chooses is written at that sort: `nth` is an `Int` whatever
 # position it fills, and the `Rat` literal in the other arm is what the two arms embed to.
@@ -357,7 +369,7 @@ lemma A_narrower_arm_reads_at_the_wider_one(a : Int, xs : Seq Int, k : Int):
   given 1: 0 < a
   prove: cond(0 < a, nth(xs, k), 1/2) = nth(xs, k)
   proof:
-    2. cond(0 < a, nth(xs, k), 1/2) = nth(xs, k) by cond_pos(1)
+    2. cond(0 < a, nth(xs, k), 1/2) = nth(xs, k) by eq_refl
 
 # The product sort: `z_in` reaches the constant the product's sort names, `pair_set(Z, Rat)`, by
 # the arm every sort constant takes.

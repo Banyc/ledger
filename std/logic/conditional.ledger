@@ -1,0 +1,14 @@
+# The conditional's two equations, proved from its definition whenever a premise decides the
+# condition. `P(x)` is the condition with one variable left as a hole, so a citation supplies any
+# formula with one free variable in scope and the other names it reads.
+lemma cond_pos(P/1, x, a, b):
+  given 1: P(x)
+  prove: cond(P(x), a, b) = a
+  proof:
+    2. cond(P(x), a, b) = a by eq_refl
+
+lemma cond_neg(P/1, x, a, b):
+  given 1: !P(x)
+  prove: cond(P(x), a, b) = b
+  proof:
+    2. cond(P(x), a, b) = b by eq_refl

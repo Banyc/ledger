@@ -61,6 +61,7 @@ fn the_library_tree_checks() {
     assert_eq!(code, 0, "{text}");
     for line in [
         "std/logic/excluded_middle.ledger: 1 checked",
+        "std/logic/conditional.ledger: 2 checked",
         "std/order/mod.ledger: 9 checked",
         "std/rational/mod.ledger: 9 checked",
         "std/complex/mod.ledger: 0 checked",
@@ -479,14 +480,17 @@ fn the_identity_uniqueness_needs_the_identity_in_the_carrier() {
     let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
 }
 
-/// `gfold_equal` and the eight set-former rules are named theorems in `std/`, not rules: the list
-/// the binary prints has no line for them, and the count it prints is eight smaller.
+/// `gfold_equal`, the eight set-former rules and the conditional's two equations are named
+/// theorems in `std/`, not rules: the list the binary prints has no line for them, and the count it
+/// prints is ten smaller.
 #[test]
 fn the_retired_rules_are_not_rules() {
     let (code, text) = run(&["rules"]);
     assert_eq!(code, 0, "{text}");
     for retired in [
         "gfold_equal",
+        "cond_pos",
+        "cond_neg",
         "power_set_in",
         "power_set_out",
         "union_in",
@@ -503,5 +507,5 @@ fn the_retired_rules_are_not_rules() {
             "{retired} is retired, and `ledger rules` lists it: {text}"
         );
     }
-    assert_eq!(text.lines().count(), 40, "{text}");
+    assert_eq!(text.lines().count(), 38, "{text}");
 }

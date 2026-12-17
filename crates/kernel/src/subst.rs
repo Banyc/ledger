@@ -1039,7 +1039,27 @@ fn walk_predicate(
         Formula::Atom(Atom::Call(called, args)) if called == name => {
             at_site(written, body, hole, args)?
         }
-        Formula::Atom(_) => formula.clone(),
+        Formula::Atom(atom) => Formula::Atom(match atom {
+            Atom::Eq(a, b) => Atom::Eq(
+                walk_predicate_term(a, name, written, hole, body, fresh)?,
+                walk_predicate_term(b, name, written, hole, body, fresh)?,
+            ),
+            Atom::Lt(a, b) => Atom::Lt(
+                walk_predicate_term(a, name, written, hole, body, fresh)?,
+                walk_predicate_term(b, name, written, hole, body, fresh)?,
+            ),
+            Atom::In(a, b) => Atom::In(
+                walk_predicate_term(a, name, written, hole, body, fresh)?,
+                walk_predicate_term(b, name, written, hole, body, fresh)?,
+            ),
+            Atom::Call(called, args) => Atom::Call(
+                called.clone(),
+                args.iter()
+                    .map(|arg| walk_predicate_term(arg, name, written, hole, body, fresh))
+                    .collect::<Result<Vec<Term>, String>>()?,
+            ),
+            Atom::Falsum => Atom::Falsum,
+        }),
         Formula::Not(inner) => {
             Formula::Not(walk_predicate(inner, name, written, hole, body, fresh)?.boxed())
         }

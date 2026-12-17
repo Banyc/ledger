@@ -121,3 +121,26 @@ the notation as `Set(term)`). Eight rules retired — `power_set_in`, `power_set
 statement in the same file, every `std/` citation re-pointed with its parameters. `ledger rules`
 48 → 40, `primitives` 5, `ledger check std/main.ledger` 1337 declarations with 0 refused,
 `ledger report std/main.ledger` ends `tree: 1131 proved, 0 attributed`, audit 0 unbacked.
+
+## J2 measured
+
+`cond` is a definition by its two equations, and the equations are the named theorems `cond_pos` and
+`cond_neg` in `std/logic/conditional.ledger`: `P(x) => cond(P(x), a, b) = a` and
+`!P(x) => cond(P(x), a, b) = b`. The predicate parameter `P/1` with the hole `x` states one equation
+for every condition formula, and the hole is supplied at each citation, so no file or datatype is
+special-cased. A premise that decides the condition reduces the term to that arm, so each proof is
+`eq_refl`; the statements are emitted over Lean's `if`, and that step's `simp_all` closes them with
+Lean's `if_pos` and `if_neg`. The kernel rule that read the two shapes is gone: a wrong premise is a
+citation's premise mismatch, not a rejected shape.
+
+Two rules retired, each with its replacement:
+
+| retired rule | replacement |
+| --- | --- |
+| `cond_pos` | named theorem `cond_pos` in `std/logic/conditional.ledger`, same statement |
+| `cond_neg` | named theorem `cond_neg` in `std/logic/conditional.ledger`, same statement |
+
+Every `std/` citation is re-pointed to the theorem with its condition, hole, index and two arms; the
+`cond(...)` keyword spelling is unchanged at every definition site. `ledger rules` 40 → 38,
+`primitives` 5, `ledger check std/main.ledger` 1339 declarations with 0 refused,
+`ledger report std/main.ledger` ends `tree: 1133 proved, 0 attributed`, audit 0 unbacked.
