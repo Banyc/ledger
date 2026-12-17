@@ -91,3 +91,23 @@ A function sort, lambdas, `funext`, quantification over a function or a relation
 or nested recursion between two sorts; coinduction; a general termination prover; a decision procedure
 beyond the five primitives; `source: lean:`; the `Z` → `Int` rename; and — deliberately — the 36
 logical and declaration rules, which are the core and are meant to be rules.
+
+## J1 decision: the split
+
+The table in §1 has thirteen rows; `cond_pos`/`cond_neg` are J2 and are left untouched by J1, so
+eleven rules concern set term formers. Three are the base of the form and stay:
+
+- `comprehend_in`, `comprehend_out` — a comprehension is what a definition is, and the two rules are
+  its membership law at every set term the tree defines.
+- `empty_elim` — `{}` is the comprehension with a false body, so its elimination stays with the
+  comprehension's two rules.
+
+The other eight retire: `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`,
+`s_union_out`, `pair_in`, `pair_out`. Each becomes a named theorem over a comprehension definition:
+`Power_set(A) = {S in Set(power_set(A)): all x in S: x in A}`,
+`Union(A, B) = {x in Set(A | B): x in A || x in B}`,
+`S_union(S) = {x in Set(s_union(S)): some A in S: x in A}`, and
+`Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A: some b in B: p = pair(a, b)}` (the rule
+pair is the product `pair_set`, not the Kuratowski `Pair(A, a, b)` of `std/set/relation.ledger`).
+The keyword spellings stay as notation that elaborates to those definitions. The rule list shrinks by
+eight, from 48 to 40.
