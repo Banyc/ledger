@@ -1,0 +1,34 @@
+# A recursion whose decrease is a definition's arithmetic rather than the sort's structure:
+# `decreasing Size(t)` names `Size`, a definition of `Tree` into `Z`, so the kernel unfolds its
+# equations — `Size(node(l, y, r)) = 1 + Size(l) + Size(r)` — and hands the two resulting positions to
+# `ring`/`arith`. The sort is `std/data/tree.ledger`'s, so the measure is another module's definition
+# and the emission reads that module's theorem that every `Size` is nonnegative.
+use crate::data::tree::Size;
+use crate::data::tree::Tree;
+
+# The measure at the carrier this file writes: every call is on a field, and `Size(l) < 1 + Size(l) +
+# Size(r)` holds because `Size`'s own equations say the node's size is that sum and `Size(r)` is
+# nonnegative by them.
+def Count(t : Tree, x : A) : Int decreasing Size(t) =
+  match t with
+  | leaf => 0
+  | node(l, y, r) => 1 + Count(l, x) + Count(r, x)
+
+# The same measure at a second instantiation: `Tree (Set (Set Int))` is the same declaration at
+# another carrier, and one `Size` line measures it too.
+def Count_set(t : Tree (Set (Set Int))) : Int decreasing Size(t) =
+  match t with
+  | leaf => 0
+  | node(l, y, r) => 1 + Count_set(l) + Count_set(r)
+
+# The equations the two definitions state: each arm is what its left side reduces to.
+lemma Count_leaf(x : A):
+  prove: Count(Tree_leaf, x) = 0
+  proof:
+    1. Count(Tree_leaf, x) = 0 by eq_refl
+
+lemma Count_node(l : Tree, r : Tree, x : A):
+  prove: Count(Tree_node(l, x, r), x) = 1 + Count(l, x) + Count(r, x)
+  proof:
+    1. Count(Tree_node(l, x, r), x) = 1 + Count(l, x) + Count(r, x) by eq_refl
+

@@ -505,3 +505,62 @@ fn the_nested_declaration_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A measure that names a definition of a declared sort: the nonnegativity stands beside the
+/// definition.s equations, and `termination_by` reads the value as Lean.s `Nat` measure.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_declared_sort_measure_builds_in_lean() {
+    let scratch = Scratch::new("size-measure-lean");
+    let (_, module) = certified(&scratch, "size_measure.ledger", "size_measure");
+    for line in [
+        "termination_by (data.tree.Size t).toNat",
+        "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Size];",
+        "def Count {α",
+        "def Count_set {α",
+        "theorem Count_node",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The same, off Lean: the theorem the measure's emission states stands beside the definition's
+/// equations, and the definition the measure descends on states its own `termination_by`.
+#[test]
+fn a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition() {
+    let scratch = Scratch::new("size-measure-emit");
+    let main = installed_as(&scratch, "size_measure.ledger", "size_measure");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the tree emits");
+    let tree = std::fs::read_to_string(out.join("data").join("tree.lean")).expect("the module");
+    assert!(
+        tree.contains(
+            "theorem Size_nonneg {α97 : Type} (t : Datatype.Tree α97) : 0 ≤ Size t := by\n  \
+             induction t with\n  | leaf => simp only [Size]; omega\n  \
+             | node l ih_l x r ih_r => simp only [Size]; omega"
+        ),
+        "the measure's nonnegativity is not proved from its equations: {tree}"
+    );
+    assert!(
+        tree.contains("def Leaves {α")
+            && tree.contains(
+                "termination_by (Size t).toNat\ndecreasing_by all_goals (first | omega | \
+             (dsimp only [Size]; ledger_sizes Size_nonneg))"
+            ),
+        "the recursion on the measure is not Lean's termination: {tree}"
+    );
+    assert!(
+        tree.contains("termination_by (data.Tree t).toNat")
+            || tree.contains("termination_by (Size t).toNat"),
+        "{tree}"
+    );
+    let module =
+        std::fs::read_to_string(out.join("size_measure.lean")).expect("the module is written");
+    for line in [
+        "termination_by (data.tree.Size t).toNat",
+        "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Size]; ledger_sizes data.tree.Size_nonneg))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+}

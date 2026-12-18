@@ -278,6 +278,46 @@ theorem wellFounded_of_minimal_set {α : Type} {R : α → α → Prop}
     exact hmin y (by simp) hny hy)
   exact hm hcontra
 
+/-! ## The measure a definition of a declared sort states
+
+The decrease a `decreasing Size(t)` line states is proved by the kernel over the `ℤ` positions
+`Size`'s equations leave. Lean's termination needs a `Nat` measure, and `ℤ` has no well-founded
+order of its own: what makes the two agree is that every value of a size definition is
+nonnegative, which is the `<Size>_nonneg` theorem the emitter writes beside the definition's
+equations. `ledger_sizes` states that fact for every size its goal reads, and hands the goal to
+`omega`. -/
+
+open Lean Meta in
+/-- Every subterm of a term, so a tactic can look for the ones a lemma applies at. -/
+private partial def ledger_subterms (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  let acc := acc.push e
+  match e with
+  | .app f a => ledger_subterms f (ledger_subterms a acc)
+  | .lam _ t b _ => ledger_subterms t (ledger_subterms b acc)
+  | .forallE _ t b _ => ledger_subterms t (ledger_subterms b acc)
+  | .mdata _ b => ledger_subterms b acc
+  | .letE _ t v b _ => ledger_subterms t (ledger_subterms v (ledger_subterms b acc))
+  | _ => acc
+
+open Lean Elab Tactic Meta in
+/-- `ledger_sizes Size_nonneg` closes a decrease obligation measured by a definition of a declared
+    sort: it states the nonnegativity of every size its goal mentions, so that `omega` reads each
+    `(Size t).toNat` as `Size t`, and closes the arithmetic. -/
+elab \"ledger_sizes\" nn:ident : tactic => do
+  let nnName ← Lean.Elab.realizeGlobalConstNoOverloadWithInfo nn
+  let goal ← getMainGoal
+  let stated ← goal.withContext do
+    let target ← goal.getType
+    let mut goal := goal
+    for arg in ledger_subterms target do
+      if let some proof ← try? (Meta.mkAppM nnName #[arg]) then
+        let proposition ← Meta.inferType proof
+        let name ← Lean.mkFreshUserName `size_nonneg
+        goal ← goal.assert name proposition proof
+    pure goal
+  setGoals [stated]
+  evalTactic (← `(tactic| omega))
+
 end Ledger
 ";
 
@@ -647,8 +687,30 @@ pub fn declared(root: &Path) -> Result<Vec<(String, Decl)>, Failure> {
 pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
     let mut total: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut texts: Vec<(PathBuf, String)> = Vec::new();
+    let mut read_roots = Vec::with_capacity(request.roots.len());
     for root in request.roots {
-        let rooted = read_tree(root)?;
+        read_roots.push(read_tree(root)?);
+    }
+    let mut cited: std::collections::BTreeSet<Name> = std::collections::BTreeSet::new();
+    for rooted in &read_roots {
+        for file in rooted.files.values() {
+            for declaration in &file.declarations {
+                let Decl::Function(function) = declaration else {
+                    continue;
+                };
+                let Some(ast::Decreasing::Measure(measure)) = &function.decreasing else {
+                    continue;
+                };
+                let Some(ast::Term::Call(name, args)) = measure.component() else {
+                    continue;
+                };
+                if args.len() == 1 {
+                    cited.insert(name.clone());
+                }
+            }
+        }
+    }
+    for rooted in &read_roots {
         let mut written: BTreeMap<modules::Module, Signatures> = BTreeMap::new();
         for module in rooted.order()? {
             let path = rooted
@@ -704,9 +766,17 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 .filter_map(|entry| written.get(&entry.module))
                 .collect();
             let references = References::read(read, request.lean_root)?;
-            let imports = imports(&rooted, &module, path, read, &references);
-            let (text, own) =
-                module_text(read, &lean, &imports, &used, &extra, imported, &references)?;
+            let imports = imports(rooted, &module, path, read, &references);
+            let (text, own) = module_text(
+                read,
+                &lean,
+                &imports,
+                &used,
+                &extra,
+                imported,
+                &references,
+                &cited,
+            )?;
             written.insert(module, own);
             texts.push((target, text));
         }
@@ -992,6 +1062,7 @@ fn walk(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
 }
 
 /// One module's text and the sorts its own lemmas fixed.
+#[allow(clippy::too_many_arguments)]
 fn module_text(
     read: &Read,
     lean: &str,
@@ -1000,6 +1071,7 @@ fn module_text(
     extra: &[&Decl],
     imported: Vec<&Signatures>,
     references: &References,
+    cited: &std::collections::BTreeSet<Name>,
 ) -> Result<(String, Signatures), Failure> {
     let mut env = Env::default();
     let mut sorts = Sorts::default();
@@ -1040,21 +1112,40 @@ fn module_text(
         .iter()
         .map(|name| named.get(name).cloned().unwrap_or_else(|| name.clone()))
         .collect();
+    let mut on_integer: Vec<String> = env
+        .measured_on_integer()
+        .iter()
+        .map(|name| named.get(name).cloned().unwrap_or_else(|| name.clone()))
+        .collect();
     for declaration in &read.declarations {
         if let Decl::Function(function) = declaration
             && function.decreasing.is_some()
             && !measured.contains(&function.name)
         {
+            let integer = function.matched_position().is_some_and(|position| {
+                matches!(
+                    function.params.get(position),
+                    Some(ast::Param::Value {
+                        sort: Some(ast::SortName::Int),
+                        ..
+                    })
+                )
+            });
             measured.push(function.name.clone());
+            if integer {
+                on_integer.push(function.name.clone());
+            }
         }
     }
     let equations: Vec<String> = measured
         .iter()
-        .flat_map(|name| {
+        .filter(|name| !on_integer.contains(name))
+        .cloned()
+        .chain(on_integer.iter().flat_map(|name| {
             [NONPOSITIVE, "succ_pos", SUCCESSOR, "zero"]
                 .iter()
                 .map(move |clause| format!("{name}_eq_{clause}"))
-        })
+        }))
         .collect();
     let file = structure::File {
         path: &read.path,
@@ -1124,7 +1215,7 @@ fn module_text(
             Decl::Carrier(_) => Ok(String::new()),
             Decl::Function(function) => {
                 match kernel::check::declare_function(&mut env, function, &mut sorts, &mut Quiet) {
-                    Ok(held) => function_text(&mut env, &mut sorts, &held, &named),
+                    Ok(held) => function_text(&mut env, &mut sorts, &held, &named, cited),
                     Err(reason) => Err(reason),
                 }
             }
@@ -1589,10 +1680,11 @@ fn function_text(
     sorts: &mut Sorts,
     function: &ast::Function,
     named: &BTreeMap<Name, String>,
+    cited: &std::collections::BTreeSet<Name>,
 ) -> Result<String, String> {
     // A defined predicate's arm names its parameters' relations, so they stay open names here.
     env.open_parameters(&function.params);
-    let emitted = function_body(env, sorts, function, named);
+    let emitted = function_body(env, sorts, function, named, cited);
     env.close_parameters();
     emitted
 }
@@ -1602,6 +1694,7 @@ fn function_body(
     sorts: &mut Sorts,
     function: &ast::Function,
     named: &BTreeMap<Name, String>,
+    cited: &std::collections::BTreeSet<Name>,
 ) -> Result<String, String> {
     let Some(position) = function.matched_position() else {
         return Err(format!("{} matches on no parameter", function.name));
@@ -1873,8 +1966,22 @@ fn function_body(
     }
     if let Some((_, termination)) = &relation {
         text.push_str(termination);
+    } else if let Some(ast::Decreasing::Measure(measure)) = &function.decreasing
+        && measured_size(env, measure).is_some()
+    {
+        text.push_str(&termination_text(env, sorts, function, named)?);
     }
     text.push('\n');
+    if cited.contains(&function.name) && env.size_shape(&function.name).is_some() {
+        text.push_str(&size_nonnegative_text(
+            function,
+            &clauses,
+            &binders,
+            &domain,
+            &function.arms,
+        ));
+        text.push('\n');
+    }
     if function.name == "Nth" {
         text.push_str(
             "@[simp] theorem Nth_eq_seq_nth {α : Type} [Inhabited α] (xs : List α) (k : ℤ) :\n\
@@ -1964,9 +2071,7 @@ fn relation_decrease(
     Ok(Some((instance, termination)))
 }
 
-/// The measure a definition on the integer descends on, as Lean's own termination: `termination_by`
-/// takes the measured term or the writer's lexicographic pair, and `decreasing_by` closes each call
-/// from the `if` its arm assumes.
+/// The measure a definition descends on, as Lean.s own termination.
 fn termination_text(
     env: &Env,
     sorts: &mut Sorts,
@@ -1992,6 +2097,14 @@ fn termination_text(
     }
     if measure.single() {
         let measured = &components[0];
+        // A declared-sort measure: `omega` reads the sizes as the `Nat` side of their `toNat`.
+        if let Some(cited) = measured_size(env, measure) {
+            let spelled = named.get(&cited).cloned().unwrap_or(cited);
+            return Ok(format!(
+                "termination_by ({measured}).toNat\ndecreasing_by all_goals (first | omega | \
+                 (dsimp only [{spelled}]; ledger_sizes {spelled}_nonneg))\n"
+            ));
+        }
         return Ok(format!(
             "termination_by ({measured}).toNat\ndecreasing_by all_goals (first | omega | \
              (rw [Int.toNat_lt_toNat (by omega)]; omega))\n"
@@ -2006,6 +2119,65 @@ fn termination_text(
          (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))\n",
         tuple = tuple.join(", ")
     ))
+}
+
+/// The definition a measure descends on by its value, when it descends on one: the name the measure's
+/// one component applies, with a definition's shape behind it.
+fn measured_size(env: &Env, measure: &ast::Measure) -> Option<Name> {
+    let ast::Term::Call(name, args) = measure.component()? else {
+        return None;
+    };
+    let [ast::Term::Var(_)] = args.as_slice() else {
+        return None;
+    };
+    env.size_shape(name)?.ok().map(|shape| shape.name)
+}
+
+/// The theorem a definition a measure descends on states beside its equations: every value of the
+/// sort is nonnegative, which is what makes the measure Lean's `Nat` side of one. The induction is the
+/// sort's own, and each arm's body is the nonnegative sum the kernel read it as.
+fn size_nonnegative_text(
+    function: &ast::Function,
+    clauses: &ast::Clauses,
+    binders: &[String],
+    domain: &[String],
+    arms: &[ast::Arm],
+) -> String {
+    let name = function.name.as_str();
+    let Some(model) = function.params.first() else {
+        return String::new();
+    };
+    let parameter = model.name();
+    let Some(sort) = domain.first() else {
+        return String::new();
+    };
+    let ast::Clauses::Declared(data) = clauses else {
+        return String::new();
+    };
+    let mut text = format!("theorem {name}_nonneg ");
+    if !binders.is_empty() {
+        text.push_str(&format!("{{{}}} ", binders.join("} {")));
+    }
+    text.push_str(&format!(
+        "({parameter} : {sort}) : 0 ≤ {name} {parameter} := by\n"
+    ));
+    text.push_str(&format!("  induction {parameter} with\n"));
+    for (index, constructor) in data.constructors.iter().enumerate() {
+        let Some(arm) = arms.iter().find(|arm| arm.constructor == constructor.name) else {
+            continue;
+        };
+        let mut pattern = format!("  | {}", constructor.name);
+        for (position, binder) in arm.binders.iter().enumerate() {
+            pattern.push(' ');
+            pattern.push_str(binder);
+            if clauses.recurs(index, position) {
+                pattern.push_str(&format!(" ih_{binder}"));
+            }
+        }
+        text.push_str(&pattern);
+        text.push_str(&format!(" => simp only [{name}]; omega\n"));
+    }
+    text
 }
 
 /// One arm's body as Lean text, at the scope the declaration's parameters and the arm's binders set.

@@ -67,6 +67,36 @@ lemma Size_node:
         end
       end
 
+# The leaves, which is the recursion that descends on `Size(t)` rather than on the sort's fields: the
+# line states a measure into the declaration's own sort, and the decrease at each call is `Size`'s
+# equations' arithmetic — `Size(l) < 1 + Size(l) + Size(r)`, over the two sizes the node's equation
+# leaves — handed to `ring`/`arith` as positions, not the match's structure. `Size` is a definition of
+# `Tree` into `Z`, so one line measures every carrier the declaration serves.
+def Leaves(t : Tree) : Int decreasing Size(t) =
+  match t with
+  | leaf => 1
+  | node(l, x, r) => Leaves(l) + Leaves(r)
+
+# The two equations `Leaves` states: its arms are its equations, and each holds by reduction.
+lemma Leaves_leaf:
+  prove: Leaves(Tree_leaf) = 1
+  proof:
+    1. Leaves(Tree_leaf) = 1 by eq_refl
+
+lemma Leaves_node:
+  prove: all l in Tree(A): all x in A: all r in Tree(A): Leaves(Tree_node(l, x, r)) = Leaves(l) + Leaves(r)
+  proof:
+    1. all l in Tree(A): all x in A: all r in Tree(A): Leaves(Tree_node(l, x, r)) = Leaves(l) + Leaves(r) by all_intro
+      2. l in Tree(A) by intro
+      3. all x in A: all r in Tree(A): Leaves(Tree_node(l, x, r)) = Leaves(l) + Leaves(r) by all_intro
+        4. x in A by intro
+        5. all r in Tree(A): Leaves(Tree_node(l, x, r)) = Leaves(l) + Leaves(r) by all_intro
+          6. r in Tree(A) by intro
+          7. Leaves(Tree_node(l, x, r)) = Leaves(l) + Leaves(r) by eq_refl
+          end
+        end
+      end
+
 # The depth the sort's recursion reads: the node's is one more than the deeper of its two subtrees.
 # `Max` is `std/int/valuation.ledger`'s integer greatest, a name for the `cond` it abbreviates, so
 # the definition stays a term former and the arm is that conditional.

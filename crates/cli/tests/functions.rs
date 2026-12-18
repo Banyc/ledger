@@ -149,3 +149,66 @@ fn a_relation_s_clause_names_are_taken() {
         "{text}"
     );
 }
+
+/// A measure that is a definition of the declaration.s own sort: `decreasing Size(t)` unfolds its
+/// equations, so the decrease is their arithmetic, and the same line measures `Tree` at two sorts.
+#[test]
+fn a_measure_into_a_declared_sort_checks_from_a_definitions_equations() {
+    let scratch = Scratch::new("size-measure");
+    let main = harness::installed_file(&scratch, &tree("data/size_measure.ledger"), "size_measure");
+    let (code, text) = run(&["check", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Count",
+        "ok   fun    Count_set",
+        "ok   lemma Count_leaf",
+        "ok   lemma Count_node",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
+/// The emission of that measure: Lean's `termination_by` reads the definition's value as a `Nat`, the
+/// `decreasing_by` unfolds it and states its nonnegativity, and the theorem that states it stands
+/// beside the definition's equations in the module that declares it.
+#[test]
+fn a_measure_into_a_declared_sort_emits_termination_by_the_definition() {
+    let scratch = Scratch::new("size-measure-emit");
+    let main = harness::installed_file(&scratch, &tree("data/size_measure.ledger"), "size_measure");
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main.display().to_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let tree_module =
+        std::fs::read_to_string(emitted.join("data/tree.lean")).expect("data/tree.lean");
+    assert!(
+        tree_module.contains(
+            "theorem Size_nonneg {α97 : Type} (t : Datatype.Tree α97) : 0 ≤ Size t := by\n  \
+             induction t with"
+        ),
+        "the nonnegativity of the measure is not stated beside its equations: {tree_module}"
+    );
+    assert!(
+        tree_module
+            .contains("termination_by (Size t).toNat\ndecreasing_by all_goals (first | omega | (dsimp only [Size]; ledger_sizes Size_nonneg))"),
+        "the measure on `Leaves` is not Lean's termination: {tree_module}"
+    );
+    let module =
+        std::fs::read_to_string(emitted.join("size_measure.lean")).expect("the module is written");
+    assert!(
+        module.contains(
+            "termination_by (data.tree.Size t).toNat\ndecreasing_by all_goals (first | omega | \
+             (dsimp only [data.tree.Size]; ledger_sizes data.tree.Size_nonneg))"
+        ),
+        "the citing definition does not read the measure's own module: {module}"
+    );
+    assert!(
+        module.contains("def Count_set {α"),
+        "the same measure at a second instantiation is not emitted: {module}"
+    );
+}
