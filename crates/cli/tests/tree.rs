@@ -68,7 +68,7 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 44 checked",
+        "std/seq/mod.ledger: 45 checked",
         "std/seq/perm.ledger: 6 checked",
         "std/set/cardinality.ledger: 110 checked",
         "std/set/subsets.ledger: 44 checked",
@@ -102,7 +102,7 @@ fn the_library_tree_checks() {
         "std/algebra/ring_examples.ledger: 20 checked",
         "std/algebra/finite.ledger: 31 checked",
         "std/algebra/cyclic.ledger: 14 checked",
-        "std/algebra/power.ledger: 96 checked",
+        "std/algebra/power.ledger: 95 checked",
         "std/algebra/hom.ledger: 9 checked",
         "std/int/fermat.ledger: 43 checked",
         "std/int/rsa.ledger: 23 checked",
@@ -112,8 +112,8 @@ fn the_library_tree_checks() {
         "std/data/nat.ledger: 21 checked",
         "std/data/seq.ledger: 55 checked",
         "std/data/relation.ledger: 5 checked",
-        "std/data/described.ledger: 23 checked",
-        "std/data/filter.ledger: 25 checked",
+        "std/data/described.ledger: 24 checked",
+        "std/data/filter.ledger: 22 checked",
     ] {
         assert!(text.contains(line), "{line}: {text}");
     }

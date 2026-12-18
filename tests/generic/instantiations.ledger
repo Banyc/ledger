@@ -45,3 +45,90 @@ lemma Twin_step_set(x : Set (Set Int), S : Set (Set (Set Int)), xs : Seq (Set (S
   prove: Twin(S, cons(x, xs), cons(x, ys))
   proof:
     2. Twin(S, cons(x, xs), cons(x, ys)) by Twin_step(x = x, S = S, xs = xs, ys = ys, 1)
+
+# The elimination threads the instantiation: `Twin_nil` eliminates `Twin` at `Seq (Set Int)` and
+# `Twin_nil_set` at `Seq (Set (Set Int))`, one given per clause at each caller's sorts, and the
+# motive — the clause's hypotheses and the sequence induction inside them — is stated there.
+lemma Twin_nil_int(S : Set (Set Int), ys : Seq (Set Int)):
+  given 1: Twin(S, nil, ys)
+  prove: ys = nil
+  proof:
+    2. all S in power_set(power_set(Z)): nil = nil => nil = nil by all_intro
+      3. S in power_set(power_set(Z)) by intro
+      4. nil = nil => nil = nil by imply_intro
+        5. nil = nil by suppose
+        6. nil = nil by eq_refl
+        end
+      end
+    7. all x in power_set(Z): all S in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+      8. x in power_set(Z) by intro
+      9. all S in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+        10. S in power_set(power_set(Z)) by intro
+        11. all xs in Seq (Set Int): all ys in Seq (Set Int): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+          12. xs in Seq (Set Int) by intro
+          13. all ys in Seq (Set Int): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+            14. ys in Seq (Set Int) by intro
+            15. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+              16. xs = nil => ys = nil by suppose
+              17. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                18. cons(x, xs) = nil by suppose
+                19. false by data_disjoint(18)
+                20. cons(x, ys) = nil by ex_falso(19)
+                end
+              end
+            end
+          end
+        end
+      end
+    21. all S in power_set(power_set(Z)): all a in Seq (Set Int): all b in Seq (Set Int): Twin(S, a, b) => (a = nil => b = nil) by relation_induction(2, 7)
+    22. S in power_set(power_set(Z)) by z_in
+    23. all a in Seq (Set Int): all b in Seq (Set Int): Twin(S, a, b) => (a = nil => b = nil) by all_elim(21, 22) [S]
+    24. nil in Seq (Set Int) by z_in
+    25. all b in Seq (Set Int): Twin(S, nil, b) => (nil = nil => b = nil) by all_elim(23, 24) [nil]
+    26. ys in Seq (Set Int) by z_in
+    27. Twin(S, nil, ys) => (nil = nil => ys = nil) by all_elim(25, 26) [ys]
+    28. nil = nil => ys = nil by modus_ponens(1, 27)
+    29. nil = nil by eq_refl
+    30. ys = nil by modus_ponens(29, 28)
+
+lemma Twin_nil_set(S : Set (Set (Set Int)), ys : Seq (Set (Set Int))):
+  given 1: Twin(S, nil, ys)
+  prove: ys = nil
+  proof:
+    2. all S in power_set(power_set(power_set(Z))): nil = nil => nil = nil by all_intro
+      3. S in power_set(power_set(power_set(Z))) by intro
+      4. nil = nil => nil = nil by imply_intro
+        5. nil = nil by suppose
+        6. nil = nil by eq_refl
+        end
+      end
+    7. all x in power_set(power_set(Z)): all S in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+      8. x in power_set(power_set(Z)) by intro
+      9. all S in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+        10. S in power_set(power_set(power_set(Z))) by intro
+        11. all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+          12. xs in Seq (Set (Set Int)) by intro
+          13. all ys in Seq (Set (Set Int)): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+            14. ys in Seq (Set (Set Int)) by intro
+            15. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+              16. xs = nil => ys = nil by suppose
+              17. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                18. cons(x, xs) = nil by suppose
+                19. false by data_disjoint(18)
+                20. cons(x, ys) = nil by ex_falso(19)
+                end
+              end
+            end
+          end
+        end
+      end
+    21. all S in power_set(power_set(power_set(Z))): all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Twin(S, a, b) => (a = nil => b = nil) by relation_induction(2, 7)
+    22. S in power_set(power_set(power_set(Z))) by z_in
+    23. all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Twin(S, a, b) => (a = nil => b = nil) by all_elim(21, 22) [S]
+    24. nil in Seq (Set (Set Int)) by z_in
+    25. all b in Seq (Set (Set Int)): Twin(S, nil, b) => (nil = nil => b = nil) by all_elim(23, 24) [nil]
+    26. ys in Seq (Set (Set Int)) by z_in
+    27. Twin(S, nil, ys) => (nil = nil => ys = nil) by all_elim(25, 26) [ys]
+    28. nil = nil => ys = nil by modus_ponens(1, 27)
+    29. nil = nil by eq_refl
+    30. ys = nil by modus_ponens(29, 28)

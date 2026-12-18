@@ -21,8 +21,8 @@ fn each_refusal_names_its_reason() {
     let reasons = [
         (
             "instantiation_elimination",
-            "Twin is declared over `A`, and its elimination is stated at the sorts the declaration \
-             writes",
+            "the given for Twin's clause 0 is `all S in power_set(power_set(Z)): nil = nil => nil \
+             = nil`, and the step says `all S in power_set(power_set(A))",
         ),
         (
             "instantiation_undetermined",

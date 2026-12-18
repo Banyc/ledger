@@ -13,7 +13,7 @@ fn installed(fixture: &str, module: &str) -> (harness::Scratch, String) {
 }
 
 /// One declaration, four citations: at `Seq (Set Int)`, at `Seq (Set (Set Int))`, both in one proof,
-/// and a relation's clause at each sort.
+/// a relation's clause at each sort, and the relation's elimination at each.
 #[test]
 fn a_carrier_is_instantiated_at_the_caller_sort() {
     let (_scratch, main) = installed("generic/instantiations.ledger", "instantiations");
@@ -26,12 +26,59 @@ fn a_carrier_is_instantiated_at_the_caller_sort() {
         "Cons_eq_twice",
         "Twin_step_int",
         "Twin_step_set",
+        "Twin_nil_int",
+        "Twin_nil_set",
     ] {
         assert!(
             text.contains(&format!("ok   lemma {lemma}")),
             "`{lemma}` is not checked: {text}"
         );
     }
+}
+
+/// The filter is one declaration at two element sorts: `Filter`, `Filtered`, the three laws and the
+/// relation's elimination are cited at `Seq (Set Int)` and at `Seq (Set (Set Int))` from one tree.
+#[test]
+fn one_filter_serves_two_element_sorts() {
+    let (scratch, main) = installed("generic/filter_two_sorts.ledger", "filter_two_sorts");
+    let (code, text) = run(&["check", &main]);
+    assert_eq!(code, 0, "{text}");
+    for lemma in [
+        "Filtered_int",
+        "Filtered_set",
+        "Filter_in_int",
+        "Filter_in_set",
+        "Filter_out_int",
+        "Filter_out_set",
+        "Filter_distinct_int",
+        "Filter_distinct_set",
+        "Filter_nil_at_int",
+        "Filter_nil_at_set",
+    ] {
+        assert!(
+            text.contains(&format!("ok   lemma {lemma}")),
+            "`{lemma}` is not checked: {text}"
+        );
+    }
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let described =
+        std::fs::read_to_string(emitted.join("data/described.lean")).expect("data/described.lean");
+    assert_eq!(
+        described.matches("inductive Filter {α").count(),
+        1,
+        "the relation is written more than once: {described}"
+    );
+    assert!(
+        described.contains("theorem Filter_nil {α"),
+        "the law is not polymorphic over the element sort: {described}"
+    );
 }
 
 /// The emitted Lean states the callee once over `{α : Type}`, and each caller applies it at its own

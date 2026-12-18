@@ -2,7 +2,7 @@
 //! `well_founded_induction` is the dual of a recursion that descends on a stated one: each reads a
 //! declaration the kernel checked, and nothing Lean does not.
 
-use ast::{Atom, Bind, Formula, Term};
+use ast::{Atom, Bind, Formula, SortName, Term};
 
 use super::{Facts, same, same_term};
 
@@ -116,12 +116,6 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
     let Some(clauses) = facts.relation_clauses(name) else {
         return Err(format!("{name} declares no clause"));
     };
-    if let Some(parameter) = shape.parameters.first() {
-        return Err(format!(
-            "{name} is declared over `{parameter}`, and its elimination is stated at the sorts the \
-             declaration writes: eliminate it there, or state the relation at the one sort"
-        ));
-    }
     let (predicates, sorts) = (shape.predicates, shape.columns);
     if columns.len() != sorts.len() {
         return Err(format!(
@@ -147,9 +141,15 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
             premises.len()
         ));
     }
-    // The premise's columns are the conclusion's own variables, in the order the `all`s bind them:
-    // the motive is stated at exactly the tuple the relation is eliminated at.
-    for (index, (column, (_, sort))) in columns.iter().zip(sorts).enumerate() {
+    // The motive is stated at the tuple the `all`s bind, and the declaration's columns are read at
+    // the sorts those binders are found at.
+    let written: Vec<SortName> = sorts.iter().map(|(_, sort)| sort.clone()).collect();
+    let instantiation = facts
+        .instantiation(&written, &sets, shape.parameters)
+        .map_err(|reason| {
+            format!("{name}'s elimination is not at one instantiation of the declaration: {reason}")
+        })?;
+    for (index, (column, set)) in columns.iter().zip(&sets).enumerate() {
         let argument = &args[predicates.len() + index];
         if *argument != *column {
             return Err(format!(
@@ -157,16 +157,15 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
                  the conclusion binds `{column}`"
             ));
         }
-        let set = ast::sort::constant(sort);
         same_term(
             facts,
-            &set,
-            &sets[index],
+            &ast::sort::constant(&instantiation.name(&written[index])),
+            set,
             &format!("{name}'s column {}", index + 1),
         )?;
     }
     for (index, premise) in premises.iter().enumerate() {
-        let expected = facts.relation_step(name, index, motive, &columns)?;
+        let expected = facts.relation_step(name, index, motive, &columns, &instantiation)?;
         same(
             facts,
             &expected,

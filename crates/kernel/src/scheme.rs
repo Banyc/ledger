@@ -7,6 +7,41 @@ use ast::{Atom, Bind, FBind, Formula, Name, SortName, TBind, Term};
 use crate::env::sort_name_of;
 use crate::sort::Sort;
 
+/// The sorts one citation fixed for a declaration's parameters: the reading every statement the
+/// declaration states is taken at. A declaration that binds no parameter is read as it was written,
+/// so `read` on a default instantiation is the identity.
+#[derive(Default, Clone)]
+pub struct Instantiation {
+    parameters: Vec<Name>,
+    bound: BTreeMap<Name, Sort>,
+}
+
+impl Instantiation {
+    pub fn new(parameters: Vec<Name>, bound: BTreeMap<Name, Sort>) -> Instantiation {
+        Instantiation { parameters, bound }
+    }
+
+    /// The statement read at the instantiation.
+    pub fn formula(&self, formula: &Formula) -> Formula {
+        read_formula(formula, &self.parameters, &self.bound)
+    }
+
+    /// The term read at the instantiation.
+    pub fn term(&self, term: &Term) -> Term {
+        read_term(term, &self.parameters, &self.bound)
+    }
+
+    /// A written sort read at the instantiation: `Set(A)` at `A := Set Int` is `Set (Set Int)`.
+    pub fn name(&self, name: &SortName) -> SortName {
+        substituted_name(name, &self.parameters, &self.bound)
+    }
+
+    /// The sorts the citation fixed, so a caller can name a parameter it left undetermined.
+    pub fn parameters(&self) -> &[Name] {
+        &self.parameters
+    }
+}
+
 /// A written sort with every scheme parameter replaced: `Seq(A)` at `A := Int` is `Seq Int`.
 fn substituted_name(
     name: &SortName,

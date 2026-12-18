@@ -982,9 +982,10 @@ fn every_relation_in_the_tree_is_the_inductive_its_clauses_write() {
     }
 }
 
-/// `the` at the sequence's sort: the description's set is `Set (List ℤ)`, its uniqueness binder is
-/// typed — a sequence's members are the whole type — and the introduction rewrites the `dite` with
-/// `dif_pos` before reading `choose`'s spec, since the emitted condition is not `h`'s syntax.
+/// `the` at the sequence's sort: the description's set is `Set (List (Set α))` at the minted type
+/// variable — one description for every element sort — its uniqueness binder is typed — a sequence's
+/// members are the whole type — and the introduction rewrites the `dite` with `dif_pos` before
+/// reading `choose`'s spec, since the emitted condition is not `h`'s syntax.
 #[test]
 fn a_description_at_the_sequence_sort_emits_its_set_and_its_introduction() {
     let scratch = Scratch::new("described");
@@ -993,13 +994,17 @@ fn a_description_at_the_sequence_sort_emits_its_set_and_its_introduction() {
     let text = std::fs::read_to_string(scratch.join("lean").join("data").join("described.lean"))
         .expect("the module is written");
     for line in [
-        "(Set.univ : Set (List (Set (Set ℤ))))",
-        "∀ «ys#the» : List (Set (Set ℤ)),",
+        "ys ∈ (Set.univ : Set (List (Set α",
+        "∀ «ys#the» : List (Set α",
         "rw [dif_pos",
         "(Classical.choose_spec",
     ] {
         assert!(text.contains(line), "`{line}` is not emitted: {text}");
     }
+    assert!(
+        !text.contains("Set (List (Set (Set ℤ)))"),
+        "the description is written at one element sort: {text}"
+    );
 }
 
 /// A proof by relation induction emits Lean's own induction: the same minimal-element lemma the

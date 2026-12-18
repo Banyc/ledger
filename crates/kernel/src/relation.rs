@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use ast::{Atom, Bind, Formula, Name, Param, Relation, RelationClause, SortName, Term};
 
 use crate::env::{Signature, sort_of_name};
+use crate::scheme::Instantiation;
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, substitute};
 
@@ -179,14 +180,15 @@ impl Relations {
     }
 
     /// The given the elimination reads for one clause: its premises, each application of the
-    /// relation replaced by the motive at that application's arguments, and the motive at the
-    /// clause's own tuple. `columns` is the conclusion's tuple, the terms the motive is stated in.
+    /// relation replaced by the motive at that tuple, and the clause's own binders at the sorts this
+    /// citation instantiated the declaration at.
     pub fn step(
         &self,
         name: &str,
         index: usize,
         motive: &Formula,
         columns: &[Term],
+        instantiation: &Instantiation,
     ) -> Result<Formula, String> {
         let held = self
             .registered
@@ -202,11 +204,11 @@ impl Relations {
                 Formula::Atom(Atom::Call(_, args)) if *recursive => {
                     instantiate(motive, columns, &witness(held, args))?
                 }
-                other => other.clone(),
+                other => instantiation.formula(other),
             };
             stated = Formula::Imply(premise.boxed(), stated.boxed());
         }
-        Ok(bind(&clause.variables, stated))
+        Ok(bind(&clause.variables, stated, instantiation))
     }
 
     /// Record one declaration, refusing a column with no sort, a clause that closes at another tuple
@@ -356,7 +358,7 @@ fn introduction(held: &Registered, name: &str, index: usize) -> Option<Formula> 
     for premise in clause.premises.iter().rev() {
         stated = Formula::Imply(premise.clone().boxed(), stated.boxed());
     }
-    Some(bind(&clause.variables, stated))
+    Some(bind(&clause.variables, stated, &Instantiation::default()))
 }
 
 /// The clause's tuple, less the relation parameters: the arguments the columns fill.
@@ -657,13 +659,14 @@ fn relation_variables(
     Ok(())
 }
 
-/// The clause's variables bound by `all`, in the order they first appear.
-fn bind(variables: &[(Name, SortName)], stated: Formula) -> Formula {
+/// The clause's variables bound by `all`, in the order they first appear, at the sorts this
+/// citation instantiates the declaration's parameters at.
+fn bind(variables: &[(Name, SortName)], stated: Formula, instantiation: &Instantiation) -> Formula {
     let mut stated = stated;
     for (var, sort) in variables.iter().rev() {
         stated = Formula::All(Bind {
             var: var.clone(),
-            set: ast::sort::constant(sort),
+            set: ast::sort::constant(&instantiation.name(sort)),
             body: stated.boxed(),
         });
     }

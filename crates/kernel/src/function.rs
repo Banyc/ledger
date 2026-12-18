@@ -84,7 +84,8 @@ fn freshen(
 }
 
 /// Match a definition's formal argument sort against the sort an application supplies, binding the
-/// signature's sort parameters and unifying every concrete part.
+/// signature's sort parameters and unifying every concrete part — a formal whose parameter is fixed
+/// reads back at that sort, not at the name the declaration writes.
 pub fn match_formal(
     formal: &Sort,
     found: &Sort,
@@ -107,18 +108,18 @@ pub fn match_formal(
         },
         Sort::Seq(inner) => match found {
             Sort::Seq(actual) => match_formal(inner, &actual, parameters, bound, sorts),
-            other => sorts.unify(&Sort::Seq(inner.clone()), &other),
+            other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
         Sort::Set(inner) => match found {
             Sort::Set(actual) => match_formal(inner, &actual, parameters, bound, sorts),
-            other => sorts.unify(&Sort::Set(inner.clone()), &other),
+            other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
         Sort::Product(left, right) => match found {
             Sort::Product(a, b) => {
                 match_formal(left, &a, parameters, bound, sorts)?;
                 match_formal(right, &b, parameters, bound, sorts)
             }
-            other => sorts.unify(&Sort::Product(left.clone(), right.clone()), &other),
+            other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
         other => unify_or_embed(other, &found, sorts),
     }

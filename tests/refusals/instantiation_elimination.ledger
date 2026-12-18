@@ -1,11 +1,41 @@
+# The elimination is stated at the sorts the citation fixed, so a clause given written at the
+# declaration's own sorts is refused: `Twin` is eliminated at `Seq (Set Int)` and the givens below
+# are at `Seq (Set A)`, the carrier the declaration is written over.
 carrier A
 
 relation Twin(S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)) =
   | base: Twin(S, nil, nil)
   | step(x : Set A, S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)): Twin(S, xs, ys) => Twin(S, cons(x, xs), cons(x, ys))
 
-lemma Twin_elim(S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
+lemma Twin_at_another_sort(S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
   given 1: Twin(S, xs, ys)
   prove: Twin(S, xs, ys)
   proof:
-    2. all S in power_set(power_set(Z)): all u in Seq (Set Int): all v in Seq (Set Int): Twin(S, u, v) => Twin(S, u, v) by relation_induction(1, 1)
+    2. all S in power_set(power_set(A)): nil = nil => nil = nil by all_intro
+      3. S in power_set(power_set(A)) by intro
+      4. nil = nil => nil = nil by imply_intro
+        5. nil = nil by suppose
+        6. nil = nil by eq_refl
+        end
+      end
+    7. all x in power_set(A): all S in power_set(power_set(A)): all xs in Seq (Set A): all ys in Seq (Set A): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+      8. x in power_set(A) by intro
+      9. all S in power_set(power_set(A)): all xs in Seq (Set A): all ys in Seq (Set A): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+        10. S in power_set(power_set(A)) by intro
+        11. all xs in Seq (Set A): all ys in Seq (Set A): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+          12. xs in Seq (Set A) by intro
+          13. all ys in Seq (Set A): (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by all_intro
+            14. ys in Seq (Set A) by intro
+            15. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+              16. xs = nil => ys = nil by suppose
+              17. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                18. cons(x, xs) = nil by suppose
+                19. false by data_disjoint(18)
+                20. cons(x, ys) = nil by ex_falso(19)
+                end
+              end
+            end
+          end
+        end
+      end
+    21. all S in power_set(power_set(Z)): all a in Seq (Set Int): all b in Seq (Set Int): Twin(S, a, b) => (a = nil => b = nil) by relation_induction(2, 7)

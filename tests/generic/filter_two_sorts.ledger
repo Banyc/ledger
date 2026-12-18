@@ -1,0 +1,193 @@
+# One declaration, two element sorts: `std/data/described.ledger`'s `Filter`, `Filtered` and the
+# three laws `std/data/filter.ledger` proves are written once over `carrier A`'s one set, and this
+# file cites them at `Seq (Set Int)` (`A := Int`) and at `Seq (Set (Set Int))` (`A := Set Int`).
+# `relation_induction` runs at each caller's sorts, so the elimination is here at both.
+use crate::data::described::Filter;
+use crate::data::described::Filtered;
+use crate::data::described::Filtered_nil;
+use crate::data::filter::Filter_distinct;
+use crate::data::filter::Filter_in;
+use crate::data::filter::Filter_out;
+use crate::data::seq::Nth;
+use crate::int::modular::Range;
+use crate::seq::Distinct;
+use crate::set::terms::Power_set;
+
+# `Filtered` is one description at both sorts: the filter's value at `nil` and at a read entry.
+lemma Filtered_int(S : Set (Set Int)):
+  prove: Filtered(nil, S) = nil
+  proof:
+    1. Filtered(nil, S) = nil by Filtered_nil(S = S)
+
+lemma Filtered_set(S : Set (Set (Set Int))):
+  prove: Filtered(nil, S) = nil
+  proof:
+    1. Filtered(nil, S) = nil by Filtered_nil(S = S)
+
+lemma Filter_in_int(S : Set (Set Int), xs : Seq (Set Int), t : Set Int):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  proof:
+    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by Filter_in(S = S, xs = xs, t = t, 1)
+
+lemma Filter_in_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
+  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  proof:
+    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by Filter_in(S = S, xs = xs, t = t, 1)
+
+lemma Filter_out_int(S : Set (Set Int), xs : Seq (Set Int), t : Set Int):
+  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
+
+lemma Filter_out_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
+  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  proof:
+    2. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
+
+lemma Filter_distinct_int(S : Set (Set Int), xs : Seq (Set Int)):
+  given 1: Distinct(xs)
+  prove: Distinct(Filtered(xs, S))
+  proof:
+    2. Distinct(Filtered(xs, S)) by Filter_distinct(S = S, xs = xs, 1)
+
+lemma Filter_distinct_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int))):
+  given 1: Distinct(xs)
+  prove: Distinct(Filtered(xs, S))
+  proof:
+    2. Distinct(Filtered(xs, S)) by Filter_distinct(S = S, xs = xs, 1)
+
+lemma Filter_nil_at_int(S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: Filter(S, xs, ys)
+  prove: xs = nil => ys = nil
+  proof:
+    2. all S in power_set(power_set(Z)): nil = nil => nil = nil by all_intro
+      3. S in power_set(power_set(Z)) by intro
+      4. nil = nil => nil = nil by imply_intro
+        5. nil = nil by suppose
+        6. nil = nil by eq_refl
+        end
+      end
+    7. all x in power_set(Z): all xs in Seq (Set Int): all ys in Seq (Set Int): all S in power_set(power_set(Z)): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+      8. x in power_set(Z) by intro
+      9. all xs in Seq (Set Int): all ys in Seq (Set Int): all S in power_set(power_set(Z)): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+        10. xs in Seq (Set Int) by intro
+        11. all ys in Seq (Set Int): all S in power_set(power_set(Z)): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+          12. ys in Seq (Set Int) by intro
+          13. all S in power_set(power_set(Z)): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+            14. S in power_set(power_set(Z)) by intro
+            15. x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by imply_intro
+              16. x in S by suppose
+              17. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+                18. xs = nil => ys = nil by suppose
+                19. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                  20. cons(x, xs) = nil by suppose
+                  21. false by data_disjoint(20)
+                  22. cons(x, ys) = nil by ex_falso(21)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    23. all x in power_set(Z): all xs in Seq (Set Int): all ys in Seq (Set Int): all S in power_set(power_set(Z)): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+      24. x in power_set(Z) by intro
+      25. all xs in Seq (Set Int): all ys in Seq (Set Int): all S in power_set(power_set(Z)): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+        26. xs in Seq (Set Int) by intro
+        27. all ys in Seq (Set Int): all S in power_set(power_set(Z)): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+          28. ys in Seq (Set Int) by intro
+          29. all S in power_set(power_set(Z)): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+            30. S in power_set(power_set(Z)) by intro
+            31. !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by imply_intro
+              32. !(x in S) by suppose
+              33. (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by imply_intro
+                34. xs = nil => ys = nil by suppose
+                35. cons(x, xs) = nil => ys = nil by imply_intro
+                  36. cons(x, xs) = nil by suppose
+                  37. false by data_disjoint(36)
+                  38. ys = nil by ex_falso(37)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    39. all S in power_set(power_set(Z)): all a in Seq (Set Int): all b in Seq (Set Int): Filter(S, a, b) => (a = nil => b = nil) by relation_induction(2, 7, 23)
+    40. S in power_set(power_set(Z)) by z_in
+    41. all a in Seq (Set Int): all b in Seq (Set Int): Filter(S, a, b) => (a = nil => b = nil) by all_elim(39, 40) [S]
+    42. xs in Seq (Set Int) by z_in
+    43. all b in Seq (Set Int): Filter(S, xs, b) => (xs = nil => b = nil) by all_elim(41, 42) [xs]
+    44. ys in Seq (Set Int) by z_in
+    45. Filter(S, xs, ys) => (xs = nil => ys = nil) by all_elim(43, 44) [ys]
+    46. xs = nil => ys = nil by modus_ponens(1, 45)
+
+lemma Filter_nil_at_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int))):
+  given 1: Filter(S, xs, ys)
+  prove: xs = nil => ys = nil
+  proof:
+    2. all S in power_set(power_set(power_set(Z))): nil = nil => nil = nil by all_intro
+      3. S in power_set(power_set(power_set(Z))) by intro
+      4. nil = nil => nil = nil by imply_intro
+        5. nil = nil by suppose
+        6. nil = nil by eq_refl
+        end
+      end
+    7. all x in power_set(power_set(Z)): all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+      8. x in power_set(power_set(Z)) by intro
+      9. all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+        10. xs in Seq (Set (Set Int)) by intro
+        11. all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+          12. ys in Seq (Set (Set Int)) by intro
+          13. all S in power_set(power_set(power_set(Z))): x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by all_intro
+            14. S in power_set(power_set(power_set(Z))) by intro
+            15. x in S => ((xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil)) by imply_intro
+              16. x in S by suppose
+              17. (xs = nil => ys = nil) => (cons(x, xs) = nil => cons(x, ys) = nil) by imply_intro
+                18. xs = nil => ys = nil by suppose
+                19. cons(x, xs) = nil => cons(x, ys) = nil by imply_intro
+                  20. cons(x, xs) = nil by suppose
+                  21. false by data_disjoint(20)
+                  22. cons(x, ys) = nil by ex_falso(21)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    23. all x in power_set(power_set(Z)): all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+      24. x in power_set(power_set(Z)) by intro
+      25. all xs in Seq (Set (Set Int)): all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+        26. xs in Seq (Set (Set Int)) by intro
+        27. all ys in Seq (Set (Set Int)): all S in power_set(power_set(power_set(Z))): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+          28. ys in Seq (Set (Set Int)) by intro
+          29. all S in power_set(power_set(power_set(Z))): !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by all_intro
+            30. S in power_set(power_set(power_set(Z))) by intro
+            31. !(x in S) => ((xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil)) by imply_intro
+              32. !(x in S) by suppose
+              33. (xs = nil => ys = nil) => (cons(x, xs) = nil => ys = nil) by imply_intro
+                34. xs = nil => ys = nil by suppose
+                35. cons(x, xs) = nil => ys = nil by imply_intro
+                  36. cons(x, xs) = nil by suppose
+                  37. false by data_disjoint(36)
+                  38. ys = nil by ex_falso(37)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    39. all S in power_set(power_set(power_set(Z))): all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(S, a, b) => (a = nil => b = nil) by relation_induction(2, 7, 23)
+    40. S in power_set(power_set(power_set(Z))) by z_in
+    41. all a in Seq (Set (Set Int)): all b in Seq (Set (Set Int)): Filter(S, a, b) => (a = nil => b = nil) by all_elim(39, 40) [S]
+    42. xs in Seq (Set (Set Int)) by z_in
+    43. all b in Seq (Set (Set Int)): Filter(S, xs, b) => (xs = nil => b = nil) by all_elim(41, 42) [xs]
+    44. ys in Seq (Set (Set Int)) by z_in
+    45. Filter(S, xs, ys) => (xs = nil => ys = nil) by all_elim(43, 44) [ys]
+    46. xs = nil => ys = nil by modus_ponens(1, 45)

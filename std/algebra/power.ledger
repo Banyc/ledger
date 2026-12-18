@@ -50,6 +50,7 @@ use crate::int::modular::Range_nonneg;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
+use crate::seq::length_nonneg_set;
 use crate::seq::Length_nonneg_set;
 use crate::seq::append_length;
 use crate::seq::nth_append_left;
@@ -1145,13 +1146,6 @@ lemma PowG_mul(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d
     21. PowG(A, O, e, g, d) = e => PowG(A, O, e, g, d * q) = e by modus_ponens(2, 20)
     22. PowG(A, O, e, g, d * q) = e by modus_ponens(4, 21)
 
-lemma Length_nonneg_set_at(xs : Seq Set Int):
-  prove: 0 < length(xs) || 0 = length(xs)
-  proof:
-    1. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by Length_nonneg_set()
-    2. xs in Seq (Set Int) by z_in
-    3. 0 < length(xs) || 0 = length(xs) by all_elim(1, 2) [xs]
-
 # The power sequence's two laws at the parameters a group proof carries.
 lemma PowSeq_length_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: 0 < k || 0 = k
@@ -1242,7 +1236,7 @@ lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
       8. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(6)
       9. xs in Seq (Set Int) by and_elim_l(8)
       10. Card_of(A, xs, n) by and_elim_r(8)
-      11. 0 < length(xs) || 0 = length(xs) by Length_nonneg_set_at(xs = xs)
+      11. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
       12. length(xs) = n by Card_length(A = A, xs = xs, n = n, 10)
       13. 0 < n || 0 = n by or_elim(11)
         14. 0 < length(xs) by suppose(11)
@@ -2417,7 +2411,7 @@ lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int
             31. m in Nonneg by comprehend_in(6, 30)
             32. m in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = m, 31)
             33. length(xs) = n by Card_length(A = A, xs = xs, n = n, 15)
-            34. 0 < length(xs) || 0 = length(xs) by Length_nonneg_set_at(xs = xs)
+            34. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
             35. 0 < n || 0 = n by or_elim(34)
               36. 0 < length(xs) by suppose(34)
               37. 0 < n by eq_subst(33, 36)

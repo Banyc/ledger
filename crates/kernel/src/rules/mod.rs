@@ -13,10 +13,11 @@ mod sets;
 mod structure;
 mod the;
 
-use ast::{Argument, Atom, Formula, Name, Rule, Term, Value};
+use ast::{Argument, Atom, Formula, Name, Rule, SortName, Term, Value};
 
 use std::collections::BTreeSet;
 
+use crate::env::Quiet;
 use crate::env::elaborate_open;
 use crate::sort::{Scope, Sorts};
 
@@ -170,8 +171,59 @@ impl Facts<'_> {
         index: usize,
         motive: &Formula,
         columns: &[Term],
+        instantiation: &crate::scheme::Instantiation,
     ) -> Result<Formula, String> {
-        self.env.relations().step(name, index, motive, columns)
+        self.env
+            .relations()
+            .step(name, index, motive, columns, instantiation)
+    }
+
+    /// The sorts a citation fixes for a declaration's parameters, read from the element sort each of
+    /// the conclusion's binders is found at: the one reading a citation and its rule share, so a
+    /// clause stated at the declaration's sorts is read at the sorts this line supplied.
+    pub fn instantiation(
+        &self,
+        declared: &[SortName],
+        sets: &[Term],
+        parameters: &[Name],
+    ) -> Result<crate::scheme::Instantiation, String> {
+        if parameters.is_empty() {
+            return Ok(crate::scheme::Instantiation::default());
+        }
+        let mut sorts = self.sorts.clone();
+        let mut bound = std::collections::BTreeMap::new();
+        for (index, (declared, set)) in declared.iter().zip(sets).enumerate() {
+            let found = {
+                let shallow = self.env.normalize_term_shallow(set)?;
+                let sort =
+                    crate::env::sort_of(&shallow, self.scope, self.env, &mut sorts, &mut Quiet)?;
+                let sort = sorts.settle(&sort);
+                sorts.as_set(&sort)?
+            };
+            let formal = crate::env::sort_of_name(declared);
+            crate::function::match_formal(&formal, &found, parameters, &mut bound, &mut sorts)
+                .map_err(|_| {
+                    format!(
+                        "column {} is declared {declared}, and this line binds it at {found}",
+                        index + 1
+                    )
+                })?;
+        }
+        for parameter in parameters {
+            if !bound
+                .get(parameter)
+                .is_some_and(|sort| !matches!(sorts.find(sort), crate::sort::Sort::Var(_)))
+            {
+                return Err(format!(
+                    "the declaration is written over `{parameter}`, and no column of this line \
+                     fixes it"
+                ));
+            }
+        }
+        Ok(crate::scheme::Instantiation::new(
+            parameters.to_vec(),
+            bound,
+        ))
     }
 
     /// The formula as the statement's elaboration would write it: unfolded, sorted, its `nth`
