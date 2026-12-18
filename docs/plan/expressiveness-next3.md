@@ -134,13 +134,12 @@ Lean's word for it is `default`.
 
 The five definitions are in `std/set/terms.ledger` (`Power_set(A, W)`, `Union(A, B, W)`,
 `S_union(S, W)`, `Pair_set(A, B, W)` and `Empty_set(W)`, each a comprehension over its universe
-parameter `W`, supplied by the notation as `Set(term)`). Nine rules retired — `power_set_in`,
+parameter `W`, supplied by the notation as `Set(term)`). Nine rules are scoped in J1 — `power_set_in`,
 `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in`, `pair_out` and
 `empty_elim` — each a named theorem with its old statement in the same file, every `std/` citation
-re-pointed. At the stage commit (`53f4754`) the counts were `ledger rules` 48 → **40** with the eight
-set-former rules retired, `ledger check std/main.ledger` **1337** declarations and `ledger report`
-**1131** proved, `primitives` 5. `empty_elim` lands later, after J3, and is measured in
-`## empty_elim measured`.
+re-pointed. Eight land at the stage commit (`53f4754`): the counts there were `ledger rules` 48 →
+**40**, `ledger check std/main.ledger` **1337** declarations and `ledger report` **1131** proved,
+`primitives` 5. `empty_elim` lands later, after J4, and is measured in `## empty_elim measured`.
 
 `empty_elim` is `lemma empty_elim(x): given 1: x in {} prove: false`, proved by `comprehend_out` on
 the `false` body and `and_elim_r` after it; every citation of the old rule is re-pointed to it with
@@ -297,9 +296,10 @@ the erasure writes are one term; the emitter renders a `nth` whose third argumen
 as Lean's `default`, because the element default of a set sort is the empty set.
 
 At the commit (`fba6d3f`): `ledger rules` 39 → **38**, `ledger check std/main.ledger` **1354**
-declarations and `ledger report` **1146** proved, `primitives` 5, audit 0 unbacked. The ten stage
-retirements named in the objective — nine set formers and the two `cond` rules, minus the two
-comprehension rules that stay — are all absent from `ledger rules`.
+declarations and `ledger report` **1146** proved, `primitives` 5, audit 0 unbacked. The eleven
+retirements this plan names — nine set formers, `empty_elim` among them, and the two `cond` rules —
+are all absent from `ledger rules`, with `comprehend_in` and `comprehend_out` the two set-former rules
+that stay.
 
 ## Final tally
 
