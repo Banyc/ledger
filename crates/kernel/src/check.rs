@@ -1742,8 +1742,12 @@ impl Checker {
             given,
             prove,
             params,
+            parameters,
         } = signature;
         let mut values = Vec::with_capacity(arguments.len());
+        // The sorts the arguments supplied for the signature's sort parameters: `carrier A` at a
+        // citation is the sort the argument at a `Seq(A)` position is.
+        let mut sort_bindings: BTreeMap<Name, Sort> = BTreeMap::new();
         // A parameter cited narrower than it declares, for `premises_at` once the premises elaborate.
         let mut narrowed: Vec<Narrowed> = Vec::new();
         for supplied in ast::supplied(lemma, &params, arguments).map_err(refused)? {
@@ -1763,7 +1767,23 @@ impl Checker {
                         let (written, found) =
                             self.elaborated_term(&term, &frame.scope).map_err(refused)?;
                         let found = self.sorts.find(&found);
-                        if !found.at_most(&declared) {
+                        if !parameters.is_empty() {
+                            // A signature over a carrier is a scheme: the argument's sort fixes the
+                            // parameter, and a later argument is read against what it fixed.
+                            crate::function::match_formal(
+                                &declared,
+                                &found,
+                                &parameters,
+                                &mut sort_bindings,
+                                &mut self.sorts,
+                            )
+                            .map_err(|_| {
+                                refused(format!(
+                                    "{lemma}'s parameter {name} is declared {declared}, and the \
+                                     argument is {found}"
+                                ))
+                            })?;
+                        } else if !found.at_most(&declared) {
                             self.sorts.unify(&declared, &found).map_err(|_| {
                                 refused(format!(
                                     "{lemma}'s parameter {name} is declared {declared}, and the \
@@ -1800,13 +1820,32 @@ impl Checker {
                 _ => return Err(refused(format!("{} has the wrong kind", argument.param))),
             }
         }
+        for parameter in &parameters {
+            let determined = sort_bindings
+                .get(parameter)
+                .map(|sort| !matches!(self.sorts.find(sort), Sort::Var(_)))
+                .unwrap_or(false);
+            if !determined {
+                return Err(refused(format!(
+                    "{lemma} is declared over `{parameter}`, and no argument of this citation \
+                     fixes it: write the argument whose sort is {parameter}'s"
+                )));
+            }
+        }
         let mut fresh = Fresh::default();
         let given = given
             .iter()
             .map(|formula| instantiate(formula, &values, &mut fresh))
+            .map(|formula| {
+                formula.map(|formula| {
+                    crate::scheme::read_formula(&formula, &parameters, &sort_bindings)
+                })
+            })
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
-        let prove = instantiate(&prove, &values, &mut fresh).map_err(refused)?;
+        let prove = instantiate(&prove, &values, &mut fresh)
+            .map(|formula| crate::scheme::read_formula(&formula, &parameters, &sort_bindings))
+            .map_err(refused)?;
         let scope = frame.scope.clone();
         let given = given
             .iter()

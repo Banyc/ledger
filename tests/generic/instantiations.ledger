@@ -1,0 +1,42 @@
+# One declaration, two instantiations: `Cons_in` is written once with `carrier A` and cited at
+# `Seq (Set Int)` and at `Seq (Set (Set Int))`. The sort an argument supplies is the one the
+# citation reads the declaration at, so `cons(x, xs) in Seq(A)` is the caller's own statement at
+# both, and the emitted Lean is one `{α : Type}` theorem serving both calls.
+use crate::data::seq::Nth;
+
+carrier A
+
+lemma Cons_in(x : A, xs : Seq(A)):
+  given 1: x in A
+  prove: cons(x, xs) in Seq(A)
+  proof:
+    2. cons(x, xs) in Seq(A) by z_in
+
+lemma Cons_in_at_int(x : Set Int, xs : Seq (Set Int)):
+  given 1: x in power_set(Z)
+  prove: cons(x, xs) in Seq (Set Int)
+  proof:
+    2. cons(x, xs) in Seq (Set Int) by Cons_in(x = x, xs = xs, 1)
+
+lemma Cons_in_at_set(x : Set (Set Int), xs : Seq (Set (Set Int))):
+  given 1: x in power_set(power_set(Z))
+  prove: cons(x, xs) in Seq (Set (Set Int))
+  proof:
+    2. cons(x, xs) in Seq (Set (Set Int)) by Cons_in(x = x, xs = xs, 1)
+
+# Both in one proof, so one lemma cites the one declaration at two sorts.
+lemma Cons_in_twice(x : Set Int, xs : Seq (Set Int), y : Set (Set Int), ys : Seq (Set (Set Int))):
+  given 1: x in power_set(Z)
+  given 2: y in power_set(power_set(Z))
+  prove: cons(x, xs) in Seq (Set Int) && cons(y, ys) in Seq (Set (Set Int))
+  proof:
+    3. cons(x, xs) in Seq (Set Int) by Cons_in(x = x, xs = xs, 1)
+    4. cons(y, ys) in Seq (Set (Set Int)) by Cons_in(x = y, xs = ys, 2)
+    5. cons(x, xs) in Seq (Set Int) && cons(y, ys) in Seq (Set (Set Int)) by and_intro(3, 4)
+
+# A signature with no argument carrying the carrier leaves it undetermined, and the citation is
+# refused naming it: `Seq_self(xs = nil)` fixes no element sort.
+lemma Seq_self(xs : Seq(A)):
+  prove: xs = xs
+  proof:
+    1. xs = xs by eq_refl

@@ -13,12 +13,14 @@ use crate::relation::Relations;
 use crate::sort::{Nils, Scope, Sort, Sorts, Written};
 use crate::subst::{Fresh, Instantiation, instantiate, instantiate_term, own_vars_term};
 
-/// A lemma's statement, without its proof: what a citation is checked against.
+/// A lemma's statement, without its proof: what a citation is checked against, and the sort
+/// parameters its signature mentions, which a citation instantiates at the caller's sort.
 #[derive(Clone)]
 pub struct Signature {
     pub params: Vec<Param>,
     pub given: Vec<Formula>,
     pub prove: Formula,
+    pub parameters: Vec<Name>,
 }
 
 /// A symbol's signature as the kernel holds it: the sort of each argument, and the sort of the
@@ -27,13 +29,31 @@ pub struct Signature {
 pub struct SymbolSignature {
     pub arguments: Vec<Sort>,
     pub result: Sort,
+    /// The sort parameters the signature mentions, which an application instantiates.
+    pub parameters: Vec<Name>,
 }
 
 impl SymbolSignature {
-    fn of(symbol: &Symbol) -> SymbolSignature {
+    fn of(
+        symbol: &Symbol,
+        datatypes: &Datatypes,
+        bound: &BTreeSet<Name>,
+        carriers: &BTreeSet<Name>,
+    ) -> SymbolSignature {
+        let sorts: Vec<SortName> = symbol
+            .arguments
+            .iter()
+            .chain(std::iter::once(&symbol.result))
+            .cloned()
+            .collect();
+        let mut parameters = BTreeSet::new();
+        for sort in &sorts {
+            collect_parameters(sort, datatypes, bound, carriers, &mut parameters);
+        }
         SymbolSignature {
             arguments: symbol.arguments.iter().map(sort_of_name).collect(),
             result: sort_of_name(&symbol.result),
+            parameters: parameters.into_iter().collect(),
         }
     }
 }
@@ -89,6 +109,26 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
     }
 }
 
+/// The written sort a kernel sort is, and `None` for one nothing has solved: the inverse of
+/// `sort_of_name`, for the readers that write a sort back in the surface's own words.
+pub(crate) fn sort_name_of(sort: &Sort) -> Option<SortName> {
+    Some(match sort {
+        Sort::Int => SortName::Int,
+        Sort::Rat => SortName::Rat,
+        Sort::Real => SortName::Real,
+        Sort::Complex => SortName::Complex,
+        Sort::Any => SortName::Any,
+        Sort::Opaque(name) => SortName::Opaque(name.clone()),
+        Sort::Set(inner) => SortName::Set(Box::new(sort_name_of(inner)?)),
+        Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of(inner)?)),
+        Sort::Product(left, right) => SortName::Product(
+            Box::new(sort_name_of(left)?),
+            Box::new(sort_name_of(right)?),
+        ),
+        Sort::Var(_) => return None,
+    })
+}
+
 /// The sort of a carrier's set constant: `Group` as a term is the set of its elements, so a
 /// quantifier or a membership over it has the carrier's own sort.
 pub(crate) fn set_constant(name: &Name) -> Sort {
@@ -109,6 +149,8 @@ pub struct Env {
     lemmas: BTreeMap<Name, Signature>,
     symbols: BTreeMap<Name, SymbolSignature>,
     predicates: BTreeMap<Name, Vec<Sort>>,
+    /// The sort parameters each predicate's signature mentions, in the order it names them.
+    predicate_parameters: BTreeMap<Name, Vec<Name>>,
     /// The declared carriers: a name that is both a sort and the set constant of its elements.
     carriers: BTreeSet<Name>,
     bound: BTreeSet<Name>,
@@ -136,6 +178,7 @@ impl Default for Env {
             lemmas: BTreeMap::new(),
             symbols: BTreeMap::new(),
             predicates: BTreeMap::new(),
+            predicate_parameters: BTreeMap::new(),
             carriers: BTreeSet::new(),
             bound: BTreeSet::new(),
             datatypes: Datatypes::new(),
@@ -214,8 +257,10 @@ impl Env {
                 "{name} is already a name, so it cannot be declared as a symbol"
             ));
         }
-        self.symbols
-            .insert(name.clone(), SymbolSignature::of(symbol));
+        self.symbols.insert(
+            name.clone(),
+            SymbolSignature::of(symbol, &self.datatypes, &self.bound, &self.carriers),
+        );
         Ok(())
     }
 
@@ -229,7 +274,19 @@ impl Env {
             ));
         }
         let arguments = predicate.arguments.iter().map(sort_of_name).collect();
+        let mut parameters = BTreeSet::new();
+        for sort in &predicate.arguments {
+            collect_parameters(
+                sort,
+                &self.datatypes,
+                &self.bound,
+                &self.carriers,
+                &mut parameters,
+            );
+        }
         self.predicates.insert(name.clone(), arguments);
+        self.predicate_parameters
+            .insert(name.clone(), parameters.into_iter().collect());
         Ok(())
     }
 
@@ -328,6 +385,12 @@ impl Env {
         self.lemmas.insert(
             law,
             Signature {
+                parameters: self.sort_parameters(info.law_params().iter().filter_map(|param| {
+                    match param {
+                        Param::Value { sort, .. } => sort.as_ref(),
+                        Param::Predicate { .. } => None,
+                    }
+                })),
                 params: info.law_params(),
                 given: Vec::new(),
                 prove: info.law_formula(),
@@ -336,6 +399,12 @@ impl Env {
         self.lemmas.insert(
             rep_law,
             Signature {
+                parameters: self.sort_parameters(info.rep_params().iter().filter_map(|param| {
+                    match param {
+                        Param::Value { sort, .. } => sort.as_ref(),
+                        Param::Predicate { .. } => None,
+                    }
+                })),
                 params: info.rep_params(),
                 given: Vec::new(),
                 prove: info.rep_formula(),
@@ -345,6 +414,7 @@ impl Env {
             self.lemmas.insert(
                 info.rep_canon_name(),
                 Signature {
+                    parameters: Vec::new(),
                     params: info.rep_canon_params(),
                     given: Vec::new(),
                     prove: info.rep_canon_formula(canon),
@@ -353,6 +423,7 @@ impl Env {
             self.lemmas.insert(
                 info.canon_rep_name(),
                 Signature {
+                    parameters: Vec::new(),
                     params: info.canon_rep_params(),
                     given: Vec::new(),
                     prove: info.canon_rep_formula(canon),
@@ -603,6 +674,27 @@ impl Env {
         self.predicates.get(name).map(Vec::as_slice)
     }
 
+    /// The sort parameters a predicate's signature mentions, in the order it names them.
+    pub fn predicate_parameters(&self, name: &str) -> Option<&[Name]> {
+        self.predicate_parameters.get(name).map(Vec::as_slice)
+    }
+
+    /// The sort parameters a set of written sorts mentions: the carriers a declaration binds that
+    /// they name. One reading, so a lemma, a symbol, a predicate and a relation instantiate the same.
+    pub fn sort_parameters<'a>(&self, sorts: impl IntoIterator<Item = &'a SortName>) -> Vec<Name> {
+        let mut parameters = BTreeSet::new();
+        for sort in sorts {
+            collect_parameters(
+                sort,
+                &self.datatypes,
+                &self.bound,
+                &self.carriers,
+                &mut parameters,
+            );
+        }
+        parameters.into_iter().collect()
+    }
+
     /// A lemma's predicate parameters become names an application may use, for as long as that
     /// lemma's statements and proof are checked.
     pub fn open_parameters(&mut self, params: &[Param]) {
@@ -715,6 +807,11 @@ impl Env {
                 lemma.name
             ));
         }
+        let parameters =
+            self.sort_parameters(lemma.params.iter().filter_map(|param| match param {
+                Param::Value { sort, .. } => sort.as_ref(),
+                Param::Predicate { .. } => None,
+            }));
         self.lemmas.insert(
             lemma.name.clone(),
             Signature {
@@ -725,6 +822,7 @@ impl Env {
                     .map(|given| given.formula.clone())
                     .collect(),
                 prove: lemma.prove.clone(),
+                parameters,
             },
         );
         Ok(())
@@ -1286,28 +1384,11 @@ pub fn sorted_constant(
     env: &Env,
     sorts: &Sorts,
 ) -> Result<Option<Term>, String> {
-    use ast::SortName;
-    fn sort_name(sort: &Sort) -> Option<SortName> {
-        Some(match sort {
-            Sort::Int => SortName::Int,
-            Sort::Rat => SortName::Rat,
-            Sort::Real => SortName::Real,
-            Sort::Complex => SortName::Complex,
-            Sort::Any => SortName::Any,
-            Sort::Opaque(name) => SortName::Opaque(name.clone()),
-            Sort::Set(inner) => SortName::Set(Box::new(sort_name(inner)?)),
-            Sort::Seq(inner) => SortName::Seq(Box::new(sort_name(inner)?)),
-            Sort::Product(left, right) => {
-                SortName::Product(Box::new(sort_name(left)?), Box::new(sort_name(right)?))
-            }
-            Sort::Var(_) => return None,
-        })
-    }
     let mut sorts = sorts.clone();
     let mut recorded = Quiet;
     let sort = sort_of(term, scope, env, &mut sorts, &mut recorded)?;
     let sort = sorts.settle(&sort);
-    Ok(sort_name(&sort).map(|name| ast::sort::constant(&name)))
+    Ok(sort_name_of(&sort).map(|name| ast::sort::constant(&name)))
 }
 
 /// A name no binder of the formula being elaborated holds.
@@ -1342,8 +1423,7 @@ fn sort_of_shadowed(
 fn applied(
     what: &str,
     name: &str,
-    arguments: &[Sort],
-    result: &Sort,
+    signature: &SymbolSignature,
     args: &[Term],
     scope: &Scope,
     env: &Env,
@@ -1351,24 +1431,46 @@ fn applied(
     recorded: &mut dyn Recording,
     shadow: &BTreeSet<Name>,
 ) -> Result<Sort, String> {
-    if arguments.len() != args.len() {
+    if signature.arguments.len() != args.len() {
         return Err(format!(
             "{what} {name} takes {} arguments, not {}",
-            arguments.len(),
+            signature.arguments.len(),
             args.len()
         ));
     }
-    for (index, (argument, wanted)) in args.iter().zip(arguments).enumerate() {
+    let mut bound = BTreeMap::new();
+    for (index, (argument, wanted)) in args.iter().zip(&signature.arguments).enumerate() {
         let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
         let found = sorts.find(&found);
-        sorts.unify(&found, wanted).map_err(|_| {
+        let refuse = || {
             format!(
                 "{what} {name} argument {position} has sort {found}, and its signature says {wanted}",
                 position = index + 1,
             )
-        })?;
+        };
+        if signature.parameters.is_empty() {
+            sorts.unify(&found, wanted).map_err(|_| refuse())?;
+        } else {
+            crate::function::match_formal(wanted, &found, &signature.parameters, &mut bound, sorts)
+                .map_err(|_| refuse())?;
+        }
     }
-    Ok(result.clone())
+    for parameter in &signature.parameters {
+        if !bound
+            .get(parameter)
+            .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+        {
+            return Err(format!(
+                "{what} {name} is declared over `{parameter}`, and no argument of this application \
+                 fixes it"
+            ));
+        }
+    }
+    Ok(crate::function::substitute_sort(
+        &signature.result,
+        &bound,
+        &signature.parameters,
+    ))
 }
 
 fn sort_of_unrecorded(
@@ -1528,17 +1630,9 @@ fn sort_of_unrecorded(
             let Some(signature) = env.symbol(name) else {
                 return Err(format!("{name} is not a symbol"));
             };
+            let signature = signature.clone();
             applied(
-                "symbol",
-                name,
-                &signature.arguments,
-                &signature.result,
-                args,
-                scope,
-                env,
-                sorts,
-                recorded,
-                shadow,
+                "symbol", name, &signature, args, scope, env, sorts, recorded, shadow,
             )?
         }
         Term::Opaque(name) if name == crate::notations::DEFAULT_TERM => sorts.fresh(),
@@ -2365,16 +2459,43 @@ fn well_sorted_atom(
                         args.len()
                     ));
                 }
-                for (index, (argument, wanted)) in args.iter().zip(signature).enumerate() {
+                let signature = signature.to_vec();
+                let parameters = env.predicate_parameters(name).unwrap_or_default();
+                let mut bound = BTreeMap::new();
+                for (index, (argument, wanted)) in args.iter().zip(&signature).enumerate() {
                     let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);
-                    sorts.unify(&found, wanted).map_err(|_| {
-                        format!(
-                            "predicate {name} argument {position} has sort {found}, and its \
-                             signature says {wanted}",
-                            position = index + 1,
+                    if parameters.is_empty() {
+                        sorts.unify(&found, wanted).map_err(|_| {
+                            format!(
+                                "predicate {name} argument {position} has sort {found}, and its \
+                                 signature says {wanted}",
+                                position = index + 1,
+                            )
+                        })?;
+                    } else {
+                        crate::function::match_formal(
+                            wanted, &found, parameters, &mut bound, sorts,
                         )
-                    })?;
+                        .map_err(|_| {
+                            format!(
+                                "predicate {name} argument {position} has sort {found}, and its \
+                                 signature says {wanted}",
+                                position = index + 1,
+                            )
+                        })?;
+                    }
+                }
+                for parameter in parameters.iter() {
+                    if !bound
+                        .get(parameter)
+                        .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+                    {
+                        return Err(format!(
+                            "predicate {name} is declared over `{parameter}`, and no argument of \
+                             this application fixes it"
+                        ));
+                    }
                 }
                 return Ok(());
             }
@@ -2478,22 +2599,56 @@ fn well_sorted_atom(
                     }
                     position += 1;
                 }
+                let mut bound = BTreeMap::new();
                 for (column, wanted) in columns {
                     let argument = &args[position];
                     let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);
-                    let wanted = sort_of_name(wanted);
-                    sorts.unify(&found, &wanted).map_err(|_| {
-                        format!(
-                            "{name}'s column {column} is written at {wanted}, and this application \
-                             supplies {found}"
+                    let written = sort_of_name(wanted);
+                    if shape.parameters.is_empty() {
+                        sorts.unify(&found, &written).map_err(|_| {
+                            format!(
+                                "{name}'s column {column} is written at {written}, and this \
+                                 application supplies {found}"
+                            )
+                        })?;
+                    } else {
+                        crate::function::match_formal(
+                            &written,
+                            &found,
+                            shape.parameters,
+                            &mut bound,
+                            sorts,
                         )
-                    })?;
+                        .map_err(|_| {
+                            format!(
+                                "{name}'s column {column} is written at {written}, and this \
+                                 application supplies {found}"
+                            )
+                        })?;
+                    }
                     position += 1;
+                }
+                for parameter in shape.parameters {
+                    if !bound
+                        .get(parameter)
+                        .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+                    {
+                        return Err(format!(
+                            "{name} is declared over `{parameter}`, and this application's columns \
+                             fix it nowhere: write the column whose sort is {parameter}'s"
+                        ));
+                    }
                 }
                 // A relation parameter is applied at the columns' sorts, so the emitter reads its
                 // type from the same fact the statement's elaboration does.
-                let at: Vec<Sort> = columns.iter().map(|(_, sort)| sort_of_name(sort)).collect();
+                let at: Vec<Sort> = columns
+                    .iter()
+                    .map(|(_, sort)| {
+                        let written = sort_of_name(sort);
+                        crate::function::substitute_sort(&written, &bound, shape.parameters)
+                    })
+                    .collect();
                 for i in 0..predicates.len() {
                     let Some(Term::Var(relation)) = args.get(i) else {
                         continue;

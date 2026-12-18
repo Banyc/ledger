@@ -39,6 +39,8 @@ struct Registered {
     predicates: Vec<(Name, usize)>,
     predicate_sorts: Vec<Vec<Sort>>,
     columns: Vec<(Name, SortName)>,
+    /// The sort parameters the columns mention.
+    parameters: Vec<Name>,
     /// What each argument of an application is, in the declaration's parameter order.
     layout: Vec<Slot>,
     clauses: Vec<Checked>,
@@ -51,6 +53,8 @@ struct Registered {
 pub struct Shape<'a> {
     pub predicates: &'a [(Name, usize)],
     pub columns: &'a [(Name, SortName)],
+    /// The sort parameters the columns mention, which an application instantiates.
+    pub parameters: &'a [Name],
 }
 
 /// One argument of an application of the relation: a relation parameter's own name, or a column's
@@ -71,6 +75,7 @@ impl Relations {
         self.registered.get(name).map(|held| Shape {
             predicates: held.predicates.as_slice(),
             columns: held.columns.as_slice(),
+            parameters: held.parameters.as_slice(),
         })
     }
 
@@ -280,9 +285,11 @@ pub fn declare(
         })
         .collect();
     let applied = sorts.applications().len();
+    let parameters = env.sort_parameters(columns.iter().map(|(_, sort)| sort));
     let mut registered = Registered {
         predicates,
         predicate_sorts: Vec::new(),
+        parameters,
         columns,
         layout,
         clauses: Vec::with_capacity(relation.clauses.len()),
@@ -326,10 +333,12 @@ pub fn declare(
                 sort: Some(sort.clone()),
             });
         }
+        let parameters = env.sort_parameters(held.variables.iter().map(|(_, sort)| sort));
         facts.push((
             clause.name.clone(),
             Signature {
                 params,
+                parameters,
                 given: held.premises.clone(),
                 prove: Formula::Atom(Atom::Call(name.to_owned(), held.args.clone())),
             },

@@ -1,0 +1,11 @@
+carrier A
+
+lemma Seq_self(xs : Seq(A)):
+  prove: xs = xs
+  proof:
+    1. xs = xs by eq_refl
+
+lemma Undetermined:
+  prove: nil = nil
+  proof:
+    1. nil = nil by Seq_self(xs = nil)

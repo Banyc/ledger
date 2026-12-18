@@ -18,6 +18,7 @@ pub mod reduce;
 pub mod relation;
 pub mod ring;
 pub mod schedule;
+pub mod scheme;
 pub mod site;
 pub mod sort;
 pub mod subst;

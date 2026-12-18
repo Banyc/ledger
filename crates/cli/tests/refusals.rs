@@ -19,6 +19,14 @@ fn every_refusal_fixture_is_refused() {
 #[test]
 fn each_refusal_names_its_reason() {
     let reasons = [
+        (
+            "instantiation_undetermined",
+            "Seq_self is declared over `A`, and no argument of this citation fixes it",
+        ),
+        (
+            "instantiation_contradicts",
+            "Cons_in's parameter xs is declared Seq<A>, and the argument is Seq<Set<Int>>",
+        ),
         ("tampered", "arith does not decide"),
         ("entailment", "arith does not decide"),
         ("numbering", "comes where step"),

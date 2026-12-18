@@ -1,0 +1,13 @@
+carrier A
+
+lemma Cons_in(x : A, xs : Seq(A)):
+  given 1: x in A
+  prove: cons(x, xs) in Seq(A)
+  proof:
+    2. cons(x, xs) in Seq(A) by z_in
+
+lemma Wrong(xs : Seq Int, ys : Seq (Set Int)):
+  given 1: xs in Seq Int
+  prove: cons(ys, nil) in Seq (Seq (Set Int))
+  proof:
+    2. cons(ys, nil) in Seq (Seq (Set Int)) by Cons_in(x = xs, xs = ys, 1)
