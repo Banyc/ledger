@@ -15,8 +15,8 @@ No file under `std/` carries a `source: lean:` pin and no term there cites a
 `from: lean:` name: 0 pins, 0 `from:`.
 
 `ledger rules` list 38, `ledger primitives` lists 5, and
-`ledger check std/main.ledger` checks 1348 declarations with 0 refused.
-`ledger report std/main.ledger` ends `tree: 1137 proved, 0 attributed`.
+`ledger check std/main.ledger` checks 1347 declarations with 0 refused.
+`ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`.
 
 Every declaration a `from:` clause would carry is a ledger `def`: `Pow`, `Min`, `Max`, `PowG`,
 `PowSeq`, `Class_seq`, `Image`, `Map`, `Nat_abs`, `Perm_sign` and `Removed`, and `Perm` is a
@@ -117,8 +117,9 @@ enumerations at a step, which is the induction.
 The induction carries one conjunct besides the count: the block sequence's length is not
 negative. Index `0` of a `cons` is in `Range(length(cons(a, ws)))` only there, and
 `data_induction` concludes over the sort's own constant, so `std/seq`'s
-`Length_nonneg_set` — proved at `Seq (Set Int)` — is a second sort's law and says nothing
-here.
+`length_nonneg_set` — one statement at `Seq (Set A)` — is a law this lemma's own sort cannot name
+where that sort is unpinned; where it is written the premise is dischargeable, and it is carried
+here because dropping it changes the law's signature and its callers.
 
 ### 2.3 What holds each retired class
 
@@ -127,7 +128,7 @@ here.
 | index-body former | `of_fn(k, x, t)` with `of_fn_length`, `of_fn_nth` | `Image` is `of_fn(length(xs), j, s_union(...))` and `Class_seq(n)` is `of_fn(n, j, Class(j, n))`, so `Image_length`, `Image_nth` and `Classes_card_of` are ledger proofs |
 | `s_union` | the definition `S_union(S, W)` in `std/set/terms.ledger`, with `s_union_in` and `s_union_out` the named theorems over it, read with `set_ext` | an empty family's union is `{}` and a singleton's is its member, which is the single-valuedness `Image_nth` states as a premise |
 | conditional | `cond(c, a, b)`, its two equations the named theorems `cond_pos` and `cond_neg` | `Min(a, b) = cond(b < a, b, a)` and `Max` are `def`s with their laws proved, `Nat_abs(v) = cond(v < 0, 0 - v, v)`, and `Removed` drops one index |
-| induction holes | `data_induction`, generic in the element sort | `Length_nonneg_set` is its proof at `Seq (Set Int)`; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
+| induction holes | `data_induction`, generic in the element sort | `length_nonneg_set` is its proof at `Seq (Set A)`; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
 | `Distinct` | `def Distinct(xs)` with `Distinct_bound` | `Pigeonhole` is the bound at `length(ys) = n + 1`, and `Card_of_unique` is it both ways since `Card_of`'s fourth conjunct makes each enumeration distinct |
 | a subsequence, and a power set from an enumeration | `filter(xs, y, F)` with `filter_in`, `filter_out`, `filter_distinct`; `Sub(xs, j)` over `Bit`, with `Sub_covers` and `Sub_distinct` | `Card_subsets` is a ledger proof: the filtered power set enumeration is `B`'s (§2.1), and `Removed` is a filter written as `cond` without one |
 | `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |

@@ -983,9 +983,8 @@ fn every_relation_in_the_tree_is_the_inductive_its_clauses_write() {
 }
 
 /// `the` at the sequence's sort: the description's set is `Set (List (Set α))` at the minted type
-/// variable — one description for every element sort — its uniqueness binder is typed — a sequence's
-/// members are the whole type — and the introduction rewrites the `dite` with `dif_pos` before
-/// reading `choose`'s spec, since the emitted condition is not `h`'s syntax.
+/// variable, one description for every element sort, its uniqueness binder is typed, and the
+/// introduction rewrites the `dite` with `dif_pos` before reading `choose`'s spec.
 #[test]
 fn a_description_at_the_sequence_sort_emits_its_set_and_its_introduction() {
     let scratch = Scratch::new("described");

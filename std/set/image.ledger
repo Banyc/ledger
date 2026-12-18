@@ -22,7 +22,6 @@ use crate::set::cardinality::Card_distinct;
 use crate::set::cardinality::Card_in;
 use crate::set::cardinality::Card_length;
 use crate::set::cardinality::Card_of;
-use crate::seq::Length_nonneg_set;
 use crate::seq::nil_range_empty;
 use crate::seq::range_all;
 use crate::seq::nth_cong;

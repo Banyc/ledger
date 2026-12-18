@@ -193,47 +193,9 @@ lemma Append_index_int(xs : Seq Int, ys : Seq Int, k : Int):
 def Distinct(xs) =
   all k in Range(length(xs)): all j in Range(length(xs)): nth(xs, k) = nth(xs, j) => k = j
 
-# The laws a count reads of a `cons` and of `Distinct`: a sequence of sets has a non-negative length, an
-# index of the tail is an index of the sequence one entry on, and a repeat is neither at the head nor
-# in the tail. Each is at the sets-and-sequences sort, because `nth` is the only term a repeat is
-# written with there: `Length_nonneg_set` is `data_induction`'s proof at that sort, and the three below
-# it read `Range`'s two cons laws.
-lemma Length_nonneg_set:
-  prove: all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
-    4. 0 < 1 by arith
-    5. 0 < 1 || 0 = 1 by or_intro_l(4)
-    6. 1 in Z by z_in
-    7. 1 in Nonneg by comprehend_in(6, 5)
-    8. all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-      9. a in power_set(Z) by intro
-      10. all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-        11. xs in Seq (Set Int) by intro
-        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
-          13. 0 < length(xs) || 0 = length(xs) by suppose
-          14. length(xs) in Z by z_in
-          15. length(xs) in Nonneg by or_elim(13)
-            16. 0 < length(xs) by suppose(13)
-            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
-            18. length(xs) in Nonneg by comprehend_in(14, 17)
-            end
-            19. 0 = length(xs) by suppose(13)
-            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
-            21. length(xs) in Nonneg by comprehend_in(14, 20)
-            end
-          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
-          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
-          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
-          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
-          end
-        end
-      end
-    26. (0 < length(nil) || 0 = length(nil)) && (all a in power_set(Z): all xs in Seq (Set Int): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq (Set Int): 0 < length(xs) || 0 = length(xs) by data_induction(3, 8, P = 0 < length(z) || 0 = length(z))
-
+# The laws a count reads of a `cons` and of `Distinct`: `Length_in_Nonneg` is the non-negative count
+# of a sequence of sets, and the four below it read `Range`'s two cons laws to take a `cons` apart and
+# put one together.
 lemma Length_in_Nonneg(ws : Seq (Set A)):
   prove: length(ws) in Nonneg
   proof:

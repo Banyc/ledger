@@ -753,8 +753,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1348 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1137 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1347 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
@@ -1189,19 +1189,20 @@ enumerations, and that one is a ledger proof: `append_length` counts the concate
 element sort and `Append_index` splits an index of it. `Card_append_at` is that count at every
 element sort: its `D`, `C` and two sequences take the sort their first use pins, and it carries the
 two counts' non-negativity, because a length is non-negative only at a sort a formula names
-(§ below); `Card_append` is its `Set Int` reading, where `Length_nonneg_set` is the premise.
+(§ below); `Card_append` is its `Set Int` reading, where `length_nonneg_set` is the premise.
 `Card_eq` reads the two counts of `Card` without naming an enumeration;
 `Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
 lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
-conjunct makes each enumeration distinct. The `Seq (Set Int)` laws that induction reads are
-`std/seq/mod.ledger`'s: `Length_nonneg_set` is `length(xs) >= 0` at that element sort, and
-`Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and `Distinct_cons_tail` are the `cons`
-and `Distinct` laws a count reads below it. A length is non-negative only at a sort a formula names,
+conjunct makes each enumeration distinct. The laws that induction reads are
+`std/seq/mod.ledger`'s: `length_nonneg_set` is `length(xs) >= 0` at `Seq (Set A)`, one statement
+every set element sort reads, and `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and
+`Distinct_cons_tail` are the `cons` and `Distinct` laws a count reads below it, also at `Set A`. A
+length is non-negative only at a sort a formula names,
 because `data_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
 non-negativity is a premise of every law stated at an unpinned sort: `Append_covers_at` and
-`Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `Length_nonneg_set`.
+`Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `length_nonneg_set`.
 `Card_partition` is a ledger proof of the same statement, and it needs no former out of a bounded
 `forall ... some`: `Blocks_count` induces on the family's enumeration with the count at `m *` its
 length, eliminates one block's `Card` witness at the index that block occupies, and prepends it to
@@ -1209,8 +1210,11 @@ the tail's count with `Card_append_at` — so the witness the conclusion needs i
 at a time, and the family's finiteness is the enumeration's own induction. The induction carries the
 block sequence's length non-negativity besides the count, for the reason the `Set Int` laws carry
 it: index `0` of a `cons` is in `Range(length(cons(a, ws)))` only where that length is not
-negative, and `data_induction` concludes over one element sort, so `Length_nonneg_set` says nothing at
-`Seq (Set (Set Int))` (`docs/analysis/lean-minimality.md` §2.2).
+negative, and `data_induction` concludes over one element sort — so a lemma whose own sort is
+unpinned cannot name the element sort `length_nonneg_set` is stated at. That premise is now
+dischargeable where the sort is written, since one statement reads at every set element sort; it is
+carried as a premise here because dropping it changes these laws' signatures and their callers
+(`docs/analysis/lean-minimality.md` §2.2).
 `Card_subsets` is the count
 of a set of subsets: a set `B`
 inside `power_set(A)` for a counted `A` has a count in the subsets' own sequence sort, and it is

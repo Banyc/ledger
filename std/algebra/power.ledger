@@ -51,7 +51,6 @@ use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
 use crate::seq::length_nonneg_set;
-use crate::seq::Length_nonneg_set;
 use crate::seq::append_length;
 use crate::seq::nth_append_left;
 use crate::seq::nth_append_right;

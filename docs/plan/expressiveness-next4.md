@@ -179,17 +179,18 @@ the end needs a default value and the kernel refuses `nth` at a carrier (`a carr
 instantiation. `Filter_distinct`'s statement is not sort-specific: distinctness is the filter's, at
 the element sort the citation fixes.
 
-**Deleted: 5 declarations.** `std/data/filter.ledger`'s `Length_nonneg_sets`,
+**Deleted: 6 declarations.** `std/data/filter.ledger`'s `Length_nonneg_sets`,
 `Distinct_cons_head_set`, `Distinct_cons_tail_set` and `Distinct_cons_set` — the higher-sort copies —
-and `std/algebra/power.ledger`'s `Length_nonneg_set_at`, a second copy of `length_nonneg_set` at the
-same sort. Their 7 citations now name the one statement: `std/seq/mod.ledger`'s `length_nonneg_set`,
+`std/algebra/power.ledger`'s `Length_nonneg_set_at`, a second copy of `length_nonneg_set` at the
+same sort, and `std/seq/mod.ledger`'s `Length_nonneg_set`, the same statement a third time in the
+`all` form. Their 9 citations now name the one statement: `length_nonneg_set`,
 `Distinct_cons_head`, `Distinct_cons_tail` and `Distinct_cons`, of which the first three are now
 written over `carrier A` (`Set (Set A)`) with `Length_in_Nonneg`, `Range_cons_zero` and
 `Range_cons_succ` beside them, and `Distinct_cons` is written with untyped parameters, so it serves
 `Seq Int` and `Seq (Set A)` alike. `std/seq/mod.ledger`, `std/data/described.ledger` and
 `std/data/filter.ledger` each declare `carrier A` for the binder terms (`all a in power_set(A)`), which
-declares no type. Counts: 1350 → **1348** declarations (`check`'s per-file sum; 5 proved lemmas gone,
-3 `carrier A` lines added), `report` 1142 → **1137** proved, `rules` 38, `primitives` 5, audit 0
+declares no type. Counts: 1350 → **1347** declarations (`check`'s per-file sum; 6 proved lemmas gone,
+3 `carrier A` lines added), `report` 1142 → **1136** proved, `rules` 38, `primitives` 5, audit 0
 unbacked, `certify std/main.ledger` green.
 
 The fixtures are `tests/generic/instantiations.ledger`'s `Twin_nil_int`/`Twin_nil_set` (the elimination
@@ -201,11 +202,15 @@ given written at the declaration's own sorts, refused with both readings named.
 
 **Not landed, and why.** The `W` universe parameter on the five set formers still cannot go, for the
 reason K1 recorded: a definition cannot name the universe of its own sort, and no first-order term
-does. The sort grammar writes a set of a *term*'s sort (`Set(w)`, `power_set(w)`), so `Set(A)` is
-`Set A` and not the universe above it; the universe a comprehension's base needs is the one the
-notation supplies, and it must be a parameter. `Any` is not an escape either: it names one opaque
-sort and no universe of sets, so `def Power_set(A) = {S in Any: all x in S: x in A}` is refused with
-`Any is not Set<?2>` — a comprehension's base must be a set.
+does. `Set(w)` is at `w`'s own sort, and the base a comprehension needs is one level above the sort
+the form gives itself: `def Power_set(A) = {S in Set(A): all x in S: x in A}` binds `S` one sort too
+low, and `def Power_set(A) = {S in Set(Set(A)): …}` closes the cycle — both are refused with
+`?2 occurs in Set<?2>, and no binding makes a sort its own part`. A written `S in Set(A)` at
+`S : Set A` is refused too (`Set<A> is not A`), so `Set` over the form's own element sort is not the
+universe either. `Any` is no escape: it names one opaque sort and no universe of sets, so
+`def Power_set(A) = {S in Any: all x in S: x in A}` is refused with `Any is not Set<?2>` — a
+comprehension's base must be a set. Every first-order shape of the universe is either one level off
+or its own part, so the five keep `W`.
 `Length_nonneg`'s per-sort copies stay for K1's noted reason (`length(x)` and `Length(x)` are two
-normal forms), except `Length_nonneg_sets` and `Length_nonneg_set_at`, which went because
-`length_nonneg_set` states the keyword's spelling once over `carrier A`.
+normal forms), except `Length_nonneg_sets`, `Length_nonneg_set_at` and `Length_nonneg_set`, which
+went because `length_nonneg_set` states the keyword's spelling once over `carrier A`.
