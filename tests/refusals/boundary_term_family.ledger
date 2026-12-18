@@ -1,0 +1,6 @@
+# A term-family parameter (`f/1`) is a predicate parameter in this language, a formula former and no
+# term function: applying it in a term position asks for a set and is refused.
+lemma Family(f/1, a : Int):
+  prove: f(a) = f(a)
+  proof:
+    1. f(a) = f(a) by eq_refl

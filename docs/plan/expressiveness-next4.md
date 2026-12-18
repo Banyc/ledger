@@ -11,7 +11,7 @@ definitions in turn:
 | logic: `classical`, `suppose`, `intro`, `witness` | 4 |
 | equality and extensionality: `eq_refl`, `eq_subst`, `set_ext`, `duality` | 4 |
 | `z_in` | 1 |
-| the primitives: `arith`, `rat_arith`, `ring`, `nlinarith` + `well_ordering` | 4 |
+| the four primitive rules: `arith`, `rat_arith`, `ring`, `well_ordering` (`nlinarith` is a primitive with no rule) | 4 |
 | the description: `the_intro` | 1 |
 | the comprehension: `comprehend_in`, `comprehend_out` | 2 |
 | the declaration principles (`data_*`, `relation_induction`, `well_founded_induction`, `quotient_lift`) | 6 |
@@ -96,6 +96,8 @@ be made sound.
 
 ## K1 measured
 
+Measured at commit `fd2ed416` (the left-hand counts are the tree before it).
+
 **Landed: the kernel instantiates a declaration's carrier at the caller's sort.** A signature whose
 sorts name a carrier a declaration binds is a scheme, and a citation supplies the sort the carrier
 stands for at that use: the declared sorts are matched against the sorts the arguments are found at
@@ -154,6 +156,8 @@ citations were each the step `z_in` itself and now say so. Counts: 1354 → **13
   their definitions), not an instantiation one, and it moves every file that states a length.
 
 ## K2 measured
+
+Measured at commit `ea4b0aba` (the left-hand counts are the tree before it).
 
 **Landed: a relation's elimination runs at the instantiated sort.** `relation_induction` no longer
 refuses a scheme. It matches each declared column sort against the element sort the conclusion's
@@ -216,6 +220,8 @@ normal forms), except `Length_nonneg_sets`, `Length_nonneg_set_at` and `Length_n
 went because `length_nonneg_set` states the keyword's spelling once over `carrier A`.
 
 ## K3 measured
+
+Measured at commit `ba9eece5`.
 
 **Landed: a field of a `data` declaration may carry the declared sort under sequence steps, at any
 depth.** `ast::SortName` gained `Applied(Name, Vec<SortName>)` — a declared sort at the sorts it is
@@ -289,6 +295,8 @@ cannot state that all of them satisfy the motive`. `tests/refusals/data_field_se
 
 ## K4 measured
 
+Measured at commit `18557943` (the left-hand counts are the tree before it).
+
 **Landed: a measure that is a definition of the declaration's own sort.** `decreasing Size(t)` names a
 definition of the matched sort into `Z`, and the recursion is accepted when the kernel closes
 `Size(call_arg) < Size(arm_matched)` from that definition's equations. The shape a measure must have is
@@ -357,3 +365,76 @@ and no term the arm builds, ...`.
 Counts: 1347 → **1350** declarations (`check`'s per-file sum: `Leaves`, `Leaves_leaf`, `Leaves_node`),
 `report` 1136 → **1138** proved, `rules` 38, `primitives` 5, audit 0 unbacked,
 `certify std/main.ledger` green.
+
+## Final tally
+
+Measured on the tree at the tip (the K4 commit `18557943` plus this record): `ledger rules` prints
+**38** lines, `ledger primitives` **5** (four decisions and `well_ordering`), `ledger check
+std/main.ledger` checks **1350** declarations with **0** refused, `ledger report std/main.ledger`
+ends `tree: 1138 proved, 0 attributed`, and `ledger check --audit std/main.ledger` has **0**
+unbacked. Every count in `README.md`, `docs/` and `crates/cli/tests/tree.rs` is this tally or a
+historical tally stated as such and superseded here.
+
+### The five items
+
+| item | state | measured effect |
+| --- | --- | --- |
+| K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. Kept refused: the `W` universe parameter on the five set formers and the `length`/`Length` normal-form copies (below) |
+| K2 | landed `relation_induction` at the instantiated sort, with the relation's clause facts and premises read there | **6** duplicated declarations deleted: `Length_nonneg_sets`, `Distinct_cons_head_set`, `Distinct_cons_tail_set`, `Distinct_cons_set`, `Length_nonneg_set_at`, `Length_nonneg_set`; `std/data/filter.ledger` **691 → 529 lines**; `Filter` and its laws are one copy over `carrier A`; counts 1350 → **1347** declarations, 1142 → **1136** proved |
+| K3 | landed a `data` field carrying the declared sort under `Seq` steps at any depth (`Rose(A)`, `Deep(A)`), with the container's filtered-induction hypothesis and Lean's nested `inductive` recursor with one auxiliary motive per step | counts unchanged at 1347 / 1136; fixture `tests/data/nested_rose.ledger` (12 checked, 0 refused), pinned by `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs`. Refused: mutual recursion, indexed families, unsorted and forward fields, a non-`Seq` container (`Set(Bad(A))`), a declared container (`Bag(Nest(A))`), and a definition folding the container (`Size(rose(a, s))`) |
+| K4 | landed `decreasing Size(t)` for a `Z`-valued size definition of the matched declared sort, unfolded from its equations; emitted as `termination_by (Size t).toNat` with `<Size>_nonneg` beside the definition's equations and `decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))` | `Leaves`, `Leaves_leaf`, `Leaves_node` added to `std/data/tree.ledger` (**3** declarations); counts 1347 → **1350** declarations, 1136 → **1138** proved; fixture `tests/data/size_measure.ledger`. Refused: a tuple measure with a declared-sort position, a non-size arm (e.g. `Depth`'s `Max`), and a size over a `Seq` field that cannot be folded |
+| K5 | this record and the first-order boundary fixtures | no rule, declaration, emitter or Lean change |
+
+### The 38 surviving rules
+
+No rule retires by this plan: K1 and K2 instantiate declarations and their citations, K3 extends the
+existing `data` declaration and its three rules, K4 extends the existing definition checker, and K5
+is the record. Nothing in the plan turns a rule into a definition, so the list stays at **38**:
+
+- logic (16): `hypothesis`, `modus_ponens`, `imply_intro`, `and_intro`, `and_elim_l`, `and_elim_r`,
+  `or_intro_l`, `or_intro_r`, `or_elim`, `all_intro`, `all_elim`, `some_intro`, `some_elim`,
+  `not_intro`, `not_elim`, `ex_falso`;
+- logic (4): `classical`, `suppose`, `intro`, `witness`;
+- equality and extensionality (4): `eq_refl`, `eq_subst`, `set_ext`, `duality`;
+- `z_in` (1);
+- the primitive rules (4): `arith`, `rat_arith`, `ring`, `well_ordering` (`nlinarith` is a primitive
+  with no rule);
+- the description (1): `the_intro`;
+- the comprehension (2): `comprehend_in`, `comprehend_out`;
+- the declaration principles (6): `data_inj`, `data_disjoint`, `data_induction`,
+  `relation_induction`, `well_founded_induction`, `quotient_lift`.
+
+### Declarations, proofs, and every deletion
+
+The library moves from 1354 declarations and 1146 proved before K1 to **1350 declarations and 1138
+proved** at the tip, with 0 attributed and 0 unbacked. Every deletion (**10** declarations, all
+proved lemmas) is named: K1 deletes `In_power_set_Z`, `In_power_set_ZZ`, `In_power_set_ZZZ` and
+`In_power_set_Seq`; K2 deletes `Length_nonneg_sets`, `Distinct_cons_head_set`,
+`Distinct_cons_tail_set`, `Distinct_cons_set`, `Length_nonneg_set_at` and `Length_nonneg_set`. Six
+declarations are added: the three `carrier A` lines in `std/seq/mod.ledger`,
+`std/data/described.ledger` and `std/data/filter.ledger` (K2), and `Leaves`, `Leaves_leaf`,
+`Leaves_node` (K4). The arithmetic: 1354 − 10 + 6 = 1350 declarations; 1146 − 10 + 2 = 1138 proved.
+
+### What stays blocked after K1 and K2
+
+The `W` universe parameter stays on the five set formers (`Power_set(A, W)`, `Union(A, B, W)`,
+`S_union(S, W)`, `Pair_set(A, B, W)`, `Empty_set(W)`): a comprehension's base is a term and the
+language has no term naming the universe of its own sort, so `Set` over the form's own element sort
+is refused by the occurs check (`?n occurs in Set<?n>, and no binding makes a sort its own part`),
+`Set` one level off is refused (`Set<A> is not A`), and `Any` is no set universe (`Any is not
+Set<?2>`). The keyword `length(x)` and the definition `Length(x)` remain two normal forms, so the
+remaining keyword-spelling copies `length_nonneg_set` (one statement over `carrier A` for set element
+sorts) and `Length_nonneg_int`, beside `Length_nonneg` in `std/data/seq.ledger` for the definition
+spelling, stay; one spelling for one statement is a notation change, not an instantiation one.
+
+### The first-order boundary
+
+Each form is refused and has a fixture with a pinned message:
+
+| boundary form | fixture and pin | refusal |
+| --- | --- | --- |
+| term-family parameter (`f/1`) | `tests/refusals/boundary_term_family.ledger`, pinned in `crates/cli/tests/refusals.rs` | `f is not a set` (`f/1` is a predicate parameter, no term function) |
+| lambda | `the_first_order_boundary_has_no_surface_form` in `crates/cli/tests/refusals.rs` | exit 2, `a declaration was expected` for `\x -> x` |
+| `funext` | `tests/refusals/boundary_funext.ledger`, pinned in `crates/cli/tests/refusals.rs` | `funext is not a lemma` |
+| function sort | `the_first_order_boundary_has_no_surface_form` in `crates/cli/tests/refusals.rs` | exit 2, `a declaration was expected` for `f : Int -> Int` |
+| quantification over a function or a relation | `tests/refusals/boundary_quantified_function.ledger` and `boundary_quantified_relation.ledger`, pinned in `crates/cli/tests/refusals.rs` | `f is a Int, not a statement`, `R is a Int, not a statement` |

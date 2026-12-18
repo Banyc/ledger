@@ -19,6 +19,16 @@ fn every_refusal_fixture_is_refused() {
 #[test]
 fn each_refusal_names_its_reason() {
     let reasons = [
+        ("boundary_term_family", "f is not a set"),
+        (
+            "boundary_quantified_relation",
+            "R is a Int, not a statement",
+        ),
+        (
+            "boundary_quantified_function",
+            "f is a Int, not a statement",
+        ),
+        ("boundary_funext", "funext is not a lemma"),
         (
             "instantiation_elimination",
             "the given for Twin's clause 0 is `all S in power_set(power_set(Z)): nil = nil => nil \
@@ -499,6 +509,28 @@ fn each_refusal_names_its_reason() {
         let (code, text) = run(&["check", file]);
         assert_eq!(code, 1, "{name}: {text}");
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
+}
+
+/// Lambda terms and a function sort have no surface form: the parser refuses both before the kernel
+/// reads anything.
+#[test]
+fn the_first_order_boundary_has_no_surface_form() {
+    let scratch = harness::Scratch::new("boundary-forms");
+    for (name, source) in [
+        ("lambda", "def Id = \\x -> x\n"),
+        (
+            "function_sort",
+            "lemma Apply(f : Int -> Int):\n  prove: f = f\n  proof:\n    1. f = f by eq_refl\n",
+        ),
+    ] {
+        let file = scratch.write(&format!("{name}.ledger"), source);
+        let (code, text) = run(&["check", &file.display().to_string()]);
+        assert_eq!(code, 2, "{name}: {text}");
+        assert!(
+            text.contains("a declaration was expected"),
+            "{name}: {text}"
+        );
     }
 }
 

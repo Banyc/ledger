@@ -84,8 +84,10 @@ use site as the module path that declares it and the name — `data::seq::Seq`, 
 and in a quantifier's set alike — and `parse::qualify` resolves that path against the module tree and
 the declared sorts, so the kernel and the emitter read the declaration's own name. A path that names
 no module, or a module declaring no sort of that name, is refused there. A field is the declared
-sort at the declaration's own parameters, a parameter, or a sort the rows of §2.2 already have — `Z`, `Seq Int`, a set, an `opaque`
-carrier — so no `Sort` variant and no arm in `well_sorted` was added for it. The declaration binds its
+sort at the declaration's own parameters, a parameter, a sort the rows of §2.2 already have — `Z`,
+`Seq Int`, a set, an `opaque` carrier — or the declared sort under `Seq` steps at any depth
+(`Seq(Rose(A))`), written `ast::SortName::Applied`; no kernel `Sort` variant and no arm in
+`well_sorted` was added for a field's sort. The declaration binds its
 parameters: each is the set constant its elements belong to, as a carrier's name is and as `Nonneg`
 is a set, so `all u in Tree(A)` and `all x in A` are statements, `Tree(A)` and `Tree` name the one set
 `Tree`, and a lemma's `P` may mention either. The emitter writes Lean's own `inductive X (A : Type)`
@@ -122,6 +124,17 @@ parameter (§7), `?n` for one nothing pinned, one tuple per distinct application
 parameter, and `?` for one the lemma never applied, so a body edit that retargets a theorem is
 visible in the audit and a test can pin it. The print reads the table and mints nothing, so an audit
 changes no later line's index.
+
+Two limitations stay after instantiations. The `W` universe parameter remains on the five set
+formers (`Power_set(A, W)`, `Union(A, B, W)`, `S_union(S, W)`, `Pair_set(A, B, W)`, `Empty_set(W)`):
+a comprehension's base is a term, no term names the universe of its own sort, and `Set` over the
+form's own element sort is refused by the occurs check (`?n occurs in Set<?n>, and no binding makes a
+sort its own part`), while `Set` one level off is refused (`Set<A> is not A`) and `Any` is no set
+universe (`Any is not Set<?2>`). The keyword `length(x)` and the definition `Length(x)` remain two
+normal forms — `Term::Length` and `Call("Length", …)` — so `length_nonneg_set` (the keyword spelling
+at `Seq (Set A)`, one statement over `carrier A`), `Length_nonneg_int` (the keyword spelling at `Seq
+Int`) and `Length_nonneg` (the definition spelling in `std/data/seq.ledger`) stay; one spelling for
+one statement is a notation change, not an instantiation one.
 
 One fact, one sort per proof. A lemma has one declaration, at the sort its elaboration resolved: `+`
 and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)` and
@@ -603,7 +616,7 @@ A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, 
 them: `tests/data/nested_rose.ledger` is `data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))` beside
 `data Deep(A) = deep(A, Seq (Seq (Deep(A))))`. The occurrence is the declaration's own sort at its own
 parameters, written where the family's argument is, so a field's sort is a family over sorts and
-`schema::SortName::Applied` is that node. The container is recognised structurally — a `Seq` step, not
+`ast::SortName::Applied` is that node. The container is recognised structurally — a `Seq` step, not
 the word `Seq` — and what stays refused is everything else: `data Bad(A) = bad(Set(Bad(A)))` (a set of
 bad's is no container the elimination descends into), and a *declared* container such as
 `Bag(Nest(A))`, whose entries are a transitive closure no formula of this logic states. A nested
@@ -828,7 +841,7 @@ a declared sort: the kernel registers `Seq(A) = nil | cons(A, Seq(A))` (`kernel:
 `Datatypes::application` reads `Term::Nil` and `Term::Cons` as its two clauses, and
 `Datatypes::instance` reaches it from `Seq Int` and from `Seq(A)`. Its four laws are Lean's own over
 `List`, so they stand once, in the emitted prelude, and no module writes a second `inductive List`.
-`std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with their six laws.
+`std/data/seq.ledger` carries `Sum`, `Concat`, `Rev` and the relation `Filter` with their laws.
 
 The one condition is structural recursion: every call to the definition in an arm is applied to a
 *binder the arm binds for a recursive field of the matched clause*. A call on a term the arm builds
@@ -1720,8 +1733,9 @@ clause's fields in the declaration's order. An arm's body is a term *below* the 
 
 A `data` declaration is a name, its sort parameters, and its constructors with their fields
 (`data X(A) = c₀ | c₁(X(A), A)`). A field is the declared sort at the declaration's own parameters —
-a recursive argument — one of those parameters — the payload it carries — or a sort §2.2 already has:
-`Z`, `Seq Int`, a set, a declared carrier, or another declared sort. A recursive field that writes
+a recursive argument — one of those parameters — the payload it carries — a sort §2.2 already has
+(`Z`, `Seq Int`, a set, a declared carrier, another declared sort), or the declared sort under `Seq`
+steps at any depth. A recursive field that writes
 another name for the sort is refused at the declaration
 (`step's field writes Deed(S) and the declared sort is Deed(A), so a recursive field is the declared
 sort at the declaration's own parameters`), and a field of a parameter that carries arguments is
@@ -1900,6 +1914,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
 | `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
+| a lambda term or a parameter whose sort is a function `Int -> Int` | `a declaration was expected` |
+| a term-family parameter `f/1` used in a term position | `f is not a set` |
+| a function or relation bound by a quantifier and applied | `<name> is a <sort>, not a statement` |
+| `funext` cited as a rule | `funext is not a lemma` |
 | a `data` declaration with no constructor | `a datatype has a constructor` |
 | a constructor field that writes two names where the declaration takes one, or a name where it takes none | `<c>'s field writes Deck(A, A) and the declared sort is Deck(A), so a recursive field is the declared sort at the declaration's own parameters` |
 | a recursive field writing a name other than the declaration's parameter | `<c>'s field writes D(B) and the declared sort is D(A), so a recursive field is the declared sort at the declaration's own parameters` |

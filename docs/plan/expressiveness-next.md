@@ -1,5 +1,9 @@
 # What is left for first-order expressiveness
 
+> Historical tally: the counts in this file are those at the end of that revision (1339
+> declarations, 1133 proved, 38 rules), superseded by `docs/plan/expressiveness-next4.md` §Final
+> tally (1350 declarations, 1138 proved, 38 rules).
+
 The datatypes now declare themselves, define themselves and emit themselves. This is the plan for the
 rest: the four gaps that still force a fact to be a *rule* instead of a definition, measured rather
 than guessed, and the order that closes them.

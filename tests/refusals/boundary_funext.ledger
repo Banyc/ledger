@@ -1,0 +1,6 @@
+# `funext` is no rule and no lemma: a step that tries to justify an equation by it is a citation of
+# a name the tree does not hold.
+lemma Ext(f : Int):
+  prove: f = f
+  proof:
+    1. f = f by funext()

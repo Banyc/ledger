@@ -1,0 +1,6 @@
+# A function is no value a quantifier can bind: `f` bound over a set of integers is an integer and
+# applying it as a statement is refused.
+lemma Quantify_function(S : Set Int):
+  prove: all f in S: all x in Z: f(x) => f(x)
+  proof:
+    1. all f in S: all x in Z: f(x) => f(x) by all_intro

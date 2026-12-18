@@ -1,0 +1,6 @@
+# A relation is a formula former, not a value a quantifier can bind: `R` bound over a set is an
+# integer and applying it as a relation is refused.
+lemma Quantify_relation(S : Set Int):
+  prove: all R in S: all x in Z: R(x, x) => R(x, x)
+  proof:
+    1. all R in S: all x in Z: R(x, x) => R(x, x) by all_intro
