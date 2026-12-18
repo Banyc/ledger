@@ -1,0 +1,14 @@
+# The decrease is the measure's equations' arithmetic, so a call whose size is not below the arm's is
+# refused: `Spine`'s node is its left subtree's spine, and the call on the right subtree's is no
+# smaller than it.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+def Spine(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => Spine(l)
+
+def Bad(t : Tree) : Int decreasing Spine(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => Bad(r) + Bad(l)

@@ -135,6 +135,17 @@ fn unify_or_embed(left: &Sort, right: &Sort, sorts: &mut crate::sort::Sorts) -> 
     }
 }
 
+/// The shape a definition has when a recursion may descend on its value: `decreasing Size(t)`, one
+/// parameter at a declared sort into the integers whose every arm is a nonnegative sum of its calls.
+#[derive(Clone, Debug)]
+pub struct SizeShape {
+    pub name: Name,
+    pub sort: Sort,
+    pub parameter: Name,
+    pub clauses: Clauses,
+    pub arms: Vec<Arm>,
+}
+
 /// Every definition by structural recursion a replay accepted, keyed by the name it was written at.
 #[derive(Default)]
 pub struct Functions {
@@ -179,9 +190,59 @@ impl Functions {
             .collect()
     }
 
+    /// The definitions whose declaration states a measure on the integer, whose equations are the
+    /// integer's two clauses: those emit one theorem per clause, the others the definition's own name.
+    pub fn measured_on_integer(&self) -> Vec<Name> {
+        self.registered
+            .iter()
+            .filter(|(_, held)| held.measured && held.clauses.integer())
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
     /// The signature a definition was declared with, and `None` for a name that is not one.
     pub fn signature(&self, name: &str) -> Option<&Signature> {
         self.registered.get(name).map(|held| &held.signature)
+    }
+
+    /// The shape a name has when a recursion may descend on its value, `None` for a name that is no
+    /// such definition, and the refusal for one whose arms are no size: every arm's body is a
+    /// nonnegative literal, a call on a recursive field, or a sum of them.
+    pub fn size_shape(&self, name: &str) -> Option<Result<SizeShape, String>> {
+        let registered = self.registered.get(name)?;
+        let [Formal::Value(sort)] = registered.signature.arguments.as_slice() else {
+            return None;
+        };
+        if registered.signature.result.as_ref() != Some(&Sort::Int) {
+            return None;
+        }
+        let Clauses::Declared(_) = &registered.clauses else {
+            return None;
+        };
+        for (constructor, arm) in &registered.arms {
+            let Body::Term(body) = &arm.body else {
+                return Some(Err(format!(
+                    "{name} is defined by a statement, and a measure into a declared sort is a \
+                     definition of a value that decreases"
+                )));
+            };
+            if nonnegative(&registered.clauses, name, *constructor, arm, body).is_none() {
+                return Some(Err(format!(
+                    "{name}'s arm `{}` states `{body}`, and a measure the kernel unfolds is a size \
+                     its own equations make nonnegative: a body is a literal at least zero, a call \
+                     on a recursive field, or a sum of them",
+                    registered.clauses.clause(*constructor).name
+                )));
+            }
+        }
+        let arms = registered.arms.iter().map(|(_, arm)| arm.clone()).collect();
+        Some(Ok(SizeShape {
+            name: name.to_owned(),
+            sort: sort.clone(),
+            parameter: registered.params[0].name().to_owned(),
+            clauses: registered.clauses.clone(),
+            arms,
+        }))
     }
 
     /// Record one definition and the equations its arms state, refusing one whose recursive call is
@@ -741,6 +802,11 @@ pub fn decrease(
         let subject = format!("{name} descends on `{}`", relation.relation);
         check_well_founded(&subject, &relation.relation, &relation.well_founded, env)?;
     }
+    if let Decreasing::Measure(measure) = decreasing
+        && let Some(size) = declared_measure(function, measure, env)?
+    {
+        return decrease_by_size(function, clauses, measure, &size, position, normalize);
+    }
     let matched = function.params[position].name().to_owned();
     for arm in &function.arms {
         let Some(constructor) = clauses.position(&arm.constructor) else {
@@ -800,6 +866,138 @@ pub fn decrease(
         }
     }
     Ok(())
+}
+
+/// Every arm's calls are below the arm's value read through `Size`: the definition's equations are
+/// unfolded at the arm and at each call, the sizes they leave are the arithmetic's variables, and the
+/// decrease is a linear fact over them that `ring`/`arith` decide.
+fn decrease_by_size(
+    function: &Function,
+    clauses: &Clauses,
+    measure: &ast::Measure,
+    size: &SizeShape,
+    position: usize,
+    normalize: &dyn Fn(&Term) -> Result<Term, String>,
+) -> Result<(), String> {
+    let name = function.name.as_str();
+    let component = measure
+        .component()
+        .expect("a declared-sort measure is one component");
+    let matched = function.params[position].name().to_owned();
+    for arm in &function.arms {
+        let Some(constructor) = clauses.position(&arm.constructor) else {
+            continue;
+        };
+        let fields: Vec<Term> = arm.binders.iter().cloned().map(Term::Var).collect();
+        let mut facts = clauses.guard(constructor, &Term::Var(matched.clone()), &fields);
+        let bindings: Vec<(&str, Term)> = function
+            .params
+            .iter()
+            .map(|param| {
+                let bound = if param.name() == matched {
+                    clauses.applied(constructor, fields.clone())
+                } else {
+                    Term::Var(param.name().to_owned())
+                };
+                (param.name(), bound)
+            })
+            .collect();
+        let measured = measured(name, component, measure, &bindings, normalize)?;
+        let mut walk = Measure {
+            function,
+            normalize,
+            below: Below::Size {
+                size,
+                measure,
+                component,
+                field_binders: &arm.binders,
+                measured: &measured,
+            },
+        };
+        match &arm.body {
+            Body::Term(body) => walk.term(body, &mut facts)?,
+            Body::Formula(body) => walk.formula(body, &mut facts)?,
+        }
+    }
+    Ok(())
+}
+
+/// The declared-sort measure a `decreasing` line states, when it states one: one component, an
+/// application of a definition whose one parameter is at a declared sort into the integers, read at the
+/// sort its argument is at. `None` for a `Z` measure, and the refusal for a measure that is no such thing.
+fn declared_measure(
+    function: &Function,
+    measure: &ast::Measure,
+    env: &crate::env::Env,
+) -> Result<Option<SizeShape>, String> {
+    let name = function.name.as_str();
+    let Some(component) = measure.component() else {
+        for component in &measure.components {
+            let Term::Call(cited, args) = component else {
+                continue;
+            };
+            if args.len() != 1 || env.size_shape(cited).is_none() {
+                continue;
+            }
+            return Err(format!(
+                "{name}'s measure `{measure}` names the definition `{cited}` at one position of a \
+                 tuple: a measure into a declared sort is the whole measure, and a tuple's positions \
+                 are `Z` expressions the kernel compares in order"
+            ));
+        }
+        return Ok(None);
+    };
+    let Term::Call(cited, args) = component else {
+        return Ok(None);
+    };
+    let [argument] = args.as_slice() else {
+        return Ok(None);
+    };
+    let Some(shape) = env.size_shape(cited) else {
+        let what = if env.lemma(cited).is_some() {
+            "a lemma"
+        } else if env.relation(cited).is_some() {
+            "a relation"
+        } else if env.defines(cited) || env.function(cited).is_some() {
+            "a definition of no declared sort into `Z`"
+        } else {
+            return Ok(None);
+        };
+        return Err(format!(
+            "{name}'s measure `{measure}` names `{cited}`, and `{cited}` is {what}: a measure into a \
+             declared sort is a definition of that sort into `Z`, whose equations the kernel unfolds"
+        ));
+    };
+    let shape = shape?;
+    let Term::Var(parameter) = argument else {
+        return Err(format!(
+            "{name}'s measure `{measure}` reads `{argument}`, and a measure into a declared sort reads \
+             a parameter of the definition, whose sort `{cited}` is defined at"
+        ));
+    };
+    let sort = function
+        .params
+        .iter()
+        .find(|held| held.name() == parameter)
+        .and_then(|held| match held {
+            Param::Value { sort, .. } => sort.as_ref(),
+            Param::Predicate { .. } => None,
+        })
+        .map(sort_of_name);
+    let Some(sort) = sort else {
+        return Err(format!(
+            "{name}'s measure `{measure}` reads `{parameter}`, which is no parameter of the \
+             definition at a declared sort"
+        ));
+    };
+    if sort != shape.sort {
+        return Err(format!(
+            "{name}'s measure `{measure}` reads `{parameter}`, at {sort}, and `{cited}` is defined on \
+             {}: a measure into a declared sort is a definition of the sort it measures",
+            shape.sort
+        ));
+    }
+    Ok(Some(shape))
 }
 
 /// The set term of a sort's elements, as a formula writes it: a row's constant, a family's own
@@ -1068,6 +1266,15 @@ enum Below<'a> {
         measure: &'a ast::Measure,
         measured: &'a [Term],
     },
+    /// A measure that is a definition of the matched sort into the integers: the arm's value read
+    /// through it, the component the measure wrote, and the sort's definition the kernel unfolded.
+    Size {
+        size: &'a SizeShape,
+        measure: &'a ast::Measure,
+        component: &'a Term,
+        field_binders: &'a [Name],
+        measured: &'a Term,
+    },
     Relation {
         relation: &'a str,
         env: &'a crate::env::Env,
@@ -1197,6 +1404,31 @@ impl Measure<'_> {
                 }
                 Err(self.refusal(written, &called, facts.len()))
             }
+            Below::Size {
+                size,
+                measure,
+                component,
+                field_binders,
+                measured: arm,
+            } => {
+                let bindings: Vec<(&str, Term)> = self
+                    .function
+                    .params
+                    .iter()
+                    .zip(args)
+                    .map(|(param, argument)| (param.name(), argument.clone()))
+                    .collect();
+                let called = measured(name, component, measure, &bindings, self.normalize)?;
+                let mut positions = Positions::default();
+                let left = positions.read(&called, size);
+                let right = positions.read(arm, size);
+                let mut assumed: Vec<Formula> = facts.to_vec();
+                assumed.extend(positions.nonnegative());
+                if decided(&assumed, &less(&left, &right)) {
+                    return Ok(());
+                }
+                Err(self.size_refusal(written, &called, arm, size, field_binders))
+            }
             Below::Relation {
                 relation,
                 env,
@@ -1219,6 +1451,50 @@ impl Measure<'_> {
                 ))
             }
         }
+    }
+
+    /// The refusal a call under a declared-sort measure earns: a call whose argument the equations
+    /// leave unreduced is one the equations decide nothing about, and any other is a decrease the
+    /// arithmetic cannot close.
+    #[allow(clippy::too_many_arguments)]
+    fn size_refusal(
+        &self,
+        written: &Term,
+        called: &Term,
+        arm: &Term,
+        size: &SizeShape,
+        field_binders: &[Name],
+    ) -> String {
+        let name = self.function.name.as_str();
+        let undecided = |term: &Term| -> Option<String> {
+            let Term::Call(cited, args) = term else {
+                return None;
+            };
+            if cited != &size.name {
+                return None;
+            }
+            let written: Vec<String> = args.iter().map(ToString::to_string).collect();
+            match args.as_slice() {
+                [Term::Var(argument)] if field_binders.iter().any(|held| held == argument) => None,
+                _ => Some(written.join(", ")),
+            }
+        };
+        if let Some(argument) = undecided(called) {
+            return format!(
+                "{name}'s call `{written}` reads `{called}`, and `{}`'s equations do not decide the \
+                 form of `{argument}`: it is no field the arm binds and no term the arm builds, so \
+                 the call's size stays an unreduced position and the arm's `{arm}` is no `Z` \
+                 expression it could be below",
+                size.name,
+            );
+        }
+        format!(
+            "{name}'s call `{written}` does not decrease the measure `{}({})`: the kernel unfolds \
+             `{}` at the call and at the arm, reads the sizes its equations leave as the arithmetic's \
+             own variables, and cannot prove that `{called}` is below `{arm}` from the nonnegativity \
+             of every one of them and the facts the arm assumes",
+            size.name, size.parameter, size.name,
+        )
     }
 
     /// The refusal a call that decreases at no position earns: the obligations it had to meet, and
@@ -1269,6 +1545,45 @@ impl Measure<'_> {
 /// `left < right`, as a statement.
 fn less(left: &Term, right: &Term) -> Formula {
     Formula::Atom(Atom::Lt(left.clone(), right.clone()))
+}
+
+/// The `Z` positions an unfolded size measure leaves: each application the equations did not reduce
+/// stands for one value, which the arithmetic reads as a variable of its own, and which is nonnegative
+/// because the definition's arms are. One table per call, so a size both sides read is one variable.
+#[derive(Default)]
+struct Positions {
+    bound: Vec<(Term, Term)>,
+}
+
+impl Positions {
+    /// The term with each unreduced size value named as a variable, consistently across the calls of
+    /// one obligation.
+    fn read(&mut self, term: &Term, size: &SizeShape) -> Term {
+        if let Term::Call(cited, _) = term
+            && cited == &size.name
+        {
+            if let Some((_, held)) = self.bound.iter().find(|(atom, _)| atom == term) {
+                return held.clone();
+            }
+            let held = Term::Var(term.to_string());
+            self.bound.push((term.clone(), held.clone()));
+            return held;
+        }
+        match term {
+            Term::Add(a, b) => Term::Add(self.read(a, size).boxed(), self.read(b, size).boxed()),
+            Term::Sub(a, b) => Term::Sub(self.read(a, size).boxed(), self.read(b, size).boxed()),
+            Term::Mul(a, b) => Term::Mul(self.read(a, size).boxed(), self.read(b, size).boxed()),
+            other => other.clone(),
+        }
+    }
+
+    /// The premises the obligation holds: each named position is a nonnegative integer.
+    fn nonnegative(&self) -> Vec<Formula> {
+        self.bound
+            .iter()
+            .map(|(_, held)| Formula::Not(less(held, &Term::Int(0)).boxed()))
+            .collect()
+    }
 }
 
 /// Whether the arm's facts decide the statement, at every axis they name or at the one axis the
@@ -1375,6 +1690,33 @@ fn children(term: &Term) -> Vec<Term> {
         | Term::Empty
         | Term::Seq(_)
         | Term::Nil => Vec::new(),
+    }
+}
+
+/// Whether a size definition's arm body is nonnegative by the shape the kernel reads it as: a literal
+/// at least zero, a call on a recursive field of the arm, or a sum of two such. That shape is what
+/// makes Lean's equation for the arm a nonnegative one, and so what makes the measure a `Nat`.
+fn nonnegative(
+    clauses: &Clauses,
+    name: &str,
+    constructor: usize,
+    arm: &Arm,
+    term: &Term,
+) -> Option<()> {
+    match term {
+        Term::Int(value) if *value >= 0 => Some(()),
+        Term::Call(called, args) if called == name => {
+            let [Term::Var(binder)] = args.as_slice() else {
+                return None;
+            };
+            let position = arm.binders.iter().position(|held| held == binder)?;
+            clauses.recurs(constructor, position).then_some(())
+        }
+        Term::Add(left, right) => {
+            nonnegative(clauses, name, constructor, arm, left)?;
+            nonnegative(clauses, name, constructor, arm, right)
+        }
+        _ => None,
     }
 }
 

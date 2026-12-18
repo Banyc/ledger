@@ -1,0 +1,14 @@
+# A measure is a definition of the sort it measures: `SizeL` is defined on `List`, so a `decreasing`
+# line that reads it at a `Tree` parameter is refused, and the refusal names both sorts.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+data List(A) = nil | cons(A, List(A))
+
+def SizeL(xs : List) : Int =
+  match xs with
+  | nil => 0
+  | cons(x, l) => 1 + SizeL(l)
+
+def Bad(t : Tree) : Int decreasing SizeL(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => Bad(l)

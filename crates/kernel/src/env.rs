@@ -632,10 +632,23 @@ impl Env {
         self.functions.signature(name)
     }
 
+    /// The shape a name has when a recursion may descend on its value — a definition of one parameter
+    /// at a declared sort into the integers whose arms are nonnegative sums of its own calls — `None`
+    /// for a name that is no such definition, and the refusal for one whose arms are no size.
+    pub fn size_shape(&self, name: &str) -> Option<Result<crate::function::SizeShape, String>> {
+        self.functions.size_shape(name)
+    }
+
     /// The definitions that state a `decreasing` measure, which Lean's equation theorems are the
     /// equations of.
     pub fn measured(&self) -> Vec<Name> {
         self.functions.measured()
+    }
+
+    /// The definitions that state a measure on the integer, whose equations are the integer's two
+    /// clauses and so one theorem per clause.
+    pub fn measured_on_integer(&self) -> Vec<Name> {
+        self.functions.measured_on_integer()
     }
 
     /// Leave every measure's equations unwritten in the statements read from here on: the emitted

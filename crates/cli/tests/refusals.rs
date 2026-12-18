@@ -426,6 +426,30 @@ fn each_refusal_names_its_reason() {
              the tuple `(b, m + 1)` fails to descend",
         ),
         (
+            "function_size_not_a_definition",
+            "Bad's measure `Two(t)` names `Two`, and `Two` is a lemma: a measure into a declared sort \
+             is a definition of that sort into `Z`, whose equations the kernel unfolds",
+        ),
+        (
+            "function_size_not_decreasing",
+            "Bad's call `Bad(r)` does not decrease the measure `Spine(t)`: the kernel unfolds `Spine` \
+             at the call and at the arm, reads the sizes its equations leave as the arithmetic's own \
+             variables, and cannot prove that `Spine(r)` is below `Spine(l)` from the nonnegativity \
+             of every one of them and the facts the arm assumes",
+        ),
+        (
+            "function_size_wrong_sort",
+            "Bad's measure `SizeL(t)` reads `t`, at Tree, and `SizeL` is defined on List: a measure \
+             into a declared sort is a definition of the sort it measures",
+        ),
+        (
+            "function_size_undecided",
+            "Bad's call `Bad(u, l)` reads `Size(u)`, and `Size`'s equations do not decide the form of \
+             `u`: it is no field the arm binds and no term the arm builds, so the call's size stays \
+             an unreduced position and the arm's `(1 + Size(l)) + Size(r)` is no `Z` expression it \
+             could be below",
+        ),
+        (
             "function_measure_missing",
             "Unmeasured matches on the integer and states no `decreasing` measure",
         ),
@@ -518,6 +542,10 @@ fn a_function_refusal_names_the_declaration_it_refuses() {
         ("function_arm_count", "Half"),
         ("function_arm_sort", "Half"),
         ("function_unsorted_parameter", "Half"),
+        ("function_size_not_a_definition", "Bad"),
+        ("function_size_not_decreasing", "Bad"),
+        ("function_size_wrong_sort", "Bad"),
+        ("function_size_undecided", "Bad"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");

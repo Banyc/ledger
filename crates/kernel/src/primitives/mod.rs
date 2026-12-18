@@ -318,7 +318,7 @@ mod tests {
     /// The kernel files that name one: the elaboration that gives a term its sort, the sort enum its
     /// row, and the gate that refuses a settled one. The registry is this file's own `sorts()`; none
     /// of the three decides which sorts a primitive reads.
-    const NAMED: [&str; 3] = ["env.rs", "sort.rs", "check.rs"];
+    const NAMED: [&str; 4] = ["env.rs", "sort.rs", "check.rs", "function.rs"];
 
     /// The kernel file the registry is in, where a sort's decidedness is written.
     const REGISTRY: &str = "primitives/mod.rs";

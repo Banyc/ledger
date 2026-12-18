@@ -1,0 +1,14 @@
+# A call whose argument the measure's equations do not decide is refused: `u` is no field the arm
+# binds and no term the arm builds, so `Size(u)` stays an unreduced position and the arm's size is no
+# `Z` expression it could be below.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+def Size(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Size(l) + Size(r)
+
+def Bad(t : Tree, u : Tree) : Int decreasing Size(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => Bad(l, u) + Bad(u, l)

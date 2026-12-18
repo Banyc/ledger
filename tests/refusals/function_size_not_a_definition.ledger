@@ -1,0 +1,13 @@
+# A measure into a declared sort is a definition the kernel unfolds, so a name that is a lemma is no
+# measure: `Two` states an equation and its equations are no arm the decrease reads.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+lemma Two:
+  prove: 2 = 2
+  proof:
+    1. 2 = 2 by eq_refl
+
+def Bad(t : Tree) : Int decreasing Two(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => Bad(l)
