@@ -7,8 +7,6 @@ use crate::set::terms::power_set_out;
 use crate::set::terms::Union;
 use crate::set::terms::union_in;
 use crate::set::terms::union_out;
-use crate::set::terms::In_power_set_Z;
-use crate::set::terms::In_power_set_ZZ;
 use crate::set::terms::Out_power_set_Z;
 use crate::set::terms::Out_power_set_ZZ;
 use crate::data::described::Filter;
@@ -941,7 +939,7 @@ lemma Classes_card_of:
         6. length(Class_seq(n)) = n by Class_seq_length(n = n, 5)
         7. all k in Range(n): nth(Class_seq(n), k) in Classes(n) by all_intro
           8. k in Range(n) by intro
-          9. nth(Class_seq(n), k) in power_set(Z) by In_power_set_Z(X = nth(Class_seq(n), k))
+          9. nth(Class_seq(n), k) in power_set(Z) by z_in
           10. nth(Class_seq(n), k) = Class(k, n) by Class_seq_nth(n = n, k = k, 8)
           11. k in Z && ((0 < k || 0 = k) && k < n) by comprehend_out(8)
           12. k in Z by and_elim_l(11)
@@ -2566,7 +2564,7 @@ lemma Pigeonhole:
                               34. k = j by ex_falso(33)
                               end
                               35. j < k by suppose(27)
-                              36. nth(ys, k) in power_set(Z) by In_power_set_Z(X = nth(ys, k))
+                              36. nth(ys, k) in power_set(Z) by z_in
                               37. nth(ys, j) = nth(ys, k) by Eq_symm(A = power_set(Z), a = nth(ys, k), b = nth(ys, j), 36, 22)
                               38. j < k && nth(ys, j) = nth(ys, k) by and_intro(35, 37)
                               39. some y0 in Range(n + 1): j < y0 && nth(ys, j) = nth(ys, y0) by some_intro(23, 38) [k]
@@ -2691,7 +2689,7 @@ lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : S
   prove: some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1)
   proof:
     4. all D in power_set(power_set(Z)): all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by Card_remove()
-    5. D in power_set(power_set(Z)) by In_power_set_ZZ(X = D)
+    5. D in power_set(power_set(Z)) by z_in
     6. all ys in Seq (Set Int): all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(4, 5) [D]
     7. ys in Seq (Set Int) by z_in
     8. all n in Z: all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(6, 7) [ys]
@@ -2699,7 +2697,7 @@ lemma Card_remove_at(D : Set Set Int, ys : Seq Set Int, n : Int, k : Int, xx : S
     10. all k in Z: all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(8, 9) [n]
     11. k in Z by z_in
     12. all xx in power_set(Z): Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(10, 11) [k]
-    13. xx in power_set(Z) by In_power_set_Z(X = xx)
+    13. xx in power_set(Z) by z_in
     14. Card_of(D, ys, n) => k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by all_elim(12, 13) [xx]
     15. k in Range(n) => nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(1, 14)
     16. nth(ys, k) = xx => some xs in Seq (Set Int): Card_of({C in D: !(C = xx)}, xs, n - 1) by modus_ponens(2, 15)
@@ -2838,7 +2836,7 @@ lemma Distinct_bound(D : Set Set Int, ws : Seq (Set Int), ys : Seq (Set Int), n 
                             65. !(nth(xq, k) = xx) by all_elim(56, 59) [k]
                             66. nth(xq, k) in {C in E: !(C = xx)} by comprehend_in(64, 65)
                             end
-                          67. {C in E: !(C = xx)} in power_set(power_set(Z)) by In_power_set_ZZ(X = {C in E: !(C = xx)})
+                          67. {C in E: !(C = xx)} in power_set(power_set(Z)) by z_in
                           68. some k in Range(m): nth(zs, k) = xx by Card_covers(A = E, xs = zs, n = m, x = xx, 44, 53)
                           69. u < m + 1 by some_elim(68)
                             70. k in Range(m) && nth(zs, k) = xx by witness(68)
@@ -2882,7 +2880,7 @@ lemma Distinct_bound(D : Set Set Int, ws : Seq (Set Int), ys : Seq (Set Int), n 
     95. length(ws) = length(ws) by eq_refl
     96. Distinct(ws) => (all E in power_set(power_set(Z)): (all k in Range(length(ws)): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => length(ws) < m + 1) by modus_ponens(95, 94)
     97. all E in power_set(power_set(Z)): (all k in Range(length(ws)): nth(ws, k) in E) => all zs in Seq (Set Int): all m in Z: Card_of(E, zs, m) => length(ws) < m + 1 by modus_ponens(1, 96)
-    98. D in power_set(power_set(Z)) by In_power_set_ZZ(X = D)
+    98. D in power_set(power_set(Z)) by z_in
     99. (all k in Range(length(ws)): nth(ws, k) in D) => all zs in Seq (Set Int): all m in Z: Card_of(D, zs, m) => length(ws) < m + 1 by all_elim(97, 98) [D]
     100. all zs in Seq (Set Int): all m in Z: Card_of(D, zs, m) => length(ws) < m + 1 by modus_ponens(2, 99)
     101. ys in Seq (Set Int) by z_in
@@ -2983,7 +2981,7 @@ lemma Card_of_unique_at(D : Set Int, xs : Seq Int, ys : Seq Int, n : Int, w : In
     5. Card_of(Singleton_members(D), Singleton_seq(xs), n) by Card_of_singleton(A = D, xs = xs, n = n, 1, 3)
     6. Card_of(Singleton_members(D), Singleton_seq(ys), w) by Card_of_singleton(A = D, xs = ys, n = w, 2, 4)
     7. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
-    8. Singleton_members(D) in power_set(power_set(Z)) by In_power_set_ZZ(X = Singleton_members(D))
+    8. Singleton_members(D) in power_set(power_set(Z)) by z_in
     9. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singleton_members(D), xs, n) => Card_of(Singleton_members(D), ys, w) => n = w by all_elim(7, 8) [Singleton_members(D)]
     10. Singleton_seq(xs) in Seq (Set Int) by z_in
     11. all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(Singleton_members(D), Singleton_seq(xs), n) => Card_of(Singleton_members(D), ys, w) => n = w by all_elim(9, 10) [Singleton_seq(xs)]

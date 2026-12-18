@@ -3,8 +3,6 @@ use crate::set::terms::Power_set;
 use crate::set::terms::S_union;
 use crate::set::terms::s_union_in;
 use crate::set::terms::s_union_out;
-use crate::set::terms::In_power_set_Z;
-use crate::set::terms::In_power_set_Seq;
 # The image of a sequence under a relation, and the cardinality it carries across a bijection.
 #
 # A relation here is a set of two-element sequences `[d, c]`, so `R` is `Set (Seq (Set Int))` and a
@@ -179,7 +177,7 @@ lemma Image_nth:
                     25. [nth(xs, k), A] in R by and_elim_r(24)
                     26. A in power_set(Z) by and_elim_l(24)
                     27. [nth(xs, k), A] in R && [nth(xs, k), y] in R by and_intro(25, 14)
-                    28. nth(xs, k) in power_set(Z) by In_power_set_Z(X = nth(xs, k))
+                    28. nth(xs, k) in power_set(Z) by z_in
                     29. A = y by Pairs_right_at(D = power_set(Z), C = power_set(Z), R = R, d = nth(xs, k), c1 = A, c2 = y, 10, 28, 26, 15, 27)
                     30. x in y by eq_subst(29, 23)
                     end
@@ -205,7 +203,7 @@ lemma Image_length_at(R : Set Seq Set Int, xs : Seq Set Int):
   prove: length(Image(R, xs)) = length(xs)
   proof:
     1. all R in power_set(Seq (Set Int)): all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by Image_length()
-    2. R in power_set(Seq (Set Int)) by In_power_set_Seq(X = R)
+    2. R in power_set(Seq (Set Int)) by z_in
     3. all xs in Seq (Set Int): length(Image(R, xs)) = length(xs) by all_elim(1, 2) [R]
     4. xs in Seq (Set Int) by z_in
     5. length(Image(R, xs)) = length(xs) by all_elim(3, 4) [xs]
@@ -221,7 +219,7 @@ lemma Image_nth_at(R : Set Seq Set Int, xs : Seq Set Int, k : Int):
         (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
         Pairs_right(power_set(Z), power_set(Z), R) =>
         (some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y) by Image_nth()
-    5. R in power_set(Seq (Set Int)) by In_power_set_Seq(X = R)
+    5. R in power_set(Seq (Set Int)) by z_in
     6. all xs in Seq (Set Int):
       all k in Range(length(xs)):
         (all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R) =>
@@ -436,7 +434,7 @@ lemma Bijection_total_on(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, 
         10. c in C && [nth(xs, w), c] in R by witness(8)
         11. c in C by and_elim_l(10)
         12. [nth(xs, w), c] in R by and_elim_r(10)
-        13. c in power_set(Z) by In_power_set_Z(X = c)
+        13. c in power_set(Z) by z_in
         14. some y in power_set(Z): [nth(xs, w), y] in R by some_intro(13, 12) [c]
         end
       end
@@ -494,8 +492,8 @@ lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : 
         15. k in Range(length(xs)) by eq_subst(8, 14)
         16. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(15, 11, 12)
         17. nth(xs, k) in D by Card_in(A = D, k = k, 7, 14)
-        18. nth(xs, k) in power_set(Z) by In_power_set_Z(X = nth(xs, k))
-        19. nth(Image(R, xs), k) in power_set(Z) by In_power_set_Z(X = nth(Image(R, xs), k))
+        18. nth(xs, k) in power_set(Z) by z_in
+        19. nth(Image(R, xs), k) in power_set(Z) by z_in
         20. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 18, 19, 16)
         end
       21. all x in C: some k in Range(n): nth(Image(R, xs), k) = x by all_intro
@@ -513,8 +511,8 @@ lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : 
             33. k in Range(length(xs)) by eq_subst(8, 31)
             34. [nth(xs, k), nth(Image(R, xs), k)] in R by Image_nth_image(33, 11, 12)
             35. [d, nth(Image(R, xs), k)] in R by eq_subst(32, 34)
-            36. d in power_set(Z) by In_power_set_Z(X = d)
-            37. nth(Image(R, xs), k) in power_set(Z) by In_power_set_Z(X = nth(Image(R, xs), k))
+            36. d in power_set(Z) by z_in
+            37. nth(Image(R, xs), k) in power_set(Z) by z_in
             38. nth(Image(R, xs), k) in C by Bijection_value_in(d = d, y = nth(Image(R, xs), k), 1, 36, 37, 35)
             39. [d, nth(Image(R, xs), k)] in R && [d, x] in R by and_intro(35, 27)
             40. nth(Image(R, xs), k) = x by Bijection_value_unique(d = d, c1 = nth(Image(R, xs), k), c2 = x, 1, 26, 38, 22, 39)
@@ -535,8 +533,8 @@ lemma Card_bijection(D : Set Set Int, C : Set Set Int, R : Set Seq Set Int, n : 
             52. [nth(xs, j), nth(Image(R, xs), k)] in R by eq_subst(47, 51)
             53. nth(xs, k) in D by Card_in(A = D, k = k, 7, 43)
             54. nth(xs, j) in D by Card_in(A = D, k = j, 7, 45)
-            55. nth(xs, k) in power_set(Z) by In_power_set_Z(X = nth(xs, k))
-            56. nth(Image(R, xs), k) in power_set(Z) by In_power_set_Z(X = nth(Image(R, xs), k))
+            55. nth(xs, k) in power_set(Z) by z_in
+            56. nth(Image(R, xs), k) in power_set(Z) by z_in
             57. nth(Image(R, xs), k) in C by Bijection_value_in(d = nth(xs, k), y = nth(Image(R, xs), k), 1, 55, 56, 50)
             58. [nth(xs, k), nth(Image(R, xs), k)] in R && [nth(xs, j), nth(Image(R, xs), k)] in R by and_intro(50, 52)
             59. nth(xs, k) = nth(xs, j) by Bijection_arg_unique(d1 = nth(xs, k), d2 = nth(xs, j), c = nth(Image(R, xs), k), 1, 53, 54, 57, 58)

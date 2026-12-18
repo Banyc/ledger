@@ -2,7 +2,6 @@ use crate::data::seq::Repeat;
 use crate::set::terms::Power_set;
 use crate::set::terms::power_set_in;
 use crate::set::terms::power_set_out;
-use crate::set::terms::In_power_set_Z;
 use crate::data::seq::Append;
 use crate::data::seq::Nth;
 # The powers of one element. `PowG(A, O, e, g, k)` is the left-associated product of `k` copies of
@@ -214,7 +213,7 @@ lemma PowG_succ_eq:
                       18. z in A by intro
                       19. Is_op(O, PowG(A, O, e, g, k), g, z) => PowG(A, O, e, g, k + 1) = z by imply_intro
                         20. Is_op(O, PowG(A, O, e, g, k), g, z) by suppose
-                        21. z in power_set(Z) by In_power_set_Z(X = z)
+                        21. z in power_set(Z) by z_in
                         22. z in A && Is_op(O, PowG(A, O, e, g, k), g, z) by and_intro(18, 20)
                         23. all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z by all_intro
                           24. z1 in power_set(Z) by intro
@@ -233,7 +232,7 @@ lemma PowG_succ_eq:
                         35. the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) in A && Is_op(O, PowG(A, O, e, g, k), g, the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O)) by the_intro(34)
                         36. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) by PowG_succ_def(A = A, O = O, e = e, g = g, k = k, 12)
                         37. PowG(A, O, e, g, k + 1) in A && Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) by eq_subst(36, 35)
-                        38. PowG(A, O, e, g, k + 1) in power_set(Z) by In_power_set_Z(X = PowG(A, O, e, g, k + 1))
+                        38. PowG(A, O, e, g, k + 1) in power_set(Z) by z_in
                         39. (PowG(A, O, e, g, k + 1) in A && Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1))) => PowG(A, O, e, g, k + 1) = z by all_elim(23, 38) [PowG(A, O, e, g, k + 1)]
                         40. PowG(A, O, e, g, k + 1) = z by modus_ponens(37, 39)
                         end
@@ -417,7 +416,7 @@ lemma PowG_succ_mem_op:
                       18. z in A && Is_op(O, PowG(A, O, e, g, k), g, z) by witness(14)
                       19. z in A by and_elim_l(18)
                       20. Is_op(O, PowG(A, O, e, g, k), g, z) by and_elim_r(18)
-                      21. z in power_set(Z) by In_power_set_Z(X = z)
+                      21. z in power_set(Z) by z_in
                       22. all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z by all_intro
                         23. z1 in power_set(Z) by intro
                         24. (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z by imply_intro
@@ -2296,7 +2295,7 @@ lemma Left_cosets_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, b : Se
         9. k in Range(m) && nth(ys, k) = x by witness(7)
         10. k in Range(m) by and_elim_l(9)
         11. nth(ys, k) = x by and_elim_r(9)
-        12. nth(ys, k) in power_set(Z) by In_power_set_Z(X = nth(ys, k))
+        12. nth(ys, k) in power_set(Z) by z_in
         13. x in power_set(Z) by eq_subst(11, 12)
         end
       end

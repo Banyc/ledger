@@ -75,7 +75,7 @@ fn the_library_tree_checks() {
         "std/set/relation.ledger: 46 checked",
         "std/set/function.ledger: 34 checked",
         "std/set/image.ledger: 30 checked",
-        "std/set/terms.ledger: 20 checked",
+        "std/set/terms.ledger: 16 checked",
         "std/set/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
