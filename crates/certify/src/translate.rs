@@ -1272,7 +1272,7 @@ fn is_the_empty_set(term: &Term) -> bool {
     match term {
         Term::Empty => true,
         Term::Opaque(name) => name == kernel::notations::DEFAULT_TERM,
-        Term::Call(name, args) => name == "Empty_set" && args.len() == 1,
+        Term::Call(name, args) => name == "Empty_set" && args.is_empty(),
         Term::Comprehend(bind) => {
             matches!(&bind.set, Term::Universe(_)) && bind.body == ast::Formula::falsum().boxed()
         }

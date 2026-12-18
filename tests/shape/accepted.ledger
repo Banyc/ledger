@@ -3,7 +3,7 @@
 
 # The empty set is a comprehension definition, as `std/set/terms.ledger` states it: `{}`'s one member
 # reads through `comprehend_out`, and no rule is its own.
-def Empty_set(W) = {x in W: false}
+def Empty_set = {x in Set({}): false}
 
 lemma empty_elim(x):
   given 1: x in {}

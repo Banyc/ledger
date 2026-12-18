@@ -125,13 +125,10 @@ parameter, and `?` for one the lemma never applied, so a body edit that retarget
 visible in the audit and a test can pin it. The print reads the table and mints nothing, so an audit
 changes no later line's index.
 
-Two limitations stay after instantiations. The `W` universe parameter remains on the five set
-formers (`Power_set(A, W)`, `Union(A, B, W)`, `S_union(S, W)`, `Pair_set(A, B, W)`, `Empty_set(W)`):
-a comprehension's base is a term, no term names the universe of its own sort, and `Set` over the
-form's own element sort is refused by the occurs check (`?n occurs in Set<?n>, and no binding makes a
-sort its own part`), while `Set` one level off is refused (`Set<A> is not A`) and `Any` is no set
-universe (`Any is not Set<?2>`). The keyword `length(x)` and the definition `Length(x)` remain two
-normal forms — `Term::Length` and `Call("Length", …)` — so `length_nonneg_set` (the keyword spelling
+One limitation stays after instantiations: the five set formers carry no universe parameter
+(`Power_set(A)`, `Union(A, B)`, `S_union(S)`, `Pair_set(A, B)` and `Empty_set` each draw the
+comprehension base from the keyword form they define), and the keyword `length(x)` and the
+definition `Length(x)` remain two normal forms — `Term::Length` and `Call("Length", …)` — so `length_nonneg_set` (the keyword spelling
 at `Seq (Set A)`, one statement over `carrier A`), `Length_nonneg_int` (the keyword spelling at `Seq
 Int`) and `Length_nonneg` (the definition spelling in `std/data/seq.ledger`) stay; one spelling for
 one statement is a notation change, not an instantiation one.
@@ -197,11 +194,11 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `{}` | — | `Set ?n` |
 | `a + b`, `a * b` | operands of number sorts | the wider of the two |
 | `a - b` | number operands, or sets of one element sort | the wider number, or that set sort |
-| `a \| b`, `a & b` | sets of one element sort | that sort: `\|` is the definition `Union(a, b, W)` unfolded, `&` a set term with no introduction and no elimination |
-| `power_set(a)` | a set of element sort `T` | `Set (Set T)`, the definition `Power_set(a, W)` of `std/set/terms.ledger`, with `W` the universe the notation supplies |
+| `a \| b`, `a & b` | sets of one element sort | that sort: `\|` is the definition `Union(a, b)` unfolded, `&` a set term with no introduction and no elimination |
+| `power_set(a)` | a set of element sort `T` | `Set (Set T)`, the definition `Power_set(a)` of `std/set/terms.ledger`, drawing its universe from `Set(power_set(a))` |
 | `pair(a, b)` | a term of sort `T` and one of sort `U` | `T * U` |
-| `pair_set(a, b)` | two sets, of element sorts `T` and `U` | `Set (T * U)`, the definition `Pair_set(a, b, W)`, with `W` the universe the notation supplies |
-| `s_union(a)` | a set of sets, of element sort `Set T` | `Set T`, the definition `S_union(a, W)`, with `W` the universe the notation supplies, total: the members of members of `a`, so an empty family has none and a family of one has that one |
+| `pair_set(a, b)` | two sets, of element sorts `T` and `U` | `Set (T * U)`, the definition `Pair_set(a, b)`, drawing its universe from `Set(pair_set(a, b))` |
+| `s_union(a)` | a set of sets, of element sort `Set T` | `Set T`, the definition `S_union(a)`, drawing its universe from `Set(s_union(a))`, total: the members of members of `a`, so an empty family has none and a family of one has that one |
 | `{x in a: F}` | a set, and a formula well sorted under `x` | the sort of `a` |
 | `Seq T` | — (a sequence sort's set constant) | `Set (Seq T)` |
 | `nil` | — | `Seq ?n`, refused where no `cons` head writes the `?n` beside it and no line settles it, since a bare `[]` is a `List ?m` Lean reads the element type of off the term around it, and nothing defaults `?m` |
@@ -221,10 +218,11 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
-The four set term formers are definitions, not keywords: `Power_set(A, W)`, `Union(A, B, W)`,
-`S_union(S, W)` and `Pair_set(A, B, W)` in `std/set/terms.ledger`, each a comprehension over the
-universe `W` of its element sort that the notation supplies. Their membership is the comprehension's
-`comprehend_in`/`comprehend_out` and nothing else, and the eight membership facts
+The five set term formers are definitions, not keywords: `Power_set(A)`, `Union(A, B)`,
+`S_union(S)`, `Pair_set(A, B)` and `Empty_set` in `std/set/terms.ledger`, each a comprehension over
+the universe of its element sort drawn from its own keyword form (`Set(power_set(A))`, `Set(A | B)`,
+`Set(s_union(S))`, `Set(pair_set(A, B))`, `Set({})`), with no universe parameter. Their membership
+is the comprehension's `comprehend_in`/`comprehend_out` and nothing else, and the eight membership facts
 `power_set_in`/`power_set_out`, `union_in`/`union_out`, `s_union_in`/`s_union_out` and
 `pair_in`/`pair_out` are named theorems in the same file (§2.4).
 
@@ -455,15 +453,15 @@ no rule was added with it.
 | ~~`cond_neg`~~ retired: named theorem `cond_neg` in `std/logic/conditional.ledger` | `!c` | `cond(c, a, b) = b` |
 | `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S` | `P(the(lv, P))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
-| ~~`power_set_in`~~ retired: named theorem `power_set_in` in `std/set/terms.ledger`, over `Power_set(A, W) = {S in W: all x in S: x in A}` | `all x in X: x in A` | `X in power_set(A)` |
+| ~~`power_set_in`~~ retired: named theorem `power_set_in` in `std/set/terms.ledger`, over `Power_set(A) = {S in Set(power_set(A)): all x in S: x in A}` | `all x in X: x in A` | `X in power_set(A)` |
 | ~~`power_set_out`~~ retired: named theorem `power_set_out` in `std/set/terms.ledger` | `X in power_set(A)` | `all x in X: x in A` |
-| ~~`union_in`~~ retired: named theorem `union_in` in `std/set/terms.ledger`, over `Union(A, B, W) = {x in W: x in A \|\| x in B}` | `t in A \|\| t in B` | `t in (A \| B)` |
+| ~~`union_in`~~ retired: named theorem `union_in` in `std/set/terms.ledger`, over `Union(A, B) = {x in Set(A | B): x in A || x in B}` | `t in A \|\| t in B` | `t in (A \| B)` |
 | ~~`union_out`~~ retired: named theorem `union_out` in `std/set/terms.ledger` | `t in (A \| B)` | `t in A \|\| t in B` |
-| ~~`s_union_in`~~ retired: named theorem `s_union_in` in `std/set/terms.ledger`, over `S_union(S, W) = {x in W: some A in S: x in A}` | `some A in S: t in A` | `t in s_union(S)` |
+| ~~`s_union_in`~~ retired: named theorem `s_union_in` in `std/set/terms.ledger`, over `S_union(S) = {x in Set(s_union(S)): some A in S: x in A}` | `some A in S: t in A` | `t in s_union(S)` |
 | ~~`s_union_out`~~ retired: named theorem `s_union_out` in `std/set/terms.ledger` | `t in s_union(S)` | `some A in S: t in A` |
-| ~~`pair_in`~~ retired: named theorem `pair_in` in `std/set/terms.ledger`, over `Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}` | `a in A`, `b in B` | `pair(a, b) in pair_set(A, B)` |
+| ~~`pair_in`~~ retired: named theorem `pair_in` in `std/set/terms.ledger`, over `Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A: some b in B: p = pair(a, b)}` | `a in A`, `b in B` | `pair(a, b) in pair_set(A, B)` |
 | ~~`pair_out`~~ retired: named theorem `pair_out` in `std/set/terms.ledger` | `t in pair_set(A, B)` | `some a in A: some b in B: t = pair(a, b)` |
-| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger`, over `Empty_set(W) = {x in W: false}` | `t in {}` | `false` |
+| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger`, over `Empty_set = {e in Set({}): false}` | `t in {}` | `false` |
 | `duality` | `!(all x in a: F(x))` | `some x in a: !F(x)`, and the three other directions |
 | `eq_subst` | `a = b`, `F` | `F` with the equal term replaced: every `a` by `b` or `b` by `a`, or one occurrence of it where the rest already agree |
 | `classical` | `!!P` | `P` |
@@ -531,7 +529,7 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | rule | shape it reads | the sort-level fact it may rely on |
 | --- | --- | --- |
 | `z_in` | a set constant, a `power_set` chain over one, or a `pair_set` of two | the constant names the whole of its sort's universe, so every term of that sort is in it; a power set of a universe is a universe, and so is the product of two |
-| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger` | the literal `{}`, which is `Empty_set(W) = {x in W: false}` | `{}` is the comprehension over the whole universe whose condition is `false`, so it is empty at every element sort `well_sorted` gave it |
+| ~~`empty_elim`~~ retired: named theorem `empty_elim` in `std/set/terms.ledger` | the literal `{}`, which is `Empty_set = {e in Set({}): false}` | `{}` is the comprehension over the whole universe whose condition is `false`, so it is empty at every element sort `well_sorted` gave it |
 | `comprehend_in`, `comprehend_out` | a `Comprehend` term | the binder is bound at the set's element sort, so an element of the comprehension has that sort and `F(x := t)` is `F` at it |
 | `set_ext` | two `all` facts, a binder and a set on each side | the equality's two operands have one sort, and each `all` ranges over that sort's elements |
 | ~~`power_set_in`, `power_set_out`~~ retired: named theorems over `Power_set` in `std/set/terms.ledger` | `power_set(A)`, and the `all` over the set that is its member | `A` is `Set T`, so `power_set(A)` is `Set (Set T)` and the member and the `all`'s set are one `Set T` |
@@ -835,7 +833,7 @@ The nine sequence-operation rules (`nth_cons_succ`, `nth_cons_zero`, `nth_append
 `repeat_nonpos`) are retired by the `Append`, `Nth` and `Repeat` definitions in
 `std/data/seq.ledger` and their named theorems in `std/seq/mod.ledger`; those keyword spellings
 elaborate to the definitions when the file imports them, fourteen sequence rules in all, and the
-count is 38 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`, and `empty_elim` by `Empty_set(W) = {x in W: false}` in the same file.
+count is 38 at the tip; `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth` and `gfold_cons` are retired by the described terms in `std/data/described.ledger` and `std/data/filter.ledger`; `power_set_in`, `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in` and `pair_out` are retired by the comprehension definitions and named theorems in `std/set/terms.ledger`, and `empty_elim` by `Empty_set = {e in Set({}): false}` in the same file.
 
 `def F(x : S, …) : T = match x with | c₀ => … | c₁(f…) => …` is the second form of `def`: a term
 former, first-order like every other, whose *equations* are its arms. `kernel/src/function.rs` holds
@@ -1946,7 +1944,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a `relation_induction` given written at the declaration's own sorts | `the given for <name>'s clause <i> is <the given the rule built>, and the step says <the given the line states>` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
-`{}` is the membership of `Empty_set(W) = {x in W: false}`, so it yields `false` through those same
+`{}` is the membership of `Empty_set = {e in Set({}): false}`, so it yields `false` through those same
 two rules — `empty_elim` is the named theorem that states it, not a rule: no rewrite happens behind
 the user's back, so the
 `t in {x in a: F}` the file writes is the `t in {x in a: F}` the checker compares. The five set term

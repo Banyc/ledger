@@ -1,7 +1,7 @@
 # `A * B` is one sort, so a parameter may be declared at a product and `=` holds over it. The element
 # of a product is a pair, `pair(a, b)`, and `pair_set(A, B)` is the set of them.
 
-def Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}
+def Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A: some b in B: p = pair(a, b)}
 
 lemma pair_in(A, B, a, b):
   given 1: a in A

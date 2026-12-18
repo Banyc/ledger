@@ -2257,14 +2257,14 @@ fn not_a_sequence(found: &Sort) -> String {
 fn canonical_witness(term: &Term) -> Term {
     match term {
         Term::Call(name, args) => match (name.as_str(), args.as_slice()) {
-            ("Power_set", [inner, _]) => Term::Power(canonical_witness(inner).boxed()),
-            ("Union", [left, right, _]) => Term::Union(
+            ("Power_set", [inner]) => Term::Power(canonical_witness(inner).boxed()),
+            ("Union", [left, right]) => Term::Union(
                 canonical_witness(left).boxed(),
                 canonical_witness(right).boxed(),
             ),
-            ("S_union", [inner, _]) => Term::SUnion(canonical_witness(inner).boxed()),
-            ("Empty_set", [_]) => Term::Empty,
-            ("Pair_set", [left, right, _]) => Term::PairSet(
+            ("S_union", [inner]) => Term::SUnion(canonical_witness(inner).boxed()),
+            ("Empty_set", []) => Term::Empty,
+            ("Pair_set", [left, right]) => Term::PairSet(
                 canonical_witness(left).boxed(),
                 canonical_witness(right).boxed(),
             ),

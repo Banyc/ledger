@@ -1,10 +1,10 @@
-def Union(A, B, W) = {x in W: x in A || x in B}
+def Union(A, B) = {x in Set(A | B): x in A || x in B}
 
-def S_union(S, W) = {x in W: some A in S: x in A}
+def S_union(S) = {x in Set(s_union(S)): some A in S: x in A}
 
 # `{}` is the comprehension with no member, so a membership in it reads through `comprehend_out`
 # like every other set former's.
-def Empty_set(W) = {x in W: false}
+def Empty_set = {x in Set({}): false}
 
 lemma empty_elim(x):
   given 1: x in {}

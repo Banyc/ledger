@@ -33,8 +33,9 @@ another. The measurements:
   `Filtered` is written at cardinality's sort only;
 - a relation column written at `Set A` refuses an argument at `Set (Set Int)`.
 
-The `W` universe parameter the set-term definitions carry (`Power_set(A, W)`, `Empty_set(W)`) is the
-workaround this limitation forced on J1; those parameters exist for no other reason. The fix is a
+The `W` universe parameter the set-term definitions carried (`Power_set(A, W)`, `Empty_set(W)`) was
+the workaround this limitation forced on J1; those parameters existed for no other reason and are
+dropped by the K1 work below. The fix is a
 **polymorphic declaration**: the carrier (and any column sort written over it) is instantiated at the
 *caller's* sort at each citation, with the kernel recording the instantiation and the emitter writing
 one Lean polymorphic theorem (Lean's own universes already do this). Expected effect: the duplicate
@@ -140,14 +141,16 @@ citations were each the step `z_in` itself and now say so. Counts: 1354 → **13
   ``the given for Twin's clause 0 is `all S in power_set(power_set(Z)): nil = nil => nil = nil`, and
   the step says `all S in power_set(power_set(A)): nil = nil => nil = nil``.
   K2 landed this — `## K2 measured` — and the copies it kept are gone; the bullet is K1's state.
-* The `W` universe parameter on the five set formers is not the carrier rigidity and no instantiation
-  removes it. A comprehension's base is a *term*, and a definition cannot name the universe of its own
-  sort: the notation supplies `Universe(<the whole keyword term>)`, whose sort is the sort the form
-  gives itself. `def Power_set(A) = {S in Set(A): all x in S: x in A}` is refused at the declaration
-  with `?2 occurs in Set<?2>, and no binding makes a sort its own part` — `Set(w)` is at `w`'s own
-  sort, so it cannot reach the universe one level up — and `Empty_set`/`Pair_set` have no argument
-  whose sort could name their element sort at all. Dropping `W` needs a term that names the universe
-  of a sort; nothing in the language does, so all five keep it.
+* The `W` universe parameter on the five set formers was not the carrier rigidity and no
+  instantiation removed it: the notation supplied `Universe(<the whole keyword term>)` because a
+  definition could not name the universe of its own sort. That was undone: each former now writes
+  its own keyword form as the comprehension witness — `Power_set(A) = {S in Set(power_set(A)): all x
+  in S: x in A}`, `Union(A, B) = {x in Set(A | B): x in A || x in B}`, `S_union(S) = {x in
+  Set(s_union(S)): some A in S: x in A}`, `Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A:
+  some b in B: p = pair(a, b)}`, `Empty_set = {e in Set({}): false}`. The witnesses are the raw
+  keyword terms, never the definition names, and `canonical_witness` reads the substituted calls back
+  to them, so no cycle remains. All five definitions drop `W`, the notation supplies no universe, and
+  no first-order shape of the universe is refused.
 * `Length_nonneg` serves `Seq (Set Int)` and `Seq (Set (Set Int))` already, but its per-sort copies
   (`Length_nonneg_set`, `Length_nonneg_int`, `length_nonneg_set`, `Length_nonneg_sets`,
   `Length_nonneg_set_at`) cannot go with it: `length(x)` and `Length(x)` are two normal forms — the
@@ -207,17 +210,11 @@ elimination at `Seq (Set Int)` and at `Seq (Set (Set Int))` — pinned by
 and `tests/refusals/instantiation_elimination.ledger`, a clause given written at the declaration's
 own sorts, refused with both readings named.
 
-**Not landed, and why.** The `W` universe parameter on the five set formers still cannot go, for the
-reason K1 recorded: a definition cannot name the universe of its own sort, and no first-order term
-does. `Set(w)` is at `w`'s own sort, and the base a comprehension needs is one level above the sort
-the form gives itself: `def Power_set(A) = {S in Set(A): all x in S: x in A}` binds `S` one sort too
-low, and `def Power_set(A) = {S in Set(Set(A)): …}` closes the cycle — both are refused with
-`?2 occurs in Set<?2>, and no binding makes a sort its own part`. A written `S in Set(A)` at
-`S : Set A` is refused too (`Set<A> is not A`), so `Set` over the form's own element sort is not the
-universe either. `Any` is no escape: it names one opaque sort and no universe of sets, so
-`def Power_set(A) = {S in Any: all x in S: x in A}` is refused with `Any is not Set<?2>` — a
-comprehension's base must be a set. Every first-order shape of the universe is either one level off
-or its own part, so the five keep `W`.
+**Not landed at K2, then landed with K1's follow-up.** The `W` universe parameter on the five set
+formers is gone: each definition draws the comprehension base from its own keyword form's `Set(...)`
+witness, and `canonical_witness` reads substituted calls back to that keyword form without naming the
+definition. No definition keeps a universe parameter, the notation supplies none, and all five keep
+their statements and emitted Lean.
 `Length_nonneg`'s per-sort copies stay for K1's noted reason (`length(x)` and `Length(x)` are two
 normal forms), except `Length_nonneg_sets`, `Length_nonneg_set_at` and `Length_nonneg_set`, which
 went because `length_nonneg_set` states the keyword's spelling once over `carrier A`.
@@ -402,7 +399,7 @@ historical tally stated as such and superseded here.
 
 | item | state | measured effect |
 | --- | --- | --- |
-| K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. Kept refused: the `W` universe parameter on the five set formers and the `length`/`Length` normal-form copies (below) |
+| K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. All five set formers now drop `W`: `Power_set(A)`, `Union(A, B)`, `S_union(S)`, `Pair_set(A, B)`, `Empty_set`, each drawing its comprehension base from its own keyword form's `Set(...)` witness; no former keeps a universe parameter and the notation supplies none. Kept refused: the `length`/`Length` normal-form copies (below) |
 | K2 | landed `relation_induction` at the instantiated sort, with the relation's clause facts and premises read there | **6** duplicated declarations deleted: `Length_nonneg_sets`, `Distinct_cons_head_set`, `Distinct_cons_tail_set`, `Distinct_cons_set`, `Length_nonneg_set_at`, `Length_nonneg_set`; `std/data/filter.ledger` **691 → 529 lines**; `Filter` and its laws are one copy over `carrier A`; counts 1350 → **1347** declarations, 1142 → **1136** proved |
 | K3 | landed a `data` field carrying the declared sort under `Seq` steps at any depth (`Rose(A)`, `Deep(A)`) and under any declared one-parameter data container (`Nest(A)` through `Bag(Nest(A))`, `Stick(A)` through the finite `Wrap(Stick(A))`), with the container's own induction as the hypothesis and Lean's nested `inductive` recursor with one auxiliary motive per container level | counts unchanged at 1347 / 1136; fixtures `tests/data/nested_rose.ledger` (12 checked, 0 refused) and `tests/data/nested_bag.ledger` (6 checked, 0 refused), pinned by `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` for emission and Lean. Refused: mutual recursion, indexed families, unsorted and forward fields, a set of them (`Set(Bad(A))`), a sort that is no declared one-parameter container (`Pair(Bad(A))`), and a definition folding the container (`Size(rose(a, s))`) |
 | K4 | landed `decreasing Size(t)` for a `Z`-valued size definition of the matched declared sort, unfolded from its equations; emitted as `termination_by (Size t).toNat` with `<Size>_nonneg` beside the definition's equations and `decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))` | `Leaves`, `Leaves_leaf`, `Leaves_node` added to `std/data/tree.ledger` (**3** declarations); counts 1347 → **1350** declarations, 1136 → **1138** proved; fixture `tests/data/size_measure.ledger`. Refused: a tuple measure with a declared-sort position, a non-size arm (e.g. `Depth`'s `Max`), and a size over a `Seq` field that cannot be folded |
@@ -440,15 +437,13 @@ declarations are added: the three `carrier A` lines in `std/seq/mod.ledger`,
 
 ### What stays blocked after K1 and K2
 
-The `W` universe parameter stays on the five set formers (`Power_set(A, W)`, `Union(A, B, W)`,
-`S_union(S, W)`, `Pair_set(A, B, W)`, `Empty_set(W)`): a comprehension's base is a term and the
-language has no term naming the universe of its own sort, so `Set` over the form's own element sort
-is refused by the occurs check (`?n occurs in Set<?n>, and no binding makes a sort its own part`),
-`Set` one level off is refused (`Set<A> is not A`), and `Any` is no set universe (`Any is not
-Set<?2>`). The keyword `length(x)` and the definition `Length(x)` remain two normal forms, so the
-remaining keyword-spelling copies `length_nonneg_set` (one statement over `carrier A` for set element
-sorts) and `Length_nonneg_int`, beside `Length_nonneg` in `std/data/seq.ledger` for the definition
-spelling, stay; one spelling for one statement is a notation change, not an instantiation one.
+The `W` universe parameter is gone from all five set formers (`Power_set(A)`, `Union(A, B)`,
+`S_union(S)`, `Pair_set(A, B)`, `Empty_set`), each drawing its comprehension universe from its own
+keyword form's `Set(...)` witness; no definition carries it and the notation supplies none. The
+keyword `length(x)` and the definition `Length(x)` remain two normal forms, so the remaining
+keyword-spelling copies `length_nonneg_set` (one statement over `carrier A` for set element sorts)
+and `Length_nonneg_int`, beside `Length_nonneg` in `std/data/seq.ledger` for the definition spelling,
+stay; one spelling for one statement is a notation change, not an instantiation one.
 
 ### The first-order boundary
 

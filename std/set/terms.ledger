@@ -1,21 +1,22 @@
 # The set term formers are definitions whose membership is a comprehension over the universe of
-# their element sort (`Set(w)` is the universe of the sort of `w`). The keyword spellings elaborate
-# to these definitions, and the nine membership facts are named theorems over them; the comprehension
-# rules `comprehend_in` and `comprehend_out` are the whole reading of each term.
+# their element sort (`Set(w)` is the universe of the sort of `w`): each draws that universe from the
+# form it defines over, not from a parameter. The keyword spellings elaborate to these definitions,
+# and the nine membership facts are named theorems over them; `comprehend_in` and `comprehend_out`
+# are the whole reading of each term.
 
-def Power_set(A, W) = {S in W: all x in S: x in A}
+def Power_set(A) = {S in Set(power_set(A)): all x in S: x in A}
 
-def Union(A, B, W) = {x in W: x in A || x in B}
+def Union(A, B) = {x in Set(A | B): x in A || x in B}
 
-def S_union(S, W) = {x in W: some A in S: x in A}
+def S_union(S) = {x in Set(s_union(S)): some A in S: x in A}
 
-def Pair_set(A, B, W) = {p in W: some a in A: some b in B: p = pair(a, b)}
+def Pair_set(A, B) = {p in Set(pair_set(A, B)): some a in A: some b in B: p = pair(a, b)}
 
-# `{}` is the comprehension with no member at all: its universe parameter is the whole universe of
-# its element sort, so the definition is total at every set sort and `x in {}` reads through
+# `{}` is the comprehension with no member at all: `Set({})` is the whole universe of its
+# element sort, so the definition is total at every set sort and `x in {}` reads through
 # `comprehend_out` like every other set former's membership.
 
-def Empty_set(W) = {e in W: false}
+def Empty_set = {e in Set({}): false}
 
 lemma power_set_in(A, X):
   given 1: all x in X: x in A
