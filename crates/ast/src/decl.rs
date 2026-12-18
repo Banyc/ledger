@@ -94,6 +94,24 @@ impl Field {
         }
     }
 
+    /// Where the field names the declared sort under containers: the container sorts from the field's
+    /// own sort inward, outermost first, and the sort the occurrence is written at — `Seq (Seq
+    /// (Rose(A)))` is two steps and `Rose(A)`. The field itself being the sort is no step and is `recurs`.
+    pub fn recursion(&self, data: &Data) -> Option<Recursion> {
+        let mut containers = Vec::new();
+        let arguments = occurrence(&self.sort, data, &mut containers)?;
+        Some(Recursion {
+            containers,
+            arguments,
+        })
+    }
+
+    /// Whether the field's sort names the declared sort anywhere inside it, under whatever formers:
+    /// the refusal's reading, since a form that is no container still writes the declaration's name.
+    pub fn mentions(&self, data: &Data) -> bool {
+        mentions(&self.sort, &data.name)
+    }
+
     /// The parameter whose sort the field has, when it has one's: the payload the declaration reads.
     pub fn payload(&self, data: &Data) -> Option<usize> {
         let SortName::Opaque(name) = &self.sort else {
@@ -199,9 +217,7 @@ impl Data {
         format!("{}({})", self.name, self.params.join(", "))
     }
 
-    /// The declaration's own refusal: a field may name any sort, and the one it cannot mean is a
-    /// recursion that is not the declared sort, so its arguments are the declaration's parameters in
-    /// order — `data D(A) = base | step(D(B))` writes a `D` at a parameter the declaration lacks.
+    /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
     pub fn refusal(&self) -> Result<(), String> {
         for constructor in &self.constructors {
             for field in &constructor.fields {
@@ -219,6 +235,44 @@ impl Data {
                         self.sort_text(),
                     ));
                 }
+                match field.recursion(self) {
+                    // A set of them, a product or a declared container: no first-order entries.
+                    None if field.mentions(self) => {
+                        let former = deepest(&field.sort, &self.name);
+                        let reason = match &former {
+                            SortName::Applied(container, _) => format!(
+                                "{former} is {container} applied to the declared sort, and a declared \
+                                 container's entries have no first-order membership, so a step \
+                                 cannot state that all of them satisfy the motive"
+                            ),
+                            other => format!(
+                                "{other} is no container the elimination descends into: a nested \
+                                 field is the declared sort under `Seq` steps"
+                            ),
+                        };
+                        return Err(format!(
+                            "{}'s field writes {} and {reason}",
+                            constructor.name,
+                            field.text(),
+                        ));
+                    }
+                    None => {}
+                    Some(nested) if !nested.containers.is_empty() => {
+                        let written: Vec<SortName> =
+                            self.params.iter().cloned().map(SortName::Opaque).collect();
+                        if nested.arguments != written {
+                            return Err(format!(
+                                "{}'s field writes {} and the declared sort is {}, so a nested field \
+                                 is the declared sort at the declaration's own parameters",
+                                constructor.name,
+                                field.text(),
+                                self.sort_text(),
+                            ));
+                        }
+                    }
+                    // The field is the declared sort itself, read above.
+                    Some(_) => {}
+                }
                 if field.payload(self).is_some() && !field.arguments.is_empty() {
                     return Err(format!(
                         "{}'s field writes {} and {} is a parameter, which names a sort and takes \
@@ -231,6 +285,70 @@ impl Data {
             }
         }
         Ok(())
+    }
+}
+
+/// Where a field names the declared sort: the containers it sits under, outermost first, and the
+/// sort that sort is written at — the declaration's own parameters, or another reading the refusal
+/// names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recursion {
+    pub containers: Vec<SortName>,
+    pub arguments: Vec<SortName>,
+}
+
+/// The sort tree a field writes, read inward: a `Seq` step is a container, the declared sort at it is
+/// the occurrence, and every other former stops the walk, so `Set(Rose(A))` names no occurrence here
+/// and `mentions` is what the refusal reads.
+fn occurrence(
+    sort: &SortName,
+    data: &Data,
+    containers: &mut Vec<SortName>,
+) -> Option<Vec<SortName>> {
+    match sort {
+        SortName::Seq(inner) => {
+            let arguments = occurrence(inner, data, containers)?;
+            containers.insert(0, sort.clone());
+            Some(arguments)
+        }
+        SortName::Applied(name, args) if name == &data.name => Some(args.clone()),
+        SortName::Opaque(name) if !data.builtin() && name == &data.name => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+/// Whether a sort names one name anywhere inside it, a family's argument or an application's included.
+fn mentions(sort: &SortName, name: &str) -> bool {
+    match sort {
+        SortName::Opaque(written) => written == name,
+        SortName::Applied(written, args) => {
+            written == name || args.iter().any(|arg| mentions(arg, name))
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => mentions(inner, name),
+        SortName::Product(first, second) => mentions(first, name) || mentions(second, name),
+        _ => false,
+    }
+}
+
+/// The sort a walk inward stops at on the way to the declared sort: the former the field writes
+/// around it, `Set(Rose(A))` for that field, so a refusal names what it read.
+fn deepest(sort: &SortName, name: &str) -> SortName {
+    match sort {
+        SortName::Seq(inner) | SortName::Set(inner) => {
+            if mentions(inner, name) {
+                sort.clone()
+            } else {
+                deepest(inner, name)
+            }
+        }
+        SortName::Product(first, second) => {
+            if mentions(first, name) {
+                sort.clone()
+            } else {
+                deepest(second, name)
+            }
+        }
+        _ => sort.clone(),
     }
 }
 
@@ -783,9 +901,8 @@ impl Display for Relation {
     }
 }
 
-/// The name of a sort in a symbol's or predicate's signature. `Any` names the anonymous opaque sort,
-/// which the kind check treats like any other, and `Opaque` a declared one. `Seq`, `Set` and
-/// `Product` are the constructors of one, two and two sorts, and each nests.
+/// The name of a sort in a signature: `Any` the anonymous opaque sort, `Opaque` a declared one,
+/// `Seq`, `Set` and `Product` the formers each nests in, and `Applied` a declared sort at arguments.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SortName {
     Int,
@@ -797,6 +914,8 @@ pub enum SortName {
     Set(Box<SortName>),
     Product(Box<SortName>, Box<SortName>),
     Opaque(Name),
+    /// A declared sort at the sorts it is written at: `Rose(A)`, and `Bag(Rose(A))` inside it.
+    Applied(Name, Vec<SortName>),
 }
 
 /// The word the sequence family is written with: `Seq T` is one sort, and the word is its name.
@@ -814,7 +933,7 @@ impl SortName {
             SortName::Seq(_) => Some(SEQUENCE),
             SortName::Set(_) => Some(POWER),
             SortName::Product(..) => None,
-            SortName::Opaque(name) => Some(name),
+            SortName::Opaque(name) | SortName::Applied(name, _) => Some(name),
             named => Some(
                 crate::sort::row(named)
                     .expect("a named sort is one row")
@@ -835,6 +954,10 @@ impl Display for SortName {
             SortName::Set(inner) => write!(f, "{POWER} {}", nested(inner)),
             SortName::Product(left, right) => write!(f, "{} * {}", nested(left), nested(right)),
             SortName::Opaque(name) => f.pad(name),
+            SortName::Applied(name, args) => {
+                let written: Vec<String> = args.iter().map(ToString::to_string).collect();
+                write!(f, "{name}({})", written.join(", "))
+            }
         }
     }
 }

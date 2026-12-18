@@ -109,12 +109,14 @@ impl Datatypes {
         self.sorts.get(name)
     }
 
-    /// The clauses a `match` on a sort reads: a declared sort's constructors, the sequence's two at the
-    /// element sort, or the integer's two, which is the order `Induction` reads. `None` for a sort no arm
-    /// can be written for.
+    /// The clauses a `match` on a sort reads: a declared sort's constructors, the sequence's two, the
+    /// integer's two, and `None` for a sort no arm can be written for.
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
         match sort {
-            SortName::Opaque(name) => self.sorts.get(name).map(Clauses::declared),
+            // A declared sort is written bare or at its parameters, and both are the declaration.
+            SortName::Opaque(name) | SortName::Applied(name, _) => {
+                self.sorts.get(name).map(Clauses::declared)
+            }
             SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
             SortName::Int => Some(Clauses::Integer),
             _ => None,
@@ -245,6 +247,13 @@ fn substituted(sort: &SortName, substitute: &impl Fn(&SortName) -> SortName) -> 
         SortName::Product(left, right) => SortName::Product(
             Box::new(substituted(left, substitute)),
             Box::new(substituted(right, substitute)),
+        ),
+        SortName::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substituted(argument, substitute))
+                .collect(),
         ),
         named => substitute(named),
     }

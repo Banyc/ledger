@@ -1,0 +1,8 @@
+# A nested field is the declared sort under `Seq` steps. `Bag(A)` is a declared sort and not the
+# sequence family, and its entries are no first-order set — "every rose a `Bag(Rose(A))` holds" is the
+# carrier's transitive closure, which no formula of this logic states — so a step cannot assume that
+# all of them satisfy the motive. The declaration is refused and the message names the container.
+
+data Bag(A) = empty | bag(A, Bag(A))
+
+data Nest(A) = nest(A, Bag(Nest(A)))

@@ -1182,6 +1182,7 @@ pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
             Sort::Product(Box::new(sort_name(left)?), Box::new(sort_name(right)?))
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
+        SortName::Applied(name, _) => Sort::Opaque(name.clone()),
     })
 }
 

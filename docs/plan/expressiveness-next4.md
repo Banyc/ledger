@@ -214,3 +214,75 @@ or its own part, so the five keep `W`.
 `Length_nonneg`'s per-sort copies stay for K1's noted reason (`length(x)` and `Length(x)` are two
 normal forms), except `Length_nonneg_sets`, `Length_nonneg_set_at` and `Length_nonneg_set`, which
 went because `length_nonneg_set` states the keyword's spelling once over `carrier A`.
+
+## K3 measured
+
+**Landed: a field of a `data` declaration may carry the declared sort under sequence steps, at any
+depth.** `ast::SortName` gained `Applied(Name, Vec<SortName>)` — a declared sort at the sorts it is
+written at — which is the node a nested occurrence is: `data Rose(A) = leaf(A) | rose(A,
+Seq(Rose(A)))` writes the field's sort as `Seq` of `Rose` at `A`, and `data Deep(A) = deep(A, Seq (Seq
+(Deep(A))))` writes two steps. The parser reads a declared sort applied in a sort position and a
+field's own application `Tree(A)` folds back into the one shape the declaration, the schedule and the
+emitter already read, so nothing else changed shape. The container is recognised structurally — a
+`Seq` node — and `Field::recursion` returns the chain of container sorts from the field inward with the
+arguments the occurrence is written at; nothing keys on a name.
+
+The step's hypothesis is the container's own induction. A sequence's entries are no set this logic has
+a membership for: `x in f1` at `f1 : Seq (Rose A)` is refused (`Seq<Rose> is not Set<?2>`), and `nth`
+at a declared sort is refused for want of a default (`nth reads an element of Rose, and Lean has no
+Inhabited Rose instance`). The hypothesis is therefore the filtered container being the container —
+`filter(f1, x, P(x)) = f1` — and one step out the binder is the inner level's statement,
+`filter(f1, u, filter(u, x, P(x)) = u) = f1`. `rules/data.rs::entries` builds it from the chain, so the
+formula nests to any depth and no function or relation is quantified over.
+
+The emission is Lean's own nested `inductive`, whose recursor takes one auxiliary motive per container
+level: `Rose_principle` is `Rose.rec` at `motive_1 := P` and each auxiliary motive "every entry
+satisfies `P`", and the two list givens it demands are proved from the constructor cases
+(`List.filter_cons_of_pos` and the given). `emit/mod.rs::auxiliaries` orders them outermost first and
+once per sort, which is the order Lean generates for `Seq` of `Seq` and for two constructors sharing a
+container. `Deep_principle` at two steps emits two motives. One prelude change was needed for the
+citation side: `Ledger.filter` took `[DecidablePred p]`, so a statement written at a concrete predicate
+and the same statement at the theorem's motive variable did not unify — two `Decidable` instances are
+not definitionally equal. `filter` now takes the classical decidability inside its body and no
+argument, which also let `filter_iff` and `distinct_filter` drop their instance binder.
+
+**Counts unchanged: 1347 declarations, `report` 1136 proved, `rules` 38, `primitives` 5, audit 0
+unbacked, `certify std/main.ledger` green.** The fixture is `tests/data/nested_rose.ledger` — the two
+declarations, `Rose_leaf_or_rose` by the principle, `Rose_leaf_injective` by `data_inj`,
+`Rose_leaf_rose_apart` by `data_disjoint`, `Deep_deep_exists` by the two-step principle, `def Count`
+over the container and `def Crown` over the sort — pinned by
+`crates/cli/tests/data.rs::a_declaration_under_a_sequence_step_checks_with_its_laws` (12 checked, 0
+refused) and by `crates/certify/tests/data.rs` for the module and for Lean. A given that omits the
+container's hypothesis is refused with both readings named
+(`the_nested_step_refuses_a_given_without_the_container_s_hypothesis`).
+
+**Refusals, each pinned.** Mutual recursion (`a1`/`b1`), an indexed family (`Pair(B, A)`), an unsorted
+field, a forward field, a recursive field at other parameters and a parameter applied to names were
+already refused and their messages did not move. Two are new: `data Bad(A) = bad(Set(Bad(A)))` is
+refused with `Set Bad(A) is no container the elimination descends into: a nested field is the declared
+sort under `Seq` steps`, and `data Nest(A) = nest(A, Bag(Nest(A)))` with `Bag(Nest(A)) is Bag applied
+to the declared sort, and a declared container's entries have no first-order membership, so a step
+cannot state that all of them satisfy the motive`. `tests/refusals/data_field_set.ledger` and
+`data_field_container.ledger` are the fixtures.
+
+**Not landed, and why.**
+
+* A nested field through a **declared container** (`data Rose(A) = rose(A, Bag(Rose(A)))` beside `data
+  Bag(A) = empty | bag(A, Bag(A))`). The step's hypothesis has to be the container's motive — "every
+  entry of the field satisfies `P`" — and for a declared container with a recursive clause the entries
+  are the carrier's transitive closure. This logic has no membership for a declared sort and no
+  recursive predicate, so the statement is not first-order here; the emitted Lean would need an
+  emitted reachability definition, which is a second generated declaration and a decision of its own.
+  The declaration is refused naming the container. (A container with no recursive clause would state
+  it as a finite case analysis over the container's constructors, and that is the shape to build on;
+  it was not attempted here.)
+* **A definition over the sort that folds the container**, the plan's `Size(Rose(A)) : Z` with
+  `Size(rose(a, s)) = 1 + Σ_{x ∈ s} Size(x)`. An arm's body is a term and this language's terms hold
+  no `match`, so the fold cannot be written inside the arm; writing it as a second definition over
+  `Seq (Rose(A))` that cites `Size` makes the two mutually recursive, which the schedule refuses
+  (`Size refers to itself through another declaration`). The structural rule accepts a recursive call
+  on a field of the matched value, and a nested field is a `Seq (Rose(A))`, not a `Rose(A)`. What the
+  language states today is the measurement the fixture carries: `def Count(xs : Seq Rose) : Int`
+  descends the container's entries and `def Crown(r : Rose(A)) : A` reads the sort, and the two are
+  not one function. Landing `Size` needs either a `match` term or mutual recursion between
+  definitions, neither of which K3's declaration form asks for.

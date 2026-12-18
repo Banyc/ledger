@@ -512,3 +512,56 @@ fn a_quotient_declaration_with_a_canonical_form_checks_its_two_laws() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A declaration whose field carries the declared sort under a sequence step, at one step
+/// (`Rose(A)`) and at two (`Deep(A)`): the four laws check, the step assumes the container's own
+/// hypothesis, and a definition over the sort and one over the container both check.
+#[test]
+fn a_declaration_under_a_sequence_step_checks_with_its_laws() {
+    let file = tree("data/nested_rose.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Rose",
+        "ok   lemma Rose_leaf_or_rose",
+        "ok   lemma Rose_leaf_injective",
+        "ok   lemma Rose_leaf_rose_apart",
+        "ok   fun    Count",
+        "ok   fun    Crown",
+        "ok   data   Deep",
+        "ok   lemma Deep_deep_exists",
+        "12 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
+/// The nested step's hypothesis is the container's, so a given that omits it is not the given the
+/// principle reads: the refusal prints both the expected statement and the one the step wrote.
+#[test]
+fn the_nested_step_refuses_a_given_without_the_container_s_hypothesis() {
+    let scratch = Scratch::new("data-nested-given");
+    let file = scratch.write(
+        "rose.ledger",
+        "data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))\n\n\
+         lemma Rose_refl:\n  prove: all u in Rose(A): u = u\n  proof:\n    \
+         1. all f0 in A: Rose_leaf(f0) = Rose_leaf(f0) by all_intro\n      \
+         2. f0 in A by intro\n      \
+         3. Rose_leaf(f0) = Rose_leaf(f0) by eq_refl\n      \
+         end\n    \
+         4. all f0 in A: all f1 in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(f0, f1) by all_intro\n      \
+         5. f0 in A by intro\n      \
+         6. all f1 in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(f0, f1) by all_intro\n        \
+         7. f1 in Seq(Rose(A)) by intro\n        \
+         8. Rose_rose(f0, f1) = Rose_rose(f0, f1) by eq_refl\n        \
+         end\n      \
+         end\n    \
+         9. all u in Rose(A): u = u by data_induction(1, 4, P = u = u)\n",
+    );
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("filter(f1?0, x?0, x?0 = x?0) = f1?0 => Rose_rose(f0?1, f1?0)"),
+        "the expected given names the container's hypothesis: {text}"
+    );
+}

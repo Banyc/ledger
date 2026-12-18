@@ -210,6 +210,12 @@ fn sort_names(sort: &SortName, named: &mut BTreeSet<Name>) {
         SortName::Opaque(name) => {
             named.insert(name.clone());
         }
+        SortName::Applied(name, arguments) => {
+            named.insert(name.clone());
+            for argument in arguments {
+                sort_names(argument, named);
+            }
+        }
         SortName::Seq(inner) | SortName::Set(inner) => sort_names(inner, named),
         SortName::Product(first, second) => {
             sort_names(first, named);

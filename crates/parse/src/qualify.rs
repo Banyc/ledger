@@ -150,6 +150,13 @@ fn sort_name(
             sort_name(right, replace)
         }
         SortName::Opaque(name) => named(name, replace),
+        SortName::Applied(name, arguments) => {
+            named(name, replace)?;
+            for argument in arguments {
+                sort_name(argument, replace)?;
+            }
+            Ok(())
+        }
         SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
             Ok(())
         }

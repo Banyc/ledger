@@ -210,11 +210,26 @@ fn constructor(input: &mut &str) -> ModalResult<Constructor> {
     })
 }
 
-/// One field: the sort the values it carries have, and the names it is written at, as every sort in a
-/// signature is written. Whether the sort is the declared one, a parameter, or another declaration's
-/// is the declaration's question, not the surface's.
+/// One field: the sort the values it carries have, and the names it is written at. A field's own sort
+/// applied to names — `Tree(A)` — folds into that one shape; an application inside a family stays the
+/// sort tree it writes, so `Seq (Rose(A))` is `Seq` of `Rose` at `A`.
 fn field(input: &mut &str) -> ModalResult<Field> {
     let sort = sort_name(input)?;
+    if let SortName::Applied(name, arguments) = &sort {
+        let names: Option<Vec<String>> = arguments
+            .iter()
+            .map(|argument| match argument {
+                SortName::Opaque(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        if let Some(arguments) = names {
+            return Ok(Field {
+                sort: SortName::Opaque(name.clone()),
+                arguments,
+            });
+        }
+    }
     let mut arguments = Vec::new();
     if symbol(input, "(").is_ok() {
         arguments = comma_list(ident)(input)?;
@@ -224,8 +239,8 @@ fn field(input: &mut &str) -> ModalResult<Field> {
 }
 
 /// A sort: a name, a module path naming a declared sort (`data::seq::Seq`), a family applied to one
-/// element sort, or a product. `*` nests to the right, and a family's argument is one atom, so
-/// `Seq Int * Rat` is the product of `Seq Int` and `Rat` and `Seq (Int * Rat)` is the sequence of pairs.
+/// element sort, a product, or a declared sort applied to its arguments — `Seq (Rose(A))`. `*` nests
+/// to the right, so `Seq (Int * Rat)` is the sequence of pairs and `Seq Int * Rat` is not.
 pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
     let left = sort_atom(input)?;
     if symbol(input, "*").is_err() {
@@ -243,21 +258,28 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
         symbol(input, ")")?;
         return Ok(inner);
     }
-    if let Some(path) = qualified(input)? {
-        return Ok(SortName::Opaque(path));
-    }
-    if keyword(input, "Seq").is_ok() {
-        return Ok(SortName::Seq(Box::new(sort_atom(input)?)));
-    }
-    if keyword(input, "Set").is_ok() {
-        return Ok(SortName::Set(Box::new(sort_atom(input)?)));
-    }
-    for row in ast::sort::ROWS.iter() {
-        if keyword(input, row.name).is_ok() {
-            return Ok(row.sort.clone());
+    let name = if let Some(path) = qualified(input)? {
+        path
+    } else {
+        if keyword(input, "Seq").is_ok() {
+            return Ok(SortName::Seq(Box::new(sort_atom(input)?)));
         }
+        if keyword(input, "Set").is_ok() {
+            return Ok(SortName::Set(Box::new(sort_atom(input)?)));
+        }
+        for row in ast::sort::ROWS.iter() {
+            if keyword(input, row.name).is_ok() {
+                return Ok(row.sort.clone());
+            }
+        }
+        ident(input)?
+    };
+    if symbol(input, "(").is_ok() {
+        let arguments = comma_list(sort_name)(input)?;
+        symbol(input, ")")?;
+        return Ok(SortName::Applied(name, arguments));
     }
-    Ok(SortName::Opaque(ident(input)?))
+    Ok(SortName::Opaque(name))
 }
 
 /// `relation Reachable(R/2, a : List, b : List) =` and one clause per line. A clause is an

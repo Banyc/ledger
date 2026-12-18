@@ -80,6 +80,18 @@ fn collect_parameters(
         SortName::Seq(inner) | SortName::Set(inner) => {
             collect_parameters(inner, datatypes, bound, carriers, into);
         }
+        SortName::Applied(name, arguments) => {
+            collect_parameters(
+                &SortName::Opaque(name.clone()),
+                datatypes,
+                bound,
+                carriers,
+                into,
+            );
+            for argument in arguments {
+                collect_parameters(argument, datatypes, bound, carriers, into);
+            }
+        }
         SortName::Product(left, right) => {
             collect_parameters(left, datatypes, bound, carriers, into);
             collect_parameters(right, datatypes, bound, carriers, into);
@@ -106,6 +118,9 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
             Sort::Product(Box::new(sort_of_name(left)), Box::new(sort_of_name(right)))
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
+        // A declared sort at its arguments is the set the declaration's name holds: the parameters of
+        // a declaration are its own instantiation, which is what `Sort::Opaque` reads.
+        SortName::Applied(name, _) => Sort::Opaque(name.clone()),
     }
 }
 

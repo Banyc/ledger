@@ -79,7 +79,19 @@ pub fn constant(sort: &SortName) -> Term {
             Term::PairSet(Box::new(constant(left)), Box::new(constant(right)))
         }
         SortName::Opaque(name) => Term::Opaque(name.clone()),
+        SortName::Applied(name, args) => {
+            Term::Call(name.clone(), args.iter().map(as_set).collect())
+        }
         named => row(named).expect("a named sort is one row").constant,
+    }
+}
+
+/// A sort as the set term a name holds: a parameter or a declared sort is the name itself, and every
+/// other sort its own constant, so `Rose(A)` is the name applied to the parameter's.
+fn as_set(sort: &SortName) -> Term {
+    match sort {
+        SortName::Opaque(name) => Term::Var(name.clone()),
+        other => constant(other),
     }
 }
 
@@ -206,7 +218,11 @@ mod tests {
             SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
                 Some(row(sort).expect("a sort a built-in word names is one row"))
             }
-            SortName::Set(_) | SortName::Seq(_) | SortName::Product(..) | SortName::Opaque(_) => {
+            SortName::Set(_)
+            | SortName::Seq(_)
+            | SortName::Product(..)
+            | SortName::Opaque(_)
+            | SortName::Applied(..) => {
                 assert!(
                     row(sort).is_none(),
                     "{sort} is a family, a product or a carrier"

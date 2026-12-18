@@ -2,7 +2,7 @@
 //! wrote, and each reads the citation as the line wrote it. `docs/shape.md` §2.4 state what they
 //! trust.
 
-use ast::{Atom, Bind, Data, Formula, Name, Term};
+use ast::{Atom, Bind, Data, FBind, Formula, Name, SortName, Term};
 
 use super::{Facts, same};
 use crate::datatype::{constructor_term, field_set};
@@ -151,15 +151,16 @@ pub fn data_disjoint(facts: &Facts<'_>, statement: &Formula) -> Result<(), Strin
     same(facts, &Formula::falsum(), statement, "false")
 }
 
-/// One clause's given: a binder per field in the declaration's order, a premise per recursive field,
-/// then `P` at the constructor applied to them. The binders are the fields' sorts, so a recursive
-/// field ranges over the sort itself and a parameter's field over the parameter.
+/// One clause's given: a binder per field in the declaration's order, a premise per recursive field —
+/// or, for a field carrying the declared sort under `Seq` steps, the container's own induction — then
+/// `P` at the constructor applied to them.
 fn given(
     data: &Data,
     index: usize,
     names: &[Name],
     body: &Formula,
     holes: &Holes,
+    fresh: &mut Fresh,
 ) -> Result<Formula, String> {
     let constructor = &data.constructors[index];
     let applied: Vec<Term> = names.iter().cloned().map(Term::Var).collect();
@@ -167,6 +168,12 @@ fn given(
     for (position, field) in constructor.fields.iter().enumerate().rev() {
         if field.recurs(data) {
             let assumed = at_site("P", body, holes, &[Term::Var(names[position].clone())])?;
+            stated = Formula::Imply(assumed.boxed(), stated.boxed());
+        } else if let Some(nesting) = field
+            .recursion(data)
+            .filter(|nesting| !nesting.containers.is_empty())
+        {
+            let assumed = entries(&nesting.containers, &names[position], body, holes, fresh)?;
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         }
     }
@@ -178,6 +185,45 @@ fn given(
         });
     }
     Ok(stated)
+}
+
+/// "Every entry of the container satisfies `P`", written as the filtered container being the
+/// container: a sequence's entries are no set this logic has a membership for.
+fn entries(
+    containers: &[SortName],
+    value: &Name,
+    body: &Formula,
+    holes: &Holes,
+    fresh: &mut Fresh,
+) -> Result<Formula, String> {
+    let mut held: Option<FBind> = None;
+    for position in (0..containers.len()).rev() {
+        let subject = if position == 0 {
+            value.clone()
+        } else {
+            fresh.next("u")
+        };
+        let bind = match held.take() {
+            None => {
+                let entry = fresh.next("x");
+                let assumed = at_site("P", body, holes, &[Term::Var(entry.clone())])?;
+                FBind {
+                    var: entry,
+                    body: assumed.boxed(),
+                }
+            }
+            // The statement already binds the entry it is about, which is the next level in.
+            Some(stated) => stated,
+        };
+        let filtered = Term::Filter(Box::new(Term::Var(subject.clone())), Box::new(bind));
+        held = Some(FBind {
+            var: subject.clone(),
+            body: Formula::Atom(Atom::Eq(filtered, Term::Var(subject))).boxed(),
+        });
+    }
+    Ok(*held
+        .expect("a nested field is the declared sort under one sequence step at least")
+        .body)
 }
 
 /// The `P/1` argument's one hole, read once per citation.
@@ -237,7 +283,7 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         let names: Vec<Name> = (0..constructor.fields.len())
             .map(|position| fresh.next(&format!("f{position}")))
             .collect();
-        let expected = given(&data, index, &names, &body, &holes)?;
+        let expected = given(&data, index, &names, &body, &holes, &mut fresh)?;
         same(
             facts,
             &expected,

@@ -50,8 +50,12 @@ def seq_nth [Inhabited α] : List α → Int → α
     gfold A O e [] = e := by
   simp [gfold]
 
-/-- The entries of a list its predicate accepts, in the order the list reads them. -/
-def filter (xs : List α) (p : α → Prop) [DecidablePred p] : List α :=
+/-- The entries of a list its predicate accepts, in the order the list reads them. The decidability is
+the classical one and no argument of the definition, so two applications at one predicate are one
+term whatever form the predicate is written in: a statement that carries a `filter` unifies with the
+same statement at another reading of the predicate. -/
+noncomputable def filter (xs : List α) (p : α → Prop) : List α :=
+  letI : DecidablePred p := Classical.decPred p
   xs.filter (fun x => decide (p x))
 
 /-- A range bound is non-negative. -/
@@ -194,10 +198,10 @@ theorem exists_nth_of_mem {α : Type} [Inhabited α] {xs : List α} {t : α} (h 
 
 /-- An entry sits at an index of a filtered list exactly where the list reads it at an index and its
 predicate accepts it. -/
-theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
-    {t : α} :
+theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} {t : α} :
     (∃ k, k ∈ Range (length (filter xs p)) ∧ seq_nth (filter xs p) k = t) ↔
       (∃ j, j ∈ Range (length xs) ∧ seq_nth xs j = t ∧ p t) := by
+  classical
   constructor
   · rintro ⟨k, hk, hread⟩
     have hmem : t ∈ filter xs p := hread ▸ nth_mem hk
@@ -210,10 +214,11 @@ theorem filter_iff {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [
     exact exists_nth_of_mem hmem
 
 /-- A list that reads no entry twice reads no entry of its filter twice. -/
-theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Prop} [DecidablePred p]
+theorem distinct_filter {α : Type} [Inhabited α] {xs : List α} {p : α → Prop}
     (h : ∀ k, k ∈ Range (length xs) → ∀ j, j ∈ Range (length xs) → seq_nth xs k = seq_nth xs j → k = j) :
     ∀ k, k ∈ Range (length (filter xs p)) → ∀ j, j ∈ Range (length (filter xs p)) →
       seq_nth (filter xs p) k = seq_nth (filter xs p) j → k = j := by
+  classical
   have hnd : xs.Nodup := by
     rw [List.nodup_iff_injective_getElem]
     intro i j hij
@@ -1404,7 +1409,27 @@ fn field_type(data: &ast::Data, name: &str, field: &ast::Field) -> String {
             held.extend(field.arguments.iter().cloned());
             held.join(" ")
         }
+        SortName::Seq(_) => nested_type(data, name, &field.sort),
         sort => sort_name(sort),
+    }
+}
+
+/// A field's sort with the declaration's own name read as the inductive it emits: a sequence of the
+/// declared sort is a list of it at the declaration's parameters, and the same nested, so
+/// `Seq (Seq (Rose(A)))` is `_root_.List (_root_.List (Rose A))`.
+fn nested_type(data: &ast::Data, name: &str, sort: &ast::SortName) -> String {
+    use ast::SortName;
+    let list = |inner: String| {
+        if inner.contains(' ') {
+            format!("_root_.List ({inner})")
+        } else {
+            format!("_root_.List {inner}")
+        }
+    };
+    match sort {
+        SortName::Seq(inner) => list(nested_type(data, name, inner)),
+        SortName::Applied(held, _) if held == &data.name => applied_text(name, data),
+        other => sort_name(other),
     }
 }
 
@@ -1430,6 +1455,12 @@ fn sort_name(sort: &ast::SortName) -> String {
         SortName::Set(inner) => former("_root_.Set", inner),
         SortName::Product(first, second) => format!("{} × {}", sort_name(first), sort_name(second)),
         SortName::Opaque(sort) => sort.clone(),
+        // A declared sort at its arguments is the inductive the declaration writes, at them.
+        SortName::Applied(sort, arguments) => {
+            let mut held = vec![sort.clone()];
+            held.extend(arguments.iter().map(sort_name));
+            held.join(" ")
+        }
     }
 }
 
@@ -2102,9 +2133,8 @@ fn equation_text(
     Ok(text)
 }
 
-/// The case split: every element is the first constructor, or the second applied to its fields, and so
-/// on, so `cases u` with `Or.inl` and `rfl` closes it at each clause. A clause of no field is the bare
-/// equality, and the existentials bind the fields in the declaration's order.
+/// The case split: every element is one constructor applied to its fields, so `cases u` with `Or.inl`
+/// and `rfl` closes it at each clause.
 fn cases_text(data: &ast::Data, name: &str) -> String {
     let sort = applied_text(name, data);
     let mut text = format!("theorem {}_cases ", data.name);
@@ -2117,10 +2147,11 @@ fn cases_text(data: &ast::Data, name: &str) -> String {
     for constructor in &data.constructors {
         let built = arguments(data, name, constructor, "f");
         let equation = format!("u = {}", built.call);
+        // A clause of fields is one disjunct, so it is in parentheses.
         clauses.push(if built.binders.is_empty() {
             equation
         } else {
-            format!("∃ {}, {equation}", built.binders.join(" "))
+            format!("(∃ {}, {equation})", built.binders.join(" "))
         });
     }
     text.push_str(&clauses.join(" ∨ "));
@@ -2149,8 +2180,8 @@ fn cases_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
-/// The principle: Lean's recursor at the motive `P`, applied to the one given per constructor, so the
-/// theorem's statement is `X.rec`'s own type.
+/// The principle: Lean's recursor at the motive `P`, one given per constructor, so the theorem's
+/// statement is `X.rec`'s own type — and per container level of a nested field, one auxiliary motive.
 fn principle_text(data: &ast::Data, name: &str) -> String {
     let sort = applied_text(name, data);
     let mut text = format!("theorem {}_principle ", data.name);
@@ -2170,6 +2201,12 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
             binders.push(format!("({argument} : {})", field_type(data, name, field)));
             if field.recurs(data) {
                 premises.push(format!("P {argument}"));
+                ihs.push(format!("ih{position}"));
+            } else if let Some(nesting) = field
+                .recursion(data)
+                .filter(|nesting| !nesting.containers.is_empty())
+            {
+                premises.push(entries_text(&nesting.containers[0], &argument, 0));
                 ihs.push(format!("ih{position}"));
             }
             names.push(argument);
@@ -2205,12 +2242,79 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
             )
         });
     }
+    let auxiliaries = auxiliaries(data);
+    if auxiliaries.is_empty() {
+        text.push_str(&format!(
+            " {} : ∀ u, P u := by\n  exact {name}.rec {}\n\n",
+            givens.join(" "),
+            cases.join(" ")
+        ));
+        return text;
+    }
+    let mut motives = Vec::new();
+    let mut nested_givens = Vec::new();
+    for (index, container) in auxiliaries.iter().enumerate() {
+        let variable = format!("v{index}");
+        motives.push(format!(
+            "(motive_{} := fun {variable} => {})",
+            index + 2,
+            entries_text(container, &variable, index + 1)
+        ));
+        nested_givens.push("(by simp [Ledger.filter])".to_owned());
+        // The container's own induction: the head is accepted and the tail is the given.
+        nested_givens.push(
+            "(fun head tail ih_head ih_tail => by\n      \
+             simp only [Ledger.filter] at ih_head ih_tail ⊢\n      \
+             rw [List.filter_cons_of_pos (by simpa using ih_head), ih_tail])"
+                .to_owned(),
+        );
+    }
     text.push_str(&format!(
-        " {} : ∀ u, P u := by\n  exact {name}.rec {}\n\n",
+        " {} : ∀ u, P u := by\n  intro u\n  refine {name}.rec {} {} {} u\n\n",
         givens.join(" "),
-        cases.join(" ")
+        motives.join(" "),
+        cases.join(" "),
+        nested_givens.join(" ")
     ));
     text
+}
+
+/// Every container level a nested field adds, outermost first and once per sort, in the order Lean's
+/// own recursor adds its auxiliary motives: the fields in the declaration's order, and each field's
+/// containers from the field inward.
+fn auxiliaries(data: &ast::Data) -> Vec<ast::SortName> {
+    let mut held: Vec<ast::SortName> = Vec::new();
+    for constructor in &data.constructors {
+        for field in &constructor.fields {
+            let Some(nesting) = field
+                .recursion(data)
+                .filter(|nesting| !nesting.containers.is_empty())
+            else {
+                continue;
+            };
+            for container in &nesting.containers {
+                if !held.contains(container) {
+                    held.push(container.clone());
+                }
+            }
+        }
+    }
+    held
+}
+
+/// "Every entry of `variable` satisfies the motive": one filter per container level, the innermost
+/// reads `P` and each level out reads the level in, which is the recursion `data_induction` states.
+fn entries_text(container: &ast::SortName, variable: &str, depth: usize) -> String {
+    match container {
+        ast::SortName::Seq(element) => {
+            let entry = format!("e{depth}");
+            format!(
+                "Ledger.filter {variable} (fun {entry} => {}) = {variable}",
+                entries_text(element, &entry, depth + 1)
+            )
+        }
+        _ => format!("P {variable}"),
+    }
 }
 
 /// The clauses as one right-nested conjunction, which is the shape `injEq` states.
@@ -2893,8 +2997,8 @@ mod tests {
              exact (Chain.step.injEq f0 f1 g0 g1).mp h\n\n\
              theorem Chain_stop_step_apart (g0 : Chain A) (g1 : A) \
              (h : Chain.stop = Chain.step g0 g1) : False := by\n  cases h\n\n\
-             theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ ∃ (f0 : Chain A) \
-             (f1 : A), u = Chain.step f0 f1 := by\n  cases u with\n    \
+             theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ \
+             (∃ (f0 : Chain A) (f1 : A), u = Chain.step f0 f1) := by\n  cases u with\n    \
              | stop => exact Or.inl rfl\n    | step f0 f1 => exact Or.inr (⟨f0, f1, rfl⟩)\n\n\
              theorem Chain_principle {A : Type} {P : Chain A → Prop} (h_stop : P (Chain.stop)) \
              (h_step : ∀ (x0 : Chain A) (x1 : A), P x0 → P (Chain.step x0 x1)) : ∀ u, P u := by\n  \

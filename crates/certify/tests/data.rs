@@ -123,8 +123,8 @@ fn the_emitted_inductive_builds_for_a_two_constructor_datatype_with_a_parameter(
         "  | step : Chain A → A → Chain A\n",
         "theorem Chain_step_injective",
         "theorem Chain_stop_step_apart",
-        "theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ ∃ (f0 : Chain A) (f1 : A), \
-         u = Chain.step f0 f1",
+        "theorem Chain_cases {A : Type} (u : Chain A) : u = Chain.stop ∨ ",
+        "(∃ (f0 : Chain A) (f1 : A), u = Chain.step f0 f1)",
         "theorem Chain_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -146,8 +146,8 @@ fn the_emitted_inductive_builds_for_a_three_field_datatype() {
         "theorem Tree_node_injective (f0 : Tree A) (f1 : A) (f2 : Tree A) (g0 : Tree A) (g1 : A) \
          (g2 : Tree A)",
         "theorem Tree_leaf_node_apart",
-        "theorem Tree_cases {A : Type} (u : Tree A) : u = Tree.leaf ∨ ∃ (f0 : Tree A) (f1 : A) \
-         (f2 : Tree A), u = Tree.node f0 f1 f2",
+        "theorem Tree_cases {A : Type} (u : Tree A) : u = Tree.leaf ∨ ",
+        "(∃ (f0 : Tree A) (f1 : A) (f2 : Tree A), u = Tree.node f0 f1 f2)",
         "theorem Tree_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -290,8 +290,8 @@ fn the_named_list_declaration_builds_in_lean() {
         "  | cons : A → List A → List A\n",
         "theorem List_cons_injective",
         "theorem List_nil_cons_apart",
-        "theorem List_cases {A : Type} (u : List A) : u = List.nil ∨ ∃ (f0 : A) (f1 : List A), \
-         u = List.cons f0 f1",
+        "theorem List_cases {A : Type} (u : List A) : u = List.nil ∨ ",
+        "(∃ (f0 : A) (f1 : List A), u = List.cons f0 f1)",
         "theorem List_principle",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -451,4 +451,57 @@ fn the_quotient_with_a_canonical_form_builds_in_lean() {
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
+}
+
+/// A nested declaration emits Lean's own nested `inductive`, and the principle is its recursor at one
+/// auxiliary motive per container level — "every entry satisfies `P`", the filtered container being
+/// the container — beside the four laws.
+#[test]
+fn a_nested_declaration_emits_its_inductive_and_its_four_laws_at_the_container() {
+    let scratch = Scratch::new("nested-rose");
+    let main = installed_as(&scratch, "nested_rose.ledger", "nested_rose");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the nested fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("nested_rose.lean")).expect("the module is written");
+    for line in [
+        "inductive Rose (A : Type) where\n  | leaf : A → Rose A\n  | rose : A → _root_.List (Rose A) \
+         → Rose A\n",
+        "inductive Deep (A : Type) where\n  | deep : A → _root_.List (_root_.List (Deep A)) → Deep A\n",
+        "theorem Rose_leaf_injective",
+        "theorem Rose_leaf_rose_apart",
+        "theorem Rose_cases {A : Type} (u : Rose A) : (∃ (f0 : A), u = Rose.leaf f0)",
+        "(f1 : _root_.List (Rose A)), u = Rose.rose f0 f1",
+        "(h_rose : ∀ (x0 : A) (x1 : _root_.List (Rose A)), Ledger.filter x1 (fun e0 => P e0) = x1 →",
+        "P (Rose.rose x0 x1)) : ∀ u, P u := by\n  intro u\n",
+        "refine Rose.rec (motive_2 := fun v0 => Ledger.filter v0 (fun e1 => P e1) = v0)",
+        "refine Deep.rec (motive_2 := fun v0 => Ledger.filter v0 (fun e1 => Ledger.filter e1",
+        "(motive_3 := fun v1 => Ledger.filter v1 (fun e2 => P e2) = v1)",
+        "def Count {α",
+        "def Crown {α",
+        "| Datatype.Rose.rose a s => a",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the nested inductive, the recursor at the auxiliary motives and the
+/// two definitions build under the pin, so the principle's statement is one Lean checks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_nested_declaration_builds_in_lean() {
+    let scratch = Scratch::new("nested-rose-lean");
+    let (_, module) = certified(&scratch, "nested_rose.ledger", "nested_rose");
+    for line in [
+        "theorem Rose_principle",
+        "theorem Deep_principle",
+        "theorem Rose_leaf_or_rose",
+        "theorem Deep_deep_exists",
+        "def Count",
+        "def Crown",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
 }

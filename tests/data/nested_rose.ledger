@@ -1,0 +1,126 @@
+# A declaration whose field carries the declared sort under a sequence step: `Rose(A)`'s `rose` field
+# is a `Seq(Rose(A))`, so one rose holds a forest of roses, and `Deep(A)` is the same at two steps.
+# `docs/shape.md` §2.4 states the declaration, the four rules a declared sort is decided by, and the
+# container's own induction a step assumes.
+#
+# The step's hypothesis is the container's: every entry of the field satisfies the motive. A sequence's
+# entries are no set this logic has a membership for, so it is written as the filtered container being
+# the container — `filter(f1, x, P(x)) = f1` — and at two steps the entry is itself a container
+# (`filter(f1, u, filter(u, x, P(x)) = u) = f1`).
+data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))
+
+# Every rose is a leaf's payload or a rose's, read off the principle: the base is the leaf's own
+# disjunct and the step is the rose's two fields, which the container's hypothesis is offered beside.
+lemma Rose_leaf_or_rose:
+  prove: all u in Rose(A): (some a in A: u = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): u = Rose_rose(a, s))
+  proof:
+    1. all f0 in A: (some a in A: Rose_leaf(f0) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_leaf(f0) = Rose_rose(a, s)) by all_intro
+      2. f0 in A by intro
+      3. Rose_leaf(f0) = Rose_leaf(f0) by eq_refl
+      4. some a in A: Rose_leaf(f0) = Rose_leaf(a) by some_intro(2, 3) [f0]
+      5. (some a in A: Rose_leaf(f0) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_leaf(f0) = Rose_rose(a, s)) by or_intro_l(4)
+      end
+    6. all f0 in A: all f1 in Seq(Rose(A)): (filter(f1, x, (some a in A: x = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): x = Rose_rose(a, s))) = f1) => ((some a in A: Rose_rose(f0, f1) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(a, s))) by all_intro
+      7. f0 in A by intro
+      8. all f1 in Seq(Rose(A)): (filter(f1, x, (some a in A: x = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): x = Rose_rose(a, s))) = f1) => ((some a in A: Rose_rose(f0, f1) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(a, s))) by all_intro
+        9. f1 in Seq(Rose(A)) by intro
+        10. (filter(f1, x, (some a in A: x = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): x = Rose_rose(a, s))) = f1) => ((some a in A: Rose_rose(f0, f1) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(a, s))) by imply_intro
+          11. filter(f1, x, (some a in A: x = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): x = Rose_rose(a, s))) = f1 by suppose
+          12. Rose_rose(f0, f1) = Rose_rose(f0, f1) by eq_refl
+          13. some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(f0, s) by some_intro(9, 12) [f1]
+          14. some a in A: some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(a, s) by some_intro(7, 13) [f0]
+          15. (some a in A: Rose_rose(f0, f1) = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): Rose_rose(f0, f1) = Rose_rose(a, s)) by or_intro_r(14)
+          end
+        end
+      end
+    16. all u in Rose(A): (some a in A: u = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): u = Rose_rose(a, s)) by data_induction(1, 6, P = (some a in A: u = Rose_leaf(a)) || (some a in A: some s in Seq(Rose(A)): u = Rose_rose(a, s)))
+
+# `data_inj` at the leaf: two applications of one constructor are one rose exactly where the payloads
+# are, and the container field reads in the emission and not in the rule.
+lemma Rose_leaf_injective:
+  prove: all a in A: all b in A: Rose_leaf(a) = Rose_leaf(b) => a = b
+  proof:
+    1. all a in A: all b in A: Rose_leaf(a) = Rose_leaf(b) => a = b by all_intro
+      2. a in A by intro
+      3. all b in A: Rose_leaf(a) = Rose_leaf(b) => a = b by all_intro
+        4. b in A by intro
+        5. Rose_leaf(a) = Rose_leaf(b) => a = b by imply_intro
+          6. Rose_leaf(a) = Rose_leaf(b) by suppose
+          7. a = b by data_inj(6)
+          end
+        end
+      end
+
+# `data_disjoint` at the two constructors: a leaf is no rose, whatever the fields are.
+lemma Rose_leaf_rose_apart:
+  prove: all a in A: all b in A: all s in Seq(Rose(A)): Rose_leaf(a) = Rose_rose(b, s) => false
+  proof:
+    1. all a in A: all b in A: all s in Seq(Rose(A)): Rose_leaf(a) = Rose_rose(b, s) => false by all_intro
+      2. a in A by intro
+      3. all b in A: all s in Seq(Rose(A)): Rose_leaf(a) = Rose_rose(b, s) => false by all_intro
+        4. b in A by intro
+        5. all s in Seq(Rose(A)): Rose_leaf(a) = Rose_rose(b, s) => false by all_intro
+          6. s in Seq(Rose(A)) by intro
+          7. Rose_leaf(a) = Rose_rose(b, s) => false by imply_intro
+            8. Rose_leaf(a) = Rose_rose(b, s) by suppose
+            9. false by data_disjoint(8)
+            end
+          end
+        end
+      end
+
+# The container of roses: a definition whose matched value is the nested field's own sort, so its
+# recursion steps on the container's tail — the height-style descent a nested field hands a definition.
+def Count(xs : Seq Rose) : Int =
+  match xs with
+  | nil => 0
+  | cons(x, ys) => 1 + Count(ys)
+
+lemma Count_nil:
+  prove: Count(nil) = 0
+  proof:
+    1. Count(nil) = 0 by eq_refl
+
+lemma Count_cons(x : Rose(A), xs : Seq Rose):
+  prove: Count(cons(x, xs)) = 1 + Count(xs)
+  proof:
+    1. Count(cons(x, xs)) = 1 + Count(xs) by eq_refl
+
+# A definition over the sort: its matched value is the declaration, and neither arm reads the
+# container, so the sort is a result and an argument sort and no recursion crosses it.
+def Crown(r : Rose(A)) : A =
+  match r with
+  | leaf(a) => a
+  | rose(a, s) => a
+
+lemma Crown_leaf(a : A):
+  prove: Crown(Rose_leaf(a)) = a
+  proof:
+    1. Crown(Rose_leaf(a)) = a by eq_refl
+
+lemma Crown_rose(a : A, s : Seq(Rose(A))):
+  prove: Crown(Rose_rose(a, s)) = a
+  proof:
+    1. Crown(Rose_rose(a, s)) = a by eq_refl
+
+# The same declaration at two steps: the field is a sequence of sequences of deeps.
+data Deep(A) = deep(A, Seq(Seq(Deep(A))))
+
+# The two-step principle: the step assumes the entries of the entries, so the hypothesis is the
+# container's read at the level inside as well.
+lemma Deep_deep_exists:
+  prove: all u in Deep(A): some a in A: some s in Seq(Seq(Deep(A))): u = Deep_deep(a, s)
+  proof:
+    1. all f0 in A: all f1 in Seq(Seq(Deep(A))): (filter(f1, u, filter(u, x, (some a in A: some s in Seq(Seq(Deep(A))): x = Deep_deep(a, s))) = u) = f1) => (some a in A: some s in Seq(Seq(Deep(A))): Deep_deep(f0, f1) = Deep_deep(a, s)) by all_intro
+      2. f0 in A by intro
+      3. all f1 in Seq(Seq(Deep(A))): (filter(f1, u, filter(u, x, (some a in A: some s in Seq(Seq(Deep(A))): x = Deep_deep(a, s))) = u) = f1) => (some a in A: some s in Seq(Seq(Deep(A))): Deep_deep(f0, f1) = Deep_deep(a, s)) by all_intro
+        4. f1 in Seq(Seq(Deep(A))) by intro
+        5. (filter(f1, u, filter(u, x, (some a in A: some s in Seq(Seq(Deep(A))): x = Deep_deep(a, s))) = u) = f1) => (some a in A: some s in Seq(Seq(Deep(A))): Deep_deep(f0, f1) = Deep_deep(a, s)) by imply_intro
+          6. filter(f1, u, filter(u, x, (some a in A: some s in Seq(Seq(Deep(A))): x = Deep_deep(a, s))) = u) = f1 by suppose
+          7. Deep_deep(f0, f1) = Deep_deep(f0, f1) by eq_refl
+          8. some s in Seq(Seq(Deep(A))): Deep_deep(f0, f1) = Deep_deep(f0, s) by some_intro(4, 7) [f1]
+          9. some a in A: some s in Seq(Seq(Deep(A))): Deep_deep(f0, f1) = Deep_deep(a, s) by some_intro(2, 8) [f0]
+          end
+        end
+      end
+    10. all u in Deep(A): some a in A: some s in Seq(Seq(Deep(A))): u = Deep_deep(a, s) by data_induction(1, P = some a in A: some s in Seq(Seq(Deep(A))): u = Deep_deep(a, s))

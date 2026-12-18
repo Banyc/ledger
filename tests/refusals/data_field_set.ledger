@@ -1,0 +1,6 @@
+# A nested field is the declared sort under `Seq` steps, because a sequence's entries are what the
+# elimination reads and a step can state that all of them satisfy the motive. `bad` writes
+# `Set(Bad(A))`, and a set of roses holds no field the elimination descends into: the declaration is
+# refused and the message names the field and the former it read.
+
+data Bad(A) = bad(Set(Bad(A)))
