@@ -786,11 +786,11 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1347 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1350 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1138 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
-`ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
+`ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 259,
 302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
 kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
 
@@ -856,6 +856,24 @@ argument per parameter, and the recursive field is the argument at the parameter
 so `Append(l, m)`'s step calls `Append(xs, m)` and the second argument is carried, not recursed on.
 And a call to *another* definition is no recursive call: that definition was total where it was
 declared, so nothing is gained by refusing it, and `Reverse`'s step is `Append(Reverse(xs), …)`.
+
+A measure may also be a **definition of the declaration's own sort**: `def Leaves(t : Tree) : Int
+decreasing Size(t)`, where `Size` is a definition of `Tree` into `Z`. The recursion then descends on
+`Size`'s value, not on the match's structure. The kernel requires `Size` to be a definition whose one
+parameter is at a declared sort, whose result is `Z`, and whose every arm is a *size*: a literal at
+least zero, a call on one of the arm's recursive fields, or a sum of them. It unfolds `Size`'s
+equations at the arm's value and at each call — `Size(Tree_node(l, x, r))` is `1 + Size(l) + Size(r)` —
+naming each size the equations left as a variable of the arithmetic, adds the nonnegativity of every
+one of them (which the arms' shape gives), and proves `Size(call) < Size(arm)` by `ring`/`arith`. A
+call whose argument the equations do not decide — no field the arm binds and no term the arm builds —
+is refused, and so is a call the arithmetic cannot put below the arm's value.
+
+The nonnegativity is what makes the measure Lean's: `Z` under `<` is not well-founded, so Lean's
+`termination_by` reads the size as a `Nat`, and the step from a nonnegative size to its `toNat` is the
+theorem `<Size>_nonneg` the emitter writes beside the definition's equations — `induction` on the
+sort, each arm's nonnegative sum closed by `omega`. The `decreasing_by` unfolds the measure at the
+goal with `dsimp` and states the nonnegativity of every size the goal reads, through the prelude's
+`ledger_sizes` tactic, so `omega` sees the same arithmetic this kernel did.
 
 A parameter is in scope in every arm, so an arm's term is the parameter wherever the rewrite has no
 field to supply: `Append`'s nil arm is its second parameter, and `Append(List_nil, m)` rewrites to
@@ -1019,6 +1037,7 @@ justification, and none adds a rule or a trusted item:
 | a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
 | a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
 | a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
+| a measure into a declared sort | `def Leaves(t : Tree) : Int decreasing Size(t)`, where `def Size(t : Tree) : Int = match t with \| leaf => 0 \| node(l, x, r) => 1 + Size(l) + Size(r)` | `termination_by (Size t).toNat decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))`, and beside `Size`'s own `def` the theorem `theorem Size_nonneg {α : Type} (t : Datatype.Tree α) : 0 ≤ Size t := by induction t with \| leaf => … \| node l ih_l x r ih_r => simp only [Size]; omega` | the kernel unfolds `Size`'s equations at the arm and at each call and proves `Size(call) < Size(arm)` over the sizes the equations leave, each nonnegative by the arms' shape; `Z` under `<` is not well-founded, so Lean's measure is the size's `toNat` and `Size_nonneg` is what makes the two the same fact — Lean's obligation is read through the same `omega` arithmetic, and no nonnegativity is assumed: it is proved from the equations |
 | a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |

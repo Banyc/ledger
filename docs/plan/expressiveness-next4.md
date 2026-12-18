@@ -286,3 +286,74 @@ cannot state that all of them satisfy the motive`. `tests/refusals/data_field_se
   descends the container's entries and `def Crown(r : Rose(A)) : A` reads the sort, and the two are
   not one function. Landing `Size` needs either a `match` term or mutual recursion between
   definitions, neither of which K3's declaration form asks for.
+
+## K4 measured
+
+**Landed: a measure that is a definition of the declaration's own sort.** `decreasing Size(t)` names a
+definition of the matched sort into `Z`, and the recursion is accepted when the kernel closes
+`Size(call_arg) < Size(arm_matched)` from that definition's equations. The shape a measure must have is
+structural, not a name: one parameter at a declared sort, result `Z`, one arm per clause of the sort,
+and every arm a *size* — a literal at least zero, a call on one of the arm's recursive fields, or a sum
+of them (`function::Functions::size_shape`, `function::nonnegative`). The kernel then unfolds
+(`env.normalize_term`, which is `Functions::rewrite`'s equations) at the arm's value and at each call,
+names each size the equations left as a variable of the arithmetic (`function::Positions`), states the
+nonnegativity of every one of them — sound because the arms' shape makes the definition nonnegative
+everywhere — and hands `Size(call) < Size(arm)` to the existing `ring`/`arith` path. So `Size`'s
+equations are the decrease's premise and nothing is assumed: `Size(l) < 1 + Size(l) + Size(r)` is a
+linear fact over the positions `Size(l)` and `Size(r)`, the second of which the arms' shape bounds
+below.
+
+**The emission is `termination_by (Size t).toNat`.** `Z` under `<` is not well-founded (an infinite
+descent exists), so Lean has no `WellFoundedRelation` for the integers and the measure is the size's
+`Nat` side. The step from one to the other is the theorem `<Size>_nonneg` the emitter writes beside the
+definition's equations, in the module that declares them — `induction` on the sort with each arm's
+nonnegative sum closed by `omega` — and `decreasing_by all_goals (first | omega | (dsimp only [Size];
+ledger_sizes Size_nonneg))`, where the prelude's `ledger_sizes` tactic states the nonnegativity of every
+size the goal reads and hands the arithmetic to `omega`. The measure crosses modules: the citing file
+reads `<module>.Size` and `<module>.Size_nonneg`, and the emitter's cited-set prepass is what makes the
+theorem stand beside the right `def`. A declared-sort measure's equations are Lean's own
+(`simp only [Name]`), not the integer's four `_eq_` theorems, so the emitter's `measured` and
+`equations` lists are split by the matched clause's sort: an integer measure emits the four theorems,
+a declared-sort measure emits its own name into the `simp` set.
+
+**The worked example is `std/data/tree.ledger`'s `Leaves`**, a recursion over `Tree` measured by the
+`Size` definition above it; `Size`'s nonnegativity and `Leaves`'s two equations are emitted, and
+`certify std/main.ledger` builds. The fixture is `tests/data/size_measure.ledger`: `Count` over
+`Tree(A)` and `Count_set` over `Tree (Set (Set Int))` — the same `Size` line at two instantiations,
+which the carrier work of K1 makes possible — pinned by
+`crates/cli/tests/functions.rs::a_measure_into_a_declared_sort_checks_from_a_definitions_equations` and
+`..._emits_termination_by_the_definition`, and by `crates/certify/tests/data.rs`'s
+`a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition` and
+`the_declared_sort_measure_builds_in_lean`.
+
+**Refusals, each pinned.** Four, in `tests/refusals/` and `crates/cli/tests/refusals.rs`:
+`function_size_not_a_definition.ledger` — `Bad's measure `Two(t)` names `Two`, and `Two` is a lemma: a
+measure into a declared sort is a definition of that sort into `Z`, whose equations the kernel unfolds`;
+`function_size_not_decreasing.ledger` — `... does not decrease the measure `Spine(t)`: the kernel
+unfolds `Spine` at the call and at the arm, reads the sizes its equations leave as the arithmetic's own
+variables, and cannot prove that `Spine(r)` is below `Spine(l) ...`; `function_size_wrong_sort.ledger` —
+`Bad's measure `SizeL(t)` reads `t`, at Tree, and `SizeL` is defined on List: a measure into a declared
+sort is a definition of the sort it measures`; `function_size_undecided.ledger` — `Bad's call `Bad(u,
+l)` reads `Size(u)`, and `Size`'s equations do not decide the form of `u`: it is no field the arm binds
+and no term the arm builds, ...`.
+
+**What stays refused, and why.**
+
+* A **tuple measure with a declared-sort position** (`decreasing (Size(t), n)`). The tuple's positions
+  are `Z` expressions the kernel compares lexicographically and the emission writes as a
+  `Nat`-product; a size at one position would need the nonnegativity theorem inside the pair's
+  relation. The declaration is refused naming the position. The single-component form is what the
+  item's statement is.
+* A **size whose arms are not a nonnegative sum of its own calls** — `Depth`'s `1 + Max(Depth(l),
+  Depth(r))` is one, since `Max` is a definition and not a sum. The refusal states the arm and the
+  shape. A `Max`-valued depth needs the arithmetic to read `Max`'s equation, which `ring`/`arith` do
+  not, so the statement that `Max`'s definition is nonnegative is where this would start, not the
+  measure.
+* **A size over a field the language cannot fold** — K3's `Size(rose(a, s)) = 1 + Σ_{x ∈ s} Size(x)`
+  through a `Seq` field — is unchanged from `## K3 measured`: an arm's body is a term and holds no
+  `match` and no fold, so the arm is not writable. The measure form itself needs no fold; the
+  definition does.
+
+Counts: 1347 → **1350** declarations (`check`'s per-file sum: `Leaves`, `Leaves_leaf`, `Leaves_node`),
+`report` 1136 → **1138** proved, `rules` 38, `primitives` 5, audit 0 unbacked,
+`certify std/main.ledger` green.
