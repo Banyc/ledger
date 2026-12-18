@@ -113,6 +113,63 @@ fn one_theorem_serves_both_instantiations() {
     );
 }
 
+/// The library's one length law at two element sorts: `Length_append` is written over `carrier A`
+/// in `std/data/seq.ledger` and cited here at `Seq (Set Int)` and at `Seq (Set (Set Int))`, both
+/// separately and in one proof.
+#[test]
+fn one_length_law_serves_two_element_sorts() {
+    let (_scratch, main) = installed("generic/length_two_sorts.ledger", "length_two_sorts");
+    let (code, text) = run(&["check", &main]);
+    assert_eq!(code, 0, "{text}");
+    for lemma in [
+        "Length_append_int",
+        "Length_append_set",
+        "Length_append_twice",
+    ] {
+        assert!(
+            text.contains(&format!("ok   lemma {lemma}")),
+            "`{lemma}` is not checked: {text}"
+        );
+    }
+}
+
+/// The emitted Lean states the law once over `{α : Type}`, and each caller applies it at its own
+/// element sort, so one theorem serves both uses.
+#[test]
+fn one_length_theorem_serves_both_element_sorts() {
+    let (scratch, main) = installed("generic/length_two_sorts.ledger", "length_two_sorts");
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let seq = std::fs::read_to_string(emitted.join("data/seq.lean")).expect("data/seq.lean");
+    assert_eq!(
+        seq.matches("theorem Length_append {").count(),
+        1,
+        "the callee is written more than once: {seq}"
+    );
+    assert!(
+        seq.contains("theorem Length_append {α")
+            && seq.contains("(l : List α")
+            && seq.contains("(m : List α"),
+        "the callee is not polymorphic over its carrier: {seq}"
+    );
+    let file = std::fs::read_to_string(emitted.join("length_two_sorts.lean"))
+        .expect("length_two_sorts.lean");
+    for line in [
+        "theorem Length_append_int (xs : List (Set ℤ))",
+        "theorem Length_append_set (xs : List (Set (Set ℤ)))",
+        "exact data.seq.Length_append (l := xs) (m := ys)",
+        "exact data.seq.Length_append (l := us) (m := vs)",
+    ] {
+        assert!(file.contains(line), "`{line}` is not emitted: {file}");
+    }
+}
+
 /// The carrier's set in a statement is the sort's constant, which the kernel reads at the caller's
 /// sort: `x in A` at `Seq (Set Int)` is `x in power_set(Z)`, and the citation checks.
 #[test]

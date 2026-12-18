@@ -129,6 +129,16 @@ instantiation's.
 citations were each the step `z_in` itself and now say so. Counts: 1354 → **1350** declarations,
 `report` 1146 → **1142** proved, `rules` 38, `primitives` 5, audit 0 unbacked.
 
+**Pinned: the library's `Length_append` at two element sorts.**
+`tests/generic/length_two_sorts.ledger` imports `crate::data::seq::{Append,Length,Length_append}` and
+cites the installed library's law at `Seq (Set Int)` and at `Seq (Set (Set Int))`, separately and in
+one proof (`Length_append_twice`), each statement spelled
+`Length(Append(xs, ys)) = Length(xs) + Length(ys)` — the spelling the lemma's own statement uses —
+3 checked, 0 refused. Pinned by `crates/cli/tests/instantiation.rs`
+(`one_length_law_serves_two_element_sorts` for the check, `one_length_theorem_serves_both_element_sorts`
+for the one-emitted-theorem-shape) and by `crates/certify/tests/data.rs`
+(`the_two_sort_length_law_builds_in_lean`) for the Lean build.
+
 **Not landed, and why.**
 
 * `std/data/filter.ledger`'s helper copies and the `Filter` description at one sort. The relation's
@@ -399,7 +409,7 @@ historical tally stated as such and superseded here.
 
 | item | state | measured effect |
 | --- | --- | --- |
-| K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. All five set formers now drop `W`: `Power_set(A)`, `Union(A, B)`, `S_union(S)`, `Pair_set(A, B)`, `Empty_set`, each drawing its comprehension base from its own keyword form's `Set(...)` witness; no former keeps a universe parameter and the notation supplies none. Kept refused: the `length`/`Length` normal-form copies (below) |
+| K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. All five set formers now drop `W`: `Power_set(A)`, `Union(A, B)`, `S_union(S)`, `Pair_set(A, B)`, `Empty_set`, each drawing its comprehension base from its own keyword form's `Set(...)` witness; no former keeps a universe parameter and the notation supplies none. Kept refused: the `length`/`Length` normal-form copies (below). Fixture `tests/generic/length_two_sorts.ledger` (3 checked, 0 refused) cites the library's `Length_append` at `Seq (Set Int)` and at `Seq (Set (Set Int))`, pinned by `crates/cli/tests/instantiation.rs` and by `crates/certify/tests/data.rs` for the Lean build |
 | K2 | landed `relation_induction` at the instantiated sort, with the relation's clause facts and premises read there | **6** duplicated declarations deleted: `Length_nonneg_sets`, `Distinct_cons_head_set`, `Distinct_cons_tail_set`, `Distinct_cons_set`, `Length_nonneg_set_at`, `Length_nonneg_set`; `std/data/filter.ledger` **691 → 529 lines**; `Filter` and its laws are one copy over `carrier A`; counts 1350 → **1347** declarations, 1142 → **1136** proved |
 | K3 | landed a `data` field carrying the declared sort under `Seq` steps at any depth (`Rose(A)`, `Deep(A)`) and under any declared one-parameter data container (`Nest(A)` through `Bag(Nest(A))`, `Stick(A)` through the finite `Wrap(Stick(A))`), with the container's own induction as the hypothesis and Lean's nested `inductive` recursor with one auxiliary motive per container level | counts unchanged at 1347 / 1136; fixtures `tests/data/nested_rose.ledger` (12 checked, 0 refused) and `tests/data/nested_bag.ledger` (6 checked, 0 refused), pinned by `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` for emission and Lean. Refused: mutual recursion, indexed families, unsorted and forward fields, a set of them (`Set(Bad(A))`), a sort that is no declared one-parameter container (`Pair(Bad(A))`), and a definition folding the container (`Size(rose(a, s))`) |
 | K4 | landed `decreasing Size(t)` for a `Z`-valued size definition of the matched declared sort, unfolded from its equations; emitted as `termination_by (Size t).toNat` with `<Size>_nonneg` beside the definition's equations and `decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))` | `Leaves`, `Leaves_leaf`, `Leaves_node` added to `std/data/tree.ledger` (**3** declarations); counts 1347 → **1350** declarations, 1136 → **1138** proved; fixture `tests/data/size_measure.ledger`. Refused: a tuple measure with a declared-sort position, a non-size arm (e.g. `Depth`'s `Max`), and a size over a `Seq` field that cannot be folded |

@@ -578,6 +578,30 @@ fn the_two_sort_filter_elimination_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// The library's length law at two element sorts: `length_two_sorts.ledger` cites `Length_append`
+/// at `Seq (Set Int)` and at `Seq (Set (Set Int))`, and the pin checks the emitted Lean rather than
+/// one reading the module alone.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_two_sort_length_law_builds_in_lean() {
+    let scratch = Scratch::new("length-two-sorts-lean");
+    let (_, module) = certified_fixture(
+        &scratch,
+        "generic/length_two_sorts.ledger",
+        "length_two_sorts",
+    );
+    for line in [
+        "theorem Length_append_int (xs : List (Set ℤ))",
+        "theorem Length_append_set (xs : List (Set (Set ℤ)))",
+        "theorem Length_append_twice",
+        "exact data.seq.Length_append (l := xs) (m := ys)",
+        "exact data.seq.Length_append (l := us) (m := vs)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The same with Lean behind it: the nested inductive, the recursor at the auxiliary motives and the
 /// two definitions build under the pin, so the principle's statement is one Lean checks.
 #[test]

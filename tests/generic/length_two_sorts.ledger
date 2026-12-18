@@ -1,0 +1,30 @@
+# One declaration, two element sorts: `std/data/seq.ledger`'s `Length_append` is written once over
+# `carrier A` and cited here at `Seq (Set Int)` (`A := Set Int`) and at `Seq (Set (Set Int))`
+# (`A := Set Int`'s power set). The count and the concatenation it reads are the library's own
+# definitions, cited at the same two sorts, so the emitted Lean is one `{α : Type}` theorem serving
+# both.
+use crate::data::seq::Append;
+use crate::data::seq::Length;
+use crate::data::seq::Length_append;
+
+# The statement `Length_append` makes, at the sequence of sets: the declaration the citation
+# instantiates at `A := Set Int`.
+lemma Length_append_int(xs : Seq (Set Int), ys : Seq (Set Int)):
+  prove: Length(Append(xs, ys)) = Length(xs) + Length(ys)
+  proof:
+    1. Length(Append(xs, ys)) = Length(xs) + Length(ys) by Length_append(l = xs, m = ys)
+
+# The same statement one sort up: the citation instantiates the one declaration at `A := Set (Set
+# Int)`, and the terms it reads are the same two definitions at that element sort.
+lemma Length_append_set(xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int))):
+  prove: Length(Append(xs, ys)) = Length(xs) + Length(ys)
+  proof:
+    1. Length(Append(xs, ys)) = Length(xs) + Length(ys) by Length_append(l = xs, m = ys)
+
+# Both in one proof, so one lemma cites the one declaration at two sorts.
+lemma Length_append_twice(xs : Seq (Set Int), ys : Seq (Set Int), us : Seq (Set (Set Int)), vs : Seq (Set (Set Int))):
+  prove: Length(Append(xs, ys)) = Length(xs) + Length(ys) && Length(Append(us, vs)) = Length(us) + Length(vs)
+  proof:
+    1. Length(Append(xs, ys)) = Length(xs) + Length(ys) by Length_append(l = xs, m = ys)
+    2. Length(Append(us, vs)) = Length(us) + Length(vs) by Length_append(l = us, m = vs)
+    3. Length(Append(xs, ys)) = Length(xs) + Length(ys) && Length(Append(us, vs)) = Length(us) + Length(vs) by and_intro(1, 2)
