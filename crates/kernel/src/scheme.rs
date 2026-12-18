@@ -26,19 +26,9 @@ impl Instantiation {
         read_formula(formula, &self.parameters, &self.bound)
     }
 
-    /// The term read at the instantiation.
-    pub fn term(&self, term: &Term) -> Term {
-        read_term(term, &self.parameters, &self.bound)
-    }
-
     /// A written sort read at the instantiation: `Set(A)` at `A := Set Int` is `Set (Set Int)`.
     pub fn name(&self, name: &SortName) -> SortName {
         substituted_name(name, &self.parameters, &self.bound)
-    }
-
-    /// The sorts the citation fixed, so a caller can name a parameter it left undetermined.
-    pub fn parameters(&self) -> &[Name] {
-        &self.parameters
     }
 }
 

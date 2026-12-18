@@ -136,6 +136,7 @@ citations were each the step `z_in` itself and now say so. Counts: 1354 → **13
   the elimination is item 2 (K2), and until it lands `Filter` cannot be eliminated at a second sort,
   so the per-sort helper copies stay. The refusal is pinned:
   `Twin is declared over `A`, and its elimination is stated at the sorts the declaration writes`.
+  K2 landed this — `## K2 measured` — and the copies it kept are gone; the bullet is K1's state.
 * The `W` universe parameter on the five set formers is not the carrier rigidity and no instantiation
   removes it. A comprehension's base is a *term*, and a definition cannot name the universe of its own
   sort: the notation supplies `Universe(<the whole keyword term>)`, whose sort is the sort the form
