@@ -1,0 +1,7 @@
+# A nested field is the declared sort under a `Seq` step or a declared one-parameter data container.
+# `Pair(A, B)` is a declared sort with two parameters and no one-parameter container form, so its
+# application to `Bad(A)` is no container the elimination descends into and the declaration is
+# refused naming the former.
+
+data Pair(A, B) = pair(A, B)
+data Bad(A) = bad(Pair(Bad(A)))

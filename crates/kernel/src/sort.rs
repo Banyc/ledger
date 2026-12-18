@@ -133,9 +133,21 @@ impl Display for Sort {
 pub struct Sorts {
     bindings: Vec<Option<Sort>>,
     applied: Vec<(Name, Vec<Sort>)>,
+    containers: std::collections::BTreeMap<Name, SortName>,
 }
 
 impl Sorts {
+    /// The declared containers in scope, each mapped to the recursive sort it is applied to when it
+    /// sits under another declaration's field; the emitter reads this to write the container at that
+    /// instantiation in a statement.
+    pub fn set_containers(&mut self, containers: std::collections::BTreeMap<Name, SortName>) {
+        self.containers = containers;
+    }
+
+    pub fn container(&self, name: &str) -> Option<&SortName> {
+        self.containers.get(name)
+    }
+
     /// The one door to a binding, so the table is written in one place.
     fn slot(&mut self, index: usize) -> &mut Option<Sort> {
         if index == self.bindings.len() {

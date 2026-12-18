@@ -1088,7 +1088,8 @@ fn module_text(
     env.stable();
     let ordered = schedule::build_with(&read.declarations, &declarations);
     for data in &ordered.datatypes {
-        if data.refusal().is_ok() {
+        let accepted = data.refusal_with(env.datatypes().all()).is_ok();
+        if accepted {
             env.declare_datatype(data).map_err(|reason| {
                 Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)])
             })?;
@@ -1107,6 +1108,9 @@ fn module_text(
         .iter()
         .map(|entry| (entry.short.clone(), entry.qualified.clone()))
         .collect();
+    let declared_map = env.datatypes().all().clone();
+    let containers_map = container_instantiations(&env);
+    sorts.set_containers(containers_map);
     let mut measured: Vec<String> = env
         .measured()
         .iter()
@@ -1172,7 +1176,7 @@ fn module_text(
         let mut head = String::new();
         if let Decl::Data(data) = &ordered.declarations[*position] {
             head.push_str(&header_marker(read, &data.name));
-            match datatype_text(data) {
+            match datatype_text_in(data, &declared_map, &named, env.defines("Power_set")) {
                 Ok(text) => head.push_str(&text),
                 Err(reason) => {
                     refusals.push(refusal(&ordered.names[*position], &reason));
@@ -1419,9 +1423,45 @@ fn canon_text(
     Ok(text)
 }
 
+/// The declared containers in scope and the recursive sort each is applied to when it sits under a
+/// field: the single instantiation a statement writes when it names that container.
+fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
+    let mut held = BTreeMap::new();
+    let declared = env.datatypes().all();
+    for data in declared.values() {
+        if data.builtin() {
+            continue;
+        }
+        for constructor in &data.constructors {
+            for field in &constructor.fields {
+                let Some(nesting) = field.recursion_with(data, declared) else {
+                    continue;
+                };
+                for container in nesting.containers {
+                    if let ast::SortName::Applied(name, arguments) = container
+                        && let Some(argument) = arguments.first()
+                    {
+                        held.entry(name).or_insert_with(|| argument.clone());
+                    }
+                }
+            }
+        }
+    }
+    held
+}
+
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause
 /// writes and at the declaration's own otherwise, a field's sort read as the kernel reads it.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
+    datatype_text_in(data, &BTreeMap::new(), &BTreeMap::new(), false)
+}
+
+fn datatype_text_in(
+    data: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    power_set: bool,
+) -> Result<String, String> {
     let data = &kernel::datatype::shadowed(data);
     // The sequence's sort is Lean's `List`: neither the `inductive` nor the four laws are written here.
     if data.builtin() {
@@ -1439,9 +1479,9 @@ fn datatype_text(data: &ast::Data) -> Result<String, String> {
         None => data.name.clone(),
     };
     let mut text = format!("namespace {DATATYPES}\n\n");
-    text.push_str(&inductive_text(data, &name));
+    text.push_str(&inductive_text(data, &name, containers, named));
     text.push('\n');
-    text.push_str(&laws_text(data, &name));
+    text.push_str(&laws_text(data, &name, containers, named, power_set));
     text.push_str(&format!("end {DATATYPES}\n"));
     Ok(text)
 }
@@ -1454,7 +1494,12 @@ pub(crate) const DATATYPES: &str = "Datatype";
 /// The Lean inductive a declaration writes: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
 /// `inductive Tree (A : Type)`, a recursive field the type at that parameter and a payload field the
 /// parameter itself. Every field is typed by the sort its clause names.
-fn inductive_text(data: &ast::Data, name: &str) -> String {
+fn inductive_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let applied = applied_text(name, data);
     let binders = if data.params.is_empty() {
         String::new()
@@ -1466,7 +1511,7 @@ fn inductive_text(data: &ast::Data, name: &str) -> String {
         let mut fields: Vec<String> = constructor
             .fields
             .iter()
-            .map(|field| field_type(data, name, field))
+            .map(|field| field_type(data, name, field, containers, named))
             .collect();
         fields.push(applied.clone());
         text.push_str(&format!(
@@ -1490,7 +1535,13 @@ fn applied_text(name: &str, data: &ast::Data) -> String {
 /// The Lean type a field's sort is, at the declaration the field is written in: `Int` is `ℤ`,
 /// `Seq Int` is `List ℤ`, a set is a `Set`, the declared sort is the inductive at the declaration's
 /// parameters, a parameter is the type parameter, and another declared sort its own name.
-fn field_type(data: &ast::Data, name: &str, field: &ast::Field) -> String {
+fn field_type(
+    data: &ast::Data,
+    name: &str,
+    field: &ast::Field,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     use ast::SortName;
     match &field.sort {
         SortName::Opaque(sort) if sort == &data.name => applied_text(name, data),
@@ -1500,15 +1551,59 @@ fn field_type(data: &ast::Data, name: &str, field: &ast::Field) -> String {
             held.extend(field.arguments.iter().cloned());
             held.join(" ")
         }
-        SortName::Seq(_) => nested_type(data, name, &field.sort),
+        SortName::Seq(_) | SortName::Applied(..) => {
+            nested_type(data, name, &field.sort, containers, named)
+        }
         sort => sort_name(sort),
+    }
+}
+
+/// The Lean name a declared sort is written at: the emitted name, with its module's `Datatype` block
+/// when the sort comes from another module.
+fn type_head(
+    held: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let emitted = containers
+        .get(held)
+        .map(ast::Data::emitted_name)
+        .unwrap_or(held)
+        .to_owned();
+    match named
+        .get(held)
+        .and_then(|qualified| qualified.rsplit_once('.'))
+    {
+        Some((module, _)) => format!("{module}.{DATATYPES}.{emitted}"),
+        None => emitted,
+    }
+}
+
+fn type_argument_text(
+    data: &ast::Data,
+    name: &str,
+    sort: &ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let text = nested_type(data, name, sort, containers, named);
+    if text.contains(' ') {
+        format!("({text})")
+    } else {
+        text
     }
 }
 
 /// A field's sort with the declaration's own name read as the inductive it emits: a sequence of the
 /// declared sort is a list of it at the declaration's parameters, and the same nested, so
 /// `Seq (Seq (Rose(A)))` is `_root_.List (_root_.List (Rose A))`.
-fn nested_type(data: &ast::Data, name: &str, sort: &ast::SortName) -> String {
+fn nested_type(
+    data: &ast::Data,
+    name: &str,
+    sort: &ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     use ast::SortName;
     let list = |inner: String| {
         if inner.contains(' ') {
@@ -1518,8 +1613,31 @@ fn nested_type(data: &ast::Data, name: &str, sort: &ast::SortName) -> String {
         }
     };
     match sort {
-        SortName::Seq(inner) => list(nested_type(data, name, inner)),
-        SortName::Applied(held, _) if held == &data.name => applied_text(name, data),
+        SortName::Seq(inner) => list(nested_type(data, name, inner, containers, named)),
+        SortName::Applied(held, arguments) if held == &data.name => {
+            if arguments.len() == data.params.len() {
+                applied_text(name, data)
+            } else {
+                let head = type_head(held, containers, named);
+                let args: Vec<String> = arguments
+                    .iter()
+                    .map(|argument| type_argument_text(data, name, argument, containers, named))
+                    .collect();
+                format!("{head} {}", args.join(" "))
+            }
+        }
+        SortName::Applied(held, arguments) => {
+            let head = type_head(held, containers, named);
+            if arguments.is_empty() {
+                head
+            } else {
+                let args: Vec<String> = arguments
+                    .iter()
+                    .map(|argument| type_argument_text(data, name, argument, containers, named))
+                    .collect();
+                format!("{head} {}", args.join(" "))
+            }
+        }
         other => sort_name(other),
     }
 }
@@ -1549,7 +1667,14 @@ fn sort_name(sort: &ast::SortName) -> String {
         // A declared sort at its arguments is the inductive the declaration writes, at them.
         SortName::Applied(sort, arguments) => {
             let mut held = vec![sort.clone()];
-            held.extend(arguments.iter().map(sort_name));
+            held.extend(arguments.iter().map(|argument| {
+                let text = sort_name(argument);
+                if text.contains(' ') {
+                    format!("({text})")
+                } else {
+                    text
+                }
+            }));
             held.join(" ")
         }
     }
@@ -1568,12 +1693,17 @@ fn arguments(
     name: &str,
     constructor: &ast::Constructor,
     prefix: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
 ) -> Arguments {
     let mut binders = Vec::new();
     let mut names = Vec::new();
     for (position, field) in constructor.fields.iter().enumerate() {
         let argument = format!("{prefix}{position}");
-        binders.push(format!("({argument} : {})", field_type(data, name, field)));
+        binders.push(format!(
+            "({argument} : {})",
+            field_type(data, name, field, containers, named)
+        ));
         names.push(argument);
     }
     let call = if names.is_empty() {
@@ -1591,14 +1721,20 @@ fn arguments(
 /// The four laws a declared sort is decided by, as one-step Lean theorems over the `inductive`: one
 /// constructor is injective, two are apart, every element is one constructor's, and the sort's
 /// principle is its recursor, so Lean's kernel checks the reading this kernel admits.
-fn laws_text(data: &ast::Data, name: &str) -> String {
+fn laws_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    power_set: bool,
+) -> String {
     let mut text = String::new();
     for constructor in &data.constructors {
         if constructor.fields.is_empty() {
             continue;
         }
-        let first = arguments(data, name, constructor, "f");
-        let second = arguments(data, name, constructor, "g");
+        let first = arguments(data, name, constructor, "f", containers, named);
+        let second = arguments(data, name, constructor, "g", containers, named);
         let equalities: Vec<String> = first
             .names
             .iter()
@@ -1623,8 +1759,8 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
     }
     for (position, first) in data.constructors.iter().enumerate() {
         for second in data.constructors.iter().skip(position + 1) {
-            let left = arguments(data, name, first, "f");
-            let right = arguments(data, name, second, "g");
+            let left = arguments(data, name, first, "f", containers, named);
+            let right = arguments(data, name, second, "g", containers, named);
             let mut head = vec![left.binders.join(" "), right.binders.join(" ")];
             head.retain(|part| !part.is_empty());
             text.push_str(&format!(
@@ -1639,8 +1775,8 @@ fn laws_text(data: &ast::Data, name: &str) -> String {
             ));
         }
     }
-    text.push_str(&cases_text(data, name));
-    text.push_str(&principle_text(data, name));
+    text.push_str(&cases_text(data, name, containers, named));
+    text.push_str(&principle_text(data, name, containers, named, power_set));
     text
 }
 
@@ -2307,7 +2443,12 @@ fn equation_text(
 
 /// The case split: every element is one constructor applied to its fields, so `cases u` with `Or.inl`
 /// and `rfl` closes it at each clause.
-fn cases_text(data: &ast::Data, name: &str) -> String {
+fn cases_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let sort = applied_text(name, data);
     let mut text = format!("theorem {}_cases ", data.name);
     if !data.params.is_empty() {
@@ -2317,7 +2458,7 @@ fn cases_text(data: &ast::Data, name: &str) -> String {
     let last = data.constructors.len().saturating_sub(1);
     let mut clauses = Vec::new();
     for constructor in &data.constructors {
-        let built = arguments(data, name, constructor, "f");
+        let built = arguments(data, name, constructor, "f", containers, named);
         let equation = format!("u = {}", built.call);
         // A clause of fields is one disjunct, so it is in parentheses.
         clauses.push(if built.binders.is_empty() {
@@ -2329,7 +2470,7 @@ fn cases_text(data: &ast::Data, name: &str) -> String {
     text.push_str(&clauses.join(" ∨ "));
     text.push_str(" := by\n  cases u with\n");
     for (index, constructor) in data.constructors.iter().enumerate() {
-        let built = arguments(data, name, constructor, "f");
+        let built = arguments(data, name, constructor, "f", containers, named);
         let mut proof = if built.names.is_empty() {
             "rfl".to_owned()
         } else {
@@ -2354,7 +2495,13 @@ fn cases_text(data: &ast::Data, name: &str) -> String {
 
 /// The principle: Lean's recursor at the motive `P`, one given per constructor, so the theorem's
 /// statement is `X.rec`'s own type — and per container level of a nested field, one auxiliary motive.
-fn principle_text(data: &ast::Data, name: &str) -> String {
+fn principle_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    power_set: bool,
+) -> String {
     let sort = applied_text(name, data);
     let mut text = format!("theorem {}_principle ", data.name);
     if !data.params.is_empty() {
@@ -2370,15 +2517,27 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
         let mut ihs = Vec::new();
         for (position, field) in constructor.fields.iter().enumerate() {
             let argument = format!("x{position}");
-            binders.push(format!("({argument} : {})", field_type(data, name, field)));
+            binders.push(format!(
+                "({argument} : {})",
+                field_type(data, name, field, containers, named)
+            ));
             if field.recurs(data) {
                 premises.push(format!("P {argument}"));
                 ihs.push(format!("ih{position}"));
             } else if let Some(nesting) = field
-                .recursion(data)
+                .recursion_with(data, containers)
                 .filter(|nesting| !nesting.containers.is_empty())
             {
-                premises.push(entries_text(&nesting.containers[0], &argument, 0));
+                premises.push(entries_text(
+                    &nesting.containers,
+                    &argument,
+                    0,
+                    data,
+                    name,
+                    containers,
+                    named,
+                    power_set,
+                ));
                 ihs.push(format!("ih{position}"));
             }
             names.push(argument);
@@ -2390,6 +2549,11 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
         };
         let mut conclusion = format!("P ({applied})");
         for premise in premises.iter().rev() {
+            let premise = if premise.starts_with('∀') {
+                format!("({premise})")
+            } else {
+                premise.clone()
+            };
             conclusion = format!("{premise} → {conclusion}");
         }
         givens.push(format!(
@@ -2414,7 +2578,7 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
             )
         });
     }
-    let auxiliaries = auxiliaries(data);
+    let auxiliaries = auxiliaries(data, containers);
     if auxiliaries.is_empty() {
         text.push_str(&format!(
             " {} : ∀ u, P u := by\n  exact {name}.rec {}\n\n",
@@ -2425,21 +2589,48 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
     }
     let mut motives = Vec::new();
     let mut nested_givens = Vec::new();
-    for (index, container) in auxiliaries.iter().enumerate() {
+    for (index, (container, chain)) in auxiliaries.iter().enumerate() {
         let variable = format!("v{index}");
         motives.push(format!(
             "(motive_{} := fun {variable} => {})",
             index + 2,
-            entries_text(container, &variable, index + 1)
+            entries_text(
+                chain,
+                &variable,
+                index + 1,
+                data,
+                name,
+                containers,
+                named,
+                power_set,
+            )
         ));
-        nested_givens.push("(by simp [Ledger.filter])".to_owned());
-        // The container's own induction: the head is accepted and the tail is the given.
-        nested_givens.push(
-            "(fun head tail ih_head ih_tail => by\n      \
-             simp only [Ledger.filter] at ih_head ih_tail ⊢\n      \
-             rw [List.filter_cons_of_pos (by simpa using ih_head), ih_tail])"
-                .to_owned(),
-        );
+        match container {
+            ast::SortName::Seq(_) => {
+                nested_givens.push("(by simp [Ledger.filter])".to_owned());
+                // The container's own induction: the head is accepted and the tail is the given.
+                nested_givens.push(
+                    "(fun head tail ih_head ih_tail => by\n      \
+                     simp only [Ledger.filter] at ih_head ih_tail ⊢\n      \
+                     rw [List.filter_cons_of_pos (by simpa using ih_head), ih_tail])"
+                        .to_owned(),
+                );
+            }
+            ast::SortName::Applied(container_name, _) => {
+                if let Some(declaration) = containers.get(container_name) {
+                    for (constructor_index, constructor) in
+                        declaration.constructors.iter().enumerate()
+                    {
+                        nested_givens.push(container_given(
+                            constructor_index,
+                            constructor,
+                            declaration,
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
     }
     text.push_str(&format!(
         " {} : ∀ u, P u := by\n  intro u\n  refine {name}.rec {} {} {} u\n\n",
@@ -2451,22 +2642,80 @@ fn principle_text(data: &ast::Data, name: &str) -> String {
     text
 }
 
-/// Every container level a nested field adds, outermost first and once per sort, in the order Lean's
-/// own recursor adds its auxiliary motives: the fields in the declaration's order, and each field's
-/// containers from the field inward.
-fn auxiliaries(data: &ast::Data) -> Vec<ast::SortName> {
-    let mut held: Vec<ast::SortName> = Vec::new();
+/// One clause of a declared container's auxiliary motive: the constructor is accepted when its
+/// entries satisfy the inner predicate and its recursive container fields lie in the set, which is
+/// the container's own induction step at the field.
+#[allow(clippy::too_many_arguments)]
+fn container_given(
+    constructor_index: usize,
+    constructor: &ast::Constructor,
+    declaration: &ast::Data,
+) -> String {
+    let selector = clause_selector(constructor_index, declaration.constructors.len());
+    let mut field_names = Vec::new();
+    let mut ih_names = Vec::new();
+    let mut arguments_text = Vec::new();
+    let mut conditions = Vec::new();
+    for (position, field) in constructor.fields.iter().enumerate() {
+        let name = format!("b{position}");
+        field_names.push(name.clone());
+        arguments_text.push(name.clone());
+        arguments_text.push("(by simp)".to_owned());
+        if field.payload(declaration) == Some(0) {
+            let ih = format!("i{position}");
+            ih_names.push(ih.clone());
+            conditions.push(ih);
+        } else if field.recurs(declaration) {
+            let ih = format!("i{position}");
+            ih_names.push(ih.clone());
+            conditions.push(format!("({ih} S hS hclosed)"));
+        }
+    }
+    let body = if conditions.is_empty() {
+        format!("hclosed{selector}")
+    } else {
+        format!(
+            "hclosed{selector} {} {}",
+            arguments_text.join(" "),
+            conditions.join(" ")
+        )
+    };
+    let proof = format!("by intro S hS hclosed; exact {body}");
+    if field_names.is_empty() && ih_names.is_empty() {
+        format!("({proof})")
+    } else {
+        let mut all = field_names.clone();
+        all.extend(ih_names.iter().cloned());
+        format!("(fun {} => {proof})", all.join(" "))
+    }
+}
+
+fn clause_selector(index: usize, count: usize) -> String {
+    if index + 1 == count {
+        return ".2".repeat(count.saturating_sub(1));
+    }
+    format!("{}.1", ".2".repeat(index))
+}
+
+/// Every container level a nested field adds, outermost first and once per sort, in Lean recursor
+/// order: each field's containers from the field inward, carrying its suffix chain — the predicate
+/// its auxiliary motive states.
+fn auxiliaries(
+    data: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+) -> Vec<(ast::SortName, Vec<ast::SortName>)> {
+    let mut held: Vec<(ast::SortName, Vec<ast::SortName>)> = Vec::new();
     for constructor in &data.constructors {
         for field in &constructor.fields {
             let Some(nesting) = field
-                .recursion(data)
+                .recursion_with(data, containers)
                 .filter(|nesting| !nesting.containers.is_empty())
             else {
                 continue;
             };
-            for container in &nesting.containers {
-                if !held.contains(container) {
-                    held.push(container.clone());
+            for (index, container) in nesting.containers.iter().enumerate() {
+                if !held.iter().any(|(held, _)| held == container) {
+                    held.push((container.clone(), nesting.containers[index..].to_vec()));
                 }
             }
         }
@@ -2474,18 +2723,130 @@ fn auxiliaries(data: &ast::Data) -> Vec<ast::SortName> {
     held
 }
 
-/// "Every entry of `variable` satisfies the motive": one filter per container level, the innermost
-/// reads `P` and each level out reads the level in, which is the recursion `data_induction` states.
-fn entries_text(container: &ast::SortName, variable: &str, depth: usize) -> String {
+/// "Every entry of `variable` satisfies the motive": a sequence's entries are its filter; a
+/// declared container's are the least set its constructors generate under the inner predicate,
+/// which is the container's own induction at the field.
+#[allow(clippy::too_many_arguments)]
+fn entries_text(
+    chain: &[ast::SortName],
+    variable: &str,
+    depth: usize,
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    power_set: bool,
+) -> String {
+    let Some((container, rest)) = chain.split_first() else {
+        return format!("P {variable}");
+    };
     match container {
-        ast::SortName::Seq(element) => {
+        ast::SortName::Seq(_) => {
             let entry = format!("e{depth}");
             format!(
                 "Ledger.filter {variable} (fun {entry} => {}) = {variable}",
-                entries_text(element, &entry, depth + 1)
+                entries_text(
+                    rest,
+                    &entry,
+                    depth + 1,
+                    data,
+                    name,
+                    containers,
+                    named,
+                    power_set,
+                )
             )
         }
+        ast::SortName::Applied(container_name, arguments) => {
+            let Some(declaration) = containers.get(container_name) else {
+                return format!("P {variable}");
+            };
+            let recursive_type = arguments
+                .first()
+                .map(|argument| nested_type(data, name, argument, containers, named))
+                .unwrap_or_else(|| applied_text(name, data));
+            let argument_text = if recursive_type.contains(' ') {
+                format!("({recursive_type})")
+            } else {
+                recursive_type.clone()
+            };
+            let container_type = format!(
+                "{} {argument_text}",
+                type_head(container_name, containers, named)
+            );
+            let container_head = type_head(container_name, containers, named);
+            let mut clauses = Vec::new();
+            for constructor in &declaration.constructors {
+                let mut conditions = Vec::new();
+                let mut binders = Vec::new();
+                for (position, field) in constructor.fields.iter().enumerate() {
+                    let field_type_text = if field.payload(declaration) == Some(0) {
+                        recursive_type.clone()
+                    } else if field.recurs(declaration) {
+                        container_type.clone()
+                    } else {
+                        field_type(
+                            declaration,
+                            declaration.emitted_name(),
+                            field,
+                            containers,
+                            named,
+                        )
+                    };
+                    binders.push(format!(
+                        "∀ b{position}, b{position} ∈ (Set.univ : Set ({field_type_text})) → "
+                    ));
+                    if field.payload(declaration) == Some(0) {
+                        conditions.push(entries_text(
+                            rest,
+                            &format!("b{position}"),
+                            depth + 1,
+                            data,
+                            name,
+                            containers,
+                            named,
+                            power_set,
+                        ));
+                    } else if field.recurs(declaration) {
+                        conditions.push(format!("b{position} ∈ S"));
+                    }
+                }
+                let constructor_term = if constructor.fields.is_empty() {
+                    format!("{container_head}.{}", constructor.name)
+                } else {
+                    let names: Vec<String> = (0..constructor.fields.len())
+                        .map(|p| format!("b{p}"))
+                        .collect();
+                    format!("{container_head}.{} {}", constructor.name, names.join(" "))
+                };
+                let conclusion = format!("{constructor_term} ∈ S");
+                let mut clause = conditions.iter().rev().fold(conclusion, |held, condition| {
+                    format!("({condition}) → ({held})")
+                });
+                for binder in binders.iter().rev() {
+                    clause = format!("{binder}({clause})");
+                }
+                clauses.push(format!("({clause})"));
+            }
+            let closed = right_conjunction(&clauses);
+            let subsets = if power_set {
+                format!(
+                    "{{S ∈ (Set.univ : Set (Set _)) | ∀ x, x ∈ S → (x ∈ (Set.univ : Set ({container_type})))}}"
+                )
+            } else {
+                format!("𝒫 (Set.univ : Set ({container_type}))")
+            };
+            format!("∀ S, S ∈ {subsets} → (({closed}) → {variable} ∈ S)")
+        }
         _ => format!("P {variable}"),
+    }
+}
+
+fn right_conjunction(clauses: &[String]) -> String {
+    match clauses {
+        [] => "True".to_owned(),
+        [one] => one.clone(),
+        [first, rest @ ..] => format!("{first} ∧ {}", right_conjunction(rest)),
     }
 }
 
@@ -3138,12 +3499,12 @@ mod tests {
     fn a_declaration_writes_the_inductive() {
         let tree = datatype("data Tree(A) = leaf | node(Tree(A), A, Tree(A)) from: lean:Tree\n");
         assert_eq!(
-            inductive_text(&tree, "Tree"),
+            inductive_text(&tree, "Tree", &BTreeMap::new(), &BTreeMap::new()),
             "inductive Tree (A : Type) where\n  | leaf : Tree A\n  | node : Tree A → A → Tree A → Tree A\n"
         );
         let colour = datatype("data Colour = red | green | blue from: lean:Colour\n");
         assert_eq!(
-            inductive_text(&colour, "Colour"),
+            inductive_text(&colour, "Colour", &BTreeMap::new(), &BTreeMap::new()),
             "inductive Colour where\n  | red : Colour\n  | green : Colour\n  | blue : Colour\n"
         );
         // Every field sort the declaration names is the Lean type it denotes.
@@ -3151,7 +3512,7 @@ mod tests {
             "data Wide(A) = base | wide(Int, Seq Int, Set Int, Set (Seq Int), Wide(A), A)\n",
         );
         assert_eq!(
-            inductive_text(&wide, "Wide"),
+            inductive_text(&wide, "Wide", &BTreeMap::new(), &BTreeMap::new()),
             "inductive Wide (A : Type) where\n  | base : Wide A\n  | wide : ℤ → _root_.List ℤ → \
              _root_.Set ℤ → _root_.Set (_root_.List ℤ) → Wide A → A → Wide A\n"
         );
@@ -3163,7 +3524,7 @@ mod tests {
     fn a_declaration_writes_its_four_laws() {
         let chain = datatype("data Chain(A) = stop | step(Chain(A), A)\n");
         assert_eq!(
-            laws_text(&chain, "Chain"),
+            laws_text(&chain, "Chain", &BTreeMap::new(), &BTreeMap::new(), false),
             "theorem Chain_step_injective (f0 : Chain A) (f1 : A) (g0 : Chain A) (g1 : A) \
              (h : Chain.step f0 f1 = Chain.step g0 g1) : f0 = g0 ∧ f1 = g1 := by\n  \
              exact (Chain.step.injEq f0 f1 g0 g1).mp h\n\n\
@@ -3178,7 +3539,7 @@ mod tests {
         );
         // The recursor's case carries one `ih` per recursive field, and none for a payload.
         let wide = datatype("data Wide = base | wide(Int, Wide, Set Int)\n");
-        let laws = laws_text(&wide, "Wide");
+        let laws = laws_text(&wide, "Wide", &BTreeMap::new(), &BTreeMap::new(), false);
         assert!(
             laws.contains(
                 ": f0 = g0 ∧ f1 = g1 ∧ f2 = g2 := by\n  \

@@ -1639,17 +1639,45 @@ fn sort_of_unrecorded(
                     args.len()
                 ));
             }
+            let mut parameters: BTreeMap<Name, Sort> = BTreeMap::new();
             for (argument, field) in args.iter().zip(&declared.fields) {
                 let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                 let found = sorts.find(&found);
-                let wanted = self::sort_of_name(&field.sort);
-                sorts.unify(&found, &wanted).map_err(|_| {
+                let refused = || {
                     format!(
                         "{name}'s field is written {} and the application supplies `{argument}` at \
                          {found}",
                         field.text(),
                     )
-                })?;
+                };
+                if let Some(position) = field.payload(data) {
+                    let parameter = data.params[position].clone();
+                    match parameters.get(&parameter) {
+                        Some(held) => {
+                            sorts.unify(&found, held).map_err(|_| refused())?;
+                        }
+                        None => {
+                            let declared = Sort::Opaque(parameter.clone());
+                            if matches!(&found, Sort::Var(_)) || found == declared {
+                                sorts.unify(&found, &declared).map_err(|_| refused())?;
+                                let held = sorts.find(&found);
+                                parameters.insert(parameter, held);
+                            } else if matches!(&found, Sort::Opaque(other)
+                                if env.datatype(other).is_some())
+                                && found != Sort::Opaque(data.name.clone())
+                            {
+                                parameters.insert(parameter, found);
+                            } else {
+                                sorts.unify(&found, &declared).map_err(|_| refused())?;
+                                let held = sorts.find(&found);
+                                parameters.insert(parameter, held);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                let wanted = self::sort_of_name(&field.sort);
+                sorts.unify(&found, &wanted).map_err(|_| refused())?;
             }
             Sort::Opaque(data.name.clone())
         }

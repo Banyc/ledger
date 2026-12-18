@@ -612,22 +612,31 @@ that are not the declaration's own, or to a count the sort does not take; and a 
 with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside its fixture under
 `tests/refusals/`.
 
-A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, and under any depth of
-them: `tests/data/nested_rose.ledger` is `data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))` beside
-`data Deep(A) = deep(A, Seq (Seq (Deep(A))))`. The occurrence is the declaration's own sort at its own
-parameters, written where the family's argument is, so a field's sort is a family over sorts and
-`ast::SortName::Applied` is that node. The container is recognised structurally — a `Seq` step, not
-the word `Seq` — and what stays refused is everything else: `data Bad(A) = bad(Set(Bad(A)))` (a set of
-bad's is no container the elimination descends into), and a *declared* container such as
-`Bag(Nest(A))`, whose entries are a transitive closure no formula of this logic states. A nested
-occurrence at other parameters is refused with the indexed family's message.
+A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, under any depth of
+them, and under a declared container: a declared `data` sort with one parameter applied to the
+occurrence. `tests/data/nested_rose.ledger` is `data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))` beside
+`data Deep(A) = deep(A, Seq (Seq (Deep(A))))`; `tests/data/nested_bag.ledger` is `data Bag(A) = empty
+| add(A, Bag(A))` beside `data Nest(A) = nest(A, Bag(Nest(A)))` and the finite `data Wrap(A) =
+wrap(A)` beside `data Stick(A) = stick(A, Wrap(Stick(A)))`. The occurrence is the declaration's own
+sort at its own parameters, written where the former's argument is, so a field's sort is a family over
+sorts and `ast::SortName::Applied` is that node. The container is recognised structurally — a `Seq`
+step, or an application whose head is a declared one-parameter `data` sort and whose argument holds the
+occurrence — with no name keyed on; a declared container with no recursive clause is the same closure
+with no recursive field, not a special case. What stays refused is everything else: `data Bad(A) =
+bad(Set(Bad(A)))` (a set of bad's is no container the elimination descends into) and a sort that is no
+declared one-parameter container, `Pair(Bad(A))` for a two-parameter `Pair`. A nested occurrence at
+other parameters is refused with the indexed family's message.
 
 `data_induction`'s given for such a field assumes the container's own induction: every entry of the
 field satisfies the motive. A sequence's entries are no set this logic has a membership for — `x in f1`
-reads a set, and a sequence is no set — and `nth` has no default at a declared sort, so the hypothesis
+reads a set, and a sequence is no set — and `nth` has no default at a declared sort, so its hypothesis
 is the filtered container being the container: `filter(f1, x, P(x)) = f1`. At two steps the binder is
 the inner level's statement, `filter(f1, u, filter(u, x, P(x)) = u) = f1`, and the same reading nests
-to any depth. Nothing quantifies over a function or a relation, so the step stays first-order.
+to any depth. A declared container's entries are read by the container's own `data_induction`: the
+hypothesis is the least set its constructors generate under the motive,
+`all S in power_set(C): (closed_C(P, S) => f in S)`, where `closed_C` accepts a constructor whose
+entry fields satisfy `P` and whose recursive container fields lie in `S`. It is first-order because
+`Set` is an object sort; no function, relation or recursive predicate is quantified over.
 
 The emitted Lean is Lean's own nested `inductive Rose (A : Type)` with `| rose : A → _root_.List (Rose
 A) → Rose A`, and `Rose_cases`' clauses are parenthesised so a clause of fields is one disjunct and not
@@ -635,7 +644,11 @@ a quantifier over the rest of the split. Lean's recursor for a nested inductive 
 motive per container level, so `Rose_principle` is that recursor at `motive_1 := P` and each auxiliary
 motive "every entry satisfies `P`" — the same filtered-container formula — with the container's two
 list givens proved from the constructor cases; `Deep_principle` at two steps takes two auxiliary
-motives. `X_principle` is `Rose.rec`, and the release gate builds it.
+motives. At a declared container the auxiliary motive is the same least-set formula and the minor
+premise for each of its constructors is proved from that constructor's own induction step
+(`emit/mod.rs::container_given`); `Nest_principle` and `Stick_principle` are `Nest.rec` and `Stick.rec`
+at that motive, and the release gate builds them. `X_principle` is `X.rec`, and the certify tests
+build both the `Seq` and declared-container fixtures under the pin.
 
 A definition over the sort reads it at the fields the declaration types: `def Crown(r : Rose(A)) : A`
 is the payload of either clause. A definition over the container of the declared sort matches the
@@ -649,7 +662,7 @@ states the measurement.
 | --- | --- | --- |
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
-| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts, then `P(c₁(f…))` | `all u in X: P(u)` |
+| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))` | `all u in X: P(u)` |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |

@@ -5,7 +5,7 @@
 use ast::{Atom, Bind, Data, FBind, Formula, Name, SortName, Term};
 
 use super::{Facts, same};
-use crate::datatype::{constructor_term, field_set};
+use crate::datatype::{Datatypes, at, constructor_term, field_set};
 use crate::subst::{Fresh, Holes, at_site, free_vars, predicate_holes};
 
 /// A written term as a constructor application: the declaration it constructs, the clause that writes
@@ -161,6 +161,7 @@ fn given(
     body: &Formula,
     holes: &Holes,
     fresh: &mut Fresh,
+    datatypes: &Datatypes,
 ) -> Result<Formula, String> {
     let constructor = &data.constructors[index];
     let applied: Vec<Term> = names.iter().cloned().map(Term::Var).collect();
@@ -170,10 +171,17 @@ fn given(
             let assumed = at_site("P", body, holes, &[Term::Var(names[position].clone())])?;
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         } else if let Some(nesting) = field
-            .recursion(data)
+            .recursion_with(data, datatypes.all())
             .filter(|nesting| !nesting.containers.is_empty())
         {
-            let assumed = entries(&nesting.containers, &names[position], body, holes, fresh)?;
+            let assumed = entries(
+                &nesting.containers,
+                &names[position],
+                body,
+                holes,
+                fresh,
+                datatypes,
+            )?;
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         }
     }
@@ -187,43 +195,96 @@ fn given(
     Ok(stated)
 }
 
-/// "Every entry of the container satisfies `P`", written as the filtered container being the
-/// container: a sequence's entries are no set this logic has a membership for.
+/// "Every entry of the container satisfies `P`": a sequence's is its filter; a declared container's
+/// is the least set its constructors generate under that predicate, the container's own induction.
 fn entries(
     containers: &[SortName],
     value: &Name,
     body: &Formula,
     holes: &Holes,
     fresh: &mut Fresh,
+    datatypes: &Datatypes,
 ) -> Result<Formula, String> {
-    let mut held: Option<FBind> = None;
-    for position in (0..containers.len()).rev() {
-        let subject = if position == 0 {
-            value.clone()
-        } else {
-            fresh.next("u")
-        };
-        let bind = match held.take() {
-            None => {
-                let entry = fresh.next("x");
-                let assumed = at_site("P", body, holes, &[Term::Var(entry.clone())])?;
-                FBind {
+    let Some((container, rest)) = containers.split_first() else {
+        return at_site("P", body, holes, &[Term::Var(value.clone())]);
+    };
+    match container {
+        SortName::Seq(_) => {
+            let entry = fresh.next("x");
+            let inner = entries(rest, &entry, body, holes, fresh, datatypes)?;
+            let filtered = Term::Filter(
+                Box::new(Term::Var(value.clone())),
+                Box::new(FBind {
                     var: entry,
-                    body: assumed.boxed(),
+                    body: inner.boxed(),
+                }),
+            );
+            Ok(Formula::Atom(Atom::Eq(filtered, Term::Var(value.clone()))))
+        }
+        SortName::Applied(name, arguments) => {
+            let declaration = datatypes
+                .sort(name)
+                .ok_or_else(|| format!("{name} is no declared container"))?;
+            let instance = at(declaration, arguments);
+            let set = fresh.next("S");
+            let mut clauses = Vec::new();
+            for (index, constructor) in declaration.constructors.iter().enumerate() {
+                let names: Vec<Name> = constructor.fields.iter().map(|_| fresh.next("b")).collect();
+                let mut conditions = Vec::new();
+                for (position, field) in constructor.fields.iter().enumerate() {
+                    if field.payload(declaration) == Some(0) {
+                        conditions.push(entries(
+                            rest,
+                            &names[position],
+                            body,
+                            holes,
+                            fresh,
+                            datatypes,
+                        )?);
+                    } else if field.recurs(declaration) {
+                        conditions.push(Formula::Atom(Atom::In(
+                            Term::Var(names[position].clone()),
+                            Term::Var(set.clone()),
+                        )));
+                    }
                 }
+                let applied =
+                    instance.applied(index, names.iter().cloned().map(Term::Var).collect());
+                let conclusion = Formula::Atom(Atom::In(applied, Term::Var(set.clone())));
+                let mut clause = conditions
+                    .into_iter()
+                    .rev()
+                    .fold(conclusion, |held, condition| {
+                        Formula::Imply(condition.boxed(), held.boxed())
+                    });
+                for (field, name) in instance.constructors[index].fields.iter().zip(&names).rev() {
+                    clause = Formula::All(Bind {
+                        var: name.clone(),
+                        set: field_set(field),
+                        body: clause.boxed(),
+                    });
+                }
+                clauses.push(clause);
             }
-            // The statement already binds the entry it is about, which is the next level in.
-            Some(stated) => stated,
-        };
-        let filtered = Term::Filter(Box::new(Term::Var(subject.clone())), Box::new(bind));
-        held = Some(FBind {
-            var: subject.clone(),
-            body: Formula::Atom(Atom::Eq(filtered, Term::Var(subject))).boxed(),
-        });
+            let closed = clauses
+                .into_iter()
+                .rev()
+                .reduce(|held, clause| Formula::And(clause.boxed(), held.boxed()))
+                .expect("a declared container has at least one constructor");
+            let member = Formula::Imply(
+                closed.boxed(),
+                Formula::Atom(Atom::In(Term::Var(value.clone()), Term::Var(set.clone()))).boxed(),
+            );
+            Ok(Formula::All(Bind {
+                var: set,
+                set: Term::Power(Box::new(Term::Var(name.clone()))),
+                body: member.boxed(),
+            }))
+        }
+        _ => Err(format!(
+            "{container} is no container the elimination descends into"
+        )),
     }
-    Ok(*held
-        .expect("a nested field is the declared sort under one sequence step at least")
-        .body)
 }
 
 /// The `P/1` argument's one hole, read once per citation.
@@ -283,7 +344,15 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         let names: Vec<Name> = (0..constructor.fields.len())
             .map(|position| fresh.next(&format!("f{position}")))
             .collect();
-        let expected = given(&data, index, &names, &body, &holes, &mut fresh)?;
+        let expected = given(
+            &data,
+            index,
+            &names,
+            &body,
+            &holes,
+            &mut fresh,
+            facts.datatypes(),
+        )?;
         same(
             facts,
             &expected,

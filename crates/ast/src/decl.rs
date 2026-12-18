@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
@@ -98,8 +99,18 @@ impl Field {
     /// own sort inward, outermost first, and the sort the occurrence is written at — `Seq (Seq
     /// (Rose(A)))` is two steps and `Rose(A)`. The field itself being the sort is no step and is `recurs`.
     pub fn recursion(&self, data: &Data) -> Option<Recursion> {
+        self.recursion_with(data, &BTreeMap::new())
+    }
+
+    /// The same walk with the declared containers in scope: a `Seq` step and a declared one-parameter
+    /// data sort applied to the occurrence are both a container the elimination descends into.
+    pub fn recursion_with(
+        &self,
+        data: &Data,
+        containers_in_scope: &BTreeMap<Name, Data>,
+    ) -> Option<Recursion> {
         let mut containers = Vec::new();
-        let arguments = occurrence(&self.sort, data, &mut containers)?;
+        let arguments = occurrence(&self.sort, data, &mut containers, containers_in_scope)?;
         Some(Recursion {
             containers,
             arguments,
@@ -219,6 +230,12 @@ impl Data {
 
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
     pub fn refusal(&self) -> Result<(), String> {
+        self.refusal_with(&BTreeMap::new())
+    }
+
+    /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
+    /// declared container or refused as what it is not.
+    pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         for constructor in &self.constructors {
             for field in &constructor.fields {
                 if field.recurs(self) && field.recursion_arguments(self) != self.params {
@@ -235,19 +252,21 @@ impl Data {
                         self.sort_text(),
                     ));
                 }
-                match field.recursion(self) {
-                    // A set of them, a product or a declared container: no first-order entries.
+                match field.recursion_with(self, containers) {
+                    // A set or a product is no first-order container; an application is read above.
                     None if field.mentions(self) => {
                         let former = deepest(&field.sort, &self.name);
                         let reason = match &former {
                             SortName::Applied(container, _) => format!(
-                                "{former} is {container} applied to the declared sort, and a declared \
-                                 container's entries have no first-order membership, so a step \
-                                 cannot state that all of them satisfy the motive"
+                                "{former} is {container} applied to the declared sort, and \
+                                 {container} is no declared container the elimination descends into: \
+                                 a nested field is the declared sort under `Seq` steps or a \
+                                 declared one-parameter data container"
                             ),
                             other => format!(
                                 "{other} is no container the elimination descends into: a nested \
-                                 field is the declared sort under `Seq` steps"
+                                 field is the declared sort under `Seq` steps or a declared \
+                                 one-parameter data container"
                             ),
                         };
                         return Err(format!(
@@ -270,7 +289,6 @@ impl Data {
                             ));
                         }
                     }
-                    // The field is the declared sort itself, read above.
                     Some(_) => {}
                 }
                 if field.payload(self).is_some() && !field.arguments.is_empty() {
@@ -304,15 +322,25 @@ fn occurrence(
     sort: &SortName,
     data: &Data,
     containers: &mut Vec<SortName>,
+    containers_in_scope: &BTreeMap<Name, Data>,
 ) -> Option<Vec<SortName>> {
     match sort {
         SortName::Seq(inner) => {
-            let arguments = occurrence(inner, data, containers)?;
+            let arguments = occurrence(inner, data, containers, containers_in_scope)?;
             containers.insert(0, sort.clone());
             Some(arguments)
         }
         SortName::Applied(name, args) if name == &data.name => Some(args.clone()),
         SortName::Opaque(name) if !data.builtin() && name == &data.name => Some(Vec::new()),
+        SortName::Applied(name, args) if name != &data.name && args.len() == 1 => {
+            let container = containers_in_scope.get(name)?;
+            if container.builtin() || container.params.len() != 1 {
+                return None;
+            }
+            let arguments = occurrence(&args[0], data, containers, containers_in_scope)?;
+            containers.insert(0, sort.clone());
+            Some(arguments)
+        }
         _ => None,
     }
 }

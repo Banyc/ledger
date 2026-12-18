@@ -1,0 +1,52 @@
+# A declaration whose field carries the declared sort under a declared container: `Nest(A)`'s
+# `nest` field is `Bag(Nest(A))`, where `Bag(A) = empty | add(A, Bag(A))` is a `data` declaration
+# and not the sequence family. `Stick(A)` is the same through `Wrap(A) = wrap(A)`, a container with
+# no recursive clause, so the finite case is the same induction at one clause.
+#
+# The container's own induction is the hypothesis at the field: every entry of the field satisfies
+# the motive. For a declared container that is the least set its constructors generate under the
+# motive, `all S in power_set(C): (closed_C(P, S) => f in S)` — the field is in every set closed
+# under the container's constructors with the entry fields satisfying `P`.
+data Bag(A) = empty | add(A, Bag(A))
+data Nest(A) = nest(A, Bag(Nest(A)))
+
+# Every nest is a nest of its payload and container, read off the outer principle: the step assumes
+# the container's induction at `f1` and closes the constructor witness by reflexivity.
+lemma Nest_nest_exists:
+  prove: all u in Nest(A): some a in A: some b in Bag: u = Nest_nest(a, b)
+  proof:
+    1. all f0 in A: all f1 in Bag: (all S in power_set(Bag): Bag_empty in S && (all b0 in Nest: all b1 in Bag: (some a in A: some b in Bag: b0 = Nest_nest(a, b)) => b1 in S => Bag_add(b0, b1) in S) => f1 in S) => (some a in A: some b in Bag: Nest_nest(f0, f1) = Nest_nest(a, b)) by all_intro
+      2. f0 in A by intro
+      3. all f1 in Bag: (all S in power_set(Bag): Bag_empty in S && (all b0 in Nest: all b1 in Bag: (some a in A: some b in Bag: b0 = Nest_nest(a, b)) => b1 in S => Bag_add(b0, b1) in S) => f1 in S) => (some a in A: some b in Bag: Nest_nest(f0, f1) = Nest_nest(a, b)) by all_intro
+        4. f1 in Bag by intro
+        5. (all S in power_set(Bag): Bag_empty in S && (all b0 in Nest: all b1 in Bag: (some a in A: some b in Bag: b0 = Nest_nest(a, b)) => b1 in S => Bag_add(b0, b1) in S) => f1 in S) => (some a in A: some b in Bag: Nest_nest(f0, f1) = Nest_nest(a, b)) by imply_intro
+          6. all S in power_set(Bag): Bag_empty in S && (all b0 in Nest: all b1 in Bag: (some a in A: some b in Bag: b0 = Nest_nest(a, b)) => b1 in S => Bag_add(b0, b1) in S) => f1 in S by suppose
+          7. Nest_nest(f0, f1) = Nest_nest(f0, f1) by eq_refl
+          8. some b in Bag: Nest_nest(f0, f1) = Nest_nest(f0, b) by some_intro(4, 7) [f1]
+          9. some a in A: some b in Bag: Nest_nest(f0, f1) = Nest_nest(a, b) by some_intro(2, 8) [f0]
+          end
+        end
+      end
+    10. all u in Nest(A): some a in A: some b in Bag: u = Nest_nest(a, b) by data_induction(1, P = some a in A: some b in Bag: u = Nest_nest(a, b))
+
+# The finite container: `Wrap` has one clause and no recursive field, so its closure condition is a
+# single implication over its entry field and its induction is finite case analysis.
+data Wrap(A) = wrap(A)
+data Stick(A) = stick(A, Wrap(Stick(A)))
+
+lemma Stick_stick_exists:
+  prove: all u in Stick(A): some a in A: some w in Wrap: u = Stick_stick(a, w)
+  proof:
+    1. all f0 in A: all f1 in Wrap: (all S in power_set(Wrap): (all b0 in Stick: (some a in A: some w in Wrap: b0 = Stick_stick(a, w)) => Wrap_wrap(b0) in S) => f1 in S) => (some a in A: some w in Wrap: Stick_stick(f0, f1) = Stick_stick(a, w)) by all_intro
+      2. f0 in A by intro
+      3. all f1 in Wrap: (all S in power_set(Wrap): (all b0 in Stick: (some a in A: some w in Wrap: b0 = Stick_stick(a, w)) => Wrap_wrap(b0) in S) => f1 in S) => (some a in A: some w in Wrap: Stick_stick(f0, f1) = Stick_stick(a, w)) by all_intro
+        4. f1 in Wrap by intro
+        5. (all S in power_set(Wrap): (all b0 in Stick: (some a in A: some w in Wrap: b0 = Stick_stick(a, w)) => Wrap_wrap(b0) in S) => f1 in S) => (some a in A: some w in Wrap: Stick_stick(f0, f1) = Stick_stick(a, w)) by imply_intro
+          6. all S in power_set(Wrap): (all b0 in Stick: (some a in A: some w in Wrap: b0 = Stick_stick(a, w)) => Wrap_wrap(b0) in S) => f1 in S by suppose
+          7. Stick_stick(f0, f1) = Stick_stick(f0, f1) by eq_refl
+          8. some w in Wrap: Stick_stick(f0, f1) = Stick_stick(f0, w) by some_intro(4, 7) [f1]
+          9. some a in A: some w in Wrap: Stick_stick(f0, f1) = Stick_stick(a, w) by some_intro(2, 8) [f0]
+          end
+        end
+      end
+    10. all u in Stick(A): some a in A: some w in Wrap: u = Stick_stick(a, w) by data_induction(1, P = some a in A: some w in Wrap: u = Stick_stick(a, w))

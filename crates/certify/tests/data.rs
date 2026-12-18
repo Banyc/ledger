@@ -72,11 +72,23 @@ fn copy_tree(source: &Path, target: &Path) {
 /// The acceptance file, installed as `std/<stem>.ledger` beside a copy of the library: its own
 /// declarations are the `use` lines and the one `data` line.
 fn installed_as(scratch: &Scratch, fixture: &str, stem: &str) -> PathBuf {
-    let root = scratch.join("std");
-    copy_tree(Path::new(&library()), &root);
     let acceptance = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/data")
         .join(fixture);
+    installed_path(scratch, &acceptance, stem)
+}
+
+/// A fixture under `tests/` installed as `std/<stem>.ledger` beside a copy of the library.
+fn installed_fixture(scratch: &Scratch, fixture: &str, stem: &str) -> PathBuf {
+    let acceptance = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests")
+        .join(fixture);
+    installed_path(scratch, &acceptance, stem)
+}
+
+fn installed_path(scratch: &Scratch, acceptance: &Path, stem: &str) -> PathBuf {
+    let root = scratch.join("std");
+    copy_tree(Path::new(&library()), &root);
     std::fs::copy(acceptance, root.join(format!("{stem}.ledger")))
         .expect("the acceptance file is installed");
     let main = root.join("main.ledger");
@@ -95,6 +107,16 @@ fn installed(scratch: &Scratch) -> PathBuf {
 /// emitter wrote.
 fn certified(scratch: &Scratch, fixture: &str, stem: &str) -> (certify::Report, String) {
     let main = installed_as(scratch, fixture, stem);
+    certified_main(scratch, main, stem)
+}
+
+/// The same with a fixture from anywhere under `tests/`.
+fn certified_fixture(scratch: &Scratch, fixture: &str, stem: &str) -> (certify::Report, String) {
+    let main = installed_fixture(scratch, fixture, stem);
+    certified_main(scratch, main, stem)
+}
+
+fn certified_main(scratch: &Scratch, main: PathBuf, stem: &str) -> (certify::Report, String) {
     let report = run(&Request {
         roots: &[main],
         out: Some(&scratch.join("lean")),
@@ -484,6 +506,76 @@ fn a_nested_declaration_emits_its_inductive_and_its_four_laws_at_the_container()
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
     assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// A nested declaration through a declared container emits Lean's nested `inductive` whose
+/// recursor takes one auxiliary motive per container level, driven by the container's own induction
+/// at the field — the least set its constructors generate under the motive.
+#[test]
+fn a_nested_declaration_through_a_declared_container_emits_the_auxiliary_motive() {
+    let scratch = Scratch::new("nested-bag");
+    let main = installed_as(&scratch, "nested_bag.ledger", "nested_bag");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the nested bag fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("nested_bag.lean")).expect("the module is written");
+    for line in [
+        "inductive Bag (A : Type) where\n  | empty : Bag A\n  | add : A → Bag A → Bag A\n",
+        "inductive Nest (A : Type) where\n  | nest : A → Bag (Nest A) → Nest A\n",
+        "inductive Wrap (A : Type) where\n  | wrap : A → Wrap A\n",
+        "inductive Stick (A : Type) where\n  | stick : A → Wrap (Stick A) → Stick A\n",
+        "theorem Nest_principle",
+        "refine Nest.rec (motive_2 := fun v0 => ∀ S, S ∈",
+        "(Set.univ : Set (Bag (Nest A)))",
+        "refine Stick.rec (motive_2 := fun v0 => ∀ S, S ∈",
+        "(Set.univ : Set (Wrap (Stick A)))",
+        "theorem Nest_nest_exists",
+        "theorem Stick_stick_exists",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the nested container inductive, its auxiliary motive and the two
+/// laws build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_nested_declaration_through_a_declared_container_builds_in_lean() {
+    let scratch = Scratch::new("nested-bag-lean");
+    let (_, module) = certified(&scratch, "nested_bag.ledger", "nested_bag");
+    for line in [
+        "theorem Nest_principle",
+        "theorem Stick_principle",
+        "theorem Nest_nest_exists",
+        "theorem Stick_stick_exists",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The two-sort relation elimination: `filter_two_sorts.ledger` cites `Filter` and the relation's
+/// elimination at `Seq (Set Int)` and at `Seq (Set (Set Int))`, and the emitted Lean is checked by
+/// the pin rather than inspected alone.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_two_sort_filter_elimination_builds_in_lean() {
+    let scratch = Scratch::new("filter-two-sorts-lean");
+    let (_, module) = certified_fixture(
+        &scratch,
+        "generic/filter_two_sorts.ledger",
+        "filter_two_sorts",
+    );
+    for line in [
+        "theorem Filtered_int",
+        "theorem Filtered_set",
+        "theorem Filter_nil_at_int",
+        "theorem Filter_nil_at_set",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
 }
 
 /// The same with Lean behind it: the nested inductive, the recursor at the auxiliary motives and the

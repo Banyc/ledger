@@ -536,6 +536,27 @@ fn a_declaration_under_a_sequence_step_checks_with_its_laws() {
     }
 }
 
+/// A declaration whose field carries the declared sort under a declared container: `Nest(A)`'s
+/// `Bag(Nest(A))` through the recursive `Bag`, and `Stick(A)`'s `Wrap(Stick(A))` through the finite
+/// `Wrap`; both declarations and both laws check through the container's own induction.
+#[test]
+fn a_declaration_under_a_declared_container_checks_with_its_laws() {
+    let file = tree("data/nested_bag.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bag",
+        "ok   data   Nest",
+        "ok   lemma Nest_nest_exists",
+        "ok   data   Wrap",
+        "ok   data   Stick",
+        "ok   lemma Stick_stick_exists",
+        "6 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// The nested step's hypothesis is the container's, so a given that omits it is not the given the
 /// principle reads: the refusal prints both the expected statement and the one the step wrote.
 #[test]

@@ -49,6 +49,14 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
     let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
+    let declared_data: BTreeMap<Name, Data> = file
+        .iter()
+        .chain(external.iter().copied())
+        .filter_map(|declaration| match declaration {
+            Decl::Data(data) => Some((data.name.clone(), data.clone())),
+            _ => None,
+        })
+        .collect();
     for declaration in file {
         if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
             continue;
@@ -58,7 +66,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             for name in names_of(data) {
                 introduced.insert(name, position);
             }
-            refused.push(data.refusal().err());
+            refused.push(data.refusal_with(&declared_data).err());
             datatypes.push(data.clone());
             declarations.push(declaration.clone());
             continue;

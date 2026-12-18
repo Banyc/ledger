@@ -365,13 +365,14 @@ fn each_refusal_names_its_reason() {
         (
             "data_field_set",
             "bad's field writes Set Bad(A) and Set Bad(A) is no container the elimination descends \
-             into: a nested field is the declared sort under `Seq` steps",
+             into: a nested field is the declared sort under `Seq` steps or a declared one-parameter \
+             data container",
         ),
         (
-            "data_field_container",
-            "nest's field writes Bag(Nest(A)) and Bag(Nest(A)) is Bag applied to the declared sort, \
-             and a declared container's entries have no first-order membership, so a step cannot \
-             state that all of them satisfy the motive",
+            "data_field_non_container",
+            "bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, \
+             and Pair is no declared container the elimination descends into: a nested field is the \
+             declared sort under `Seq` steps or a declared one-parameter data container",
         ),
         (
             "data_parameter_arguments",
@@ -551,7 +552,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_parameters", "Both"),
         ("data_parameter_arguments", "Box"),
         ("data_field_set", "Bad"),
-        ("data_field_container", "Nest"),
+        ("data_field_non_container", "Bad"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");

@@ -61,7 +61,7 @@ impl Datatypes {
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
         let data = &shadowed(data);
-        data.refusal()?;
+        data.refusal_with(&self.sorts)?;
         if let Some(held) = self.sorts.get(&data.name) {
             return Err(if held.builtin() {
                 format!(
@@ -107,6 +107,11 @@ impl Datatypes {
     /// The sort a declaration writes, when one does.
     pub fn sort(&self, name: &str) -> Option<&Data> {
         self.sorts.get(name)
+    }
+
+    /// Every declared sort in the registry, for a reader that needs a container declaration by name.
+    pub fn all(&self) -> &BTreeMap<Name, Data> {
+        &self.sorts
     }
 
     /// The clauses a `match` on a sort reads: a declared sort's constructors, the sequence's two, the
@@ -276,7 +281,7 @@ pub fn constructor_term(data: &Data, index: usize, fields: Vec<Term>) -> Term {
 /// which is why the induction principle quantifies a field over `Tree` and `A` and not over a coding.
 pub fn field_set(field: &Field) -> Term {
     match &field.sort {
-        SortName::Opaque(name) => Term::Var(name.clone()),
+        SortName::Opaque(name) | SortName::Applied(name, _) => Term::Var(name.clone()),
         other => ast::sort::constant(other),
     }
 }

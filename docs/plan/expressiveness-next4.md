@@ -136,14 +136,15 @@ citations were each the step `z_in` itself and now say so. Counts: 1354 → **13
   the sorts the declaration writes (`relation.rs::step` and `rules/relation.rs`), so a relation whose
   columns are a scheme is refused there, naming the parameter. Threading the instantiation through
   the elimination is item 2 (K2), and until it lands `Filter` cannot be eliminated at a second sort,
-  so the per-sort helper copies stay. The refusal is pinned:
-  `Twin is declared over `A`, and its elimination is stated at the sorts the declaration writes`.
+  so the per-sort helper copies stay. The refusal is pinned as
+  ``the given for Twin's clause 0 is `all S in power_set(power_set(Z)): nil = nil => nil = nil`, and
+  the step says `all S in power_set(power_set(A)): nil = nil => nil = nil``.
   K2 landed this — `## K2 measured` — and the copies it kept are gone; the bullet is K1's state.
 * The `W` universe parameter on the five set formers is not the carrier rigidity and no instantiation
   removes it. A comprehension's base is a *term*, and a definition cannot name the universe of its own
   sort: the notation supplies `Universe(<the whole keyword term>)`, whose sort is the sort the form
   gives itself. `def Power_set(A) = {S in Set(A): all x in S: x in A}` is refused at the declaration
-  with `?315 occurs in Set<?315>, and no binding makes a sort its own part` — `Set(w)` is at `w`'s own
+  with `?2 occurs in Set<?2>, and no binding makes a sort its own part` — `Set(w)` is at `w`'s own
   sort, so it cannot reach the universe one level up — and `Empty_set`/`Pair_set` have no argument
   whose sort could name their element sort at all. Dropping `W` needs a term that names the universe
   of a sort; nothing in the language does, so all five keep it.
@@ -201,8 +202,10 @@ The fixtures are `tests/generic/instantiations.ledger`'s `Twin_nil_int`/`Twin_ni
 of `Twin` at both sorts, one given per clause at each), `tests/generic/filter_two_sorts.ledger` — one
 std-installed tree citing `Filtered`, `Filter_in`, `Filter_out`, `Filter_distinct` and the
 elimination at `Seq (Set Int)` and at `Seq (Set (Set Int))` — pinned by
-`crates/cli/tests/instantiation.rs`, and `tests/refusals/instantiation_elimination.ledger`, a clause
-given written at the declaration's own sorts, refused with both readings named.
+`crates/cli/tests/instantiation.rs` and, for the emitted Lean, by
+`crates/certify/tests/data.rs::the_two_sort_filter_elimination_builds_in_lean` (exit 0 on the pin),
+and `tests/refusals/instantiation_elimination.ledger`, a clause given written at the declaration's
+own sorts, refused with both readings named.
 
 **Not landed, and why.** The `W` universe parameter on the five set formers still cannot go, for the
 reason K1 recorded: a definition cannot name the universe of its own sort, and no first-order term
@@ -221,7 +224,8 @@ went because `length_nonneg_set` states the keyword's spelling once over `carrie
 
 ## K3 measured
 
-Measured at commit `ba9eece5`.
+Measured at commit `ba9eece5`; the declared-container extension below is on top of it at the same
+counts.
 
 **Landed: a field of a `data` declaration may carry the declared sort under sequence steps, at any
 depth.** `ast::SortName` gained `Applied(Name, Vec<SortName>)` — a declared sort at the sorts it is
@@ -262,26 +266,45 @@ refused) and by `crates/certify/tests/data.rs` for the module and for Lean. A gi
 container's hypothesis is refused with both readings named
 (`the_nested_step_refuses_a_given_without_the_container_s_hypothesis`).
 
+**Landed: a field of a `data` declaration may also carry the declared sort under a declared
+container, at any depth.** A container is a declared `data` sort with one parameter applied to the
+occurrence (`data Bag(A) = empty | add(A, Bag(A))` in `data Nest(A) = nest(A, Bag(Nest(A)))`), and the
+recognition is structural: any declared one-parameter data sort applied to the recursive sort, no name
+keyed on. `Field::recursion` reads the same chain for a `Seq` step or a declared container, so mixed
+and repeated steps work; a container with no recursive clause (`data Wrap(A) = wrap(A)`) is the same
+uniform closure at one clause, not a special case.
+
+The step's hypothesis at a declared container is the container's own induction: every entry of the
+field satisfies the motive, stated as the least set its constructors generate under that predicate —
+`all S in power_set(C): (closed_C(P, S) => f in S)`, where `closed_C` says every constructor whose
+entry fields satisfy `P` and whose recursive container fields lie in `S` is in `S`. That is
+first-order here because `Set` is an object sort (no recursive predicate and no new declaration), and
+it is exactly the auxiliary motive Lean's nested `inductive` recursor asks for. The kernel's
+`data_induction` builds the hypothesis for the outer sort through `rules/data.rs::entries`; the
+emitter writes the same formula for the outer theorem and proves each container constructor's minor
+premise from its induction step (`emit/mod.rs::container_given`). A declared container with a
+nonrecursive field through the recursive sort is accepted the same way, and `Seq` keeps its filtered
+container formula.
+
+**Counts unchanged: 1347 declarations, `report` 1136 proved, `rules` 38, `primitives` 5, audit 0
+unbacked, `certify std/main.ledger` green.** The new fixtures are `tests/data/nested_bag.ledger` —
+`Bag`/`Nest` for the recursive container, `Wrap`/`Stick` for the finite one, with `Nest_nest_exists`
+and `Stick_stick_exists` by the outer principle (6 checked, 0 refused), pinned by
+`crates/cli/tests/data.rs::a_declaration_under_a_declared_container_checks_with_its_laws` and by
+`crates/certify/tests/data.rs` for the emitted auxiliary motive and for the Lean build. The
+`Seq`-step fixture `tests/data/nested_rose.ledger` and its pins did not move.
+
 **Refusals, each pinned.** Mutual recursion (`a1`/`b1`), an indexed family (`Pair(B, A)`), an unsorted
 field, a forward field, a recursive field at other parameters and a parameter applied to names were
 already refused and their messages did not move. Two are new: `data Bad(A) = bad(Set(Bad(A)))` is
 refused with `Set Bad(A) is no container the elimination descends into: a nested field is the declared
-sort under `Seq` steps`, and `data Nest(A) = nest(A, Bag(Nest(A)))` with `Bag(Nest(A)) is Bag applied
-to the declared sort, and a declared container's entries have no first-order membership, so a step
-cannot state that all of them satisfy the motive`. `tests/refusals/data_field_set.ledger` and
-`data_field_container.ledger` are the fixtures.
+sort under `Seq` steps or a declared one-parameter data container`, and a declared sort that is not
+such a container — `data Pair(A, B) = pair(A, B)` applied in `data Bad(A) = bad(Pair(Bad(A)))` — is
+refused with the same reading naming `Pair` as no declared container. `tests/refusals/data_field_set.ledger`
+and `tests/refusals/data_field_non_container.ledger` are the fixtures.
 
 **Not landed, and why.**
 
-* A nested field through a **declared container** (`data Rose(A) = rose(A, Bag(Rose(A)))` beside `data
-  Bag(A) = empty | bag(A, Bag(A))`). The step's hypothesis has to be the container's motive — "every
-  entry of the field satisfies `P`" — and for a declared container with a recursive clause the entries
-  are the carrier's transitive closure. This logic has no membership for a declared sort and no
-  recursive predicate, so the statement is not first-order here; the emitted Lean would need an
-  emitted reachability definition, which is a second generated declaration and a decision of its own.
-  The declaration is refused naming the container. (A container with no recursive clause would state
-  it as a finite case analysis over the container's constructors, and that is the shape to build on;
-  it was not attempted here.)
 * **A definition over the sort that folds the container**, the plan's `Size(Rose(A)) : Z` with
   `Size(rose(a, s)) = 1 + Σ_{x ∈ s} Size(x)`. An arm's body is a term and this language's terms hold
   no `match`, so the fold cannot be written inside the arm; writing it as a second definition over
@@ -381,7 +404,7 @@ historical tally stated as such and superseded here.
 | --- | --- | --- |
 | K1 | landed the kernel instantiation: a carrier a declaration binds is a scheme, matched from the caller's argument sorts and read back at the caller's sort | `In_power_set_{Z,ZZ,ZZZ,Seq}` deleted from `std/set/terms.ledger` — **4** declarations, their 31 citations now `z_in`; counts 1354 → **1350** declarations and 1146 → **1142** proved. Kept refused: the `W` universe parameter on the five set formers and the `length`/`Length` normal-form copies (below) |
 | K2 | landed `relation_induction` at the instantiated sort, with the relation's clause facts and premises read there | **6** duplicated declarations deleted: `Length_nonneg_sets`, `Distinct_cons_head_set`, `Distinct_cons_tail_set`, `Distinct_cons_set`, `Length_nonneg_set_at`, `Length_nonneg_set`; `std/data/filter.ledger` **691 → 529 lines**; `Filter` and its laws are one copy over `carrier A`; counts 1350 → **1347** declarations, 1142 → **1136** proved |
-| K3 | landed a `data` field carrying the declared sort under `Seq` steps at any depth (`Rose(A)`, `Deep(A)`), with the container's filtered-induction hypothesis and Lean's nested `inductive` recursor with one auxiliary motive per step | counts unchanged at 1347 / 1136; fixture `tests/data/nested_rose.ledger` (12 checked, 0 refused), pinned by `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs`. Refused: mutual recursion, indexed families, unsorted and forward fields, a non-`Seq` container (`Set(Bad(A))`), a declared container (`Bag(Nest(A))`), and a definition folding the container (`Size(rose(a, s))`) |
+| K3 | landed a `data` field carrying the declared sort under `Seq` steps at any depth (`Rose(A)`, `Deep(A)`) and under any declared one-parameter data container (`Nest(A)` through `Bag(Nest(A))`, `Stick(A)` through the finite `Wrap(Stick(A))`), with the container's own induction as the hypothesis and Lean's nested `inductive` recursor with one auxiliary motive per container level | counts unchanged at 1347 / 1136; fixtures `tests/data/nested_rose.ledger` (12 checked, 0 refused) and `tests/data/nested_bag.ledger` (6 checked, 0 refused), pinned by `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` for emission and Lean. Refused: mutual recursion, indexed families, unsorted and forward fields, a set of them (`Set(Bad(A))`), a sort that is no declared one-parameter container (`Pair(Bad(A))`), and a definition folding the container (`Size(rose(a, s))`) |
 | K4 | landed `decreasing Size(t)` for a `Z`-valued size definition of the matched declared sort, unfolded from its equations; emitted as `termination_by (Size t).toNat` with `<Size>_nonneg` beside the definition's equations and `decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))` | `Leaves`, `Leaves_leaf`, `Leaves_node` added to `std/data/tree.ledger` (**3** declarations); counts 1347 → **1350** declarations, 1136 → **1138** proved; fixture `tests/data/size_measure.ledger`. Refused: a tuple measure with a declared-sort position, a non-size arm (e.g. `Depth`'s `Max`), and a size over a `Seq` field that cannot be folded |
 | K5 | this record and the first-order boundary fixtures | no rule, declaration, emitter or Lean change |
 

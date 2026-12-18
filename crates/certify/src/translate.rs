@@ -876,6 +876,15 @@ impl<'a> Ctx<'a> {
         if !text.is_empty() {
             text = format!("{}.{text}", self.datatypes(name));
         }
+        if self.env.datatype(name).is_some()
+            && let Some(argument) = self.sorts.container(name).cloned()
+        {
+            let argument = sort_name(&argument)?;
+            let argument = self.sort_argument(&argument)?;
+            text.push(' ');
+            text.push_str(&argument);
+            return Ok(text);
+        }
         for parameter in parameters {
             let index = self.collected.opaque_type(self.sorts, &parameter);
             if text.is_empty() {
