@@ -1,13 +1,5 @@
-//! A declaration's sort scheme: the parameters its signature's sorts mention, and the sorts a use
-//! supplies for them. A `carrier A` and the parameter of a `data X(A)` are both such names, and a
-//! citation that supplies a sort for one instantiates the declaration there — `Length_nonneg` at
-//! `Seq (Set Int)` and at `Seq (Set (Set Int))` is one declaration read twice.
-//!
-//! The reading is one: the sorts a signature states are matched against the sorts the arguments are
-//! found at (the way a definition's formals already are), and the statement the declaration states
-//! has each parameter replaced by the constant of the sort the use supplied. What a use leaves
-//! undetermined is a refusal naming the parameter, never a default.
-
+//! A declaration's sort scheme: the parameters its sorts mention, and the sorts a use supplies. A
+//! citation that leaves one undetermined is refused, never defaulted.
 use std::collections::BTreeMap;
 
 use ast::{Atom, Bind, FBind, Formula, Name, SortName, TBind, Term};

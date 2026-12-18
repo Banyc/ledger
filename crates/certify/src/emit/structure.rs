@@ -21,20 +21,37 @@ use crate::translate::{self, Collected, Ctx};
 
 /// One free sort as the citing file's table spells it: the declaring file's variable becomes a
 /// fresh variable here, and one index of one file is one variable within one `absorb`.
-fn remint(sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>, sort: &Sort) -> Sort {
+fn remint(
+    sorts: &mut Sorts,
+    minted: &mut BTreeMap<SortKey, Sort>,
+    sort: &Sort,
+    env: &kernel::env::Env,
+) -> Sort {
     match sort {
-        Sort::Var(index) => minted
-            .entry(*index)
-            .or_insert_with(|| sorts.fresh())
-            .clone(),
-        Sort::Set(inner) => Sort::Set(Box::new(remint(sorts, minted, inner))),
-        Sort::Seq(inner) => Sort::Seq(Box::new(remint(sorts, minted, inner))),
+        // A declaration's sort parameter is open at the citation, as the callee's `{α : Type}` is.
+        Sort::Opaque(name) if env.datatype_parameter(name) => {
+            let key = SortKey::Parameter(name.clone());
+            minted.entry(key).or_insert_with(|| sorts.fresh()).clone()
+        }
+        Sort::Var(index) => {
+            let key = SortKey::Variable(*index);
+            minted.entry(key).or_insert_with(|| sorts.fresh()).clone()
+        }
+        Sort::Set(inner) => Sort::Set(Box::new(remint(sorts, minted, inner, env))),
+        Sort::Seq(inner) => Sort::Seq(Box::new(remint(sorts, minted, inner, env))),
         Sort::Product(left, right) => Sort::Product(
-            Box::new(remint(sorts, minted, left)),
-            Box::new(remint(sorts, minted, right)),
+            Box::new(remint(sorts, minted, left, env)),
+            Box::new(remint(sorts, minted, right, env)),
         ),
         other => other.clone(),
     }
+}
+
+/// What one minted sort stands for: an unsolved index, or a declaration parameter's name.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum SortKey {
+    Variable(u32),
+    Parameter(String),
 }
 
 /// The elaborated sort of each parameter of every lemma already emitted in this file, and the
@@ -56,13 +73,18 @@ enum Elaborated {
 impl Elaborated {
     /// This citation's copy of a parameter the callee's declaration left open: one fresh variable per
     /// sort the signature left free, and a sort the declaration fixed as it stands.
-    fn instantiate(&self, sorts: &mut Sorts, minted: &mut BTreeMap<u32, Sort>) -> Elaborated {
+    fn instantiate(
+        &self,
+        sorts: &mut Sorts,
+        minted: &mut BTreeMap<SortKey, Sort>,
+        env: &kernel::env::Env,
+    ) -> Elaborated {
         match self {
-            Elaborated::Value(sort) => Elaborated::Value(remint(sorts, minted, sort)),
+            Elaborated::Value(sort) => Elaborated::Value(remint(sorts, minted, sort, env)),
             Elaborated::Predicate(slots) => Elaborated::Predicate(
                 slots
                     .iter()
-                    .map(|slot| slot.as_ref().map(|sort| remint(sorts, minted, sort)))
+                    .map(|slot| slot.as_ref().map(|sort| remint(sorts, minted, sort, env)))
                     .collect(),
             ),
         }
@@ -129,17 +151,22 @@ impl Signatures {
     /// Copy every lemma a used module wrote, so a citing file reads the cited declaration's sorts as
     /// the file that declares it fixed them: a variable that file left free is its table's index, so
     /// here it is minted again and no index of one file names a sort of another.
-    pub(super) fn absorb(&mut self, other: &Signatures, sorts: &mut Sorts) {
+    pub(super) fn absorb(&mut self, other: &Signatures, sorts: &mut Sorts, env: &kernel::env::Env) {
         let mut minted = BTreeMap::new();
         for (name, held) in &other.lemmas {
             let mut renamed = BTreeMap::new();
             for (param, elaborated) in held {
                 let elaborated = match elaborated {
-                    Elaborated::Value(sort) => Elaborated::Value(remint(sorts, &mut minted, sort)),
+                    Elaborated::Value(sort) => {
+                        Elaborated::Value(remint(sorts, &mut minted, sort, env))
+                    }
                     Elaborated::Predicate(slots) => Elaborated::Predicate(
                         slots
                             .iter()
-                            .map(|slot| slot.as_ref().map(|sort| remint(sorts, &mut minted, sort)))
+                            .map(|slot| {
+                                slot.as_ref()
+                                    .map(|sort| remint(sorts, &mut minted, sort, env))
+                            })
                             .collect(),
                     ),
                 };
@@ -149,7 +176,7 @@ impl Signatures {
         }
         for (name, nil) in &other.nils {
             self.nils
-                .insert(name.clone(), remint(sorts, &mut minted, nil));
+                .insert(name.clone(), remint(sorts, &mut minted, nil, env));
         }
     }
 
@@ -893,7 +920,7 @@ impl Walk<'_> {
             instantiated.push((
                 name.clone(),
                 self.elaborated(lemma, &name)?
-                    .instantiate(self.sorts, &mut minted),
+                    .instantiate(self.sorts, &mut minted, self.env),
             ));
         }
         let mut parts = Vec::new();
@@ -2559,7 +2586,8 @@ mod tests {
         let mut sorts = Sorts::default();
         let mut minted = BTreeMap::new();
         let declaring = Sort::Product(Box::new(Sort::Var(3)), Box::new(Sort::Int));
-        let Sort::Product(left, right) = remint(&mut sorts, &mut minted, &declaring) else {
+        let env = kernel::env::Env::default();
+        let Sort::Product(left, right) = remint(&mut sorts, &mut minted, &declaring, &env) else {
             panic!("a product is a product");
         };
         assert_ne!(*left, Sort::Var(3), "the operand is the declaring file's");

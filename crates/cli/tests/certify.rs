@@ -1358,6 +1358,46 @@ fn image_tree(name: &str, extra: &str) -> PathBuf {
     main
 }
 
+/// The one declaration at two instantiations, certified under the pin: the emitted theorem is one
+/// `{α : Type}` binder and each caller applies it at its own sort, so Lean infers both.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_declaration_instantiated_at_two_sorts_certifies() {
+    let main = image_tree("instantiated", "\nmod instantiations;\n");
+    let installed = main
+        .parent()
+        .expect("the root has a directory")
+        .join("instantiations.ledger");
+    std::fs::copy(fixture("tests/generic/instantiations.ledger"), &installed)
+        .expect("the fixture is installed");
+    let (code, text) = run(&["certify", &main.display().to_string()]);
+    assert_eq!(code, 0, "{text}");
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}
+
+/// A carrier's set in a statement instantiates to the sort's constant, and the emitter writes two
+/// forms of that one set: the callee's `(Set.univ : Set α)` and the caller's `𝒫` set-builder. Lean
+/// needs them definitionally equal and they are not, so this half certifies nowhere yet.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn a_carrier_set_in_a_statement_is_the_kernels_alone() {
+    let main = image_tree("carrier-set", "\nmod carrier_set;\n");
+    let installed = main
+        .parent()
+        .expect("the root has a directory")
+        .join("carrier_set.ledger");
+    std::fs::copy(
+        fixture("tests/generic/instantiations_carrier_set.ledger"),
+        &installed,
+    )
+    .expect("the fixture is installed");
+    let (code, text) = run(&["certify", &main.display().to_string()]);
+    assert_eq!(code, 1, "{text}");
+    assert!(refused_by_lean(&text), "{text}");
+    assert!(text.contains("has type"), "{text}");
+    let _ = std::fs::remove_dir_all(main.parent().expect("the scratch root"));
+}
+
 /// The uses and the three-premise `Image_nth_at` citation a caller of the pair law writes.
 const IMAGE_CITATION: &str = "\nuse crate::data::seq::Nth;\nuse crate::int::modular::Range;\n\
      use crate::set::image::Image;\nuse crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n";

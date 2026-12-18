@@ -1,0 +1,11 @@
+carrier A
+
+relation Twin(S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)) =
+  | base: Twin(S, nil, nil)
+  | step(x : Set A, S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)): Twin(S, xs, ys) => Twin(S, cons(x, xs), cons(x, ys))
+
+lemma Twin_elim(S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: Twin(S, xs, ys)
+  prove: Twin(S, xs, ys)
+  proof:
+    2. all S in power_set(power_set(Z)): all u in Seq (Set Int): all v in Seq (Set Int): Twin(S, u, v) => Twin(S, u, v) by relation_induction(1, 1)

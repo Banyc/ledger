@@ -142,14 +142,13 @@ fn set_constant_of(term: &Term) -> Sort {
     Sort::Set(Box::new(sort_of_name(&sort)))
 }
 
-/// Every declaration read so far: a definition is a macro, so nothing here is an assumption.
+/// Every declaration read so far.
 pub struct Env {
     defs: BTreeMap<Name, Def>,
     scoped: Vec<BTreeMap<Name, Def>>,
     lemmas: BTreeMap<Name, Signature>,
     symbols: BTreeMap<Name, SymbolSignature>,
     predicates: BTreeMap<Name, Vec<Sort>>,
-    /// The sort parameters each predicate's signature mentions, in the order it names them.
     predicate_parameters: BTreeMap<Name, Vec<Name>>,
     /// The declared carriers: a name that is both a sort and the set constant of its elements.
     carriers: BTreeSet<Name>,

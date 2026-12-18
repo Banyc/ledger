@@ -20,6 +20,11 @@ fn every_refusal_fixture_is_refused() {
 fn each_refusal_names_its_reason() {
     let reasons = [
         (
+            "instantiation_elimination",
+            "Twin is declared over `A`, and its elimination is stated at the sorts the declaration \
+             writes",
+        ),
+        (
             "instantiation_undetermined",
             "Seq_self is declared over `A`, and no argument of this citation fixes it",
         ),

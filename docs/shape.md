@@ -96,8 +96,19 @@ There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
 what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
 (`sort.rs`, union-find), so a `def` stays polymorphic in the sorts it leaves unsaid without a type
-language. A declared sort binds at the declaration: a use that wants another sort meets it in
-`unify` and is refused there rather than deciding the parameter. A binding that would make a sort its
+language. A *carrier* a declaration binds is instantiated at the use: a signature whose sorts name
+`carrier A` is a scheme, and a citation supplies the sort `A` stands for at that use — one
+declaration, `Length_nonneg` or `Twin`, reads at `Seq (Set Int)` and at `Seq (Set (Set Int))`. The
+reads are `function::match_formal`'s, the one a definition's formals already took: each declared
+sort is matched against the sort the argument is found at, `A` is bound to that sort, and the
+statement is read back at it (`scheme.rs` replaces the parameter by the sort's set constant, so
+`x in A` at `A := Set Int` is `x in power_set(Z)`). A citation whose arguments fix no sort for a
+parameter is refused with the parameter named — `Seq_self is declared over `A`, and no argument of
+this citation fixes it` — and an argument whose sort contradicts what an earlier one fixed is
+refused with the parameter, the sort it is declared at and the sort supplied. The elimination of a
+declared relation whose columns are a scheme is not instantiated: `relation_induction` states the
+motive at the sorts the declaration writes and refuses the scheme, naming the parameter. A binding
+that would make a sort its
 own part is refused rather than recorded: `?n` against `Set ?n` or `?n * Int` is a cycle, `find` and
 `Display` would not survive it, and `Sorts::unify`'s occurs check refuses the use with `?n occurs in
 Set<?n>, and no binding makes a sort its own part` (`sort.rs`). `Z` is the set constant of `Int`
@@ -738,8 +749,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1354 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1146 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1350 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1142 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
@@ -1834,6 +1845,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
+| a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
+| an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
+| `relation_induction` over a relation whose columns are a scheme | `<name> is declared over `<A>`, and its elimination is stated at the sorts the declaration writes: eliminate it there, or state the relation at the one sort` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` is the membership of `Empty_set(W) = {x in W: false}`, so it yields `false` through those same
@@ -1865,6 +1879,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/audit.rs` | what `check --audit` prints: the primitives a lemma stands on, its `given` premises, its imports by system, and the sorts the elaboration resolved for its parameters, over `tests/machinery/`, `tests/structure/` and the library | every accepted lemma names what it stands on, `Cancel`'s three parameters print `Int`, a predicate parameter prints the sorts it was applied at, once per distinct application and none of another parameter's, `?` where the lemma applied it nowhere, a sort a later use pinned prints the pinned one, a refused lemma prints no sort, a `Set` or `Seq` parameter prints the element sort the body pinned, and the same signature retargeted at `Rat` in a scratch copy of the library prints `Rat` |
+| `crates/cli/tests/instantiation.rs` | one declaration written over `carrier A` and cited at two sorts, under `tests/generic/instantiations.ledger` | both citations check, the two reachable refusals are pinned in `tests/refusals/`, and `certify --emit-lean` writes the callee once over `{α : Type}` |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table and per rule-less primitive, plus the one-sort gate, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is five ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |

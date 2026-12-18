@@ -116,6 +116,12 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
     let Some(clauses) = facts.relation_clauses(name) else {
         return Err(format!("{name} declares no clause"));
     };
+    if let Some(parameter) = shape.parameters.first() {
+        return Err(format!(
+            "{name} is declared over `{parameter}`, and its elimination is stated at the sorts the \
+             declaration writes: eliminate it there, or state the relation at the one sort"
+        ));
+    }
     let (predicates, sorts) = (shape.predicates, shape.columns);
     if columns.len() != sorts.len() {
         return Err(format!(

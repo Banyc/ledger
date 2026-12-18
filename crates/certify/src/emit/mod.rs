@@ -1024,7 +1024,7 @@ fn module_text(
     let mut refusals = Vec::new();
     let mut signatures = Signatures::default();
     for held in &imported {
-        signatures.absorb(held, &mut sorts);
+        signatures.absorb(held, &mut sorts, &env);
     }
     let named: BTreeMap<Name, String> = used
         .iter()

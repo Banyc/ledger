@@ -1,42 +1,47 @@
-# One declaration, two instantiations: `Cons_in` is written once with `carrier A` and cited at
+# One declaration, two instantiations: `Cons_eq` is written once with `carrier A` and cited at
 # `Seq (Set Int)` and at `Seq (Set (Set Int))`. The sort an argument supplies is the one the
-# citation reads the declaration at, so `cons(x, xs) in Seq(A)` is the caller's own statement at
-# both, and the emitted Lean is one `{α : Type}` theorem serving both calls.
+# citation reads the declaration at, so the emitted Lean is one `{α : Type}` theorem serving both.
 use crate::data::seq::Nth;
 
 carrier A
 
-lemma Cons_in(x : A, xs : Seq(A)):
-  given 1: x in A
-  prove: cons(x, xs) in Seq(A)
+lemma Cons_eq(x : A, xs : Seq(A)):
+  prove: cons(x, xs) = cons(x, xs)
   proof:
-    2. cons(x, xs) in Seq(A) by z_in
+    1. cons(x, xs) = cons(x, xs) by eq_refl
 
-lemma Cons_in_at_int(x : Set Int, xs : Seq (Set Int)):
-  given 1: x in power_set(Z)
-  prove: cons(x, xs) in Seq (Set Int)
+lemma Cons_eq_int(x : Set Int, xs : Seq (Set Int)):
+  prove: cons(x, xs) = cons(x, xs)
   proof:
-    2. cons(x, xs) in Seq (Set Int) by Cons_in(x = x, xs = xs, 1)
+    1. cons(x, xs) = cons(x, xs) by Cons_eq(x = x, xs = xs)
 
-lemma Cons_in_at_set(x : Set (Set Int), xs : Seq (Set (Set Int))):
-  given 1: x in power_set(power_set(Z))
-  prove: cons(x, xs) in Seq (Set (Set Int))
+lemma Cons_eq_set(x : Set (Set Int), xs : Seq (Set (Set Int))):
+  prove: cons(x, xs) = cons(x, xs)
   proof:
-    2. cons(x, xs) in Seq (Set (Set Int)) by Cons_in(x = x, xs = xs, 1)
+    1. cons(x, xs) = cons(x, xs) by Cons_eq(x = x, xs = xs)
 
 # Both in one proof, so one lemma cites the one declaration at two sorts.
-lemma Cons_in_twice(x : Set Int, xs : Seq (Set Int), y : Set (Set Int), ys : Seq (Set (Set Int))):
-  given 1: x in power_set(Z)
-  given 2: y in power_set(power_set(Z))
-  prove: cons(x, xs) in Seq (Set Int) && cons(y, ys) in Seq (Set (Set Int))
+lemma Cons_eq_twice(x : Set Int, xs : Seq (Set Int), y : Set (Set Int), ys : Seq (Set (Set Int))):
+  prove: cons(x, xs) = cons(x, xs) && cons(y, ys) = cons(y, ys)
   proof:
-    3. cons(x, xs) in Seq (Set Int) by Cons_in(x = x, xs = xs, 1)
-    4. cons(y, ys) in Seq (Set (Set Int)) by Cons_in(x = y, xs = ys, 2)
-    5. cons(x, xs) in Seq (Set Int) && cons(y, ys) in Seq (Set (Set Int)) by and_intro(3, 4)
+    1. cons(x, xs) = cons(x, xs) by Cons_eq(x = x, xs = xs)
+    2. cons(y, ys) = cons(y, ys) by Cons_eq(x = y, xs = ys)
+    3. cons(x, xs) = cons(x, xs) && cons(y, ys) = cons(y, ys) by and_intro(1, 2)
 
-# A signature with no argument carrying the carrier leaves it undetermined, and the citation is
-# refused naming it: `Seq_self(xs = nil)` fixes no element sort.
-lemma Seq_self(xs : Seq(A)):
-  prove: xs = xs
+# A relation's columns are a scheme too: `Twin` is written over `carrier A`, and its clauses are
+# cited at `Set Int` and at `Set (Set Int)`. Its column `S` is what fixes the carrier.
+relation Twin(S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)) =
+  | base: Twin(S, nil, nil)
+  | step(x : Set A, S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A)): Twin(S, xs, ys) => Twin(S, cons(x, xs), cons(x, ys))
+
+lemma Twin_step_int(x : Set Int, S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
+  given 1: Twin(S, xs, ys)
+  prove: Twin(S, cons(x, xs), cons(x, ys))
   proof:
-    1. xs = xs by eq_refl
+    2. Twin(S, cons(x, xs), cons(x, ys)) by Twin_step(x = x, S = S, xs = xs, ys = ys, 1)
+
+lemma Twin_step_set(x : Set (Set Int), S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int))):
+  given 1: Twin(S, xs, ys)
+  prove: Twin(S, cons(x, xs), cons(x, ys))
+  proof:
+    2. Twin(S, cons(x, xs), cons(x, ys)) by Twin_step(x = x, S = S, xs = xs, ys = ys, 1)

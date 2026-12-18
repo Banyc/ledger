@@ -93,3 +93,61 @@ Counts in `README.md`, `docs/` and `crates/cli/tests/tree.rs` equal the binary a
 If an item is blocked: record the exact statement it was meant to state and the obstruction in this
 file, land the rest of the item's train, and keep the language's behaviour unchanged where it cannot
 be made sound.
+
+## K1 measured
+
+**Landed: the kernel instantiates a declaration's carrier at the caller's sort.** A signature whose
+sorts name a carrier a declaration binds is a scheme, and a citation supplies the sort the carrier
+stands for at that use: the declared sorts are matched against the sorts the arguments are found at
+(`function::match_formal`, the reading a definition's formals already took), the parameter is bound to
+the sort that match fixes, and the statement is read back there — `scheme.rs` replaces the occurrence
+by the sort's set constant, so `x in A` at `A := Set Int` is `x in power_set(Z)` and `Seq(A)` is
+`Seq (Set Int)`. The scheme is computed once at registration (`Env::sort_parameters`), so a citation
+walks no signature it does not instantiate, and the suite's wall time is unchanged (529 tests, 113 s).
+The instantiation covers lemma citations, relation clause facts, relation applications, predicates,
+symbols, and a definition's result; a citation whose arguments fix no sort for a parameter is refused
+naming it, and an argument whose sort contradicts what an earlier one fixed is refused naming the
+parameter, the sort it is declared at and the sort supplied. The new fixtures are
+`tests/generic/instantiations.ledger` (`Cons_eq` and the relation `Twin` cited at `Seq (Set Int)` and
+at `Seq (Set (Set Int))`, and both in one proof), pinned by `crates/cli/tests/instantiation.rs`, with
+three refusals in `tests/refusals/instantiation_{contradicts,undetermined,elimination}.ledger`. The
+emitted Lean is one theorem over `{α : Type}` per declaration, so both citations apply the one
+theorem; the certify gate builds it.
+
+The fixture writes no carrier *set* (`x in A`), and that is measured: `x in A` instantiates to the
+sort's constant, which the emitter writes as the set-builder `{S | S ∈ Set.univ ∧ ∀ x ∈ S, x ∈
+Set.univ}` at the caller and as `(Set.univ : Set α)` at the callee. The two denote one set and are
+not definitionally equal, so Lean refuses the call — `tests/generic/instantiations_carrier_set.ledger`
+checks and `a_carrier_set_in_a_statement_is_the_kernels_alone` pins that `certify` refuses it. One
+rendering for a sort's universe is what closes it, and it is a decision's own statement, not this
+instantiation's.
+
+**Deleted: `In_power_set_{Z,ZZ,ZZZ,Seq}`** (`std/set/terms.ledger`), four declarations, whose 31
+citations were each the step `z_in` itself and now say so. Counts: 1354 → **1350** declarations,
+`report` 1146 → **1142** proved, `rules` 38, `primitives` 5, audit 0 unbacked.
+
+**Not landed, and why.**
+
+* `std/data/filter.ledger`'s helper copies and the `Filter` description at one sort. The relation's
+  columns are a scheme now, and so are its clause facts — `Twin_step`, `Twin_base` cite at two sorts
+  in the fixture — but `relation_induction` is not: the elimination states each clause's motive at
+  the sorts the declaration writes (`relation.rs::step` and `rules/relation.rs`), so a relation whose
+  columns are a scheme is refused there, naming the parameter. Threading the instantiation through
+  the elimination is item 2 (K2), and until it lands `Filter` cannot be eliminated at a second sort,
+  so the per-sort helper copies stay. The refusal is pinned:
+  `Twin is declared over `A`, and its elimination is stated at the sorts the declaration writes`.
+* The `W` universe parameter on the five set formers is not the carrier rigidity and no instantiation
+  removes it. A comprehension's base is a *term*, and a definition cannot name the universe of its own
+  sort: the notation supplies `Universe(<the whole keyword term>)`, whose sort is the sort the form
+  gives itself. `def Power_set(A) = {S in Set(A): all x in S: x in A}` is refused at the declaration
+  with `?315 occurs in Set<?315>, and no binding makes a sort its own part` — `Set(w)` is at `w`'s own
+  sort, so it cannot reach the universe one level up — and `Empty_set`/`Pair_set` have no argument
+  whose sort could name their element sort at all. Dropping `W` needs a term that names the universe
+  of a sort; nothing in the language does, so all five keep it.
+* `Length_nonneg` serves `Seq (Set Int)` and `Seq (Set (Set Int))` already, but its per-sort copies
+  (`Length_nonneg_set`, `Length_nonneg_int`, `length_nonneg_set`, `Length_nonneg_sets`,
+  `Length_nonneg_set_at`) cannot go with it: `length(x)` and `Length(x)` are two normal forms — the
+  keyword is `Term::Length` and the definition is `Call("Length", …)` — and the per-sort copies state
+  the law in the keyword's spelling, so a citation of the definition's lemma lands on the other form.
+  One spelling for one statement is a notation change (as `nth`/`append`/`repeat` already elaborate to
+  their definitions), not an instantiation one, and it moves every file that states a length.

@@ -1,0 +1,17 @@
+# A carrier's *set* in a statement: `x in A` at the caller's sort is that sort's constant, so `Cons_in`
+# is one declaration whose premise is `x in power_set(Z)` at `Seq (Set Int)`. The kernel reads it; the
+# emitted Lean writes the two forms of one set (`𝒫 Z` and `Set.univ`) and Lean refuses the call, so
+# this half is `check`'s alone.
+carrier A
+
+lemma Cons_in(x : A, xs : Seq(A)):
+  given 1: x in A
+  prove: cons(x, xs) = cons(x, xs)
+  proof:
+    2. cons(x, xs) = cons(x, xs) by eq_refl
+
+lemma Cons_in_int(x : Set Int, xs : Seq (Set Int)):
+  given 1: x in power_set(Z)
+  prove: cons(x, xs) = cons(x, xs)
+  proof:
+    2. cons(x, xs) = cons(x, xs) by Cons_in(x = x, xs = xs, 1)

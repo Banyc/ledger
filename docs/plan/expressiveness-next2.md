@@ -191,7 +191,9 @@ binder, as predicted) — 7 declarations became 10, and the described term is
 `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))`
 with `Filter_described` discharging the description's premises at this sort.
 
-**A carrier is rigid, which the earlier design did not know.** A `carrier A` names one abstract sort and
+**A carrier is rigid, which the earlier design did not know.** *(K1 in
+`expressiveness-next4.md` removes this rigidity: a citation now instantiates the carrier at the
+caller's sort, and `## K1 measured` there records what landed.)* A `carrier A` names one abstract sort and
 no citation instantiates it at another: `Length_append(l = xs, m = ys)` and `Filter_described` at
 `Seq (Set Int)` are both refused with "its signature says Seq<A>", and a relation's column at
 `Set(A)` refuses an argument at `Set (Set Int)` ("Filter's column S is written at Set<A>, and this

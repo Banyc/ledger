@@ -1720,8 +1720,7 @@ impl Checker {
         Ok(())
     }
 
-    /// The citation's argument sorts: a declared sort unifies with the argument's or refuses it, and a
-    /// narrowed one is read at the declared sort, so the step and every premise it fills are there.
+    /// A declared sort unifies with the argument's or refuses it; a scheme binds what it supplies.
     fn cite(
         &mut self,
         lemma: &str,
@@ -1745,8 +1744,6 @@ impl Checker {
             parameters,
         } = signature;
         let mut values = Vec::with_capacity(arguments.len());
-        // The sorts the arguments supplied for the signature's sort parameters: `carrier A` at a
-        // citation is the sort the argument at a `Seq(A)` position is.
         let mut sort_bindings: BTreeMap<Name, Sort> = BTreeMap::new();
         // A parameter cited narrower than it declares, for `premises_at` once the premises elaborate.
         let mut narrowed: Vec<Narrowed> = Vec::new();
@@ -1768,8 +1765,6 @@ impl Checker {
                             self.elaborated_term(&term, &frame.scope).map_err(refused)?;
                         let found = self.sorts.find(&found);
                         if !parameters.is_empty() {
-                            // A signature over a carrier is a scheme: the argument's sort fixes the
-                            // parameter, and a later argument is read against what it fixed.
                             crate::function::match_formal(
                                 &declared,
                                 &found,
