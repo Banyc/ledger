@@ -99,7 +99,8 @@ primitive list do not move.
 
 ## Status
 
-- G1 landed: `std/int/gcd.ledger`, fifteen declarations and one `example`, `16 checked, 0 refused`;
+- G1 landed: `std/int/gcd.ledger`, fifteen declarations and one `example`, `16 checked, 0 refused`
+  at landing (`17 checked, 0 refused` at current `main`);
   `Gcd_is_a_combination` stands on `arith, ring, well_ordering` and carries no `given`.
 - `A_least_remainder` restates division with remainder: a library file cannot cite another library
   file, because `check` replays one file, so the lemma is a second copy of a theorem

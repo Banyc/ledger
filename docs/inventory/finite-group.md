@@ -20,9 +20,9 @@ Plan: `docs/plan/finite-group.md`.
 - `std/algebra/finite.ledger`: 31 checked.
 - `std/algebra/coset.ledger`: 32 checked.
 - `std/algebra/cyclic.ledger`: 14 checked.
-- `std/algebra/power.ledger`: 82 checked.
-- `std/set/image.ledger`: 29 checked.
-- `std/set/cardinality.ledger`: 49 checked.
+- `std/algebra/power.ledger`: 95 checked.
+- `std/set/image.ledger`: 30 checked.
+- `std/set/cardinality.ledger`: 110 checked.
 - `std/int/fermat.ledger`: 43 checked.
 - `std/int/rsa.ledger`: 23 checked.
 - `std/` has no `axiom`; no `source: lean` names a group, Lagrange, FLT, or RSA theorem.

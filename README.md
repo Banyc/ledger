@@ -49,7 +49,7 @@ $ cargo build -p cli
 $ target/debug/ledger check std/main.ledger
 std/algebra/group.ledger: ok   def   Group_on
 ...
-std/data/tree.ledger: 19 checked, 0 refused
+std/data/tree.ledger: 22 checked, 0 refused
 std/data/list.ledger: 18 checked, 0 refused
 std/data/nat.ledger: 21 checked, 0 refused
 std/data/seq.ledger: 55 checked, 0 refused

@@ -127,7 +127,8 @@ negation `a = (0 - b) * q + r => a = b * (0 - q) + r`, the product bound
 - D3 landed: `Rule::Ring` and `Primitive::Ring`, the dispatch,
   §2.4, §2.5, §8, §9 and §10, the four-oracle counts in `docs/plan/lcf.md`, `Ceiling 2` revised,
   `tests/machinery/polynomial.ledger` and `tests/refusals/assumptions/ring_on_a_symbol.ledger`.
-- D4 landed: `std/int/division.ledger`, `9 checked, 0 refused`; `Division` stands
+- D4 landed: `std/int/division.ledger`, `9 checked, 0 refused` at landing (`10 checked, 0 refused`
+  at current `main`); `Division` stands
   on `arith, ring, well_ordering` and `Division_unique` on `arith, ring`.
 - Found in review and fixed: `ax comments` was over budget on the new enum and module docs;
   `docs/plan/lcf.md`'s trust-ledger row and its three-oracle counts; `docs/shape.md`'s "Neither
